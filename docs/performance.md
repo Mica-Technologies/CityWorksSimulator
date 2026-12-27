@@ -108,25 +108,29 @@ with them, counted without a screen (`tools/low_views.json`):
 
 | View | Before | Now |
 |---|---:|---:|
-| `downtown` | 1,125 | 723 |
-| `over_downtown` | 1,339 | 945 |
+| `downtown` | 1,125 | 777 |
+| `over_downtown` | 1,339 | 937 |
 | `roofs` | 1,202 | 788 |
-| `triple_deckers` | 1,523 | 833 |
+| `triple_deckers` | 1,523 | 784 |
 | `suburb` | 496 | 482 |
-| `edge_of_town` | 1,222 | 1,018 |
-| `front_headquarters` | 2,044 | 1,253 |
-| `front_station_2` | 1,731 | 1,011 |
-| `front_station_4` | 2,470 | 1,496 |
-| `front_hospital` | 2,173 | 1,359 |
-| `front_mall` | 2,161 | 1,267 |
-| `front_restaurant` | 2,148 | 1,001 |
-| `front_fuel_1` | 1,641 | 870 |
+| `edge_of_town` | 1,222 | 1,031 |
+| `front_headquarters` | 2,044 | 1,052 |
+| `front_station_2` | 1,731 | 961 |
+| `front_station_4` | 2,470 | 1,410 |
+| `front_hospital` | 2,173 | 1,113 |
+| `front_mall` | 2,161 | 1,071 |
+| `front_restaurant` | 2,148 | 954 |
+| `front_fuel_1` | 1,641 | 901 |
 
+- **The road crew's and the traffic control truck** are one plain shape from 65 m on (`RoadModels.far`), with the lamps that
+  burn: an arrow board is seen from down the street. `_glow` lets go of the lamps that are off. Near by they take under 70 draws
 - **Houses, poles, transformers and street light arms** have a second model in `prefabs.mjs`, called `name~far`, for the squares farther
   off: 170, 230 or 300 metres from the middle of the square, by the setting for detail. Give one to what stands about in hundreds.
   Below High the simple one also throws the shadow of the other.
 - **Parked cars** get theirs from `Vehicles.plain`.
 - **People** carry simpler versions of themselves, and the engine picks one by how large they are on the screen.
+- **The vehicles that stand in the bays and the yard of a base** carry simpler versions the same way (`Plain.lighter`), worked out on
+  another thread. The furniture gets its own a little after it has been put down (`Plain.lighten`), so that no building waits for them.
 - **On Low**, small things on the walls of a building are drawn to 21 or 35 metres instead of 30 or 50. With sun shadows on Low, nothing under a
   roof throws one.
 
@@ -213,6 +217,7 @@ ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `
 | `--only=visit` | twenty-two buildings in turn, and what is held after each; `--held=1` says whose shapes they are, `--places=hotel,street` picks some |
 | `--only=back` | the frames while a building goes up the first time and again; `--places=` says which |
 | `--only=pictures` | how much video memory each graphics setting takes, by turning it off |
+| `--only=trades` | goes to a job of each trade and watches there; `--places=tow,snow` picks trades, `--kinds=3` how many kinds of job each |
 | `--only=chunks` | how long the pieces of a map square and of a signal take |
 | `--pics=1` | a picture of each place in `.tmp/a/` |
 
@@ -229,6 +234,20 @@ Lines that begin with `LATE` are frames over 33 ms: when, which nodes had just b
 pipelines were being made. Settings, Graphics has a readout of the same numbers for use while playing.
 
 `--headless` works too, for script times and node counts alone.
+
+The cars, their drivers and the signals by themselves, without a window:
+
+```
+godot --headless --path game res://scenes/flow_bench.tscn -- --test --minutes=1
+```
+
+It plays the same five minutes of traffic every time and prints microseconds for a step of each part, with a number at
+the end of each line made of where every car went. Work that is only meant to be faster leaves that number as it was, so
+compare it before anything else. Compare with the commit that yours is really based on: one more kind of car on the
+road makes every number another one.
+
+Times mean little on a busy computer. Look at the load first, run before and after in turn more than once, and believe a
+difference only when it is larger than the one between two runs of the same code.
 
 ## Rules
 

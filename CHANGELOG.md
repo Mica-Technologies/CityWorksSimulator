@@ -18,11 +18,17 @@ What has landed since the second pre-release.
   page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
 - **Timing studies:** drive the street before you retime it and your later run is told beside it, minutes and stops. If a run
   doesn't count, it says why
+- **Traffic signals:** three more calls. Two streets go dark at once, a pair stays dark in flash, or the signal goes in and out
+  of flash all day with nobody touching it
+- **Traffic signals:** the meter reads what the controller asks a load switch for, on the three pins at its foot, and whether the
+  controller reports healthy, at the foot of the monitor
 - HELP on the signal monitor also lists the last faults it stored
 - **City bus:** the bus calls out its stops. Riders pay by card, phone, coins or pass, put up umbrellas in the rain, and now
   and then somebody comes running: wait for them and they'll thank you. A closed street has detour signs, and the stops you
   skip are covered
 - **City bus:** the wipers run in the rain. At night the shelter ahead is lit, and the lamp by your seat dims on the road
+- **City bus:** some riders bring a bike for the rack in front, or a stroller for the wheelchair space. School classes ride
+  before and after school, somebody may ring late, and when the bus is full the rest wait for the next one
 - You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
   hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
@@ -33,6 +39,13 @@ What has landed since the second pre-release.
 
 ### Better
 
+- The road work and traffic control trucks take less out of the computer, near by and down the street
+- The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood
+- The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
+  its siren box, a radar and a laptop, the other the screen of its plate reader
+- The bus has gauges for air and heat, lamps for its doors, brake and signals, and switches you can see at night
+- **City bus:** the display by the wheel and the walk-through tell you about railroad tracks ahead, also when they're right behind
+  a junction. A bus always stops there
 - With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
   top of each other
 - The end-of-call report and the Play together page scroll when they don't fit on the screen
@@ -48,11 +61,16 @@ What has landed since the second pre-release.
 
 - About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
 - Drivers no longer go on at a yellow light when they would reach the line after it turns red
+- **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
+  report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
   or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
   truck
 - **Recovery operator:** the bed no longer goes through a car that's too close, and a towed car no longer swings through the
   truck when you back up
+- **Recovery operator:** the winch stops and tells you when the car is caught on something or about to tip over beside the bed.
+  If you can't get it any farther, call the yard for a hand from the Jobs page. That costs you a few points
+- **Recovery operator:** skipping the drive no longer puts your truck on top of a parked car
 - **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
   auction
 - **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
@@ -61,6 +79,15 @@ What has landed since the second pre-release.
   where they were unless you save them
 - **Traffic signals:** a preemption test left running at the controller ends by itself after two minutes
 - The signal report only offers causes that could happen at that signal, and names the ones that look alike from the street
+- **Traffic signals:** a flash transfer relay pulled out of a running cabinet takes its two reds with it, as it should, and drivers
+  treat a street that has no light in flash as dark
+- **Traffic signals:** the radio hub no longer asks you to set its aim
+- **Road crew:** with the wrong color in the striper, the walk-through sends you back to change it. A line painted in the wrong
+  color no longer counts as finished, and you can paint it again
+- Parts are named the way people say them: a can of tack coat, an 8-inch repair clamp, a 30-amp fuse
+- **Paving:** after you send a cold load back, the walk-through no longer tells you to wait for that truck
+- A signal call isn't finished either while a detector is marked FAILED and nothing gives its street a green.
+  The walk-through leads you to that mark, and key by key to a MODE that was left off TOD
 - A signal call isn't finished while the controller has a phase on OMIT, ignores its day plan or fails its database check
 - **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
   tipped in the wrong place. A round you saved in an older version carries on
@@ -91,6 +118,7 @@ What has landed since the second pre-release.
 - On a slow computer, the traffic signal ahead of you could stay dark for minutes after a long drive. The nearest one comes
   on first now
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
+- With a controller, the D-pad works on the phone too, not only the stick
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
 
 ### Saving

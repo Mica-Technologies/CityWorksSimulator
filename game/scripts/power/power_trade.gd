@@ -36,7 +36,7 @@ func _init() -> void:
 	company = Maps.agency("power", "The power company")
 	blurb = "Lines, transformers and street lights, overhead and under the street."
 	pitch = "You're a line technician at %s. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too." % company
-	home = "power"
+	home = Maps.at("power")
 	levels = ["Groundhand", "Apprentice", "Line technician", "Lead technician", "Troubleshooter"]
 	steps = [0, 4, 10, 18, 30]
 	parts = PowerKit.PARTS
@@ -283,6 +283,15 @@ func too_far() -> bool:
 	if a.is_empty() or not things.has(a.on) or not things[a.on].info.high:
 		return false
 	return not game.truck.can_reach(things[a.on].global_position)
+
+
+## A map can have a kind of work and still no place for it, and there is nothing to begin then.
+func take(j: Dictionary) -> void:
+	if spot(j).name == "":
+		open.erase(j)
+		GameState.toast.emit("There's nowhere to do that right now. Pick another job.", "warn")
+		return
+	super(j)
 
 
 # ---------------------------------------------------------------- things in the street

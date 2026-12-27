@@ -18,8 +18,10 @@ const PRETRIP := ["inspect", "short", "run", "full"]     # the others had their 
 const HOMEWARD := ["short", "run", "full"]              # their driver takes the bus back to the garage
 const LENGTH := {"short": 5, "run": 8, "late": 7, "detour": 8, "breakdown": 7}
 const FLEET := {"forty": 2114, "thirty": 1406}
+const SCHOOLS := ["school", "city_school"]
 const JAM := 45.0                    # seconds of standing in a line of cars that belong to any trip
 const LONG_FAULT := 480.0            # seconds a mechanic takes to come out and fix it
+const TRACKS := 160.0                # metres from which the driver is told about railroad tracks
 const TROUBLE := {
 	"door": ["The front door won't shut all the way.", "a door that won't shut"],
 	"air": ["The buzzer sounds and the air is dropping.", "low air"],
@@ -58,7 +60,7 @@ func _init() -> void:
 	group = "Transit"
 	blurb = "Forty feet of bus, a timetable, and people who need to get to work."
 	pitch = "You drive for the city's bus company. Walk around your bus at the garage and write up what's wrong with it, then take it out on a real route. Pull in close to the curb, let people on and off, put the ramp down when somebody needs it, and leave each timepoint on time, never early."
-	home = "bus"
+	home = Maps.at("bus")
 	levels = ["Student operator", "Operator", "Regular operator", "Senior operator", "Line instructor"]
 	tools = ["Hands", "Flashlight", "Tire gauge"]
 	vehicle = "bus"
@@ -139,7 +141,7 @@ func drive_(kind: String, at: Array = []) -> void:
 		riders.queue_free()
 		riders = null
 	size = kind
-	bus = CityBus.make(kind, FLEET[kind])
+	bus = CityBus.make(kind, int(Maps.livery("fleet", FLEET)[kind]))
 	bus.traffic = game.main.traffic
 	bus.world = game.main.world
 	game.add_child(bus)
@@ -436,16 +438,22 @@ func _set_the_scene() -> void:
 	riders.net = net
 	riders.sheet = sheet
 	riders.raining = game.peds.raining
-	riders.plan_trip(active.seed, 0.8 if active.kind == "short" else 1.0, helper.lesson != "" or active.has("sure"))
+	riders.plan_trip(active.seed, 0.8 if active.kind == "short" else 1.0, helper.lesson != "" or active.has("sure"), _school(), active.has("mix"))
 	game.main.add_child(riders)
-	riders.boarded.connect(func(_r: Passenger) -> void:
+	riders.boarded.connect(func(r: Passenger) -> void:
 		carried += 1
+		# The timetable knows nothing of a class or a bicycle: what those take is not the driver's doing.
+		sheet.excused += {"school": 3.0, "bike": 15.0, "stroller": 6.0}.get(r.brings, 0.0)
 		active.info.rode = int(active.info.get("rode", 0)) + 1)
 	riders.spoke.connect(func(text: String) -> void: panel.say(text))
 	riders.caught.connect(func(_r: Passenger) -> void:
 		active.info.held = true
 		panel.say("Oh, thank you so much for waiting!"))
 	riders.alighted.connect(_goodbye)
+	riders.full.connect(func() -> void:
+		if not active.info.has("full"):
+			active.info.full = true
+			GameState.toast.emit("The bus is full. Whoever doesn't fit takes the next one, and that doesn't count against you.", "info"))
 	riders.unhelped.connect(func(need: String) -> void: blame(8 if need == "ramp" else 4, "Left somebody without the ramp" if need == "ramp" else "Did not lower the step for somebody who asked"))
 	bus.rig.sign_(active.route, active.to)
 	if active.kind == "breakdown":
@@ -454,6 +462,32 @@ func _set_the_scene() -> void:
 		_send_out()
 	if active.kind == "full" or active.has("dark") or (active.kind == "run" and _rng.randf() < 0.3):
 		_go_dark()
+
+
+## On a school day, a class rides to school in the morning and home in the afternoon: [from, to] in stops of this trip,
+## or nothing. It stays the same when the trip is taken up again.
+func _school() -> Array:
+	if active.has("school"):
+		return active.school
+	active.school = []
+	var hour := fposmod(game.signals.clock, 86400.0) / 3600.0
+	var there := hour >= 6.75 and hour < 8.5
+	if active.has("sure") or helper.lesson != "" or sheet.list.size() < 4 or weekday() in ["Saturday", "Sunday"] or not (there or hour >= 14.0 and hour < 16.0):
+		return []
+	var best := -1
+	var near := 450.0
+	for p: Premises.Place in game.main.premises.places:
+		if p.id in SCHOOLS:
+			for i in range(1, sheet.list.size() - 1):
+				var d := p.gap(net.stops[sheet.list[i].stop].p)
+				if d < near and not sheet.list[i].skip:
+					near = d
+					best = i
+	if there and best >= 2:
+		active.school = [best - 2 if best > 2 else 1, best]
+	elif not there and best >= 1:
+		active.school = [best, mini(best + 3, sheet.list.size() - 1)]
+	return active.school
 
 
 ## The trip's clock starts: time to get to the first stop, and a little to spare.
@@ -723,9 +757,8 @@ func _stops() -> void:
 		elif bus.speed == 0.0 and (bus.sys.front > 0.9 or bus.sys.rear > 0.9):
 			_say_where(b)
 		elif b.y > 16.0 and b.y < 90.0 and absf(b.x) < 16.0 and i > 0 and not last:
-			var bell := riders.due_off(i).size()
 			var left := riders.waiting(i).size()
-			riders.leave_stop(i)
+			var bell: int = riders.leave_stop(i)[1]
 			sheet.passed(t, left, bell)
 			if left + bell > 0:
 				panel.say("Hey! That was my stop!" if bell else "Hey! Wait!")
@@ -846,6 +879,23 @@ func next_turn() -> Array:
 	return []
 
 
+## Metres from the nose to railroad tracks on the way at which the bus has yet to stop, or INF. Tracks may lie close behind a
+## junction, where they come into view late.
+func tracks() -> float:
+	if bus == null or watch.lane == null or path.is_empty():
+		return INF
+	var nose := bus.to_global(Vector3(0, 0, bus.rig.nose()))
+	for i in mini(path.size(), 3):
+		var e := int(path[i][0])
+		if not game.main.traffic.rails.has(e) or i == 0 and watch.halted_rail:
+			continue
+		var to: Vector3 = game.main.traffic.rails[e].at - nose
+		var far := Vector2(to.x, to.z).length()
+		if far < TRACKS and to.dot(-bus.global_basis.z) > 0.0:
+			return far
+	return INF
+
+
 ## How far along the trip the bus is, metres.
 func progress() -> float:
 	if sheet == null or sheet.finished():
@@ -903,7 +953,7 @@ func _goodbye(r: Passenger) -> void:
 func may_pass() -> bool:
 	if sheet == null or sheet.finished() or sheet.here() or sheet.next == 0 or sheet.next == sheet.list.size() - 1 or sheet.current().timepoint:
 		return false
-	return riders.waiting(sheet.next).is_empty() and riders.due_off(sheet.next).is_empty()
+	return riders.waiting(sheet.next).is_empty() and riders.rung(sheet.next).is_empty()
 
 
 ## A driver can't help a jam: past the first while, standing behind others counts neither as late nor as slow work.
@@ -953,7 +1003,9 @@ func _show() -> void:
 		else:
 			out.append(RunSheet.words(late).to_upper() + ("  PRIORITY" if active.info.get("asking", false) else ""))
 		var q := next_turn()
-		if not q.is_empty() and q[2] < 500.0:
+		if tracks() < INF:
+			out.append("STOP AT TRACKS")
+		elif not q.is_empty() and q[2] < 500.0:
 			out.append("%s: %s" % [q[0], q[1]])
 		if bus.sys.bell:
 			out.append("STOP REQUESTED")
@@ -1115,6 +1167,7 @@ const GUIDE := [
 	["At the wheel", "The bus pivots on its back axle. Go farther into the junction than you would in a car, then turn, and watch the back wheels in the mirror. Ease onto the brake: people are standing. The brakes hold while a door is open, the ramp is out or the front is down, so nobody can drive off like that."],
 	["Serving a stop", "Signal right, roll in along the curb and stop with the front door by the sign, no more than a hand's width from the curb. Open the front door for people getting on and the back for people getting off. Once everybody's settled, close up, signal left, look in the mirror and go."],
 	["The ramp and the step", "Somebody in a wheelchair needs the ramp: open the front door and fold it out. Somebody who has trouble with the step will ask you to lower the front. If you can see they need it, do it before they have to ask."],
+	["Bikes, strollers and a full bus", "Somebody with a bicycle puts it on the rack on the front of the bus, and takes it off again at their stop. The brakes hold until they're clear. A stroller rolls in more easily with the front lowered. If there's no room left, close up and go: whoever is still waiting takes the next bus, and it isn't on you."],
 	["The timetable", "Some stops are timepoints. Never leave one early: somebody who shows up on time should find the bus there. A minute or two behind is normal. If you're more than a minute late, the bus asks the signals for a longer or an earlier green. They help a little, but they don't clear the way like they do for a fire engine."],
 	["Railroad tracks and dark signals", "A bus stops at every railroad crossing, before the line, even with nothing coming. Look, listen, then go. A dark signal is a stop sign for everybody: stop, take your turn, go when it's clear."],
 	["A closed street", "When a street on your route is closed, the Run page has the detour, turn by turn. Stops marked \"not served\" are left out for the day. Get back on your route as soon as the detour lets you."],

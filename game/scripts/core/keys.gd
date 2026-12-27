@@ -205,6 +205,7 @@ static func name_of(code: int) -> String:
 ## Puts the names of keys where a sentence has {their action}.
 static func fill(text: String) -> String:
 	if "{" in text:
+		text = text.replace("{engine}", Maps.yours("Engine"))
 		for word: String in WAYS:
 			if "{%s}" % word in text:
 				text = text.replace("{%s}" % word, _way(word))

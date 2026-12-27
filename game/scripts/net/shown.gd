@@ -174,6 +174,7 @@ func _dress(n: Node3D, st: Array) -> bool:
 					m.set_instance_shader_parameter(p, st[4][p])
 			m.cast_shadow = st[5]
 			m.visibility_range_end = st[6]
+			m.visibility_range_begin = st[7]
 			return _here([st[1], st[2]] + st[3].values())
 		"many":
 			var mm := MultiMesh.new()

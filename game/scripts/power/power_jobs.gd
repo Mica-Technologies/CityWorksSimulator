@@ -333,6 +333,8 @@ func _call(id: String, hint: String, do: String, say: String, more := {}) -> Dic
 # ================================================================ the jobs
 
 func begin(j: Dictionary) -> void:
+	if not j.has("spot"):
+		return                       # there is no place for it here
 	if j.has("light"):
 		_begin_light(j)
 		return
@@ -349,6 +351,8 @@ func begin(j: Dictionary) -> void:
 
 
 func build(j: Dictionary) -> void:
+	if not j.has("spot"):
+		return
 	if j.has("light"):
 		_build_light(j)
 		return
@@ -1015,7 +1019,7 @@ func _begin_pole_hit(j: Dictionary) -> void:
 		_a("tag", "panel", "hands", "AUTO off, and hang the tag", "On its panel: AUTO off, HOT LINE TAG on, and your own tag on the door.", {"needs": ["ask"], "place": there, "check": "Recloser held open and tagged", "fx": func() -> void: t.piece("tag", PowerModels.tag, _by(_at_pole(j.recloser), PANEL + Vector3(0.12, -0.02, -0.05)))}),
 		_a("test", "line", "meter", "Test all three wires", "Back at the pole: test the three wires.", {"needs": ["pull", "tag"], "safe": ["ppe"], "harm": BARE, "place": by, "read": "Tester works. A, B and C: no voltage", "check": "The wires tested dead"}),
 		_a("ground", "line", "stick", "Ground all three", "Ground them: the neutral end first, then each wire.", {"needs": ["test"], "safe": ["ppe"], "harm": BARE, "place": by, "check": "The wires were grounded", "fx": func() -> void: t.piece("ground", PowerModels.clamp_.bind(Vector3(0.2, -2.0, 0)), j.hang)}),
-		_call("free", "Tell the firefighters: it's dead", "Tell the firefighters they can get the driver out.", "Engine 4: thank you. She is out, and walking.", {"needs": ["see"], "safe": ["pull", "test", "ground"], "harm": [PowerTrade.SHOCK, "Sent firefighters under wires that weren't proven dead"], "who": "Engine 4, on the scene", "check": "The driver is out", "fx": func() -> void: t.gone("car")}),
+		_call("free", "Tell the firefighters: it's dead", "Tell the firefighters they can get the driver out.", Maps.yours("Engine") + ": thank you. She is out, and walking.", {"needs": ["see"], "safe": ["pull", "test", "ground"], "harm": [PowerTrade.SHOCK, "Sent firefighters under wires that weren't proven dead"], "who": Maps.yours("Engine") + ", on the scene", "check": "The driver is out", "fx": func() -> void: t.gone("car")}),
 		_a("clear", "stump", "hold", "Cut the old pole down", "Hold the wires on the boom, and cut the old pole away.", {"needs": ["free"], "place": by, "fx": func() -> void: t.gone("broken")}),
 		_call("crane", "Call operations: send a pole", "Ask operations for the crane truck with a new pole.", "Operations: here it is. A 45-foot pole, set six and a half feet deep, dressed and ready.", {"needs": ["clear"]}),
 		_a("set", "stump", "hold", "Tamp the pole in", "Fill in around the new pole and tamp it hard.", {"needs": ["crane"], "place": by, "check": "New pole up", "why": "A tenth of its length plus two feet goes into the ground.", "fx": func() -> void: _stand(j, true)}),

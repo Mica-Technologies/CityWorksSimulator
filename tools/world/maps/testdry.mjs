@@ -8,10 +8,13 @@ import { smooth } from '../util.mjs';
 export default {
 	...flat,
 	id: 'testdry', name: 'Tarrowby Dry', about: 'The same blocks in a lower and an upper town, with buried lines and wet hydrants.',
-	// A fire station and radio sites, so that the test of playing together can go through everything it asks for.
-	trades: [...flat.trades, 'radio'],
+	// Radio sites, so that the test of playing together can go through everything it asks for. Without the tow yard and the two
+	// buildings of the fire alarm trade: they stand on the lots that the substations need, and with only one of those
+	// the high line has no steel poles.
+	trades: [...flat.trades.filter((t) => !['fire', 'tow'].includes(t)), 'radio'],
+	premises: flat.premises.filter((p) => !['tow', 'life', 'office'].includes(p.id)),
 	agency: { ...flat.agency, radio: 'Tarrowby Radio Shop' },
-	premises: [...flat.premises, { id: 'station_1', plan: 'fire_station', name: 'Tarrowby Fire Station 1', near: [600, -200], districts: ['suburb'], number: 70 }],
+	units: { ...Object.fromEntries(Object.entries(flat.units).filter(([, home]) => !['tow', 'life'].includes(home))), 'Radio 2': 'headquarters' },
 	radio: [
 		{ id: 'central', name: 'Central', kind: 'monopole', at: [150, 700], height: 45 },
 		{ id: 'northwest', name: 'Northwest', kind: 'lattice', at: [-850, -700], height: 45 },

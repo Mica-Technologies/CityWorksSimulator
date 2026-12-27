@@ -504,6 +504,28 @@ func _walk(n: int) -> void:
 				await _follow(kinds[i], "nema_p" if kinds[i].begins_with("rail") else want)
 
 
+## What somebody changed in the controller on the way is put back by the walk-through as well, before it lets the call go.
+func _walk_left() -> void:
+	var marked := [false]
+	between = func(_step: String) -> bool:
+		if not marked[0]:
+			marked[0] = true
+			var s: SignalSite = game.jobs.active.site
+			s.ctl.prog.omit[4] = true
+			s.ctl.prog.mode = "FREE"
+			for d: Dictionary in s.ctl.detectors:
+				if d.phase in [4, 8]:
+					s.ctl.prog.recall[d.phase] = false
+					d.failed = true
+					break
+			ok(Jobs.left_wrong(s).size() == 3, "three things are left wrong: %s" % [Jobs.left_wrong(s)])
+		return false
+	for want: String in ["nema_p", "rack_332"]:
+		marked[0] = false
+		await _follow("ls_open", want)
+	between = Callable()
+
+
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
 func _walk_bike() -> void:
 	for id: int in [117, 71]:
@@ -946,6 +968,47 @@ func _aim_at(id: String) -> Usable:
 	var what: Variant = null if hit.is_empty() else (hit.collider.name + " " + (Usable.say(hit.collider.label) if hit.collider is Usable else "") + " of " + str(hit.collider.get_parent().name))
 	print("could not point at %s this time: %s, %.1f m from it, which is at %s in the cabinet" % [id, what, hit.position.distance_to(at) if hit else 0.0, box.to_local(at)])
 	return null
+
+
+## Every point the meter can be held to is under the crosshair from somewhere in front of the open cabinet, and says
+## there what the cabinet says it is. One cabinet of each kind.
+func _probes() -> void:
+	var done := {}
+	for s in game.signals.sites:
+		if done.has(s.d.cabinet.kind):
+			continue
+		done[s.d.cabinet.kind] = true
+		await game.arrive(s, true)
+		var box := cab(s)
+		box.set_open(true, true)
+		await frames(40)
+		Kit.tool = "meter"
+		var want := {"cab:cvm": "cvm", "cab:tp24": "24v"}
+		for ch in range(1, 17):
+			for c in 3:
+				want["cab:ls%d/in/%d" % [ch, c]] = "in:%d:%d" % [ch, c]
+		var missed := []
+		for id: String in want:
+			var at: Vector3 = box.point(id.trim_prefix("cab:"))
+			var hit := false
+			for out: float in [0.5, 0.72, 0.95]:
+				for side: float in [0.0, -0.3, 0.3]:
+					for low: bool in [false, true]:
+						if hit:
+							continue
+						var q: Vector3 = box.global_position - box.global_basis.z * (out + box._l.d / 2000.0) + box.global_basis.x * side
+						q.y = game.main.world.ground(q, s.at.y, s.at.y + 3.0)
+						p.global_position = q
+						var eye: Vector3 = q + Vector3(0, 0.95 if low else Player.EYE, 0)
+						p.target = null
+						p.reading = ""
+						p.aim(eye, (at - eye).normalized())
+						hit = p.target != null and p.target.info.has("probe") and p.target.info.probe.call() == want[id] and p.reading.ends_with("V DC")
+			if not hit:
+				missed.append(id)
+		ok(missed.is_empty(), "%s: the meter reaches %d points; not %s" % [s.d.cabinet.kind, want.size(), missed])
+		box.set_open(false, true)
+	ok(done.size() == 3, "one cabinet of each kind: %s" % [done.keys()])
 
 
 func _board() -> void:

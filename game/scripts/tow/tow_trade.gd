@@ -53,7 +53,7 @@ func _init() -> void:
 	company = Maps.agency("tow", "Towing company")
 	blurb = "Clear crashes, help stranded drivers and run the impound lot."
 	pitch = "You drive for a towing company on the police rotation. Winch wrecked cars onto the flatbed, strap them down and get the lane open. Jump dead batteries, change tires, pull cars out of the mud, tow the one on the hydrant, and look after the impound lot."
-	home = "tow"
+	home = Maps.at("tow")
 	levels = ["Driver's helper", "Tow operator", "Recovery operator", "Heavy operator", "Lead operator"]
 	parts = PARTS
 	tools = ["Hands", "Keys", "Meter"]
@@ -118,7 +118,10 @@ func _take_truck(sort: String) -> void:
 	truck.careless.connect(func(points: int, text: String) -> void: blame(points, text))
 	truck.moved.connect(_lever)
 	truck.held_up.connect(func(text: String) -> void: GameState.toast.emit(text, "warn"))
-	truck.winch.stalled.connect(func() -> void: GameState.toast.emit("The winch is stalled. Something is holding the car.", "warn"))
+	truck.winch.stalled.connect(func() -> void:
+		if not active.is_empty():
+			active.info.stalls = int(active.info.get("stalls", 0)) + 1
+		GameState.toast.emit("The winch is stalled. Something is holding the car." if active.is_empty() or int(active.info.stalls) < STALLS else "It won't come. Let some rope out and line it up, or call the yard for a hand on the Jobs page.", "warn"))
 
 
 func berth() -> Array:
@@ -142,8 +145,65 @@ func brought(c: Casualty) -> bool:
 	return at_yard(c.car.global_position) or at_yard(truck.global_position) and active.info.has("cleared") and c.car.global_position.distance_to(truck.global_position) < 24.0
 
 
+const STALLS := 2                    # so often, and it is no use pulling any longer
+
+## The car that cannot be got any farther with what is on the truck: it lies over where it should stand, or the winch
+## does not move it. Null when there is none.
+func hopeless() -> Casualty:
+	if active.is_empty() or at_yard(truck.global_position):
+		return null
+	var w := truck.winch
+	for c in cases:
+		if not is_instance_valid(c) or c.where != "road":
+			continue
+		if c.over() and (c.still() or c.car.global_basis.y.y < 0.35):
+			if active.kind != "rollover" or active.info.has("righted") or w.on == c and w.out < 0.9:
+				return c
+		elif w.on == c and (int(active.info.get("stalls", 0)) >= STALLS or truck.snag == c or truck.beside(c)):
+			return c
+	return null
+
+
+## Somebody from the yard comes by and sets it on its wheels behind the truck, where the job goes on.
+func lend_a_hand() -> void:
+	var c := hopeless()
+	if c == null:
+		return
+	if hands.held == "hook":
+		hands.give()
+	truck.let_go()
+	truck.winch.home()
+	var tail := truck.to_local(truck.bed.to_global(Vector3(0, 0, TowModels.LONG)) if truck.sort == "flatbed" else truck.bar().origin).z
+	var z := maxf(TowCoach.NEAREST, tail + 1.5) + 0.3 + c.half()
+	while cases.any(func(o: Casualty) -> bool: return o != c and is_instance_valid(o) and o.car.global_position.distance_to(truck.to_global(Vector3(0, 0, z))) < o.half() + c.half() + 0.8) and z < 40.0:
+		z += 1.0
+	var ends: Array[Vector3] = []
+	for e: float in [-1.0, 1.0]:
+		var p := truck.to_global(Vector3(0, 0, z + e * c.half() * 0.6))
+		p.y = game.main.world.ground(p, p.y - 2.0, p.y + 2.0)
+		ends.append(p)
+	var mid := (ends[0] + ends[1]) / 2.0
+	_drive_off(mid)
+	_clear_between(mid, truck.global_position)
+	truck.snag = null
+	c.car.freeze = true
+	c.car.global_transform = Transform3D(Basis.looking_at((ends[0] - ends[1]).normalized(), Vector3.UP), mid + Vector3(0, 0.05, 0))
+	c.car.linear_velocity = Vector3.ZERO
+	c.car.angular_velocity = Vector3.ZERO
+	c.bog = 0.0
+	c.wake()
+	if game.player.global_position.distance_to(mid) < c.half() + 1.0:
+		game.player.global_position = truck.to_global(Vector3(2.6, 0.3, 1.0))
+	active.info.erase("stalls")
+	blame(8, "Needed a hand from the yard")
+	GameState.toast.emit("Two people from the yard set the car on its wheels behind your truck. Take it from there.", "good")
+	pages.again()
+
+
 func actions(j: Dictionary) -> Array:
 	var out := []
+	if is_same(j, active) and hopeless() != null:
+		out.append(["Call the yard for a hand", lend_a_hand, true])
 	if loaded() and not at_yard(truck.global_position):
 		out.append(["Take it to the yard", to_yard, true])
 	if j.kind == "pole" and not j.info.get("clear", false):
@@ -482,6 +542,7 @@ func unpack_job(d: Dictionary) -> bool:
 		active.info.merge(info)
 		return true
 	_drop_scene()
+	_roomy = false
 	if d.truck.sort != truck.sort:
 		_take_truck(d.truck.sort)
 	truck.reset()
@@ -595,7 +656,26 @@ func go_to(j: Dictionary) -> void:
 		if not is_same(j, active) or not ready_():
 			return game.kerbside(j.at)
 		_make_room()
+		_roomy = false
+		_ask_to_move()
 		return parking())
+
+
+var _roomy := false                  # the cars parked in the way are gone
+
+## Whoever is parked between the car and the place of the truck has been asked to move. The truck would stand in their
+## car, and the winch would pull the other one into it.
+func _ask_to_move() -> void:
+	if _roomy or not ready_() or cases.is_empty() or active.info.has("cleared"):
+		return
+	_roomy = true
+	_clear_between(first().car.global_position, parking()[0])
+
+
+func _clear_between(from: Vector3, to: Vector3) -> void:
+	var way := ((to - from) * Vector3(1, 0, 1)).normalized()
+	to += way * 5.5
+	game.main.world.clear_parked(Transform3D(Basis.looking_at(way), (from + to) / 2.0), Vector2(4.4, from.distance_to(to) + 4.0))
 
 
 func ready_() -> bool:
@@ -655,7 +735,7 @@ func parking() -> Array:
 	if c.over():
 		# Farther off: once it is on its wheels, it needs the way to swing in line with the bed.
 		return [at_(nose + 23.0, maxf(1.6, minf(q.y, room) - 1.0)), ahead_()]
-	if active.kind == "stuck" or q.y - room > 1.0 and q.y - zone.kerb < 3.0:
+	if active.kind == "stuck" or q.y - room > 1.0 and q.y - zone.kerb < 3.0 and not c.stiff():
 		# Off the grass or the sidewalk and into line behind the truck, which stands well ahead and along the street.
 		return [at_(nose + 22.0, maxf(1.6, zone.kerb - 2.6)), WorkZone.heading(edge(), float(active.s) + float(active.side) * (nose + 18.0)) * float(active.side)]
 	var to := at_(nose + (22.0 if q.y - room > 1.0 else 11.8), minf(q.y, room))
@@ -710,6 +790,7 @@ func _find_room() -> void:
 func raise_() -> void:
 	if is_instance_valid(_scene) or active.is_empty():
 		return
+	_roomy = false
 	var w: World = game.main.world
 	if w.ground(active.at, -99.0) < -90.0:
 		return
@@ -1572,7 +1653,13 @@ func _lanes() -> void:
 func _look() -> void:
 	if not is_instance_valid(_scene) and far(active) < 170.0:
 		raise_()
+	if not _roomy and far(active) < 90.0:
+		_ask_to_move()
+	elif _roomy and far(active) > 300.0:
+		_roomy = false                   # that part of the city may have been loaded again since
 	_rest()
+	if active.kind == "rollover" and not active.info.has("righted") and cases.any(func(c: Casualty) -> bool: return is_instance_valid(c) and not c.over() and c.still()):
+		active.info.righted = true
 	if not active.info.has("cleared") and loaded():
 		active.info.cleared = true
 		_lanes()

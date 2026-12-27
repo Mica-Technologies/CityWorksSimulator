@@ -1,5 +1,7 @@
 // Records everything the dispatcher can say, and packs it for the game:
-//   node tools/voice/build.mjs <folder with piper and the voices> [map] [--list] [--retake] [--again]
+//   node tools/voice/build.mjs <folder with piper and the voices> [map] [--maps=<folder>] [--list] [--retake] [--again]
+//   node tools/voice/build.mjs --count [map] [--maps=<folder>]      how many clips a map needs; nothing is recorded
+//   node tools/voice/build.mjs --check [map] [--maps=<folder>]      names every line that has no clip, and fails if there is one
 // The phrases are in game/sounds/dispatch/phrases.json; the street names come from the map. See README.md.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,16 +10,22 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 const root = path.resolve(import.meta.dirname, '..', '..'), out = path.join(root, 'game', 'sounds', 'dispatch'), work = path.join(root, '.tmp', 'voice');
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--')), has = (f) => process.argv.includes('--' + f);
-const dir = path.resolve(args[0] || '.'), map = args[1] || 'merrimack', RATE = 22050;
+const count = has('count'), check = has('check'), dir = path.resolve(count || check ? '.' : args[0] || '.'), map = args[count || check ? 0 : 1] || 'merrimack', RATE = 22050;
+const maps = path.resolve(process.argv.find((a) => a.startsWith('--maps='))?.slice(7) || path.join(root, 'game', 'maps'));
 const P = JSON.parse(fs.readFileSync(path.join(out, 'phrases.json'), 'utf8'));
-const world = JSON.parse(fs.readFileSync(path.join(root, 'game', 'maps', map, 'world.json'), 'utf8'));
+const own = (f) => JSON.parse(fs.readFileSync(path.join(maps, map, f), 'utf8'));
+const world = own('world.json'), { units } = own('map.json');
 
 // ---------------------------------------------------------------- what there is to say
 const uniq = (l) => [...new Set(l)], two = (n) => String(n).padStart(2, '0');
 // Times are recorded whole: a number said by itself, to be joined to another, comes out badly.
 const five = Array.from({ length: 288 }, (_, i) => `${two(Math.floor(i / 12))}:${two((i % 12) * 5)}`), clock = five.filter((t) => /(00|15|30|45)$/.test(t));
-const common = { ...P.lists, clock, five, n: Array.from({ length: 29 }, (_, i) => String(i + 2)) };
+const common = { clock, five, n: Array.from({ length: 29 }, (_, i) => String(i + 2)) };
+const stops = fs.existsSync(path.join(maps, map, 'transit.json')) ? own('transit.json').stops : [];
+/** "Elm St at Bridge St" as it is said. BusVoice.whole in the game does the same. */
+const whole = (stop) => stop.split(' at ').map((s) => s.replace(/(?<= )\S+$/, (w) => P.bus.long[w] || w)).join(' at ');
 const local = {
+	stop: uniq(stops.map((s) => whole(s.name))),
 	place: uniq(world.signals.map((s) => s.name)),
 	street: uniq(world.edges.map((e) => e.name)),
 	crossing: uniq((world.rail?.crossings || []).map((c) => c.street)),
@@ -30,16 +38,36 @@ export function fill(text, lists) {
 	if (!lists[m[1]]) throw new Error(`No list for {${m[1]}} in "${text}"`);
 	return lists[m[1]].flatMap((v) => fill(text.replace(m[0], v), lists));
 }
-const want = { general: new Map(), [map]: new Map() };
-const add = (voice, text, lists) => {
-	const at = /\{(place|street|crossing|premises)\}/.test(text) ? map : 'general';
-	for (const t of fill(text, { ...common, ...local, ...lists })) want[at].set(voice + '|' + t, { voice, text: t });
-};
-for (const [name, c] of Object.entries(P.channels)) {
-	const units = Object.keys(c.units), lists = { unit: units, engine: units.filter((u) => u.startsWith('Engine')) };
-	for (const l of Object.values({ ...P.every_desk, ...P.desk[name] }).flat()) add(c.desk, l, lists);
-	for (const l of [P.every_crew, P.crew[name]].flatMap((x) => Object.values(x).flat())) for (const u of units) add(c.units[u], l, { ...lists, unit: [u] });
+const PLACE = /\{(place|street|crossing|premises|stop)\}/;
+/** Everything that is said with these units, without the phrases that name a place if `places` is false. */
+function lines({ channels, lists }, places) {
+	const all = new Map();
+	const add = (voice, text, more) => {
+		if (PLACE.test(text) && !places) return;
+		for (const t of fill(text, { ...lists, ...common, ...local, ...more })) all.set(voice + '|' + t, { voice, text: t });
+	};
+	for (const [name, c] of Object.entries(channels)) {
+		const units = Object.keys(c.units), of = { unit: units, engine: units.filter((u) => u.startsWith('Engine')) };
+		for (const l of Object.values({ ...P.every_desk, ...P.desk[name] }).flat()) add(c.desk, l, of);
+		for (const l of [P.every_crew, P.crew[name]].flatMap((x) => Object.values(x).flat())) for (const u of units) add(c.units[u], l, { ...of, unit: [u] });
+	}
+	for (const l of [P.bus.next, P.bus.stop, P.bus.last]) add(P.bus.voice, l);
+	return all;
 }
+/** The units of a map in the place of the first one's, just as PhraseBank.man in the game does it. */
+export function man({ channels, lists }, units) {
+	const kind = (u) => u.split(' ')[0], of = (k) => Object.keys(units).filter((u) => kind(u) === k), out = {};
+	for (const [name, c] of Object.entries(channels)) {
+		const was = Object.values(c.units), mine = {};
+		for (const k of uniq(Object.keys(c.units).map(kind))) for (const u of of(k)) mine[u] = c.units[u] ?? was[Object.keys(mine).length % was.length];
+		out[name] = { ...c, units: mine };
+	}
+	const ladders = of('Ladder'), company = lists.company.every((t) => t.split(', ').every((u) => u in units)) ? lists.company : of('Engine').map((e, i) => e + (ladders.length ? ', ' + ladders[i % ladders.length] : ''));
+	return { channels: out, lists: { ...lists, company, signal_unit: ['Signal shop', ...of('Signal')], line_unit: of('Line') } };
+}
+// What every map shares is the first one's units with no place. The rest of what is said on this map is in its own bank.
+const want = { general: lines(P, false), [map]: lines(units ? man(P, units) : P, true) };
+for (const k of want.general.keys()) want[map].delete(k);
 
 // ---------------------------------------------------------------- how it is said
 const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty'];
@@ -57,6 +85,31 @@ export function spoken(t) {
 }
 
 // ---------------------------------------------------------------- recording
+if (count) {
+	const named = [...lines(units ? man(P, units) : P, false).keys()].filter((k) => !want.general.has(k)).length;
+	console.log(`${map}: ${want[map].size} clips to record, ${want[map].size - named} with a place and ${named} with a unit of its own; ${want.general.size} more are shared by every map`);
+	process.exit(0);
+}
+if (check) {
+	const lacks = [];
+	for (const [bank, m] of Object.entries(want)) {
+		const f = path.join(out, bank + '.json'), clips = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).clips : {};
+		for (const { voice, text } of m.values()) if (!clips[voice]?.[text]) lacks.push(`  ${bank}, ${voice}: ${text}`);
+	}
+	// What the game asks for by name, and phrases.json has no words for. The desk would leave it out and say nothing of it.
+	const dir_ = path.join(root, 'game', 'scripts'), ALL = Object.keys(P.channels), asked = /talk\.(desk|crew)\(("[^"]+"|[\w.]+), (?:(?!")[^,()]+, )?"(\w+)"(?! \+)/g;
+	let keys = 0;
+	for (const f of fs.readdirSync(dir_, { recursive: true }).filter((q) => q.endsWith('.gd') && !q.startsWith('tests'))) {
+		for (const [, who, c, key] of fs.readFileSync(path.join(dir_, f), 'utf8').matchAll(asked)) {
+			keys++;
+			const on = c.startsWith('"') ? [c.slice(1, -1)] : ALL;
+			if (!on.some((q) => P[who][q]?.[key] || P['every_' + who][key])) lacks.push(`  no words in phrases.json for "${key}", which ${f} has the ${c.startsWith('"') ? c.slice(1, -1) + ' ' : ''}${who} say`);
+		}
+	}
+	console.log(lacks.length ? `${lacks.length} spoken lines have no recording:\n${lacks.slice(0, 40).join('\n')}${lacks.length > 40 ? `\n  and ${lacks.length - 40} more` : ''}\nRecord them with node tools/voice/build.mjs <folder with piper and the voices> ${map}: see tools/voice/README.md`
+		: `${map}: all ${want.general.size + want[map].size} spoken lines have a recording, and all ${keys} that the game asks for by name have words`);
+	process.exit(lacks.length ? 1 : 0);
+}
 const list = Object.entries(want).flatMap(([bank, m]) => [...m.values()].map((c) => ({ ...c, bank })));
 for (const c of list) {
 	const v = P.voices[c.voice];

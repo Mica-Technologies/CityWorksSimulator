@@ -74,7 +74,12 @@ reached the stop line. It holds a green and never calls for one, as NTCIP 1202 h
 
 **What fails in flash.** Flash goes round the load switches: the flasher feeds red or yellow over the same field wires. So a
 green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
-a dead flasher shows only in flash.
+a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of
+both at once (RED FAIL on a pair), burned on its flash side the pair is dark only in flash, and pulled out it does both.
+
+**A tired supply** (`supply.bad.tired`) sags while the signal runs and recovers in flash. The monitor trips under 20 V and lets
+go over 22 V, so it goes in and out of flash with nobody touching it, and only the monitor's stored faults and a patient meter
+show why. The meter also reads a load switch's inputs, where near 0 V is a call, and the controller voltage monitor's line.
 
 **A call that is done** is one with the fault mended and nothing harmful left behind. `Jobs.left_wrong()` looks at the
 controller once the fault itself is gone: timing under the minimums, a phase on OMIT, or a mode that ignores the day plan.
@@ -241,6 +246,11 @@ After a while it is their turn. With nobody over the line there is nothing to lo
 flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it takes to move a car follows from the
 wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
 truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
+
+**Parked cars.** They belong to the map. `World.clear_parked` takes them out of a strip until that part of the city is
+loaded again, and only the scene of a tow may call it: for the strip between the casualty and the truck. A trade that has
+a parked car as its job adds a callable to `World.keeps`, which says of a place whether the car there is its own; that car
+is never taken. Whoever hides one does it through `World._move`, or its simple version is still seen from far off.
 
 **Fire, police and medic.** `RightOfWay` is a siren to the other drivers: a car that is not there, in the lane the
 engine, ambulance or patrol car is in, so whoever is ahead pulls over. The siren of another player goes over the network

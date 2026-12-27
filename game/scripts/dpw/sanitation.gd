@@ -42,6 +42,7 @@ var repair: TruckRepair
 var route: TrashRoute
 var station: TransferStation
 var panel: CabHelp
+var mate := TrashMate.new()          # somebody else who works on this truck, or whose truck this player works on
 var _rigs := {}
 var _last_at := Vector3.ZERO
 var _station_tries := false
@@ -57,7 +58,7 @@ func _init() -> void:
 	company = "City Sanitation"
 	blurb = "Garbage trucks, carts, sofas, and a packer that crushes it all."
 	pitch = "You drive a garbage truck for the city. Pick one of four at the yard, work your route, load what can go in and tag what can't, run the packer, and tip the load at the transfer station. It breaks down like any machine, and then you fix it."
-	home = "dpw"
+	home = Maps.at("dpw")
 	levels = ["Helper", "Loader", "Driver", "Senior driver", "Route foreman"]
 	parts = PARTS
 	tools = ["Hands", "Soap bottle", "Gauge"]
@@ -73,6 +74,8 @@ func _wire() -> void:
 	panel = CabHelp.new()
 	panel.crew = self
 	add_child(panel)
+	mate.crew = self
+	add_child(mate)
 	game.main.premises.opened.connect(func(p: Premises.Place) -> void:
 		if p.id == home and mine():
 			_fill_yard())
@@ -323,7 +326,7 @@ func spot(j: Dictionary) -> Dictionary:
 				if station:
 					return {"name": TransferStation.title() + ", " + station.street, "at": station.place("gate").origin}
 			"fire":
-				return {"name": "a clear place, away from houses", "at": truck.global_position}
+				return {"name": "a clear place, away from houses", "at": truck.global_position} if not active.info.has("dump") else {"name": "the burning load", "at": active.info.dump}
 	return super(j)
 
 
@@ -485,6 +488,10 @@ func unpack_job(d: Dictionary) -> bool:
 	return true
 
 
+func shared() -> Array:
+	return mate.tables()
+
+
 func scenery() -> Array:
 	return ([route] if is_instance_valid(route) else []) + get_tree().get_nodes_in_group("trash_piles")
 
@@ -604,7 +611,7 @@ func call_911() -> void:
 	active.info.called = minutes
 	var at: Vector3 = active.info.get("dump", truck.global_position)
 	active.info.sent = game.fire.to_address(at)
-	GameState.toast.emit("Engine 4 is on its way. Get the truck well clear of the pile.", "good")
+	GameState.toast.emit(Maps.yours("Engine") + " is on its way. Get the truck well clear of the pile.", "good")
 
 
 func _ticket(t: Dictionary) -> void:
@@ -799,7 +806,7 @@ func _craft(notes: Array) -> int:
 				good += 1
 			elif e.want == "leave" and e.got == "take":
 				other += 1
-	for q: Array in [[missed, 5, "%d stop%s missed"], [wrong, 6, "%d item%s went in that should have been tagged"], [late, 2, "%d cart%s tagged only after it was tipped"], [good, 4, "%d good cart%s or item tagged and left"], [other, 5, "%d cart%s emptied for the wrong truck"], [did("left"), 2, "%d item%s left lying in the street"], [did("spill"), 1, "%d spill%s beside the truck"]]:
+	for q: Array in [[missed, 5, "%d stop%s missed"], [wrong, 6, "%d item%s went in that should have been tagged"], [late, 2, "%d cart%s tagged only after it was tipped"], [good, 4, "%d thing%s tagged that should have been loaded"], [other, 5, "%d cart%s emptied for the wrong truck"], [did("left"), 2, "%d item%s left lying in the street"], [did("spill"), 1, "%d spill%s beside the truck"]]:
 		if q[0] > 0:
 			var off := mini(20, int(q[0]) * int(q[1]))
 			n -= off
@@ -903,6 +910,11 @@ Tag it, leave it, go on. A blue cart on a trash day belongs to the next truck.""
 3. Tailgate up, push the load out.
 4. Call 911 from the tablet, and pull the truck well away.
 A burning pile on the road is a bad day. A burning truck is a worse one."""],
+	["Two on one truck", """When you play together, walk up to your partner's truck at one of their stops.
+- {use} on a cart rolls it to the tipper and sends it up. {use} on a bag throws it in.
+- {work} on a cart looks under the lid, and {work} again ties a tag on it.
+- {use} on an empty cart takes it back to the curb.
+The driver keeps the pump on, runs the packer and moves the truck. The round and its marks are the driver's."""],
 	["When it breaks", """- Pump off and key out before you lay a hand on it.
 - Tailgate up: safety bar under it, always.
 - Burst hose: pump off, valve at the tank shut, absorbent on the oil, new hose, valve open, fill up, try it.

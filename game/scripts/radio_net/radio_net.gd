@@ -1,6 +1,6 @@
 class_name RadioNet
 extends RefCounted
-## The city's trunked radio system, with no scene and no sound: five sites that all send the same thing at
+## The city's trunked radio system, with no scene and no sound: sites that all send the same thing at
 ## once, one control channel and five for voice, lent by a computer to whichever group wants to talk.
 ##
 ## Give it a map with `setup`, put radios on it with `enroll`, tell it where they are with `move`, and call
@@ -35,13 +35,14 @@ const GROUPS := {
 	2001: ["FIRE", 2, "fire"], 2011: ["FIREGROUND", 2, "fire"], 3001: ["EMS", 2, "fire"],
 	4001: ["PUBLIC WORKS", 6, "works"], 5001: ["TRANSIT", 7, "transit"], 6001: ["EVENTS", 8, "all"], 9001: ["RADIO SHOP", 5, "shop"],
 }
-## The plain repeaters: one channel each and no computer.
+## The plain repeaters: one channel each and no computer. `at` is where one stands, if the map has a site of that name.
 const REPEATERS := {
 	"works": {"name": "City Works", "out": 453.2125, "code": "100.0", "at": "southwest"},
 	"parks": {"name": "Parks", "out": 453.4625, "code": "123.0", "at": "northwest"},
 	"water": {"name": "Water", "out": 453.7125, "code": "D023", "at": "southeast"},
 	"school": {"name": "School Buses", "out": 453.9625, "code": "156.7", "at": "northeast"},
 }
+const SERVES := {"works": "the works crews", "parks": "the parks", "water": "the water department", "school": "the schools"}
 const TONES := ["67.0", "77.0", "88.5", "100.0", "103.5", "110.9", "123.0", "136.5", "146.2", "156.7", "173.8", "192.8", "203.5"]
 const CODES := ["D023", "D025", "D026", "D031", "D032", "D043", "D047", "D051", "D054", "D065", "D071", "D072", "D073", "D074", "D114", "D115"]
 
@@ -89,13 +90,40 @@ func setup(dir: String) -> bool:
 	_cover = d.cover
 	_high = Marshalls.base64_to_raw(d.heights) if d.heights != "" else PackedByteArray()
 	sites.clear()
+	# The prime site and the last one hang on the city's fiber. The others have a dish that looks at the prime one.
+	var main: String = d.sites[_prime(d.sites.map(func(s: Dictionary) -> String: return s.kind))].id
 	for s: Dictionary in d.sites:
-		sites.append(RadioSite.make(s, sites.size() + 1))
+		sites.append(RadioSite.make(s, sites.size() + 1, s.id != main and s.id != d.sites[-1].id))
+	var free: Array = d.sites.map(func(s: Dictionary) -> String: return s.id).filter(func(k: String) -> bool: return k != main)
+	var at := {}
+	for own: bool in [true, false]:
+		for k: String in REPEATERS:
+			if not at.has(k) and not free.is_empty() and (not own or REPEATERS[k].at in free):
+				at[k] = REPEATERS[k].at if own else free[0]
+				free.erase(at[k])
+	repeaters.clear()
 	for k: String in REPEATERS:
+		if not at.has(k):
+			continue
 		var r: Dictionary = REPEATERS[k].duplicate()
+		r.at = at[k]
 		r.merge({"id": k, "power": 50.0, "on": true, "listens": r.code, "rods": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "nuts": [true, true, true, true, true, true], "amp": 1.0})
 		repeaters[k] = r
 	return ok
+
+
+## The site the others hang on: the first on a roof, or the first there is.
+static func _prime(kinds: Array) -> int:
+	return maxi(0, kinds.find("roof"))
+
+
+func prime() -> RadioSite:
+	return sites[_prime(sites.map(func(s: RadioSite) -> String: return s.kind))]
+
+
+## A number in words, up to twelve.
+static func count(n: int) -> String:
+	return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"][n] if n <= 12 else str(n)
 
 
 func site(id: String) -> RadioSite:

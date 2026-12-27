@@ -1,6 +1,8 @@
 # Maps
 
-The game opens any folder in `maps/` that has a `map.json`. With more than one, the front page offers a
+The game opens any folder in `maps/` that has a `map.json`, the files it cannot do without (`Maps.FILES`) and the format it knows.
+Any other map is named on the front page with the reason, and cannot be chosen. If the map a player was last on is gone, the first map
+opens instead and the front page says so. With more than one, the front page offers a
 choice. It looks beside the project, beside the program, and in the player's own data folder.
 
 ## Adding one
@@ -16,8 +18,42 @@ choice. It looks beside the project, beside the program, and in the player's own
    (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
 5. Run the `map` part of the engine test. It covers every map it finds.
 
-No game code changes: what differs from map to map is in its settings, below. The one exception is the metro
-operator's jobs, which name the stations and lines of Merrimack.
+No game code changes: what differs from map to map is in its settings, below.
+
+## A map that is a download of its own
+
+Merrimack comes with the game. A further map takes some 300 MB, so it is a file of its own that players add if they want it.
+
+1. Put `apart: true` in the map's settings, and run `node tools/world/settings.mjs --list`. That writes `game/data/maps.json`, the
+   names the game knows when a map is not there. The `map-settings` test fails while the two differ.
+2. `tools/export.mjs` leaves the map out of the game. `node tools/pack_map.mjs <id> <version>` packs it into
+   `export/packages/CityWorksSimulator-<version>-map-<id>.citymap`: a zip with the map's folder in it.
+3. `node tools/smoke.mjs export/<target> <version> --pack=<that file>` starts a finished build, adds the pack and opens the map.
+
+The front page names each such map that is not installed, opens the page of the downloads, and has **Add a map** to choose the file.
+Dropping the file on the game's window does the same. A pack that lies in a maps folder or beside the program is offered there
+too. `MapPacks` (`core/map_packs.gd`) unpacks it into `maps/` in the player's own data folder, on another thread. After that it
+is a map like any other, and the file can be deleted. The game never goes online by itself.
+
+A pack holds a map's `.json`, `.bin` and `.png` files and nothing else: one with anything more is refused, and so is one that
+is cut short or made for another `Maps.FORMAT`. **An installed map stays when the game is upgraded.** So whoever changes what the build
+writes in a way that an older map cannot be played with has to raise `FORMAT` in `maps.gd` and `format` in `settings.mjs`: then the game asks
+for a new download, and does not open half a city.
+
+The `map-shape` test sees to it that somebody decides. `tools/world/shape.json` lists every file and field of a built map, and the
+test fails when a new build has others. Build both maps (`node tools/world/build.mjs merrimack`, and `testflat` with
+`--out=.tmp/maps/testflat`), and then:
+
+- Old maps still play, because the game does without the new field: `node tools/world/shape.mjs --old-maps-play="why they do"`.
+- They don't: raise the two numbers, build again, and `node tools/world/shape.mjs --new-format`.
+
+It does not see a number that means something else than before, or bytes that are packed in another way. Raise the format for those
+yourself. On your own computer the test looks at the small town only, and on GitHub at Merrimack as well.
+
+A career whose map is not installed opens on another map with its money, grade and parts. What it left on the missing one stays
+in the save until that map is back.
+
+The recorded street names of every map stay in the game, about 13 MB each.
 
 ## What the game reads of a map
 
@@ -31,13 +67,44 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `trades` | the trades the map offers. Without it, all of them. A trade also needs what it works on: `radio`, `cell`, `transit` or `metro` |
 | `agency` | who does what: `state`, `city`, `hospital`, and the company of a trade by the trade's id |
 | `playable` | `false` for a map that only the tools and tests use: it is not in the list of maps, nor in a release |
+| `apart` | `true` for a map that is a download of its own and does not come with the game: see [below](#a-map-that-is-a-download-of-its-own) |
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
 | `climate` | the coolest and the warmest of a clear day, in °F |
+| `style` | how the region looks: `newengland` (without it) or `southwest`. See [Styles](#styles) |
 | `middle` | where the signal technician's district is, x and z in meters |
 | `signStreets` | four street names for the signs in the sign shop |
 | `fuel` | the fuel brands' colors, by the first word of a station's name |
 | `signs` of one of the `premises` | the words on its signs, in the order they have in its plan |
-| `radio`, `cell` | where the radio sites and the phone carrier's towers are wanted |
+| `radio`, `cell` | where the radio sites and the phone carrier's towers are wanted: three of each at least, for their trades |
+| `units` | who is on the radio, each with the building it works out of: `{ 'Engine 71': 'firehouse' }`, or `''` for police, who patrol. Without it, the first map's (`Maps.UNITS`). A map that has it lists all of them |
+| `yours` | the engine, the medic unit and the signal truck that a player goes out as: `{ Engine: 'Engine 71' }`. Without it, the first of each in `units` |
+| `bases` | a building in the place of one the game knows by its id: `{ dpw: 'street_yard' }` |
+| `livery` | colors and words on vehicles and clothes, below |
+| `metro.texts` | the metro operator's stations, where the build's own choice does not suit: see [Metro](#metro) |
+
+The first word of a unit's name says what it is: `Unit` is a police car, then `Engine`, `Ladder`, `Signal`, `Line`, `Water`,
+`Road`, `Paving`, `Sanitation`, `Radio`, `Cell`, `Tow`, `Safety` (life safety) and `Medic`. Every map needs two police cars, two
+engines, and one each of `Ladder`, `Signal` and `Line`, because calls name them, and one for each trade it offers. The player's engine and medic unit
+work out of a building with the plan `fire_station`; the number on it is the one its name ends with.
+A unit that the recordings do not know is heard once the map has a bank of its own: `node tools/voice/build.mjs --count <id>`
+says how many clips that is.
+
+`livery` may have any of these. What it leaves out stays as on the first map.
+
+| Livery | |
+|---|---|
+| `bus` | three colors: body, skirt and stripe. The bus stops take the last two |
+| `fleet` | the numbers on the buses: `{ forty: 2114, thirty: 1406 }` |
+| `police` | three colors: stripe, thin line and letters |
+| `ambulance` | two colors: band and thin line |
+| `medical` | the words on the ambulance, before its number |
+| `engine` | the color of the fire engines |
+| `works` | four colors for the city's own trucks: the stripe, the letters and the rim of the seal, the seal's ground, and what is on it |
+| `works_words` | the words over the seal and under it: `['CITY OF {CITY}', 'PUBLIC WORKS']` |
+| `works_seal` | what is on the seal: `'mill'` or `'mesa'` |
+| `police_clothes`, `fire_clothes`, `medic_clothes` | two colors: top and trousers |
+
+`node tools/world/settings_test.mjs` checks that the build refuses what a map may not say.
 
 A trade that is not offered is on no list: not on the front page, not at the dispatcher's desk, and no call needs it.
 Its vehicles may still pass by.
@@ -48,17 +115,67 @@ A career belongs to the company and goes along to any map: money, days, parts, a
 place stays with its map: open calls, the job in hand, where the truck stands, and what was changed in the street.
 `Keeper.turn` puts that aside, under `maps` in the save, when a career is opened on another map, and takes it out again
 when the player is back. What belongs to a place is in `Keeper.HERE` and `Keeper.HERE_SHOP`: a trade that saves something
-new of that kind adds its name there.
+new of that kind adds its name there. The `maps` test fails on a name that is neither there nor in its list of what travels.
 
 ## The map for the tests
 
-`tools/world/maps/testflat.mjs` is a small town with other names and fewer trades. `tools/test.mjs` builds it into
+`tools/world/maps/testflat.mjs` is a small town with other names, units, colors and stations, and fewer trades. `tools/test.mjs` builds it into
 `.tmp/maps`, never into `game/maps`, so it is in no release. `--maps=<folder>` makes the game look there too.
 
 `tools/world/maps/testdry.mjs` is the same town, half of it 30 m higher, with the power and water of a hot, dry city, built into `.tmp/dry`.
 
-What is New England's and not the map's: the house and building styles, the trees and the signal styles
-in the tools. A map in another region would want its own there.
+`tools/world/maps/testlook.mjs` is the same town in the desert, with one of every kind of land the style `southwest` can
+fill. It is for looking at (`--shot=`, `--map=testlook`) and for `tools/world/styles_test.mjs`.
+
+## Styles
+
+A map's `style` says what region it looks like. It has two halves that go by the same name:
+
+| | |
+|---|---|
+| `tools/world/styles.mjs` and `styles/` | what is built and planted: models, walls, colors, names over shops, how lots are laid out, what grows where nothing was built, and the land past the edge of the map |
+| `game/scripts/world/scenery.gd` | what the game draws differently: desert ground, plaster, the sky, haze, and how often it rains |
+
+`PIECES` in `styles.mjs` lists everything the build asks a style for. A style has to say something about each, `null` if
+it has no use for it. Nothing falls back on another region: asking for what is not there stops the build, and so do a model
+or a wall of another style in a finished map.
+
+A map of the Southwest may say more about its land than the game knows of. `districtAt` keeps to the names the game has (downtown,
+mill, urban, suburb, retail, office, industrial, rural). `landAt`, for the build alone, may also say:
+
+| `landAt` | What stands there |
+|---|---|
+| `downtown` | plastered buildings wall to wall, taller toward the middle of the map |
+| `urban` | bungalows and flats over their parking; strips of shops on the large streets |
+| `suburb` | tiled houses behind block walls; on the large streets only the sound wall and its planting |
+| `retail` | strips and large stores behind their parking |
+| `office` | offices of a few floors on lawns |
+| `industrial`, `port` | warehouses of concrete panels; at the port also stacked containers and gantries |
+| `resort` | hotel towers over a low hall, with lawns, palms and parking decks |
+| `highway` | motels, a main street of low fronts, homes on open lots |
+| `rural` | open desert, a home here and there |
+
+Also for the build alone: `damp`, 0 to 1 at a place, for cottonwoods and green along a ditch or river (mesquite at 0.3 to 0.6, as
+in a dry wash); `ridge`, how high the mountains stand in a direction (`Math.atan2(z, x)`, 1 is usual, 0 leaves a gap); `sea`, the
+height of open water, drawn to the horizon where `ridge` is 0; `shops` and `big`, names of its own.
+
+Streets that lie more than about 100 m apart leave ground between them that no lot reaches. In `resort`, `port`, `industrial`,
+`retail`, `office` and `downtown` the style fills it (`inside` in `tools/world/styles/southwest.mjs`): halls, more towers, pools and
+lawns, parking; or fields of containers, tanks and sheds, and the rest paved. Where `port` meets the water, cranes stand along it.
+
+For Mesa Quieta that is `style: 'southwest'` and `landAt, damp, ridge, sea: SEA` in the default export of `mesaquieta.mjs`. Without
+`sea` the gap in its mountains shows bare plain where the open water should be.
+
+A building that can be gone into is the same inside on every map. Outside, `outside` and `edge` in `game/scripts/world/scenery.gd` say
+what takes the place of the brick in its plan. The signal styles in the tools are still New England's.
+
+A model called `name~far` in a style's list is drawn in place of `name` in the squares that are not close by, sooner with less surface
+detail in the settings. Give one to what stands about in hundreds and costs the most triangles. The houses of both styles have them,
+and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`). The game makes its own
+for parked cars.
+
+A drive never takes the place of a STOP or ONE WAY sign: `H.driveway` lays none there, and a lot asks `H.clearOfSigns` first, so that it
+is built where its drive has room.
 
 A railroad is optional: export `rail: { x, name }`, where `x(z)` is the track. The build finds the streets it
 crosses, levels them, and marks them; the game adds the gates and ties in the nearest signal.
@@ -250,7 +367,7 @@ least green) and `stages` (two-stage boxes).
 ## Metro
 
 `metro` in the map's settings names the agency, the headway in seconds and the lines. Merrimack's are in
-`tools/world/maps/merrimack_metro.mjs`. A line has an id, a name, a letter, a color, the points its track goes through and its
+`tools/world/maps/merrimack_metro.mjs`. One line is enough, with three stations at least and one yard. A line has an id, a name, a letter, a color, the points its track goes through and its
 stations from one end to the other. A station says where it is and whether its platform is an island or at the sides. It can
 be `open` (above ground), or `below` another one, where two lines cross. `tight` allows a station with one way in where the
 street has little room, and `yard` puts the yard and the crew room behind the last station of a line.
@@ -259,6 +376,11 @@ street has little room, and `yard` puts the yard and the crew room behind the la
 station it looks for ways in that keep clear of the road, driveways, hydrants and crosswalks, and cuts the stairs out of the
 ground. It stops the build if a station has no way in. It runs after the streets and signals are finished and changes none of
 them. A map that leaves `metro` out has no trains and no operator's trade.
+
+The operator's runs find their stations on the line with the yard, and trains are taken over where two lines meet, or
+halfway. The words for them come from the names of the stations and lines (`MetroNet.runs`). `texts` in the metro's settings changes
+any of it: a station's id for `out`, `first`, `meet`, `past` or `work`, and `power`, the words for where the power is off.
+Without a second line there is no relief on it.
 
 ## Buses
 

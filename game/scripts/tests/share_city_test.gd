@@ -200,6 +200,7 @@ func _go() -> void:
 	await _real()
 	_books()
 	await _on_top()
+	_halves()
 	await _hostile()
 	await _flood()
 	_end()
@@ -409,6 +410,56 @@ func _hopper() -> void:
 	c.always = false
 
 
+## Two on one garbage truck: the other loads, tags and brings the carts back, and the host's truck does the rest.
+func _on_the_crew(c: Sanitation) -> void:
+	var t := c.truck
+	var list := func() -> Array: return guest.facts.get("trash.round", {}).get("1", [])
+	ok(await until(func() -> bool: return not list.call().is_empty()), "crew: the other knows what stands at the stop")
+	ok(TrashMate.sound(bytes_to_var(var_to_bytes(list.call()))), "crew: and their game takes it: %s" % [list.call()])
+	for bad: Variant in [3, [3], [[1, "sofa", "", "", Vector3.ZERO]], [[1, "cart", "", "", Vector3(NAN, 0, 0)]], [["1", "cart", "", "", Vector3.ZERO]]]:
+		ok(not TrashMate.sound(bad), "crew: %s is no list of trash" % [bad])
+	# A cart of trash that anybody may take, behind the truck.
+	var s := c.route.stops[0]
+	var e := {}
+	for q: Dictionary in s.elems:
+		if q.what == "cart" and q.want == "take":
+			e = q
+	if e.is_empty():
+		ok(false, "crew: there is a cart at the first stop")
+		return
+	var cart: TrashCart = e.node
+	var k := "1:%d" % cart.get_instance_id()
+	var told := func() -> Variant: return guest.facts.get("trash.ask", {}).get(k)
+	guest.say("facts", Party._pack([["trash.ask", k, ["load", id, ""]]]))
+	ok(await until(func() -> bool: return told.call() is Array and told.call()[0] == "no"), "crew: with the pump off they are told why not")
+	guest.say("facts", Party._pack([["trash.ask", k, null]]))
+	await until(func() -> bool: return not c.mate.asks.has(k))
+	t.packer.press("pto")
+	guest.say("facts", Party._pack([["trash.ask", k, ["load", id, ""]]]))
+	ok(await until(func() -> bool: return e.got == "take" and cart.empty), "crew: they tip a cart into the truck")
+	ok(await until(func() -> bool: return list.call().any(func(q: Array) -> bool: return q[0] == cart.get_instance_id() and q[1] == "empty")), "crew: and see that it is empty")
+	guest.say("facts", Party._pack([["trash.ask", k, ["back", id, ""]]]))
+	ok(await until(func() -> bool: return not cart.hung and c.route.put_back(s, cart)), "crew: they take it back to the curb")
+	guest.say("facts", Party._pack([["trash.ask", "1:77", ["load", id, ""]]]))
+	ok(await until(func() -> bool: return guest.facts.get("trash.ask", {}).get("1:77", [""])[0] == "no"), "crew: what is not there cannot be loaded")
+	guest.say("facts", Party._pack([["trash.ask", "1:77", null]]))
+	# The same the other way round: this player walks up to somebody else's truck.
+	var n := c.mate
+	n.rows[str(id)] = [[5, "cart", "Trash cart 0005", "propane tank", g.player.global_position + Vector3(2, 0, 0)]]
+	k = "%d:5" % id
+	ok(await until(func() -> bool: return n._spots.has(k)), "crew: there is something to point at on a mate's round")
+	if n._spots.has(k):
+		var u: Usable = n._spots[k]
+		u.second.call()
+		ok("propane" in Usable.say(u.label), "crew: a look under the lid says what is in it")
+		u.second.call()
+		ok(n.asks.get(k, [""])[0] == "tag", "crew: then it is tagged")
+	n.asks.erase(k)
+	n.rows.erase(str(id))
+	ok(await until(func() -> bool: return n._spots.is_empty()), "crew: and it goes when the round goes on")
+	t.packer.press("pto")
+
+
 ## A train that the other drives, and what the host says of any.
 func _trains() -> void:
 	var m: Metro = g.main.metro
@@ -461,6 +512,7 @@ func _trade(trade: String, which: Array) -> void:
 		if trade == "metro" and kind == which[0]:
 			await _trains()
 		if trade == "sanitation" and kind == which[0]:
+			await _on_the_crew(c)
 			await _hopper()
 		var odd := _refused()
 		ok(odd.is_empty(), "%s: another player's game takes all of it: %s" % [name_, odd])
@@ -1024,7 +1076,8 @@ func _on_top() -> void:
 		ok(absf(p.global_position.y - at.y) < 0.3, "a player %.0f m under the ground is put back on it: %.2f m off" % [deep, p.global_position.y - at.y])
 		p.global_position = at
 		p.velocity = Vector3.ZERO
-	# The same over a tunnel: there is a floor to land on down there, and no way up from it.
+	# The same over a tunnel: there is a floor to land on down there, and no way up from it. All of them is under the street,
+	# for what still sticks out of it is pushed up by itself.
 	var floor_ := StaticBody3D.new()
 	var box := CollisionShape3D.new()
 	box.shape = BoxShape3D.new()
@@ -1034,7 +1087,7 @@ func _on_top() -> void:
 	floor_.global_position = at - Vector3(0, 7.0, 0)
 	for i in 20:
 		await get_tree().physics_frame
-	p.global_position = at - Vector3(0, 1.0, 0)
+	p.global_position = at - Vector3(0, 2.4, 0)
 	p.velocity = Vector3(0, -2.0, 0)
 	await get_tree().create_timer(2.5).timeout
 	ok(absf(p.global_position.y - at.y) < 0.3, "nor do they end up in a tunnel under the street: %.2f m off" % (p.global_position.y - at.y))
@@ -1048,13 +1101,27 @@ func _on_top() -> void:
 	var ends := PhysicsRayQueryParameters3D.create(bus * Vector3(0, 1.4, -9.0), bus * Vector3(0, 1.4, 0), 2, [g.truck.get_rid()])
 	var nose := g.get_world_3d().direct_space_state.intersect_ray(ends)
 	ok(not nose.is_empty() and absf((bus.affine_inverse() * nose.position).z + 6.1) < 0.4, "a mate's bus is solid all the way to its nose: %s" % [nose.get("position")])
-	await g.join_mate(7777)
+	# The free place that is found is 14 m before it.
+	await g._travel("a mate", bus.origin, true, func() -> Array: return [bus * Vector3(0, 0, -14.0), spot[1]])
 	var off := bus.affine_inverse() * g.truck.global_position
 	ok(off.length() > 9.0 and not (off.z < 0.0 and off.z > -40.0 and absf(off.x) < 3.2), "whoever comes to a bus at its stop is not put in its way: %s from it" % off)
 	p.global_position = at
 	p.velocity = Vector3.ZERO
 	Party._went(7777)
 	await get_tree().physics_frame
+
+
+## The save of somebody who keeps the books of the signals, on another computer than the host's, is let in with a job half done.
+func _halves() -> void:
+	var s: SignalSite = g.signals.awake[0] if not g.signals.awake.is_empty() else g.signals.sites[0]
+	for kind: String in ["flasher", "walk_led", "ls_open"]:
+		g.jobs.practice = true
+		g.jobs.take(g.jobs.make(kind, s))
+		var d: Dictionary = g.keeper.half(g.jobs)
+		ok(not d.is_empty(), "%s can be written down half done" % kind)
+		Fit.why = ""
+		ok(Fit.career("career.json", JSON.stringify({"money": 10.0, "half": d})), "and the host lets it in: %s" % Fit.why)
+		g.jobs.give_up()
 
 
 ## Every kind of message, spoiled, both ways: to the host from a player, and to a player from the host. The city goes on

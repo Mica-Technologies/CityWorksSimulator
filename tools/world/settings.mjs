@@ -1,6 +1,8 @@
 // What the game reads of a map besides its streets, all of it in map.json: its names, the trades it offers, its weather.
 // The build writes it. After a change to these settings alone, this is enough, and takes no time:
 //   node tools/world/settings.mjs [map] [--out=folder]
+// And after a change to a map that is a download of its own (`apart`), for the list of those in the game:
+//   node tools/world/settings.mjs --list
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,8 +11,16 @@ import { fileURLToPath } from 'node:url';
 export const TRADES = ['signal', 'fire', 'power', 'water', 'paving', 'sanitation', 'bus', 'road', 'snow', 'tow', 'radio', 'cell', 'dispatch', 'engine', 'medic', 'police', 'zone', 'metro'];
 /** What a trade cannot do without, by its name in the map's settings. */
 const NEEDS = { radio: 'radio', cell: 'cell', bus: 'transit', metro: 'metro' };
+/** The fewest that a trade's lessons and calls work with: they compare one site with its neighbors, and run a train between stations. */
+const FEWEST = 3;
+/** Units the calls cannot do without: the first word of a unit's name says what it is. The other trades need one of their own. */
+const CREWS = { Unit: 2, Engine: 2, Ladder: 1, Signal: 1, Line: 1 };
+const CREW_OF = { water: 'Water', road: 'Road', paving: 'Paving', sanitation: 'Sanitation', radio: 'Radio', cell: 'Cell', tow: 'Tow', fire: 'Safety', medic: 'Medic' };
 /** Trades that a company with a name of its own does: `agency` has to give it. */
 const COMPANIES = ['power', 'paving', 'tow', 'cell', 'fire', 'radio', 'bus', 'metro'];
+
+/** What a map can paint its own way, and how many colors each takes: see Maps.livery. 0 is for words, numbers and names. */
+const LIVERY = { bus: 3, police: 3, ambulance: 2, engine: 1, police_clothes: 2, fire_clothes: 2, medic_clothes: 2, medical: 0, fleet: 0, works: 4, works_words: 0, works_seal: 0 };
 
 export function settings(MAP, { seed, chunk, signals }) {
 	const trades = (MAP.trades || TRADES).filter((t) => !NEEDS[t] || MAP[NEEDS[t]]), agency = MAP.agency || {};
@@ -19,14 +29,54 @@ export function settings(MAP, { seed, chunk, signals }) {
 	if (!trades.includes('signal')) throw new Error(`${MAP.id}: every map has the signal trade`);
 	const nameless = COMPANIES.filter((t) => trades.includes(t) && !agency[t]);
 	if (nameless.length) throw new Error(`${MAP.id}: agency gives no name for ${nameless.join(', ')}`);
+	const few = (what, l) => { if (l.length < FEWEST) throw new Error(`${MAP.id}: ${what} needs at least ${FEWEST}, and there ${l.length === 1 ? 'is' : 'are'} ${l.length}`); };
+	if (trades.includes('radio')) few('radio (sites)', MAP.radio);
+	if (trades.includes('cell')) few('cell (sites)', MAP.cell.sites);
+	if (trades.includes('metro')) {
+		for (const l of MAP.metro.lines) few(`metro ${l.id} (stations)`, l.stations);
+		if (MAP.metro.lines.filter((l) => l.stations.at(-1).yard).length !== 1) throw new Error(`${MAP.id}: metro needs one yard, at the last station of a line`);
+	}
+	// A map with units of its own lists all of them, each with the building it works out of. Police patrol: ''.
+	const { units, bases = {} } = MAP, ids = (MAP.premises || []).map((p) => p.id);
+	for (const [part, id] of Object.entries(bases)) if (!ids.includes(id) || ids.includes(part)) throw new Error(`${MAP.id}: bases gives ${part} to ${id}, ${ids.includes(id) ? `and there is a ${part} too` : 'which is no building'}`);
+	const yours = {};
+	for (const u of Object.values(MAP.yours || {})) if (!units?.[u]) throw new Error(`${MAP.id}: yours names ${u}, which is not in units or has no building`);
+	if (units) {
+		const of = (word) => Object.keys(units).filter((u) => u.split(' ')[0] === word);
+		const least = { ...CREWS, ...Object.fromEntries(trades.filter((t) => CREW_OF[t]).map((t) => [CREW_OF[t], 1])) };
+		for (const [word, n] of Object.entries(least)) if (of(word).length < n) throw new Error(`${MAP.id}: units needs ${n} called ${word}`);
+		for (const [u, id] of Object.entries(units)) {
+			if (!/^[A-Z][a-z]+ \d+$/.test(u)) throw new Error(`${MAP.id}: a unit is a word and a number, and not ${u}`);
+			if (id && !ids.includes(bases[id] || id)) throw new Error(`${MAP.id}: ${u} works out of ${id}, which is no building`);
+		}
+		for (const word of ['Engine', 'Medic', 'Signal']) if (of(word).length) yours[word] = MAP.yours?.[word] || of(word)[0];
+		for (const [t, word] of [['engine', 'Engine'], ['medic', 'Medic']]) if (trades.includes(t) && MAP.premises.find((p) => p.id === (bases[units[yours[word]]] || units[yours[word]]))?.plan !== 'fire_station') throw new Error(`${MAP.id}: ${yours[word]} has to work out of a fire station`);
+	}
+	for (const [k, v] of Object.entries(MAP.livery || {})) {
+		const n = LIVERY[k];
+		if (n === undefined) throw new Error(`${MAP.id}: there is no livery called ${k}`);
+		if (n && ([v].flat().length !== n || [v].flat().some((c) => !/^#[0-9a-f]{6}$/i.test(c)))) throw new Error(`${MAP.id}: the livery ${k} takes ${n} color${n > 1 ? 's' : ''} such as #15306b`);
+	}
 	const signs = Object.fromEntries((MAP.premises || []).filter((p) => p.signs).map((p) => [p.id, p.signs]));
 	return {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
-		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '',
-		...(MAP.playable === false && { playable: false }),
+		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
+		...(units ? { units, yours } : {}), ...(MAP.bases ? { bases } : {}), ...(MAP.livery ? { livery: MAP.livery } : {}),
+		...(MAP.playable === false && { playable: false }), ...(MAP.apart && { apart: true }),
 		// Only where a map gives them: how its power and its water are laid.
 		power: MAP.power, water: MAP.water,
 	};
+}
+
+/** The maps that are a download of their own, for the game to name when they are not there: game/data/maps.json. */
+export const LIST = path.join(import.meta.dirname, '../../game/data/maps.json');
+export async function apart() {
+	const out = [];
+	for (const f of fs.readdirSync(path.join(import.meta.dirname, 'maps')).sort()) {
+		const MAP = (await import(`./maps/${f}`)).default;
+		if (MAP?.apart) out.push({ id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about });
+	}
+	return JSON.stringify(out, null, '\t') + '\n';
 }
 
 export const writeSettings = (dir, MAP, built) => fs.writeFileSync(path.join(dir, 'map.json'), JSON.stringify(settings(MAP, built), null, '\t'));
@@ -38,7 +88,10 @@ export function outOf(id) {
 	return dir;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes('--list')) {
+	fs.writeFileSync(LIST, await apart());
+	console.log(`${LIST} written`);
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const id = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'merrimack', dir = outOf(id);
 	const was = JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8'));
 	writeSettings(dir, (await import(`./maps/${id}.mjs`)).default, was);

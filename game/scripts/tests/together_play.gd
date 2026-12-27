@@ -4,7 +4,7 @@ extends ResumePlay
 ## a trade from beginning to end by its own walk-through. On the way, and when it is done, both have to have the same city.
 ##   godot --headless --path game -- --auto=together --trade=water --only=leak
 ## `--host=tow` says which trade the host is in, and `--same` puts them in one. `--late` turns it round: the host works, and the other comes half way.
-## `--leave` has the other go half way and come back to the call.
+## `--leave` has the other go half way and come back to the call. Not with `--late`: the host would close the company behind it.
 
 var folder := ""
 var port := 0
@@ -43,7 +43,7 @@ func told(text: String, secs := 60.0) -> bool:
 func call_() -> void:
 	SavePlay.aside()
 	# As many pictures as a modest computer draws: the walk-throughs count their tries by them.
-	Engine.max_fps = 30
+	Engine.max_fps = int(GameState.args.get("fps", "30"))
 	if GameState.args.has("port"):
 		port = int(GameState.args.port)
 		folder = GameState.args.folder
@@ -66,6 +66,9 @@ func _host() -> void:
 	var trade: String = GameState.args.get("trade", "water")
 	kind = GameState.args.get("only", KINDS[trade][0])
 	var late := GameState.args.has("late")
+	if late and leave_at > 0:
+		t.ok(false, "--late has the host do the work, and it cannot leave its own company: take --late or --leave")
+		return
 	while not Party.open(port):
 		port += 1
 	GameState.trade = trade if late else _own_trade(trade)
@@ -86,7 +89,7 @@ func _host() -> void:
 
 func _start(trade: String) -> void:
 	var a := PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", _log(), "--", "--auto=together", "--port=%d" % port, "--folder=" + folder, "--trade=" + trade, "--only=" + kind])
-	for k: String in ["same", "host", "late", "leave", "stall", "steps", "map", "maps", "seed"]:
+	for k: String in ["same", "host", "late", "leave", "stall", "fps", "steps", "map", "maps", "seed"]:
 		if GameState.args.has(k):
 			a.append("--%s=%s" % [k, GameState.args[k]])
 	pid = OS.create_process(OS.get_executable_path(), a)
@@ -105,7 +108,15 @@ func _look_on() -> void:
 			if pid != 0 and not OS.is_process_running(pid) or not Party.on:
 				break
 			continue
-		if "list this" in heard:
+		if "lamps on" in heard or "lamps off" in heard:
+			var on := "lamps on" in heard
+			heard.erase("lamps on" if on else "lamps off")
+			var m: Mate = Party.mates.values()[0]
+			var see := func() -> bool: return (m._strobes != null and m._strobes.visible and m._strobes.mesh != null) == on
+			t.ok(await until(see, 15.0), "the lamps of the other's truck are %s here too: %s" % ["on" if on else "off", m._kind])
+			print("  together: the lamps of the other's %s are %s here" % [m._kind, "on" if m._strobes and m._strobes.visible else "off"])
+			Party.say("lamps seen")
+		elif "list this" in heard:
 			heard.erase("list this")
 			game.work.open.push_front(game.keeper.unpack_job(game.work, _read("other").call))
 		elif "compare" in heard:
@@ -273,9 +284,22 @@ func _other() -> void:
 	GameState.trade = trade
 	await game.begin("new")
 	t.ok(await until(func() -> bool: return Party.mates.size() == 1, 30.0), "the host is seen")
+	await _lamps()
 	await _whole(trade)
 	Party.say("all done")
 	await t.get_tree().create_timer(1.0).timeout
+
+
+## The cones come off the truck, so its lamps flash, and go back on: the host has to see both.
+func _lamps() -> void:
+	var v := game.truck
+	if v == null or not Fleet.has(v.kind) or v.kind.begins_with("parking"):
+		return
+	for on: bool in [true, false]:
+		v.set_cones(on)
+		t.ok(Fleet.flashes(v.shown()) == on, "lamps: %s here" % v.shown())
+		Party.say("lamps on" if on else "lamps off")
+		t.ok(await told("lamps seen", 40.0), "lamps: the host has looked")
 
 
 func _whole(trade: String) -> void:

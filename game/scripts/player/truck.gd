@@ -226,7 +226,7 @@ func _turn_into(to: String) -> void:
 ## The life safety technician drives a van: no bucket, no cones, its shelves behind the side and rear doors.
 func be_van() -> void:
 	# A truck another trade brought along has its own looks. Only a test goes from one trade to the next like that.
-	if _view == null:
+	if _view == null or bins.is_empty():
 		return
 	kind = "service"
 	eyes = CabKit.eye(kind)
