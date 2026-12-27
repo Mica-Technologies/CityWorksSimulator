@@ -1,6 +1,7 @@
 extends Node
 ## Careers that a released version saved still open, with nothing lost. Each is opened, carried on and saved again, and
 ## everything that was in the old file has to be in the new one. They are in tests/saves, in a folder for each release.
+## Those in first_pre_release are for resume_play.gd (--old), which takes up jobs that were left half done.
 ##   godot --headless --path game res://scenes/old_saves_test.tscn -- --test [--only=tow,power]
 ## For the next release, with that release's own code and map: put this file and its scene there if they are missing, and
 ##   godot --headless --path game res://scenes/old_saves_test.tscn -- --test --make=<full path>/game/scripts/tests/saves/<release>
@@ -49,6 +50,8 @@ func _ready() -> void:
 				DirAccess.copy_absolute(own.path_join(f), String(GameState.args.make).path_join(f))
 	else:
 		for release in DirAccess.get_directories_at(HERE):
+			if not FileAccess.file_exists(HERE.path_join(release).path_join("career.json")):
+				continue
 			for f in DirAccess.get_files_at(HERE.path_join(release)):
 				DirAccess.copy_absolute(HERE.path_join(release).path_join(f), own.path_join(f))
 			for t: String in trades:

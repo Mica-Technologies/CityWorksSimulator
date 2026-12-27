@@ -146,7 +146,8 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 | What | Command |
 |---|---|
 | The map against the MUTCD, without writing it | `node tools/world/build.mjs merrimack 603 --check` (about half a minute; `--all` lists every place) |
-| Careers of released versions | `godot --headless --path game res://scenes/old_saves_test.tscn -- --test`: every trade's career from each release in `game/scripts/tests/saves` opens, goes on and is saved again with nothing lost. How to add those of the next release is at the top of `old_saves_test.gd`. Those in the folder `midjob` were each left in the middle of a job, and `godot --headless --path game --fixed-fps 30 -- --auto=resume --old` takes every job up where it was left (`--only=water+tow`) |
+| Careers of released versions, nothing lost | `godot --headless --path game res://scenes/old_saves_test.tscn -- --test` (`old-saves`): every trade's career from each release opens, goes on and is saved again, and each thing in the old file is in the new one. They are in `game/scripts/tests/saves`, in a folder for each release; how to add those of the next is at the top of `old_saves_test.gd` |
+| Careers of released versions, in the middle of a job | `godot --headless --path game --fixed-fps 30 -- --auto=resume --old` (`old-saves-first`): careers that the first pre-release wrote with a job half done, in `game/scripts/tests/saves/first_pre_release`. Once the scene stands, the job is as far as it was, and the player is told of nothing that was lost, or, where the city was built anew, that the calls are new (`--only=water+tow`) |
 | What a map may say | `node tools/world/settings_test.mjs`: too few sites or stations, units with no building, a livery nobody wears: the build refuses each and says why |
 | The MUTCD checks themselves | `node tools/world/mutcd_test.mjs`: a good intersection and good streets pass, and each rule broken on purpose is found at its own level |
 

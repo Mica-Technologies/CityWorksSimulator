@@ -72,7 +72,7 @@ func call_() -> void:
 
 ## `--old`: careers that the first pre-release wrote, each left in the middle of a job. They have to open in this version,
 ## with the job as it was left. One file a trade; when the city is built anew their calls go, and that has to be said.
-const OLD := "res://scripts/tests/saves/v0.1.0-pre/midjob"
+const OLD := "res://scripts/tests/saves/first_pre_release"
 
 
 func _old(id: String) -> void:
