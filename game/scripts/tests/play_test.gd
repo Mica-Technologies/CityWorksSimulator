@@ -848,6 +848,8 @@ func _obey(st: Dictionary) -> void:
 	Kit.tool = "meter" if verb == "meter" else "hands"
 	match verb:
 		"read": c.go_on()
+		# A call that was left and starts over begins at the shop.
+		"go": await game.arrive(game.jobs.active.site, true)
 		"key": game.signals.cabs[game.jobs.active.site.id].panel.key(id.get_slice("/", 1))
 		"fetch":
 			if st.act.size() > 2:

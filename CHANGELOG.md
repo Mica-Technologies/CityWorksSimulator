@@ -39,6 +39,9 @@ What has landed since the second pre-release.
 
 ### Better
 
+- **Paving:** the machines have a real seat, a desk with switches and levers, and a screen that says how fast you go and
+  whether the drum, broom, spray bar, augers or water are on. The tack truck has a proper cab
+- **Parking enforcement:** the floor of the car no longer covers the cup and the papers beside you
 - The road work and traffic control trucks take less out of the computer, near by and down the street
 - The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood
 - The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
@@ -59,6 +62,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
+- Drivers no longer go on at a yellow light when they would reach the line after it turns red
 - **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
   report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent

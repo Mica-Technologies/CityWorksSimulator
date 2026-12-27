@@ -84,6 +84,21 @@ export class Path {
 		const n = Math.max(1, Math.ceil((b - a) / step - 1e-6));
 		return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
 	}
+	/**
+	 * The line from a point every `step` metres, and more of them where it bends, so that it is nowhere further than `off`
+	 * from the path itself.
+	 */
+	trace(step, off) {
+		const s = this.stations(0, this.length, step), out = [this.at(0)];
+		const fill = (a, b) => {
+			const p = this.at(a), q = this.at(b), l = dist(p, q) || 1;
+			let worst = off, at = null;
+			for (let i = 0; i < this.pts.length; i++) if (this.s[i] > a + 0.01 && this.s[i] < b - 0.01) { const d = Math.abs(cross(sub(this.pts[i], p), sub(q, p))) / l; if (d > worst) { worst = d; at = this.s[i]; } }
+			if (at !== null) { fill(a, at); fill(at, b); } else out.push(q);
+		};
+		for (let i = 1; i < s.length; i++) fill(s[i - 1], s[i]);
+		return out;
+	}
 	slice(a, b) {
 		const out = [this.at(a)];
 		for (let i = 0; i < this.pts.length; i++) if (this.s[i] > a + 0.01 && this.s[i] < b - 0.01) out.push(this.pts[i]);
