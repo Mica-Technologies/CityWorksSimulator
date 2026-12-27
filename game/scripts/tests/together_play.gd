@@ -76,6 +76,9 @@ func _host() -> void:
 	GameState.trade = trade if late else _own_trade(trade)
 	await game.begin("new")
 	game.keeper.forced = true
+	if game.trade == "parking" and trade == "sweep" and not SweepDays.today(game).is_empty():
+		# Within the hours on the signs.
+		game.signals.set_clock((float(SweepDays.signs(game)[SweepDays.today(game)[0]][1]) + 0.1) * 3600.0)
 	if late:
 		me_first = true
 		await _whole(trade)
@@ -101,6 +104,27 @@ func _log() -> String:
 	return folder.path_join("other.txt")
 
 
+var _ahead := {}                     # the call of an officer who goes ahead of the other's sweeper
+
+func _go_ahead() -> void:
+	var o := game.enforcement
+	var deal := CurbDeal.make(game.main.world, RandomNumberGenerator.new())
+	var fit := SweepDays.on_route(game).filter(func(k: Vector2i) -> bool:
+		deal.stays = SweepDays.left_on_route(game, k)
+		return deal.rules.curbs.has(k) and deal.suits("clean", k, o.time()) and deal.worth_it(k))
+	_ahead = o.make("clean")
+	o._find_place(_ahead)
+	print("  together: %d of the other's %d curbs have somebody to ticket, and the officer goes to %s" % [fit.size(), SweepDays.on_route(game).size(), _ahead.get("spot", "")])
+	if not _ahead.has("edge"):
+		return
+	var k := Vector2i(int(_ahead.edge), int(_ahead.side))
+	t.ok(fit.is_empty() or k in fit, "together: the officer is sent ahead of the other's sweeper")
+	o.take(_ahead)
+	if k in fit:
+		var stays := Array(SweepDays.left_on_route(game, k))
+		t.ok(not o.active.info.cars.is_empty() and o.active.info.cars.all(func(q: Dictionary) -> bool: return stays.any(func(s: float) -> bool: return absf(s - float(q.s)) < 1.0)), "together: and finds the cars that the sweeper goes around: %d" % o.active.info.cars.size())
+
+
 ## The host goes where the other is, and says what its city is like when it is asked.
 func _look_on() -> void:
 	var end := Time.get_ticks_msec() + int(GameState.args.get("most", "900")) * 1000
@@ -110,6 +134,8 @@ func _look_on() -> void:
 			if pid != 0 and not OS.is_process_running(pid) or not Party.on:
 				break
 			continue
+		if game.trade == "parking" and _ahead.is_empty() and not SweepDays.on_route(game).is_empty():
+			_go_ahead()
 		if "lamps on" in heard or "lamps off" in heard:
 			var on := "lamps on" in heard
 			heard.erase("lamps on" if on else "lamps off")
