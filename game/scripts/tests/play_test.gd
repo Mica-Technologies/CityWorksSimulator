@@ -549,6 +549,24 @@ func _detect() -> void:
 			await frames(30)
 			ok(game.windows.open_ == "detector", "the %s card shows its page" % kind)
 			await pic("see_%s%s" % [kind, "_" + bad if bad != "" else ""])
+			if bad == "zones":
+				# Zones that are moved and not saved are where they were, and those that are saved are not.
+				for keep: bool in [false, true]:
+					if game.windows.open_ != "detector":
+						GameState.detector.emit(s, 1)
+						await frames(3)
+					var was: Vector2 = s.sensors[0].shift
+					var by := {}
+					for b: Button in game.windows._hold.find_children("*", "Button", true, false):
+						by[b.text] = b
+					for k in 10:
+						by.Farther.pressed.emit()
+					if keep:
+						by["Save zones"].pressed.emit()
+					ok(s.sensors[0].shift != was, "the zones move on the picture")
+					game.windows.close()
+					await frames(2)
+					ok((s.sensors[0].shift != was) == keep, "and are kept only when they are saved: %s, %s" % [was, s.sensors[0].shift])
 			game.windows.close()
 			await frames(2)
 		if not s.sensors.is_empty():
@@ -901,6 +919,12 @@ func _aim_at(id: String) -> Usable:
 			if p.target != u:
 				continue
 			await frames(2)
+			# Set down first: from three centimetres up, a small button slips from under the crosshair.
+			for i in 30 if p.perch.is_empty() else 0:
+				await get_tree().physics_frame
+				if i > 1 and p.is_on_floor():
+					break
+			await frames(1)
 			var d := at - p.cam.global_position
 			p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 			await frames(2)
@@ -1591,6 +1615,34 @@ func _shift() -> void:
 	game.jobs.practice = true
 
 
+## Down the street of a study at the pace of traffic, on the clock.
+func _drive_study(o: Dictionary) -> void:
+	await game.arrive(o.street.sites[0], true)
+	game.truck.set_process(false)
+	game.truck.set_physics_process(false)
+	p.truck = game.truck
+	var had: int = o.runs.size()
+	var c: Corridor = o.street
+	var x := 0.0
+	for i in 4000:
+		x += 6.0
+		game.signals.clock += 0.45
+		var at := 0.0
+		for k in c.path.size() - 1:
+			var d := c.path[k].distance_to(c.path[k + 1])
+			if x < at + d:
+				game.truck.global_position = c.path[k].lerp(c.path[k + 1], (x - at) / d)
+				break
+			at += d
+		game.truck.speed = 13.0
+		game.projects._follow()
+		if o.runs.size() > had or x > c.length() + 50.0:
+			break
+	p.truck = null
+	game.truck.set_process(true)
+	game.truck.set_physics_process(true)
+
+
 ## A timing study from the tablet to the last mile.
 func _study() -> void:
 	game.crashes.set_process(false)
@@ -1610,6 +1662,11 @@ func _study() -> void:
 		await get_tree().process_frame
 	ok(not o.before.is_empty(), "the street as it was is simulated")
 	await pic("study_before")
+	# A drive before the work is kept to compare with, and is not the check of a plan that is not there yet.
+	pro.wait_for_period()
+	await _drive_study(o)
+	ok(o.runs.size() == 1 and not pro.driven(), "driving the old timing is not the check: %s" % str(o.runs.map(func(r: Dictionary) -> Array: return [r.secs, r.good])))
+	await game.arrive(o.street.sites[o.busy], true)
 	ok(pro.here(o.busy), "at the corner to count")
 	pro.count(o.busy)
 	var page := func() -> Array: return game.windows._hold.find_children("*", "Button", true, false)
@@ -1651,30 +1708,7 @@ func _study() -> void:
 	pro.wait_for_period()
 	ok(pro.in_period(), "it is the right time of day")
 	game.windows.close()
-	# Down the street at the pace of traffic, on the clock.
-	await game.arrive(o.street.sites[0], true)
-	game.truck.set_process(false)
-	game.truck.set_physics_process(false)
-	p.truck = game.truck
-	var c: Corridor = o.street
-	var x := 0.0
-	for i in 4000:
-		x += 6.0
-		game.signals.clock += 0.45
-		var at := 0.0
-		for k in c.path.size() - 1:
-			var d := c.path[k].distance_to(c.path[k + 1])
-			if x < at + d:
-				game.truck.global_position = c.path[k].lerp(c.path[k + 1], (x - at) / d)
-				break
-			at += d
-		game.truck.speed = 13.0
-		pro._follow()
-		if not o.runs.is_empty() or x > c.length() + 50.0:
-			break
-	p.truck = null
-	game.truck.set_process(true)
-	game.truck.set_physics_process(true)
+	await _drive_study(o)
 	ok(pro.driven(), "the drive is recorded: %s" % str(o.runs.map(func(r: Dictionary) -> Array: return [r.secs, r.good])))
 	game.windows._tab = "Timing"
 	game.windows.show_("tablet")
@@ -1687,7 +1721,7 @@ func _study() -> void:
 	ok(pro.active.is_empty() and game.windows.open_ == "result", "it is marked")
 	await pic("study_result")
 	# What was loaded outlives a job at the same signal.
-	var s: SignalSite = c.sites[1]
+	var s: SignalSite = o.street.sites[1]
 	var kept: float = s.ctl.prog.patterns[0].offset
 	s.reload_program()
 	ok(s.ctl.prog.patterns[0].offset == kept, "the plan is on file")
