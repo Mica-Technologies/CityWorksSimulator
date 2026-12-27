@@ -344,13 +344,14 @@ func get_out() -> void:
 	if not sys.parked:
 		_tell("Set the parking brake before you leave the seat.")
 		return
+	var at := foot_at(Vector3(BusRig.W + 0.75, 0, -half() + 0.97))
+	if at == Vector3.INF:
+		return
 	driver = null
 	speed = 0.0
 	pl.truck = null
 	pl.collision_layer = 4
 	pl.collision_mask = 3
-	var at := to_global(Vector3(BusRig.W + 0.75, 0, -half() + 0.97))
-	at.y = _g(at, global_position.y + 3.0) + 0.05
 	pl.global_position = at
 	var look := global_basis.x
 	pl.face(atan2(-look.x, -look.z))
