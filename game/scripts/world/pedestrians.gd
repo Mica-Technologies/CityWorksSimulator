@@ -301,11 +301,18 @@ func _go(w: Walker, delta: float) -> bool:
 		var c := w.site.ctl
 		var normal := w.site.cab.mode == Cabinet.NORMAL
 		if normal and w.t > 0.8 and w.t - delta <= 0.8:
+			# The button at this end of the crossing.
+			var best := -1
+			var near := INF
 			for i in w.site.d.peds.size():
 				var q: Dictionary = w.site.d.peds[i]
-				if int(q.phase) == p and q.get("button", false):
-					w.site.press_button(i)
-					break
+				var at: Array = w.site.d.poles[int(q.pole)].p
+				var gap := Vector2(at[0] - w.node.position.x, at[2] - w.node.position.z).length_squared()
+				if int(q.phase) == p and q.get("button", false) and gap < near:
+					near = gap
+					best = i
+			if best >= 0:
+				w.site.press_button(best)
 		var walk: bool = c.ped[p] == Controller.WALK if c.prog.ped_use[p] else (c.out[p] == Controller.G and w.t > 3.0)
 		if (normal and walk) or (not normal and w.t > 6.0) or w.t > 150.0:
 			w.stage = 2

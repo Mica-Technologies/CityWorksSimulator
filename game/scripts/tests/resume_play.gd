@@ -376,7 +376,7 @@ func leave(id: String) -> void:
 	Engine.time_scale = 1.0
 	await t.frames(3)
 	game.started = false
-	game.shop_day.from_shop = c is Jobs
+	game.shop_day.from_shop = c is Jobs and game.shop_day.place() != null
 	await _comes()
 	await game.begin("continue")
 	game.shop_day.from_shop = false
