@@ -404,7 +404,7 @@ func _floor(f: Dictionary) -> void:
 	if shell:
 		for w in _walls:
 			if w.get("exterior", false):
-				_wall(w, y, h)
+				await _wall(w, y, h)
 		return
 	for room in f.get("rooms", []):
 		var r: Array = room.rect
@@ -431,7 +431,7 @@ func _floor(f: Dictionary) -> void:
 		ceilings.wall_lights(room, y)
 		await _breathe()
 	for w in _walls:
-		_wall(w, y, h)
+		await _wall(w, y, h)
 		await _breathe()
 	_open_boundaries(f.get("walls", []), y)
 
@@ -699,6 +699,8 @@ func _wall(w: Dictionary, y: float, h: float) -> void:
 				_door_frame(mid, dir, ow, y, top, t, "frame_paint")
 			_room_sign(w, mid, dir, ow, t, y, top, float(o.at), length, openings, o)
 		cursor = start + ow
+		# A corridor wall has a dozen doors in it.
+		await _breathe()
 	_wall_piece(a, dir, cursor, length, y, y + wh, t, inside, outside, ext, length)
 
 
