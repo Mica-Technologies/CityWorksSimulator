@@ -46,6 +46,7 @@ func _ready() -> void:
 		_ride()
 		_signs()
 		_runs()
+		_wants_out()
 		_asks_twice()
 		_brings()
 		_rings_late()
@@ -651,6 +652,40 @@ func _ride() -> void:
 	b.driver.free()
 	b.driver = null
 	b.queue_free()
+
+
+## Drivers let a bus out that signals to leave its stop. When it asks for that, and when it does not.
+func _wants_out() -> void:
+	var q := _crew("forty")
+	var b: CityBus = q[0]
+	var p: BusRiders = q[2]
+	p.plan = q[1].list.map(func(_x: Dictionary) -> Array: return [])
+	var stop: Dictionary = net.stops[q[1].list[0].stop]
+	var set_ := func(what: String) -> void:
+		_stand_at(b, stop, 60.0 if what == "it waits farther back on the street" else 0.0)
+		b.sys.turn = -1
+		b.sys.front = 0.0
+		b.sys.front_want = false
+		b.sys.parked = false
+		match what:
+			"the signal is off": b.sys.turn = 0
+			"the right signal is on": b.sys.turn = 1
+			"a door is open": b.sys.front = 1.0
+			"a door is about to open": b.sys.front_want = true
+			"the parking brake is on": b.sys.parked = true
+			"it is on its way": b.speed = 1.0
+	for what: String in ["the signal is off", "the right signal is on", "a door is open", "a door is about to open", "the parking brake is on", "it is on its way", "it waits farther back on the street"]:
+		set_.call("")
+		p.tick(STEP)
+		check(b.wants_out, "shut and with its left signal on, a bus at a stop wants out")
+		set_.call(what)
+		p.tick(STEP)
+		check(not b.wants_out, "and not when " + what)
+	set_.call("")
+	p.tick(STEP)
+	p.get_parent().remove_child(p)
+	check(not b.wants_out, "nor when its trip is over")
+	_done_with(q)
 
 
 ## Somebody in a wheelchair asks for the ramp to get on, and asks again to get off. The key for it is pointed out meanwhile.

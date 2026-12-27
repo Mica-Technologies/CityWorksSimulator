@@ -172,6 +172,7 @@ func _process(delta: float) -> void:
 func tick(delta: float) -> void:
 	if bus == null or sheet == null or not is_instance_valid(bus):
 		return
+	bus.wants_out = absf(bus.speed) < 0.1 and bus.driver != null and bus.sys.turn == -1 and bus.sys.held() == "" and not sheet.finished() and at_stop(sheet.next)
 	_appear()
 	_light_up()
 	_ring()
@@ -704,6 +705,7 @@ func clear() -> void:
 	people.clear()
 	asking = null
 	if is_instance_valid(bus):
+		bus.wants_out = false
 		for x: Dictionary in bus.rig.seats + bus.rig.stands + [bus.rig.bay]:
 			x.who = null
 			x.erase("standing")
