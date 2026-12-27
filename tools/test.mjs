@@ -89,6 +89,9 @@ jobs.push(['paving-mat', ['res://scenes/paving_mat_test.tscn', '--', '--test']])
 for (const t of ['paving', 'road', 'sanitation', 'police']) jobs.push(['street-' + t, ['res://scenes/street_test.tscn', '--', '--test', '--trade=' + t]]);
 for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,medic,road,snow,sanitation,engine,police,bus,zone,metro,tow']) jobs.push(['saving-' + p.split(',')[0], ['res://scenes/save_test.tscn', '--', '--test', `--only=${p}`]]);
 jobs.push(['saving-play', ['--', '--auto=saving']]);
+jobs.push(['menus', ['--', '--auto=menus']]);
+jobs.push(['hour', ['--', '--auto=hour', '--only=settings,career,pages,leaving,pad,map,first,words,cost']]);
+for (const t of ['signal,fire,power,water,paving,sanitation', 'bus,road,snow,tow,radio,cell', 'dispatch,engine,medic,police,zone,metro']) jobs.push(['hour-view-' + t.split(',')[0], ['--', '--auto=hour', '--only=hud', `--trade=${t}`]]);
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 // That a truck can stand where its work is within reach, wherever the map puts it: a part of the city each time.
@@ -97,6 +100,11 @@ for (const t of ['signal', 'engine', 'water', 'cell', 'radio']) jobs.push(['reac
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
 jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
 jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);
+jobs.push(['tow-called', ['res://scenes/tow_test.tscn', '--', '--test', '--city=called']]);
+for (const [how, k] of [['behind', 'illegal'], ['askew', 'crash2'], ['edge', 'illegal']]) jobs.push(['tow-stop-' + how, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work', `--stop=${how}`]]);
+jobs.push(['tow-wrecker', ['res://scenes/tow_test.tscn', '--', '--test', '--city=illegal', '--work', '--sort=wrecker']]);
+jobs.push(['tow-wrecker-crash', ['res://scenes/tow_test.tscn', '--', '--test', '--city=crash', '--work', '--sort=wrecker']]);
+jobs.push(['tow-wrecker-two', ['res://scenes/tow_test.tscn', '--', '--test', '--city=crash2', '--work', '--sort=wrecker']]);
 jobs.push(['tow-layout', ['--fixed-fps', '30', 'res://scenes/tow_test.tscn', '--', '--test', '--city=all', '--layout', '--seeds=3']]);
 for (const k of some(listed('tow/tow_trade.gd', 'const KINDS := {'), 'the kinds of tow call')) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
 jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);

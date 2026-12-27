@@ -1,6 +1,7 @@
 class_name StreetMap
 extends Control
-## The whole map with its signals, for the tablet. Drag to move, wheel to zoom, click a signal.
+## The whole map with its signals, for the tablet. Drag to move, wheel to zoom, click a signal, or do it all
+## with the arrows, plus, minus and Enter.
 
 signal picked(site: SignalSite)
 
@@ -18,6 +19,8 @@ var _moved := 0.0
 func _init(g: Game) -> void:
 	game = g
 	clip_contents = true
+	focus_mode = Control.FOCUS_ALL
+	focus_exited.connect(queue_redraw)
 	var path: String = g.main.map.dir.path_join("map.png")
 	if path != _path:
 		var im := Image.load_from_file(path)
@@ -42,8 +45,37 @@ func _process(_d: float) -> void:
 		queue_redraw()
 
 
+## With the keyboard on the map the arrows move it, plus and minus bring it closer and farther, and Enter picks the
+## signal nearest the cross in the middle.
+func _typed(e: InputEventKey) -> bool:
+	var way: Vector2 = {KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT, KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN}.get(e.keycode, Vector2.ZERO)
+	if way != Vector2.ZERO:
+		mid += way * 60.0 / scale_
+	elif e.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT]:
+		scale_ = clampf(scale_ * (1.0 / 1.2 if e.keycode in [KEY_MINUS, KEY_KP_SUBTRACT] else 1.2), 0.05, 1.6)
+	elif e.keycode in [KEY_ENTER, KEY_KP_ENTER] and not e.echo:
+		_pick_at(size / 2.0, 60.0)
+	else:
+		return false
+	return true
+
+
+func _pick_at(p: Vector2, near: float) -> void:
+	var best: SignalSite = null
+	for s in game.signals.sites:
+		var d := _to(s.at).distance_to(p)
+		if d < near:
+			near = d
+			best = s
+	if best:
+		chosen = best
+		picked.emit(best)
+
+
 func _gui_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton:
+	if e is InputEventKey and e.pressed and _typed(e):
+		accept_event()
+	elif e is InputEventMouseButton:
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and e.pressed:
 			var under: Vector2 = (e.position - size / 2.0) / scale_ + mid
 			scale_ = clampf(scale_ * (1.2 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.2), 0.05, 1.6)
@@ -54,13 +86,7 @@ func _gui_input(e: InputEvent) -> void:
 			if e.pressed:
 				_moved = 0.0
 			elif _moved < 6.0:
-				var best := 16.0
-				for s in game.signals.sites:
-					var d := _to(s.at).distance_to(e.position)
-					if d < best:
-						best = d
-						chosen = s
-						picked.emit(s)
+				_pick_at(e.position, 16.0)
 	elif e is InputEventMouseMotion and _drag:
 		mid -= e.relative / scale_
 		_moved += e.relative.length()
@@ -97,10 +123,12 @@ func _draw() -> void:
 		if hit.has(s):
 			draw_circle(p, r + 5.0, Color(0.05, 0.05, 0.08))
 			draw_circle(p, r + 3.0, {"dark": UI.RED, "signs": UI.AMBER, "flash": UI.AMBER, "normal": UI.GREEN}[hit[s]])
+			# In letters too, for whoever can't tell the colors apart.
+			draw_string(font, p + Vector2(-4, 5), {"dark": "X", "signs": "S", "flash": "F", "normal": ""}[hit[s]], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.05, 0.05, 0.08))
 		if calls.has(s):
 			_flag(p, UI.AMBER)
 		if game.jobs.active.get("site") == s:
-			_flag(p, UI.RED)
+			_flag(p, UI.RED, true)
 		if s == chosen or scale_ > 0.75:
 			draw_string_outline(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
 			draw_string(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.1, 0.1, 0.12))
@@ -120,7 +148,7 @@ func _draw() -> void:
 		for j: Dictionary in game.crew.open:
 			_flag(_to(game.crew.spot(j).at), UI.AMBER)
 		if not game.crew.active.is_empty():
-			_flag(_to(game.crew.spot(game.crew.active).at), UI.RED)
+			_flag(_to(game.crew.spot(game.crew.active).at), UI.RED, true)
 	for m: Mate in Party.mates.values():
 		var at := _to(m.place())
 		draw_circle(at, 7.0, Color(0.1, 0.1, 0.12))
@@ -128,7 +156,7 @@ func _draw() -> void:
 		draw_string_outline(font, at + Vector2(11, 5), m.name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.WHITE)
 		draw_string(font, at + Vector2(11, 5), m.name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
 	if game.asked_at != Vector3.INF:
-		_flag(_to(game.asked_at), UI.GREEN)
+		_flag(_to(game.asked_at), UI.GREEN, false, "?")
 	# The truck is square and you are round, so nobody has to tell them by colour.
 	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, UI.DARK.BG, true)
 	# The bicycle is a ring, like a wheel.
@@ -139,12 +167,21 @@ func _draw() -> void:
 		draw_circle(at, 2.5, Color.WHITE, true, -1.0, true)
 	if game.player.truck == null:
 		_mark(_to(game.player.global_position), -game.player.global_basis.z, UI.LIGHT.ACCENT, false)
+	if has_focus():
+		var c := size / 2.0
+		for d: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+			draw_line(c - d * 14.0, c + d * 14.0, Color(0.1, 0.1, 0.12), 5.0)
+			draw_line(c - d * 13.0, c + d * 13.0, Color.WHITE, 2.0)
 
 
-func _flag(p: Vector2, c: Color) -> void:
+## A call. Yours has a white ring round it as well, so the color isn't all there is to tell it by.
+func _flag(p: Vector2, c: Color, mine := false, letter := "!") -> void:
+	if mine:
+		draw_circle(p, 15, Color(0.08, 0.08, 0.1))
+		draw_circle(p, 13.5, Color.WHITE)
 	draw_circle(p, 11, Color(0.08, 0.08, 0.1))
 	draw_circle(p, 9, c)
-	draw_string(UI.display_font(), p + Vector2(-3, 6), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.08, 0.08, 0.1))
+	draw_string(UI.display_font(), p + Vector2(-3 if letter == "!" else -4, 6), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.08, 0.08, 0.1))
 
 
 func _mark(p: Vector2, dir: Vector3, c: Color, square: bool) -> void:

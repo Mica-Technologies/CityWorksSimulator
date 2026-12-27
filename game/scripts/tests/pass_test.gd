@@ -39,6 +39,10 @@ func _ready() -> void:
 		_blocked()
 	if only in ["", "corner"]:
 		_corner()
+		_nose_to_nose()
+		_coming()
+		_dark()
+		_last_left()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -225,3 +229,228 @@ func _corner() -> void:
 	traffic.obstacles = []
 	check(tried > 5 and bad.is_empty(), "round a bus at a corner, one way at a time: %d corners, %d times: %s" % [tried, bad.size(), bad.slice(0, 4)])
 	print("  round a bus at a corner: %d corners" % tried)
+
+
+## The corners of _corner, each as [the lane one comes in by, which of its ways goes straight on].
+func _corners(most: int) -> Array:
+	var out := []
+	for i in net.lanes.size():
+		var l := traffic.lane(i)
+		if out.size() >= most:
+			break
+		if l.site != null or l.stops or l.length < 80.0 or int(net.edges[l.edge].n) > 1 or l.left >= 0 or l.right >= 0 or net.edges[l.edge].get("oneway", false) or net.nodes[l.to].legs.size() != 4:
+			continue
+		for k in l.next.size():
+			if l.next[k].mv == "T":
+				out.append([l, k])
+	return out
+
+
+## A bus that turns left has stopped with its nose in the way of a car that comes straight on, and two more stand behind that.
+## Nobody has room to steer until the car backs up, and then it goes by.
+func _nose_to_nose() -> void:
+	var gone := 0
+	var slow := 0.0
+	var touched := []
+	var all := _corners(12)
+	for q: Array in all:
+		var l: Traffic.Lane = q[0]
+		var w: Dictionary = l.next[q[1]]
+		traffic.focus = l.pts[-1]
+		traffic.hour = 3.0
+		traffic.clear()
+		watch.again()
+		var at: Array = Traffic.along(w.pts, w.cum, w.length * 0.62)
+		var way: Vector3 = (at[1] as Vector3).rotated(Vector3.UP, 0.28)
+		var there := []
+		for j in 5:
+			there.append([at[0] + way * 2.45 * j, 1.35, true])
+		var row: Array[Traffic.Car] = []
+		for k in 3:
+			var c := traffic.add_car(l.id, l.length - 0.2, q[1], 1.0)
+			c.length = 4.6
+			c.s = l.length + 0.1
+			traffic._move(c, traffic.cars.find(c))
+			c.s = w.length * 0.62 - 1.35 - 0.4 - k * 5.6
+			if c.s < 0.5:
+				# Behind the line still.
+				traffic._remove(traffic.cars.find(c))
+				c = traffic.add_car(l.id, l.length + w.length * 0.62 - 1.75 - k * 5.6, q[1], 0.0)
+				c.length = 4.6
+			c.v = 0.0
+			c.pos = Vector3.ZERO
+			traffic._place(c)
+			c.old_pos = c.pos
+			c.old_dir = c.dir
+			row.append(c)
+		var first := row[0]
+		var secs := [0.0]
+		run(90.0, func(t_: float) -> void:
+			traffic.obstacles = there.duplicate()
+			if first.link == w and first.s < w.length * 0.62 + 9.0:
+				secs[0] = t_)
+		gone += int(secs[0] < 60.0)
+		slow = maxf(slow, secs[0])
+		touched.append_array(watch.bad)
+	traffic.obstacles = []
+	traffic.clear()
+	print("  nose to nose with a bus: %d of %d cars got by, the slowest after %.0f s" % [gone, all.size(), slow])
+	check(gone == all.size() and all.size() > 5, "a car that meets a bus nose to nose backs up and goes by: %d of %d" % [gone, all.size()])
+	check(touched.is_empty(), "and touches nobody: %s" % [touched.slice(0, 3)])
+
+
+## Nobody pulls out over the middle in front of a player who comes the other way.
+func _coming() -> void:
+	var tried := 0
+	var wrong := []
+	for q: Array in _corners(12):
+		var l: Traffic.Lane = q[0]
+		var o: Traffic.Lane = null
+		for id: int in traffic._of_edge[l.edge * 2] + traffic._of_edge[l.edge * 2 + 1]:
+			if float(net.lanes[id].dir) != float(net.lanes[l.id].dir):
+				o = traffic.lane(id)
+		if o == null:
+			continue
+		tried += 1
+		# How far the player is from what stands in the way, how fast, and whether the car may go.
+		for x: Array in [[45.0, 11.0, false], [15.0, 5.0, false], [-30.0, 11.0, true], [0.0, 0.0, true]]:
+			traffic.clear()
+			var s := l.length * 0.5
+			var c := traffic.add_car(l.id, s, 0, 0.0)
+			traffic.obstacles = [[Traffic.along(l.pts, l.cum, s + 6.0)[0], 1.3, true]]
+			traffic.driven.clear()
+			if x[1] > 0.0:
+				var at: Array = Traffic.along(o.pts, o.cum, FlagZone.along(o, traffic.obstacles[0][0]) - x[0])
+				traffic.driven.append_array([at[0], at[1] * x[1], at[1] * 6.0])
+			if traffic.take(c, l, -3.0, traffic._reach(c, l)) != x[2]:
+				wrong.append("lane %d, a player %.0f m off at %.0f m/s" % [l.id, x[0], x[1]])
+	traffic.driven.clear()
+	traffic.obstacles = []
+	traffic.clear()
+	print("  a player who comes the other way: %d streets" % tried)
+	check(tried > 5 and wrong.is_empty(), "nobody pulls out in front of a player: %d times: %s" % [wrong.size(), wrong.slice(0, 3)])
+
+
+## A signal without power, and the street past it full: nobody drives into the middle and stands there, and those who cross
+## take their turns.
+func _dark() -> void:
+	var tried := 0
+	var stood := []
+	var over := 0
+	var due := 0
+	for site in signals.sites:
+		if tried >= 12:
+			break
+		var l: Traffic.Lane = null
+		var x: Traffic.Lane = null
+		for i in net.lanes.size():
+			var p := traffic.lane(i)
+			if p.site != site or p.is_left or p.length < 70.0 or not p.next.any(func(w: Dictionary) -> bool: return w.mv == "T" and traffic.lane(w.to).length > 70.0):
+				continue
+			if l == null:
+				l = p
+			elif x == null and absf((p.pts[-1] - p.pts[-2]).normalized().dot((l.pts[-1] - l.pts[-2]).normalized())) < 0.4 and p.to == l.to:
+				x = p
+		if l == null or x == null:
+			continue
+		tried += 1
+		traffic.focus = l.pts[-1]
+		traffic.hour = 3.0
+		traffic.clear()
+		signals.awake.clear()
+		var mode: int = site.cab.mode
+		site.cab.mode = Cabinet.DARK
+		var ways := []
+		for p: Traffic.Lane in [l, x]:
+			for k in p.next.size():
+				if p.next[k].mv == "T" and traffic.lane(p.next[k].to).length > 70.0:
+					ways.append(k)
+					break
+		# One that has broken down, with its tail just past the corner.
+		var out: Dictionary = l.next[ways[0]]
+		var dead := traffic.add_car(out.to, float(out.get("enter", 0.0)) + 6.5, 0, 0.0)
+		dead.length = 4.6
+		dead.trouble = 999.0
+		var mine := []
+		var theirs := []
+		for k in 4:
+			var a := traffic.add_car(l.id, l.length - 12.0 - k * 9.0, ways[0], 4.0)
+			var b := traffic.add_car(x.id, x.length - 20.0 - k * 9.0, ways[1], 4.0)
+			a.length = 4.6
+			b.length = 4.6
+			mine.append(a)
+			theirs.append(b)
+		var still := {}
+		run(75.0, func(_t: float) -> void:
+			for a: Traffic.Car in mine:
+				if a.link == out and a.v < 0.1:
+					still[a.uid] = float(still.get(a.uid, 0.0)) + Traffic.STEP)
+		for s: float in still.values():
+			if s > 6.0:
+				stood.append("%s, %.0f s" % [site.d.name, s])
+		due += theirs.size()
+		for b: Traffic.Car in theirs:
+			over += int(b.lane != x.id or not b.link.is_empty() or b not in traffic.cars)
+		site.cab.mode = mode
+	traffic.clear()
+	print("  dark signals with a full street past them: %d, %d of %d who cross got over, %d stood in the middle" % [tried, over, due, stood.size()])
+	check(tried > 5 and stood.is_empty(), "nobody stands in the middle of a dark junction: %s" % [stood.slice(0, 4)])
+	check(over == due, "and those who cross it take their turns: %d of %d" % [over, due])
+
+
+## Somebody slows down to turn left behind a car that comes the other way, and then the light turns yellow for both. The one
+## who comes is too near to stop, so the one who turns still has to let it by.
+func _last_left() -> void:
+	var tried := 0
+	var hit := []
+	for i in net.lanes.size():
+		var l := traffic.lane(i)
+		if tried >= 15:
+			break
+		if l.site == null or l.is_left or l.length < 80.0 or l.speed < 11.0:
+			continue
+		var k := -1
+		for j in l.next.size():
+			if l.next[j].mv == "L":
+				k = j
+		var o: Traffic.Lane = null
+		for id: int in traffic._into[l.to]:
+			var p := traffic.lane(id)
+			if p.site == l.site and not p.is_left and p.length > 80.0 and (p.pts[-1] - p.pts[-2]).normalized().dot((l.pts[-1] - l.pts[-2]).normalized()) < -0.97 and p.next.any(func(w: Dictionary) -> bool: return w.mv == "T"):
+				o = p
+		if k < 0 or o == null:
+			continue
+		var t := 0
+		while o.next[t].mv != "T":
+			t += 1
+		tried += 1
+		traffic.focus = l.pts[-1]
+		traffic.hour = 3.0
+		var cab: Cabinet = l.site.cab
+		var volts := cab.volts.duplicate()
+		var lamps := cab.lamp.duplicate()
+		for v: float in [5.0, 6.5, 8.0]:
+			for far: float in [18.0, 26.0, 34.0]:
+				traffic.clear()
+				signals.awake.clear()
+				watch.again()
+				var c := traffic.add_car(l.id, l.length - v * v / 6.0 - v * 0.2 + 0.2, k, v)
+				var a := traffic.add_car(o.id, o.length - far, t, 14.0)
+				c.length = 4.7
+				a.length = 4.7
+				# Yellow for the two of them, and then red.
+				run(8.0, func(at: float) -> void:
+					cab.volts.fill(0.0)
+					for p: Traffic.Lane in [l, o]:
+						var q := int(p.ap.phase) * 3 + (1 if at < 4.0 else 0)
+						cab.volts[q] = 120.0
+						cab.lamp[q] = 1)
+				if not watch.bad.is_empty():
+					hit.append("%s, %.1f m/s with the other %.0f m off: %s" % [l.site.d.name, v, far, watch.bad[0]])
+		for q in volts.size():
+			cab.volts[q] = volts[q]
+		for q in lamps.size():
+			cab.lamp[q] = lamps[q]
+	traffic.clear()
+	print("  a left turn as the light turns yellow: %d signals, %d of %d touched" % [tried, hit.size(), tried * 9])
+	check(tried > 9 and hit.is_empty(), "whoever turns left at a yellow light lets those by who cannot stop: %s" % [hit.slice(0, 3)])

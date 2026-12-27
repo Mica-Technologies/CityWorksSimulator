@@ -124,7 +124,8 @@ func run() -> void:
 
 func _green(i: int, phase: int) -> bool:
 	var k := ctls[i]
-	return (k.phase[0] == phase and k.iv[0] == Controller.GREEN) or (k.phase[1] == phase and k.iv[1] == Controller.GREEN)
+	var r: int = Controller.RING[phase]
+	return k.phase[r] == phase and k.iv[r] == Controller.GREEN and k.lead_t[r] <= 0.0
 
 
 func _sense(i: int) -> void:

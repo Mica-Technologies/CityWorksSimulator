@@ -1093,7 +1093,7 @@ func hints() -> Array:
 	if metro == null or metro.ride.is_empty():
 		return []
 	if seated() and cab.get("key", false) and not train().ai:
-		return [["%s %s" % [Keys.title("train_power"), Keys.title("train_brake")], "power, brake"], ["%s %s" % [Keys.title("train_left"), Keys.title("train_right")], "doors (hold)"], [Keys.title("train_stop"), "emergency brake"], [Keys.title("train_horn"), "horn"], [Keys.title("train_stand"), "stand up"]]
+		return [[Keys.both("train_power", "train_brake"), "power, brake"], [Keys.both("train_left", "train_right"), "doors (hold)"], [Keys.title("train_stop"), "emergency brake"], [Keys.title("train_horn"), "horn"], [Keys.title("train_stand"), "stand up"]]
 	if metro.ride.seat >= 0:
 		return [[Keys.title("use"), "use"], [Keys.title("train_stand"), "stand up"]]
 	return [[Keys.title("tablet"), "phone"], [Keys.title("run"), "walk faster"]]
