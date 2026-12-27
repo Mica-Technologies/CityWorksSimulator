@@ -4,7 +4,17 @@ What changed for players, newest first.
 
 ## Next, on the way to 0.1.0
 
-What has landed since the second pre-release.
+What has landed since the third pre-release.
+
+### Fixed
+
+- On a slow computer, a wrecked car no longer shoots down the street when another car runs into it
+- **Police:** the two chalk rings where the cars began to skid no longer lie on top of each other when a third car is in the
+  crash. You couldn't start the measuring wheel at one of them
+
+## Third pre-release, on the way to 0.1.0
+
+Two new trades, new crosswalk signals, and a long list of fixes since the second pre-release.
 
 ### New
 
@@ -167,9 +177,7 @@ What has landed since the second pre-release.
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
 - A long truck or a bus that goes around your tow truck stays over until its tail is past. It could cut back in too early and
   clip you, or get stuck beside you
-- A wrecked car no longer shoots down the street when traffic passes close to it, or when a car runs into it on a slow computer
-- **Police:** the two chalk rings where the cars began to skid no longer lie on top of each other when a third car is in the
-  crash. You couldn't start the measuring wheel at one of them
+- A wrecked car no longer shoots down the street when traffic passes close to it
 - When your tow truck stands right behind a corner, drivers take turns there too. They came out of the corner on the wrong
   side of the road, drove into those coming the other way, and could block the street for good
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
@@ -204,6 +212,18 @@ What has landed since the second pre-release.
 - The guide on the tablet covers more calls, and every trade's guide has pages on fuel, food, the bicycle and playing together
 - **City bus:** when nobody can reach the doors, you're told how to stand better. The key for what a rider asks for lights up,
   and the walk-through says when you can drive on by an empty stop
+
+### Still wrong
+
+- Now and then a car or bus turns left right in front of you while your light is green. If you bump it, the corner can stay
+  blocked
+- When the game runs slowly, a car that's touched from behind can be thrown far down the street. You're most likely to notice
+  at a crash, where a wreck can lie a long way from where its skid began
+- If you leave your truck at the curb where a parked car had made way for it, the truck can come back standing on that car
+  when you load the career. The tow truck doesn't
+- Left turns in a city bus are tight where cars park close to the corner. Hold left until the bus is straight
+- The second map, Mesa Quieta, isn't in this one yet
+- What the first pre-release says under [good to know](#good-to-know) still goes for this one
 
 ## Second pre-release, on the way to 0.1.0
 
