@@ -46,6 +46,13 @@ static func mat(key: String) -> Material:
 			m.emission_enabled = true
 			m.emission = Color(0.95, 0.72, 0.02)
 			m.emission_energy_multiplier = 0.10
+		"lit_green":
+			# A street-name sign with a lamp in it.
+			m.albedo_color = Color(0.0, 0.22, 0.11)
+			m.roughness = 0.35
+			m.emission_enabled = true
+			m.emission = Color(0.0, 0.30, 0.14)
+			m.emission_energy_multiplier = 0.55
 		"concrete": m.albedo_color = Color(0.36, 0.355, 0.34); m.roughness = 0.95
 		"wood": m.albedo_color = Color(0.155, 0.115, 0.08); m.roughness = 0.95
 		"cable": m.albedo_color = Color(0.018, 0.018, 0.019); m.roughness = 0.75

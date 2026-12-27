@@ -19,11 +19,13 @@ const CREW_OF = { water: 'Water', road: 'Road', paving: 'Paving', sanitation: 'S
 /** Trades that a company with a name of its own does: `agency` has to give it. */
 const COMPANIES = ['power', 'paving', 'tow', 'cell', 'fire', 'radio', 'bus', 'metro'];
 
+/** The signal hardware a map can ask for, and the style it is built in. Without `equipment` each signal has its own, by its street. */
+export const EQUIPMENT = { southwest: 'west' };
 /** What a map can paint its own way, and how many colors each takes: see Maps.livery. 0 is for words, numbers and names. */
 const LIVERY = { bus: 3, police: 3, ambulance: 2, engine: 1, police_clothes: 2, fire_clothes: 2, medic_clothes: 2, medical: 0, fleet: 0, works: 4, works_words: 0, works_seal: 0 };
 
 /** The shares a map may give of what stands at its crosswalks: see PushButtons.SHARES and docs/maps.md. */
-const CROSSWALKS = { heads: ['bare', 'hood', 'crate'], old: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], middle: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], new: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'] };
+const CROSSWALKS = { heads: ['bare', 'hood', 'crate'], old: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], middle: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], new: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], west: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'] };
 function crosswalks(MAP) {
 	for (const [k, v] of Object.entries(MAP.crosswalks || {})) {
 		if (['rebuilt', 'yellow', 'touchless'].includes(k)) {
@@ -44,6 +46,7 @@ export function settings(MAP, { seed, chunk, signals }) {
 	if (!trades.includes('signal')) throw new Error(`${MAP.id}: every map has the signal trade`);
 	const nameless = COMPANIES.filter((t) => trades.includes(t) && !agency[t]);
 	if (nameless.length) throw new Error(`${MAP.id}: agency gives no name for ${nameless.join(', ')}`);
+	if (MAP.equipment && !EQUIPMENT[MAP.equipment]) throw new Error(`${MAP.id}: there is no signal equipment called ${MAP.equipment}`);
 	const few = (what, l) => { if (l.length < FEWEST) throw new Error(`${MAP.id}: ${what} needs at least ${FEWEST}, and there ${l.length === 1 ? 'is' : 'are'} ${l.length}`); };
 	if (trades.includes('radio')) few('radio (sites)', MAP.radio);
 	if (trades.includes('cell')) few('cell (sites)', MAP.cell.sites);
@@ -80,6 +83,7 @@ export function settings(MAP, { seed, chunk, signals }) {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, crosswalks: MAP.crosswalks, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
 		...(units ? { units, yours } : {}), ...(MAP.bases ? { bases } : {}), ...(MAP.livery ? { livery: MAP.livery } : {}),
+		...(MAP.equipment && { equipment: MAP.equipment }),
 		...(MAP.trash && { trash: MAP.trash }),
 		...(MAP.playable === false && { playable: false }), ...(MAP.apart && { apart: true }),
 		// Only where a map gives them: how its power and its water are laid.

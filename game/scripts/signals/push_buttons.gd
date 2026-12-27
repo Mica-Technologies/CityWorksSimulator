@@ -14,8 +14,10 @@ const SHARES := {
 	"old": {"cast": 30, "dome": 70},
 	"middle": {"flat": 55, "large": 45},
 	"new": {"large": 45, "drop": 32, "slab": 23},
+	"west": {"drop": 70, "slab": 30},            # the hardware of the Southwest: every one speaks
 	"rebuilt": 9, "yellow": 40, "touchless": 12}
 const UP := 1.07                # 42 in: MUTCD 4I.05
+const UP_WEST := 1.02           # 3 ft 4 in, the standard of the state that the hardware of the Southwest goes by
 const APART := 3.05             # 10 ft: nearer than this two that speak need words, MUTCD 4K.02
 
 
@@ -53,20 +55,20 @@ static func crowded(d: Dictionary, pj: int) -> bool:
 	return false
 
 
-## The button at a pedestrian head: {kind, colour, touchless}. Every player's game says the same, and so does the next day's.
+## The button at a pedestrian head: {kind, colour, touchless, up}. Every player's game says the same, and so does the next day's.
 ## `fitted`: one that speaks has been put in since the map was made.
 static func at(id: int, d: Dictionary, pj: int, fitted := false) -> Dictionary:
-	var age: String = ["old", "middle", "new"][SignalSite.generation(id, d)]
+	var age: String = "west" if d.style == "west" else ["old", "middle", "new"][SignalSite.generation(id, d)]
 	var kind := pick(age, "%d buttons" % id)
 	var pole := int(d.peds[pj].pole)
-	if fitted or (age != "new" and hash("%d %d rebuilt" % [id, pole]) % 100 < int(share("rebuilt"))):
+	if fitted or (age in ["old", "middle"] and hash("%d %d rebuilt" % [id, pole]) % 100 < int(share("rebuilt"))):
 		kind = pick("new", "%d %d speaks" % [id, pole])
 		if kind not in SPEAKS:
 			kind = "drop"
 	if kind in SPEAKS and crowded(d, pj):
 		kind = "large"
-	var yellow := hash("%d yellow" % id) % 100 < int(share("yellow"))
-	return {"kind": kind, "colour": "yellow" if yellow else "black", "touchless": kind == "slab" and hash("%d wave" % id) % 100 < int(share("touchless"))}
+	var yellow: bool = d.style != "west" and hash("%d yellow" % id) % 100 < int(share("yellow"))
+	return {"kind": kind, "colour": "yellow" if yellow else "black", "touchless": kind == "slab" and hash("%d wave" % id) % 100 < int(share("touchless")), "up": UP_WEST if d.style == "west" else UP}
 
 
 ## Which way a button looks: square to the crossing it is for, toward the crosswalk, so that its face is parallel to it.

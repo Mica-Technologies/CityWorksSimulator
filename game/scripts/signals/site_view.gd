@@ -69,9 +69,9 @@ func build() -> void:
 	var made := SignalSite.generation(site.id, d)
 	var old := made == 0
 	_rng.seed = site.id * 77 + 5
-	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv"}[d.style]
+	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv", "west": "galv"}[d.style]
 	_look = {
-		"body": "black" if d.style in ["black", "ornamental"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
+		"body": "black" if d.style in ["black", "ornamental", "west"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
 		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
 		"visor": "cut" if old or d.style == "post" else "tunnel",
 		"walk": walk_style(site.id)}
@@ -198,6 +198,18 @@ func _pole(pi: int, dots: float) -> void:
 				plan.append(Hardware.tube.bind(_key, [Vector3(0, 7.45, 0), Vector3(0, 7.55, 0), Vector3(0, 7.72, 0)], [0.10, 0.06, 0.012], 10))
 				_lamp(root, Vector3(0, 7.1, 0), 30.0, 11.0)
 				r = 0.115
+			elif d.style == "west":
+				var dir := _inward(p)
+				r = clampf(0.13 + longest * 0.0035, 0.15, 0.19)
+				if p.get("lum", false):
+					plan.append(Hardware.pole.bind(_key, 10.7, r, 0.10))
+					plan.append(Hardware.tube.bind(_key, [Vector3(0, 10.3, 0), dir * 1.5 + Vector3(0, 10.95, 0), dir * 3.4 + Vector3(0, 11.15, 0)], [0.055, 0.045, 0.032], 8))
+					var f := Transform3D(Basis.looking_at(dir, Vector3.UP), dir * 3.7 + Vector3(0, 11.14, 0))
+					plan.append(Hardware.box.bind("galv", f, Vector3(0.13, 0.045, 0.32)))
+					plan.append(Hardware.box.bind("globe", f * Transform3D(Basis.IDENTITY, Vector3(0, -0.048, -0.06)), Vector3(0.10, 0.006, 0.20)))
+					_lamp(root, dir * 3.7 + Vector3(0, 10.75, 0), 34.0, 14.0)
+				else:
+					plan.append(Hardware.pole.bind(_key, h, r, r * 0.8))
 			elif p.get("lum", false):
 				plan.append(Hardware.pole.bind(_key, 9.6, r, 0.09))
 				var dir := _inward(p)
@@ -245,9 +257,15 @@ func _pole(pi: int, dots: float) -> void:
 		if q.mount == "post":
 			# Beside the pole, on the side away from the traffic, held by two short pipes.
 			var side: Vector3 = frame.basis.x * (-1.0 if q.get("extra", false) or q.type == "ball3" else 1.0)
-			frame.origin = Vector3(0, q.y, 0) + side * (r + 0.27) - fwd * 0.02
+			var out := r + 0.27
+			if d.style == "west":
+				# These have backplates too, and an arrow for the left lanes hangs to the left of its pole, away from the road.
+				out = r + 0.36
+				if q.type == "arrow3":
+					side = frame.basis.x
+			frame.origin = Vector3(0, q.y, 0) + side * out - fwd * 0.02
 			for y: float in [0.56, -0.56]:
-				plan.append(Hardware.tube.bind(_look.body, [Vector3(0, q.y + y, 0), Vector3(0, q.y + y, 0) + side * (r + 0.27) + fwd * 0.075], [0.021, 0.021], 8))
+				plan.append(Hardware.tube.bind(_look.body, [Vector3(0, q.y + y, 0), Vector3(0, q.y + y, 0) + side * out + fwd * 0.075], [0.021, 0.021], 8))
 		else:
 			var a: Dictionary = p.arms[int(q.arm)]
 			var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
@@ -257,7 +275,7 @@ func _pole(pi: int, dots: float) -> void:
 		var turn: float = site.turned.get(hi, 0.0)
 		frame.basis = frame.basis.rotated(Vector3.UP, turn + _rng.randf_range(-0.02, 0.02))
 		var look := _look.duplicate()
-		if q.mount == "post":
+		if q.mount == "post" and d.style != "west":
 			look.plate = "none"
 		plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], dots))
 		lenses += 1
@@ -282,7 +300,7 @@ func _pole(pi: int, dots: float) -> void:
 			var kind := site.button(pj)
 			var mesh := ButtonArt.hang(root, kind, PushButtons.rightward(d, pj), out, r)
 			_pilots.append([mesh, int(q.phase), pj, false])
-			var b := Transform3D(Basis.looking_at(out, Vector3.UP), Vector3(0, PushButtons.UP, 0) + out * r)
+			var b := Transform3D(Basis.looking_at(out, Vector3.UP), Vector3(0, kind.up, 0) + out * r)
 			button_at[pj] = root.position + b.origin
 			if kind.kind in PushButtons.SPEAKS and not site.fallen.has(pi):
 				speaking.append(pj)
@@ -300,7 +318,10 @@ func _pole(pi: int, dots: float) -> void:
 		root.position.y += 0.22
 		_fallen_use(root, pi)
 	else:
-		_handhole(root, pi, r)
+		if d.style == "west" and p.kind == "mast":
+			_pull_box(root, pi)
+		else:
+			_handhole(root, pi, r)
 		var body := StaticBody3D.new()
 		body.collision_layer = 2
 		var cs := CollisionShape3D.new()
@@ -433,7 +454,14 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 			if q.mount == "arm" and int(q.pole) == d.poles.find(p) and p.arms.find(a) == int(q.arm):
 				nearest = minf(nearest, q.u)
 		var room := nearest - 0.55
-		if room > 1.4:
+		if d.style == "west":
+			if room > 1.5:
+				var s := Node3D.new()
+				var w := SignArt.lit_blade(s, a.street)
+				var k := minf(1.0, (room - 0.5) / w)
+				s.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP).scaled(Vector3.ONE * k), dir * (0.45 + w * k / 2.0) + Vector3(0, a.y - 0.40 * k, 0) - fwd * 0.05)
+				root.add_child(s)
+		elif room > 1.4:
 			var s := Node3D.new()
 			var w := SignArt.blade(s, a.street, 0.40, 0.20)
 			var k := minf(1.0, (room - 0.5) / w)
@@ -917,6 +945,35 @@ func _button_use(root: Node3D, pj: int, b: Transform3D, kind: Dictionary) -> voi
 		_noise("drill", button_at[pj])
 
 
+static var _lid: ArrayMesh
+
+## The pull box in the sidewalk where a pole's wires are joined, on the side away from the road. One mesh for all.
+func _pull_box(root: Node3D, pi: int) -> void:
+	if _lid == null:
+		var kit := {}
+		Hardware.box(kit, "concrete", Transform3D.IDENTITY, Vector3(0.36, 0.022, 0.24))
+		Hardware.box(kit, "conduit", Transform3D(Basis.IDENTITY, Vector3(0, 0.004, 0)), Vector3(0.31, 0.022, 0.19))
+		for x: float in [-0.25, 0.25]:
+			Hardware.box(kit, "dull", Transform3D(Basis.IDENTITY, Vector3(x, 0.0265, 0)), Vector3(0.022, 0.0005, 0.008))
+		_lid = Hardware.commit(kit)
+	var away := -_inward(site.d.poles[pi])
+	away.y = 0.0
+	var at := away.normalized() * 0.95
+	var n := Node3D.new()
+	n.transform = Transform3D(Basis.looking_at(away, Vector3.UP), at)
+	root.add_child(n)
+	var foot := root.position.y
+	_on_pavement(root.position + at, func() -> void:
+		if GameState.truck and GameState.truck.world:
+			n.position.y = GameState.truck.world.ground(root.position + at, foot, foot + 1.5) - foot)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _lid
+	mi.visibility_range_end = 60.0
+	n.add_child(mi)
+	SignArt.text(n, "TRAFFIC SIGNAL", 0.034, Color(0.12, 0.12, 0.12), Vector3(0, 0.0275, 0.0), 0.5).rotation = Vector3(-PI / 2.0, PI, 0)
+	_splices(Usable.make(n, Vector3(0, 0.06, 0), Vector3(0.72, 0.14, 0.48), "Pull box"), pi)
+
+
 ## What lies or stands on the pavement and may not be at its height yet: where it is, what puts it there, and whether the
 ## street has been there for one look.
 var loose: Array = []
@@ -942,7 +999,10 @@ func set_down() -> void:
 func _handhole(root: Node3D, pi: int, r: float) -> void:
 	if site.d.poles[pi].kind != "mast":
 		return
-	var u := Usable.make(root, Vector3(0, 0.62, -r - 0.02), Vector3(0.20, 0.26, 0.09), "Handhole")
+	_splices(Usable.make(root, Vector3(0, 0.62, -r - 0.02), Vector3(0.20, 0.26, 0.09), "Handhole"), pi)
+
+
+func _splices(u: Usable, pi: int) -> void:
 	uses["handhole:%d" % pi] = u
 	u.reach = 1.9
 	u.hint = "Look inside"

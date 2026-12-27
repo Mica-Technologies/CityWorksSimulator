@@ -37,6 +37,7 @@ func _ready() -> void:
 	_systems()
 	_marks()
 	_at_the_line()
+	_at_the_tracks()
 	_whose_doing()
 	_where_it_stands()
 	_stuck()
@@ -45,6 +46,7 @@ func _ready() -> void:
 		_ride()
 		_signs()
 		_runs()
+		_wants_out()
 		_asks_twice()
 		_brings()
 		_rings_late()
@@ -370,6 +372,40 @@ func _at_the_line() -> void:
 	b.queue_free()
 
 
+## How far along its lane the bus is, and the stop before railroad tracks that is judged by it.
+func _at_the_tracks() -> void:
+	var b := _bus("forty")
+	var w := Watch.new()
+	w.bus = b
+	w.lane = Traffic.Lane.new()
+	for i in 41:
+		w.lane.pts.append(Vector3(0, 0, -6.0 * i))
+		w.lane.cum.append(6.0 * i)
+	w.lane.length = 240.0
+	w.lane.rail = {"at": 100.0, "x": {"closed": false}}
+	var off := 0.0
+	for i in 100:
+		b.put(Vector3(0, 0, -20.0 - i * 1.3), Vector3.FORWARD)
+		w._measure()
+		off = maxf(off, absf(w.s + w.nose().z))
+	check(off < 0.1, "how far along its lane the bus is, is right to %.2f m" % off)
+	var got := [0]
+	w.wrong.connect(func(_n: int, _what: String) -> void: got[0] += 1)
+	for q: Array in [["stops 1.5 m before the tracks", 1.5, 0], ["stops 10 m before them", 10.0, 0], ["does not stop", -1.0, 1]]:
+		got[0] = 0
+		w.halted_rail = false
+		for i in 400:
+			b.put(Vector3(0, 0, -70.0 - i * 0.1), Vector3.FORWARD)
+			b.speed = 3.0
+			w._measure()
+			if q[1] > 0.0 and absf(100.0 + w.nose().z - q[1]) < 0.06:
+				b.speed = 0.0
+			w._rail()
+		check(int(got[0] > 0) == q[2], "%s: marked %d times" % [q[0], got[0]])
+	b.speed = 0.0
+	b.queue_free()
+
+
 ## A hard stop with people standing is marked when the driver was late with it, and not when somebody else left no room.
 func _whose_doing() -> void:
 	var peds := Pedestrians.new()
@@ -618,6 +654,40 @@ func _ride() -> void:
 	b.queue_free()
 
 
+## Drivers let a bus out that signals to leave its stop. When it asks for that, and when it does not.
+func _wants_out() -> void:
+	var q := _crew("forty")
+	var b: CityBus = q[0]
+	var p: BusRiders = q[2]
+	p.plan = q[1].list.map(func(_x: Dictionary) -> Array: return [])
+	var stop: Dictionary = net.stops[q[1].list[0].stop]
+	var set_ := func(what: String) -> void:
+		_stand_at(b, stop, 60.0 if what == "it waits farther back on the street" else 0.0)
+		b.sys.turn = -1
+		b.sys.front = 0.0
+		b.sys.front_want = false
+		b.sys.parked = false
+		match what:
+			"the signal is off": b.sys.turn = 0
+			"the right signal is on": b.sys.turn = 1
+			"a door is open": b.sys.front = 1.0
+			"a door is about to open": b.sys.front_want = true
+			"the parking brake is on": b.sys.parked = true
+			"it is on its way": b.speed = 1.0
+	for what: String in ["the signal is off", "the right signal is on", "a door is open", "a door is about to open", "the parking brake is on", "it is on its way", "it waits farther back on the street"]:
+		set_.call("")
+		p.tick(STEP)
+		check(b.wants_out, "shut and with its left signal on, a bus at a stop wants out")
+		set_.call(what)
+		p.tick(STEP)
+		check(not b.wants_out, "and not when " + what)
+	set_.call("")
+	p.tick(STEP)
+	p.get_parent().remove_child(p)
+	check(not b.wants_out, "nor when its trip is over")
+	_done_with(q)
+
+
 ## Somebody in a wheelchair asks for the ramp to get on, and asks again to get off. The key for it is pointed out meanwhile.
 func _asks_twice() -> void:
 	var b := _bus("forty")
@@ -854,6 +924,20 @@ func _mixed() -> void:
 			if a != c:
 				near = minf(near, a.position.distance_to(c.position))
 	check(near > 0.35, "and stand beside each other, not in each other: %.2f m" % near)
+	# The bus does not stand there for minutes.
+	q[0].sys.front_want = true
+	var secs := 0.0
+	near = INF
+	while secs < 90.0 and not (secs > 3.0 and p.settled(0)):
+		secs += STEP
+		q[0].sys.tick(STEP)
+		p.tick(STEP)
+		var in_ := p.people.filter(func(a: Passenger) -> bool: return a.state in [Passenger.BOARDING, Passenger.PAYING])
+		for a: Passenger in in_:
+			for c: Passenger in in_:
+				if a != c:
+					near = minf(near, a.position.distance_to(c.position))
+	check(p.settled(0) and secs < 45.0 and near > 0.35, "a class is aboard in %.0f s, and nobody walks into anybody: %.2f m" % [secs, near])
 	_done_with(q)
 	# A signal stays on while the bus waits for a gap, whatever the wheel does, and goes out after a turn.
 	for v: float in [0.0, 5.0]:

@@ -50,8 +50,12 @@ the group `hud_corner`, `hud_low` or `hud_marks`, and `--auto=hour --only=hud` c
 **Signals.** Mast arms are the rule. Span wire is for older signals and the outskirts, posts for small
 downtown corners. Lefts are protected, flashing-arrow or doghouse by the road and its age.
 
-**Cabinets.** Three kinds: a large and a small NEMA cabinet and a 332 rack. One set of parts serves all;
-a table says where each goes. Makers' names are invented.
+**Cabinets.** Four kinds: a large and a small NEMA cabinet, a 332 rack, and the tall rack of the Southwest. One set of parts
+serves all; a table says where each goes. Makers' names are invented.
+
+**Equipment.** A map picks its set (`equipment`, see [maps.md](maps.md#signal-hardware-by-region)). `SignalGear` puts the words of
+the set in place where they are shown, so jobs, coach and guide are written once. A call that only one set can have is in
+`SignalGear.KINDS`; ask `Jobs.kinds()`, not `Jobs.KINDS`, for all there are on this map.
 
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
@@ -88,7 +92,7 @@ government's own; PROWAG is the Access Board's text of 2023, and ADA its 2010 st
 
 | | Figure | From |
 | --- | --- | --- |
-| Pressed at | 42 in up; no more than 48 in | MUTCD 4I.05, PROWAG R406.2, ADA 308.2.1 |
+| Pressed at | 42 in up, 40 in the Southwest; no more than 48 in | MUTCD 4I.05, PROWAG R406.2, ADA 308.2.1 |
 | Stands | within 5 ft of the crosswalk, 1.5 to 6 ft from the curb, 10 at most | MUTCD 4I.05, PROWAG R307.4 |
 | Two on a corner | 10 ft apart; nearer, each needs words | MUTCD 4I.05, 4K.02, PROWAG R307.4.1 |
 | Face and arrow | parallel to the crosswalk, along the way across, on the button itself | MUTCD 4I.05, 4K.04, PROWAG R307.5, R307.9 |

@@ -55,7 +55,7 @@ static func hang(root: Node3D, b: Dictionary, right: bool, out: Vector3, r: floa
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh(b, right, far)
 		mi.material_override = material()
-		mi.transform = Transform3D(Basis.looking_at(-out, Vector3.UP), Vector3(0, PushButtons.UP, 0) + out * r)
+		mi.transform = Transform3D(Basis.looking_at(-out, Vector3.UP), Vector3(0, b.up, 0) + out * r)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_begin = NEAR if far else 0.0
 		mi.visibility_range_end = FAR if far else NEAR
