@@ -133,7 +133,8 @@ func _twice(id: String, first: String, second: String, where: String) -> void:
 	kind = second
 	_afresh(-1)
 	await _play(id, second)
-	t.ok(got.get("kind", "") == second and int(got.get("total", 0)) > 0, "%s, the next one, is taken and finished after it" % second)
+	# "thirst" is a route too, with little water in the tank.
+	t.ok(got.get("kind", "") == ("route" if second == "thirst" else second) and int(got.get("total", 0)) > 0, "%s, the next one, is taken and finished after it" % second)
 	print("  %s after %s: %s marks" % [second, first, got.get("total")])
 
 
