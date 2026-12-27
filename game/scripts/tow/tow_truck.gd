@@ -42,6 +42,8 @@ var work := false                    # the work lights at the back
 var stock := {}
 var levers := {}                     # lever -> way, while it is held
 var cargo: Array[Casualty] = []      # what is on the bed or in the wheel-lift
+var snag: Casualty                   # the car on the rope that something solid holds, until there is slack again
+var _why := ""                       # what is said about it
 var known: Array[Casualty] = []      # cars it may load
 var number := 27
 var hard := Vector3.ZERO             # how hard it speeds up and turns
@@ -630,6 +632,19 @@ func _machines(delta: float) -> void:
 		if h.z < TowModels.LONG + 1.6 and h.z > 0.0:
 			winch.way = 0.0
 			_stop("It's right behind the bed. That's as close as it can come while the bed is up.")
+	if winch.way > 0.0 or winch.state != "on" or snag != winch.on:
+		snag = null
+	if winch.way < 0.0 and winch.state == "on":
+		# Once stopped it stays so until some rope is let out, or it would creep on in jerks.
+		if snag == null and _caught(winch.on):
+			snag = winch.on
+			_why = "The car is caught on something solid. Let some rope out, then move the truck so it comes out clear of it."
+		elif snag == null and beside(winch.on):
+			snag = winch.on
+			_why = "One wheel is on the bed and the other is beside it. Any farther and it tips over. Let some rope out, then line the truck up with the car."
+		if snag != null:
+			winch.way = 0.0
+			_stop(_why)
 	if levers.has("slide"):
 		var w: float = levers.slide
 		if sort == "flatbed" and tilt > 1.0 and w > 0.0 and down_():
@@ -668,6 +683,30 @@ func _machines(delta: float) -> void:
 			careless.emit(10, "Drove with the bed out")
 		elif sort == "flatbed" and lifted() == null and reach_ > 0.1:
 			careless.emit(4, "Drove with the wheel-lift out")
+
+
+## Whether the rope pulls a car against a parked car, a pole or a wall. More pull would only bend something.
+func _caught(c: Casualty) -> bool:
+	if c.where != "road" or winch.tension < 14000.0 or c.car.linear_velocity.length() > 0.05:
+		return false
+	return c.car.get_colliding_bodies().any(func(b: Node) -> bool: return b is StaticBody3D and b.has_meta("boxes"))
+
+
+## Whether a car comes up with one front wheel on the bed and the other low beside it. A wheel that rides on the edge is fine.
+func beside(c: Casualty) -> bool:
+	if sort != "flatbed" or c.where != "road" or c.over():
+		return false
+	var up := -INF
+	var low := INF
+	for w in c.wheels:
+		if not w.front:
+			continue
+		var p := bed.to_local(c.car.to_global(w.at))
+		if Casualty.decked(w):
+			up = maxf(up, p.y)
+		elif absf(p.x) > 1.0:
+			low = minf(low, p.y)
+	return up - low > 0.32 and is_finite(up) and is_finite(low)
 
 
 ## The car right behind the tail that the bed would be pushed into, or null.

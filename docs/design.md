@@ -236,6 +236,11 @@ flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it
 wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
 truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
 
+**Parked cars.** They belong to the map. `World.clear_parked` takes them out of a strip until that part of the city is
+loaded again, and only the scene of a tow may call it: for the strip between the casualty and the truck. A trade that has
+a parked car as its job adds a callable to `World.keeps`, which says of a place whether the car there is its own; that car
+is never taken. Whoever hides one does it through `World._move`, or its simple version is still seen from far off.
+
 **Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
 `snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
 Only streets near the player or already worked on have cells. Every other street is read off a few sample streets that
