@@ -14,7 +14,8 @@ What has landed since the second pre-release.
 - **Parking enforcement**, a new trade: walk your blocks, read signs and plates, mark tires and come back when the time is up,
   and write the ticket that will stand. Dispatch sends you to cars at hydrants, bus stops and driveways, and you can call a tow
   truck. Stay ahead of the street sweeper on cleaning days. In rain and snow there is no sweeping, and no cleaning tickets.
-  When nobody plays the role, the city's own officer walks a block near you now and then
+  When nobody plays the role, the city's own officer walks a block near you now and then, and goes ahead of you when you sweep.
+  With a friend, one can write the tickets while the other sweeps the same street
 - Parking has its signs now: time limits, meters and pay stations, street cleaning, loading zones, accessible spaces and bus
   stops, with yellow curbs at hydrants and corners
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper

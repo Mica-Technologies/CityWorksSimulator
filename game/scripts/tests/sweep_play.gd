@@ -284,6 +284,132 @@ func sweep_rain() -> void:
 	c._to(mon)
 
 
+## A parking officer goes ahead of the sweeper: the city's own on the street of the sheet, and a player who does that work,
+## each with the very cars that the route goes around: `sweep_officer`.
+func sweep_officer() -> void:
+	kind = "officer"
+	var w: CurbWarden = game.enforcement.warden
+	var street: CurbStreet = game.enforcement.street
+	w.wait = 1e9
+	game.main.sky.weather = SkyDome.CLEAR
+	var signs := SweepDays.signs(game)
+	var some := SweepDays.today(game)
+	if some.is_empty():
+		some.assign(signs.keys())
+	game.signals.set_clock((float(signs[some[0]][1]) + 0.3) * 3600.0)
+	# A route with somebody left on it, on a street that is long enough for an officer's call.
+	var call := {}
+	var k := Vector2i(-1, -1)
+	var deal := CurbDeal.make(game.main.world, RandomNumberGenerator.new())
+	for i in 40:
+		c.take(c.make("route"))
+		call = c.active.duplicate(true)
+		for q: Vector2i in SweepDays.on_route(game):
+			deal.stays = SweepDays.left_on_route(game, q)
+			if deal.rules.curbs.has(q) and deal.worth_it(q) and deal.suits("clean", q, game.enforcement.time()):
+				k = q
+				break
+		if k.x >= 0:
+			break
+		c.give_up()
+	t.ok(k.x >= 0, "somebody has not moved for the sweeper")
+	if k.x < 0:
+		return
+	await c.go_to(c.active)
+	var e: Dictionary = game.main.world.net.edges[k.x]
+	deal.stays = SweepDays.left_on_route(game, k)
+	print("  %s: %d left at the curb" % [e.name, deal.stays.size()])
+	# The city's own.
+	p.global_position = CurbRules.at(e, k, 4.0, game.enforcement.rules.curb(k, 4.0).x + 1.0, 0.3)
+	for i in 600:
+		await t.frames(1)
+		if game.main.world.near_square(game.main.world.key_at(w._spot(k, float(e.len) - 5.0, 1.5))) != null:
+			break
+	await t.frames(30)
+	var free := _free(k)
+	var out := w.set_out(k)
+	if out:
+		var beat: Dictionary = street.beats[CurbWarden.KEY]
+		await t.frames(20)
+		t.ok(beat.cars.all(func(r: Array) -> bool: return deal._stayed({"s": _along(k, r[CurbStreet.AT])})), "the city's officer looks at those who stayed, and no other car stands there: %d" % beat.cars.size())
+		t.ok(not w._bad.is_empty(), "and one of them gets a ticket")
+		game.signals.clock += CurbWarden.takes(beat.man.plan) - 1.0
+		await t.frames(5)
+		t.ok(street.beats.has(CurbWarden.KEY) and street.beats[CurbWarden.KEY].cars.any(func(r: Array) -> bool: return int(r[CurbStreet.FLAGS]) & CurbStreet.TICKET != 0), "it is under the wiper")
+		street.drop(CurbWarden.KEY)
+		await wait(1.0)
+	else:
+		print("  no way for the city's officer here")
+	t.ok(_free(k) == free, "when the officer has gone, those who moved are still gone: %d of %d" % [_free(k), free])
+	if out:
+		# The officer was there before anybody swept: they start over with those who stay.
+		c.give_up()
+		await wait(0.5)
+		w._ahead = false
+		street.put(CurbWarden.KEY, {"curbs": [k], "cars": [], "bags": [], "man": {"from": game.signals.clock, "who": 5, "plan": [[4.0, 1.5, 0.0, ""], [float(e.len) - 4.0, 1.5, 0.0, ""]]}})
+		await wait(1.5)
+		t.ok(street.beats.has(CurbWarden.KEY), "an officer on a street that nobody sweeps goes on")
+		c.take(call)
+		await wait(1.5)
+		t.ok(not street.beats.has(CurbWarden.KEY) and _free(k) == free, "once a sweeper takes the street they begin again, and the cars have moved: %d of %d" % [_free(k), free])
+		w.wait = 1e9
+	# A player who does that work.
+	var j: Dictionary = game.enforcement.make("clean")
+	game.enforcement._find_place(j)
+	t.ok(Vector2i(int(j.edge), int(j.side)) in SweepDays.on_route(game), "a player's officer is sent to a street on the sheet")
+	k = Vector2i(int(j.edge), int(j.side))
+	deal.cars = []
+	deal.stays = SweepDays.left_on_route(game, k)
+	deal.deal("clean", k, game.enforcement.time())
+	t.ok(deal.cars.size() > 0 and deal.cars.size() <= deal.stays.size() and deal.cars.any(func(q: Dictionary) -> bool: return "clean" in deal.rules.wrongs(q, game.enforcement.time())), "they find the ones who stayed, with a ticket to write: %d of %d" % [deal.cars.size(), deal.stays.size()])
+	# The other way round: the officer is there first, and the route goes around their cars.
+	var full := CurbDeal.make(game.main.world, RandomNumberGenerator.new())
+	full.deal("clean", k, game.enforcement.time())
+	var rows := full.cars.map(func(q: Dictionary) -> Array:
+		var at := CurbRules.stands(game.main.world.net.edges[k.x], q)
+		return [q.id, q.kind, int(q.paint), at.origin, at.basis.get_euler().y, 0, q.plate])
+	street.put("7", {"curbs": [k], "cars": rows, "bags": []})
+	var there := Array(c.work.stayed(k.x, k.y))
+	t.ok(there.size() == rows.size() and full.cars.all(func(q: Dictionary) -> bool: return there.any(func(s: float) -> bool: return absf(s - float(q.s)) < 1.0)), "a route laid behind an officer goes around the cars they found: %d" % there.size())
+	c.work.field.lay(k.x, k.y, "street", c.work.stayed(k.x, k.y))
+	c.work.begin()
+	await wait(1.0)
+	street.drop("7")
+	c.give_up()
+	await wait(1.0)
+	t.ok(c.work.field.curbs.is_empty() and _hidden() == 0, "in the end every parked car of the map is back: %d missing" % _hidden())
+
+
+func _along(k: Vector2i, at: Vector3) -> float:
+	return TrashRoute.beside(game.main.world.net.edges[k.x], Vector2(at.x, at.z))[0]
+
+
+## How many cars of the map are gone from a curb.
+func _free(k: Vector2i) -> int:
+	var d: Dictionary = game.main.world.net.edges[k.x]
+	return _gone(func(at: Vector3) -> bool:
+		var q := TrashRoute.beside(d, Vector2(at.x, at.z))
+		return (0 if q[1] >= 0.0 else 1) == k.y and absf(q[1]) < 12.0)
+
+
+func _hidden() -> int:
+	return _gone(func(_at: Vector3) -> bool: return true)
+
+
+func _gone(which: Callable) -> int:
+	var w: World = game.main.world
+	var n := 0
+	for sq: Vector2i in w.near_squares():
+		for kind_: String in World.PARKED:
+			var m: MultiMeshInstance3D = w.near_square(sq).get_node_or_null("car_" + kind_)
+			if m == null:
+				continue
+			var v: PackedFloat32Array = m.get_meta("data")
+			for o in range(0, v.size(), 16):
+				n += int(v[o + 7] < -400.0 and which.call(Vector3(v[o + 3], 0, v[o + 11])))
+	return n
+
+
 ## Where the game thinks the curb is, there is one in the built map, all the way to the signals: `sweep_curbs`.
 func sweep_curbs() -> void:
 	kind = "curbs"
@@ -702,7 +828,9 @@ func follow() -> void:
 				ahead = true
 				held += 1
 				if held > 60 * 4:
-					game.main.traffic._remove(k)
+					# One that another player's computer drives is not ours to take away.
+					if car.link.get("node", 0) != -1:
+						game.main.traffic._remove(k)
 					held = 0
 				break
 		if c.hydrant._left != Vector3.INF and c.hydrant._n.has("van"):

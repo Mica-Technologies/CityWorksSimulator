@@ -187,9 +187,14 @@ func _find_place(j: Dictionary) -> void:
 	if j.kind == "clean" and ResourceLoader.exists(SWEEP):
 		# Where a sweeper has the street on its sheet, that is where the officer is wanted.
 		var on_sheet: Array = load(SWEEP).on_route(game)
-		var both := l.filter(func(k: Vector2i) -> bool: return k in on_sheet)
+		var both := l.filter(func(k: Vector2i) -> bool:
+			deal.stays = load(SWEEP).left_on_route(game, k)
+			return deal.stays != null and deal.worth_it(k))
+		var others := l.filter(func(k: Vector2i) -> bool: return k not in on_sheet)
 		if not both.is_empty():
 			l = both
+		elif not others.is_empty():
+			l = others
 	var k: Vector2i = l[_rng.randi() % l.size()]
 	j.edge = k.x
 	j.side = k.y
@@ -216,6 +221,10 @@ func _set_the_scene() -> void:
 			game.signals.set_clock(minute() * 60.0)
 	var t := time()
 	var deal := CurbDeal.make(game.main.world, _rng)
+	if active.kind == "clean" and ResourceLoader.exists(SWEEP):
+		deal.stays = load(SWEEP).left_on_route(game, k)
+		if deal.stays != null and not deal.worth_it(k):
+			deal.stays = null
 	var of := deal.deal(active.kind, k, t, level() > 0 and _rng.randf() < 0.3)
 	var i: Dictionary = active.info
 	i.cars = deal.cars
