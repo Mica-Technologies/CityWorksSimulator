@@ -43,6 +43,7 @@ var directing := false
 var vest := false
 var placed: Array[Node3D] = []
 var event := {}                      # the crash in hand, of Crashes
+var _aid := {}                       # the ambulance asked for, while another player has the call: see MedicCalls
 var looking := -1                    # which approach the officer looks at
 var directed := 0.0                  # minutes run by hand since the first day
 var scenes := 0
@@ -432,6 +433,7 @@ func unpack_job(d: Dictionary) -> bool:
 
 
 func _clear_the_scene() -> void:
+	_aid = {}
 	if post:
 		post.stop()
 	directing = false
@@ -1496,15 +1498,19 @@ func statement(k: int) -> String:
 	return "It happened so fast."
 
 
-## An ambulance for somebody who is hurt. Another trade may take the call; with none, it comes by itself after a while.
+## An ambulance for somebody who is hurt. Another player who is a medic gets the call; with none, it comes by itself
+## after a while.
 func request_ambulance(at: Vector3, nature: String) -> void:
 	if active.is_empty() or active.info.ambulance >= 0.0:
 		return
-	active.info.ambulance = 0.0
-	for c: Crew in game.crews.values():
-		if c != self and c.has_method("request_ambulance"):
-			c.call("request_ambulance", at, "crash" if active.kind == "crash" else nature)
-	GameState.toast.emit("Dispatch: an ambulance is on the way to you.", "info")
+	var i: Dictionary = active.info
+	i.ambulance = 0.0
+	# To the one who is hurt, wherever they stand beside the cars.
+	if not event.is_empty() and i.hurt >= 0 and event.people.size() > i.hurt and is_instance_valid(event.people[i.hurt]):
+		at = event.people[i.hurt].global_position
+	game.medic.request_ambulance(at, "crash" if active.kind == "crash" else nature, spot(active).name, true)
+	_aid = game.medic.calls.near(at)
+	GameState.toast.emit("Dispatch: we'll get an ambulance to you.", "info")
 
 
 ## Whether somebody stands there whom the officer has not said a word to yet.
@@ -1531,8 +1537,10 @@ func request_tow(at: Vector3) -> void:
 
 func _timers(delta: float) -> void:
 	var i: Dictionary = active.info
-	if i.ambulance >= 0.0 and i.ambulance < AMBULANCE:
+	if i.ambulance >= 0.0 and i.ambulance < AMBULANCE and not MedicCalls.waited_for(_aid):
 		# One that is on its way through the streets is waited for, but not for ever.
+		if _aid.get("state", "") in ["there", "done"]:
+			i.ambulance = AMBULANCE    # another player has taken over
 		i.called = float(i.get("called", 0.0)) + delta
 		var ems := game.medic.ems
 		if i.ambulance + delta < AMBULANCE or i.called > 70.0 or ems._there > 0.0 or ems.engine == null and ems.waiting.is_empty():

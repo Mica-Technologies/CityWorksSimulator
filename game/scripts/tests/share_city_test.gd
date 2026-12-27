@@ -466,11 +466,70 @@ func _trade(trade: String, which: Array) -> void:
 		ok(odd.is_empty(), "%s: another player's game takes all of it: %s" % [name_, odd])
 		if trade == "tow" and kind == "crash":
 			await _loaded(c)
+		if trade in ["police", "medic"] and kind == which[0]:
+			await _aid(c)
 		if trade == "police" and kind == "dark":
 			await _by_hand(j.site)
 		c.give_up()
 		await get_tree().create_timer(0.8).timeout
 		ok(_told(), "%s: and that it is over" % name_)
+
+
+## An ambulance that one trade asks for goes to a player who is the medic, and they say how it is getting on.
+func _aid(c: Crew) -> void:
+	var w := g.medic
+	var at := c.spot(c.active).at as Vector3 + Vector3(400, 0, 0)
+	if c != w:
+		# The guest is the medic.
+		guest.say("trade", ["medic", false])
+		await until(func() -> bool: return Party.who[id].trade == "medic")
+		w.ems.clear()
+		w.ems.waiting.clear()
+		guest.got.erase("ems")
+		ok(w.request_ambulance(at, "crash", "Elm Street", true), "an ambulance is asked for")
+		var q := w.calls.near(at)
+		ok(await until(func() -> bool: return guest.got.get("ems", [""])[0] == "call") and guest.got.ems[2].at == at and guest.got.ems[2].nature == "crash", "the other player, who is the medic, gets the call")
+		ok(w.ems.waiting.is_empty() and MedicCalls.waited_for(q), "and none of the city's own is sent")
+		ok(not w.request_ambulance(at, "crash"), "it is asked for once")
+		if q.is_empty() or not guest.got.has("ems"):
+			guest.say("trade", ["", false])
+			return
+		var nr: int = guest.got.ems[1]
+		guest.say("ems", ["say", nr, "coming"])
+		ok(await until(func() -> bool: return q.state == "coming"), "they say that they are coming")
+		guest.say("ems", ["say", nr, "there"])
+		ok(await until(func() -> bool: return q.state == "there"), "and that they are there")
+		guest.say("ems", ["say", nr, "done"])
+		ok(await until(func() -> bool: return w.calls.calls.is_empty()) and w.ems.waiting.is_empty(), "then the call is over, and nobody else goes")
+		w.request_ambulance(at, "crash", "", true)
+		q = w.calls.near(at)
+		await until(func() -> bool: return guest.got.ems[1] == q.nr)
+		guest.say("ems", ["say", q.nr, "no"])
+		ok(await until(func() -> bool: return q.state == "city") and w.ems.waiting.size() == 1, "when they give it back, one of the city's own goes")
+		w.ems.waiting.clear()
+		w.request_ambulance(at, "crash", "", true)
+		q = w.calls.near(at)
+		q.t = MedicCalls.ANSWER + 1.0
+		ok(await until(func() -> bool: return q.state == "city") and w.ems.waiting.size() == 1, "and when they do not answer")
+		ok(await until(func() -> bool: return guest.got.ems == ["off", q.nr]), "and they are told")
+		w.ems.waiting.clear()
+		guest.say("trade", ["", false])
+		await until(func() -> bool: return Party.who[id].trade == "")
+		return
+	# The host is the medic, and the guest asks.
+	var mine := func() -> Array: return w.open.filter(func(j: Dictionary) -> bool: return j.has("caller"))
+	var had := w.active
+	var stood := w.practice
+	w.practice = false
+	for n in 2:
+		guest.say("ems", ["call", 7, {"at": at, "nature": "crash", "place": "Elm Street", "scene": true}])
+	ok(await until(func() -> bool: return not mine.call().is_empty()), "somebody else's call for an ambulance is on the medic's list")
+	await get_tree().create_timer(0.5).timeout
+	ok(mine.call().size() == 1 and Fit.job(mine.call()[0], "medic", g) and mine.call()[0].at == at and mine.call()[0].spot == "Elm Street", "once, and it is where they are")
+	guest.say("ems", ["off", 7])
+	ok(await until(func() -> bool: return mine.call().is_empty()), "called off, it is gone")
+	w.practice = stood
+	ok(is_same(w.active, had), "and the call in hand goes on")
 
 
 ## The snow lies the same for both, and either may plow it.

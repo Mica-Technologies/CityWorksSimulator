@@ -1045,10 +1045,28 @@ func _flush(h: int) -> void:
 	if gives:
 		info().get_or_add("flushed", {})[h] = true
 		_noise(net().hydrant_at(h), "clunk")
+		_spurt(h)
 		GameState.toast.emit("Water, and it runs clear. Shut again, ready for the line.", "good")
 	else:
 		_is_dead(h)
 		GameState.toast.emit("Nothing comes. This hydrant is dead. Go to the next one.", "warn")
+
+
+## Out of the open side of the hydrant for a couple of seconds, and the street stays wet for a while.
+func _spurt(h: int) -> void:
+	var g := Gush.new()
+	g.up = false
+	g.power = 0.55
+	var out := Vector3(net().hydrants[h][3], 0, net().hydrants[h][4])
+	_stand("flush%d" % h, g, net().hydrant_at(h))
+	g.global_transform = Transform3D(Basis.looking_at(out, Vector3.UP), net().hydrant_at(h) + Vector3(0, 0.42, 0) + out * 0.24)
+	var w := g.create_tween()
+	w.tween_interval(2.5)
+	w.tween_callback(func() -> void: g.power = 0.0)
+	w.tween_interval(20.0)
+	w.tween_callback(func() -> void:
+		things.erase("flush%d" % h)
+		g.queue_free())
 
 
 func _is_dead(h: int) -> void:

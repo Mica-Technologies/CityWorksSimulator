@@ -40,7 +40,7 @@ func setup(net: Dictionary, t: Traffic, s: Signals) -> void:
 	for i in net.rail.crossings.size():
 		var d: Dictionary = net.rail.crossings[i]
 		var at := Vector3(d.p[0], d.p[1], d.p[2])
-		var x := {"i": i, "at": at, "dir": Vector3(d.d[0], 0, d.d[1]), "street": d.street, "s": _s_of(at), "on": false, "closed": false, "called": false, "idle": false, "t": 0.0, "up": 1.0, "arms": [], "a": _lamp(), "b": _lamp(), "steady": _lamp(), "site": null}
+		var x := {"i": i, "at": at, "dir": Vector3(d.d[0], 0, d.d[1]), "street": d.street, "s": _s_of(at), "on": false, "closed": false, "called": false, "idle": false, "hits": 0, "t": 0.0, "up": 1.0, "arms": [], "a": _lamp(), "b": _lamp(), "steady": _lamp(), "site": null}
 		for q in signals.sites:
 			if not q.rail.is_empty() and q.rail.x == i:
 				x.site = q
@@ -282,6 +282,7 @@ func _strike(t: Dictionary) -> void:
 				continue
 			if c.s > l.rail.at - HALF and c.s - c.length < l.rail.at + HALF:
 				hits += 1
+				x.hits += 1
 				if game != null:
 					game.crashes.train(c, x.site, Traffic.along(pts, cum, t.s)[1] * t.way * t.v)
 				else:
