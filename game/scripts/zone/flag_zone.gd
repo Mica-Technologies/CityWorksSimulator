@@ -64,7 +64,7 @@ class Rule:
 	func beside(s: float) -> bool:
 		if a == b:
 			return flagged and s > hold - 20.0 and s < out
-		return s > a - 30.0 and s <= a or s >= b and s < b + 25.0
+		return s > a - 30.0 and s <= (a if a > 0.0 else hold + 0.6) or s >= b and s < b + 25.0
 
 	## Whether a car may go past `hold`, asked in the step that takes it there. The lane goes to one way at a time, and it
 	## is the other's only once every one of these is out: that does not depend on how long a step is.
@@ -73,7 +73,7 @@ class Rule:
 			return true
 		if other.own or not other.let.is_empty() or stop and c.v < 4.0:
 			return false
-		own = true
+		_take()
 		let[c.uid] = true
 		return true
 
@@ -94,9 +94,15 @@ class Rule:
 	func stands(c: Traffic.Car) -> bool:
 		return early.has(c.uid) and not other.let.is_empty()
 
+	func _take() -> void:
+		if not own:
+			held_ = 0.0
+		own = true
+
 	## Whether nobody may come in this way just now. One who asks from beyond the corner is waited for like those in line.
+	## When they have had it for a while and others wait, no more come out of the corner either.
 	func shut() -> bool:
-		if not flagged or not (stop or other.own or other.inside > 0 or not other.let.is_empty()):
+		if not flagged or not (stop or other.own or other.inside > 0 or not other.let.is_empty() or own and turns and other.queue > 0 and held_ > 25.0):
 			return false
 		asks = 1.0
 		return true
@@ -108,7 +114,7 @@ class Rule:
 		if stands(c):
 			return 0.0
 		var left := hold - s
-		if left < -0.5 or left > 120.0:
+		if left < -0.5 or left > 120.0 or over_first(c):
 			return 999.0
 		if stop:
 			# Too late for them: the one behind stops.
@@ -127,6 +133,11 @@ class Rule:
 		if c.v < 0.5 and not turns and t < (0.5 if waved else 2.0):
 			return maxf(left, 0.0)
 		return 999.0
+
+	## Out of a corner right before all this, and over to the side already: it stands in the way of the others there, so it
+	## goes on, and they wait.
+	func over_first(c: Traffic.Car) -> bool:
+		return a < 0.0 and own and not other.own and other.let.is_empty() and c.lat < -0.5
 
 	## Too close and too fast to stop any more: as good as inside.
 	func late(c: Traffic.Car, s: float) -> bool:
@@ -158,7 +169,7 @@ class Rule:
 					newest = c
 				elif c.v < 3.0:
 					past += 1
-			elif late(c, s) and (own or stop and not other.own):
+			elif late(c, s) and (own or stop and not other.own) or over_first(c):
 				inside += 1
 			elif c.v < 1.2 and hold - s < 8.0 + queue * 9.5:
 				queue += 1
@@ -175,7 +186,7 @@ class Rule:
 		if other.let.is_empty() or let.is_empty():
 			early.clear()
 		if inside > 0 and not other.own:
-			own = true
+			_take()
 		elif own and inside == 0 and (stop or queue + near == 0 or full and other.queue > 0 or held_ > 30.0 and other.queue > 0 or other.siren and not siren):       # those on their way have had time to brake
 			own = false
 		if newest and newest.uid != last and newest.s - hold < 30.0:

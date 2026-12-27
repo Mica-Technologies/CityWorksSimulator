@@ -39,6 +39,8 @@ func _ready() -> void:
 		_blocked()
 	if only == "tow":
 		_past_the_tow()
+	if only == "mouth":
+		_out_of_the_corner()
 	if only in ["", "corner", "boxes"]:
 		await _boxes_wait()
 	if only in ["", "corner"]:
@@ -53,6 +55,7 @@ func _ready() -> void:
 		_across_the_lane(10.0)
 		_coming()
 		_past_the_tow()
+		_out_of_the_corner()
 		_dark()
 		_last_left()
 	print("%d checks, %d failed" % [checks, fails])
@@ -475,6 +478,85 @@ func _past_the_tow() -> void:
 	check(by == n and n > 40, "a long truck and a bus get by a tow truck near a corner: %d of %d" % [by, n])
 	check(hit.is_empty(), "and their tails are by before they come back: %d times: %s" % [hit.size(), hit.slice(0, 3)])
 	check(met.is_empty(), "nor do they meet whoever waits there: %d times: %s" % [met.size(), met.slice(0, 3)])
+
+
+## A tow truck at work right behind a corner. Whoever comes out of the corner there is over on the other side already, and
+## those who come towards it wait until it is by.
+func _out_of_the_corner() -> void:
+	var tried := 0
+	var met := []
+	var by := [0, 0]
+	for i in net.lanes.size():
+		var l := traffic.lane(i)
+		if tried >= 8 or l.length < 110.0 or net.lanes[i].turn or l.left >= 0 or l.right >= 0:
+			continue
+		var o: Traffic.Lane = null
+		for id: int in traffic._of_edge.get(l.edge * 2, []) + traffic._of_edge.get(l.edge * 2 + 1, []):
+			if id != i and not net.lanes[id].turn and traffic.lane(id).pts[-1].distance_to(l.pts[0]) < 12.0 and traffic.lane(id).left < 0 and traffic.lane(id).right < 0:
+				o = traffic.lane(id)
+		# Those that lead into it, with the way that does.
+		var from := []
+		for id: int in traffic._into[traffic._begins(l)]:
+			var p := traffic.lane(id)
+			for k in p.next.size():
+				if p.next[k].to == i and p.length > 40.0 and id != (o.id if o else -1):
+					from.append([p, k])
+		if o == null or from.is_empty():
+			continue
+		tried += 1
+		for tail: float in [6.0, 8.0, 11.0]:
+			start(l.pts[0], 40 + tried, 3.0)
+			traffic.clear()
+			watch.again()
+			# As TowZone does it, for a truck of 9 m.
+			var f := FlagZone.new()
+			var r := f.rules[0]
+			var w := f.rules[1]
+			r.lane = i
+			w.lane = o.id
+			for x in f.rules:
+				x.flagged = true
+				x.turns = true
+				x.stop = false
+			var nose := tail + 9.0
+			r.hold = maxf(3.0, tail - 9.0)
+			r.a = -1.0
+			r.b = nose + 6.0
+			r.out = nose + 14.0
+			r.lat = -2.45
+			w.hold = o.length - nose - 17.0
+			w.out = o.length - maxf(0.0, tail - 9.0)
+			var there := []
+			for z: float in [1.0, 3.4, 5.8, 8.0]:
+				there.append([Traffic.along(l.pts, l.cum, tail + z)[0], 1.25, true])
+			FlagZone.join(traffic, "tow", f)
+			var st := {"a": 1.0, "b": 0.0, "n": 0, "seen": {}}
+			run(150.0, func(t: float) -> void:
+				traffic.obstacles = there.duplicate()
+				if t > st.a:
+					st.a = t + 3.0 + fmod(st.n * 2.7, 6.0)
+					var q: Array = from[st.n % from.size()]
+					var p: Traffic.Lane = q[0]
+					if p.cars.is_empty() or p.cars[-1].s - p.cars[-1].length > p.length - 32.0:
+						traffic.add_car(p.id, p.length - 38.0, q[1], 7.0)
+					st.n += 1
+				if t > st.b:
+					st.b = t + 2.0 + fmod(st.n * 3.1, 7.0)
+					if o.cars.is_empty() or o.cars[-1].s - o.cars[-1].length > 14.0:
+						traffic.add_car(o.id, 5.0, -1, 8.0)
+				for k in 2:
+					for c: Traffic.Car in [l, o][k].cars:
+						if c.s > [r, w][k].out and not st.seen.has(c.uid):
+							st.seen[c.uid] = true
+							by[k] += 1)
+			for x: String in watch.bad:
+				met.append("lane %d, %.0f m behind the corner: %s" % [i, tail, x])
+			FlagZone.part(traffic, "tow")
+	traffic.obstacles = []
+	traffic.clear()
+	print("  a tow truck right behind a corner: %d corners, %d and %d got by, %d met" % [tried, by[0], by[1], met.size()])
+	check(tried > 5 and by[0] > 100 and by[1] > 60, "both ways get by a tow truck right behind a corner: %s" % [by])
+	check(met.is_empty(), "and nobody meets anybody there: %d times: %s" % [met.size(), met.slice(0, 5)])
 
 
 ## The solid boxes go from car to car. One that has just been given to another car must not be swept there, however many

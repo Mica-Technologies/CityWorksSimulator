@@ -127,6 +127,8 @@ What has landed since the second pre-release.
 - A long truck or a bus that goes around your tow truck stays over until its tail is past. It could cut back in too early and
   clip you, or get stuck beside you
 - A wrecked car no longer shoots down the street when traffic passes close to it
+- When your tow truck stands right behind a corner, drivers take turns there too. They came out of the corner on the wrong
+  side of the road, drove into those coming the other way, and could block the street for good
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
   stop in the middle of the junction when the street ahead was full
 - When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting
