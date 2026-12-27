@@ -149,6 +149,8 @@ behind a wall is counted too: the count knows no walls.
 | `in_signals` | 1,208 | 1,149 |
 
 - **Trees** have a `name~far` as well, with half the leaf cards, each larger. A school at the edge of the woods has four thousand of them.
+  All of a kind in a square change at once, so the way is measured from the outermost of them: none that is nearer than 100, 230 or 300 metres
+  (by the setting for detail) loses its leaves.
 - **Chairs** at desks and tables are one MultiMesh to a room, no longer one to a building, and are drawn to 36 metres and half the room.
 
 Over the budget still, at Low, by the tables above: triangles in many places outdoors, shadow
