@@ -72,7 +72,10 @@ func end() -> void:
 	put_away()
 	for n: Variant in _n.values():
 		if is_instance_valid(n):
-			n.queue_free()
+			if n is Usable:
+				(n as Usable).retire()
+			else:
+				n.queue_free()
 	_n.clear()
 	if is_instance_valid(crew.truck):
 		crew.truck.propped = false

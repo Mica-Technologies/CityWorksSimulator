@@ -22,6 +22,7 @@ var hidden: Array = []               # posts whose signs cannot be read
 var marks := {}                      # id -> [when, where the valves stood]: an earlier round of somebody else's
 var key := Vector2i.ZERO
 var now := 0.0
+var stays: Variant = null            # where cars are left on a curb that a sweeper has on its sheet, along the street
 
 
 static func make(world: World, dice_: RandomNumberGenerator) -> CurbDeal:
@@ -136,7 +137,7 @@ func deal(kind: String, k: Vector2i, t: float, hide := false) -> Dictionary:
 	var many := LEAST + dice.randi() % 3
 	while cars.filter(func(c: Dictionary) -> bool: return about == "" or _is(_zone(c), about)).size() < many and not free.is_empty() and cars.size() < MOST:
 		_park(free.pop_front(), [])
-	while cars.size() > MOST:
+	while cars.size() > MOST and stays == null:
 		cars.remove_at(dice.randi() % cars.size())
 	cars.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.s < q.s)
 	var of := {}
@@ -331,10 +332,24 @@ func _later(mine: Array, bad: int) -> void:
 
 ## Most have moved for the sweeper.
 func _swept(mine: Array) -> void:
+	if stays != null:
+		# The sweeper's route goes around these, and has the rest of the curb free.
+		cars = cars.filter(_stayed)
+		return
 	var stay := mini(mine.size(), 3 + dice.randi() % 3)
 	for n in mine.size():
 		if n >= stay:
 			cars.erase(mine[n])
+
+
+func _stayed(c: Dictionary) -> bool:
+	return Array(stays).any(func(s: float) -> bool: return absf(s - float(c.s)) < 1.0)
+
+
+## Whether any car left on the curb is there against the cleaning sign.
+func worth_it(k: Vector2i) -> bool:
+	var b: Dictionary = rules.curbs[k]
+	return range(b.stalls.size()).any(func(i: int) -> bool: return b.stalls[i].has("car") and _is(b.zones[int(b.stalls[i].z)], "clean") and _stayed({"s": _mid(b, i)}))
 
 
 ## What else an officer meets on a round: a hydrant, or the corner.

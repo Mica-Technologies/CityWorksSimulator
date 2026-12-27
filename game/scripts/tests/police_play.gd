@@ -70,9 +70,24 @@ func _page(tab: String, name_: String) -> void:
 	game.windows.show_("tablet")
 	await t.frames(3)
 	t.ok(game.windows.visible, "%s: the %s page opens" % [name_, tab])
+	if name_ == "crash_report":
+		await _messages()
 	await pic("po_" + name_)
 	game.windows.close()
 	await t.frames(2)
+
+
+## Messages that come while a page fills the view stand below it, not over its last lines.
+func _messages() -> void:
+	for text: String in ["The tow truck has hauled everything away. Pick up your gear and open the road.", "Report written."]:
+		GameState.toast.emit(text, "good")
+	await t.frames(5)
+	var page := game.windows.page()
+	t.ok(page.has_area(), "the report is a page over the view")
+	for m: Control in game.hud._toasts.get_children():
+		if m.visible:
+			var box := m.get_global_rect()
+			t.ok(not page.intersects(box) and game.hud._root.get_global_rect().encloses(box), "\"%s\" is below the page: %s and %s" % [(m.get_child(0) as Label).text, page, box])
 
 
 func police_b() -> void:

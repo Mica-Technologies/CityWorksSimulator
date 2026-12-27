@@ -146,11 +146,24 @@ func job(k: String) -> void:
 		last = key
 		if same > 14 and not st.id.begins_with("mess") or same > 60:
 			t.ok(false, "%s: stuck at %s: %s (%s, in hand %s, %s)" % [k, st.id, st.do, c.card_line(c.active), c.hands.held, c.checks()])
+			var tr := c.truck
+			print("      truck %s leaning %.2f, slide %.2f, tilt %.1f, tail %.2f over what is under it, levers %s" % [c.place_of(tr.global_position), tr.global_basis.y.y, tr.slide, tr.tilt, tr._tail_room(), tr.levers])
+			print("      parking officer's blocks: %s" % [game.enforcement.street.beats.values().map(func(b: Dictionary) -> Array: return [b.curbs, b.cars.map(func(q: Array) -> String: return "%s %.1f m" % [q[0], q[3].distance_to(tr.global_position)])])])
+			var box := BoxShape3D.new()
+			box.size = Vector3(2.6, 3.0, 14.0)
+			var q := PhysicsShapeQueryParameters3D.new()
+			q.shape = box
+			q.transform = tr.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 2.5))
+			for h: Dictionary in p.get_world_3d().direct_space_state.intersect_shape(q, 24):
+				var o: CollisionObject3D = h.collider
+				var at := tr.to_local(o.global_transform * o.shape_owner_get_transform(o.shape_find_owner(h.shape)).origin)
+				print("      in the way: %s, layer %d, at %s" % [o, o.collision_layer, at])
 			await t.pic("to_stuck_%s" % k)
 			break
 		await obey(st)
 	await wait(0.4)
 	print("  %s: %d cars came by" % [k, watch.passed.size()])
+	t.ok(c.truck.global_basis.y.y > 0.97, "%s: the truck stands on its wheels, %.2f" % [k, c.truck.global_basis.y.y])
 	t.ok(watch.bad.is_empty(), "%s: no car drives through another or through the scene: %s" % [k, watch.bad])
 	watch.queue_free()
 	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [k, c.checks()])

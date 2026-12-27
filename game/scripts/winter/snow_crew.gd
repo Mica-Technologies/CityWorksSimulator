@@ -415,10 +415,10 @@ func _raise() -> void:
 	at_job = true
 	var e: Dictionary = game.winter.field.net.edges[int(active.edge)]
 	var on_: Array = TrashRoute.on(e, active.along)
-	var h: Vector3 = _drop(active.at)
+	var h: Vector3 = _lay(active.at)
 	var out := Vector3(on_[0].x - h.x, 0, on_[0].y - h.z).normalized()
 	for k in 2:
-		var at := _drop(h + out * (0.05 if k == 0 else 1.25))
+		var at := _lay(h + out * (0.05 if k == 0 else 1.25))
 		var n := MeshInstance3D.new()
 		n.mesh = PlowModels.mound(int(active.along) + k)
 		_stand("heap%d" % k, n, at)
@@ -426,6 +426,13 @@ func _raise() -> void:
 		var u := _use("dig%d" % k, at + Vector3(0, 0.35, 0), Vector3(1.5, 0.9, 1.5), "Snow over the hydrant" if k == 0 else "Bank between the hydrant and the street", Callable(), "", _dig.bind(k), func() -> String: return "Dig" if shovel else "You need the shovel from the truck", 0.7)
 		u.reach = 3.2
 		_show_heap(k)
+
+
+## The ground at a hydrant, looked for from just above its foot: what is solid of a hydrant is far taller than the hydrant,
+## and from higher up the snow would come to lie on top of that, or on something that hangs over the sidewalk.
+func _lay(at: Vector3) -> Vector3:
+	at.y = game.main.world.ground(at, at.y, at.y + 1.0)
+	return at
 
 
 func _dig(k: int) -> void:

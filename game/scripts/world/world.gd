@@ -543,11 +543,14 @@ func _add_some(n: int) -> void:
 	if _tasks.is_empty() and _done.is_empty():
 		return
 	_lock.lock()
-	# Of the near squares only one in a frame: their ground goes to the physics as well.
+	# Of the near squares only one in a frame: their ground goes to the physics as well. Not while somebody waits for them.
 	var some := []
+	var waited := Engine.get_process_frames() - _awaited <= 2
+	if waited:
+		n = 24
 	while some.size() < n and not _done.is_empty():
 		some.append(_done.pop_front())
-		if some[-1][1]:
+		if some[-1][1] and not waited:
 			break
 	_lock.unlock()
 	# The pool keeps a task until somebody has waited for it.

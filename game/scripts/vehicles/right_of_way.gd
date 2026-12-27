@@ -71,5 +71,7 @@ func _fits(l: Traffic.Lane, at: Vector3, than: float) -> bool:
 			_far = far
 			flag.lane = l.id
 			flag.s = l.cum[i] + l.pts[i].distance_to(p)
+			var way := (l.pts[i + 1] - l.pts[i]).normalized()
+			flag.lat = (at.x - p.x) * -way.z + (at.z - p.z) * way.x      # how far right of the middle of the lane it is
 			found = true
 	return found

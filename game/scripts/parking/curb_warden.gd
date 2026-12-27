@@ -25,6 +25,8 @@ var _at := {}                        # curb -> its middle, for all that have car
 var _rows := []                      # the cars, with their tickets once they are written
 var _bad := {}                       # id of a car -> what is wrong with it
 var _done := 0
+var _ahead := false                  # whether a sweeper had the block on its sheet when the officer set out
+var _look_t := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -75,9 +77,7 @@ func set_out(only := Vector2i(-1, -1)) -> bool:
 	if _at.is_empty():
 		for k: Vector2i in rules.curbs:
 			if rules.curbs[k].stalls.size() > 4:
-				var l := float(game.main.world.net.edges[k.x].len) / 2.0
-				var c := rules.curb(k, l)
-				_at[k] = CurbRules.at(game.main.world.net.edges[k.x], k, l, c.x, c.y)
+				_at[k] = _middle(k)
 	var here := game.where()
 	var l: Array = [only] if only.x >= 0 else _at.keys().filter(func(k: Vector2i) -> bool: return here.distance_squared_to(_at[k]) < NEAR[1] * NEAR[1])
 	# Where somebody sweeps they come first.
@@ -89,12 +89,38 @@ func set_out(only := Vector2i(-1, -1)) -> bool:
 		l[n] = q
 	l.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return p in swept and q not in swept)
 	for k: Vector2i in l.slice(0, 6):
+		_ahead = k in swept
 		if _begin(k):
 			return true
 	return false
 
 
+## The middle of a block, at the curb.
+func _middle(k: Vector2i) -> Vector3:
+	var e: Dictionary = game.main.world.net.edges[k.x]
+	var c := game.enforcement.rules.curb(k, float(e.len) / 2.0)
+	return CurbRules.at(e, k, float(e.len) / 2.0, c.x, c.y)
+
+
+## Whether somebody tows a car on a block, or is about to. The officer's cars would stand where the truck has to be.
+func _towed(k: Vector2i) -> bool:
+	var far := float(game.main.world.net.edges[k.x].len) / 2.0 + 45.0
+	var mid := _middle(k)
+	if game.crew == game.tow and not game.tow.active.is_empty() and game.tow.spot(game.tow.active).at.distance_to(mid) < far:
+		return true
+	return Party.on and Party.mates.keys().any(func(id: int) -> bool: return Party.who.get(id, {}).get("trade", "") == "tow" and Party.mates[id].place().distance_to(mid) < far)
+
+
+## The officer goes home at once and takes the block along: the map's own cars stand there again.
+func leave() -> void:
+	street.drop(KEY)
+	_nobody()
+	wait = _rng.randf_range(REST[0], REST[1])
+
+
 func _begin(k: Vector2i) -> bool:
+	if _towed(k):
+		return false
 	var world: World = game.main.world
 	var e: Dictionary = world.net.edges[k.x]
 	var t: float = game.desk.day() * 1440.0 + game.signals.clock / 60.0
@@ -102,7 +128,8 @@ func _begin(k: Vector2i) -> bool:
 	d.key = k
 	d.now = t
 	_park(d, k)
-	if d.cars.size() < 3:
+	# Most have moved for the sweeper. The one or two left are who the officer comes for.
+	if d.cars.size() < (1 if _ahead else 3):
 		return false
 	var swept := ParkingTrade.off(game) == ""
 	var held := false
@@ -257,10 +284,20 @@ func _lead(beat: Dictionary, t: float) -> void:
 	var plan: Array = beat.man.plan
 	var k: Vector2i = beat.curbs[0]
 	var here := game.where()
+	_look_t -= get_process_delta_time()
+	if _look_t <= 0.0:
+		_look_t = 1.0
+		if not _ahead and ResourceLoader.exists(ParkingTrade.SWEEP) and k in load(ParkingTrade.SWEEP).on_route(game):
+			# A sweeper has taken up this street, and most of these cars move. The officer looks again at who is left.
+			street.drop(KEY)
+			wait = 3.0
+			return
 	var end := _spot(k, place(plan, t)[0], 1.5)
-	if t > takes(plan) + 600.0 or here.distance_to(_at[k]) > CurbStreet.FAR or t > takes(plan) and end.distance_to(here) > GONE or not _sole():
-		street.drop(KEY)
-		wait = _rng.randf_range(REST[0], REST[1])
+	if t > takes(plan) + 600.0 or here.distance_to(_middle(k)) > CurbStreet.FAR or t > takes(plan) and end.distance_to(here) > GONE or not _sole():
+		leave()
+		return
+	if _every_second() and _towed(k):
+		leave()
 		return
 	var n := 0
 	var spent := 0.0
@@ -278,6 +315,15 @@ func _lead(beat: Dictionary, t: float) -> void:
 			var b := beat.duplicate()
 			b.cars = _rows.duplicate(true)
 			street.put(KEY, b)
+
+
+var _looked := 0
+
+func _every_second() -> bool:
+	if Time.get_ticks_msec() - _looked < 1000:
+		return false
+	_looked = Time.get_ticks_msec()
+	return true
 
 
 ## A player who takes up the work has the street to themselves.

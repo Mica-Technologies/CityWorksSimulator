@@ -3,6 +3,8 @@ extends CanvasLayer
 ## Everything that opens over the view: the tablet, the parts bins, the door papers, the report, the
 ## pause menu, settings and the front page. One at a time.
 
+const MARGIN := 42.0
+
 var game: Game
 var open_ := ""
 var _root := Control.new()
@@ -247,7 +249,8 @@ func _clear() -> void:
 func _panel(title: String, w: float, h: float) -> VBoxContainer:
 	var p := PanelContainer.new()
 	var room := get_viewport().get_visible_rect().size
-	p.custom_minimum_size = Vector2(minf(w, room.x - 40.0), minf(h, room.y - 40.0))
+	# Below it there is a margin that takes one line, for messages: see Hud._place_toasts.
+	p.custom_minimum_size = Vector2(minf(w, room.x - 40.0), minf(h, room.y - 2.0 * MARGIN))
 	if into:
 		# On a device the page is the screen, edge to edge; a short one stands in the middle.
 		p.custom_minimum_size = Vector2(into.logical) if h > 0.0 else Vector2(w, 0)
@@ -321,7 +324,7 @@ func _scroll_if_long(v: VBoxContainer) -> VBoxContainer:
 	var b := _scroll(v)
 	var s := b.get_parent().get_parent() as ScrollContainer
 	var fit := func() -> void:
-		var room := (_hold.size.y if into else get_viewport().get_visible_rect().size.y) - 40.0
+		var room := _hold.size.y - 40.0 if into else get_viewport().get_visible_rect().size.y - 2.0 * MARGIN
 		var rest := (v.get_parent() as Control).get_combined_minimum_size().y - s.custom_minimum_size.y
 		s.custom_minimum_size.y = clampf(b.get_combined_minimum_size().y, 0.0, maxf(80.0, room - rest))
 	b.minimum_size_changed.connect(fit)

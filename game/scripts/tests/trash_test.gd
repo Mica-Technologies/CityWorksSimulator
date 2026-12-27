@@ -727,16 +727,18 @@ func _filling() -> void:
 
 
 func _faults() -> void:
-	var k := machine("rearhog")
-	k.faults.jam = "tight"
-	k.press("pto")
-	put(k, "dresser", 0.0)
-	k.press("pack")
-	spin(k, 40.0, func() -> bool: return k.cycle == "")
-	check("jam" in heard and not k.hopper.is_empty(), "a wedged plate stops with the needle up")
-	k.press("reverse")
-	spin(k, 40.0, func() -> bool: return k.cycle == "")
-	check(k.faults.jam == "free", "reverse lets go of it")
+	for kind: String in TrashModels.KINDS:
+		var w := machine(kind)
+		w.faults.jam = "tight"
+		w.press("pto")
+		put(w, "dresser", 0.0)
+		w.press("pack")
+		spin(w, 40.0, func() -> bool: return w.cycle == "")
+		check("jam" in heard and not w.hopper.is_empty(), "%s: a wedged plate stops with the needle up" % kind)
+		w.press("reverse")
+		spin(w, 40.0, func() -> bool: return w.cycle == "")
+		check(w.faults.jam == "free", "%s: reverse lets go of it" % kind)
+	var k: Packer
 	# Too much that is hard at once jams it. It must not jam for ever: each time it is cleared, more goes under.
 	for kind: String in ["rearhog", "packmule", "sidekick", "overlord"]:
 		for load_: Array in [["fridge", "fridge", "fridge"], ["fridge", "bookcase", "fridge", "fridge"], ["fridge", "fridge", "fridge", "armchair"], ["fridge", "bookcase", "fridge", "washer"], ["washer", "fridge", "washer", "sofa"]]:

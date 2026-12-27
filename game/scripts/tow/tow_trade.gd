@@ -164,15 +164,32 @@ func hopeless() -> Casualty:
 	return null
 
 
-## Somebody from the yard comes by and sets it on its wheels behind the truck, where the job goes on.
-func lend_a_hand() -> void:
-	var c := hopeless()
-	if c == null:
-		return
-	if hands.held == "hook":
-		hands.give()
-	truck.let_go()
-	truck.winch.home()
+## The cars of a parking officer's block that stand in a strip: along `at` from `lo` to `hi` ahead of it, `wide` to each side.
+## They have plates and tickets and stay where they are, so nobody can be asked to move them. The one towed here is not meant.
+func _officers_in(at: Transform3D, lo: float, hi: float, wide: float) -> Array:
+	var out := []
+	for beat: Dictionary in game.enforcement.street.beats.values():
+		for row: Array in beat.cars:
+			var p := at.affine_inverse() * (row[CurbStreet.AT] as Vector3)
+			var half: float = Vehicles.LENGTH[row[CurbStreet.KIND]] / 2.0
+			if absf(p.x) < wide and -p.z + half > lo and -p.z - half < hi and absf(p.y) < 3.0 and row[CurbStreet.PLATE] != active.get("car", {}).get("plate", ""):
+				out.append(row)
+	return out
+
+
+## Whether a car cannot come out the way it points, because one that stays is parked ahead of it, where the truck and the
+## rope would have to be.
+func boxed_in(c: Casualty) -> bool:
+	return c.where == "road" and not c.over() and not _officers_in(c.car.global_transform, c.half(), c.half() + 16.0, 2.1).is_empty()
+
+
+## Whether the truck stands where a car like that can be rolled out behind it.
+func room_behind(c: Casualty) -> bool:
+	return c.car.global_position.distance_to(truck.global_position) < 24.0 and _officers_in(_behind(c), -c.half(), c.half(), 1.95).is_empty()
+
+
+## The place on the road behind the truck from where a car can be taken.
+func _behind(c: Casualty) -> Transform3D:
 	var tail := truck.to_local(truck.bed.to_global(Vector3(0, 0, TowModels.LONG)) if truck.sort == "flatbed" else truck.bar().origin).z
 	var z := maxf(TowCoach.NEAREST, tail + 1.5) + 0.3 + c.half()
 	while cases.any(func(o: Casualty) -> bool: return o != c and is_instance_valid(o) and o.car.global_position.distance_to(truck.to_global(Vector3(0, 0, z))) < o.half() + c.half() + 0.8) and z < 40.0:
@@ -182,12 +199,32 @@ func lend_a_hand() -> void:
 		var p := truck.to_global(Vector3(0, 0, z + e * c.half() * 0.6))
 		p.y = game.main.world.ground(p, p.y - 2.0, p.y + 2.0)
 		ends.append(p)
-	var mid := (ends[0] + ends[1]) / 2.0
+	return Transform3D(Basis.looking_at((ends[0] - ends[1]).normalized(), Vector3.UP), (ends[0] + ends[1]) / 2.0)
+
+
+## Somebody from the yard comes by and sets it on its wheels behind the truck, where the job goes on.
+func lend_a_hand() -> void:
+	var c := hopeless()
+	var boxed := false
+	if c == null and not cases.is_empty() and is_instance_valid(first()) and boxed_in(first()):
+		c = first()
+		boxed = true
+		if not room_behind(c):
+			GameState.toast.emit("Stop in the lane next to it first, a little ahead, so there's room behind the truck.", "warn")
+			return
+	if c == null:
+		return
+	if hands.held == "hook":
+		hands.give()
+	truck.let_go()
+	truck.winch.home()
+	var to := _behind(c)
+	var mid := to.origin
 	_drive_off(mid)
 	_clear_between(mid, truck.global_position)
 	truck.snag = null
 	c.car.freeze = true
-	c.car.global_transform = Transform3D(Basis.looking_at((ends[0] - ends[1]).normalized(), Vector3.UP), mid + Vector3(0, 0.05, 0))
+	c.car.global_transform = Transform3D(to.basis, mid + Vector3(0, 0.05, 0))
 	c.car.linear_velocity = Vector3.ZERO
 	c.car.angular_velocity = Vector3.ZERO
 	c.bog = 0.0
@@ -195,14 +232,18 @@ func lend_a_hand() -> void:
 	if game.player.global_position.distance_to(mid) < c.half() + 1.0:
 		game.player.global_position = truck.to_global(Vector3(2.6, 0.3, 1.0))
 	active.info.erase("stalls")
-	blame(8, "Needed a hand from the yard")
-	GameState.toast.emit("Two people from the yard set the car on its wheels behind your truck. Take it from there.", "good")
+	if boxed:
+		# Nobody could have done that alone.
+		GameState.toast.emit("Two people from the yard rolled the car out on dollies. It's behind your truck. Take it from there.", "good")
+	else:
+		blame(8, "Needed a hand from the yard")
+		GameState.toast.emit("Two people from the yard set the car on its wheels behind your truck. Take it from there.", "good")
 	pages.again()
 
 
 func actions(j: Dictionary) -> Array:
 	var out := []
-	if is_same(j, active) and hopeless() != null:
+	if is_same(j, active) and (hopeless() != null or ready_() and not cases.is_empty() and is_instance_valid(first()) and boxed_in(first())):
 		out.append(["Call the yard for a hand", lend_a_hand, true])
 	if loaded() and not at_yard(truck.global_position):
 		out.append(["Take it to the yard", to_yard, true])
@@ -553,6 +594,7 @@ func unpack_job(d: Dictionary) -> bool:
 	zone.keep(d.zone)
 	for n: Node3D in zone._all():
 		truck.take_out(n.get_meta("kind"), true)
+	_stand_again(d.cases)
 	Unfinished.set_props(truck, d.truck)
 	truck.arms(d.arms)
 	_drive_off(truck.global_position, 60.0)        # they were on their way through an empty street
@@ -575,6 +617,20 @@ func unpack_job(d: Dictionary) -> bool:
 	if not cases.is_empty() and not at_yard(cases[0].car.global_position):
 		_people(RandomNumberGenerator.new())
 	return true
+
+
+## The truck has been put back where it stood, and the cars that were asked to move are parked there again. They go once
+## more, and the truck comes down off their roofs: leaning over on one, its bed would never reach the road.
+func _stand_again(list: Array) -> void:
+	if at_yard(truck.global_position):
+		return
+	var at := truck.global_position
+	var f := -truck.global_basis.z * Vector3(1, 0, 1)
+	_clear_between(at - f.normalized() * 6.0, at)
+	for q: Dictionary in list:
+		if (q.at as Transform3D).origin.distance_to(at) < 40.0:
+			_clear_between(q.at.origin, at)
+	truck.put(at, f.normalized())
 
 
 ## Takes away who drives where something is put back.
@@ -675,6 +731,10 @@ func _ask_to_move() -> void:
 func _clear_between(from: Vector3, to: Vector3) -> void:
 	var way := ((to - from) * Vector3(1, 0, 1)).normalized()
 	to += way * 5.5
+	# The city's own parking officer looks after some other block meanwhile. Their cars go, and the map's are there again.
+	var beat: Dictionary = game.enforcement.street.beats.get(CurbWarden.KEY, {})
+	if not beat.is_empty() and beat.cars.any(func(row: Array) -> bool: return row[CurbStreet.AT].distance_to((from + to) / 2.0) < 40.0):
+		game.enforcement.warden.leave()
 	game.main.world.clear_parked(Transform3D(Basis.looking_at(way), (from + to) / 2.0), Vector2(4.4, from.distance_to(to) + 4.0))
 
 
@@ -727,6 +787,13 @@ func parking() -> Array:
 	var c := first()
 	var q := place_of(c.car.global_position)
 	var room := zone.kerb - 1.45
+	if boxed_in(c):
+		# In the lane beside the parked cars, so that it can be rolled straight out behind the truck.
+		var x := q.y
+		for row: Array in _officers_in(c.car.global_transform, c.half(), c.half() + 16.0, 2.1):
+			x = minf(x, place_of(row[CurbStreet.AT]).y)
+		var way := -1.0 if backward() else 1.0
+		return [at_(q.x + way * (c.half() + 9.8), x - 2.5), ahead_() * way]
 	if backward():
 		return [at_(q.x - c.half() - 11.8, minf(q.y, room)), -ahead_()]
 	if active.kind in ["flat", "lockout"]:
@@ -857,6 +924,7 @@ func _as_told(wr: Wreck) -> void:
 	at.y = game.main.world.ground(at, at.y - 1.0, at.y + 2.0) + 0.05
 	wr.global_transform = Transform3D(Basis.looking_at(active.car.way), at)
 	wr.view.set_instance_color(0, active.car.paint)
+	game.enforcement.street.take(str(active.car.plate))
 	_tell_caller("hooked")
 
 
