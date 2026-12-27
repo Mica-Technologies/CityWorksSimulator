@@ -30,7 +30,9 @@ var _leaves := []                    # [node, which door, which way it swings]
 var _signs: Array[Label3D] = []
 var _next: Label3D
 var _bell: Label3D
-var _wiper: Node3D
+var _wipers: Array[Node3D] = []
+var _wet: MeshInstance3D              # rain on the windshield, there only while it falls
+var _swept := 0.0                    # where the wipers are in their round, radians
 var _inside: Array[OmniLight3D] = []
 
 
@@ -140,11 +142,10 @@ func _build() -> void:
 	for x: float in [-W + 0.06, 0.0, W - 0.06]:
 		s.span(Vector3(x - (0.05 if x != 0.0 else 0.018), 1.15, n + 0.02), Vector3(x + (0.05 if x != 0.0 else 0.018), TOP, n + 0.10), "trim", 0.015)
 	g.span(Vector3(-W + 0.09, 1.16, n + 0.05), Vector3(W - 0.09, TOP, n + 0.062), "screen", 0.0)
-	# The lamps sit in dark frames. A plate at each end, and wipers across the glass.
+	# The lamps sit in dark frames. A plate at each end.
 	for k: float in [-1.0, 1.0]:
 		s.box(Vector3(k * 0.975, 0.835, n - 0.001), Vector3(0.175, 0.090, 0.006), "black", 0.005)
 		s.box(Vector3(k * 1.12, 1.44, l + 0.002), Vector3(0.085, 0.275, 0.005), "black", 0.004)
-		s.rod(Vector3(k * 0.10, 1.15, n + 0.012), Vector3(k * 0.86, 1.30, n + 0.030), 0.010, "trim", 6)
 	s.box(Vector3(0, 0.50, n - 0.083), Vector3(0.152, 0.076, 0.004), "white", 0.002)
 	s.box(Vector3(-0.60, 1.42, l + 0.004), Vector3(0.170, 0.094, 0.006), "black", 0.002)
 	s.box(Vector3(-0.60, 1.42, l + 0.010), Vector3(0.152, 0.076, 0.004), "white", 0.002)
@@ -190,6 +191,7 @@ func _build() -> void:
 	_doors(d1, d2)
 	_wheels(ax)
 	_mirrors(n)
+	_glass(n)
 	_lamps(n, l)
 	_letters(n, l)
 
@@ -310,6 +312,61 @@ func _mirrors(n: float) -> void:
 		s.box(at + Vector3(0, -0.29, 0), Vector3(0.105, 0.075, 0.035), "trim", 0.03)
 		s.box(at + Vector3(0, -0.29, 0.034), Vector3(0.09, 0.06, 0.003), "mirror", 0.002)
 	s.node(self, 0.2)
+
+
+const HUBS := [-1.02, 0.12]          # of the wipers, across
+const PARKED := 0.06
+const SWEEP := 1.5
+
+## The wipers, and the pane on which the rain shows.
+func _glass(n: float) -> void:
+	for x: float in HUBS:
+		var arm := Node3D.new()
+		arm.position = Vector3(x, 1.18, n + 0.030)
+		arm.rotation.z = PARKED
+		add_child(arm)
+		var s := Solid.new()
+		s.rod(Vector3.ZERO, Vector3(0.52, 0.012, -0.012), 0.008, "trim", 6)
+		s.box(Vector3(0.52, 0.0, 0.002), Vector3(0.40, 0.011, 0.005), "black", 0.003)
+		s.turned(Vector3(0, 0, -0.012), Vector3.BACK, [Vector2(0.0, 0.0), Vector2(0.02, 0.0), Vector2(0.02, 0.022), Vector2(0.0, 0.022)], "trim", 10)
+		s.node(arm, 0.05)
+		_wipers.append(arm)
+	_wet = MeshInstance3D.new()
+	var t := SurfaceTool.new()
+	t.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a := Vector2(-1.12, 1.16)
+	var b := Vector2(1.12, 2.38)
+	for p: Vector2 in [a, Vector2(b.x, a.y), b, a, b, Vector2(a.x, b.y)]:
+		t.set_uv(p - a)
+		t.add_vertex(Vector3(p.x, p.y, n + 0.042))
+	_wet.mesh = t.commit()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/rain_glass.gdshader")
+	m.set_shader_parameter("left", Vector2(HUBS[0] - a.x, 0.02))
+	m.set_shader_parameter("right", Vector2(HUBS[1] - a.x, 0.02))
+	m.set_shader_parameter("from", PARKED)
+	m.set_shader_parameter("sweep", SWEEP)
+	_wet.material_override = m
+	_wet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wet.set_meta("unseen", true)
+	_wet.visible = false
+	add_child(_wet)
+
+
+## In the rain the wipers go, and faster in a storm. Out of it they finish their round and lie down.
+func wipe(delta: float, rain: float, seen: bool) -> void:
+	if rain <= 0.0 and _swept == 0.0 and not _wet.visible:
+		return
+	_swept += delta * TAU / (1.1 if rain > 0.7 else 1.7)
+	if _swept >= TAU:
+		_swept = fmod(_swept, TAU) if rain > 0.0 else 0.0
+	for w in _wipers:
+		w.rotation.z = PARKED + SWEEP * (0.5 - 0.5 * cos(_swept))
+	_wet.visible = seen and rain > 0.0
+	if _wet.visible:
+		var m := _wet.material_override as ShaderMaterial
+		m.set_shader_parameter("phase", _swept)
+		m.set_shader_parameter("amount", rain)
 
 
 static var _lens: SphereMesh          # one for every round lamp
@@ -435,10 +492,12 @@ func pose(b: BusSystems) -> void:
 	_bell.visible = b.bell
 
 
-func night(dark: bool, on: bool) -> void:
-	for o in _inside:
-		o.visible = dark and on
-		o.light_energy = 1.1
+## The lamps over the seats. The one by the driver is turned down on the road, as drivers do to see out, and up again with
+## the front door open.
+func night(dark: bool, on: bool, door := 0.0) -> void:
+	for i in _inside.size():
+		_inside[i].visible = dark and on
+		_inside[i].light_energy = lerpf(0.30, 1.1, door) if i == 0 else 1.1
 
 
 ## A seat for somebody: the front ones for those who need them. {} when it is full.
