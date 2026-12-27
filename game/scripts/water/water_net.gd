@@ -7,6 +7,8 @@ const PSI := 1.422                  # pounds per square inch for each metre of w
 const SQUARE := 64.0                 # metres: how the valves and hydrants are sorted by place
 const NOZZLE := 29.83 * 0.9 * 6.25    # gallons a minute from a hydrant, by the root of the pressure behind it
 const MIN_PSI := 35.0
+const OVER_GAUGE := 3.0               # metres of it that a gauge in the street does not see
+const LOST_FEED := 18.0               # metres a zone would lose with every one of its stations but the last shut
 const MIN_FLOW := 500.0
 const STATIC := 0
 const FULL := 1.0
@@ -24,12 +26,18 @@ var hyd_shut := {}                   # hydrants whose own valve is closed
 var losses := {}                     # pipe -> gallons a minute that a break lets go
 var broken := {}                     # hydrants knocked over -> gallons a minute, until their own valve is shut
 var dirt := {}                       # pipe -> how brown its water is, 0 to 1
+var zones: Array = []                # {name, head: how high its water would stand}; none where one tower serves all
+var stations: Array = []             # {k: "prv" or "pump", p, f, n: node, a: main it takes from, b: main it feeds, s}
+var strips: Array = []               # {p, f, pipe, s}: where reclaimed water comes up beside the drinking water of `pipe`
+var valve_set := {}                  # station -> pressure behind it, as a share of what it is set for, where that is not 1
 var _at := {}                        # node -> pipes there
 var _hyds := {}                      # pipe -> hydrants on it
 var _lids := {}                      # pipe -> manholes over it
 var _valves_in := {}                 # square -> valves in it
 var _hyds_in := {}                   # square -> hydrants in it
 var _level := {}                     # pipe -> how many mains from the tower, those it reaches
+var _links := {}                     # node -> stations there
+var _heads := {}                     # patch of mains -> how high its water stands now
 var _stale := true
 
 
@@ -41,6 +49,11 @@ func setup(net: Dictionary) -> void:
 	covers = w.get("manholes", [])
 	tower = w.get("tower", {}) if w.get("tower") else {}
 	edges = net.edges
+	zones = w.get("zones", [])
+	stations = w.get("stations", [])
+	strips = w.get("purple", {}).get("strips", [])
+	for s in stations.size():
+		_links.get_or_add(int(stations[s].n), []).append(s)
 	for i in pipes.size():
 		for n: float in [pipes[i].a, pipes[i].b]:
 			if not _at.has(int(n)):
@@ -149,13 +162,81 @@ func _reach() -> void:
 			if opening(int(pipes[p].v[k])) <= 0.0:
 				continue
 			var n := int(pipes[p].a if k == 0 else pipes[p].b)
-			for o: int in _at[n]:
+			for o: int in _reached(p, n):
 				if _level.has(o):
 					continue
 				var end := 0 if int(pipes[o].a) == n else 1
 				if opening(int(pipes[o].v[end])) > 0.0:
 					_level[o] = _level[p] + 1
 					q.append(o)
+	_stand_heads()
+
+
+## The mains a main is joined to at one of its ends. Where two pressure zones meet, those of the other are not.
+func _by(p: int, n: int) -> Array:
+	return _at[n] if zones.is_empty() else _at[n].filter(func(o: int) -> bool: return pipes[o].c == pipes[p].c)
+
+
+## Those, and the ones that a station lets water through to.
+func _reached(p: int, n: int) -> Array:
+	var l := _by(p, n)
+	for s: int in _links.get(n, []):
+		if int(stations[s].a) == p and passes(s):
+			l = l + [int(stations[s].b)]
+	return l
+
+
+func passes(s: int) -> bool:
+	return float(valve_set.get(s, 1.0)) > 0.0
+
+
+func set_station(s: int, to: float) -> void:
+	if absf(to - 1.0) < 0.005:
+		valve_set.erase(s)
+	else:
+		valve_set[s] = to
+	_stale = true
+
+
+## How high the water of each patch of mains stands. A valve that is stuck open lets the zone above press on the one
+## below, and one that gives nothing leaves the others to feed it alone, which costs pressure.
+func _stand_heads() -> void:
+	_heads.clear()
+	for s in stations.size():
+		var q: Dictionary = stations[s]
+		var c := int(pipes[int(q.b)].c)
+		if _heads.has(c):
+			continue
+		var all := stations.filter(func(o: Dictionary) -> bool: return int(pipes[int(o.b)].c) == c)
+		var most := 0.0
+		var lost := 0.0
+		for o: Dictionary in all:
+			var x := float(valve_set.get(stations.find(o), 1.0)) if fed(int(o.a)) else 0.0
+			most = maxf(most, _behind(o, x))
+			lost += clampf(1.0 - x, 0.0, 1.0) / all.size()
+		_heads[c] = most - LOST_FEED * lost
+
+
+## How high the water stands behind a station that gives this share of what it is set for.
+func _behind(q: Dictionary, x: float) -> float:
+	var y: float = q.p[1] + OVER_GAUGE
+	var set_: float = zones[int(pipes[int(q.b)].z)].head
+	return minf(y + (set_ - y) * x, maxf(set_, _head(int(q.a))) if q.k == "prv" else set_)
+
+
+func _head(p: int) -> float:
+	if zones.is_empty():
+		return float(tower.get("top", 120.0))
+	return _heads.get(int(pipes[p].c), float(zones[int(pipes[p].z)].head))
+
+
+## What the two gauges in a station read, with its valves open.
+func ahead_of(s: int) -> float:
+	return static_psi(int(stations[s].a), stations[s].p[1])
+
+
+func behind(s: int, x := 1.0) -> float:
+	return maxf(0.0, (_behind(stations[s], x) - OVER_GAUGE - float(stations[s].p[1])) * PSI)
 
 
 func fed(p: int) -> bool:
@@ -168,7 +249,7 @@ func fed(p: int) -> bool:
 func static_psi(p: int, y: float) -> float:
 	if not fed(p):
 		return 0.0
-	return maxf(20.0, (float(tower.get("top", 120.0)) - 3.0 - y) * PSI)
+	return maxf(20.0, (_head(p) - OVER_GAUGE - y) * PSI)
 
 
 ## What is drawn from a main, in gallons a minute.
@@ -189,7 +270,7 @@ func supply(p: int) -> float:
 	for k in 2:
 		var x := opening(int(pipes[p].v[k]))
 		var n := int(pipes[p].a if k == 0 else pipes[p].b)
-		if x <= 0.0 or not _at[n].any(func(o: int) -> bool: return o != p and fed(o)):
+		if x <= 0.0 or not _by(p, n).any(func(o: int) -> bool: return o != p and fed(o)) and not _links.get(n, []).any(func(s: int) -> bool: return int(stations[s].b) == p and passes(s) and fed(int(stations[s].a))):
 			continue
 		best += 1.0 if x > THROTTLE else pow(x / THROTTLE, 1.5) * 0.09 + 0.01
 	return best * pow(float(pipes[p].d) / 8.0, 1.6) * 1000.0
@@ -204,7 +285,7 @@ func psi(p: int, y: float) -> float:
 	var s := maxf(supply(p), 25.0)
 	var fall := st * minf(0.96, pow(q / s, 1.85) * 0.5)
 	for n: float in [pipes[p].a, pipes[p].b]:
-		for o: int in _at[int(n)]:
+		for o: int in _by(p, int(n)):
 			if o != p:
 				fall += st * minf(0.5, pow(drawn(o) / maxf(supply(o), 25.0), 1.85) * 0.12)
 	return maxf(st - fall, 2.0 if q > 0.0 else 0.0)
@@ -243,7 +324,7 @@ func cut_off(p: int) -> Array:
 					out.append(v)
 				continue
 			var n := int(pipes[x].a if k == 0 else pipes[x].b)
-			for o: int in _at[n]:
+			for o: int in _by(x, n):
 				if seen.has(o):
 					continue
 				var end := 0 if int(pipes[o].a) == n else 1
@@ -260,7 +341,7 @@ func nearest_hydrants(p: int, at: Vector3, count := 2) -> Array:
 	var l: Array = _hyds.get(p, []).duplicate()
 	if l.size() < count:
 		for n: float in [pipes[p].a, pipes[p].b]:
-			for o: int in _at[int(n)]:
+			for o: int in _by(p, int(n)):
 				if o != p:
 					for h: int in _hyds.get(o, []):
 						if h not in l:
@@ -276,4 +357,5 @@ func reset() -> void:
 	losses.clear()
 	broken.clear()
 	dirt.clear()
+	valve_set.clear()
 	_stale = true
