@@ -463,8 +463,8 @@ func drive_to(i: int, kind: String) -> void:
 		if still == 120 and c.watch.left < 3.0 and c.watch.left > 0.0 and c.watch.light() == "R":
 			var parked: bool = game.main.traffic.obstacles.any(func(o: Array) -> bool: return o.size() > 2 and o[2] and (o[0] as Vector3).distance_to(b.global_position) < b.half())
 			t.ok(not parked, "%s: at a red light the bus counts as waiting, not as parked" % kind)
-		if still == 3600 and GameState.args.has("steps"):
-			print("      ! stands for a minute at %.0f, %.0f, %.1f beside its line" % [b.global_position.x, b.global_position.z, pilot.off])
+		if still % 3600 == 0 and still > 0 and GameState.args.has("steps"):
+			print("      ! stands for a minute at %.0f, %.0f, %.1f beside its line, for %s" % [b.global_position.x, b.global_position.z, pilot.off, _brakes_for()])
 			_near(24.0)
 		if b.speed == 0.0 and absf(stop - pilot.at) < 8.0 and c.riders.at_stop(i):
 			break
@@ -635,9 +635,13 @@ func _ahead() -> float:
 	var stands := b.speed < 0.3
 	var gap := (3.0 if _let < 45.0 else 1.5) if stands else 1.0
 	var beside := false
+	pilot.free = true
 	for a: Traffic.Car in game.main.traffic.cars:
 		var by := b.global_basis.inverse() * (a.pos - b.global_position)
-		if absf(over) > 0.7 and by.x * over > 0.0 and absf(by.x) < 5.0 and by.z > -b.half() - 3.0 and by.z < b.half() + 3.0 + a.v * gap and (a.v > 0.5 or by.z < 2.0):
+		if by.x < -1.0 and by.x > -4.5 and a.dir.dot(-b.global_basis.z) > 0.3 and by.z > -b.half() - 5.0 and by.z < b.half() + 6.0 + a.v * 1.5:
+			pilot.free = false
+		# Whoever waits in the lane that comes the other way is no reason to: the bus's line keeps clear of that.
+		if absf(over) > 0.7 and a.dir.dot(-b.global_basis.z) > -0.7 and by.x * over > 0.0 and absf(by.x) < 5.0 and by.z > -b.half() - 3.0 and by.z < b.half() + 3.0 + a.v * gap and (a.v > 0.5 or by.z < 2.0):
 			# Under way it slows down for that gently: whoever stands in the aisle should not fall over.
 			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + (0.0 if stands else maxf(1.0, b.speed * b.speed / 3.0))
 			beside = true
