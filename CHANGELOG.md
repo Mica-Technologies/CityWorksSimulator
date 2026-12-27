@@ -2,6 +2,10 @@
 
 What changed for players, newest first.
 
+## Next, on the way to 0.1.0
+
+- Furniture, shop goods and trucks take less of the computer's time when they first appear
+
 ## Third pre-release, on the way to 0.1.0
 
 Two new trades, new crosswalk signals, and a long list of fixes since the second pre-release.
