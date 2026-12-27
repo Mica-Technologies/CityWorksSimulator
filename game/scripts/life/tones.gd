@@ -21,8 +21,16 @@ static func _horn(t: float) -> float:
 	return 0.34 * sin(f) + 0.20 * sin(f * 0.5) + 0.13 * sin(f * 1.5 + 0.6) + 0.10 * signf(sin(TAU * 118.0 * t)) * sin(f * 0.75)
 
 
-static func _piezo(t: float, f := 3100.0) -> float:
-	return 0.42 * sin(TAU * f * t) + 0.12 * sin(TAU * f * 2.0 * t) + 0.06 * sin(TAU * f * 3.0 * t)
+static func _piezo(t: float) -> float:
+	return 0.42 * sin(TAU * 3100.0 * t) + 0.12 * sin(TAU * 6200.0 * t) + 0.06 * sin(TAU * 9300.0 * t)
+
+
+## The sounder of a panel: one plain note, lower than a real one's and softly cut, for whoever stands at the keys.
+static func _sounder(t: float, on: Array) -> float:
+	for q: Array in on:
+		if t >= q[0] and t < q[1]:
+			return sin(TAU * 1350.0 * t) * minf(1.0, minf(t - q[0], q[1] - t) / 0.012)
+	return 0.0
 
 
 ## 1 inside the "on" part of a pattern of [start, end] pairs, with soft edges.
@@ -88,13 +96,13 @@ static func _make(name: String, loop: bool) -> AudioStreamWAV:
 				return v
 		"panel_alarm":
 			seconds = 0.5
-			f = func(t: float) -> float: return 0.7 * _piezo(t, 2700.0) * _gate(t, [[0.0, 0.25]])
+			f = func(t: float) -> float: return 0.080 * _sounder(t, [[0.0, 0.25]])
 		"panel_trouble":
 			seconds = 4.0
-			f = func(t: float) -> float: return 0.6 * _piezo(t, 2700.0) * _gate(t, [[0.0, 0.35]])
+			f = func(t: float) -> float: return 0.060 * _sounder(t, [[0.0, 0.35]])
 		"panel_reset":
 			seconds = 0.5
-			f = func(t: float) -> float: return 0.6 * _piezo(t, 2700.0) * _gate(t, [[0.0, 0.06], [0.12, 0.18]])
+			f = func(t: float) -> float: return 0.060 * _sounder(t, [[0.0, 0.06], [0.12, 0.18]])
 		"pull":
 			seconds = 0.25
 			var rng := RandomNumberGenerator.new()
@@ -103,7 +111,7 @@ static func _make(name: String, loop: bool) -> AudioStreamWAV:
 				var v := 0.0
 				for at: float in [0.0, 0.07]:
 					if t >= at:
-						v += rng.randf_range(-0.5, 0.5) * exp(-(t - at) * 90.0) + 0.3 * sin(TAU * 420.0 * (t - at)) * exp(-(t - at) * 60.0)
+						v += rng.randf_range(-0.3, 0.3) * exp(-(t - at) * 90.0) + 0.18 * sin(TAU * 420.0 * (t - at)) * exp(-(t - at) * 60.0)
 				return v
 		_:
 			push_warning("no such tone: " + name)
