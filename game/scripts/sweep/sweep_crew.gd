@@ -26,7 +26,7 @@ const ON_FOOT := {"spill": true, "drains": true, "flood": true, "inlets": true} 
 ## What each is swept from: [what lies there, the streets it can be, those with parked cars first, how many metres of them].
 const ROUTES := {
 	"route": ["street", [["side", "core"], ["collector", "minor", "local"]], 330.0],
-	"leaves": ["leaves", [["local", "collector"]], 260.0],
+	"leaves": ["leaves", [["local", "collector"]], 280.0],
 	"curve": ["sand", [], 0.0],
 	"bikes": ["grit", [], 300.0],
 	"plaza": ["party", [], 0.0],

@@ -24,15 +24,24 @@ static func plan(index: SnowField, home: Vector2, rng: RandomNumberGenerator, cl
 			list.append(e)
 	if list.is_empty():
 		return []
-	var out := []
-	var long := 0.0
-	for e: int in r.stretch(list[rng.randi() % list.size()], most):
-		var d: Dictionary = index.net.edges[e]
-		# The next block of the street may be a very long one.
-		if int(d.n) == 1 and not _posts(d) and index.hill(e) < SnowRoute.HILL and (out.is_empty() or long + float(d.len) < most * 1.5):
-			out.append(e)
-			long += float(d.len)
-	return out
+	# Where blocks are short, a street can end long before there is a day's work in it. Then another one is looked at.
+	var best := []
+	var most_yet := 0.0
+	for n in 8:
+		var out := []
+		var long := 0.0
+		for e: int in r.stretch(list[rng.randi() % list.size()], most):
+			var d: Dictionary = index.net.edges[e]
+			# The next block of the street may be a very long one.
+			if int(d.n) == 1 and not _posts(d) and index.hill(e) < SnowRoute.HILL and (out.is_empty() or long + float(d.len) < most * 1.5):
+				out.append(e)
+				long += float(d.len)
+		if long > most_yet:
+			best = out
+			most_yet = long
+		if long > most * 0.75:
+			break
+	return best
 
 
 ## A lane for bicycles behind posts, along the curb: no place for a truck.
