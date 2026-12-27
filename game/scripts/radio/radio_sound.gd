@@ -76,8 +76,7 @@ func receive(tx: Dictionary) -> void:
 	if tx.alert:
 		parts.append(tone("alert"))
 	var bank: PhraseBank = tx.bank
-	for p: String in tx.parts:
-		parts.append(bank.stream(tx.voice, p))
+	parts.append_array(bank.line(tx.voice, tx.parts))
 	parts.append(tone("tail"))
 	all.stream_count = parts.size()
 	for i in parts.size():

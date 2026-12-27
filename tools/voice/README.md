@@ -4,7 +4,7 @@ The police, fire and city works dispatchers, and the crews that answer, are reco
 text-to-speech program and shipped as recordings. The game needs none of what is listed here.
 
 ```
-node tools/voice/build.mjs <folder with piper and the voices> [map, merrimack] [--maps=<folder>] [--list] [--retake] [--again]
+node tools/voice/build.mjs <folder with piper and the voices> [map, merrimack] [--maps=<folder>] [--list] [--retake] [--again] [--only=<words>]
 node tools/voice/build.mjs --count [map] [--maps=<folder>]
 node tools/voice/build.mjs --check [map] [--maps=<folder>]
 ```
@@ -41,7 +41,11 @@ out of the map. Until then its dispatcher leaves the places out, and says nothin
 
 `--list` shows what would be said. The build measures every clip and names those whose length or loudness is
 not what their words should give, which is how a clip with lost or invented words shows. `--retake` says those
-again: no two takes are alike.
+again: no two takes are alike. `--only=` tries out the few lines that have those words, and packs nothing.
+
+The pauses are held to the lengths in `HUSH` in `build.mjs`: a voice left to itself breathes for as long as it likes at a
+comma. Every sentence is recorded alone for it. When the game joins clips, it adds a little after a full stop: `GAP` in
+`game/scripts/radio/phrase_bank.gd`. After a change to the pauses, or to a voice, use `--again`.
 
 The whole of a phrase is one clip wherever there are few enough of them. The joins are at commas and full
 stops only. A phrase that ends in a comma keeps the voice up, for the place that follows. Clock times are
