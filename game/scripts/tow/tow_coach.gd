@@ -93,7 +93,7 @@ func _make() -> void:
 	# Set down on the way, in the wrong place: it has to go up again from there.
 	var astray: bool = t.active.info.has("cleared") and tr.driver == null and t.cases.any(func(c: Casualty) -> bool: return is_instance_valid(c) and c.where == "road" and c.car.global_position.distance_to(tr.global_position) < 30.0)
 	if not t.ready_() or tr.driver == null and crew.far(_job) > 60.0 and not astray or tr.driver != null and crew.far(_job) > 25.0:
-		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the job page takes you there and parks you well." % game.bikes.skip(), "", crew.spot(_job).at)
+		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the Jobs page takes you there and parks you well." % game.bikes.skip(), "", crew.spot(_job).at)
 		return
 	if tr.driver != null and not _packed_up():
 		_add("out", false, ["press", "{use}  get out"], "Stop just past the car and get out.")
@@ -158,7 +158,7 @@ func _tow() -> void:
 			return
 	if not _tidy():
 		return
-	_add("yard", false, ["press", "{tablet}, then Take it to the yard"], "Take it to the yard.", "Drive there, or let the job page take you.", "", tr.to_global(Vector3(-1.1, 1.55, -2.6)))
+	_add("yard", false, ["press", "{tablet}, then Take it to the yard"], "Take it to the yard.", "Drive there, or let the Jobs page take you.", "", tr.to_global(Vector3(-1.1, 1.55, -2.6)))
 
 
 ## Everything between a car on the road and the same car strapped on the bed. True when it is.

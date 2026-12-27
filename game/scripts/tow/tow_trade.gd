@@ -1099,7 +1099,7 @@ func hook_on(c: Casualty, eye: String) -> void:
 	var w := truck.winch
 	if w.state == "on" and w.on == c and w.eye == eye:
 		if hands.held != "":
-			say("Your hands are full.")
+			say("Your hands are full. Put that back first.")
 			return
 		if w.tension > 900.0:
 			say("The rope is tight. Let some out first.")
@@ -1154,7 +1154,7 @@ func _begun() -> void:
 func _reach(n: Node3D) -> void:
 	var k: String = n.get_meta("kind")
 	if hands.held != "" and hands.held != k:
-		say("Your hands are full.")
+		say("Your hands are full. Put that back first.")
 		return
 	if hands.held == k and hands.count >= int(TowHands.FULL[k]):
 		say("That's as many as you can carry.")
@@ -1809,6 +1809,9 @@ Jump pack: red clamp first, then black. Start it, take the clamps off, close the
 	["Flat tire", """1. Crack the nuts loose while the tire is still on the road.
 2. Jack it up, take the wheel off, put the spare on.
 3. Let it down, then tighten the nuts."""],
+	["Keys locked in the car", """Ask the driver whose car it is first. Then take the lockout kit: wedge the top of the door open a little, reach in with the rod and pull the lock."""],
+	["Stuck in the mud", """Keep the truck on solid ground and hook the car from there. Pull slowly and keep the rope tight: mud lets go all at once."""],
+	["Against a signal pole", """Call the signal shop before you touch anything. The pole is cracked and its wires may be live. Stay away from it until they say the power is off, then load the car like any other."""],
 	["On its side", """Hook the high edge of the frame, on the side the wheels are on, and pull slowly. It comes over onto its wheels. Then let rope out, move the hook to the front and load it."""],
 	["The impound lot", """People come for their cars with papers. The name, the plate and the insurance all have to be right, and the police must not have a hold on it. Then you can let it go."""],
 ]

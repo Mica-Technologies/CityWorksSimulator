@@ -234,16 +234,18 @@ func _bake_navigation() -> void:
 	var map_rid := nav_map
 	NavigationServer3D.map_set_cell_size(map_rid, nm.cell_size)
 	NavigationServer3D.map_set_cell_height(map_rid, nm.cell_height)
+	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _baked.bind(nm))
+
+
+## The region comes to the map with its mesh. One that stands there empty and is given its mesh while the engine still
+## works out the empty one on its other thread keeps the empty one for good (Godot 4.8).
+func _baked(nm: NavigationMesh) -> void:
 	var region := NavigationRegion3D.new()
 	region.name = "Navigation"
-	add_child(region)
-	region.set_navigation_map(nav_map)
-	_nav_region = region.get_rid()
-	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _baked.bind(region, nm))
-
-
-func _baked(region: NavigationRegion3D, nm: NavigationMesh) -> void:
 	region.navigation_mesh = nm
+	region.set_navigation_map(nav_map)
+	add_child(region)
+	_nav_region = region.get_rid()
 
 
 ## Fills the building for the chosen time of day when Sim starts (and again when the time of
@@ -265,7 +267,7 @@ func start_crowd(force := false) -> void:
 		crowd.enabled = LifeState.people
 		crowd.start(crowd.busy_time() if LifeState.start_hour == LifeState.BUSY else LifeState.start_hour * 3600.0)
 		if crowd.enabled and crowd.has_people() and not crowd.open_now():
-			_toast("%s: the building is closed (%s). Press ] to speed up the day." % [crowd.clock_text(), crowd.hours_text().to_lower()])
+			_toast("%s: the building is closed (%s)." % [crowd.clock_text(), crowd.hours_text().to_lower()])
 
 
 ## In a town every building keeps the town's time.
@@ -294,7 +296,7 @@ func busy() -> bool:
 
 ## The baked floor plan is in the navigation map: a point on the first room's floor belongs to it.
 func nav_ready() -> bool:
-	if sim.rooms.is_empty() or NavigationServer3D.map_get_iteration_id(nav_map) == 0:
+	if sim.rooms.is_empty() or not _nav_region.is_valid() or NavigationServer3D.map_get_iteration_id(nav_map) == 0:
 		return false
 	var r: Dictionary = sim.rooms[0]
 	var p := Vector3((r.rect[0] + r.rect[2]) / 2.0, r.floor_y, (r.rect[1] + r.rect[3]) / 2.0)
@@ -542,7 +544,7 @@ func _track_incident() -> void:
 	incident.water_damage = sim.water_damage - incident.water0
 	if incident.out >= 0.0 and not burning and aftermath().all(func(a): return a[1]):
 		incident.restored = true
-		_toast("Building restored after the fire. The incident report is in the Esc menu.")
+		_toast("The building is back in order after the fire.")
 
 
 ## What the technician must put right after a fire: [what, done].

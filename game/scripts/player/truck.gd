@@ -2,10 +2,11 @@ class_name Truck
 extends CharacterBody3D
 ## The company's bucket truck: driven, parked, stocked with parts and raised to a signal head.
 
-const SEAT := Vector3(-0.48, 1.76, -1.72)
+const SEAT := Vector3(-0.47, 1.74, -1.45)
 const BASE := 4.4
 const REACH := 13.0
-const ARMS := Vector2(6.4, 7.6)      # the two arms of the boom
+const ARMS := Fleet.LONG             # the two arms of the boom, all the way out
+const BEACON := {"bucket": Vector3(-0.62, 2.7, -1.1), "crew": Vector3(-0.30, 2.6, 1.2)}
 
 var eyes := SEAT                    # where the driver's eyes are
 var speed := 0.0
@@ -41,10 +42,16 @@ var _y := 0.0
 var _basis_y := 0.0
 var _tilt := Basis.IDENTITY
 var _closed := -1
-var kind := "bucket"                # or "service", the van of a trade that stays on the ground
+var kind := "bucket"                # or "crew", the city's pickup, or "service", the van of a trade that stays on the ground
+var plain := false                  # no seal and no lettering: it is not the city's
+var _bays := [false, false]         # the doors of its lockers, left and right
+var _bay_doors: Array[Node3D] = [null, null]
+var _bay_watch: Timer
+var _strobes: MeshInstance3D
 var bins: Array[Usable] = []
 var _shape: BoxShape3D
 var _rear: Usable
+var _cab_doors: Array[Usable] = []
 var whole := false                  # others are shown it part by part, for its bed or boom moves: see Works
 var why_not := Callable()           # says why nobody can drive it now, or nothing
 var fuel := 1.0                     # how full its tank is: see Fueling
@@ -89,7 +96,7 @@ func _ready() -> void:
 		l.visible = false
 		add_child(l)
 		_heads.append(l)
-	_beacon.position = Vector3(0, 2.9, -1.0)
+	_beacon.position = BEACON.bucket
 	_beacon.omni_range = 16.0
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
 	_beacon.visible = false
@@ -98,11 +105,117 @@ func _ready() -> void:
 	_engine.unit_size = 5.0
 	_engine.max_distance = 60.0
 	add_child(_engine)
-	Usable.make(self, Vector3(-1.12, 1.35, -1.8), Vector3(0.12, 1.5, 1.2), "Driver's door", func() -> void: get_in(GameState.player), "Get in and drive")
-	Usable.make(self, Vector3(1.12, 1.35, -1.8), Vector3(0.12, 1.5, 1.2), "Passenger door", func() -> void: get_in(GameState.player), "Get in and drive")
+	_cab_doors.append(Usable.make(self, Vector3(-1.12, 1.35, -1.6), Vector3(0.12, 1.5, 1.2), "Driver's door", func() -> void: get_in(GameState.player), "Get in and drive"))
+	_cab_doors.append(Usable.make(self, Vector3(1.12, 1.35, -1.6), Vector3(0.12, 1.5, 1.2), "Passenger door", func() -> void: get_in(GameState.player), "Get in and drive"))
 	for s: float in [-1.0, 1.0]:
-		bins.append(Usable.make(self, Vector3(s * 1.12, 1.15, 1.2), Vector3(0.14, 1.3, 3.4), "Parts bins", func() -> void: GameState.open_bins.emit(), "Open the bins"))
+		bins.append(Usable.make(self, Vector3(s * 1.12, 1.15, 1.2), Vector3(0.14, 1.3, 3.4), "Parts bins", _bay_open.bind(0 if s < 0.0 else 1), "Open the bins"))
 	_rear = Usable.make(self, Vector3(0, 1.1, 3.75), Vector3(2.0, 1.2, 0.2), func() -> String: return "Cones and signs" + (" are out" if cones else ""), func() -> void: set_cones(not cones), func() -> String: return "Pick them up" if cones else "Set out the work zone")
+
+
+## What it looks like just now, as Fleet or Vehicles knows it. Others are told this.
+func shown() -> String:
+	if not Fleet.has(kind) or _view == null:
+		return kind
+	return Fleet.tidy(kind + ":" + ",".join(["up" if raised else "", "bare" if cones else "", "left" if _bays[0] else "", "right" if _bays[1] else "", "plain" if plain else ""]))
+
+
+## Puts the body on it that goes with what is out, up or open, and lights its lamps while it works.
+func _redress() -> void:
+	if not Fleet.has(kind) or _view == null:
+		return
+	_view.mesh = Vehicles.mesh(shown())
+	var on := cones or raised
+	if on and _strobes == null:
+		_strobes = MeshInstance3D.new()
+		_strobes.name = "Lamps"
+		_strobes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_strobes)
+	if _strobes:
+		_strobes.visible = on
+		_strobes.mesh = Fleet.lamps(kind) if on else null
+
+
+## Opens the doors on one side of the body, and what is behind them.
+func _bay_open(i: int) -> void:
+	if Fleet.has(kind):
+		_bay(i, true)
+	GameState.open_bins.emit()
+
+
+func _bay(i: int, on: bool) -> void:
+	if _bays[i] == on:
+		return
+	_bays[i] = on
+	var s := -1.0 if i == 0 else 1.0
+	if _bay_doors[i]:
+		_bay_doors[i].queue_free()
+		_bay_doors[i] = null
+	if on:
+		var n := Node3D.new()
+		n.name = "Doors" + ("L" if i == 0 else "R")
+		for k in Fleet.DOORS[kind].size():
+			var m := MeshInstance3D.new()
+			m.mesh = Fleet.leaf(kind, k, s, not plain)
+			n.add_child(m)
+		add_child(n)
+		_bay_doors[i] = n
+		var set_ := func(t: float) -> void:
+			for k in n.get_child_count():
+				(n.get_child(k) as Node3D).transform = Fleet.swing(kind, k, s, t)
+		set_.call(0.0)
+		n.create_tween().tween_method(set_, 0.0, 1.0, 0.45).set_trans(Tween.TRANS_SINE)
+		if _bay_watch == null:
+			_bay_watch = Timer.new()
+			_bay_watch.wait_time = 1.0
+			_bay_watch.timeout.connect(_bays_behind)
+			add_child(_bay_watch)
+		_bay_watch.start()
+	_redress()
+
+
+func _bays_shut() -> void:
+	_bay(0, false)
+	_bay(1, false)
+	if _bay_watch:
+		_bay_watch.stop()
+
+
+## The doors do not stay open when nobody is at them.
+func _bays_behind() -> void:
+	var p: Player = GameState.player
+	if p == null or p.global_position.distance_to(global_position) > 7.0:
+		_bays_shut()
+
+
+## The signal technician may take the city's pickup instead: no bucket, but the same parts under its cap.
+func be_pickup() -> void:
+	_turn_into("crew")
+
+
+func be_bucket() -> void:
+	_turn_into("bucket")
+
+
+func _turn_into(to: String) -> void:
+	if kind == to or raised or driver or _view == null or not Fleet.has(kind):
+		return
+	_bays_shut()
+	kind = to
+	if cab:
+		cab.queue_free()
+		cab = null
+	var crew := kind == "crew"
+	eyes = CabKit.eye(kind)
+	_shape.size = Vector3(1.98, 1.6, 5.7) if crew else Vector3(2.15, 1.7, 7.2)
+	for i in 2:
+		var s := i * 2 - 1.0
+		bins[i].position = Vector3(s * 0.94, 1.45, 1.95) if crew else Vector3(s * 1.12, 1.15, 1.2)
+		((bins[i].get_child(0) as CollisionShape3D).shape as BoxShape3D).size = Vector3(0.18, 0.75, 1.5) if crew else Vector3(0.14, 1.3, 3.4)
+		_heads[i].position = Vector3(s * 0.75, 0.95, -2.95 if crew else -3.75)
+		_cab_doors[i].position = Vector3(s * (1.0 if crew else 1.12), 1.35, -0.75 if crew else -1.6)
+	_rear.position.z = 2.98 if crew else 3.75
+	_beacon.position = BEACON[kind]
+	_redress()
 
 
 ## The life safety technician drives a van: no bucket, no cones, its shelves behind the side and rear doors.
@@ -112,6 +225,7 @@ func be_van() -> void:
 		return
 	kind = "service"
 	eyes = CabKit.eye(kind)
+	_bays_shut()
 	_view.mesh = Vehicles.mesh("service")
 	_view.set_instance_color(0, Color(0.88, 0.88, 0.86))
 	_shape.size = Vector3(1.98, 1.9, 5.8)
@@ -120,6 +234,7 @@ func be_van() -> void:
 		bins[i].label = "Van shelves"
 		bins[i].hint = "Look for a part"
 	for i in 2:
+		_cab_doors[i].position.z = -1.8
 		_heads[i].position = Vector3((i * 2 - 1) * 0.72, 0.85, -2.95)
 	_beacon.position = Vector3(0, 2.8, -1.0)
 	_rear.position = Vector3(0, 1.3, 3.0)
@@ -131,7 +246,9 @@ func be_van() -> void:
 
 ## The power company's: another color, and lockers for the gear at the back corners.
 func be_line_truck() -> Array[Usable]:
-	_view.set_instance_color(0, Color(0.05, 0.17, 0.22))
+	plain = true
+	_redress()
+	_view.set_instance_color(0, Fleet.colour("plain"))
 	var out: Array[Usable] = []
 	for s: float in [-1.0, 1.0]:
 		out.append(Usable.make(self, Vector3(s * 1.17, 1.25, 2.55), Vector3(0.14, 1.1, 0.95), "Gear locker"))
@@ -160,6 +277,7 @@ func get_in(p: Player) -> void:
 		return
 	if cones:
 		set_cones(false)
+	_bays_shut()
 	driver = p
 	p.truck = self
 	p.face(0.0, -0.06)
@@ -271,6 +389,7 @@ var hole := Vector3.INF
 
 func set_cones(on: bool) -> void:
 	cones = on
+	_redress()
 	if _cones is WorkZone:
 		(_cones as WorkZone).clear()
 	elif _cones:
@@ -326,13 +445,23 @@ func _cone(kit: Dictionary, p: Vector3) -> void:
 	Hardware.tube(kit, "w_orange", [p + Vector3(0, 0.44, 0), p + Vector3(0, 0.71, 0)], [0.062, 0.025], 14)
 
 
+## What is said at something high up, before one goes up to it.
+func up_hint(p: Vector3) -> String:
+	if kind == "crew":
+		return "The pickup has no bucket"
+	return "Go up in the bucket" if can_reach(p) else "Bring the truck closer to go up"
+
+
 func can_reach(p: Vector3) -> bool:
-	return Vector2(p.x - global_position.x, p.z - global_position.z).length() < REACH
+	return kind != "crew" and Vector2(p.x - global_position.x, p.z - global_position.z).length() < REACH
 
 
 ## Somebody wants to go up to something the boom does not reach: the Jobs page then offers to move the truck.
 func fall_short(p: Vector3) -> void:
 	too_high = p
+	if kind == "crew":
+		GameState.toast.emit("The pickup has no bucket. Have the bucket truck brought from the Jobs page, or pick it up at the shop.", "warn")
+		return
 	GameState.toast.emit("The boom reaches 40 feet. Drive the truck closer, or have it moved from the Jobs page.", "warn")
 
 
@@ -342,6 +471,7 @@ func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
 		GameState.deed.emit("no_cones", site, null)
 		GameState.toast.emit("You went up with no cones out. Drivers don't know you're there.", "danger")
 	raised = true
+	_redress()
 	var p: Player = GameState.player
 	var at := head + out * 0.95 - Vector3(0, 1.30, 0)
 	p.perch = {"at": at, "site": site}
@@ -359,7 +489,7 @@ func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
 func bring(p: Vector3, out: Vector3) -> void:
 	var to := p + out * 0.95 - Vector3(0, 1.30, 0)
 	if not raised:
-		raise(global_transform * Vector3(0, 3.4, 3.4), global_basis.z, null)
+		raise(global_transform * (Fleet.REST[2] + Vector3(0, 2.2, 0)), global_basis.z, null)
 	_face = -out
 	_way = to
 
@@ -395,7 +525,7 @@ func _ride(delta: float) -> void:
 			_way = Vector3.INF
 	else:
 		return
-	var foot := global_transform * Vector3(0, 2.2, 0.6)
+	var foot := global_transform * Fleet.FOOT
 	var arm := (at + Vector3(0, 0.5, 0)) - foot
 	if arm.length() > ARMS.x + ARMS.y - 0.3:
 		if moving():
@@ -406,64 +536,30 @@ func _ride(delta: float) -> void:
 	_pose()
 
 
-## Sets the boom to where the bucket is: two arms of fixed length and the elbow between them.
+## Sets the boom to where the bucket is: two arms that slide out as far as they have to, and the knuckle between them.
 func _pose() -> void:
 	if _boom == null:
 		_boom = Node3D.new()
 		_boom.top_level = true
 		add_child(_boom)
-		for i in 4:
+		for i in Fleet.PIECES:
 			var mi := MeshInstance3D.new()
-			mi.mesh = _boom_part(i)
+			mi.mesh = Fleet.boom(i)
 			_boom.add_child(mi)
 	var at: Vector3 = GameState.player.perch.at
-	var foot := global_transform * Vector3(0, 2.2, 0.6)
+	var foot := global_transform * Fleet.FOOT
 	var hand := at - _face * 0.55 + Vector3(0, 0.5, 0)
-	var way := hand - foot
-	var d := clampf(way.length(), 1.2, ARMS.x + ARMS.y - 0.02)
-	var u := way.normalized()
-	var a := (ARMS.x * ARMS.x - ARMS.y * ARMS.y + d * d) / (2.0 * d)
-	var side := u.cross(Vector3.UP)
+	var side := (hand - foot).cross(Vector3.UP)
 	side = side.normalized() if side.length() > 0.05 else global_basis.x
-	var knee := foot + u * a + side.cross(u) * sqrt(maxf(0.0, ARMS.x * ARMS.x - a * a))
-	_boom.get_child(0).global_transform = _between(foot, knee, side)
-	_boom.get_child(1).global_transform = _between(knee, hand, side)
-	_boom.get_child(2).global_transform = Transform3D(Basis(side, u, side.cross(u)), knee)
-	_boom.get_child(3).global_transform = Transform3D(Basis.looking_at(_face, Vector3.UP), at)
-
-
-static func _between(a: Vector3, b: Vector3, side: Vector3) -> Transform3D:
-	var y := (b - a).normalized()
-	return Transform3D(Basis(side, y, side.cross(y)), a)
-
-
-static func _boom_part(i: int) -> ArrayMesh:
-	var kit := {}
-	match i:
-		0:
-			Hardware.box(kit, "white", Transform3D(Basis.IDENTITY, Vector3(0, ARMS.x / 2.0, 0)), Vector3(0.12, ARMS.x / 2.0, 0.14))
-			Hardware.tube(kit, "dull", [Vector3(0, 0.3, 0.2), Vector3(0, 2.6, 0.2)], [0.055, 0.055], 10)
-			Hardware.tube(kit, "bare", [Vector3(0, 2.6, 0.2), Vector3(0, 3.5, 0.17)], [0.03, 0.03], 10)
-		1:
-			# The last arm is fiberglass: it does not carry current to the ground.
-			Hardware.box(kit, "white", Transform3D(Basis.IDENTITY, Vector3(0, 1.4, 0)), Vector3(0.10, 1.4, 0.12))
-			Hardware.box(kit, "yellow", Transform3D(Basis.IDENTITY, Vector3(0, 2.8 + (ARMS.y - 2.8) / 2.0, 0)), Vector3(0.08, (ARMS.y - 2.8) / 2.0, 0.10))
-		2: Hardware.tube(kit, "dull", [Vector3(-0.19, 0, 0), Vector3(0.19, 0, 0)], [0.2, 0.2], 16)
-		3:
-			for w: Array in [[0.0, -0.40, 0.42, 0.012], [0.0, 0.40, 0.42, 0.012], [-0.42, 0.0, 0.012, 0.40], [0.42, 0.0, 0.012, 0.40]]:
-				Hardware.box(kit, "white", Transform3D(Basis.IDENTITY, Vector3(w[0], 0.48, w[1])), Vector3(w[2], 0.50, w[3]))
-				Hardware.box(kit, "yellow", Transform3D(Basis.IDENTITY, Vector3(w[0], 0.97, w[1])), Vector3(w[2] + 0.012, 0.03, w[3] + 0.012))
-			Hardware.box(kit, "dull", Transform3D(Basis.IDENTITY, Vector3(0, -0.02, 0)), Vector3(0.42, 0.02, 0.40))
-			# The levers.
-			Hardware.box(kit, "charcoal", Transform3D(Basis.IDENTITY, Vector3(0.30, 1.0, -0.33)), Vector3(0.09, 0.05, 0.07))
-			for x: float in [0.25, 0.30, 0.35]:
-				Hardware.tube(kit, "red", [Vector3(x, 1.05, -0.33), Vector3(x, 1.12, -0.33)], [0.008, 0.012], 8)
-	return Hardware.commit(kit)
+	var l := Fleet.pose(foot, Fleet.knuckle(foot, hand, side), hand, side, Transform3D(Basis.looking_at(_face, Vector3.UP), at))
+	for i in l.size():
+		(_boom.get_child(i) as Node3D).global_transform = l[i]
 
 
 func lower() -> void:
 	var p: Player = GameState.player
 	raised = false
+	_redress()
 	p.perch = {}
 	if _boom:
 		_boom.queue_free()

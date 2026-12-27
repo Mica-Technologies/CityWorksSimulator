@@ -2,12 +2,40 @@
 
 What changed for players, newest first.
 
+## Next, on the way to 0.1.0
+
+What has landed since the second pre-release.
+
+### New
+
+- **Traffic signals:** the bucket truck is redrawn, and there's a pickup with a work cap beside it. Pick one at the key board
+  in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
+  same paint
+- **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+
+### Fixed
+
+- **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
+  tipped in the wrong place. A round you saved in an older version carries on
+- **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
+  fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+
+### Easier to follow
+
+- When something won't work, the message says what to do about it: put something back first, lower the tailgate, drive the
+  truck closer
+- Hints name the keys you've set, not the ones the game comes with
+- Pounds, feet and Fahrenheit everywhere, except on test instruments
+- The guide on the tablet covers more calls, and every trade's guide has pages on fuel, food, the bicycle and playing together
+
 ## Second pre-release, on the way to 0.1.0
 
 Nothing new to do in this one: it fixes trouble found in the first.
 
 ### Fixed
 
+- **Firefighter and medic:** on a slower computer a building could be left with nowhere to walk inside, so nobody moved about
+  in it and no fire or patient call there ever began. Every building gets its floor now
 - The game could crash while the city was loading. That was rare, and should be much rarer now, but it can still happen
 - When you play together and somebody's truck stops on top of you while you're on foot, it no longer shoves you into the
   street. If you ever fall through the ground, you're put back on it

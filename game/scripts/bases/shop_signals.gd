@@ -187,7 +187,7 @@ func _yard(s: Stage) -> void:
 	s.stand("sign_stand:crew", 15.6, 14.9, -12.0, Vector3(1.0, 1.7, 0.9))
 	s.stand("barricade:1.8", 13.7, 12.9, 0.0, Vector3(1.8, 1.6, 0.4))
 	s.stand("arrow_board", 9.3, 8.9, -90.0, Vector3(2.4, 2.2, 3.2))
-	s.stand("vehicle:pickup:#d9d9d4", 22.0, 9.5, -90.0, Vector3(2.0, 1.7, 5.6))
+	s.stand("vehicle:crew:#ebebe9", 22.0, 9.5, -90.0, Vector3(2.0, 2.0, 5.9))
 	for i in 3:
 		s.stand("jersey:3.0", 14.6 + i * 3.1, 5.9, 0.0, Vector3(3.0, 0.8, 0.6))
 
