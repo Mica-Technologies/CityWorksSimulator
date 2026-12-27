@@ -548,7 +548,7 @@ func promise() -> String:
 
 ## The same for a career that is about to be opened: where it was last, and the call it was left in, or "".
 func waiting(c: Crew) -> String:
-	var d := open(file_of(c))
+	var d := Saves.open(file_of(c))
 	if d.is_empty():
 		return ""
 	var was := str(d.get("map", GameState.map_id))
