@@ -495,7 +495,7 @@ func _light() -> float:
 	var nose := pilot.at + float(b.rig.q.front) - b.rig.nose()
 	if not w.lane.rail.is_empty():
 		var to: float = float(w.lane.rail.at) - w.s
-		if to > 60.0 or to < 0.0:
+		if to > 110.0 or to < 0.0:
 			_rail = false
 		elif w.lane.rail.x.closed or not _rail:
 			if b.speed == 0.0 and to < 14.0 and not w.lane.rail.x.closed:
