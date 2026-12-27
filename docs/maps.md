@@ -72,6 +72,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
 | `climate` | the coolest and the warmest of a clear day, in °F |
 | `style` | how the region looks: `newengland` (without it) or `southwest`. See [Styles](#styles) |
+| `crosswalks` | what stands at the crosswalks, below |
 | `middle` | where the signal technician's district is, x and z in meters |
 | `signStreets` | four street names for the signs in the sign shop |
 | `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
@@ -136,6 +137,27 @@ new of that kind adds its name there. The `maps` test fails on a name that is ne
 
 `tools/world/maps/testlook.mjs` is the same town in the desert, with one of every kind of land the style `southwest` can
 fill. It is for looking at (`--shot=`, `--map=testlook`) and for `tools/world/styles_test.mjs`.
+
+## Crosswalks
+
+`crosswalks` in a map's settings says what its signals have for those who walk. All of it may be left out, and each part by
+itself; then it is what `PushButtons.SHARES` has. The numbers are shares, and need not come to a hundred.
+
+```js
+crosswalks: {
+	heads: { bare: 60, hood: 40, crate: 0 },   // before the pedestrian heads: nothing, a short hood, a lattice of slats
+	old: { dome: 1 },                          // buttons by the age of the signal, old, middle and new
+	middle: { flat: 55, large: 45 },
+	new: { large: 20, drop: 50, slab: 30 },    // `drop` and `slab` speak
+	west: { drop: 1 },                         // and those of `equipment: 'southwest'`, which all speak by themselves
+	rebuilt: 25,                               // of a hundred corners of the older signals, those with a button that speaks
+	yellow: 80,                                // of a hundred signals, those whose buttons are yellow
+	touchless: 5,                              // of a hundred signals with a `slab`, those that take a wave
+}
+```
+
+After a change, `node tools/world/settings.mjs <id>` is enough. Signals look the same for everybody who plays the map, so a
+change to it changes them for everybody.
 
 ## Styles
 

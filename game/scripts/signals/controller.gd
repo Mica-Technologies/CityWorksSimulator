@@ -1150,9 +1150,9 @@ func interval_name(r: int) -> String:
 	return "RED RST"
 
 
-## Seconds a countdown should show for a pedestrian phase, or -1.
+## Seconds a countdown should show for a pedestrian phase, or -1. It gets to zero before the hand stops flashing.
 func countdown(p: int) -> int:
-	return ceili(float(prog.ped_clear[p]) - ped_t[p]) if ped[p] == CLEAR else -1
+	return maxi(0, roundi(float(prog.ped_clear[p]) - ped_t[p])) if ped[p] == CLEAR else -1
 
 
 func coordinated() -> bool:
