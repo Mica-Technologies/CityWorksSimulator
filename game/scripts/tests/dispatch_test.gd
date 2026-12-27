@@ -515,6 +515,19 @@ func _party(game: Game) -> void:
 	ok(v.get_child_count() == 2, "and everybody sees what dispatch is on")
 	ok(link.people().size() == Incidents.UNITS.values().filter(func(u: Array) -> bool: return u[0] not in ["", game.trade]).size(), "the other trades can be asked for: %d" % link.people().size())
 	v.queue_free()
+	# The same for a fire alarm technician, whose trade keeps its kinds of calls in tables of its own.
+	link.given.clear()
+	Party.who[1].trade = "fire"
+	game.trade = "fire"
+	var fire: Crew = game.alarm
+	for kind: String in FireFaults.KINDS:
+		var f: Dictionary = t.job("fire", [kind])
+		if f.is_empty():
+			continue
+		fire.open.clear()
+		link.heard(2, ["job", 50, bytes_to_var(var_to_bytes(Party._wrap(f))), f.title, "Elm Street", fire.spot(f).at, 1])
+		ok(fire.open.size() == 1 and fire.open[0].kind == kind and fire.open[0].place == f.place, "%s reaches a fire alarm technician" % kind)
+	fire.open.clear()
 	Party.on = false
 	Party.who = {}
 	await get_tree().process_frame
