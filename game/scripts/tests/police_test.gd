@@ -437,7 +437,10 @@ func _together() -> void:
 		if theirs.delay != told_of:
 			break
 		go.call(DT)
-	check(theirs.passed > was and theirs.passed == o.passed and absf(theirs.delay - o.delay) < 5.0, "waved on they go, and the count comes back (%d of %d, %.0f s of %.0f s)" % [theirs.passed, o.passed, theirs.delay, o.delay])
+	# With thirty cars waiting the total grows by seconds in one step, so what came back is held against what was sent.
+	var sent: Array = host.tallies["2"]
+	check(theirs.passed > was and theirs.passed == sent[1] and is_equal_approx(theirs.delay, sent[2]), "waved on they go, and the count comes back (%d of %d, %.1f s of %.1f s)" % [theirs.passed, sent[1], theirs.delay, sent[2]])
+	check(o.passed - theirs.passed in [0, 1, 2] and o.delay - theirs.delay < 15.0, "and it is a fresh one (%d of %d, %.0f s of %.0f s)" % [theirs.passed, o.passed, theirs.delay, o.delay])
 	row.waves = {0: 1}
 	tell.call()
 	go.call(1.0)

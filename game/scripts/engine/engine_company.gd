@@ -759,7 +759,7 @@ func _light(p: Premises.Place) -> void:
 	# Somebody may have shut the sprinklers, or a life safety technician may have left them so.
 	var valves := FireFaults.of_kind(p, ["valve"])
 	i.left_shut = valves.any(func(d: Device) -> bool: return not d.valve_open)
-	i.impaired = i.left_shut or practice or _rng.randf() < 0.6
+	i.impaired = (i.left_shut or practice or _rng.randf() < 0.6) and not valves.is_empty()
 	if i.impaired and not i.left_shut:
 		valves[0].interact(null)
 	# A door between it and the way in, jammed by the heat.
