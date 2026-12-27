@@ -1,0 +1,176 @@
+name: Bug
+description: Something is broken, stuck, or does not do what the game says it does.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. The more of this you fill in, the sooner it can be fixed without anyone having to ask you questions. One problem per report, please.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown at the bottom right of the title screen and on the loading screen. Please copy all of it.
+      placeholder: 0.1.0-pre.202612271941.g4113b795
+    validations:
+      required: true
+  - type: dropdown
+    id: release
+    attributes:
+      label: Which kind of build
+      options:
+        - Pre-release
+        - Release
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Computer
+      options:
+        - Windows, x64
+        - Windows, ARM
+        - Linux, x64
+        - Linux, ARM
+        - Mac, Apple silicon
+        - Something else (say which below)
+    validations:
+      required: true
+  - type: dropdown
+    id: map
+    attributes:
+      label: Map
+      options:
+        - Merrimack
+        - Mesa Quieta
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: trade
+    attributes:
+      label: Trade
+      description: What you were playing when it happened.
+      options:
+        - Traffic signals
+        - Paving
+        - Road crew
+        - Parking enforcement
+        - Work zone crew
+        - Power company
+        - Water
+        - Radio technician
+        - Cell technician
+        - Sanitation
+        - Sweeping and storm work
+        - Snow and ice
+        - Recovery operator
+        - Life safety
+        - Firefighter
+        - Paramedic
+        - Police traffic detail
+        - Dispatcher
+        - City bus driver
+        - Metro train operator
+        - Free roam
+        - Menus, settings or saving
+        - Not tied to a trade
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How you were playing
+      options:
+        - A career
+        - A lesson or practice
+        - Free roam
+        - Play together, as the host
+        - Play together, as a guest
+        - At the title screen or in a menu
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Where in the city
+      description: The street corner or address the game shows, the job or lesson by name, or the building. "Not sure" is fine.
+      placeholder: Lesson "Railroad preemption", Bridge Street at Canal Street
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you saw. If the game told you to do something, quote its words.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps from starting the game, as exactly as you can. Say what you did in the order you did it, even if it was not the order the game asked for.
+      placeholder: |
+        1. Title screen, Lessons, Traffic signals, "Railroad preemption"
+        2. Opened the cabinet and ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often
+      options:
+        - Every time
+        - Often
+        - Once so far
+        - I have not tried again
+    validations:
+      required: true
+  - type: dropdown
+    id: blocked
+    attributes:
+      label: Could you carry on
+      options:
+        - Yes, it is only an annoyance
+        - Only by leaving the job or lesson
+        - Only by restarting the game
+        - No, the game closed or froze
+        - It spoiled a saved career
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: Played with
+      options:
+        - Keyboard and mouse
+        - A controller
+        - A steering wheel
+  - type: textarea
+    id: log
+    attributes:
+      label: The game's log
+      description: |
+        Drag the file `godot.log` in here, or paste the end of it. Send it before you start the game again, or pick the dated file from that session.
+        - Windows: `%APPDATA%\Godot\app_userdata\City Works Simulator\logs`
+        - Linux: `~/.local/share/godot/app_userdata/City Works Simulator/logs`
+        - Mac: `~/Library/Application Support/Godot/app_userdata/City Works Simulator/logs`
+
+        The log can hold your computer's user name in file paths. Take it out first if you'd rather not share it.
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures or video
+      description: Drag them in. For anything you can see, a picture saves a lot of guessing. For anything slow, turn on Settings, Display, Frame rate readout (the full one) first.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Changed settings, a second screen, mods to the files, the other players' computers in a game together.

@@ -1,0 +1,59 @@
+name: Role request
+description: A new trade to play, or a new kind of job for a trade that is there.
+title: "Role: "
+labels: ["enhancement", "role request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The trades so far are in the [README](https://github.com/Mica-Technologies/CityWorksSimulator#the-trades). A good request says what a shift looks like: what you are sent to, what you do with your hands, and how you know it is right.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What you are asking for
+      options:
+        - A new trade
+        - A new kind of job for a trade already in the game
+        - A new vehicle or tool for a trade already in the game
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: The trade or job
+      placeholder: Gas company service technician
+    validations:
+      required: true
+  - type: textarea
+    id: day
+    attributes:
+      label: What a day of it looks like
+      description: Three or four calls you would be sent to, and what you do at each.
+    validations:
+      required: true
+  - type: textarea
+    id: kit
+    attributes:
+      label: Vehicle, tools and equipment
+      description: Describe them by what they do. The game uses invented makers and models only, so no brand names are needed.
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What can go wrong, and how you find out
+      description: The faults, the checks and the mistakes. This is what makes a trade worth playing.
+  - type: dropdown
+    id: know
+    attributes:
+      label: How you know the work
+      options:
+        - I do it or have done it
+        - I work beside people who do
+        - I have read up on it
+        - I just think it would be fun
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Public sources
+      description: Standards, public agency pages, your own photos. Nothing copyrighted that is not yours.

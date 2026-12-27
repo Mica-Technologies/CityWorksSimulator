@@ -1,0 +1,76 @@
+name: That is not how it is done
+description: A sign, signal, procedure, word or piece of equipment the game gets wrong against the real thing.
+title: "Realism: "
+labels: ["realism"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown at the bottom right of the title screen and on the loading screen. Please copy all of it.
+      placeholder: 0.1.0-pre.202612271941.g4113b795
+    validations:
+      required: true
+  - type: dropdown
+    id: trade
+    attributes:
+      label: Trade
+      options:
+        - Traffic signals
+        - Paving
+        - Road crew
+        - Parking enforcement
+        - Work zone crew
+        - Power company
+        - Water
+        - Radio technician
+        - Cell technician
+        - Sanitation
+        - Sweeping and storm work
+        - Snow and ice
+        - Recovery operator
+        - Life safety
+        - Firefighter
+        - Paramedic
+        - Police traffic detail
+        - Dispatcher
+        - City bus driver
+        - Metro train operator
+        - Free roam
+        - Menus, settings or saving
+        - Not tied to a trade
+        - The city, streets and signs
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Where in the game
+      description: The job, lesson, screen or street corner.
+    validations:
+      required: true
+  - type: textarea
+    id: game
+    attributes:
+      label: What the game does or says
+      description: Quote its words if it is wording.
+    validations:
+      required: true
+  - type: textarea
+    id: real
+    attributes:
+      label: What is right
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: How you know
+      description: The standard and section (MUTCD, NFPA, NESC, a state manual), or your own trade. Practice differs between places, so say where you work if it is from experience.
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: Of the game, and of the real thing if the picture is yours.
