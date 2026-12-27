@@ -4,7 +4,7 @@ extends RefCounted
 ## flat-faced cab with four doors. Nose along -Z, wheels on y = 0.
 
 const W := 1.22
-const RED := "engine_red"
+const RED := "engine_paint"
 
 
 static func v3(x: float, y: float, z: float) -> Vector3:

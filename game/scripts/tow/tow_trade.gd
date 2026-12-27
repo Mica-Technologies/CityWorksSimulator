@@ -53,7 +53,7 @@ func _init() -> void:
 	company = Maps.agency("tow", "Towing company")
 	blurb = "Clear crashes, help stranded drivers and run the impound lot."
 	pitch = "You drive for a towing company on the police rotation. Winch wrecked cars onto the flatbed, strap them down and get the lane open. Jump dead batteries, change tires, pull cars out of the mud, tow the one on the hydrant, and look after the impound lot."
-	home = "tow"
+	home = Maps.at("tow")
 	levels = ["Driver's helper", "Tow operator", "Recovery operator", "Heavy operator", "Lead operator"]
 	parts = PARTS
 	tools = ["Hands", "Keys", "Meter"]

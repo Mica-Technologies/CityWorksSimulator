@@ -19,7 +19,7 @@ const NOT_TESTED := ["card", "fl1"]
 ## What each fault is called when the bench finds it, by part and by what is wrong.
 const FAULTS := {
 	"controller": {"dead": "doesn't start", "screen": "screen stays blank"}, "monitor": {"dead": "doesn't start"},
-	"supply": {"dead": "no 24 volts", "low": "24 volts is low"}, "flasher": {"1": "circuit 1 doesn't flash", "2": "circuit 2 doesn't flash"},
+	"supply": {"dead": "no 24 volts", "low": "24 volts is low", "tired": "24 volts sags as it warms up"}, "flasher": {"1": "circuit 1 doesn't flash", "2": "circuit 2 doesn't flash"},
 	"relay": {"normal": "no contact in normal", "flash": "no contact in flash", "weld": "contacts are welded"},
 	"contactor": {"open": "doesn't pull in"}, "surge": {"short": "burned through, trips the breaker", "dead": "used up"},
 	"detector_card": {"dead": "doesn't see the car", "stuck": "calls with no car"}, "evp_card": {"dead": "no answer to TEST"}, "rail_relay": {"open": "doesn't close"},

@@ -128,6 +128,18 @@ func spray(p: Vector3, dir: Vector3, delta: float) -> void:
 	_stale = true
 
 
+## The wrong color has been ground off: the line begins again in this one.
+func over(col: Color) -> void:
+	thick.fill(0.0)
+	_strokes.clear()
+	_open = []
+	off_sum = 0.0
+	off_n = 0
+	stray = 0.0
+	colour = col
+	_stale = true
+
+
 func lift() -> void:
 	_open = []
 
