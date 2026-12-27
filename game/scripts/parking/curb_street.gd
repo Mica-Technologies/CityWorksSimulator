@@ -14,6 +14,7 @@ enum { TICKET = 1, LOADING = 2 }
 var game: Game
 var beats := {}                      # whose -> {curbs: [Vector2i(street, side)], cars: [[id, kind, paint, at, yaw, flags, plate]], bags: [posts]}
 var bodies := {}                     # [whose, id] -> its body
+var towed := ""                      # plate of the one that this player's tow truck has taken over: until its officer hears of it, it would stand there twice
 var _bags := {}                      # number of a post -> what is over its signs
 var _away := {}                      # map square -> [its node, what was changed there]
 var _stalls := {}                    # map square -> where a car of the map would be in the way
@@ -50,6 +51,16 @@ func drop(whose: String) -> void:
 		set_process(false)
 
 
+## A tow truck here has this one now.
+func take(plate: String) -> void:
+	towed = plate
+	for k: Array in bodies.keys():
+		if bodies[k].get_meta("row")[PLATE] == plate:
+			# Not at the end of the frame: the car that takes its place is there already, and would be thrown.
+			(bodies[k] as StaticBody3D).collision_layer = 0
+			_unbody(k)
+
+
 func _unbody(k: Array) -> void:
 	bodies[k].queue_free()
 	bodies.erase(k)
@@ -75,6 +86,8 @@ func _tick() -> void:
 	var bags := {}
 	for whose: String in beats:
 		for row: Array in beats[whose].cars:
+			if row[PLATE] == towed and towed != "":
+				continue
 			var far: float = eye.distance_to(row[AT])
 			if far > FAR or w.near_square(w.key_at(row[AT])) == null:
 				continue
