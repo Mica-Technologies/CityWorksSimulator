@@ -172,13 +172,19 @@ func make(kind: String, p: Premises.Place = null) -> Dictionary:
 
 
 func inspection(p: Premises.Place = null, kind := "inspect") -> Dictionary:
-	var r: Array = ["Yearly inspection", "Our certificate runs out this month. The insurance company wants the whole fire alarm tested, in writing.", 75, 640.0, FireFaults.FOUND.keys()] if kind == "inspect" else EgressWork.ROUNDS[kind]
+	var r: Array = ["Yearly inspection", "Our certificate runs out this month. The insurance company wants the whole fire alarm tested, in writing.", 75, 640.0] if kind == "inspect" else EgressWork.ROUNDS[kind]
 	var j := {"kind": kind, "place": p if p else _where(kind), "title": r[0], "text": r[1], "limit": r[2], "pay": r[3], "deeds": [], "info": {}, "tried": {}, "proved": {}}
-	var flaws: Array = r[4].filter(func(k: String) -> bool: return not Egress.KINDS.has(k) or FireFaults.can(j.place, k))
+	var l := flaws(j.place, kind)
 	if FireFaults.big(j.place):
 		j.text += " It's a big building, so three teams share it. You're doing a dozen of each."
-	j.info.flaw = flaws[_rng.randi() % flaws.size()]
+	j.info.flaw = l[_rng.randi() % l.size()]
 	return j
+
+
+## What a round of this kind can turn up in that building.
+static func flaws(p: Premises.Place, kind: String) -> Array:
+	var all: Array = FireFaults.FOUND.keys() if kind == "inspect" else EgressWork.ROUNDS[kind][4]
+	return all.filter(func(k: String) -> bool: return not Egress.KINDS.has(k) or FireFaults.can(p, k))
 
 
 ## The building has been put up: what is wrong with it goes in, and the breaker gets its handle.
