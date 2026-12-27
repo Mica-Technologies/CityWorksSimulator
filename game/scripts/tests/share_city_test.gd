@@ -510,7 +510,7 @@ func _trade(trade: String, which: Array) -> void:
 		for i in 5:
 			Party.works._show.gather(Party.works.roots())
 		print("  %s: %d nodes, %.0f KB so far, %.1f ms to look through, facts: %s" % [name_, guest.shown.nodes.size(), guest.bytes / 1024.0, (Time.get_ticks_usec() - us) / 5000.0, _facts()])
-		ok(_told(), "%s: what is changed in the city is known to them" % name_)
+		ok(await _hears(), "%s: what is changed in the city is known to them" % name_)
 		if trade == "snow" and (kind == which[0] or not g.snow.route.jobs.is_empty()):    # some calls have no streets to plow
 			await _plows()
 		if trade == "bus" and kind == "short":
@@ -530,7 +530,7 @@ func _trade(trade: String, which: Array) -> void:
 			await _by_hand(j.site)
 		c.give_up()
 		await get_tree().create_timer(0.8).timeout
-		ok(_told(), "%s: and that it is over" % name_)
+		ok(await _hears(), "%s: and that it is over" % name_)
 
 
 ## An ambulance that one trade asks for goes to a player who is the medic, and they say how it is getting on.
@@ -848,18 +848,26 @@ func _facts() -> String:
 	return ", ".join(out)
 
 
+## The other hears of every change within a few seconds. A bag that rolls or a light that turns
+## in this very frame is still on its way to them. What never arrives is printed.
+func _hears() -> bool:
+	return await until(_told.bind(true), 5.0) or _told()
+
+
 ## Every table of the host, as the other has it.
-func _told() -> bool:
+func _told(quiet := false) -> bool:
 	var l := Party.works.facts
 	for k: String in l.tables:
 		var now: Dictionary = l.tables[k].read.call()
 		var has: Dictionary = guest.facts.get(k, {})
 		for q: Variant in now:
 			if not has.has(q) or l._like(l.tables[k], q, has[q]) != l._like(l.tables[k], q, now[q]):
-				print("      ", k, " ", q, " is ", now[q], ", they have ", has.get(q))
+				if not quiet:
+					print("      ", k, " ", q, " is ", now[q], ", they have ", has.get(q))
 				return false
 		if has.size() != now.size():
-			print("      ", k, ": they have ", has.keys(), ", it is ", now.keys())
+			if not quiet:
+				print("      ", k, ": they have ", has.keys(), ", it is ", now.keys())
 			return false
 	return true
 
