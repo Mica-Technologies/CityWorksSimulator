@@ -16,6 +16,7 @@ static var _mats := {}
 static var _surfaces := {}
 
 
+static var _others: Array[Dictionary] = []
 static var _worn := {}               # the liveries they are painted in
 
 ## A map with other liveries than the last one's gets its vehicles built afresh. Whether it was so.
@@ -24,9 +25,16 @@ static func repaint() -> bool:
 	if now == _worn:
 		return false
 	_worn = now
-	for d: Dictionary in [_meshes, _mats, _surfaces, _plain, _whole, DutyCab._c, SweepBody._c, CompactBody._c, VacBody._c, SweepModels._c]:
+	for d: Dictionary in [_meshes, _mats, _surfaces, _plain, _whole] + _others:
 		d.clear()
 	return true
+
+
+## Whoever keeps parts of painted vehicles somewhere else gives that in here, to be built afresh as well. They come to this
+## script and it does not name them: the signal engine loads it in tests where nothing of the game is running.
+static func also(kept: Dictionary) -> Dictionary:
+	_others.append(kept)
+	return kept
 
 
 static func mat(key: String) -> Material:

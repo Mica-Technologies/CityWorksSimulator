@@ -17,7 +17,7 @@ const RAM_B := Vector3(0.93, 2.22, 3.09)
 const BAR := Vector3(0, 0.63, -0.10)       # how far the arrow bar of the sweeper is moved
 const W := 1.15
 const ALU := "#b9bec3:0.32:0.75:0.6"
-static var _c := {}
+static var _c: Dictionary = Vehicles.also({})
 
 
 static func _keep(key: String, make: Callable) -> ArrayMesh:
