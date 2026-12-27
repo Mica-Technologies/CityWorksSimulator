@@ -104,7 +104,9 @@ func add(kind: String, at: Transform3D, paint: Color, lamps: Color) -> void:
 	var far := at.origin.distance_to(_eye)
 	if far < _near:
 		_put(rows[REAL], at, paint, lamps)
-		_put(rows[SHADE], at, paint, lamps)
+		# Through a long lens those drawn in full are as far off as 330 metres, and the sun's shadows end before that.
+		if far < _shaded:
+			_put(rows[SHADE], at, paint, lamps)
 	else:
 		_put(rows[PLAIN if far < _shaded else FAINT], at, paint, lamps)
 
