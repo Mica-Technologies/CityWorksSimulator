@@ -10,7 +10,7 @@ static func slim(j: Dictionary) -> Dictionary:
 		if k in ["uid", "desk"]:
 			continue
 		var v: Variant = Party._wrap(j[k])
-		if k is String and k == "info":
+		if _is(k, "info"):
 			var info := {}
 			for q: Variant in v:
 				if Share.plain(q) and Share.plain(v[q]):
@@ -26,15 +26,20 @@ static func slim(j: Dictionary) -> Dictionary:
 static func lay_over(j: Dictionary, saved: Dictionary) -> void:
 	var s: Dictionary = Party._unwrap(saved)
 	for k: Variant in s:
-		if k is String and k == "info" and j.get(k) is Dictionary:
+		if _is(k, "info") and j.get(k) is Dictionary:
 			var now: Dictionary = j[k]
 			for q: Variant in now.keys() if not s.has("bare") else []:
 				if not s.info.has(q) and Share.plain(Party._wrap(now[q])):
 					now.erase(q)
 			for q: Variant in s.info:
 				now[q] = _own(s.info[q])
-		elif not (k is String and k == "bare"):
+		elif not _is(k, "bare"):
 			j[k] = _own(s[k])
+
+
+## A key that was set as `job.info` is no String but a StringName, also after it was saved.
+static func _is(k: Variant, name_: String) -> bool:
+	return (k is String or k is StringName) and k == name_
 
 
 static func _own(v: Variant) -> Variant:

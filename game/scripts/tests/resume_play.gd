@@ -328,7 +328,7 @@ func leave(id: String) -> void:
 	var part: String = c.NEEDS.get(held, "") if held in ["post", "face", "wire"] and not laid else ""
 	if part != "":
 		spent -= float(Kit.PARTS[part][1])
-	var wrote: Dictionary = c.pack_job() if GameState.args.has("steps") else {}
+	var wrote: Dictionary = bytes_to_var(var_to_bytes(c.pack_job())) if GameState.args.has("steps") else {}
 	var parts := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
 	if part != "":
 		parts[0] = parts[0].duplicate()
