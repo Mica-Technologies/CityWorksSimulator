@@ -360,7 +360,9 @@ func read(c: Dictionary, quiet := false) -> void:
 		return
 	var i: Dictionary = active.info
 	i.read[c.id] = time()
-	chosen = c.id
+	# What the car's cameras read on the way does not take the place of the one in hand.
+	if not quiet or chosen == "" or i.tickets.has(chosen):
+		chosen = c.id
 	_note(c)
 	if quiet:
 		return

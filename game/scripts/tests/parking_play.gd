@@ -153,6 +153,7 @@ func hand(at: Vector3, second := false) -> void:
 	if c.helper.step.id.begins_with("sign") or c.helper.step.id.begins_with("bag"):
 		from = at + Vector3(way[1].x, 0, way[1].y) * 2.2
 	var eye := Vector3.ZERO
+	var about: String = c.helper.step.id
 	# A tree or a meter may be in the way: then a step to the side.
 	for step: float in [0.0, 0.7, -0.7, 1.3, -1.3]:
 		var stand := from + Vector3(way[1].x, 0, way[1].y) * step
@@ -173,7 +174,7 @@ func hand(at: Vector3, second := false) -> void:
 			print("      not from %s: %s at %s, stood at %s, %s" % [eye - at, p.target.label if p.target else "nothing", at, stand, p.is_on_floor()])
 		p.target = null
 	if p.target == null:
-		t.ok(false, "%s: nothing to point at for %s from %s" % [kind, c.helper.step.id, eye - at])
+		t.ok(false, "%s: nothing to point at for %s from %s, now it is %s" % [kind, about, eye - at, c.helper.step.id])
 		return
 	at_last = "%s at %s from %s" % [Usable.say(p.target.label), p.target.global_position, eye]
 	if second:
@@ -264,6 +265,24 @@ func tickets_wrong() -> void:
 		c.street.drop("12")
 		c.give_up()
 		t.ok(c.street.beats.is_empty(), "hydrant: and nothing is left of it")
+	# The guide stays with one car, also when the cameras have read them all and another one is nearer.
+	if begin("meters"):
+		await c.go_to(c.active)
+		await t.frames(10)
+		c.helper.turn(true)
+		for q: Dictionary in c.present():
+			c.read(q, true)
+		c.chosen = ""
+		c.helper.refresh()
+		var first: String = c.helper.step.id
+		var flips := []
+		for q: Dictionary in c.present():
+			p.global_position = c.helper._place(q) + Vector3(0, 0.3, 0)
+			c.helper.refresh()
+			if c.helper.step.id != first:
+				flips.append(c.helper.step.id)
+		t.ok(first != "report" and flips.is_empty(), "meters: the guide stays at %s, and doesn't change to %s" % [first, flips])
+		c.give_up()
 	# What it costs: a look at the block four times a second, and the crew's own turn.
 	if begin("round"):
 		await c.go_to(c.active)

@@ -35,6 +35,9 @@ In heavy rain or snow the city calls sweeping off. Then nobody is in the way, an
 ]
 
 
+var _with := ""                      # the car that the step in hand is about
+
+
 func _init() -> void:
 	lessons = LESSONS
 
@@ -98,13 +101,19 @@ func _make() -> void:
 			_add("mark" + c.id, i.marks.has(c.id), ["use"], "Mark this car's front tire.", "When you come back, the mark shows whether the car has moved.", "", _place(c, "tire"))
 		_add("wait", false, ["jobs"], "Come back when the time is up.", "The sign allows them that long, to the minute.")
 		return
-	# The car in hand is finished first, also when its sign is nearer to another one.
+	# The car in hand is finished first, and then the one that the last step was about, also when the way to its sign leads past
+	# another one.
 	var l := _along(t.present())
-	var on := l.find_custom(func(c: Dictionary) -> bool: return c.id == t.chosen)
-	if on > 0:
-		l.push_front(l.pop_at(on))
+	for id: String in [_with, t.chosen]:
+		var on := l.find_custom(func(c: Dictionary) -> bool: return c.id == id)
+		if on > 0:
+			l.push_front(l.pop_at(on))
+	_with = ""
 	for c: Dictionary in l:
+		var n := _plan.size()
 		_one(c, "")
+		if _with == "" and _plan.slice(n).any(func(q: Dictionary) -> bool: return not q.done):
+			_with = c.id
 	_report()
 
 
