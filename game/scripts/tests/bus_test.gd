@@ -31,6 +31,7 @@ func _ready() -> void:
 	check(net != null, "the map has a bus network")
 	if net:
 		_stops()
+		_room_ahead(dir)
 		_routes()
 		_plans()
 	_systems()
@@ -51,6 +52,38 @@ func _ready() -> void:
 		_drive()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## Nobody is parked in a stop, nor so close ahead of it that a bus cannot swing out.
+func _room_ahead(dir: String) -> void:
+	var grid: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("map.json")))
+	var chunk := float(grid.chunk)
+	var half := float(grid.half)
+	var cars := {}
+	var found := 0
+	for s: Dictionary in net.stops:
+		var h: Vector3 = s.h
+		var least := INF
+		for x in range(floori((s.p.x - 40.0 + half) / chunk), floori((s.p.x + 40.0 + half) / chunk) + 1):
+			for z in range(floori((s.p.z - 40.0 + half) / chunk), floori((s.p.z + 40.0 + half) / chunk) + 1):
+				var path := dir.path_join("chunks/%d_%d.bin" % [x, z])
+				if not cars.has(path):
+					var at := PackedVector3Array()
+					var inst := PackFile.open(FileAccess.get_file_as_bytes(path)).instances() if FileAccess.file_exists(path) else {}
+					for n: String in inst:
+						if n.begins_with("car_"):
+							var d: PackedFloat32Array = inst[n]
+							for i in d.size() / 16:
+								at.append(Vector3(d[i * 16 + 3], d[i * 16 + 7], d[i * 16 + 11]))
+					cars[path] = at
+				for c: Vector3 in cars[path]:
+					var to: Vector3 = c - s.p
+					var side := to.dot(Vector3(h.x, 0, h.z).cross(Vector3.UP))
+					if side > -3.2 and side < 0.5 and to.dot(h) > -24.0 and to.dot(h) < 40.0:
+						found += 1
+						least = minf(least, to.dot(h) - 2.6)
+		check(least > 8.0, "stop %d, %s: the next parked car is %.1f m past the sign" % [s.id, s.name, least])
+	check(found > 0, "there are parked cars near the stops")
 
 
 func _stops() -> void:
