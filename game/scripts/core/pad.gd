@@ -22,7 +22,7 @@ const NAMES := {
 }
 const TRIGGERS := [["LT", "RT"], ["L2", "R2"], ["ZL", "ZR"]]
 ## The keys that belong to what a trade drives or works at.
-const OWN := {"medic": ["Ambulance"], "police": ["Patrol car", "Directing traffic"], "engine": ["Fire engine"], "snow": ["Snow plow"], "bus": ["Bus"], "tow": ["Tow truck"], "sanitation": ["Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"], "metro": ["Metro train"], "dispatch": ["Dispatcher's desk"]}
+const OWN := {"medic": ["Ambulance"], "police": ["Patrol car", "Directing traffic"], "engine": ["Fire engine"], "snow": ["Snow plow"], "sweep": ["Street sweeper"], "bus": ["Bus"], "tow": ["Tow truck"], "sanitation": ["Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"], "metro": ["Metro train"], "dispatch": ["Dispatcher's desk"]}
 const LOOK := 950.0                 # how far a stick held all the way moves the view in a second, as a mouse would
 const POINT := 900.0
 const ROWS := 9

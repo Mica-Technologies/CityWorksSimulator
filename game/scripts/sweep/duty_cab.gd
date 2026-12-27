@@ -16,7 +16,7 @@ const BELT := 1.72
 const ROOF := 2.68
 const SILL := 0.95
 const GREY := "#8f9396:0.45:0.25:0.8"
-static var _c := {}
+static var _c: Dictionary = Vehicles.also({})
 
 
 ## A smooth skin: `put` says where the corner (u, v) is, both 0 to 1, and it faces away from `inner`.
