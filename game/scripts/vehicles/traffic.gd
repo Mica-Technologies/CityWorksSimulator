@@ -492,6 +492,9 @@ func _spawn(nearest_allowed: float, o: Foci.Other = null) -> bool:
 	for c in cars:
 		if c.pos.distance_squared_to(at) < 144.0:
 			return false             # in the lane beside, still half in this one, or just coming into it
+	for q: Array in obstacles:
+		if at.distance_squared_to(q[0]) < 100.0:
+			return false             # the player's truck, a wreck, or somebody on foot
 	for c: Car in _on_node.get(_begins(l), []):
 		if c.link.to == id and c.link.length - c.s + s < 14.0 + c.v:
 			return false

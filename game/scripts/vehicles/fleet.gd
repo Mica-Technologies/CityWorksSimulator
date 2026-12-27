@@ -773,22 +773,38 @@ static func _stock(kit: Dictionary, kind: String, s: float) -> void:
 
 static func _cones(kit: Dictionary, kind: String) -> void:
 	if kind == "crew":
-		_stack(kit, Vector3(-0.66, 0.62, -3.25), 5)
+		_holder(kit, Vehicles.LENGTH.crew / 2.0, 0.985, 0.725, 3)
 		return
-	_stack(kit, Vector3(-0.68, 0.69, -4.09), 3)
+	_holder(kit, Vehicles.LENGTH.bucket / 2.0, 1.005, 0.80, 3)
 	_stack(kit, Vector3(-0.86, 0.66, 3.66), 6)
 
 
-## Cones one over another on a small shelf.
-static func _stack(kit: Dictionary, at: Vector3, n: int) -> void:
-	Vehicles.block(kit, "trim", at + Vector3(-0.17, -0.03, -0.17), at + Vector3(0.17, 0.0, 0.19))
+## Short cones at the curb end of the front bumper, on a tray and in a hoop bolted to it: low enough to leave the grille,
+## the lamp and the driver's view free. `l`, `w` and `y0` are those of the nose.
+static func _holder(kit: Dictionary, l: float, w: float, y0: float, n: int) -> void:
+	var on := _on(l, w, w * 0.815, y0 - 0.18, 0.07)
+	var at := Vector3(on.x, y0 - 0.39, on.z - 0.150)
+	_stack(kit, at, n, 0.78)
+	for s: float in [-1.0, 1.0]:
+		Vehicles.block(kit, "steel", Vector3(at.x + s * 0.10 - 0.02, at.y - 0.03, on.z - 0.015), Vector3(at.x + s * 0.10 + 0.02, y0 - 0.12, on.z + 0.03))
+	var hoop := []
+	for i in 13:
+		var a := TAU * i / 12.0
+		hoop.append(Vector3(at.x + sin(a) * 0.105, at.y + 0.20, at.z + cos(a) * 0.105))
+	Hardware.tube(kit, "steel", hoop, hoop.map(func(_p: Vector3) -> float: return 0.008), 6)
+	Vehicles.block(kit, "steel", Vector3(at.x - 0.03, at.y + 0.188, at.z + 0.10), Vector3(at.x + 0.03, at.y + 0.212, on.z + 0.02))
+
+
+## Cones one over another on a small shelf. `k` is their size: 1 for the tall ones.
+static func _stack(kit: Dictionary, at: Vector3, n: int, k := 1.0) -> void:
+	Vehicles.block(kit, "trim", at + Vector3(-0.17, -0.03, -0.17) * k, at + Vector3(0.17, 0.0, 0.19) * k)
 	for i in n:
-		var y := at.y + i * 0.045
-		Vehicles.block(kit, "rubber", Vector3(at.x - 0.15, y, at.z - 0.15), Vector3(at.x + 0.15, y + 0.018, at.z + 0.15))
-		Coachwork.lathe(kit, "stripe", Vector3(at.x, y + 0.018, at.z), Vector3.UP, [[0.115, 0.0], [0.103, 0.05]] if i < n - 1 else [[0.115, 0.0], [0.075, 0.24]], 12)
-	var top := at + Vector3(0, (n - 1) * 0.045 + 0.258, 0)
-	Coachwork.lathe(kit, "white", top, Vector3.UP, [[0.075, 0.0], [0.055, 0.12]], 12)
-	Coachwork.lathe(kit, "stripe", top + Vector3(0, 0.12, 0), Vector3.UP, [[0.055, 0.0], [0.024, 0.20], [0.0, 0.205]], 12)
+		var y := at.y + i * 0.045 * k
+		Vehicles.block(kit, "rubber", Vector3(at.x - 0.15 * k, y, at.z - 0.15 * k), Vector3(at.x + 0.15 * k, y + 0.018 * k, at.z + 0.15 * k))
+		Coachwork.lathe(kit, "stripe", Vector3(at.x, y + 0.018 * k, at.z), Vector3.UP, [[0.115 * k, 0.0], [0.103 * k, 0.05 * k]] if i < n - 1 else [[0.115 * k, 0.0], [0.075 * k, 0.24 * k]], 12)
+	var top := at + Vector3(0, ((n - 1) * 0.045 + 0.258) * k, 0)
+	Coachwork.lathe(kit, "white", top, Vector3.UP, [[0.075 * k, 0.0], [0.055 * k, 0.12 * k]], 12)
+	Coachwork.lathe(kit, "stripe", top + Vector3(0, 0.12 * k, 0), Vector3.UP, [[0.055 * k, 0.0], [0.024 * k, 0.20 * k], [0.0, 0.205 * k]], 12)
 
 
 # ---------------------------------------------------------------- lamps

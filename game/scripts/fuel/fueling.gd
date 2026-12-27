@@ -128,7 +128,7 @@ static func filler_at(t: Truck, sort: String) -> Vector3:
 	if t is CityBus:
 		return Vector3(side * 1.29, 1.05, (t as CityBus).half() - 1.4)      # under the windows, behind the rear wheel
 	if sort == "cruiser":
-		return Vector3(side * 0.94, 0.90, 1.50)
+		return Vector3(side * 0.960, 0.90, 1.50)
 	if t.kind == "parking":
 		return Vector3(side * 0.838, 0.80, 1.52)
 	if t.kind == "ambulance":

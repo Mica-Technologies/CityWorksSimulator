@@ -126,6 +126,13 @@ static func _build(q: Dictionary) -> Dictionary:
 			s.quad(a, b, Vector3(b.x, d - 0.06, b.z), Vector3(a.x, d - 0.06, a.z), Vector3.BACK)
 	var zd := e.z - 0.66
 	_dash(s, x, d, z0, zd, e, fl)
+	if q.shape == "crew":
+		# The hard hat rides on the passenger's side of the dash, and the gloves with it.
+		var hat := Vector3(-e.x + 0.10, d + 0.004, zd - 0.27)
+		s.turned(hat, Vector3.UP, [Vector2(0.142, 0.0), Vector2(0.142, 0.006), Vector2(0.112, 0.014), Vector2(0.108, 0.045), Vector2(0.090, 0.085), Vector2(0.055, 0.110), Vector2(0.0, 0.118)], "#e3a90f:0.4", 20)
+		s.box(hat + Vector3(0, 0.086, 0), Vector3(0.012, 0.030, 0.085), "#e3a90f:0.4", 0.010)
+		for i in 2:
+			s.box(Transform3D(Basis(Vector3.UP, 0.4 + i * 0.5), hat + Vector3(-0.24, 0.012 + i * 0.016, 0.03)), Vector3(0.045, 0.010, 0.095), "#b98a4a:0.95", 0.009)
 	# The top of the windshield, its shade, and the lamp over the seats.
 	var top := Vehicles._ring_at(rings, zs, z1)
 	var hy: float = (top[8] as Vector3).y
@@ -269,6 +276,12 @@ static func _doors(s: Solid, zs: Array[float], rings: Array, from: int, to: int,
 		var at: Vector3 = q[4]
 		s.box(Vector3((at.x - 0.085) * m, at.y - 0.20, z), Vector3(0.035, 0.024, 0.22), "seat", 0.02)
 		s.box(Vector3((at.x - 0.072) * m, at.y - 0.12, z - 0.24), Vector3(0.010, 0.014, 0.055), "chrome", 0.008)
+		# Window switches at the front of the armrest; low down a loudspeaker and a pocket.
+		for i in 2:
+			s.box(Vector3((at.x - 0.088) * m, at.y - 0.174, z - 0.165 + i * 0.045), Vector3(0.014, 0.005, 0.015), "#0c0d0f:0.5", 0.004)
+		var low := lerpf(at.y, fl, 0.68)
+		s.turned(Vector3((at.x - 0.075) * m, low, z - 0.40), Vector3.LEFT * m, [Vector2(0.082, -0.02), Vector2(0.080, 0.010), Vector2(0.070, 0.012), Vector2(0.0, 0.006)], "trim", 16)
+		s.box(Vector3((at.x - 0.085) * m, low - 0.03, z), Vector3(0.022, 0.075, 0.20), "trim", 0.012)
 
 
 static func _dash(s: Solid, x: float, d: float, z0: float, zd: float, e: Vector3, fl: float) -> void:
@@ -292,14 +305,76 @@ static func _dash(s: Solid, x: float, d: float, z0: float, zd: float, e: Vector3
 	var tab := Transform3D(Basis(Vector3.UP, -0.32) * Basis(Vector3.RIGHT, -0.22), Vector3(0.0, d + 0.095, zd - 0.02))
 	s.box(tab, Vector3(0.128, 0.086, 0.009), "trim", 0.008)
 	s.box(tab.translated_local(Vector3(0, 0, 0.0095)), Vector3(0.114, 0.072, 0.001), "screen", 0.0)
-	# Air at both ends and beside the middle; the glove box.
+	_map(s, tab)
+	# Air at both ends and beside the middle, with slats.
 	for k: float in [-x + 0.10, -0.245, 0.245, x - 0.10]:
-		if absf(k - e.x) > 0.21 or k == -x + 0.10:
-			s.span(Vector3(k - 0.055, d - 0.115, zd - 0.02), Vector3(k + 0.055, d - 0.055, zd + 0.004), "trim", 0.006)
-	s.span(Vector3(-e.x - 0.17, d - 0.27, zd - 0.045), Vector3(-e.x + 0.17, d - 0.255, zd - 0.022), "trim", 0.0)
+		s.span(Vector3(k - 0.055, d - 0.115, zd - 0.02), Vector3(k + 0.055, d - 0.055, zd + 0.004), "trim", 0.006)
+		s.span(Vector3(k - 0.047, d - 0.109, zd + 0.004), Vector3(k + 0.047, d - 0.061, zd + 0.005), "#08090a:0.9", 0.0)
+		for i in 3:
+			s.span(Vector3(k - 0.047, d - 0.101 + i * 0.015, zd + 0.004), Vector3(k + 0.047, d - 0.097 + i * 0.015, zd + 0.009), "grey", 0.0)
+	# A thin bright line along the whole dash, and the glove box with its catch.
+	s.span(Vector3(-x + 0.02, d - 0.137, zd - 0.012), Vector3(x - 0.02, d - 0.131, zd - 0.001), "steel", 0.0)
+	var lid := Transform3D(Basis(Vector3.RIGHT, 0.49), Vector3(-e.x, d - 0.245, zd - 0.050))
+	s.box(lid, Vector3(0.196, 0.070, 0.006), "#0d0e10:0.9", 0.0)
+	s.box(lid, Vector3(0.189, 0.063, 0.012), "dash", 0.008)
+	s.box(lid.translated_local(Vector3(0, 0.040, 0.013)), Vector3(0.040, 0.010, 0.004), "trim", 0.003)
+	_gear(s, d, zd, e)
 	# Pedals.
 	for k: float in [-0.06, 0.12]:
 		s.box(Transform3D(Basis(Vector3.RIGHT, -0.7), Vector3(e.x + k, fl + 0.12, z0 + 0.22)), Vector3(0.045, 0.055, 0.010), "rubber", 0.006)
+
+
+## What the tablet shows: the streets around, the way there, and where one is.
+static func _map(s: Solid, tab: Transform3D) -> void:
+	var on := func(x: float, y: float, w: float, h: float, z: float, what: String) -> void:
+		s.box(tab.translated_local(Vector3(x, y, 0.0108 + z)), Vector3(w, h, 0.0002), what, 0.0)
+	on.call(0.0, -0.008, 0.110, 0.060, 0.0, "#9fb0a2:0.35:0:0")
+	on.call(0.0, 0.061, 0.110, 0.008, 0.0, "#1f4f73:0.35:0:0")
+	on.call(-0.070, 0.061, 0.030, 0.0025, 0.0004, "#dfe8ec:0.35:0:0")
+	for q: Array in [[0.0, 0.022, 0.110, 0.003], [0.0, -0.034, 0.110, 0.004], [-0.052, -0.008, 0.003, 0.060], [0.034, -0.008, 0.004, 0.060], [0.080, -0.008, 0.002, 0.060]]:
+		on.call(q[0], q[1], q[2], q[3], 0.0004, "#e9ebe6:0.35:0:0")
+	on.call(-0.009, -0.034, 0.045, 0.0022, 0.0008, "#2a6fd0:0.35:0:0")
+	on.call(0.034, -0.006, 0.0022, 0.030, 0.0008, "#2a6fd0:0.35:0:0")
+	on.call(0.034, 0.024, 0.006, 0.006, 0.0012, "#d2391f:0.35:0:0")
+	on.call(-0.052, -0.034, 0.006, 0.006, 0.0012, "#f4f6f8:0.35:0:0")
+
+
+## What a crew has about it: the radio's keys, switches for the lamps outside, a microphone on its cord, and on the
+## console a cup and the papers for the day.
+static func _gear(s: Solid, d: float, zd: float, e: Vector3) -> void:
+	s.span(Vector3(-0.120, d - 0.085, zd + 0.021), Vector3(-0.030, d - 0.078, zd + 0.0215), "#8fd0c4:0.4:0:0", 0.0)
+	s.span(Vector3(-0.120, d - 0.107, zd + 0.021), Vector3(-0.065, d - 0.102, zd + 0.0215), "#5f8f88:0.4:0:0", 0.0)
+	for i in 3:
+		s.span(Vector3(0.045 + i * 0.027, d - 0.108, zd + 0.021), Vector3(0.065 + i * 0.027, d - 0.078, zd + 0.0215), "#2d3b42:0.4:0:0", 0.0)
+	for i in 5:
+		var x := -0.112 + i * 0.056
+		s.box(Vector3(x, d - 0.272, zd + 0.018), Vector3(0.022, 0.028, 0.005), "#0c0d0f:0.5", 0.003)
+		s.box(Transform3D(Basis(Vector3.RIGHT, 0.18 if i % 2 else -0.18), Vector3(x, d - 0.272, zd + 0.024)), Vector3(0.016, 0.021, 0.004), "trim", 0.003)
+		s.span(Vector3(x - 0.007, d - 0.262, zd + 0.0275), Vector3(x + 0.007, d - 0.258, zd + 0.030), ["#e08a1e:0.4", "#e08a1e:0.4", "#d8dadb:0.4", "#58b36a:0.4", "#c8331f:0.4"][i], 0.0)
+	# The microphone hangs beside the radio, on the passenger's side.
+	var m := Vector3(0.212, d - 0.205, zd + 0.022)
+	s.box(m, Vector3(0.027, 0.040, 0.013), "black", 0.010)
+	for i in 4:
+		s.span(m + Vector3(-0.015, 0.004 + i * 0.008, 0.013), m + Vector3(0.015, 0.007 + i * 0.008, 0.0145), "grey", 0.0)
+	var cord := []
+	for i in 49:
+		var k := i / 48.0
+		var a := TAU * 8.0 * k
+		cord.append(Vector3(lerpf(m.x, 0.14, k) + cos(a) * 0.007, m.y - 0.04 - sin(PI * k) * 0.13 - k * 0.03, m.z + sin(a) * 0.007))
+	s.tube(cord, 0.0028, "black", 4, false)
+	# The console.
+	var top := e.y - 0.66
+	for k: float in [-0.052, 0.052]:
+		s.turned(Vector3(k, top - 0.001, e.z - 0.375), Vector3.UP, [Vector2(0.046, 0.0), Vector2(0.046, 0.006), Vector2(0.038, 0.006), Vector2(0.038, 0.001), Vector2(0.0, 0.001)], "black", 14, true)
+	s.turned(Vector3(0.052, top, e.z - 0.375), Vector3.UP, [Vector2(0.028, 0.0), Vector2(0.038, 0.105)], "decal", 14, true)
+	s.turned(Vector3(0.052, top, e.z - 0.375), Vector3.UP, [Vector2(0.0325, 0.032), Vector2(0.0375, 0.078)], "#8a5f3a:0.9", 14, true)
+	s.turned(Vector3(0.052, top, e.z - 0.375), Vector3.UP, [Vector2(0.040, 0.103), Vector2(0.040, 0.112), Vector2(0.034, 0.118), Vector2(0.0, 0.118)], "trim", 14, true)
+	var pad := Transform3D(Basis(Vector3.UP, 0.10), Vector3(0.0, top + 0.005, e.z - 0.12))
+	s.box(pad, Vector3(0.112, 0.004, 0.155), "#6d4a2c:0.8", 0.003)
+	s.box(pad.translated_local(Vector3(0, 0.005, 0.008)), Vector3(0.102, 0.001, 0.140), "decal", 0.0)
+	s.box(pad.translated_local(Vector3(0, 0.008, -0.140)), Vector3(0.045, 0.004, 0.010), "steel", 0.003)
+	for i in 7:
+		s.box(pad.translated_local(Vector3(-0.012 if i % 3 else 0.0, 0.0062, -0.100 + i * 0.030)), Vector3(0.072 if i % 3 else 0.085, 0.0003, 0.002), "#7d8288:0.9", 0.0)
 
 
 ## What is behind the seats of a truck or a van.

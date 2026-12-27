@@ -73,6 +73,10 @@ func half() -> float:
 	return float(rig.q.l)
 
 
+func _needs() -> float:
+	return half() + 0.5
+
+
 func _solid(at: Vector3, size: Vector3) -> void:
 	var cs := CollisionShape3D.new()
 	var b := BoxShape3D.new()
