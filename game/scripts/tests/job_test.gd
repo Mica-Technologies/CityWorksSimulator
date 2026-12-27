@@ -58,6 +58,7 @@ func _ready() -> void:
 	if part == 0:
 		_pages(signals)
 		_two_faults(signals)
+		_next_loop(jobs, signals)
 		_near_by(jobs, signals)
 		_pockets()
 		_every_signal(jobs, signals)
@@ -271,6 +272,29 @@ func _relay_burns(jobs: Jobs, signals: Signals) -> void:
 			q.bad = {}
 		s.awake = false
 	ok(n >= 6 and one.is_empty(), "a burned relay is told by both its channels at %d signals: %s" % [n, one])
+
+
+## A broken loop stays in the road, marked FAILED, until the road is cut. The next call there is about another one, and
+## with none left there is no such call.
+func _next_loop(jobs: Jobs, signals: Signals) -> void:
+	var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("loop", q))[0]
+	var before: Array = s.ctl.detectors.duplicate(true)
+	var recall: Variant = s.ctl.prog.recall.duplicate()
+	var calls := 0
+	while Jobs.suits("loop", s) and calls < 20:
+		calls += 1
+		jobs.active = {}
+		jobs.take(jobs.make("loop", s))
+		var j := jobs.active
+		ok(not jobs.mended(j), "broken loop %d at %s is not fixed before it is looked at" % [calls, s.d.name])
+		s.ctl.detectors[j.info.det].failed = true
+		s.ctl.prog.recall[s.ctl.detectors[j.info.det].phase] = true
+	ok(calls > 0 and calls < 20, "%d loops can break there" % calls)
+	jobs.active = {}
+	jobs.heal(s)
+	ok(not s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.failed), "with the loops whole again, no detector is passed over")
+	s.ctl.detectors.assign(before)
+	s.ctl.prog.recall = recall
 
 
 ## What the report offers could have happened at that signal, and its notes read as sentences.
