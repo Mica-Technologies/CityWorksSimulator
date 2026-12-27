@@ -366,13 +366,15 @@ func _back() -> void:
 	_resumed = ""
 
 
-## The paving around a building comes with its scene, after the truck: it is set down once more, on what lies there now.
+## The paving around a building comes with it, some seconds after the truck: until somebody drives off, the truck is set
+## down on what lies there now.
 func _stand_truck() -> void:
 	var tr := game.truck
 	var at := tr.global_position
-	await game.get_tree().physics_frame
-	await game.get_tree().physics_frame
-	if game.truck == tr and is_instance_valid(tr) and tr.is_inside_tree() and tr.driver == null and tr.global_position.distance_to(at) < 0.05:
+	for i in 30:
+		await game.get_tree().create_timer(0.05 if i == 0 else 0.5, false).timeout
+		if game.truck != tr or not is_instance_valid(tr) or not tr.is_inside_tree() or tr.driver != null or ((tr.global_position - at) * Vector3(1, 0, 1)).length() > 0.05:
+			return
 		tr._settle(1.0)
 
 
