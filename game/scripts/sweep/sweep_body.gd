@@ -14,7 +14,7 @@ const RAM_A := Vector3(1.225, 2.02, 2.05)  # where a ram sits on the hopper, and
 const RAM_B := Vector3(1.225, 1.50, 3.20)
 const W := 1.15
 const ORANGE := "#e2580a:0.32:0:0.5"
-static var _c := {}
+static var _c: Dictionary = Vehicles.also({})
 
 
 static func _keep(key: String, make: Callable) -> ArrayMesh:
