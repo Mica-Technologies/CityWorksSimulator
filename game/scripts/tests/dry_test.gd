@@ -723,6 +723,7 @@ func _high() -> void:
 func _shops() -> void:
 	var w := game.power
 	var g := w.grid()
+	ok(PowerLoops.volts() == "7,200" and PowerLoops.volts(-10) == "7,190" and PowerLoops.bus() == "69,000", "the jobs name the voltages they have here")
 	for i in 12:
 		for k: String in ["pole_fire", "pole_hit"]:
 			var j := w.make(k)

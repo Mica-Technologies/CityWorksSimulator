@@ -716,7 +716,7 @@ func _build_squirrel(j: Dictionary) -> void:
 
 ## The tester is tried on something live before it is believed.
 func _tester() -> Dictionary:
-	return _a("tester", "cutout", "meter", "Try the tester on the live side", "Try your tester on the top of the cutout, which is still live.", {"needs": ["take"], "safe": ["ppe"], "harm": BARE, "read": "7,960 V on the line side. The tester works", "why": "A tester with a dead battery calls everything dead. See it find voltage before you trust it when it finds none."})
+	return _a("tester", "cutout", "meter", "Try the tester on the live side", "Try your tester on the top of the cutout, which is still live.", {"needs": ["take"], "safe": ["ppe"], "harm": BARE, "read": "%s V on the line side. The tester works" % PowerLoops.volts(-10), "why": "A tester with a dead battery calls everything dead. See it find voltage before you trust it when it finds none."})
 
 
 func _ground_can(j: Dictionary, needs: Array, why: String) -> Dictionary:
@@ -1116,7 +1116,7 @@ func _begin_tie(j: Dictionary) -> void:
 	j.where = {"lock": a, "handle_bar": a, "amps": a, "panel": r, "battery": r, "handle": r}
 	j.acts = [GEAR,
 		_call("load", "Call operations: how much load?", "Ask operations what both feeders are carrying now.", "Operations: %s carries 226 amps, and the section you're moving takes 118. Together 344 of 400. Go ahead: the clearance is yours." % to, {"check": "The amps were added up first", "why": "A feeder is good for 400 amps. Over that, the breaker at the station opens and you've moved the outage instead of the load."}),
-		_a("volts", "amps", "meter", "Compare the two sides", "At the tie switch: compare the two sides.", {"needs": ["load"], "read": "7,960 V and 7,940 V, in step. OK to join them", "why": "Both sides are live. They have to be the same phase on the same wire, or the switch explodes.", "check": "Both sides were compared"}),
+		_a("volts", "amps", "meter", "Compare the two sides", "At the tie switch: compare the two sides.", {"needs": ["load"], "read": "%s V and %s V, in step. OK to join them" % [PowerLoops.volts(-10), PowerLoops.volts(-30)], "why": "Both sides are live. They have to be the same phase on the same wire, or the switch explodes.", "check": "Both sides were compared"}),
 		_a("lock", "lock", "hands", "Take the padlock off", "Take the padlock off the switch handle.", {"needs": ["volts"], "fx": func() -> void: t.gone("padlock")}),
 		_a("close", "handle_bar", "hold", "Swing the switch closed", "Swing the switch closed, hard.", {"needs": ["lock"], "safe": ["ppe", "volts"], "harm": [30, "Closed a switch between two feeders without suit or test"], "why": "Close first, then open. For a minute both feed it, and nobody's clock blinks.", "check": "Tie closed", "say": "It slams shut. Both feeders are carrying the section now."}),
 		_a("relock", "lock", "hands", "Lock it closed", "Lock it closed.", {"needs": ["close"], "check": "Switch locked", "fx": func() -> void: t.piece("padlock", PowerModels.padlock, _by(_at_pole(j.pole), Vector3(0.13, 1.06, -0.34)))}),
@@ -1142,7 +1142,7 @@ func _begin_station_fan(j: Dictionary) -> void:
 	for q: Array in [["gauge", Vector3(11.15, 1.4, 6)], ["fan", Vector3(9, 1.5, 4.0)], ["fan_breaker", Vector3(11.15, 1.4, 6)]]:
 		j.where[q[0]] = f * q[1]
 	j.acts = [GEAR,
-		_call("gate", "Call operations: I'm in the yard", "Tell operations you're going in.", "Operations: logged in at the station. Arms down, and nothing long over your head.", {"why": "The bus over you is bare and carries 115,000 volts. It can jump a meter.", "check": "Operations knows you're in the yard"}),
+		_call("gate", "Call operations: I'm in the yard", "Tell operations you're going in.", "Operations: logged in at the station. Arms down, and nothing long over your head.", {"why": "The bus over you is bare and carries %s volts. It can jump a meter." % PowerLoops.bus(), "check": "Operations knows you're in the yard"}),
 		_a("temp", "gauge", "hands", "Read the gauges", "Read the gauges on the side of transformer 2.", {"say": "Winding 108 degrees, oil 91. It trips at 115.", "know": "The winding is at 108 degrees; it trips at 115", "why": "Two needles: the oil and the winding. The red ones mark the highest reading."}),
 		_a("look", "fan", "look", "Look at the fans", "Look at the fans under the fins.", {"needs": ["temp"], "say": "One fan isn't turning. Its blades are brown.", "know": "One fan isn't turning", "why": "They come on at 80 degrees. All of them should turn now."}),
 		_a("amps", "fan_breaker", "meter", "Measure the fan circuits", "Measure the fan circuits in the box.", {"needs": ["look"], "read": "Circuit 1: 6.1 A. Circuit 2: 0 A, and 240 V waiting. The motor is open", "know": "240 volts reach the motor but no current flows"}),

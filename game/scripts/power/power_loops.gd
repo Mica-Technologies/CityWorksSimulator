@@ -40,10 +40,15 @@ var g: PowerGrid:
 	get: return jobs.g
 
 
-## The voltage of the lines to ground, the way it is said: "7,200".
-static func volts() -> String:
-	var v := int(Maps.here().get("power", {}).get("volts", 7970))
+## The voltage of the lines to ground, the way it is said: "7,200". A meter reads a little `off` from that.
+static func volts(off := 0) -> String:
+	var v := int(Maps.here().get("power", {}).get("volts", 7970)) + off
 	return "%d,%03d" % [v / 1000, v % 1000]
+
+
+## What the bare bus of a substation carries.
+static func bus() -> String:
+	return "%d,000" % int(Maps.here().get("power", {}).get("high", {}).get("kv", 115))
 
 
 static func here() -> bool:
