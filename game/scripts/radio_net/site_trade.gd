@@ -37,7 +37,7 @@ func outfit() -> void:
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], [Keys.fill("{zoom}"), "look closely"]]
 
 
 ## What was measured so far goes along: it is what the work is proved with.
