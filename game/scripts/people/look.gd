@@ -201,9 +201,10 @@ func _worker() -> void:
 
 func _firefighter() -> void:
 	cut = JACKET
-	top = Color.html("8d7548")
+	var own: Array = Maps.livery("fire_clothes", ["8d7548", "84703f"])
+	top = Color.html(own[0])
 	under = Color.html("c9b52a")
-	bottom = Color.html("84703f")
+	bottom = Color.html(own[1])
 	leg = "trousers"
 	shoes = Color.html("17171a")
 	sleeve = 1.0
@@ -223,8 +224,9 @@ func _traffic() -> void:
 
 func _police() -> void:
 	cut = UNIFORM
-	top = Color.html("1a2238")
-	bottom = Color.html("171c2b")
+	var own: Array = Maps.livery("police_clothes", ["1a2238", "171c2b"])
+	top = Color.html(own[0])
+	bottom = Color.html(own[1])
 	shoes = Color.html("0e0e10")
 	sleeve = _pick([0.45, 1.0])
 	hat = "officer"

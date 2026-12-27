@@ -4,8 +4,9 @@ extends RefCounted
 
 
 func fit(s: Stage) -> void:
-	var n := s.place.id.get_slice("_", 1) if s.place.id.contains("_") else "2"
-	rigs(s, s.place.map.rigs, [n, str(int(n) + 7)], n)
+	var n := BaseDress.station(s.place)
+	var ours := Maps.yours("Engine")
+	rigs(s, s.place.map.rigs, [Maps.number(ours, n) if Maps.home_of(ours) == s.place.id else n, str(int(n) + 7)], n)
 	if not await s.breathe():
 		return
 	_bay(s)

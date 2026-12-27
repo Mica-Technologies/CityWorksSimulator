@@ -15,7 +15,7 @@ const CHANGED := "The city has changed since you last played, so your old calls 
 const LOST := ["One of your calls doesn't work in this version of the game, so it's off your list. The rest of your career is as you left it.", "%d of your calls don't work in this version of the game, so they're off your list. The rest of your career is as you left it."]
 ## What a save holds that belongs to the map the player was on. The rest goes along: money, days, parts, trucks.
 const HERE := ["city", "calls", "where", "signals", "held", "half", "left", "plans", "study"]
-const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot", "board"]
+const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot", "log", "board"]
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game
@@ -206,10 +206,10 @@ func bring_back(work: Node, d: Dictionary) -> void:
 	elsewhere = d.get("maps", {})
 	var calls: Array = d.get("calls", [])
 	var had: bool = d.get("held") is Dictionary and not d.held.is_empty()
+	if _rebuilt(d):
+		_gone = CHANGED
 	# Another city, or this one built again: the same numbers are other streets now.
 	if d.get("city", "") != city():
-		if d.has("city") and (had or not calls.is_empty() or d.get("shop") is Dictionary and d.shop.has("board")):
-			_gone = CHANGED
 		return
 	# Somebody else is in this trade already: the call in it is the one that they are on, and the list is theirs.
 	if not _mine(work as Crew):
@@ -234,6 +234,11 @@ func bring_back(work: Node, d: Dictionary) -> void:
 			work.open.append(j)
 	if lost > 0:
 		_gone = LOST[0] if lost == 1 else LOST[1] % lost
+
+
+## There were calls in this city, and it has been built anew since. One that was left on another map says no city.
+func _rebuilt(d: Dictionary) -> bool:
+	return d.has("city") and d.city != city() and (["held", "half", "calls"].any(func(k: String) -> bool: return d.has(k) and not d[k].is_empty()) or d.get("shop") is Dictionary and d.shop.has("board"))
 
 
 static func _native(v: Variant) -> Dictionary:
@@ -477,7 +482,7 @@ func rest(yes: bool) -> void:
 func go_back() -> bool:
 	var w := _where
 	var t := _spot(w.get("truck"))
-	var p: Premises.Place = game.crew.base() if game.crew else game.main.premises.find(ShopDay.HOME)
+	var p: Premises.Place = game.crew.base() if game.crew else game.main.premises.find(Maps.at("signals"))
 	if not _mine() or p == null:
 		return false
 	var out := not t.is_empty() and p.gap(t[0]) >= OUT
@@ -571,11 +576,23 @@ func promise() -> String:
 	return "If you leave now, you can pick this call up right where you left it."
 
 
-## The same for a career that is about to be opened: the call it was left in, or "".
+## The same for a career that is about to be opened: where it was last, and the call it was left in, or "".
 func waiting(c: Crew) -> String:
-	var d := open(file_of(c))
+	var d := Saves.open(file_of(c))
 	# With somebody else in the trade, the call in it is the one that they are on.
-	if d.is_empty() or d.get("city", "") != city() or not _mine(c):
+	if d.is_empty() or not _mine(c):
+		return ""
+	var was := str(d.get("map", GameState.map_id))
+	if was != GameState.map_id:
+		var here := _in_hand(turn(d, GameState.map_id), c)
+		return "You were last in %s. Your money, grade and parts come along, and your calls there wait until you're back.%s" % [Maps.name_of(was), " " + here if here != "" else ""]
+	if _rebuilt(d):
+		return "The city has changed since you last played. Your career is all here, but you'll have new calls."
+	return _in_hand(d, c)
+
+
+func _in_hand(d: Dictionary, c: Crew) -> String:
+	if d.get("city", "") != city():
 		return ""
 	if c is DispatchTrade:
 		var shop: Variant = d.get("shop")

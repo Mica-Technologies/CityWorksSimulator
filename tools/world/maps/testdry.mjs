@@ -11,6 +11,7 @@ export default {
 	// A fire station and radio sites, so that the test of playing together can go through everything it asks for.
 	trades: [...flat.trades, 'radio'],
 	agency: { ...flat.agency, radio: 'Tarrowby Radio Shop' },
+	units: { ...flat.units, 'Radio 2': 'headquarters' },
 	premises: [...flat.premises, { id: 'station_1', plan: 'fire_station', name: 'Tarrowby Fire Station 1', near: [600, -200], districts: ['suburb'], number: 70 }],
 	radio: [
 		{ id: 'central', name: 'Central', kind: 'monopole', at: [150, 700], height: 45 },
