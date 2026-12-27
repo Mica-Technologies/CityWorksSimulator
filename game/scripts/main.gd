@@ -92,3 +92,4 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Human.settle()
+	Plain.settle()
