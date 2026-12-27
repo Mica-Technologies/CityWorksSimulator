@@ -54,6 +54,12 @@ func _go() -> void:
 			await _until(func() -> bool: return (c.things.start1 as Usable).collision_layer != 0, 5.0)
 			for k in 2:
 				_look(g, c, k, "%s, car %d" % [name_, k])
+			# With a third car in it both places can come to lie behind that one.
+			var begin: Dictionary = c.active.info.begin
+			begin[0] = begin[1]
+			begin.erase(1)
+			var apart: float = ((c._begins(1) - begin[0]) * Vector3(1, 0, 1)).length()
+			ok(apart > 1.0, "%s: one ring does not lie on the other: %.1f m apart" % [name_, apart])
 			c.hands.held = ""
 		c.give_up()
 		for n in 20:

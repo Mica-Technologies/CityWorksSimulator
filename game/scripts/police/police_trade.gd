@@ -1333,8 +1333,10 @@ func _begins(k: int) -> Vector3:
 	var at := _first_mark(k)
 	# Back down its own lane. Straight away from the car could be sideways, over the curb and into a wall.
 	var back := _came_from(k)
+	# With three cars in a row both of the places can come to lie behind the last, and one ring would hide the other.
+	var other: Vector3 = active.info.get("begin", {}).get(1 - k, Vector3.ONE * 1.0e6)
 	for i in 40:
-		if not _covered(at):
+		if not _covered(at) and ((at - other) * Vector3(1, 0, 1)).length() > 1.4:
 			break
 		at += back * 0.5
 	at = _drop(at)
