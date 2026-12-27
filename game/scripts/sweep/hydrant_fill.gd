@@ -349,7 +349,10 @@ func _drive_off(delta: float) -> void:
 func _pack_up() -> void:
 	for n: Variant in _n.values():
 		if is_instance_valid(n):
-			n.queue_free()
+			if n is Usable:
+				(n as Usable).retire()
+			else:
+				n.queue_free()
 	_n.clear()
 	_who = null
 	_left = Vector3.INF
