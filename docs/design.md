@@ -238,6 +238,14 @@ flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it
 wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
 truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
 
+**Fire, police and medic.** `RightOfWay` is a siren to the other drivers: a car that is not there, in the lane the
+engine, ambulance or patrol car is in, so whoever is ahead pulls over. The siren of another player goes over the network
+and does the same where their streets are run. What can only be done while wrecked cars are there costs marks when it was
+left out, but never keeps a report from being filed after the tow. The crash report works out from each skid the least
+speed it takes, `S = sqrt(30 d f)` in mph and feet, as crash investigators do; `f` is the game's own round number for a
+dry, wet or snowy road. A medic's marks leave out the time lost to dark signals, and ask for what cannot wait
+(`MedicKit.AT_ONCE`) before the questions. A hydrant can be flushed before the line goes on, which shows a dead one.
+
 **Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
 `snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
 Only streets near the player or already worked on have cells. Every other street is read off a few sample streets that
