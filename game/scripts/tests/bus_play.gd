@@ -330,7 +330,7 @@ func drive_to(i: int, kind: String) -> void:
 	var secs := 0.0
 	var still := 0
 	# On the way to the same stop still, it keeps to its line, also in the middle of a junction.
-	if _for != i:
+	if _for != i or pilot and pilot.bus != b:
 		pilot = null
 		_way = []
 	_for = i

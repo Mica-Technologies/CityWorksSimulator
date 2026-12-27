@@ -799,6 +799,10 @@ func _no_room() -> void:
 		b.sys.tick(STEP)
 		p.tick(STEP)
 	check(p.settled(0) and told[0] == 2, "a full bus is not kept waiting (%.0f s, %d turned away)" % [secs, told[0]])
+	p.people[0].excused = true
+	p.keep(JSON.to_native(JSON.from_native(p.kept())))
+	check(p.people.size() == 2 and p.people[0].excused and not p.people[1].excused, "a save knows who rang too late")
+	check(p.waiting(0).is_empty(), "and whom there was no room for")
 	check(p.leave_stop(0) == [0, 0], "and whoever does not fit is not left behind by the driver")
 	_done_with(q)
 
