@@ -594,6 +594,7 @@ func unpack_job(d: Dictionary) -> bool:
 	zone.keep(d.zone)
 	for n: Node3D in zone._all():
 		truck.take_out(n.get_meta("kind"), true)
+	_stand_again(d.cases)
 	Unfinished.set_props(truck, d.truck)
 	truck.arms(d.arms)
 	_drive_off(truck.global_position, 60.0)        # they were on their way through an empty street
@@ -616,6 +617,20 @@ func unpack_job(d: Dictionary) -> bool:
 	if not cases.is_empty() and not at_yard(cases[0].car.global_position):
 		_people(RandomNumberGenerator.new())
 	return true
+
+
+## The truck has been put back where it stood, and the cars that were asked to move are parked there again. They go once
+## more, and the truck comes down off their roofs: leaning over on one, its bed would never reach the road.
+func _stand_again(list: Array) -> void:
+	if at_yard(truck.global_position):
+		return
+	var at := truck.global_position
+	var f := -truck.global_basis.z * Vector3(1, 0, 1)
+	_clear_between(at - f.normalized() * 6.0, at)
+	for q: Dictionary in list:
+		if (q.at as Transform3D).origin.distance_to(at) < 40.0:
+			_clear_between(q.at.origin, at)
+	truck.put(at, f.normalized())
 
 
 ## Takes away who drives where something is put back.
@@ -716,6 +731,10 @@ func _ask_to_move() -> void:
 func _clear_between(from: Vector3, to: Vector3) -> void:
 	var way := ((to - from) * Vector3(1, 0, 1)).normalized()
 	to += way * 5.5
+	# The city's own parking officer looks after some other block meanwhile. Their cars go, and the map's are there again.
+	var beat: Dictionary = game.enforcement.street.beats.get(CurbWarden.KEY, {})
+	if not beat.is_empty() and beat.cars.any(func(row: Array) -> bool: return row[CurbStreet.AT].distance_to((from + to) / 2.0) < 40.0):
+		game.enforcement.warden.leave()
 	game.main.world.clear_parked(Transform3D(Basis.looking_at(way), (from + to) / 2.0), Vector2(4.4, from.distance_to(to) + 4.0))
 
 

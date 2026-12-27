@@ -94,7 +94,28 @@ func set_out(only := Vector2i(-1, -1)) -> bool:
 	return false
 
 
+## Whether somebody tows a car on a block, or is about to. The officer's cars would stand where the truck has to be.
+func _towed(k: Vector2i) -> bool:
+	var rules := game.enforcement.rules
+	var far := float(game.main.world.net.edges[k.x].len) / 2.0 + 45.0
+	var l := float(game.main.world.net.edges[k.x].len) / 2.0
+	var c := rules.curb(k, l)
+	var mid := CurbRules.at(game.main.world.net.edges[k.x], k, l, c.x, c.y)
+	if game.crew == game.tow and not game.tow.active.is_empty() and game.tow.spot(game.tow.active).at.distance_to(mid) < far:
+		return true
+	return Party.on and Party.mates.keys().any(func(id: int) -> bool: return Party.who.get(id, {}).get("trade", "") == "tow" and Party.mates[id].place().distance_to(mid) < far)
+
+
+## The officer goes home at once and takes the block along: the map's own cars stand there again.
+func leave() -> void:
+	street.drop(KEY)
+	_nobody()
+	wait = _rng.randf_range(REST[0], REST[1])
+
+
 func _begin(k: Vector2i) -> bool:
+	if _towed(k):
+		return false
 	var world: World = game.main.world
 	var e: Dictionary = world.net.edges[k.x]
 	var t: float = game.desk.day() * 1440.0 + game.signals.clock / 60.0
@@ -259,8 +280,10 @@ func _lead(beat: Dictionary, t: float) -> void:
 	var here := game.where()
 	var end := _spot(k, place(plan, t)[0], 1.5)
 	if t > takes(plan) + 600.0 or here.distance_to(_at[k]) > CurbStreet.FAR or t > takes(plan) and end.distance_to(here) > GONE or not _sole():
-		street.drop(KEY)
-		wait = _rng.randf_range(REST[0], REST[1])
+		leave()
+		return
+	if _every_second() and _towed(k):
+		leave()
 		return
 	var n := 0
 	var spent := 0.0
@@ -278,6 +301,15 @@ func _lead(beat: Dictionary, t: float) -> void:
 			var b := beat.duplicate()
 			b.cars = _rows.duplicate(true)
 			street.put(KEY, b)
+
+
+var _looked := 0
+
+func _every_second() -> bool:
+	if Time.get_ticks_msec() - _looked < 1000:
+		return false
+	_looked = Time.get_ticks_msec()
+	return true
 
 
 ## A player who takes up the work has the street to themselves.

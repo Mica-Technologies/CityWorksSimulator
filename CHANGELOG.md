@@ -96,6 +96,8 @@ What has landed since the second pre-release.
 - A crash you called a tow truck for can always be closed, even where no truck finds a way into the street
 - **Recovery operator:** a ticketed car with other cars parked close ahead of it can be towed. Stop in the lane next to it and
   call the yard: two people roll it out behind your truck, and it costs you no marks
+- **Recovery operator:** when you came back to a saved call, your truck could stand tilted on a parked car, and its bed never
+  reached the road. The city's parking officer also keeps away from a block where you tow
 - **Playing together:** when the city's tow truck can't come for a car right away, you're told, and it comes later. One that gets
   lost on its way is sent again
 - **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to

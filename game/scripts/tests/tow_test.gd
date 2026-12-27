@@ -1213,6 +1213,19 @@ func _ticketed(game: Game) -> void:
 		check(told[-1] == "done" and gone[0] == 1, "ticketed, %s: the officer hears how it went: %s" % [kind, told])
 		check(street.beats["9"].cars.size() == deal.cars.size() - 1, "ticketed, %s: the others are still there" % kind)
 		street.drop("9")
+		if kind != "clean":
+			continue
+		# The city's own officer makes room: they are only there to be seen.
+		var plan := [[20.0, 1.5, 0.0, ""], [float(e.len) - 20.0, 1.5, 0.0, ""]]
+		street.put(CurbWarden.KEY, {"curbs": [deal.key], "cars": rows.call(of.id), "bags": [], "man": {"from": game.signals.clock, "who": 5, "plan": plan}})
+		c.called({"at": at.origin, "way": -at.basis.z, "kind": of.kind, "paint": Vehicles.PAINT[int(of.paint)], "plate": of.plate, "why": ""}, [9, 8])
+		j = c.open[0]
+		c.take(j)
+		await c.go_to(j)
+		await steps(60)
+		check(c.ready_() and street.beats.is_empty() and not game.enforcement.warden.set_out(deal.key), "the city's officer has left the block, and keeps off it")
+		check(c.ready_() and not c.boxed_in(c.cases[0]) and c.truck.global_basis.y.y > 0.97, "and the truck stands in line with the car as ever")
+		c.give_up()
 	s.said = Callable()
 
 
