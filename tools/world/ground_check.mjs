@@ -1,6 +1,8 @@
 // Whether everything in a built map lies and stands on the ground as it is drawn: no gap to look into under the edge of a
 // sidewalk or of a lawn beside one, on the side of the street or the other; no signal pole or cabinet on a foundation
 // in the air; the wheels of every parked car on what is under them; and every way of the traffic on the pavement.
+// What wheels stand on is not what is drawn, but made with it: beside a walk it may not be lower either, or a truck that
+// puts a wheel over the edge does not get out again.
 // The ways of riders through a junction are made by the game: world_test.gd looks at those.
 //   node tools/world/ground_check.mjs game/maps/merrimack [another map] [--all]
 import fs from 'node:fs';
@@ -10,7 +12,7 @@ import { readWorld } from './regions.mjs';
 
 const CELL = 4, MATS = ['concrete', 'grass', 'asphalt', 'kerb', 'ground', 'flat'];
 // What is let go, in meters. A walk is 15 cm over the pavement and has a kerb there: more than that has to be closed.
-export const LIMITS = { walk: 0.2, paving: 0.35, lawn: 0.4, foundation: 0.25, foot: 0.7, cabinet: 0.35, car: 0.1, junction: 0.05, lane: 0.12, bicycle: 0.12 };
+export const LIMITS = { walk: 0.2, paving: 0.35, lawn: 0.4, foundation: 0.25, foot: 0.7, cabinet: 0.35, wheel: 0.25, 'wheel off a yard': 0.35, car: 0.1, junction: 0.05, lane: 0.12, bicycle: 0.12 };
 
 /** The triangles of one square, found by where they are. */
 function square(file) {
@@ -29,14 +31,24 @@ function square(file) {
 			}
 		}
 	}
+	// The faces that are solid, by themselves.
+	const hard = [], solid = new Map();
+	if (head.faces) for (let q = 0; q < head.faces.n; q += 3) {
+		const t = [0, ...Array.from({ length: 9 }, (_, e) => b.readFloatLE(o + head.faces.at + (q * 3 + e) * 4))], id = hard.length;
+		hard.push(t);
+		for (let i = Math.floor(Math.min(t[1], t[4], t[7]) / CELL); i <= Math.floor(Math.max(t[1], t[4], t[7]) / CELL); i++) for (let j = Math.floor(Math.min(t[3], t[6], t[9]) / CELL); j <= Math.floor(Math.max(t[3], t[6], t[9]) / CELL); j++) {
+			const k = i * 100000 + j, c = solid.get(k);
+			if (c) c.push(id); else solid.set(k, [id]);
+		}
+	}
 	const cars = [];
 	for (const q of head.instances) if (q.name.startsWith('car_')) for (let k = 0; k < q.n; k++) cars.push([q.name, Array.from({ length: 16 }, (_, e) => b.readFloatLE(o + q.at + k * 64 + e * 4))]);
-	return { tri, cells, cars };
+	return { tri, cells, hard, solid, cars };
 }
 
 /** Looks at a built map; says what is wrong as {kind: [[how much, x, y, z, what]]} and how many of each it looked at. */
 export function look(dir) {
-	const w = readWorld(dir), list = new Set(fs.readdirSync(path.join(dir, 'chunks'))), held = new Map(), bad = {}, seen = {}, worst = {};
+	const w = readWorld(dir), list = new Set(fs.readdirSync(path.join(dir, 'chunks'))), held = new Map(), bad = {}, seen = {}, worst = {}, holes = [];
 	// What stands or runs in each square, so that no more than a few of them are held at once.
 	const jobs = new Map(), key = (x, z) => `${Math.floor((x + w.half) / w.chunk)}_${Math.floor((z + w.half) / w.chunk)}`;
 	const ask = (x, z, job) => { const k = key(x, z); if (!jobs.has(k)) jobs.set(k, []); jobs.get(k).push(job); };
@@ -46,11 +58,11 @@ export function look(dir) {
 		if (Math.abs(gap) > Math.abs(worst[kind]?.[0] || 0)) worst[kind] = [gap, x, y, z, what];
 		if (Math.abs(gap) > LIMITS[kind]) (bad[kind] ||= []).push([gap, x, y, z, what]);
 	};
-	const by = (x, z, use) => {
+	const by = (x, z, use, hard = false) => {
 		const [ci, cj] = key(x, z).split('_').map(Number), k = Math.floor(x / CELL) * 100000 + Math.floor(z / CELL);
-		for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const s = get(`${i}_${j}`); if (s) for (const id of s.cells.get(k) || []) use(s.tri[id]); }
+		for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const s = get(`${i}_${j}`); if (s) for (const id of (hard ? s.solid : s.cells).get(k) || []) use((hard ? s.hard : s.tri)[id]); }
 	};
-	const heights = (x, z, mat = -1) => {
+	const heights = (x, z, mat = -1, hard = false) => {
 		const out = [];
 		by(x, z, (t) => {
 			if (mat >= 0 && t[0] !== mat) return;
@@ -58,7 +70,7 @@ export function look(dir) {
 			if (Math.abs(d) < 1e-7) return;
 			const a = ((t[6] - t[9]) * (x - t[7]) + (t[7] - t[4]) * (z - t[9])) / d, b = ((t[9] - t[3]) * (x - t[7]) + (t[1] - t[7]) * (z - t[9])) / d;
 			if (a > -1e-4 && b > -1e-4 && a + b < 1.0001) out.push(a * t[2] + b * t[5] + (1 - a - b) * t[8]);
-		});
+		}, hard);
 		return out;
 	};
 	/** What is under a thing: the highest that is not far over it. */
@@ -127,16 +139,26 @@ export function look(dir) {
 					// Farther down than this it is a bridge. A street that leaves the map is cut off there.
 					if (drop > 1.4 || (drop > LIMITS[kind] && (walled(x, y, z) || gates.some((p) => Math.hypot(p[0] - x, p[2] - z) < 24)))) drop = 0;
 					said(kind, Math.max(0, drop), x, y, z);
+					if (kind === 'lawn') continue;
+					// How far down a wheel goes that is just past the edge, and how wide the hole is.
+					const deep = (o) => { let d = 99; for (const h of heights(x + ez / L * out * o, z - ex / L * out * o, -1, true)) if (h < y + 0.4) d = Math.min(d, y - h); return d; };
+					let d = deep(0.15);
+					if (d > 1.4 || (d > 0.1 && walled(x, y, z)) || (d > 0.2 && gates.some((p) => Math.hypot(p[0] - x, p[2] - z) < 24))) d = 0;
+					said(kind === 'walk' ? 'wheel' : 'wheel off a yard', Math.max(0, d), x, y, z);
+					if (d > 0.1) {
+						const own = heights(x + ez / L * out * 0.15, z - ex / L * out * 0.15, 2).some((h) => Math.abs(h - y + d) < 0.05);
+						if (!own) { let wide = 0.15; while (wide < 6 && deep(wide + 0.25) > 0.1) wide += 0.25; holes.push([d, x, y, z, wide]); }
+					}
 				}
 			}
 		}
 	}
-	return { bad, seen, worst };
+	return { bad, seen, worst, holes };
 }
 
 /** Says what it found, and returns how many things are wrong. */
 export function report(dir, log = console.log, all = false) {
-	const { bad, seen, worst } = look(dir);
+	const { bad, seen, worst, holes } = look(dir);
 	let n = 0;
 	for (const [k, many] of Object.entries(seen)) {
 		const l = (bad[k] || []).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])), q = worst[k] || [0];
@@ -145,6 +167,9 @@ export function report(dir, log = console.log, all = false) {
 		const told = [];
 		for (const v of l) { if (told.length >= (all ? 40 : 5)) break; if (told.some((o) => Math.hypot(o[1] - v[1], o[3] - v[3]) < 40)) continue; told.push(v); log(`     ${v[0].toFixed(2)} m at ${v.slice(1, 4).map((c) => c.toFixed(1)).join(', ')} ${v[4]}`); }
 	}
+	const much = holes.filter((h) => h[0] > 0.2), mean = (l, k) => l.reduce((a, h) => a + h[k], 0) / (l.length || 1);
+	log(`ground, beside a walk where no road is: ${holes.length} places more than 0.1 m down, ${much.length} more than 0.2 m, these ${mean(much, 0).toFixed(2)} m deep and ${mean(much, 4).toFixed(1)} m wide`);
+	if (process.env.HOLES) fs.writeFileSync(process.env.HOLES, JSON.stringify(holes));
 	return n;
 }
 

@@ -22,7 +22,8 @@ What has landed since the third pre-release.
 
 ### Fixed
 
-- You can no longer see under the sidewalk at street corners: the lawn now comes right up to its edge
+- The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
+  stuck behind the sidewalk
 - Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it
 - Parked cars stand on all four wheels on a slope
 - People on bikes no longer cut across the curb when they turn right
