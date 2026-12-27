@@ -17,7 +17,7 @@ const GUIDE := [
 - The sign for that spot. Read it, or have it in the picture.
 - What proves it: the payment for a meter, the mark for a time limit, a look inside for a placard.
 
-Then open the reader ({tablet}), say what's wrong, and put the ticket under the wiper."""],
+Then open the reader ({tablet}, then "Reader"), say what's wrong, and put the ticket under the wiper."""],
 	["Being fair", """A car that's right by a minute is right. Look at the payment on the reader, not only at the meter, because many people pay by phone.
 A sign that nobody can read doesn't count. If there's a bag over it, report it and leave those cars alone.
 Changed your mind? Point at the windshield and take the ticket back before you file."""],
@@ -50,7 +50,7 @@ func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
 			"picture": return "Point at the car, hold {work}"
-			"reader": return "{tablet}, Reader"
+			"reader": return "{tablet}, then \"Reader\""
 			"jobs": return "{tablet}, Jobs"
 	return super()
 

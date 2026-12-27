@@ -10,11 +10,15 @@ const HOURS := [["Morning", 8.0], ["Noon", 12.0], ["Evening", 18.5], ["Night", 2
 const SKIES := ["Clear", "Cloudy", "Rain", "Thunderstorm", "Snow"]
 const GUIDE := [
 	["Getting around", """Walk, take the bicycle or drive the city pickup. They wait side by side wherever you go.
-{map} opens the map. Pick any spot on it and press Go there, and you, the pickup and the bicycle are all there at once. It takes no time off the clock."""],
+{map} opens the map. Pick any spot on it and press Go there, and you, the pickup and the bicycle are all there at once. It takes no time off the clock.
+If you'd rather drive or ride, press Show the way, and the small map takes you there turn by turn."""],
 	["The bicycle", """{forward} pedals, {back} brakes, {left} and {right} steer, {run} pedals hard and {jump} brakes hard. {work} rings the bell and {use} gets off."""],
 	["Time and weather", """Pick the time of day and the weather on their own page. The clock runs on from there, and after a while the weather changes by itself again."""],
 	["No strings attached", """There are no calls, no marks and no bills. You don't get hungry and the tank stays full. Nothing you do here is saved, and your careers stay just as you left them."""],
 ]
+
+
+var goal := {}                      # {name, at}: where they asked to be shown the way to
 
 
 func _init() -> void:
@@ -104,9 +108,22 @@ func place(at: Vector3, near: float) -> Dictionary:
 
 ## Goes there at once. The bicycle comes along, so that there is a choice wherever they are.
 func jump(to: Dictionary) -> void:
+	goal = {}
 	await to.go.call()
 	var ahead: Vector3 = -game.truck.global_basis.z
 	game.bikes.leave_at(game.player.global_position + ahead * 1.6, ahead)
+
+
+## They would rather go there themselves: the small map shows the way.
+func lead(to: Dictionary) -> void:
+	goal = {"name": to.name, "at": to.at}
+	GameState.minimap = true
+	game.hud._t = 0.0
+
+
+func arrived() -> void:
+	GameState.toast.emit("Here you are: %s." % goal.name, "good")
+	goal = {}
 
 
 # ---------------------------------------------------------------- the time and the weather

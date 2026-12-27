@@ -83,6 +83,7 @@ jobs.push(['fuel-city', ['res://scenes/fuel_test.tscn', '--', '--test', '--city'
 for (const [n, t] of [['medic', 'medic'], ['others', 'fire,engine,police,tow']]) jobs.push(['fuel-arrive-' + n, ['res://scenes/fuel_test.tscn', '--', '--test', '--arrive', `--trade=${t}`]]);
 jobs.push(['dispatch', ['res://scenes/dispatch_test.tscn', '--', '--test']]);
 jobs.push(['yards', ['res://scenes/yard_test.tscn', '--', '--test']]);
+for (const t of ['power,bus', 'tow,engine,police,sweep,parking', 'sanitation,snow,zone,road', 'medic', 'signal']) jobs.push(['rescue-' + t.split(',')[0], ['res://scenes/rescue_test.tscn', '--', '--test', '--trade=' + t]]);
 jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);
 jobs.push(['net-wire', ['res://scenes/net_wire_test.tscn', '--', '--test']]);
 jobs.push(['discord', ['res://scenes/discord_test.tscn', '--', '--test']]);
@@ -91,6 +92,7 @@ for (const t of ['paving', 'road', 'sanitation', 'police']) jobs.push(['street-'
 for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,medic,road,snow,sweep,sanitation,engine,police,bus,zone,metro,tow']) jobs.push(['saving-' + p.split(',')[0], ['res://scenes/save_test.tscn', '--', '--test', `--only=${p}`]]);
 jobs.push(['saving-play', ['--', '--auto=saving']]);
 jobs.push(['free-roam', ['--', '--auto=free-roam']]);
+jobs.push(['minimap', ['--', '--auto=minimap']]);
 jobs.push(['menus', ['--', '--auto=menus']]);
 jobs.push(['hour', ['--', '--auto=hour', '--only=settings,career,pages,leaving,pad,map,first,words,cost']]);
 for (const t of ['signal,fire,power,water,paving,sanitation', 'bus,road,snow,tow,radio,cell', 'dispatch,engine,medic,police,zone,metro']) jobs.push(['hour-view-' + t.split(',')[0], ['--', '--auto=hour', '--only=hud', `--trade=${t}`]]);

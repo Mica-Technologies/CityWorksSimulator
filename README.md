@@ -197,6 +197,7 @@ You begin with these. Settings, Controls has all of them, with those of each tru
 | Wheel | choose among the parts you carry |
 | Right mouse | look closely, or step back from a panel |
 | Tab, P, M | tablet, phone, map |
+| 0 | show or hide the small map |
 | H, G | walk me through it, next step |
 | L | flashlight |
 | C | come down in the bucket, climb out |

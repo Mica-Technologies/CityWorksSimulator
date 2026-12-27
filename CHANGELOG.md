@@ -8,20 +8,29 @@ What has landed since the third pre-release.
 
 ### New
 
+- **Small map:** when you have somewhere to go, a small map in the corner shows the way and tells you the next turn. It also
+  says where you are, by address or by the nearest corner, and so does the map on your tablet. 0 hides it
+  and brings it back. In Settings you can make it larger or keep north at the top
 - **Free roam:** a new button in the main menu. Explore the city on foot, by bike or in a pickup, with no calls, no bills and
-  nothing to save. Pick any spot on the map to go there at once, and choose the time of day and the weather
+  nothing to save. Pick any spot on the map to go there at once or be shown the way, and choose the time of day and the weather
 - **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
   the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
 - **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
   zero while the hand still flashes
+- **A way out when you're stuck:** the pause menu and the tablet's map can put your truck, bus, patrol car or bike back on the
+  nearest free road, with you in the seat. It costs nothing. If you're on the pedal and going nowhere, a hint tells you about it
 
 ### Better
 
+- Blowing out a smoke detector shows what comes out: a grey cloud from a dusty one, barely a wisp from a clean one.
+- **Power:** the walk-through's mark no longer flips back and forth as you get near the job. If you walked there and left the truck behind, it shows you the light or pole and says to bring the truck, which the tablet can do for you
+- **Fire alarm technician:** the detector tester reaches a detector on an office ceiling from a few steps away, and you no longer have to put the dot exactly on it
 - Tap crouch twice and you stay down, so you can work in a cabinet without holding the key. Tap it again or jump to stand up
 - Furniture, shop goods and trucks take less of the computer's time when they first appear
 
 ### Fixed
 
+- Parking enforcement: the reader was only on the tablet in the car, so on foot with the phone there was no way to write a ticket. The phone has the reader now, and the Jobs page opens it.
 - The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
   stuck behind the sidewalk
 - Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it

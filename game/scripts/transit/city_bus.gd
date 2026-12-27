@@ -332,6 +332,17 @@ func get_in(pl: Player) -> void:
 	_engine.play()
 
 
+## Nobody is left behind with one foot on the step.
+func stays() -> String:
+	if not sys.shut() or sys.front_want or sys.rear_want or sys.ramp > 0.02:
+		return "Shut the doors first, so nobody is left standing at them."
+	return "Somebody's at the bike rack in front of you. Wait until they're clear." if sys.at_rack else ""
+
+
+func held_still() -> bool:
+	return dry or sys.held() != ""
+
+
 func get_out() -> void:
 	var pl := driver
 	# Taken somewhere without the drive, the bus is parked on the way.

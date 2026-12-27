@@ -412,11 +412,31 @@ func _find() -> void:
 	if close_up and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		d = cam.project_ray_normal(get_viewport().get_mouse_position())
 	aim(a, d)
+	if target == null and life and Kit.tool == "keys" and d.y > 0.25:
+		_aim_near(a, d)
 	if life and Kit.tool == "light":
 		reading = life.lux(a, d)
 	if target != was:
 		held = 0.0
 		_hold_done = false
+
+
+## A detector on a ceiling is a small thing to hit from the floor, and the tester's cup is wider than the detector. So with
+## the tester up and nothing under the crosshair, whatever device is within a few degrees of it counts. Eight more rays,
+## only while looking up with the tester in the hand.
+func _aim_near(a: Vector3, d: Vector3) -> void:
+	var side := d.cross(Vector3.UP).normalized()
+	var up := side.cross(d).normalized()
+	for off: float in [0.045, 0.09]:
+		for k in 4:
+			var to := (d + (side * cos(k * PI / 2.0 + off * 9.0) + up * sin(k * PI / 2.0 + off * 9.0)) * off).normalized()
+			var q := PhysicsRayQueryParameters3D.create(a, a + to * 12.0, 3 | Usable.LAYER, [get_rid()])
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			if hit.is_empty() or not hit.collider is Device:
+				continue
+			_point_at(hit.collider, a.distance_to(hit.position))
+			if target != null:
+				return
 
 
 ## Finds what a line of sight meets. Split out so that tests can aim too.
@@ -481,7 +501,8 @@ func _overhead(c: Node) -> bool:
 	if not c is Device:
 		return false
 	var to: Vector3 = c.global_position - cam.global_position
-	return to.y > 1.2 and to.y < 8.6 and Vector2(to.x, to.z).length() < 2.6
+	# From 0.4 m above the eyes: an office ceiling is only about a metre above them, and the pole reaches that from across a desk.
+	return to.y > 0.4 and to.y < 8.6 and Vector2(to.x, to.z).length() < 3.4
 
 
 func _touch(c: Node) -> void:

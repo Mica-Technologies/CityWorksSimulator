@@ -179,11 +179,24 @@ func _draw() -> void:
 		draw_circle(at, 2.5, Color.WHITE, true, -1.0, true)
 	if game.player.truck == null:
 		_mark(_to(game.player.global_position), -game.player.global_basis.z, UI.LIGHT.ACCENT, false)
+	_draw_here(font)
 	if has_focus():
 		var c := size / 2.0
 		for d: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
 			draw_line(c - d * 14.0, c + d * 14.0, Color(0.1, 0.1, 0.12), 5.0)
 			draw_line(c - d * 13.0, c + d * 13.0, Color.WHITE, 2.0)
+
+
+## Where they are, in words, in the corner.
+func _draw_here(font: Font) -> void:
+	var here: String = game.hud.map.here.text
+	if here == "":
+		return
+	here = "You're here: " + here
+	var wide := font.get_string_size(here, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var room := minf(wide, size.x - 36.0)
+	draw_rect(Rect2(8, 8, room + 20.0, 32), Color(UI.DARK.BG, 0.92))
+	draw_string(font, Vector2(18, 30), here, HORIZONTAL_ALIGNMENT_LEFT, -1, int(18.0 * room / maxf(1.0, wide)), Color.WHITE)
 
 
 ## A line cut into dashes, as pairs of points. The dashes run on round its bends.

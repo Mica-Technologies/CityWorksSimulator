@@ -274,6 +274,30 @@ func _needs() -> float:
 	return _shape.size.z / 2.0 + 1.0 if _shape else 5.5
 
 
+## Why it cannot be set down on another spot just now, or nothing: what is out or up, or half way onto it.
+func stays() -> String:
+	if raised:
+		return "The bucket is up. Lower it first."
+	if driver == null and cones:
+		return "The cones are out. Pick them up first."
+	return why_not.call() if driver == null and why_not.is_valid() else ""
+
+
+## Whether it does not move for a reason of its own, whatever the pedal does.
+func held_still() -> bool:
+	return dry
+
+
+## How far behind and before its middle it needs room when it is set down, with what it pulls.
+func needs_behind() -> float:
+	return _needs()
+
+
+## What it brings along and must not count as being in the way.
+func goes_along() -> Array[RID]:
+	return []
+
+
 ## Sets it down somewhere else. Whoever is driving just there makes way: no two vehicles ever stand in one place.
 func put(at: Vector3, heading: Vector3) -> void:
 	if traffic and is_inside_tree():

@@ -738,7 +738,11 @@ func _near_node(k: Vector2i) -> Node3D:
 		signs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(signs)
 	var inst := f.instances()
+	var homes := PackedVector2Array()       # where its houses stand, for whoever asks for an address
 	for name: String in inst:
+		if name.begins_with("house_"):
+			for i in inst[name].size() / 16:
+				homes.append(Vector2(inst[name][i * 16 + 3], inst[name][i * 16 + 11]))
 		if not _prefabs.has(name):
 			continue
 		var data: PackedFloat32Array = inst[name]
@@ -829,6 +833,7 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.distance_fade_length = 60.0
 			lamps.add_child(l)
 	root.add_child(lamps)
+	root.set_meta("homes", homes)
 	root.set_meta("solids", _solids(k, f, inst))
 	return root
 

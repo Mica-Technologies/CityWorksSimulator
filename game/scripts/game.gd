@@ -66,6 +66,7 @@ var _pace := 0.0                     # how fast the truck went when traffic was 
 var upkeep := Upkeep.new()
 var fueling := Fueling.new()
 var keeper := Keeper.new()
+var rescue := Rescue.new()
 var first := FirstSteps.new()
 var pad := Pad.new()
 var _moving := false
@@ -168,6 +169,8 @@ func _ready() -> void:
 	keeper.game = self
 	jobs.keeper = keeper
 	add_child(keeper)
+	rescue.game = self
+	add_child(rescue)
 	Party.game = self
 	if first_parts.is_empty():
 		first_parts = Kit.PARTS
