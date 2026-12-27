@@ -342,7 +342,7 @@ func _words(text: String, size := 17, color := UI.TEXT) -> Label:
 
 # ---------------------------------------------------------------- the tablet
 
-const TAB_ICONS := {"Today": "clock", "Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound", "Sites": "antenna", "Network": "cell", "Report": "report"}
+const TAB_ICONS := {"Time and weather": "sun", "Today": "clock", "Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound", "Sites": "antenna", "Network": "cell", "Report": "report"}
 
 
 func _tablet() -> void:
@@ -352,7 +352,7 @@ func _tablet() -> void:
 	bar.add_theme_constant_override("separation", 22)
 	v.add_child(bar)
 	bar.add_child(UI.label(Hud.clock(game.signals.clock), 22, UI.TEXT, true))
-	var day := UI.label(("Practice" if game.work.practice else "%s, week %d" % [game.desk.weekday(), game.desk.day() / 7 + 1]) + "    " + (game.crew.company if game.crew else SIGNAL[0]), 18, UI.MUTED)
+	var day := UI.label("Free roam in %s" % Maps.city() if game.roaming else ("Practice" if game.work.practice else "%s, week %d" % [game.desk.weekday(), game.desk.day() / 7 + 1]) + "    " + (game.crew.company if game.crew else SIGNAL[0]), 18, UI.MUTED)
 	day.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(day)
 	if not game.work.practice:
@@ -1056,7 +1056,8 @@ func _pause() -> void:
 	a.add_child(_button("Settings", func() -> void:
 		_was = "pause"
 		show_("settings"), false, "sliders"))
-	a.add_child(_button("Play together" if not Party.on else "Who is here", func() -> void: show_("together"), false, "person"))
+	if not game.roaming:
+		a.add_child(_button("Play together" if not Party.on else "Who is here", func() -> void: show_("together"), false, "person"))
 	a.add_child(_button("Put me back by the " + (game.crew.vehicle if game.crew else "truck"), func() -> void:
 		close()
 		game.unstick(), false, "undo"))
@@ -1074,7 +1075,10 @@ func _pause() -> void:
 	c.add_theme_constant_override("separation", 8)
 	two.add_child(c)
 	var j: Dictionary = game.work.active
-	if j.is_empty():
+	if game.roaming:
+		c.add_child(UI.label("Free roam", 24, UI.TEXT, true))
+		c.add_child(_words(Keys.fill("Nobody needs you anywhere. {map} opens the map, to go wherever you like."), 18, UI.MUTED))
+	elif j.is_empty():
 		c.add_child(UI.label("No call taken", 24, UI.TEXT, true))
 		c.add_child(_words("%d calls are waiting. %s opens the %s." % [game.work.open.size(), Keys.title("tablet"), game.devices.at_hand()], 18, UI.MUTED))
 	else:
@@ -1256,6 +1260,7 @@ func _front(v: VBoxContainer) -> void:
 	_map_picker(v)
 	if not Party.on:
 		adder.show_on(v)
+		_roam_row(v)
 	var trades := _trades()
 	if Party.on:
 		v.add_child(_words(game.together.line(), 18, UI.GREEN))
@@ -1280,6 +1285,17 @@ func _front(v: VBoxContainer) -> void:
 		_about.custom_minimum_size.y = 54
 		page.add_child(_about)
 		_tell_about(GameState.trade if trades.has(GameState.trade) else "signal")
+
+
+## A day off: beside the careers, on whichever map is picked.
+func _roam_row(v: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	row.add_child(_button("Free roam", game.free_roam, false, "pin"))
+	var what := _words("No job, no clock to punch. Wander around %s on foot, by bike or in a pickup." % game.main.map.name, 18, UI.MUTED)
+	what.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(what)
 
 
 func _tell_about(t: String) -> void:

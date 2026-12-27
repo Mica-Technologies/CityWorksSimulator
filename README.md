@@ -217,6 +217,11 @@ The middle mouse button and the two side ones can be set to any of the keys, on 
 Up close to a signal controller, the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR, Home for MAIN, End
 for BACK and Page Down for PAGE. On the rack unit A to F, Y and N work too.
 
+## Free roam
+
+No job today? Choose **Free roam** in the main menu and wander around the city on foot, by bike or in a pickup. The map takes you
+anywhere, and you pick the time of day and the weather. There are no calls, nothing is saved, and your careers stay as they are.
+
 ## Play together
 
 Up to eight people on one home network can share a city, in one trade or each in their own: choose **Play together** in the

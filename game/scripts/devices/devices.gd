@@ -178,7 +178,7 @@ func _desk(p: Premises.Place, at: Array, face: String) -> void:
 
 func _phone_desk() -> Dictionary:
 	return {
-		"title": func() -> String: return ("%s, week %d" % [game.desk.weekday(), game.desk.day() / 7 + 1]) if not game.work.practice else "Practice",
+		"title": func() -> String: return ("%s, week %d" % [game.desk.weekday(), game.desk.day() / 7 + 1]) if not game.work.practice else "Free roam" if game.roaming else "Practice",
 		"calls": func() -> Array: return game.work.open.map(func(j: Dictionary) -> Dictionary:
 			var at := game.spot(j)
 			return {"title": j.title, "place": at.name, "far": Hud.distance(_far(at.at)), "text": j.text, "bike": game.bikes.says(j), "pay": Hud.money(j.pay), "take": func() -> void: game.work.take(j)}),

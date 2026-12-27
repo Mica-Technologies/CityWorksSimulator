@@ -8,6 +8,8 @@ What has landed since the third pre-release.
 
 ### New
 
+- **Free roam:** a new button in the main menu. Explore the city on foot, by bike or in a pickup, with no calls, no bills and
+  nothing to save. Pick any spot on the map to go there at once, and choose the time of day and the weather
 - **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
   the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
 - **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to

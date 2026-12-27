@@ -391,7 +391,8 @@ func _key_fits(which: int) -> bool:
 
 func _try_door() -> void:
 	if not open and locked:
-		if GameState.trade == "police":
+		var who: Crew = GameState.player.life if GameState.player else null
+		if who and who.id == "police":
 			GameState.toast.emit("Your key only fits the small police panel. This door is the signal crew's.", "warn")
 			play("rattle")
 			return

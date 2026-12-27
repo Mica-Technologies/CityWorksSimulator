@@ -659,7 +659,7 @@ static func _tick(row: HBoxContainer, text: String, done: bool) -> void:
 
 func _slow() -> void:
 	var pl := game.player
-	_clock.text = "%s%s   %s" % ["" if game.work.practice else game.desk.weekday().left(3) + "  ", clock(game.signals.clock), "PRACTICE" if game.work.practice else "$%s" % money(game.work.money)]
+	_clock.text = "%s%s   %s" % ["" if game.work.practice else game.desk.weekday().left(3) + "  ", clock(game.signals.clock), "FREE ROAM" if game.roaming else "PRACTICE" if game.work.practice else "$%s" % money(game.work.money)]
 	var j: Dictionary = game.work.active
 	_job.visible = not j.is_empty() and pl.close_up == null
 	if not j.is_empty():

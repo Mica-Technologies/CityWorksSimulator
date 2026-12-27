@@ -90,6 +90,8 @@ In one trade you share the calls. In different ones each has their own work in t
 ## The pages every trade has at the end of its guide. A dispatcher has no truck.
 static func shared(game: Game) -> Array:
 	var out := []
+	if game.roaming:
+		return out                   # it has all that applies in its own
 	if game.trade != "dispatch":
 		if game.fueling.on():
 			out.append(FUEL)
