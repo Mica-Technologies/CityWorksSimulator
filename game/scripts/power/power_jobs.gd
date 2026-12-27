@@ -333,6 +333,8 @@ func _call(id: String, hint: String, do: String, say: String, more := {}) -> Dic
 # ================================================================ the jobs
 
 func begin(j: Dictionary) -> void:
+	if not j.has("spot"):
+		return                       # there is no place for it here
 	if j.has("light"):
 		_begin_light(j)
 		return
@@ -349,6 +351,8 @@ func begin(j: Dictionary) -> void:
 
 
 func build(j: Dictionary) -> void:
+	if not j.has("spot"):
+		return
 	if j.has("light"):
 		_build_light(j)
 		return

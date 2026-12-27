@@ -154,6 +154,8 @@ func _in_order(k: String) -> void:
 	Kit.reset()
 	var j := w.make(k)
 	ok(w.spot(j).name != "", "%s has a place" % k)
+	if w.spot(j).name == "":
+		return
 	ok(Fit.unknown(j, "power", game).is_empty() and Fit._in_city(j, "power", game), "%s: another player's game takes it" % k)
 	var buried := PowerLoops.KINDS.has(k)
 	for q: Array in [["loop", w.grid().loops.size()], ["loop", -1], ["bad", 99], ["bad", 1.5]] if buried else ([["high", w.grid().high.at.size() / 6], ["high", -1], ["high", range(w.grid().high.of.size()).filter(func(i: int) -> bool: return not HighLine.steel(w.grid(), i))[0]]] if k == "high_line" else [["pole", w.grid().n_poles], ["pole", -1]]):
@@ -715,6 +717,22 @@ func _big_mains() -> void:
 
 # ---------------------------------------------------------------- the high line, and the lines of shops and works
 
+## A map whose high line runs on wooden poles alone has no place for the work on it: nobody is sent there, and nothing breaks.
+func _nowhere() -> void:
+	var w := game.power
+	var at: Array = w.grid().high.at
+	w.grid().high.at = range(at.size()).map(func(i: int) -> Variant: return 0 if i % 6 == 5 else at[i])
+	var j := w.make("high_line")
+	ok(w.spot(j).name == "", "without a steel pole the high line has no place")
+	w.take(j)
+	ok(w.active.is_empty() and w.root == null, "and the job is not begun")
+	w.jobs.begin(j)
+	w.jobs.build(j)
+	ok(not j.has("acts"), "not even when it is asked for all the same")
+	w.grid().high.at = at
+	ok(w.spot(w.make("high_line")).name != "", "with them it has one again")
+
+
 func _high() -> void:
 	var g := game.power.grid()
 	var h: Dictionary = g.high
@@ -733,6 +751,10 @@ func _high() -> void:
 			break
 	ok(ends.size() == h.at.size() / 6, "it is one line: %d of %d" % [ends.size(), h.at.size() / 6])
 	ok(range(g.subs.size()).all(func(i: int) -> bool: return g.high_at(i).origin.distance_to(Vector3(g.subs[i].p[0], g.subs[i].p[1], g.subs[i].p[2])) < 30.0), "it begins in the yards")
+	var steel := range(h.of.size()).filter(func(i: int) -> bool: return HighLine.steel(g, i))
+	var good := steel.filter(func(i: int) -> bool: return HighLine.fits(game.power.jobs, i))
+	ok(good.size() > 3, "a truck can work on some of its steel poles: %d of %d on this map, which has %d substations" % [good.size(), steel.size(), g.subs.size()])
+	_nowhere()
 	var tall := range(g.n_poles).filter(func(i: int) -> bool: return g.role(i) & PowerGrid.R_HIGH != 0)
 	ok(tall.size() == range(h.at.size() / 6).filter(func(i: int) -> bool: return int(h.at[i * 6 + 5]) == 0).size() and tall.size() > 5, "%d wooden poles carry it" % tall.size())
 	ok(tall.all(func(i: int) -> bool: return "pole_high" in g.pole_parts(i)), "and are taller for it")
@@ -740,7 +762,8 @@ func _high() -> void:
 		var p := g.high_hooks(int(h.spans[s * 2]))
 		var q := g.high_hooks(int(h.spans[s * 2 + 1]))
 		var long: float = p[0].distance_to(q[0])
-		if long > 140.0:
+		# Also the first one out of a yard: poles along the yard's own street lead to the corner.
+		if long > 110.0:
 			ok(false, "span %d is %.0f m long" % [s, long])
 	ok(h.of.size() == h.at.size() / 6 and range(h.of.size()).all(func(i: int) -> bool: return (int(h.of[i]) < 0) == (int(h.at[i * 6 + 5]) == 2)), "it is known which street each of its poles stands in")
 	var other: PackedVector3Array = g.wires(g.key(g.pole_at(tall[0]))).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if not tall.is_empty() else PackedVector3Array()

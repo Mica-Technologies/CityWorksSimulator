@@ -6,11 +6,11 @@ extends Crew
 const YARD := ["packmule", "rearhog", "sidekick", "overlord"]
 const NUMBER := {"packmule": 209, "rearhog": 314, "sidekick": 327, "overlord": 341}
 const FROM := {"packmule": 0, "rearhog": 0, "sidekick": 1, "overlord": 2}      # the level each is given at
-const ROUNDS := ["trash", "recycling", "bulky", "dumpsters", "hot"]
+const ROUNDS := ["trash", "recycling", "bulky", "dumpsters", "hot", "green"]
 const REPAIRS := ["jam", "latch", "slow", "hose", "stow", "air"]
-const FIT := {"trash": ["rear", "side"], "recycling": ["rear", "side"], "bulky": ["rear"], "dumpsters": ["front"], "hot": ["rear"], "stow": ["side"]}
+const FIT := {"trash": ["rear", "side"], "recycling": ["rear", "side"], "green": ["rear", "side"], "bulky": ["rear"], "dumpsters": ["front"], "hot": ["rear"], "stow": ["side"]}
 ## What a round starts with in the truck, how many stops, and which truck a lesson is given with.
-const SHAPE := {"trash": [0.45, 9, "rearhog"], "recycling": [0.35, 9, "sidekick"], "bulky": [0.30, 6, "rearhog"], "dumpsters": [0.40, 5, "overlord"], "hot": [0.35, 6, "rearhog"], "haul": [0.88, 0, "rearhog"]}
+const SHAPE := {"trash": [0.45, 9, "rearhog"], "recycling": [0.35, 9, "sidekick"], "green": [0.40, 9, "sidekick"], "bulky": [0.30, 6, "rearhog"], "dumpsters": [0.40, 5, "overlord"], "hot": [0.35, 6, "rearhog"], "haul": [0.88, 0, "rearhog"]}
 const KINDS := {
 	"trash": ["Trash route", ["There are nine houses left on this route. The first half is already in the truck.", "The early truck went home sick. Finish its street and bring the load in."], 24, 290, 0, "Trash route"],
 	"haul": ["Full truck to the transfer station", ["This one got left full overnight. Weigh it in, tip it, and bring it back empty.", "The body is full and tomorrow's crew needs it. Take it to West School Street."], 14, 170, 0, "Tip a full load"],
@@ -25,6 +25,8 @@ const KINDS := {
 	"air": ["No air, no brakes", ["The brakes are locked on and the air needle keeps falling."], 14, 240, 2, "A leaking air fitting"],
 	"hot": ["Hot ashes on the route", ["It's a short route. Somebody on it has been emptying a wood stove."], 26, 380, 3, "Fire in the hopper"],
 }
+## Only where the map gives every house a third cart.
+const GREEN := {"green": ["Yard waste route", ["Green carts only: leaves, branches and clippings. A trash bag in one spoils the load.", "The yard waste still has to go out. Green carts only, and look under the lids."], 24, 300, 1, "Yard waste route"]}
 const COST := {"near": [15, "Reached in while the plates were moving"], "under": [15, "Stood under the open tailgate"], "gate_drive": [8, "Drove with the tailgate up"], "wires": [10, "Raised the arms under wires"],
 	"propane": [15, "A gas cylinder went through the packer"], "battery": [10, "A car battery went through the packer"], "paint": [8, "Paint went through the packer and onto the street"], "over": [5, "Drove over weight"], "burnt": [10, "The body burned out"], "spill": [0, ""], "jam": [0, ""], "fire": [0, ""]}
 const FIRE_BILL := 350.0
@@ -42,6 +44,7 @@ var repair: TruckRepair
 var route: TrashRoute
 var station: TransferStation
 var panel: CabHelp
+var mate := TrashMate.new()          # somebody else who works on this truck, or whose truck this player works on
 var _rigs := {}
 var _last_at := Vector3.ZERO
 var _station_tries := false
@@ -73,6 +76,8 @@ func _wire() -> void:
 	panel = CabHelp.new()
 	panel.crew = self
 	add_child(panel)
+	mate.crew = self
+	add_child(mate)
 	game.main.premises.opened.connect(func(p: Premises.Place) -> void:
 		if p.id == home and mine():
 			_fill_yard())
@@ -91,7 +96,7 @@ func _wire() -> void:
 
 
 func kinds() -> Dictionary:
-	return KINDS
+	return KINDS if not (Maps.here().get("trash", {}).get("carts", []) as Array).has("green") else KINDS.merged(GREEN)
 
 
 ## A fire is not on the list of work. It comes by itself on somebody's round.
@@ -323,7 +328,7 @@ func spot(j: Dictionary) -> Dictionary:
 				if station:
 					return {"name": TransferStation.title() + ", " + station.street, "at": station.place("gate").origin}
 			"fire":
-				return {"name": "a clear place, away from houses", "at": truck.global_position}
+				return {"name": "a clear place, away from houses", "at": truck.global_position} if not active.info.has("dump") else {"name": "the burning load", "at": active.info.dump}
 	return super(j)
 
 
@@ -483,6 +488,10 @@ func unpack_job(d: Dictionary) -> bool:
 	if active.info.get("burning", false) and active.info.has("called"):
 		active.info.sent = game.fire.to_address(active.info.get("dump", truck.global_position))
 	return true
+
+
+func shared() -> Array:
+	return mate.tables()
 
 
 func scenery() -> Array:
@@ -799,7 +808,7 @@ func _craft(notes: Array) -> int:
 				good += 1
 			elif e.want == "leave" and e.got == "take":
 				other += 1
-	for q: Array in [[missed, 5, "%d stop%s missed"], [wrong, 6, "%d item%s went in that should have been tagged"], [late, 2, "%d cart%s tagged only after it was tipped"], [good, 4, "%d good cart%s or item tagged and left"], [other, 5, "%d cart%s emptied for the wrong truck"], [did("left"), 2, "%d item%s left lying in the street"], [did("spill"), 1, "%d spill%s beside the truck"]]:
+	for q: Array in [[missed, 5, "%d stop%s missed"], [wrong, 6, "%d item%s went in that should have been tagged"], [late, 2, "%d cart%s tagged only after it was tipped"], [good, 4, "%d thing%s tagged that should have been loaded"], [other, 5, "%d cart%s emptied for the wrong truck"], [did("left"), 2, "%d item%s left lying in the street"], [did("spill"), 1, "%d spill%s beside the truck"]]:
 		if q[0] > 0:
 			var off := mini(20, int(q[0]) * int(q[1]))
 			n -= off
@@ -903,6 +912,11 @@ Tag it, leave it, go on. A blue cart on a trash day belongs to the next truck.""
 3. Tailgate up, push the load out.
 4. Call 911 from the tablet, and pull the truck well away.
 A burning pile on the road is a bad day. A burning truck is a worse one."""],
+	["Two on one truck", """When you play together, walk up to your partner's truck at one of their stops.
+- {use} on a cart rolls it to the tipper and sends it up. {use} on a bag throws it in.
+- {work} on a cart looks under the lid, and {work} again ties a tag on it.
+- {use} on an empty cart takes it back to the curb.
+The driver keeps the pump on, runs the packer and moves the truck. The round and its marks are the driver's."""],
 	["When it breaks", """- Pump off and key out before you lay a hand on it.
 - Tailgate up: safety bar under it, always.
 - Burst hose: pump off, valve at the tank shut, absorbent on the oil, new hose, valve open, fill up, try it.

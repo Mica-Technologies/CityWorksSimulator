@@ -63,6 +63,7 @@ var _walkers := {}
 var _hulks := {}
 var _wreck_box: Node3D
 var _books := {}                     # what the trade's numbers were when last agreed
+var _trucks := {}                    # who -> [where their truck is, its kind, whether they drive it], heard also while my city is still being built
 var _lent := {}                      # who -> the call off my list that they are on
 var _loads := true                   # my own computer builds what is round me
 var _loading := {}                   # who -> whether theirs does. Until they say otherwise, it does.
@@ -196,7 +197,7 @@ func leave(why := "") -> void:
 	_no_mates()
 	talk.open(false)
 	talk.on = false
-	for d: Dictionary in [_mine, _lent, _loading, _sent, _utility, _late, _parts, _t, _out]:
+	for d: Dictionary in [_mine, _lent, _loading, _trucks, _sent, _utility, _late, _parts, _t, _out]:
 		d.clear()
 	rates.clear()
 	till = Till.new()
@@ -373,7 +374,7 @@ func _say_loading() -> void:
 
 func _in() -> void:
 	_patient(1)
-	_tell(1, "hello", {"version": _version(), "map": _map_mark(), "city": _map_name(), "name": name_, "trade": ""})
+	_tell(1, "hello", {"version": _version(), "map": _map_mark(), "city": _map_name(), "maps": Maps.all().map(func(m: Dictionary) -> String: return m.id), "name": name_, "trade": ""})
 
 
 func _went(id: int) -> void:
@@ -385,6 +386,7 @@ func _went(id: int) -> void:
 	who.erase(id)
 	doing.erase(id)
 	_loading.erase(id)
+	_trucks.erase(id)
 	_radio_held.erase(id)
 	rates.forget(id)
 	_out.erase(id)
@@ -572,10 +574,20 @@ func _name(id: int) -> String:
 
 ## Why somebody on another map cannot come in, for them to read.
 func _other_map(d: Dictionary) -> String:
-	if str(d.map).get_slice(" ", 0) == game.main.map.id:
+	var id: String = game.main.map.id
+	var apart := MapPacks.known().any(func(m: Dictionary) -> bool: return m.id == id)
+	if str(d.map).get_slice(" ", 0) == id and apart:
+		return "You're both in %s, but your copies of it are different. Both of you need the same download of it. Whoever has the older one can add the newer file in the main menu, and then you can join again." % _map_name()
+	if str(d.map).get_slice(" ", 0) == id:
 		return "You're both in %s, but your copies of it are different. Get the same version of the game, and try again." % _map_name()
 	var there := str(d.get("city", "")).strip_edges().left(40)
-	return "The host is playing in %s, and you're in %s. Choose %s in the main menu, then join again. If it isn't on your list, you don't have that map yet." % [_map_name(), there if there != "" else "another city", _map_name()]
+	var are := "The host is playing in %s, and you're in %s." % [_map_name(), there if there != "" else "another city"]
+	var theirs: Variant = d.get("maps")
+	if theirs is Array and id in theirs:
+		return "%s Choose %s in the main menu, then join again." % [are, _map_name()]
+	if apart:
+		return "%s You don't have %s yet: it's a separate download. The main menu shows where to get it and how to add it. Then choose it there, and join again." % [are, _map_name()]
+	return "%s Choose %s in the main menu, then join again. If it isn't on your list, you don't have that map yet." % [are, _map_name()]
 
 
 func _hello(from: int, d: Dictionary) -> void:
@@ -821,7 +833,10 @@ func _say_pose() -> void:
 
 
 func _pose(from: int, d: Array) -> void:
-	if not who.has(from) or not game.started:
+	if not who.has(from):
+		return
+	_trucks[from] = [d[5], str(d[6]), d[4]]
+	if not game.started:
 		return
 	if not mates.has(from) or not is_instance_valid(mates[from]):
 		var m := Mate.new()
@@ -832,6 +847,11 @@ func _pose(from: int, d: Array) -> void:
 		game.add_child(m)
 		mates[from] = m
 	mates[from].pose(d)
+
+
+## Whether a truck that is put there, facing `dir`, would stand in that of somebody else, or in its way.
+func taken(at: Vector3, dir: Vector3) -> bool:
+	return _trucks.values().any(func(t: Array) -> bool: return Mate.wants_room(t[0], t[1], t[2], at, dir))
 
 
 func _say_doing() -> void:

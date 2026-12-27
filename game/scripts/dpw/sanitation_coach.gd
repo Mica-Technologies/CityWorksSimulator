@@ -79,6 +79,17 @@ func _pump(on_: bool, why := "") -> void:
 	_add("pump_on" if on_ else "pump_off", k.pto == on_, ["key", "pto"], "Switch the pump %s." % ("on" if on_ else "off"), why)
 
 
+## Nobody drives off with a cart up in the air. A tipper that was stopped halfway only comes down with the red button out
+## and the pump on.
+func _tipper_down() -> void:
+	var k := san().truck.packer
+	if k.type != "rear" or k.tip <= 0.05 or san().truck.driver != null:
+		return
+	_add("tip_stop", not k.stop, ["key", "stop"], "Pull the red button out.", "The tipper is still up, and nothing moves while the button is in.")
+	_add("tip_pump", k.pto, ["key", "pto"], "Switch the pump on.", "The tipper needs it to come down.")
+	_add("tip_down", false, ["wait", "It comes down by itself"], "Wait for the tipper to come down.", "", "", _at(san().truck.hopper_mid()))
+
+
 # ---------------------------------------------------------------- the round
 
 func _route() -> void:
@@ -102,6 +113,7 @@ func _route() -> void:
 	var s := r.next()
 	var far := Vector2(t.global_position.x - s.at.x, t.global_position.z - s.at.z).length()
 	if t.driver == null and not h.busy() and far > 24.0:
+		_tipper_down()
 		_add("in", false, ["use"], "Get in and drive to %s." % s.address, "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
 		return
 	if t.p.type != "rear" and t.driver != null and h.item == null and h.cart == null and _full(k):
@@ -162,7 +174,7 @@ func _by_hand(s: Dictionary, far: float, h: TrashHands) -> void:
 			if e.what == "cart" and n.lid_at < 0.4:
 				_add("lid", false, ["press", "Point at it, {mop}"], "Look under the lid.", "Once it's in the hopper, it's too late.", "", n)
 			else:
-				var why: String = "There's a trash bag in with the recycling, and it spoils the load." if e.what == "cart" and n.stream == "recycling" and TrashItem.KINDS[n.wrong()].get("no", "") == "" else str(TrashItem.KINDS[n.wrong() if e.what == "cart" else e.what].get("no", "It has no sticker, and bulky items need one."))
+				var why: String = "There's a trash bag in with the %s, and it spoils the load." % ("recycling" if n.stream == "recycling" else "yard waste") if e.what == "cart" and n.stream != "trash" and TrashItem.KINDS[n.wrong()].get("no", "") == "" else str(TrashItem.KINDS[n.wrong() if e.what == "cart" else e.what].get("no", "It has no sticker, and bulky items need one."))
 				_add("tag", false, ["hold"], "Tie a tag on it and leave it.", why, "", n)
 			return
 		if e.want == "take" and e.got == "":
@@ -306,6 +318,7 @@ func _station() -> void:
 	_add("arm_home", t.p.type != "side" or k.out < 0.06, ["key", "out", -1], "Bring the arm in.")
 	var q := st.to_local(t.global_position)
 	if st.gross == 0.0:
+		_tipper_down()
 		_add("in", in_, ["use"], "Get in. The load goes to the transfer station.", "The body is full. The other stops can wait until it's empty." if c.route and not c.route.finished() else "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
 		_add("scale", st.on_scale(), ["drive_on", "All wheels on the plate, then stop"], "Drive onto the scale.", "The city pays by the difference between full and empty. Drive in between the yellow rails.", "", st.place("scale").origin + Vector3(0, 0.5, 0))
 		_add("weigh", false, ["wait", "{jump} holds the brake"], "Stand still until it beeps.")
@@ -343,6 +356,7 @@ func _fire() -> void:
 	var i: Dictionary = _job.info
 	if not i.has("dump"):
 		_add("stop_pack", k.cycle == "", ["key", "stop"], "Stop the packer.", "Every stroke fans the fire.")
+		_tipper_down()
 		_add("in", t.driver != null, ["use"], "Get in.", "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
 		_add("open", c.clear_place(_at(Vector3(0, 0, float(t.p.l) + 1.5))) and absf(t.speed) < 0.3, ["drive_on", "No house, tree or wire within a few truck widths"], "Drive to an open place and stop.", "You're about to dump the fire on the ground.")
 		_pump(true)

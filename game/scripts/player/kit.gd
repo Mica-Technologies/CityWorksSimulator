@@ -51,9 +51,22 @@ static func use_up(type: String, n := 1) -> void:
 	used[type] = int(used.get(type, 0)) + n
 
 
-## A part's name inside a sentence.
+## What comes by the can or the pair, inside a sentence.
+const BY := {"tack_can": "can of tack coat", "hot_mix": "load of hot mix", "joint_seal": "can of joint sealer", "crack_seal": "block of crack sealer",
+	"r_cable": "reel of main antenna cable", "panel_battery": "pair of panel batteries"}
+
+
+## A part's name inside a sentence. A size comes before it, and what else the list says of it is left out.
 static func low(type: String) -> String:
-	var n := str(PARTS[type][0]).to_lower().replace("led ", "LED ").replace("kva", "kVA")
+	if BY.has(type):
+		return BY[type]
+	var said := str(PARTS[type][0])
+	if ", " in said:
+		var more := said.get_slice(", ", 1)
+		said = said.get_slice(", ", 0)
+		if more.left(1).is_valid_int():
+			said = more.replace(" inch", "-inch").replace(" amperes", "-amp").replace(" amp", "-amp") + " " + said
+	var n := said.to_lower().replace("led ", "LED ").replace("kva", "kVA")
 	return n.replace("rf ", "RF ") if n.begins_with("rf ") else (n.replace("iv ", "IV ") if n.begins_with("iv ") else n)
 
 
@@ -63,6 +76,8 @@ static func an(name_: String) -> String:
 	var vowel := name_.left(1).to_lower() in ["a", "e", "i", "o", "u"]
 	if spelled.length() > 1 and spelled == spelled.to_upper() and spelled.to_lower() != spelled:
 		vowel = name_.left(1) in ["A", "E", "F", "H", "I", "L", "M", "N", "O", "R", "S", "X"]
+	if name_.left(1) == "8" or spelled.get_slice("-", 0) in ["11", "18"]:
+		vowel = true
 	return ("an " if vowel else "a ") + name_
 
 

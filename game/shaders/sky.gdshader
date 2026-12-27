@@ -9,6 +9,8 @@ uniform float cover = 0.3;
 uniform float gloom = 0.0;
 uniform float flash = 0.0;
 uniform float drift = 0.0;
+uniform float dry = 0.0;        // desert air: deeper above, paler and warmer along the ground
+uniform float dust = 0.0;       // blown up by the wind
 uniform int steps = 24;        // through the clouds; 0 draws them flat
 uniform sampler3D puff : repeat_enable, filter_linear_mipmap;
 uniform sampler2D wisp : repeat_enable, filter_linear_mipmap;
@@ -36,6 +38,10 @@ vec3 clear(vec3 d) {
 	float up = max(d.y, 0.0);
 	vec3 top = mix(vec3(0.004, 0.006, 0.016), vec3(0.055, 0.17, 0.46), day);
 	vec3 rim = mix(vec3(0.014, 0.018, 0.032), vec3(0.44, 0.58, 0.76), day);
+	top = mix(top, vec3(0.004, 0.006, 0.016) + vec3(0.036, 0.135, 0.42) * day, dry);
+	rim = mix(rim, mix(vec3(0.014, 0.018, 0.032), vec3(0.56, 0.62, 0.68), day), dry);
+	rim = mix(rim, vec3(0.62, 0.52, 0.40), dust * 0.75);
+	top = mix(top, vec3(0.30, 0.31, 0.33), dust * 0.55);
 	float toward = max(dot(normalize(vec3(d.x, 0.0, d.z) + 0.0001), normalize(vec3(sun_dir.x, 0.0, sun_dir.z) + 0.0001)), 0.0);
 	rim = mix(rim, mix(vec3(0.62, 0.38, 0.40), vec3(1.10, 0.46, 0.13), toward * toward), dusk * (0.35 + 0.65 * toward));
 	top = mix(top, vec3(0.10, 0.12, 0.30), dusk * 0.5);
@@ -112,7 +118,7 @@ void sky() {
 			c += vec3(0.55, 0.62, 0.8) * flash * 0.25;
 		} else {
 			c = clear(vec3(d.x, 0.0, d.z));
-			c = mix(c, vec3(0.13, 0.135, 0.13) * mix(0.10, 1.0, day), clamp(-d.y * 4.0, 0.0, 0.85)) * mix(0.95, 0.5, gloom);
+			c = mix(c, mix(vec3(0.13, 0.135, 0.13), vec3(0.20, 0.155, 0.105), dry) * mix(0.10, 1.0, day), clamp(-d.y * 4.0, 0.0, 0.85)) * mix(0.95, 0.5, gloom);
 		}
 		COLOR = c;
 	}

@@ -294,7 +294,7 @@ func kept() -> Dictionary:
 		var at := -1
 		if r.state in [Passenger.FINDING, Passenger.RIDING]:
 			at = range(places.size()).filter(func(i: int) -> bool: return is_same(places[i], r.seat))[0]
-		list.append([r.who, r.need, r.from, r.dest, at, r.told, r.patience, r.question.duplicate(), r.on_wheels(), r.runs or r.caught, r.brings, r.late])
+		list.append([r.who, r.need, r.from, r.dest, at, r.told, r.patience, r.question.duplicate(), r.on_wheels(), r.runs or r.caught, r.brings, r.late, r.turned, r.excused])
 	return {"people": list, "shown": _shown.keys(), "runner": _runner}
 
 
@@ -311,6 +311,8 @@ func keep(d: Dictionary) -> void:
 		line[from] = int(line.get(from, -1)) + 1
 		var r := _come(q[0], "ramp" if q[8] else q[1], from, line[from], q[10] if q.size() > 10 else "")
 		r.late = q.size() > 11 and q[11]
+		r.turned = q.size() > 12 and q[12]
+		r.excused = q.size() > 13 and q[13]
 		r.need = q[1]
 		r.dest = q[3]
 		r.told = q[5]
