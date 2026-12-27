@@ -2,10 +2,16 @@
 
 What changed for players, newest first.
 
-## Next
+## Next, on the way to 0.1.0
+
+What has landed since the second pre-release.
 
 ### New
 
+- **Traffic signals:** the bucket truck is redrawn, and there's a pickup with a work cap beside it. Pick one at the key board
+  in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
+  same paint
+- **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
 - You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
   hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
@@ -19,13 +25,24 @@ What changed for players, newest first.
 - The end-of-call report and the Play together page scroll when they don't fit on the screen
 - The pause page says when your career was last saved. If saving fails when you quit, the game stays open and tells you, and a host
   is asked first when leaving would close the company for others
-- Help always names the keys you've set, also for driving
 - Your own call has a white ring round it on the map, and signals hit by a storm have a letter, so color isn't all there is to go by
 
 ### Fixed
 
+- **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
+  tipped in the wrong place. A round you saved in an older version carries on
+- **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
+  fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
+
+### Easier to follow
+
+- When something won't work, the message says what to do about it: put something back first, lower the tailgate, drive the
+  truck closer
+- Hints name the keys you've set, not the ones the game comes with
+- Pounds, feet and Fahrenheit everywhere, except on test instruments
+- The guide on the tablet covers more calls, and every trade's guide has pages on fuel, food, the bicycle and playing together
 
 ## Second pre-release, on the way to 0.1.0
 
@@ -47,6 +64,8 @@ Nothing new to do in this one: it fixes trouble found in the first.
   missing when the game runs slowly
 - **Signal work:** the wireless sensors in the road could lie under the pavement, where you couldn't get at them, and a
   folding stop sign could stand too low. It happened when you drove up to a signal from far off. They sit at road height now
+- **On modest computers:** with graphics on Low the game has a third to a half less to draw in most streets, because houses, poles,
+  parked cars and people farther off are drawn more simply
 
 ### Still wrong
 

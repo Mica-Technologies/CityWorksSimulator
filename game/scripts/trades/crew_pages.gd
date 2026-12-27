@@ -81,7 +81,7 @@ func _calls(v: VBoxContainer) -> void:
 		grid.add_child(w._button(crew.kinds()[k][5] if crew.kinds()[k].size() > 5 else crew.kinds()[k][0], func() -> void:
 			var j := crew.make(k)
 			if crew.spot(j).name == "":
-				GameState.toast.emit("There's nowhere to do that right now.", "warn")
+				GameState.toast.emit("There's nowhere to do that right now. Pick another job.", "warn")
 				return
 			crew.take(j)
 			again()))

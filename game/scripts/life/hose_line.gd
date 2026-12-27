@@ -106,14 +106,14 @@ func device_interact(player: Node) -> void:
 		return
 	if not out:
 		if player.hands.held != Hands.Held.NONE:
-			_toast("Your hands are full: Q puts down what you hold")
+			_toast("Your hands are full: %s puts down what you hold" % Keys.title("next_key"))
 			return
 		out = true
 		points.clear()
 		points.append(_anchor())
 		nozzle_held = true
 		player.hands.hold_nozzle(self)
-		_toast("Nozzle in hand. Open the valve here (E) to charge the line, then take it to the fire.")
+		_toast("Nozzle in hand. Open the valve here with %s to charge the line, then take it to the fire." % Keys.title("use"))
 	elif nozzle_held:
 		valve_open = true
 		_toast(Keys.fill("Line charged. Hold {left_mouse} to open the nozzle."))
@@ -170,7 +170,7 @@ func drop_nozzle() -> void:
 
 func pick_up_nozzle(p: Node) -> void:
 	if p.hands.held != Hands.Held.NONE:
-		_toast("Your hands are full: Q puts down what you hold")
+		_toast("Your hands are full: %s puts down what you hold" % Keys.title("next_key"))
 		return
 	if _pickup and is_instance_valid(_pickup):
 		_pickup.queue_free()
@@ -180,11 +180,11 @@ func pick_up_nozzle(p: Node) -> void:
 
 
 func status_text() -> String:
-	var state := "Not charged: open the valve at the cabinet (E)"
+	var state := "Not charged: open the valve at the cabinet with %s" % Keys.title("use")
 	if valve_open:
 		var p := _player()
-		state = "CHARGED: hold LMB to open the nozzle" if p == null or p.hands.has_water() else "NO WATER: a sprinkler/standpipe control valve is shut"
-	return "Hose nozzle  %d of %d ft laid\n%s   Q put down" % [roundi(laid_length() * 3.281), roundi(length * 3.281), state]
+		state = Keys.fill("CHARGED: hold {left_mouse} to open the nozzle") if p == null or p.hands.has_water() else "NO WATER: a sprinkler/standpipe control valve is shut"
+	return "Hose nozzle  %d of %d ft laid\n%s   %s put down" % [roundi(laid_length() * 3.281), roundi(length * 3.281), state, Keys.title("next_key")]
 
 
 func laid_length() -> float:

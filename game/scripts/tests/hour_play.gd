@@ -469,13 +469,13 @@ func said(f: FirstSteps, id: String) -> void:
 
 ## What the player reads names the key as it is set, never the one it was once.
 func _words() -> void:
-	var bad := RegEx.create_from_string("\\b(Press|press|Hold|hold) (E|F|Q|H|G|L|Tab|Space)\\b|W and S |A and D |Space (brakes|stops|holds)")
+	var bad := RegEx.create_from_string("\\b(Press|press|Hold|hold) (E|F|Q|H|G|L|Tab|Space)\\b|W and S |A and D |Space (brakes|stops|holds)|[Ll]eft mouse button|Right mouse|Right click")
 	var n := 0
 	for dir: String in DirAccess.get_directories_at("res://scripts"):
 		if dir == "tests":
 			continue
 		for f: String in DirAccess.get_files_at("res://scripts/" + dir):
-			if not f.ends_with(".gd"):
+			if not f.ends_with(".gd") or f == "keys.gd":
 				continue
 			for l: String in FileAccess.get_file_as_string("res://scripts/%s/%s" % [dir, f]).split("\n"):
 				if l.strip_edges().begins_with("#"):

@@ -347,7 +347,7 @@ func plug(cab: Cabinet3D) -> void:
 			_gens.erase(cab.site.id)
 	else:
 		if generators_left() <= 0:
-			say("The generator is at another signal.", "warn")
+			say("The generator is at another signal. Bring it back to the truck first.", "warn")
 			return
 		if not _truck_near(cab.global_position):
 			return

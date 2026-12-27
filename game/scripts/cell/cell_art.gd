@@ -526,7 +526,7 @@ func read(probe: String) -> String:
 		"gen_battery": return "%.1f V" % r.generator.battery
 		"generator": return "240 V" if r.generator.running else "0 V"
 		"gps": return "%.0f mA, %d satellites" % [r.clock.ma, r.clock.sats]
-		"fan": return "%.0f °C inside, %s" % [r.air.temp, "no air moves" if not r.air.fan else "hardly any air" if float(r.air.filter) > 0.85 else "air moves well"]
+		"fan": return "%.0f °F inside, %s" % [r.air.temp * 1.8 + 32.0, "no air moves" if not r.air.fan else "hardly any air" if float(r.air.filter) > 0.85 else "air moves well"]
 		"light":
 			return "%.1f dBm%s" % [cell.link_level(), ". No light at all" if float(r.link.break_m) > 0.0 else ". Dirt on the glass" if float(r.link.dirt) > 0.5 else ". Glass clean"]
 		"fibre": return "%.1f dBm%s" % [cell.link_level(), "" if float(r.link.break_m) <= 0.0 else ". The glass ends at %.0f m" % r.link.break_m]
