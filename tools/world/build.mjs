@@ -618,7 +618,7 @@ for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 							const ms = clamp(Math.min(s + hw * 2 + 0.3, stop), 0, e.len);
 							let q = e.path.offset(ms, side * (width(e, ms, side) + Math.max(0.35, e.sec.verge - 0.5)));
 							for (const n of [net.nodes[e.a], net.nodes[e.b]]) if (n.ctl === 'bulb' && dist(q, n.p) < 11.8) q = add(n.p, mul(norm(sub(q, n.p)), 11.8));
-							put('mailbox', q, roadY(at(0)) + KERB, f);
+							put('mailbox', q, roadY(q) + (e.rural ? 0 : KERB), f);
 						}
 						for (let k = 0; k < 4; k++) { const q = add(add(m, mul(right(f), R.range(-1.2, 1.2) * hw)), mul(f, -hd - R.range(5, 17))); if (lot(q, f, 1.5, 1.5)) tree(q, trees.wood); }
 						if (R() < 0.6) { const q = add(add(m, mul(right(f), R.range(-1, 1) * hw)), mul(f, hd + R.range(3, 6))); if (lot(q, f, 1.2, 1.2)) tree(q, trees.street); }

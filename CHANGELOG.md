@@ -63,6 +63,7 @@ What has landed since the second pre-release.
 ### Fixed
 
 - About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
+- Mailboxes on a hill stand at the right height. Many were sunk into the lawn or floated above it
 - Drivers no longer go on at a yellow light when they would reach the line after it turns red
 - **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
   report then said you hadn't signaled
