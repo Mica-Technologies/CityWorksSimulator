@@ -20,6 +20,7 @@ const YOURS := {"Engine": "Engine 4", "Medic": "Medic 1", "Signal": "Signal 1"} 
 
 static var playing := FIRST          # the id of the one that is played: GameState.map_id, which is saved with the settings
 static var also := []                # folders of maps that a test has made
+static var home := "user://maps"     # the player's own, where MapPacks puts what they add. A test has another
 static var _open := {}               # what it says about itself
 static var _of := ""                 # and whose that is
 
@@ -32,8 +33,17 @@ static func _asked() -> Array:
 ## Where map folders may be: beside the project while developing, beside the program when installed
 ## (inside the app on a Mac), and in the player's own folder for maps added later.
 static func roots() -> PackedStringArray:
+	return _asked() + _with_game() + [ProjectSettings.globalize_path(home)]
+
+
+static func _with_game() -> Array:
 	var here := OS.get_executable_path().get_base_dir()
-	return _asked() + [ProjectSettings.globalize_path("res://maps"), here.path_join("maps"), here.path_join("../Resources/maps").simplify_path(), ProjectSettings.globalize_path("user://maps")]
+	return [ProjectSettings.globalize_path("res://maps"), here.path_join("maps"), here.path_join("../Resources/maps").simplify_path()]
+
+
+## Whether a map that can be played was installed with the game itself.
+static func comes_with_game(id: String) -> bool:
+	return _with_game().any(func(root: String) -> bool: return why_shut(_look(root.path_join(id))) == "")
 
 
 ## The maps a player may choose from. One that is made for another version of the game, or not all there, is left out: see
@@ -69,12 +79,16 @@ static func shut() -> Array:
 static func why_shut(info: Dictionary) -> String:
 	if info.has("torn"):
 		return "is damaged. Install it again to play there"
-	var made := int(info.get("format", 0))
-	if made != FORMAT:
-		return "needs a newer version of the game" if made > FORMAT else "was made for an older version of the game"
+	if other_version(info) != "":
+		return other_version(info)
 	if FILES.any(func(f: String) -> bool: return not FileAccess.file_exists(info.dir.path_join(f)) and not DirAccess.dir_exists_absolute(info.dir.path_join(f))):
 		return "is missing some of its files. Install it again to play there"
 	return ""
+
+
+static func other_version(info: Dictionary) -> String:
+	var made := int(info.get("format", 0))
+	return "" if made == FORMAT else ("needs a newer version of the game" if made > FORMAT else "was made for an older version of the game")
 
 
 ## "Merrimack Valley, New England"
@@ -90,7 +104,15 @@ static func name_of(id: String) -> String:
 	for q: Array in shut():
 		if q[2] == id:
 			return q[0]
+	for m: Dictionary in MapPacks.known():
+		if m.id == id:
+			return m.name
 	return "another city"
+
+
+## Whether it can be played here now.
+static func has(id: String) -> bool:
+	return all().any(func(m: Dictionary) -> bool: return m.id == id)
 
 
 static func read(dir: String) -> Dictionary:

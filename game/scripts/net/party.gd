@@ -64,6 +64,8 @@ var _hulks := {}
 var _wreck_box: Node3D
 var _books := {}                     # what the trade's numbers were when last agreed
 var _lent := {}                      # who -> the call off my list that they are on
+var _loads := true                   # my own computer builds what is round me
+var _loading := {}                   # who -> whether theirs does. Until they say otherwise, it does.
 var _day := -1
 var _finder: PacketPeerUDP
 var _door: PacketPeerUDP
@@ -194,7 +196,7 @@ func leave(why := "") -> void:
 	_no_mates()
 	talk.open(false)
 	talk.on = false
-	for d: Dictionary in [_mine, _lent, _sent, _utility, _late, _parts, _t, _out]:
+	for d: Dictionary in [_mine, _lent, _loading, _sent, _utility, _late, _parts, _t, _out]:
 		d.clear()
 	rates.clear()
 	till = Till.new()
@@ -341,9 +343,36 @@ func _came(id: int) -> void:
 		var p := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
 		if not home_only(p.get_remote_address()):
 			multiplayer.multiplayer_peer.disconnect_peer(id)
+			return
+		_patient(id)
+		_tell(id, "loading", _loads)
+
+
+## A computer that builds a street can stand still longer than the five seconds after which the network takes it for one
+## that has gone. It says so before, and is waited for. Whoever goes silent in the middle of the game is gone as soon as ever.
+func _patient(id: int) -> void:
+	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var p := net.get_peer(id) if net and id in multiplayer.get_peers() else null
+	if p:
+		var more: bool = _loads or _loading.get(id, true)
+		p.set_timeout(32, 30000 if more else 5000, 45000 if more else 30000)
+
+
+## Tells those I am connected to when I begin to build something, and when it stands.
+func _say_loading() -> void:
+	var now_ := not ready_() or game._moving
+	if not joined or now_ == _loads and _t.has("loads"):
+		return
+	_loads = now_
+	_t.loads = 0.0
+	_tell(0 if host else 1, "loading", _loads)
+	for id: int in (who.keys() if host else [1]):
+		if id != me():
+			_patient(id)
 
 
 func _in() -> void:
+	_patient(1)
 	_tell(1, "hello", {"version": _version(), "map": _map_mark(), "city": _map_name(), "name": name_, "trade": ""})
 
 
@@ -355,6 +384,7 @@ func _went(id: int) -> void:
 	_give_back(id)
 	who.erase(id)
 	doing.erase(id)
+	_loading.erase(id)
 	_radio_held.erase(id)
 	rates.forget(id)
 	_out.erase(id)
@@ -462,6 +492,10 @@ func _take(from: int, kind: String, data: Variant) -> void:
 					_tell(0, "who", who)
 				changed.emit()
 		"pose": _pose(from, data)
+		"loading":
+			if host or from == 1:
+				_loading[from] = data
+				_patient(from)
 		"doing":
 			doing[from] = data
 			if data[0] == "":
@@ -657,6 +691,8 @@ func _every(what: String, secs: float) -> bool:
 func _process(delta: float) -> void:
 	_answers()
 	_radio_feed(delta)
+	if on:
+		_say_loading()
 	if not _going.is_empty():
 		_see_off()
 	if not ready_():

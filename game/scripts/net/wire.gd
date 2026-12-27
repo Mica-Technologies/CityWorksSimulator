@@ -18,6 +18,7 @@ static func sane(kind: String, d: Variant) -> bool:
 	match kind:
 		"hello": return d is Dictionary and _keys(d, {"version": TYPE_STRING, "map": TYPE_STRING, "name": TYPE_STRING})
 		"no", "chat": return d is String and d.length() < 2000
+		"loading": return d is bool
 		"trade": return d is String and d.length() < 40 or _list(d, 2, 3) and d[0] is String and d[0].length() < 40 and d[1] is bool
 		"welcome": return d is Dictionary and _keys(d, {"who": TYPE_DICTIONARY, "saves": TYPE_DICTIONARY, "sites": TYPE_PACKED_BYTE_ARRAY}) and (not d.has("places") or packed(d.places)) and sane("who", d.who) and sane("clock", d.get("clock"))
 		"who": return d is Dictionary and d.size() <= 64 and d.keys().all(func(id: Variant) -> bool: return id is int and d[id] is Dictionary and _keys(d[id], {"name": TYPE_STRING, "trade": TYPE_STRING}))
