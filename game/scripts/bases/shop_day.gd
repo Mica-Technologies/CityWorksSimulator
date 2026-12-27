@@ -79,8 +79,7 @@ static func bay(p: Premises.Place, space: PhysicsDirectSpaceState3D, but: Array[
 	for i: int in [0, bays.size() - 1]:
 		var at := p.at(bays[i][0], 0.0, bays[i][1])
 		q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.3, 0))
-		var mate := Party.mates.values().any(func(m: Mate) -> bool: return m.truck_at.origin.distance_to(at) < 4.0)
-		if not mate and space.intersect_shape(q, 1).is_empty():
+		if not Party.taken(at, Vector3(0, 0, 1)) and space.intersect_shape(q, 1).is_empty():
 			return [at, Vector3(0, 0, 1)]
 	return []
 

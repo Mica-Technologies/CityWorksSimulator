@@ -9,6 +9,7 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 /** The role of a pole that carries it, next to the ones in grid.mjs. */
 export const HIGH = 128;
 const APART = 78;                   // metres between steel poles
+const FIRST = 110;                  // and at most this from the frame in a yard, or poles along its own street lead there
 /** What a metre of each class of street costs: the line keeps to the big ones, and out of the middle of town. */
 const COST = { main: 1, major: 1, industrial: 1.1, minor: 1.3, collector: 2 };
 
@@ -43,6 +44,13 @@ function way(net, legs, from, there) {
 	}
 }
 
+/** How far along a street a place beside it is. */
+function nearS(e, p) {
+	let s = 0, d = Infinity;
+	for (let q = 0; q <= e.len; q += 4) { const k = dist(e.path.at(q), p); if (k < d) { d = k; s = q; } }
+	return s;
+}
+
 /** `poles` is the flat list of grid.json. `spot(e, s, side, o, hw)` takes a free place beside the sidewalk or gives null. */
 export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 	const kv = MAP.power?.high?.kv;
@@ -55,20 +63,29 @@ export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 	const join = (a, b) => { if (a !== b && !spans.some(([c, d]) => (c === a && d === b) || (c === b && d === a))) { spans.push([a, b]); longest = Math.max(longest, dist([at[a][0], at[a][2]], [at[b][0], at[b][2]])); } };
 	/** The poles of a street, from its first corner to its second. */
 	const along = (e) => {
-		if (taken.has(e.id)) return taken.get(e.id);
+		if (!taken.has(e.id)) taken.set(e.id, lay(e, 0, e.len, hash2(e.name.length, e.name.charCodeAt(0), 21) < 0.5 ? 1 : -1));
+		return taken.get(e.id);
+	};
+	/** The same for a part of it, from `s0` to `s1`. */
+	const lay = (e, s0, s1, side) => {
 		const out = [];
 		for (const i of byEdge.get(e.id) || []) {
+			if (s0 > 0 || s1 < e.len) { const s = nearS(e, [poles[i], poles[i + 2]]); if (s < s0 || s > s1) continue; }
 			const p = [poles[i], poles[i + 2]], f = [poles[i + 3], poles[i + 4]];
 			poles[i + 7] |= HIGH;
 			put('pole_high', p, poles[i + 1], f);
 			out.push(point(p, poles[i + 1], f, 0, e.id)); wood++;
 		}
 		if (!out.length) {
-			const side = hash2(e.name.length, e.name.charCodeAt(0), 21) < 0.5 ? 1 : -1, lo = (e.ends[0].cut || 0) + 8, hi = e.len - (e.ends[1].cut || 0) - 8, n = Math.max(1, Math.round((hi - lo) / APART));
+			const lo = Math.max(s0, (e.ends[0].cut || 0) + 8), hi = Math.min(s1, e.len - (e.ends[1].cut || 0) - 8), n = Math.max(1, Math.round((hi - lo) / APART));
+			let missed = false;
 			for (let k = 0; k <= n; k++) {
 				let q = null;
 				const s = lo + ((hi - lo) * k) / n;
-				for (const d of [0, 5, -5, 10, -10, 16, -16]) q ||= s + d > lo - 1 && s + d < hi + 1 ? spot(e, s + d, side, 0.75, 0.45) : null;
+				// Farther along where buildings stand right behind the sidewalk, and over the street before two in a row are left out.
+				for (const [sd, l] of [[side, [0, 5, -5, 10, -10, 16, -16, 20, -20, 25, -25, 30, -30]], [-side, missed ? [0, 5, -5, 10, -10, 16, -16, 25, -25] : []]])
+					for (const d of l) q ||= s + d > lo - 1 && s + d < hi + 1 ? spot(e, s + d, sd, 0.75, 0.45) : null;
+				missed = !q;
 				if (!q) continue;
 				put('pole_steel', q.p, q.y, q.f);
 				solid(q.p, q.y + 3, 0.3, 3, 0.3, q.f);
@@ -76,7 +93,6 @@ export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 			}
 		}
 		for (let k = 1; k < out.length; k++) join(out[k - 1], out[k]);
-		taken.set(e.id, out);
 		return out;
 	};
 	/** A run of streets, one after the other. Returns its first pole and its last. */
@@ -93,7 +109,19 @@ export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 	};
 	// Where the line stands in the yard: the steel pole behind the big transformers (`substation` in line_prefabs.mjs).
 	const own = yards.map((y) => { const x = [-y.f[1], y.f[0]]; return point(add(add(y.m, mul(x, -14)), mul(y.f, -25.8)), y.y, y.f, 2); });
-	const near = (i, j) => { if (j >= 0) join(own[i], j); };
+	const asked = [], near = (i, j) => { if (j >= 0) asked.push([i, j]); }, leads = new Map();
+	const apart = (a, b) => dist([at[a][0], at[a][2]], [at[b][0], at[b][2]]);
+	/** The poles along the street of a yard, from the yard to the corner where its way begins. */
+	const lead = (i) => {
+		if (leads.has(i)) return leads.get(i);
+		const { e, s, side, root } = yards[i], up = root === e.b;
+		let l = taken.get(e.id);
+		if (l) l = l.filter((k) => { const q = nearS(e, [at[k][0], at[k][2]]); return up ? q > s - 20 : q < s + 20; });
+		else for (const sd of [side, -side]) if (!l?.length) l = up ? lay(e, s + 8, e.len, sd) : lay(e, 0, s - 8, sd);
+		if (!up) l = l.slice().reverse();
+		leads.set(i, l);
+		return l;
+	};
 	const gates = new Set(net.nodes.map((n, i) => (n.gate || legs[i].length === 1 ? i : -1)).filter((i) => i >= 0));
 	// The nearest to the edge of the map gets the line from outside. The others are joined on, each to the nearest that has one.
 	const out = yards.map((y) => way(net, legs, y.root, (n) => gates.has(n))), len = (l) => (l ? l.reduce((a, [e]) => a + e.len, 0) : Infinity);
@@ -107,6 +135,15 @@ export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 		if (!l) { log(`no way for the high line to ${yards[i].name}`); continue; }
 		const [a, b] = run(l);
 		if (a < 0) join(own[i], own[j]); else { near(i, a); near(j, b); }
+	}
+	// Last, when it is known which streets have it anyway.
+	for (const [i, j] of asked) {
+		const there = taken.get(yards[i].e.id) || [];
+		if (there.includes(j)) { join(own[i], there.reduce((a, b) => (apart(own[i], b) < apart(own[i], a) ? b : a))); continue; }
+		const l = apart(own[i], j) > FIRST ? lead(i) : [];
+		if (!l.length) { join(own[i], j); continue; }
+		join(own[i], l[0]);
+		join(l.at(-1), j);
 	}
 	log(`high line: ${kv} kV, ${wood} wooden poles made taller, ${steel} of steel, ${spans.length} spans, the longest ${Math.round(longest)} m`);
 	// `of`: the street each stands in, -1 for the frames in the yards.
