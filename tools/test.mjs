@@ -124,6 +124,9 @@ jobs.push(['world-testlook', ['res://scenes/world_test.tscn', '--', '--test', '-
 // Careers that released versions saved: see tests/saves.
 jobs.push(['old-saves', ['res://scenes/old_saves_test.tscn', '--', '--test']]);
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
+jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
+for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
 const DRY = path.join(root, '.tmp', 'dry');
 jobs.push(['dry', ['res://scenes/dry_test.tscn', '--', '--test', '--map=testdry', `--maps=${DRY}`]]);
