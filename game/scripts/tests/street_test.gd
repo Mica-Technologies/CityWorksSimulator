@@ -239,6 +239,29 @@ func _road() -> void:
 	c.give_up()
 	await wait(0.1)
 	ok(game.main.traffic.closed.is_empty(), "and open again")
+	# The wrong paint in the striper is noticed before it is on the road, and what is on the road can be put right.
+	c.take(c.make("centre"))
+	await c.go_to(c.active)
+	c.truck.mode = "caution"
+	c.active.info.out = true
+	c.helper.on = true
+	c.hands.paint = "white"
+	c.hands.take("striper")
+	c.helper.refresh()
+	ok(c.helper.step.get("id", "") == "put_striper", "white in the striper for a yellow line: it goes back first: %s" % c.helper.step.get("do", ""))
+	c.helper.on = false
+	var line := c.strips[0]
+	for k in 30:
+		c._worked("striper", line.at(k * 0.1)[0], line.at(k * 0.1)[1], 0.1)
+	ok(line.colour == RoadCrew.PAINT.white and line.covered() > 0.05, "white paint where yellow belongs is white")
+	line.thick.fill(1.0)
+	ok(line.done() and not c._done_work()[0][1], "a yellow line painted white is not finished work")
+	c.hands.paint = "yellow"
+	c._worked("striper", line.at(0.0)[0], line.at(0.0)[1], 0.1)
+	ok(line.colour == RoadCrew.PAINT.yellow and line.covered() < 0.05, "and with yellow the line starts again")
+	c.hands.give()
+	c.give_up()
+	await wait(0.1)
 	# Wire that lies in the slot has been used.
 	c.take(c.make("loopcut"))
 	await c.go_to(c.active)

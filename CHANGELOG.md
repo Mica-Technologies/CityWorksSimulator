@@ -66,6 +66,8 @@ What has landed since the second pre-release.
 - **Traffic signals:** a flash transfer relay pulled out of a running cabinet takes its two reds with it, as it should, and drivers
   treat a street that has no light in flash as dark
 - **Traffic signals:** the radio hub no longer asks you to set its aim
+- **Road crew:** with the wrong color in the striper, the walk-through sends you back to change it. A line painted in the wrong
+  color no longer counts as finished, and you can paint it again
 - A signal call isn't finished while the controller has a phase on OMIT, ignores its day plan or fails its database check
 - **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
   tipped in the wrong place. A round you saved in an older version carries on
