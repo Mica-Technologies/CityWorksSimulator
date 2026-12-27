@@ -106,15 +106,15 @@ static func tyre(kit: Dictionary, at: Vector3, r: float, w: float, sides := 20) 
 
 
 ## A truck's wheel: a deep steel dish with hand holes and a ring of nuts. A `twin` has its mate behind it and its
-## dish turned in; the one that steers has its hub standing out.
-static func truck_wheel(kit: Dictionary, at: Vector3, r: float, w: float, twin := false) -> void:
+## dish turned in, `sunk` metres; the one that steers has its hub standing out.
+static func truck_wheel(kit: Dictionary, at: Vector3, r: float, w: float, twin := false, sunk := 0.13) -> void:
 	var s := signf(at.x)
 	var out := v3(s, 0, 0)
 	tyre(kit, at, r, w)
 	if twin:
 		tyre(kit, at - out * (w + 0.05), r, w)
 	var h := w / 2.0
-	var deep := h - 0.13 if twin else h - 0.03
+	var deep := h - sunk if twin else h - 0.03
 	lathe(kit, "rim", at, out, [[r * 0.70, h - 0.012], [r * 0.66, h + 0.004], [r * 0.57, deep], [r * 0.30, deep + (0.0 if twin else 0.014)]], 18)
 	lathe(kit, "steel", at, out, [[r * 0.30, deep], [r * 0.28, deep + 0.014], [r * 0.17, deep + 0.014], [r * 0.14, deep + 0.092], [0.0, deep + 0.098]], 12)
 	# Behind the holes it is dark.

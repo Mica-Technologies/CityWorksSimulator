@@ -286,8 +286,7 @@ func _set_the_scene() -> void:
 		post = HandPost.make(t, active.edge, s, s, Railway.STOP + 1.0)
 		active.info.alone = 60.0
 	elif active.kind == "flagger":
-		var g := _closure(t.net.edges[active.edge])
-		post = HandPost.make(t, active.edge, float(active.s) + IN + ZonePlan.start(g), float(active.s) + IN + ZonePlan.finish(g), ZonePlan.LINE)
+		post = PoliceShare.hand_post(t, _ends())
 		active.info.alone = 60.0
 	elif active.kind == "radar":
 		_stream = [4.5, _far_off(t, active.edge, active.at)]
@@ -557,6 +556,13 @@ const IN := -2.5                     # where their work begins, from the place o
 ## One lane for both directions, past a crew with their truck and the officer's car behind it.
 static func _closure(e: Dictionary) -> Dictionary:
 	return ZonePlan.shape("flag", e.cls, int(e.mph), false, 34.0, 0.0)
+
+
+## Where the lane they share begins and ends, and how far before it cars stop. Another computer that runs these streets is
+## told the same: with other lines there, whoever waits would count as being in the lane, and no turn would ever come.
+func _ends() -> Array:
+	var g := _closure(game.main.traffic.net.edges[active.edge])
+	return ["edge", active.edge, float(active.s) + IN + ZonePlan.start(g), float(active.s) + IN + ZonePlan.finish(g), ZonePlan.LINE]
 
 
 ## The lane is shared by the same rule as at every other work zone: the paddles say who may come, and nobody comes to it
@@ -956,7 +962,7 @@ func _safe() -> void:
 			# One who was told to stop and is still braking is nobody's fault.
 			if i >= 0 and post.says[i] == Officer.STOP and post.since[i] < 5.0:
 				continue
-			blame(8, "Stepped into a lane before stopping it")
+			blame(8, "Stepped into a lane before stopping it" if post else "Stepped out in front of a moving car")
 			if not vest:
 				blame(7, "Worked in the road without the vest")
 	if not vest and (directing and post.orders > 0 or not placed.is_empty()):
@@ -1154,7 +1160,7 @@ func _told_of() -> Dictionary:
 		var s := _along_edge(game.main.traffic.net.edges[active.edge], active.at)
 		at = ["edge", active.edge, s, s, Railway.STOP + 1.0]
 	elif post:
-		at = ["edge", active.edge, float(active.s) - 22.0, float(active.s) + 22.0, 7.0]
+		at = _ends()
 	var near := far(active) < 200.0
 	return {"by": Party.me(), "post": at, "on": directing, "counts": not directing and active.kind == "letout" and bool(active.site.cab.sw.police_manual) and not active.info.over,
 		"says": Array(post.says) if post else [], "sees": [vest, bool(game.player._torch.visible), GameState.night > 0.35], "at": game.player.global_position.snapped(Vector3.ONE * 0.5) if directing else Vector3.ZERO,
@@ -1403,11 +1409,43 @@ func _roll_to(k: int) -> void:
 	if not active.info.has("lengths"):
 		active.info.lengths = {}
 	active.info.lengths[k] = true_length(k)
+	active.info.get_or_add("at_least", {})[k] = [skid_speed(got, _road()), _road(), _limit(k)]
 	GameState.toast.emit("%s: %s." % [label(k).capitalize().replace("Suv", "SUV"), feet(got)], "good")
 
 
 static func cars(n: int) -> String:
 	return "1 car" if n == 1 else "%d cars" % n
+
+
+## How well tires hold when they are locked: the drag factor of a crash report.
+const HOLDS := {"dry": 0.62, "wet": 0.45, "snowy": 0.25}
+
+
+## The least speed a car had when its wheels locked, in mph, from the length of its skid in metres: the square root of
+## thirty times the feet times the drag factor. What it still had when it hit comes on top.
+static func skid_speed(m: float, road: String) -> int:
+	return int(sqrt(30.0 * maxf(0.0, m) / 0.3048 * HOLDS[road]))
+
+
+func _road() -> String:
+	var w: int = game.main.sky.weather
+	return "snowy" if game.main.traffic.slick.is_valid() else ("wet" if w >= SkyDome.RAIN else "dry")
+
+
+## The limit on the street a car came from, in mph, or 0.
+func _limit(k: int) -> int:
+	var s: SignalSite = active.get("site")
+	if s == null or event.is_empty():
+		return 0
+	var came: Vector3 = (event.wrecks[k] as Wreck).came
+	var best := 0.7
+	var mph := 0
+	for a: Dictionary in s.approaches:
+		var like := Vector2(a.heading[0], a.heading[1]).dot(Vector2(came.x, came.z).normalized())
+		if like > best:
+			best = like
+			mph = int(game.main.world.net.edges[int(game.main.world.net.nodes[int(s.d.node)].legs[int(a.leg)].e)].mph)
+	return mph
 
 
 static func feet(m: float) -> String:
@@ -1469,9 +1507,19 @@ func request_ambulance(at: Vector3, nature: String) -> void:
 	GameState.toast.emit("Dispatch: an ambulance is on the way to you.", "info")
 
 
+## Whether somebody stands there whom the officer has not said a word to yet.
+func _unasked() -> bool:
+	if active.kind == "disabled":
+		return things.has("talk") and active.info.talked.is_empty()
+	return range(2).any(func(k: int) -> bool: return things.has("who%d" % k) and not active.info.talked.has(k))
+
+
 ## A tow truck for what cannot drive away. The same: it comes by itself when nobody else takes it.
 func request_tow(at: Vector3) -> void:
 	if active.is_empty() or active.info.tow >= 0.0:
+		return
+	if _unasked():
+		GameState.toast.emit("\"Tidewrack Towing. We can come right over. Is everybody all right there? Check on them first, then call us back.\"", "warn")
 		return
 	if active.kind == "crash" and (active.info.measured.size() < 2 or active.info.photos.size() < 2):
 		blame(4, "Had the cars towed before the scene was measured and photographed")
@@ -1493,6 +1541,9 @@ func _timers(delta: float) -> void:
 			GameState.toast.emit("The ambulance crew has the driver. They'll be fine.", "good")
 			if not event.is_empty() and i.hurt >= 0 and event.people.size() > i.hurt and is_instance_valid(event.people[i.hurt]):
 				event.people[i.hurt].visible = false
+	if i.tow < 0.0 and not event.is_empty() and event.lifted:
+		# Another player's truck has come for them before anybody here asked.
+		i.tow = 0.0
 	if i.tow >= 0.0 and i.tow < TOW:
 		# A truck that is on its way is waited for, but not for ever.
 		i.towing = float(i.get("towing", 0.0)) + delta
@@ -1549,9 +1600,19 @@ func sketch() -> Array:
 
 # ---------------------------------------------------------------- how it stands
 
+## What can only be done while the cars are there may be left once they are gone: it costs marks, and holds nobody up.
 func checks() -> Array:
 	if active.is_empty():
 		return []
+	var out := _checks()
+	if active.info.hauled:
+		for q: Array in out.slice(0, -2):
+			if q.size() < 3 and not q[1] and not str(q[0]).begins_with("Ambulance"):
+				q.append(true)
+	return out
+
+
+func _checks() -> Array:
 	var i: Dictionary = active.info
 	var out := []
 	match active.kind:
@@ -1571,7 +1632,7 @@ func checks() -> Array:
 			out.append(["Pictures of both cars", i.photos.size() > 1 or i.hauled, true])
 			out.append(["Cars towed", i.hauled])
 	if active.kind != "radar":
-		out.append(["All your gear is back in the car", packed() and (not out.is_empty() and out[0][1])])
+		out.append(["All your gear is back in the car", packed() and (i.hauled or not out.is_empty() and out[0][1])])
 	out.append(["Report written on the tablet", i.log])
 	return out
 
@@ -1637,8 +1698,17 @@ func close(said: String) -> Dictionary:
 func _missed(notes: Array) -> int:
 	var n := 0
 	var off := []
+	if active.kind in ["crash", "disabled"]:
+		if not active.info.protected:
+			off.append([6, "Your car never covered the scene"])
+		if _most_out() < FLARES:
+			off.append([4, "The scene was never marked off with flares or cones"])
+		if active.info.talked.is_empty():
+			off.append([6, "Nobody was asked if they were all right"])
 	match active.kind:
 		"crash":
+			if not active.info.talked.is_empty() and (active.info.talked.size() < 2 or active.info.talked.values().min() < 2):
+				off.append([5, "Both drivers should be heard before the cars go"])
 			if active.info.measured.size() < 2:
 				off.append([6, "Both skids should be measured before the tow"])
 			if active.info.photos.size() < 2:
@@ -1774,12 +1844,13 @@ Hold the left turns when they block the cars behind them, and give them the road
 Put every switch back before you go. The rest of the cabinet belongs to the signal crew."""],
 	["A crash scene", """1. Stop your car between the crash and the traffic with the light bar on.
 2. Put flares or cones out behind it.
-3. Check on people first. If somebody is hurt, ask for an ambulance from the Jobs page or your phone.
+3. Check on people first. If somebody is hurt, ask for an ambulance from the Jobs page or your phone. The tow truck only comes once you have talked to them.
 4. Hear both drivers. Be kind. They have had a bad day.
 5. Take a picture of each car, with {work} at the car or with your phone.
 6. Roll the measuring wheel from where the skid begins to where the car stands.
 7. Ask for a tow truck. When the cars are gone, pick up your gear.
-8. Say what happened on the report. The skids, the lights and what people saw should fit together."""],
+8. The report works out from each skid how fast that car was going at the very least. A wet road makes the same speed leave a longer skid.
+9. Say what happened on the report. The skids, the lights and what people saw should fit together."""],
 	["A car broken down", """Block the lane with your car and put flares behind it, as at a crash. Make sure the driver is all right and off the road, then ask for a tow truck from the Jobs page or your phone. Stay until the car is gone, and pick up your gear."""],
 	["The school crossing", """1. Walk out to the middle in a gap, before the kids step off the curb.
 2. Stop the cars. Give them a few seconds, and make sure every one of them stands still.

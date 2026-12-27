@@ -36,15 +36,16 @@ static func roots() -> PackedStringArray:
 	return _asked() + [ProjectSettings.globalize_path("res://maps"), here.path_join("maps"), here.path_join("../Resources/maps").simplify_path(), ProjectSettings.globalize_path("user://maps")]
 
 
-## The maps that can be played. One that is made for another version of the game, or not all there, is left out: see `shut`.
-static func all() -> Array[Dictionary]:
+## The maps a player may choose from. One that is made for another version of the game, or not all there, is left out: see
+## `shut`. So is one that is only there to test the tools with and says `playable: false`, unless `hidden` asks for it as well.
+static func all(hidden := false) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for root in roots():
 		if not DirAccess.dir_exists_absolute(root):
 			continue
 		for d in DirAccess.get_directories_at(root):
 			var info := read(root.path_join(d))
-			if not info.is_empty() and why_shut(info) == "" and not out.any(func(m: Dictionary) -> bool: return m.id == info.id):
+			if not info.is_empty() and (hidden or info.get("playable", true)) and why_shut(info) == "" and not out.any(func(m: Dictionary) -> bool: return m.id == info.id):
 				out.append(info)
 	return out
 
@@ -177,12 +178,13 @@ static func offers(trade: String) -> bool:
 	return l.is_empty() or trade in l
 
 
+## By its id, hidden or not. An id that is not there gives a map to play on.
 static func find(id: String) -> Dictionary:
-	var list := all()
-	for m in list:
+	for m in all(true):
 		if m.id == id:
 			return m
 	# That one is not here, or not all of it: the first map if it is, or else any.
+	var list := all()
 	for m in list:
 		if m.id == FIRST:
 			return m

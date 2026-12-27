@@ -65,7 +65,7 @@ static func _begin_fire(p: PowerJobs, j: Dictionary) -> void:
 	j.where = {"cutout": p.g.pole_at(j.pole), "top": foot, "wire": foot, "people": foot}
 	j.at = foot
 	j.acts = [PowerJobs.GEAR,
-		a.call("see", "top", "look", "Look at the top of the pole", "Look up at the pole that burns.", {"place": by, "say": "The wood glows under the insulator, and the street lights are still on.", "know": "The pole burns, and the line is live", "why": "It leaks only a little current. That's enough to light wood, and far too little to blow a fuse."}),
+		a.call("see", "top", "look", "Look at the top of the pole", "Look up at the pole that burns.", {"place": by, "say": "The wood is burning under the insulator, and the street lights are still on.", "know": "The pole burns, and the line is live", "why": "It leaks only a little current. That's enough to light wood, and far too little to blow a fuse."}),
 		a.call("people", "people", "hands", "Set up the barrier", "Set up the barrier, and keep the firefighters behind it.", {"needs": ["see"], "place": by, "check": "People kept back", "why": "If the top burns through, the wire comes down with it.", "fx": func() -> void: p.t.piece("barrier", PowerModels.barrier, j.barrier)}),
 		a.call("take", "cutout", "stick", "Open it, take the tube and tag it", "Go to the street's fuse. Open it with the stick, lift the tube out and hang your tag.", {"needs": ["see"], "safe": ["ppe"], "harm": [20, "Opened a cutout without gloves or suit"], "place": fuse, "check": "Fuse out and tagged", "why": "It hasn't blown, so everything past it is live. One pull, all the way.", "fx": func() -> void:
 			p._tap_tag(j.pole)
@@ -73,7 +73,8 @@ static func _begin_fire(p: PowerJobs, j: Dictionary) -> void:
 		a.call("test", "wire", "meter", "Test that the line is dead", "Back at the pole, from the bucket: test the line.", {"needs": ["take"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": by, "read": "Tester works. On the line: no voltage", "check": "The line tested dead"}),
 		a.call("ground", "wire", "stick", "Ground the line", "Ground it: the neutral end first, then the line.", {"needs": ["test"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": by, "check": "The line was grounded", "fx": func() -> void: p.t.piece("ground", PowerModels.clamp_.bind(Vector3(0, -2.4, 0)), PowerJobs._by(p._span_frame(on, j.span[1], 0.0, 0.0), Vector3(0.5, 11.95, -0.13)))}),
 		a.call("douse", "top", "hold", "Put the fire out", "Put it out with the extinguisher, and scrape the burned wood down to where it's sound.", {"needs": ["see"], "safe": ["take", "test", "ground", "ppe"], "harm": [PowerTrade.SHOCK, "Went at a fire on a live line"], "bare": PowerJobs.BARE, "place": by, "check": "Fire out", "say": "It's charred a finger deep. The pole will stand.", "why": "Water and hot wood both carry current. That's why the firefighters waited for you.", "fx": func() -> void:
-			p.t.gone("smoke")
+			for k: String in ["smoke", "flame", "glow"]:
+				p.t.gone(k)
 			p.t.piece("char", charred.bind(false), p._at_pole(on))}),
 		a.call("pin", "top", "hold", "Put in a new pin and insulator", "Set a new pin and insulator in sound wood, and tie the wire in.", {"needs": ["douse"], "safe": ["ground", "ppe"], "harm": PowerJobs.LIVE, "bare": PowerJobs.BARE, "place": by, "part": "pole_pin", "check": "New insulator up", "why": "The old one is caked with dust. Mud on it is what started this.", "fx": func() -> void: p.t.piece("pin", pin, p._at_pole(on))}),
 		a.call("unground", "wire", "stick", "Take the ground off", "Take the ground off: the line first, the neutral last.", {"needs": ["pin", "ground"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": by, "check": "The ground is off", "fx": func() -> void: p.t.gone("ground")}),
@@ -92,9 +93,21 @@ static func _build_fire(p: PowerJobs, j: Dictionary) -> void:
 	var on: int = j.span[0]
 	var f := p._at_pole(on)
 	p.t.piece("char", charred.bind(true), f)
-	p.t.pieces.smoke = TrashFx.stream(p.t.root, p.t.root.to_local(f * Vector3(0, 11.7, 0)), "smoke", Vector3(0.12, 0.2, 0.12))
-	p.t.pieces.smoke.amount_ratio = 0.3
+	p.t.pieces.smoke = TrashFx.stream(p.t.root, p.t.root.to_local(f * Vector3(0, 11.7, 0)), "smoke", Vector3(0.15, 0.3, 0.15))
+	# It has burned for a while when anybody gets here: the smoke stands over the roofs from the first moment.
+	p.t.pieces.smoke.preprocess = 5.0
+	p.t.pieces.smoke.visibility_aabb = AABB(Vector3(-6, -3, -6), Vector3(14, 22, 14))
 	p.t.pieces.smoke.emitting = true
+	p.t.pieces.flame = TrashFx.stream(p.t.root, p.t.root.to_local(f * Vector3(0, 11.35, 0)), "flame", Vector3(0.16, 0.4, 0.16))
+	p.t.pieces.flame.preprocess = 1.0
+	p.t.pieces.flame.emitting = true
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.48, 0.14)
+	glow.light_energy = 5.0
+	glow.omni_range = 16.0
+	p.t.root.add_child(glow)
+	glow.global_position = f * Vector3(0, 11.9, -0.9)
+	p.t.pieces.glow = glow
 	var side := f.basis.x
 	j.barrier = Transform3D(Basis.looking_at(side, Vector3.UP), p.t.ground(f.origin + side * 6.0 + Vector3(0, 0.5, 0)))
 	p.t.thing("people", "Sidewalk", PowerJobs._by(j.barrier, Vector3(0, 0.7, 0)), Vector3(1.0, 1.2, 0.8), false, {"arm": 3.2})
@@ -115,9 +128,17 @@ static func balloon(k: Dictionary) -> void:
 static func charred(k: Dictionary, hot: bool) -> void:
 	Hardware.tube(k, "dull", [Vector3(0, 10.75, 0), Vector3(0, 11.0, 0), Vector3(0, 11.5, 0), Vector3(0, 11.77, 0)], [0.116, 0.124, 0.121, 0.112], 10)
 	if hot:
-		for q: Array in [[0.4, 11.25], [1.6, 11.45], [-0.7, 11.55], [2.7, 11.1]]:
-			var o := Vector3(sin(q[0]), 0, -cos(q[0])) * 0.117
-			Hardware.tube(k, "w_orange", [o + Vector3(0, q[1] - 0.07, 0), o + Vector3(0.01, q[1], 0), o + Vector3(0, q[1] + 0.06, 0)], [0.004, 0.016, 0.004], 5)
+		# Embers all the way round, and tongues of fire that show against a bright sky, where the soft ones do not.
+		for i in 14:
+			var a := i * 2.4
+			var y := 10.85 + fmod(i * 0.37, 0.85)
+			var o := Vector3(sin(a), 0, -cos(a)) * 0.118
+			Hardware.tube(k, "ember", [o + Vector3(0, y - 0.09, 0), o + Vector3(0.012, y, 0), o + Vector3(0, y + 0.08, 0)], [0.006, 0.028, 0.006], 5)
+		for i in 6:
+			var a := i * 1.05
+			var o := Vector3(sin(a), 0, -cos(a)) * 0.13
+			var y := 11.2 + fmod(i * 0.23, 0.5)
+			Hardware.tube(k, "ember", [o + Vector3(0, y, 0), o * 1.35 + Vector3(0, y + 0.16, 0), o * 0.9 + Vector3(0, y + 0.42, 0), o * 0.5 + Vector3(0, y + 0.62 + 0.12 * (i % 3), 0)], [0.02, 0.075, 0.045, 0.004], 6)
 
 
 static func pin(k: Dictionary) -> void:

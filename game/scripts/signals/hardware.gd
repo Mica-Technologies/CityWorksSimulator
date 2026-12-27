@@ -80,6 +80,11 @@ static func mat(key: String) -> Material:
 		"far_top": m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.9
 		"far_leg": m.albedo_color = Color(0.055, 0.065, 0.10); m.roughness = 0.9
 		"far_skin": m.albedo_color = Color(0.42, 0.27, 0.19); m.roughness = 0.8
+		"ember":
+			m.albedo_color = Color(0.9, 0.25, 0.02)
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.30, 0.03)
+			m.emission_energy_multiplier = 4.0
 		"bike_white", "bike_red":
 			m.albedo_color = Color(1, 1, 1) if key == "bike_white" else Color(0.8, 0.02, 0.02)
 			m.emission_enabled = true

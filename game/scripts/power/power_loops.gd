@@ -21,7 +21,7 @@ const PARTS := {
 const TELLS := {
 	"loop": "the last red indicator and the first white one were in cabinets next to each other: the fault was in the cable between them.",
 	"elbow": "the elbow was black, with thin burned lines running down to the metal.",
-	"pad_tx": "the gauge had been past 140 °C, and the winding measured 0.2 ohms.",
+	"pad_tx": "the oil had been at 290 °F, and the winding measured 0.2 ohms.",
 	"car_pad": "the car stood where the cabinet belongs.",
 	"dig_in": "the bucket of the digger was still hooked under it.",
 }
@@ -390,7 +390,7 @@ func _begin_pad_tx(j: Dictionary) -> void:
 	var off := ["pull_in%d" % b, "pull_out%d" % b]
 	_dark(j, [j.ring[b]])
 	j.acts = [PowerJobs.GEAR, _unlock(j, b, []),
-		PowerJobs._a("hot", "can%d" % b, "hands", "Read the gauge", "Read the temperature gauge, and its red pointer.", {"needs": ["open%d" % b], "place": nm, "say": "96 °C now, and the red pointer stopped at 143.", "know": "The oil had been at 143 °C", "why": "The red pointer stays at the hottest it ever got. Every air conditioner on the street hangs on this one."}),
+		PowerJobs._a("hot", "can%d" % b, "hands", "Read the gauge", "Read the temperature gauge, and its red pointer.", {"needs": ["open%d" % b], "place": nm, "say": "205 °F now, and the red pointer stopped at 290.", "know": "The oil had been at 290 °F", "why": "The red pointer stays at the hottest it ever got. Every air conditioner on the street hangs on this one."}),
 		jobs._call("ask", "Call operations: the transformer has to come out", "Tell operations what you found, and ask to take it out of the loop.", "Operations: go ahead. Close the loop first, so the ones past you stay on. A bigger one is on your truck.", {"needs": ["hot"], "check": "Operations gave you the clearance"})]
 	j.acts += _close_loop(j, ["ask"], [], [], {"why": "You're about to cut the loop at this cabinet. Now the houses past it get their power from the other end."})
 	j.acts += [
