@@ -20,11 +20,19 @@ static func plan(index: SnowField, home: Vector2, rng: RandomNumberGenerator, cl
 	var sort: Array = classes[rng.randi() % classes.size()]
 	for e in index.net.edges.size():
 		var d: Dictionary = index.net.edges[e]
-		if d.cls in sort and not _posts(d) and int(d.n) == 1 and float(d.len) > 90.0 and r._plain(e) and index.hill(e) < SnowRoute.HILL and SnowRoute._mid(d).distance_to(home) < 2600.0:
+		if d.cls in sort and not _posts(d) and int(d.n) == 1 and float(d.len) > 90.0 and float(d.len) < most * 1.5 and r._plain(e) and index.hill(e) < SnowRoute.HILL and SnowRoute._mid(d).distance_to(home) < 2600.0:
 			list.append(e)
 	if list.is_empty():
 		return []
-	return r.stretch(list[rng.randi() % list.size()], most).filter(func(e: int) -> bool: return int(index.net.edges[e].n) == 1 and not _posts(index.net.edges[e]))
+	var out := []
+	var long := 0.0
+	for e: int in r.stretch(list[rng.randi() % list.size()], most):
+		var d: Dictionary = index.net.edges[e]
+		# The next block of the street may be a very long one.
+		if int(d.n) == 1 and not _posts(d) and (out.is_empty() or long + float(d.len) < most * 1.5):
+			out.append(e)
+			long += float(d.len)
+	return out
 
 
 ## A lane for bicycles behind posts, along the curb: no place for a truck.
@@ -59,14 +67,14 @@ static func plan_signs(index: SnowField, home: Vector2, rng: RandomNumberGenerat
 	var fits := func(e: int) -> bool:
 		var d: Dictionary = index.net.edges[e]
 		return int(d.n) == 1 and not _posts(d) and r._plain(e) and index.hill(e) < SnowRoute.HILL and not sides.call(e).is_empty()
-	var list := range(index.net.edges.size()).filter(func(e: int) -> bool: return fits.call(e) and float(index.net.edges[e].len) > 90.0 and SnowRoute._mid(index.net.edges[e]).distance_to(home) < 2600.0)
+	var list := range(index.net.edges.size()).filter(func(e: int) -> bool: return fits.call(e) and float(index.net.edges[e].len) > 90.0 and float(index.net.edges[e].len) < most * 2.0 and SnowRoute._mid(index.net.edges[e]).distance_to(home) < 2600.0)
 	if list.is_empty():
 		return []
 	var out := []
 	var long := 0.0
 	for e: int in r.stretch(list[rng.randi() % list.size()], most * 2.0).filter(fits):
 		for side: int in sides.call(e):
-			if long < most * 1.7:
+			if out.is_empty() or long + float(index.net.edges[e].len) < most * 2.0:
 				out.append(Vector2i(e, side))
 				long += float(index.net.edges[e].len)
 	return out
