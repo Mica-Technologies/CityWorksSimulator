@@ -102,7 +102,7 @@ func _road() -> void:
 			else:
 				_add("wait_door", false, ["wait", "Wait"], "The door is opening.")
 			return
-		if s.rear < 0.5 and not s.rear_want and c.riders.due_off(i).any(func(r: Passenger) -> bool: return not r.on_wheels()):
+		if s.rear < 0.5 and not s.rear_want and c.riders.due_off(i).any(func(r: Passenger) -> bool: return not r.on_wheels() and not r.racked):
 			_press("open_rear", "rear", "Open the rear door.", "Those who get off go out the back, and nobody has to squeeze past.")
 			return
 		var line := c.riders.waiting(i) + c.riders.due_off(i)
@@ -110,7 +110,10 @@ func _road() -> void:
 			_press("ramp", "ramp", "Fold out the ramp.", "Somebody in a wheelchair is waiting for it.")
 			return
 		if not s.kneel_want and line.any(func(r: Passenger) -> bool: return r.need == "kneel" and r.state == Passenger.WAITING):
-			_press("kneel", "kneel", "Lower the front step.", "It saves somebody a high step up.")
+			_press("kneel", "kneel", "Lower the front step.", "The stroller rolls right in then." if line.any(func(r: Passenger) -> bool: return r.brings == "stroller" and r.state == Passenger.WAITING) else "It saves somebody a high step up.")
+			return
+		if c.bus.sys.at_rack:
+			_add("wait", false, ["wait", "Wait"], "Somebody's at the bike rack in front of the bus. Wait until they're clear.", "The brakes hold while they're there.")
 			return
 		if line.any(func(r: Passenger) -> bool: return r.runs):
 			_add("wait", false, ["wait", "Wait"], "Somebody's running for the bus. Give them a moment.", "It costs you a few seconds, and saves them the wait for the next one.")
