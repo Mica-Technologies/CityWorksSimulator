@@ -169,6 +169,7 @@ func show_app(name_: String) -> void:
 		"Messages": _messages(v)
 		"Calls": _calls(v)
 		"Phone": _own(v)
+		"Reader": game.crew.pages.tab("Reader", v)   # the parking officer's, which goes where the officer goes
 		"Weather": _weather(v)
 		"Money": _money(v)
 		"You": _you(v)
@@ -302,7 +303,7 @@ func _home(v: VBoxContainer) -> void:
 	g.add_theme_constant_override("h_separation", 12)
 	g.add_theme_constant_override("v_separation", 18)
 	v.add_child(g)
-	for q: Array in APPS:
+	for q: Array in APPS + ([["Reader", "report"]] if game.crew and "Reader" in game.crew.tabs() else []):
 		if q[0] == "You" and not game.upkeep.on() or q[0] == "Fuel" and not game.fueling.on() or game.roaming and q[0] in WORK:
 			continue
 		var cell := VBoxContainer.new()
@@ -350,6 +351,8 @@ func _jobs(v: VBoxContainer) -> void:
 				show_app("Jobs"), true)
 		return
 	b.add_child(UI.label(a.title, 24, UI.TEXT, true))
+	if game.crew and "Reader" in game.crew.tabs():
+		_button(b, "Open the reader", func() -> void: show_app("Reader"), true)
 	_say(b, a.place, 17, UI.MUTED)
 	_say(b, "“%s”" % a.text, 18)
 	if a.get("bike", "") != "":
