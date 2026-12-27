@@ -98,6 +98,8 @@ func _water() -> void:
 	var w := game.water
 	var net := w.net
 	await _begin(w)
+	for q: Array in [["clamp_6", "a 6-inch repair clamp"], ["clamp_8", "an 8-inch repair clamp"]]:
+		ok(Kit.a(q[0]) == q[1], "%s, not %s" % [q[1], Kit.a(q[0])])
 	# Against going once through every hydrant on this computer, however busy it is.
 	var scan := _cost(9, func() -> void:
 		for h in net.hydrants.size():

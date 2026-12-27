@@ -411,9 +411,11 @@ func inject(j: Dictionary) -> void:
 			var pairs := c.red_pairs()
 			j.info.relay = pairs[_rng.randi() % pairs.size()]
 			j.info.phase = c.on_relay(j.info.relay)[1]
-			if s.awake:
-				_to_red(s, c.on_relay(j.info.relay))
+			# Also at a signal that is asleep, as most are when the call comes in: it trips now, and stays tripped.
+			_to_red(s, c.on_relay(j.info.relay))
 			c.ftr[j.info.relay].bad = {"normal": true}
+			for i in 20:
+				s.tick()
 		"supply_weak":
 			c.supply.bad = {"tired": true}
 			c.warm = 0.5
@@ -536,13 +538,19 @@ func inject(j: Dictionary) -> void:
 ## then is told by all of them: a moment earlier, one of them can still have green and the monitor misses only the other.
 static func _to_red(s: SignalSite, chs: Array) -> void:
 	var was := true
+	var clock := s.ctl.clock
 	for i in 3000:
+		if i % 7 == 0:
+			# Cars that nobody sees, or one street could rest in green for good.
+			for d: Dictionary in s.ctl.detectors:
+				d.on = i % 70 < 21
 		var others := range(1, 9).any(func(ch: int) -> bool: return not ch in chs and s.ctl.out[ch] & 4 != 0)
 		var now: bool = s.cab.mode == Cabinet.NORMAL and others and chs.all(func(ch: int) -> bool: return s.ctl.out[ch] & 1 != 0)
 		if now and not was:
-			return
+			break
 		was = now
 		s.tick()
+	s.ctl.clock = clock
 
 
 static func Controller_need(p: Dictionary, q: int) -> float:
@@ -630,6 +638,20 @@ static func left_wrong(s: SignalSite) -> Array[String]:
 		out.append("No phase left on OMIT")
 	if p.mode != "TOD":
 		out.append("Controller back on its day plan")
+	for q in unheard(s):
+		out.append("Phase %d on recall while its detector is marked FAILED" % q if s.ctl.detectors.any(func(d: Dictionary) -> bool: return d.phase == q and d.get("open_loop", false)) else "No working detector marked FAILED")
+	return out
+
+
+## Phases with a detector the controller has been told not to hear, and no recall to give them a green without it:
+## whoever waits over that detector waits for good.
+static func unheard(s: SignalSite) -> Array[int]:
+	var out: Array[int] = []
+	var p := s.ctl.prog
+	for d: Dictionary in s.ctl.detectors:
+		var q := int(d.phase)
+		if d.get("failed", false) and p.in_use[q] and not (p.recall[q] or p.soft_recall[q] or p.max_recall[q]) and not q in out:
+			out.append(q)
 	return out
 
 

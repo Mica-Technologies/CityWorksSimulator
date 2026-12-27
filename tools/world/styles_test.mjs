@@ -58,7 +58,7 @@ for (const [name, own] of Object.entries(STYLES)) {
 }
 
 for (const dir of process.argv.slice(2)) {
-	const own = styleOf(JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8')).style), have = new Set(Object.keys(prefabs(own.prefabs))), found = {}, walls = new Set();
+	const map = JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8')), own = styleOf(map.style), have = new Set(Object.keys(prefabs(own.prefabs, map))), found = {}, walls = new Set();
 	for (const file of fs.readdirSync(path.join(dir, 'chunks'))) {
 		const b = fs.readFileSync(path.join(dir, 'chunks', file)), r = zlib.inflateSync(b.subarray(4)), l = r.readUInt32LE(0), h = JSON.parse(r.subarray(8, 8 + l).toString());
 		for (const i of h.instances) found[i.name] = (found[i.name] || 0) + i.n;

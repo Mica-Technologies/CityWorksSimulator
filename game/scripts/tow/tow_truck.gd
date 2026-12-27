@@ -42,6 +42,8 @@ var work := false                    # the work lights at the back
 var stock := {}
 var levers := {}                     # lever -> way, while it is held
 var cargo: Array[Casualty] = []      # what is on the bed or in the wheel-lift
+var snag: Casualty                   # the car on the rope that something solid holds, until there is slack again
+var _why := ""                       # what is said about it
 var known: Array[Casualty] = []      # cars it may load
 var number := 27
 var hard := Vector3.ZERO             # how hard it speeds up and turns
@@ -192,13 +194,7 @@ func _back() -> void:
 
 func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 	if not _lamps.has(group):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = TrashRig.LAMP[group][1]
-		m.roughness = 0.12
-		m.emission_enabled = true
-		m.emission = TrashRig.LAMP[group][0]
-		m.emission_energy_multiplier = 0.0
-		_lamps[group] = m
+		_lamps[group] = RoadModels.lamp_mat(group)
 	var s := Solid.new()
 	s.turned(Vector3.ZERO, out, [Vector2(r, 0.0), Vector2(r * 0.96, 0.012), Vector2(r * 0.6, 0.022), Vector2(0.0, 0.026)], "white", 20)
 	var mi := MeshInstance3D.new()
@@ -209,14 +205,14 @@ func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 
 
 func _lights() -> void:
+	RoadModels.light_up(self, _lamps)
 	for e: float in [-1.0, 1.0]:
 		var side := "left" if e < 0.0 else "right"
-		_lamp("head", Vector3(e * 0.80, 1.02, -4.082), Vector3.FORWARD, 0.108)
 		for q: Array in [["brake", 1.02], [side, 0.88], ["back", 0.74], ["tail", 0.60]]:
 			_lamp(q[0], Vector3(e * float(q[1]), 0.67, 4.365), Vector3.BACK, 0.05)
 		_lamp("work", Vector3(e * 0.62, 2.50, -1.14), Vector3.BACK, 0.07)
 		var l := SpotLight3D.new()
-		l.position = Vector3(e * 0.8, 1.02, -4.3)
+		l.position = Vector3(e * 0.86, 0.92, -4.36)
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
@@ -630,6 +626,19 @@ func _machines(delta: float) -> void:
 		if h.z < TowModels.LONG + 1.6 and h.z > 0.0:
 			winch.way = 0.0
 			_stop("It's right behind the bed. That's as close as it can come while the bed is up.")
+	if winch.way > 0.0 or winch.state != "on" or snag != winch.on:
+		snag = null
+	if winch.way < 0.0 and winch.state == "on":
+		# Once stopped it stays so until some rope is let out, or it would creep on in jerks.
+		if snag == null and _caught(winch.on):
+			snag = winch.on
+			_why = "The car is caught on something solid. Let some rope out, then move the truck so it comes out clear of it."
+		elif snag == null and beside(winch.on):
+			snag = winch.on
+			_why = "One wheel is on the bed and the other is beside it. Any farther and it tips over. Let some rope out, then line the truck up with the car."
+		if snag != null:
+			winch.way = 0.0
+			_stop(_why)
 	if levers.has("slide"):
 		var w: float = levers.slide
 		if sort == "flatbed" and tilt > 1.0 and w > 0.0 and down_():
@@ -668,6 +677,33 @@ func _machines(delta: float) -> void:
 			careless.emit(10, "Drove with the bed out")
 		elif sort == "flatbed" and lifted() == null and reach_ > 0.1:
 			careless.emit(4, "Drove with the wheel-lift out")
+
+
+## Whether the rope pulls a car against a parked car, a pole or a wall. More pull would only bend something.
+func _caught(c: Casualty) -> bool:
+	if c.where != "road" or winch.tension < 14000.0 or c.car.linear_velocity.length() > 0.05:
+		return false
+	return c.car.get_colliding_bodies().any(func(b: Node) -> bool: return b is StaticBody3D and b.has_meta("boxes"))
+
+
+## Whether a car comes up with one front wheel on the bed and the other low beside it. A wheel that rides on the edge is fine.
+func beside(c: Casualty) -> bool:
+	if sort != "flatbed" or c.where != "road" or c.over():
+		return false
+	var up := -INF
+	var low := Vector3.INF
+	for w in c.wheels:
+		if not w.front:
+			continue
+		var p := bed.to_local(c.car.to_global(w.at))
+		if Casualty.decked(w):
+			up = maxf(up, p.y)
+		elif absf(p.x) > 1.0:
+			low = p
+	if not is_finite(up) or not low.is_finite():
+		return false
+	# Measured: one that gets up over the edge hangs 23 cm at most, and is up before it is a meter and a half in.
+	return up - low.y > 0.26 or up - low.y > 0.15 and low.z < TowModels.LONG - 1.7
 
 
 ## The car right behind the tail that the bed would be pushed into, or null.
@@ -882,6 +918,7 @@ func _process(delta: float) -> void:
 	var live := driver != null or lights or not levers.is_empty()
 	set_.call("head", 5.0 if dark and driver else 0.0)
 	set_.call("tail", 1.6 if dark and live else 0.0)
+	set_.call("amber", 1.8 if dark and live else 0.0)
 	set_.call("brake", 5.0 if driver and _braking else 0.0)
 	set_.call("back", 4.0 if _backing else 0.0)
 	set_.call("left", 4.5 if half and (_turning == 1 or lights) else 0.0)

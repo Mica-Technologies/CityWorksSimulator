@@ -131,6 +131,8 @@ new of that kind adds its name there. The `maps` test fails on a name that is ne
 `tools/world/maps/testflat.mjs` is a small town with other names, units, colors and stations, and fewer trades. `tools/test.mjs` builds it into
 `.tmp/maps`, never into `game/maps`, so it is in no release. `--maps=<folder>` makes the game look there too.
 
+`tools/world/maps/testdry.mjs` is the same town, half of it 30 m higher, with the power and water of a hot, dry city, built into `.tmp/dry`.
+
 `tools/world/maps/testlook.mjs` is the same town in the desert, with one of every kind of land the style `southwest` can
 fill. It is for looking at (`--shot=`, `--map=testlook`) and for `tools/world/styles_test.mjs`.
 

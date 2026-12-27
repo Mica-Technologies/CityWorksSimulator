@@ -122,6 +122,8 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	var to := v.global_basis.inverse() * (best - eye)
 	p.face(atan2(-to.x, -to.z), clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.2, 0.5))
 	await t.pic("%s_signal" % tag)
+	if v is PoliceCar or v is ParkingCar:
+		await _own(name_, v, tag)
 	if not dark:
 		_check(name_, v, took)
 	if not dark:
@@ -162,6 +164,7 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	await t.frames(12)
 	alone(name_, v, nose)
 	await t.frames(2)
+	empty()
 	await t.pic("%s_outside" % tag)
 	t.ok(p.truck == null, "%s: out again" % name_)
 	game.truck = own
@@ -187,6 +190,34 @@ func alone(name_: String, v: Truck, nose: float) -> void:
 		v.traffic.pull(c)
 	t.ok(near > 0.0, "%s: nobody in the traffic stands in the same place (%s)" % [name_, said])
 	print("    beside %s: %s, %.2f m clear" % [name_, said, near])
+	empty()
+
+
+## Nobody on foot or on a bicycle comes through a picture.
+func empty() -> void:
+	game.peds.clear()
+	game.main.traffic.riders.clear()
+
+
+## What a patrol car and the parking car have on the dash for their own work goes with the truck.
+func _own(name_: String, v: Truck, tag: String) -> void:
+	var c := v.cab
+	var knob := c._knob.position if c._knob else Vector3.ZERO
+	var dark_: Color = c._lamps[-1].albedo_color
+	if v is PoliceCar:
+		(v as PoliceCar).set_lights("run")
+	else:
+		(v as ParkingCar).set_lights(true)
+	await t.frames(3)
+	t.ok(c._lamps[-1].albedo_color.v > dark_.v + 0.4 and (c._knob == null or c._knob.position.distance_to(knob) > 0.05), "%s: the panel shows that its lamps are on" % name_)
+	p.face(-0.45, -0.42)
+	await t.pic("%s_panel" % tag)
+	if v is PoliceCar:
+		(v as PoliceCar).set_lights("off")
+	else:
+		(v as ParkingCar).set_lights(false)
+	await t.frames(3)
+	t.ok(c._lamps[-1].albedo_color.is_equal_approx(dark_) and c._say.text != "", "%s: and that they are off, and it says %s" % [name_, c._say.text.strip_edges()])
 
 
 static func _rim(v: Truck) -> Node3D:

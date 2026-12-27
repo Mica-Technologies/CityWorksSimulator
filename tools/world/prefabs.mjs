@@ -295,10 +295,9 @@ class Rough extends Kit {
 	}
 }
 const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, (kit) => { const t = new Rough(); from[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
-const ROUGH = rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']);
 /** What stands in any region, unless a style has its own by the same name. */
 const COMMON = {
-	...LINE, ...ROUGH,
+	...LINE, ...rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']),
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
 		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 10);
@@ -346,7 +345,7 @@ const only = (MAP) => ({
 	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
 });
 
-/** All that a map of a style may put up. `own` is the style's: see styles.mjs. */
+/** All that a map of a style may put up. `own` is the style's (styles.mjs); its settings may ask for more. */
 export function prefabs(own, MAP) {
 	const out = {};
 	for (const [name, f] of Object.entries({ ...own, ...COMMON, ...own, ...only(MAP) })) { const k = new P(); f(k); out[name] = k.s; }

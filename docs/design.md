@@ -253,6 +253,11 @@ flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it
 wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
 truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
 
+**Parked cars.** They belong to the map. `World.clear_parked` takes them out of a strip until that part of the city is
+loaded again, and only the scene of a tow may call it: for the strip between the casualty and the truck. A trade that has
+a parked car as its job adds a callable to `World.keeps`, which says of a place whether the car there is its own; that car
+is never taken. Whoever hides one does it through `World._move`, or its simple version is still seen from far off.
+
 **Fire, police and medic.** `RightOfWay` is a siren to the other drivers: a car that is not there, in the lane the
 engine, ambulance or patrol car is in, so whoever is ahead pulls over. The siren of another player goes over the network
 and does the same where their streets are run. What can only be done while wrecked cars are there costs marks when it was

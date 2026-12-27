@@ -582,6 +582,28 @@ func _west_look() -> void:
 	await WestLook.new(self).run()
 
 
+## What somebody changed in the controller on the way is put back by the walk-through as well, before it lets the call go.
+func _walk_left() -> void:
+	var marked := [false]
+	between = func(_step: String) -> bool:
+		if not marked[0]:
+			marked[0] = true
+			var s: SignalSite = game.jobs.active.site
+			s.ctl.prog.omit[4] = true
+			s.ctl.prog.mode = "FREE"
+			for d: Dictionary in s.ctl.detectors:
+				if d.phase in [4, 8]:
+					s.ctl.prog.recall[d.phase] = false
+					d.failed = true
+					break
+			ok(Jobs.left_wrong(s).size() == 3, "three things are left wrong: %s" % [Jobs.left_wrong(s)])
+		return false
+	for want: String in ["nema_p", "rack_332"]:
+		marked[0] = false
+		await _follow("ls_open", want)
+	between = Callable()
+
+
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
 func _walk_bike() -> void:
 	for id: int in [117, 71]:

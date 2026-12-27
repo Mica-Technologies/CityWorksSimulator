@@ -54,7 +54,7 @@ func _ready() -> void:
 			ok(jobs.mended(j) and s.cab.healthy() and s.dead_lamps().is_empty() and _switches(s), "%s mended at %s: %s %s" % [kind, s.d.name, s.cab.fault, s.ctl.audit()])
 			jobs.heal(s)
 			_run(s, 900)
-			ok(s.cab.healthy(), "%s healed at %s" % [kind, s.d.name])
+			ok(s.cab.healthy() and Jobs.left_wrong(s).is_empty(), "%s healed at %s: %s" % [kind, s.d.name, Jobs.left_wrong(s)])
 	if part == 0:
 		_pages(signals)
 		_two_faults(signals)
@@ -234,12 +234,18 @@ func _relay_out(signals: Signals) -> void:
 
 ## A relay that burns always shows itself on both its channels, also when one of them has green while the other is at red.
 func _relay_burns(jobs: Jobs, signals: Signals) -> void:
+	seed(11)
 	var one := []
 	var n := 0
 	for s: SignalSite in signals.sites:
 		var pairs := s.cab.red_pairs()
-		if n >= 8 or pairs.is_empty() or not s.cab.healthy():
+		if n >= 8:
+			break
+		# Only where a left arrow can hold one side of the street back.
+		if pairs.is_empty() or not (s.ctl.prog.in_use[1] or s.ctl.prog.in_use[5]):
 			continue
+		if not s.cab.healthy():
+			_run(s, 900)
 		# Somebody waits at every phase, so that the turns of the left arrows come up too.
 		for q in range(1, 9):
 			s.ctl.prog.recall[q] = s.ctl.prog.in_use[q]
@@ -255,14 +261,16 @@ func _relay_burns(jobs: Jobs, signals: Signals) -> void:
 		if not split:
 			continue
 		n += 1
-		s.awake = true
+		# Most signals sleep when the call comes in, and run on when somebody gets near.
+		s.awake = n % 2 == 0
 		jobs.inject(jobs.make("relay_open", s))
+		_run(s, 900)
 		if s.cab.fault != "RED FAIL" or s.cab.fault_ch.size() != 2:
 			one.append("%s %s %s" % [s.d.name, s.cab.fault, s.cab.fault_ch])
 		for q: Dictionary in s.cab.ftr:
 			q.bad = {}
 		s.awake = false
-	ok(n > 0 and one.is_empty(), "a burned relay is told by both its channels at %d signals: %s" % [n, one])
+	ok(n >= 6 and one.is_empty(), "a burned relay is told by both its channels at %d signals: %s" % [n, one])
 
 
 ## What the report offers could have happened at that signal, and its notes read as sentences.
@@ -294,6 +302,18 @@ func _left(jobs: Jobs, signals: Signals) -> void:
 		ok(jobs.checks().size() == n + 1 and not jobs.ready_to_close(), "it isn't done with that left: %s" % [Jobs.left_wrong(s)])
 		s.reload_program()
 	ok(jobs.checks().size() == n, "and is once it's put right")
+	# A detector the controller is told not to hear, with nothing to give its street a green: the next call.
+	s = signals.sites.filter(func(q: SignalSite) -> bool: return q.ctl.detectors.any(func(d: Dictionary) -> bool: return d.phase in [4, 8] and not q.ctl.prog.recall[d.phase] and not q.ctl.prog.soft_recall[d.phase] and not q.ctl.prog.max_recall[d.phase]))[0]
+	jobs.active = jobs.make("police_off", s)
+	n = jobs.checks().size()
+	var det: Dictionary = s.ctl.detectors.filter(func(d: Dictionary) -> bool: return d.phase in [4, 8] and not s.ctl.prog.recall[d.phase])[0]
+	det.failed = true
+	ok(jobs.checks().size() == n + 1 and not jobs.ready_to_close(), "a detector left marked FAILED without recall isn't done: %s" % [Jobs.left_wrong(s)])
+	s.ctl.prog.recall[det.phase] = true
+	ok(Jobs.left_wrong(s).is_empty(), "with recall it may stay: %s" % [Jobs.left_wrong(s)])
+	s.ctl.prog.recall[det.phase] = false
+	det.failed = false
+	ok(jobs.checks().size() == n, "and heard again it is done")
 	jobs.active = {}
 
 

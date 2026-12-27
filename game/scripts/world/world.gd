@@ -52,9 +52,8 @@ var _tasks: Array[int] = []
 var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
-const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0,
-	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0,
-	"pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0}
+const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0,
+	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
 ## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
 const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
@@ -320,6 +319,48 @@ func _parked() -> void:
 			_move(_near[id[0]].get_node("car_" + id[1]), id[2], _close_up[id][1])
 	_close_up = now
 	CarView.parked = now.values()
+
+
+var keeps: Array[Callable] = []     # each says of a place whether the car parked there is somebody's job: that one stays
+
+## Takes away the parked cars whose middle is in a box on the ground, until this part of the city is loaded again. Says
+## how many there were.
+func clear_parked(where: Transform3D, size: Vector2) -> int:
+	var back := where.affine_inverse()
+	var n := 0
+	for k: Vector2i in _near:
+		if not _near[k] is Node3D or not Rect2(k.x * chunk - half, k.y * chunk - half, chunk, chunk).grow(size.length()).has_point(Vector2(where.origin.x, where.origin.z)):
+			continue
+		for kind: String in PARKED:
+			var mmi: MultiMeshInstance3D = _near[k].get_node_or_null("car_" + kind)
+			if mmi == null:
+				continue
+			var data: PackedFloat32Array = mmi.get_meta("data")
+			var some := false
+			for i in data.size() / 16:
+				var o := i * 16
+				var at := Vector3(data[o + 3], data[o + 7], data[o + 11])
+				var p := back * at
+				if absf(p.x) > size.x / 2.0 or absf(p.z) > size.y / 2.0 or absf(p.y) > 6.0:
+					continue
+				if keeps.any(func(q: Callable) -> bool: return q.is_valid() and q.call(at)):
+					continue
+				some = true
+				n += 1
+				# So far down that nobody comes near it.
+				data[o + 7] -= 5000.0
+				_move(mmi, i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 5000, 0)))
+				_close_up.erase([k, kind, i])
+				for b in _near[k].get_children():
+					if b is StaticBody3D and b.has_meta("boxes"):
+						for s: int in (b as StaticBody3D).get_shape_owners():
+							if (b as StaticBody3D).shape_owner_get_transform(s).origin.distance_to(at + Vector3(0, 0.78, 0)) < 0.05:
+								(b as StaticBody3D).shape_owner_set_disabled(s, true)
+			if some:
+				mmi.set_meta("data", data)
+	if n > 0:
+		CarView.parked = _close_up.values()
+	return n
 
 
 static func _placed(data: PackedFloat32Array, o: int) -> Transform3D:

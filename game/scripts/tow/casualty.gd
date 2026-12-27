@@ -110,6 +110,11 @@ func dragging() -> int:
 	return wheels.filter(func(w: Dictionary) -> bool: return locked(w) and not w.skate).size()
 
 
+## Its front wheels are locked: nobody can steer it into line, it comes the way the rope pulls.
+func stiff() -> bool:
+	return wheels.any(func(w: Dictionary) -> bool: return w.front and locked(w))
+
+
 func over() -> bool:
 	return car.global_basis.y.y < 0.75
 

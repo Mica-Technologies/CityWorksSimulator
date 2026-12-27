@@ -141,6 +141,8 @@ func _paver(i: Dictionary, r: Rig, over: bool) -> void:
 	_add("burn", over or r != null and r.burner, ["hands"], "Light the screed's burners.", "A cold screed drags and tears the mat.", "", r.get_meta("screed") if r else null)
 	_add("call", fed or t._dump != null, ["second"], "Radio the plant for a load.", "It only holds its heat for an hour.", "", at + Vector3(0, 1.2, 0) if at != null else null)
 	var u: Variant = t._dump.get_meta("usable") if t._dump else null
+	if t._dump != null and not fed and not i.has("load_heat"):
+		_add("gone", false, ["wait", ""], "Let the truck pull away.", "Then radio the plant for another load.", "", u)
 	_add("come", fed or t._dump != null and absf(t._dump_s - t._dump_to) < 0.1, ["wait", ""], "Wait for the truck.", "", "", u)
 	_add("feel", fed or i.has("read_load"), ["look"], "Put the thermometer into the load.", "It should be 285 to 325°F.", "", u)
 	var cold: bool = float(i.get("load_heat", 300.0)) < 250.0

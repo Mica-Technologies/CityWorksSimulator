@@ -428,7 +428,7 @@ func _key(page: String, field: String, want: String) -> Array:
 				k = "DOWN" if g.r > f.r else "UP"
 			elif p.cursor != at:
 				k = "RIGHT" if at > p.cursor else "LEFT"
-			elif g.kind in ["act", "flag"] or p.typed == want:
+			elif g.kind in ["act", "flag", "pick"] or p.typed == want:
 				k = "ENTER"
 			elif want.begins_with(p.typed):
 				k = want[p.typed.length()]
@@ -1041,8 +1041,17 @@ func _left_wrong(s: SignalSite, cab: Cabinet3D) -> void:
 	for p in range(1, 9):
 		if s.ctl.prog.omit[p]:
 			_enter("omit", "options", "OMIT %d" % p, "", false, "Take phase %d off OMIT." % p, "On OMIT it never gets a green, no matter who waits.")
+	for q in Jobs.unheard(s):
+		for i in s.ctl.detectors.size():
+			var d: Dictionary = s.ctl.detectors[i]
+			if int(d.phase) != q or not d.get("failed", false):
+				continue
+			if d.get("open_loop", false):
+				_enter("rec", "options", "MIN RECALL %d" % q, "", false, "Put phase %d on MIN RECALL." % q, "Its detector is marked FAILED, so it can't ask for a green. Recall gives it a short one every cycle.")
+			else:
+				_enter("heard", "detectors", "DET %d OFF" % (i + 1), "", false, "Take the FAILED mark off detector %d." % (i + 1), "This one works. While it's marked, nobody who stops over it gets a green.")
 	if s.ctl.prog.mode != "TOD":
-		_add("mode", false, ["look", "cab:ctl"], "Put the controller's MODE back on TOD.", "It's with the coordination options. On anything else it no longer follows the plan for the time of day.")
+		_enter("mode", "coord", "MODE", "", false, "Put the controller's MODE back on TOD.", "On anything else it no longer follows the plan for the time of day.")
 	if not s.ctl.audit().is_empty():
 		_longer(s)
 
