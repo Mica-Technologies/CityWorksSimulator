@@ -62,11 +62,11 @@ func console(p: Vector3) -> void:
 	readout.position = p + Vector3(0, 0.17, 0.004)
 	readout.visibility_range_end = 6.0
 	add_child(readout)
-	Usable.make(self, p + Vector3(-0.19, 0.045, 0.02), Vector3(0.16, 0.08, 0.05), func() -> String: return "Bench wiring: %s" % SETUPS[setup_n][0], rewire, "Change it")
+	Usable.make(self, p + Vector3(-0.19, 0.045, 0.02), Vector3(0.16, 0.08, 0.05), func() -> String: return "Bench wiring: %s" % called(setup_n), rewire, "Change it")
 	Usable.make(self, p + Vector3(0.0, 0.045, 0.02), Vector3(0.16, 0.08, 0.05), func() -> String: return "Loop simulator: %s" % TRAFFIC[traffic], func() -> void:
 		traffic = (traffic + 1) % TRAFFIC.size()
 		_say(), "Change it")
-	Usable.make(self, p + Vector3(0.19, 0.045, 0.02), Vector3(0.16, 0.08, 0.05), "LED module test leads", lamps, func() -> String: return "Test the LED modules you carry" if Kit.carried.any(_is_lamp) else "")
+	Usable.make(self, p + Vector3(0.19, 0.045, 0.02), Vector3(0.16, 0.08, 0.05), "LED module test leads" if not SignalGear.west() else "Test leads", lamps, func() -> String: return "Test the LED modules you carry" if Kit.carried.any(_is_lamp) else ("Test the batteries you carry" if Kit.carried.any(_by_leads) else ""))
 	_say()
 
 
@@ -77,6 +77,11 @@ func _exit_tree() -> void:
 
 
 # ---------------------------------------------------------------- the cabinet
+
+## Every cabinet of the Southwest has a rack in it.
+static func called(n: int) -> String:
+	return SETUPS[n][0].replace("Shelf", "Rack") if SignalGear.west() else SETUPS[n][0]
+
 
 ## A street signal of the right kind to copy, with everything the bench has a socket for.
 static func pattern(list: Signals, n: int) -> SignalSite:
@@ -223,8 +228,12 @@ func rewire() -> void:
 	if not yours.is_empty():
 		GameState.toast.emit("Take your part off the bench first.", "warn")
 		return
-	wire((setup_n + 1) % SETUPS.size())
-	GameState.toast.emit("Bench wired for: %s." % SETUPS[setup_n][0].to_lower(), "info")
+	# A city need not have every kind of signal there is to copy.
+	for i in range(1, SETUPS.size()):
+		if wire((setup_n + i) % SETUPS.size()):
+			GameState.toast.emit("Bench wired for: %s." % called(setup_n).to_lower(), "info")
+			return
+	GameState.toast.emit("Every signal here is wired this way.", "info")
 
 
 # ---------------------------------------------------------------- running
@@ -288,15 +297,20 @@ static func _is_lamp(item: Dictionary) -> bool:
 	return str(item.type).begins_with("led_") or item.type == "ped_module"
 
 
-## The leads on the console: each module that is carried is lit for a moment.
+## Batteries have no socket on the bench: the leads tell a good set from a bad one.
+static func _by_leads(item: Dictionary) -> bool:
+	return _is_lamp(item) or item.type == "bbs"
+
+
+## The leads on the console: each module that is carried is lit for a moment, and batteries are measured.
 func lamps() -> void:
 	var any := false
 	for item in Kit.carried:
-		if _is_lamp(item) and not item.has("tested"):
+		if _by_leads(item) and not item.has("tested"):
 			any = true
 			_judge(item)
 	if not any:
-		GameState.toast.emit("You have no LED module to test." if not Kit.carried.any(_is_lamp) else "Those have been tested.", "info")
+		GameState.toast.emit(("You have no LED module to test." if not SignalGear.west() else "You have no LED module or batteries to test.") if not Kit.carried.any(_by_leads) else "Those have been tested.", "info")
 	_say()
 
 
@@ -306,7 +320,7 @@ func _say() -> void:
 	if site == null:
 		readout.text = "TEST BENCH"
 		return
-	var rows := ["TEST BENCH", SETUPS[setup_n][0].to_upper(), "LOOPS: " + TRAFFIC[traffic].to_upper()]
+	var rows := ["TEST BENCH", called(setup_n).to_upper(), "LOOPS: " + TRAFFIC[traffic].to_upper()]
 	var on := yours.keys().filter(func(k: String) -> bool: return not yours[k].has("tested"))
 	if not on.is_empty():
 		rows.append("TESTING %s %d%%" % [str(Kit.PARTS[yours[on[0]].type][0]).to_upper(), int(ran[on[0]] / NEED * 100.0)])

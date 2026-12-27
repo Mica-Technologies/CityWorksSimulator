@@ -519,6 +519,7 @@ func _west_boxes() -> void:
 	var w: World = game.main.world
 	var tried := 0
 	var pucks := 0
+	var medians := 0
 	# Those with sensors first, while nothing near them has been drawn.
 	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.sees == "puck")
 	list.append_array(game.signals.sites.filter(func(s: SignalSite) -> bool: return s.sees != "puck"))
@@ -547,6 +548,13 @@ func _west_boxes() -> void:
 				var by: float = u.get_parent().global_position.y - w.ground(u.global_position, -1.0, s.d.poles[pi].p[1] + 1.5)
 				if absf(by) > 0.02:
 					off.append("%d by %.2f m" % [pi, by])
+		for pi: int in s.d.poles.size():
+			var q: Dictionary = s.d.poles[pi]
+			if q.kind == "mast" and q.corner == null:
+				medians += 1
+				var up: float = w.ground(Vector3(q.p[0], q.p[1], q.p[2]), -1.0, q.p[1] + 1.5) - q.p[1]
+				if absf(up) > 0.06:
+					off.append("the foot of mast %d in the median by %.2f m" % [pi, -up])
 		for i: int in v.puck_at:
 			pucks += 1
 			var det: Dictionary = s.ctl.detectors[i]
@@ -555,7 +563,7 @@ func _west_boxes() -> void:
 				off.append("sensor %d by %.2f m" % [i, by])
 		ok(off.is_empty(), "what is in the pavement at %s is at its height: %s" % [s.d.name, off])
 		ok(v.loose.is_empty(), "nothing at %s waits for its street any more" % s.d.name)
-	ok(tried > 24 and pucks > 0, "%d pull boxes and %d sensors looked at" % [tried, pucks])
+	ok(tried > 24 and pucks > 0 and medians > 0, "%d pull boxes, %d sensors and %d masts in a median looked at" % [tried, pucks, medians])
 
 
 func _west(n: int) -> void:
@@ -892,7 +900,8 @@ func _follow(kind: String, want: String) -> void:
 		if line != was and (path.is_empty() or path[-1] != st.do):
 			path.append(st.do)
 		was = line
-		if same > {"wait": 60, "key": 20}.get(st.act[0], 6):
+		# Two seconds a turn. A street of a coordinated signal that just got its power back can wait into the second cycle.
+		if same > {"wait": 130, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
 			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
 			break

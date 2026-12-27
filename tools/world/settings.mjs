@@ -31,6 +31,7 @@ export function settings(MAP, { seed, chunk, signals }) {
 	if (!trades.includes('signal')) throw new Error(`${MAP.id}: every map has the signal trade`);
 	const nameless = COMPANIES.filter((t) => trades.includes(t) && !agency[t]);
 	if (nameless.length) throw new Error(`${MAP.id}: agency gives no name for ${nameless.join(', ')}`);
+	if (MAP.equipment && !EQUIPMENT[MAP.equipment]) throw new Error(`${MAP.id}: there is no signal equipment called ${MAP.equipment}`);
 	const few = (what, l) => { if (l.length < FEWEST) throw new Error(`${MAP.id}: ${what} needs at least ${FEWEST}, and there ${l.length === 1 ? 'is' : 'are'} ${l.length}`); };
 	if (trades.includes('radio')) few('radio (sites)', MAP.radio);
 	if (trades.includes('cell')) few('cell (sites)', MAP.cell.sites);

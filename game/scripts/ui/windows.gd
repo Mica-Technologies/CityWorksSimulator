@@ -1155,7 +1155,7 @@ func _trades() -> Dictionary:
 
 
 func _lessons_of(t: String) -> Dictionary:
-	return game.crews[t].lessons() if game.crews.has(t) else Coach.LESSONS
+	return game.crews[t].lessons() if game.crews.has(t) else Coach.here(game.signals.sites)
 
 
 func _title() -> void:

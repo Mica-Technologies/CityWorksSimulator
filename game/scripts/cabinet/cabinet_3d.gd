@@ -1578,11 +1578,12 @@ func _process(delta: float) -> void:
 			var full := roundi(c.battery.left / c.battery.cap * 100.0)
 			_batt.modulate = Color(0.45, 1.0, 0.5) if c.bbs_good() else Color(1.0, 0.45, 0.25)
 			_batt.text = ("BYPASS" if c.bypass else "BATTERY FAULT") if not c.bbs_good() else "ON BATT %d%%" % full if c.source() == "battery" else ("" if full == 0 and not c.utility else "READY %d%%" % full)
-	if _b_door and _out_t == 0.25 and _b_shown != site.cab.bbs_open:
-		open_backup(site.cab.bbs_open)
-	if _b_in and _out_t == 0.25:
-		_b_in.get_meta("batteries").visible = site.cab.bbs.in
-		_b_in.get_meta("screen").text = _batt.text + "\n%s V" % ("%.1f" % site.cab.read("string"))
+		# Another player may have been at the batteries.
+		if _b_door and _b_shown != site.cab.bbs_open:
+			open_backup(site.cab.bbs_open)
+		if _b_in:
+			_b_in.get_meta("batteries").visible = site.cab.bbs.in
+			_b_in.get_meta("screen").text = _batt.text + "\n%s V" % ("%.1f" % site.cab.read("string"))
 	if _in == null:
 		return
 	_t -= delta

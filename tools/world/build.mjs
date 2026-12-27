@@ -30,7 +30,7 @@ import { Spill } from './spill.mjs';
 import { writeRegions } from './regions.mjs';
 import * as signing from './signs.mjs';
 import { line } from './line.mjs';
-import { drawMedians } from './medians.mjs';
+import { drawMedians, across } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
 import { planWaters } from './channels.mjs';
 import { backLot, LANE } from './backlots.mjs';
@@ -387,6 +387,12 @@ if (fs.existsSync(DPW)) {
 	lot(m, f, 24, 32, true);
 }
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
+// A mast in a median stands on it: that is as high as the higher edge of the road beside it, and a kerb more.
+for (const s of signals) for (const p of s.poles) if (p.median) {
+	const { e, s: at } = p.median;
+	p.p[1] = Math.round((Math.max(...across(e, at).map((o) => onRoad(e, at, o)[1])) + KERB) * 100) / 100;
+	delete p.median;
+}
 bikes.ramps(net, drops);
 {
 	// Every approach is checked against the MUTCD. A broken Standard stops the build.

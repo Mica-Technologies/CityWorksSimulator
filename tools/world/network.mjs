@@ -732,7 +732,7 @@ export function designSignal(n, net, ground, R, force = null) {
 			const beyond = ap.thru ? legs[legs[ap.leg].moves.T] : null, lefts = f.filter((x) => x.type === 'arrow3');
 			if (lefts.length && beyond.e.sec.median && dot(q, rgt) - Math.min(...f.map((x) => x.o)) + 0.6 > 19.8) {
 				const E = beyond.e.ends[beyond.end], a = E.stop + 1.4, s = beyond.end === 0 ? a : beyond.e.len - a;
-				beside = { at: add(add(n.p, mul(beyond.d, a)), mul(right(beyond.d), pocket(beyond.e, s, beyond.dirIn) / 2)), faces: lefts };
+				beside = { at: add(add(n.p, mul(beyond.d, a)), mul(right(beyond.d), pocket(beyond.e, s, beyond.dirIn) / 2)), faces: lefts, on: { e: beyond.e, s } };
 				f = f.filter((x) => x.type !== 'arrow3');
 			}
 			const reach = dot(q, rgt) - Math.min(...f.map((x) => x.o)) + 0.6;
@@ -775,7 +775,7 @@ export function designSignal(n, net, ground, R, force = null) {
 			const ai = pole.arms.length - 1;
 			for (const x of f) heads.push({ ...x, thru: ap.phase, leg: ap.leg, h, mount: 'arm', pole: pi, arm: ai, u: round(lat - x.o) });
 			if (beside) {
-				const mast = { p: P3(beside.at, 0.15), kind: 'mast', corner: null, arms: [], extras: [], h: 7.4 }, o = dot(sub([mast.p[0], mast.p[2]], s2), rgt);
+				const mast = { p: P3(beside.at, 0.15), median: beside.on, kind: 'mast', corner: null, arms: [], extras: [], h: 7.4 }, o = dot(sub([mast.p[0], mast.p[2]], s2), rgt);
 				mast.arms.push({ dir: arm.dir, len: round(Math.max(3, o - Math.min(...beside.faces.map((x) => x.o)) + 0.6)), y: armH, phase: ap.phase, street: '' });
 				poles.push(mast);
 				for (const x of beside.faces) heads.push({ ...x, thru: ap.phase, leg: ap.leg, h, mount: 'arm', pole: poles.length - 1, arm: 0, u: round(o - x.o) });

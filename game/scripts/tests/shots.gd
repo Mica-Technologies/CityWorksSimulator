@@ -23,15 +23,22 @@ func _ready() -> void:
 	get_window().size = Vector2i(1600, 900)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	for s: Dictionary in list.duplicate():
-		# "site": a signal by number, seen from an approach: `back` metres before the stop line.
+		# "site": a signal by number or by the name of its corner, which a rebuilt map keeps, seen from an approach:
+		# `back` metres before the stop line.
+		var gone: Variant = s.get("cabinet", s.get("site"))
+		if gone != null and _signal(gone) == null:
+			print("FAIL %s: no signal %s" % [s.name, gone])
+			list.erase(s)
+			over += 1
+			continue
 		if s.has("cabinet"):
 			# A cabinet by signal number, its door open: from and to are millimetres in its front view.
-			var g: SignalSite = main.signals.sites[int(s.cabinet)]
+			var g: SignalSite = _signal(s.cabinet)
 			s.at = [g.d.cabinet.p[0], 1.5, g.d.cabinet.p[2]]
 			s.look = s.at
 			print(s.name, "  ", g.d.name, "  ", g.d.cabinet.kind)
 		if s.has("site"):
-			var g: SignalSite = main.signals.sites[int(s.site)]
+			var g: SignalSite = _signal(s.site)
 			var ap: Dictionary = g.approaches[int(s.get("approach", 0))]
 			var h := Vector2(ap.heading[0], ap.heading[1])
 			var r := Vector2(-h.y, h.x)
@@ -88,7 +95,7 @@ func _ready() -> void:
 			at.y = main.world.ground(at, 60.0) + s.at[1]
 			to.y = main.world.ground(to, at.y) + s.look[1]
 		if s.has("cabinet"):
-			var c: Cabinet3D = main.signals.cabs[main.signals.sites[int(s.cabinet)].id]
+			var c: Cabinet3D = main.signals.cabs[_signal(s.cabinet).id]
 			if s.get("open", true):
 				c.set_open(true, true)
 			for k: String in str(s.get("keys", "")).split(" ", false):
@@ -98,7 +105,7 @@ func _ready() -> void:
 		if at.distance_to(to) > 0.01:
 			cam.look_at_from_position(at, to)
 		if int(s.get("at_phase", 0)) > 0:
-			var g: SignalSite = main.signals.sites[int(s.site)]
+			var g: SignalSite = _signal(s.site)
 			for i in 3000:
 				if g.ctl.out[int(s.at_phase)] == 4:
 					break
@@ -219,3 +226,11 @@ func _tally(what: String, cam: Camera3D) -> int:
 	for k: String in keys.slice(0, 14):
 		print("    %-52s %6d of them  %6dk seen  %6dk in shadows" % [k, by[k][0], by[k][1] / 1000, by[k][2] / 1000])
 	return all / 1000
+
+
+func _signal(which: Variant) -> SignalSite:
+	var all: Array = main.signals.sites
+	if which is String:
+		var i := all.find_custom(func(q: SignalSite) -> bool: return q.d.name == which)
+		return all[i] if i >= 0 else null
+	return all[int(which)] if int(which) < all.size() else null
