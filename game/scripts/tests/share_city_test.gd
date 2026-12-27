@@ -471,6 +471,12 @@ func _trains() -> void:
 	var t: MetroTrain = m.sim.trains[0]
 	guest.say("facts", Party._pack([["metro.trains", id, m.sim.wire(t, true)]]))
 	ok(await until(func() -> bool: return m.heard_.has(id) and m._away.has(id) and m._away[id].away), "the other drives a train, and here it runs as they drive it")
+	# Under way it is told where it is again and again. It stays theirs, or it would be left on the line when they go.
+	var on_: Array = m.sim.wire(t, true)
+	on_[7] = 3.0
+	guest.say("facts", Party._pack([["metro.trains", id, on_]]))
+	await get_tree().create_timer(2.0).timeout
+	ok(l.known["metro.trains"].get(id, [null, 0])[1] == id, "a train on its way is the one's who drives it, and not the host's: %s" % [l.known["metro.trains"].get(id, [null, 0])[1]])
 	guest.say("facts", Party._pack([["metro.trains", id, ["nowhere", 1]]]))
 	await get_tree().create_timer(0.5).timeout
 	ok(m.heard_.get(id, [""])[0] == t.line, "one that no line has is not")
