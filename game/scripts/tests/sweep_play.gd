@@ -672,7 +672,7 @@ func follow() -> void:
 			# From its nose to its tail, whichever way it stands.
 			if [-0.5, 0.0, 0.5].any(func(f: float) -> bool:
 				var v := y.to_local(car.pos + car.dir * car.length * f)
-				return v.z < -2.0 and v.z > -8.7 - y.speed * 1.5 and absf(v.x) < 2.4):
+				return v.z < -2.0 and v.z > -8.7 - y.speed * 1.5 and absf(v.x) < 2.4) or _crosses(car):
 				ahead = true
 				held += 1
 				if held > 60 * 4:
@@ -882,11 +882,25 @@ func curbs_() -> void:
 
 
 ## Where on this map a storm has work, and that all of it can be reached: `sweep_places`, some of each kind.
+## Is this car about to come across the sweeper's nose? One it is in the way of already is not waited for.
+func _crosses(car: Traffic.Car) -> bool:
+	if car.v < 2.0 or car.pos.distance_squared_to(c.truck.global_position) > 1600.0:
+		return false
+	var at := c.truck.to_local(car.pos)
+	var to: Vector3 = c.truck.global_basis.inverse() * car.dir
+	if absf(to.x) < 0.5 or at.x * to.x > 0.0:
+		return false
+	var soon := -at.x / to.x / car.v        # seconds until it is in front of the sweeper
+	var z := at.z + to.z * car.v * soon
+	return soon < 2.5 and z < -3.6 and z > -9.0 - c.truck.speed * 1.5
+
+
 func sweep_places() -> void:
 	StormWork._bends.clear()
 	var t0 := Time.get_ticks_usec()
 	var curves := not c.storm.bends().is_empty()
-	print("  %d streets with a low point, %d with a curve, found in %.0f ms" % [c.storm.lows().size(), c.storm.bends().size(), (Time.get_ticks_usec() - t0) / 1000.0])
+	t0 = Time.get_ticks_usec() - t0
+	print("  %d streets with a low point, %d with a curve, those found in %.0f ms" % [c.storm.lows().size(), c.storm.bends().size(), t0 / 1000.0])
 	t.ok(c.storm.lows().size() > 5, "there are places enough")
 	# A city of straight streets has no such job, and no lesson about it.
 	t.ok(("curve" in c.planned()) != curves and c.lessons().has("sw_curve") == curves, "there is work on curves where there are curves")
