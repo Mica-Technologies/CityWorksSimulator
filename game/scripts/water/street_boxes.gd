@@ -160,7 +160,8 @@ static func _valve_hint(w: WaterTrade) -> String:
 		return "Take the lid off" if not s.has("noted") else ""
 	if s.has("home") and w.net.opening(valve(w)) >= 1.0 and not s.has("noted"):
 		return "Write the turns down"
-	return "Put the lid back" if s.has("noted") else ""
+	# Only on a valve that is open: with the lid on, nobody would get at it again.
+	return "Put the lid back" if s.has("noted") and w.net.opening(valve(w)) >= 1.0 else ""
 
 
 static func _valve_use(w: WaterTrade) -> void:

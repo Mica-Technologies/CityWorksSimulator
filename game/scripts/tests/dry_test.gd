@@ -637,6 +637,18 @@ func _boxes() -> void:
 	StreetBoxes.turning(w, "xstem", 3.0, false)
 	ok(is_equal_approx(w.net.opening(StreetBoxes.valve(w)), stuck) and _blamed(w) == 1, "forcing it only bends the stem")
 	ok(w.net.fed(w._pipe()), "nobody is without water meanwhile")
+	# Closed again after everything is written down: the lid waits until it's open.
+	for i in 40:
+		if w.active.info.step.has("noted"):
+			break
+		_step_box(w)
+	w.net.turn(StreetBoxes.valve(w), 0.3)
+	Kit.tool = "hands"
+	StreetBoxes._valve_use(w)
+	ok(w.active.info.step.has("noted") and w.active.info.step.has("off") and not w.ready_to_close(), "no lid goes on a valve that was left closed")
+	for i in 5:
+		_step_box(w)
+	ok(w.ready_to_close(), "and it can still be finished: %s" % [w.checks()])
 	w.give_up()
 	# Reaching in, and loosening it with the water on.
 	w.take(w.make("meter_box"))
