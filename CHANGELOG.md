@@ -19,6 +19,14 @@ What has landed since the second pre-release.
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+- A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
+  room to steer, or backs up a little, and then goes around you
+- Drivers no longer swing out over the middle of the street right in front of you to get around something
+- Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
+  stop in the middle of the junction when the street ahead was full
+- When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting
+  for minutes
+- A driver who turns left as the light goes yellow lets those by who can't stop anymore. They used to drive through each other
 
 ### Easier to follow
 
@@ -43,14 +51,6 @@ Nothing new to do in this one: it fixes trouble found in the first.
   and nudge a bus on from its stop
 - Drivers no longer pull out around a stopped vehicle at a corner while somebody is coming the other way. They used to meet
   nose to nose and wait for each other for good
-- A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
-  room to steer, or backs up a little, and then goes around you
-- Drivers no longer swing out over the middle of the street right in front of you to get around something
-- Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
-  stop in the middle of the junction when the street ahead was full
-- When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting
-  for minutes
-- A driver who turns left as the light goes yellow lets those by who can't stop anymore. They used to drive through each other
 - **Police traffic detail:** the ring where a skid began could lie over the curb or against a wall, where the measuring wheel
   couldn't get at it, and the call couldn't be finished. It's down the car's own lane now. Tire marks no longer have pieces
   missing when the game runs slowly
@@ -61,6 +61,8 @@ Nothing new to do in this one: it fixes trouble found in the first.
 
 ### Still wrong
 
+- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
+  and block the corner. Backing up a little should let the car go on
 - What the first pre-release says under [good to know](#good-to-know) still goes for this one
 
 ## First pre-release, on the way to 0.1.0
