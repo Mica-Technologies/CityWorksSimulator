@@ -49,6 +49,11 @@ What has landed since the second pre-release.
 
 - **Paving:** the machines have a real seat, a desk with switches and levers, and a screen that says how fast you go and
   whether the drum, broom, spray bar, augers or water are on. The tack truck has a proper cab
+- **Paving:** the milling machine, sweeper, paver and roller look like the real machines, with a straight loading belt,
+  wheels and a brush that turn, and mix in the hopper that goes down as you lay it. The truck that brings the mix has a
+  proper cab and tips its bed slowly, then leaves early enough that you can see the road ahead of the paver
+- **Paving:** the crack sealer's kettle is a real trailer now, with a round tank, a burner, a hose on its reel, and a
+  thermometer that shows how hot the sealer is
 - **Parking enforcement:** the floor of the car no longer covers the cup and the papers beside you
 - **City bus:** a school class gets on in one go, each on the heels of the one before, so the bus doesn't stand there as long
 - The road work and traffic control trucks take less out of the computer, near by and down the street
