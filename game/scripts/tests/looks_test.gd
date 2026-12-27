@@ -433,6 +433,26 @@ func _duty_cab() -> void:
 		check(_drawn(t, 80.0) == away, "%s truck: nor what is put back in its racks" % t.kind)
 		print("  %s truck: %d draws near, %d far, %d with its arrow lit" % [t.kind, close, away, lit])
 		t.free()
+	# The plow and the two tow trucks have parts that move, so a few shapes each.
+	for t: Truck in [PlowTruck.make(), TowTruck.make("flatbed"), TowTruck.make("wrecker")]:
+		add_child(t)
+		t.set_process(false)
+		t._process(0.0)
+		var what: String = t.sort if t is TowTruck else t.kind
+		var plain: Array = [PlowModels.far(), PlowModels.far("far_blade"), PlowModels.far("far_wing")] if t is PlowTruck else [TowModels.far(what), TowModels.far("bed" if what == "flatbed" else "boom")]
+		var sum := 0
+		for m: Mesh in plain:
+			sum += n.call(m)
+		check(sum < 1000, "%s truck: %d triangles in its plain shapes" % [what, sum])
+		var close := _drawn(t, 5.0)
+		var away := _drawn(t, 80.0)
+		check(close <= 80 and away <= plain.size(), "%s truck: %d draws near by, %d far away" % [what, close, away])
+		t._glow("left", 4.5)
+		check(_drawn(t, 80.0) == away + t._burns.left.size(), "%s truck: a lamp that burns is seen from far away" % what)
+		t._glow("left", 0.0)
+		check(_drawn(t, 80.0) == away, "%s truck: and one that is off is not" % what)
+		print("  %s truck: %d draws near, %d far, %d triangles there" % [what, close, away, sum])
+		t.free()
 	GameState.truck = had
 
 
