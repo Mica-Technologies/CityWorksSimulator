@@ -98,7 +98,7 @@ func _water() -> void:
 	var w := game.water
 	var net := w.net
 	await _begin(w)
-	for q: Array in [["clamp_6", "a 6-inch repair clamp"], ["clamp_8", "an 8-inch repair clamp"]]:
+	for q: Array in [["clamp_6", "a 6-inch repair clamp"], ["clamp_8", "an 8-inch repair clamp"], ["chlorine", "a jug of chlorine and swabs"], ["patch", "a bag of cold patch"]]:
 		ok(Kit.a(q[0]) == q[1], "%s, not %s" % [q[1], Kit.a(q[0])])
 	# Against going once through every hydrant on this computer, however busy it is.
 	var scan := _cost(9, func() -> void:
@@ -291,6 +291,7 @@ func _power() -> void:
 	await _begin(w)
 	for q: Array in [["LED driver", "an LED driver"], ["RF warning sign", "an RF warning sign"], ["relay", "a relay"], ["overhead camera", "an overhead camera"], ["25 kVA transformer", "a 25 kVA transformer"]]:
 		ok(Kit.an(q[0]) == q[1], "%s, not %s" % [q[1], Kit.an(q[0])])
+	ok(Kit.a("connector") == "a set of service connectors", "connectors come by the set: " + Kit.a("connector"))
 	for type: String in w.parts:
 		ok(not Kit.low(type).contains("led ") and not Kit.low(type).contains("kva"), "short names keep their capitals: " + Kit.low(type))
 	for k: String in w.kinds():
