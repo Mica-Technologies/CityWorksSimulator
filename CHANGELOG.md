@@ -15,6 +15,7 @@ What has landed since the third pre-release.
 
 ### Better
 
+- Tap crouch twice and you stay down, so you can work in a cabinet without holding the key. Tap it again or jump to stand up
 - Furniture, shop goods and trucks take less of the computer's time when they first appear
 
 ### Fixed
