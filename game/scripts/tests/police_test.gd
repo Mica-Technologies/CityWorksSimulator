@@ -35,6 +35,8 @@ func _ready() -> void:
 		_sweep()
 	elif GameState.args.has("beside"):
 		_beside()
+	elif GameState.args.has("siren"):
+		_siren()
 	elif GameState.args.has("trains"):
 		_trains(int(GameState.args.trains))
 	else:
@@ -375,7 +377,9 @@ func _siren() -> void:
 		if l == null:
 			continue
 		traffic.focus = l.pts[0]
-		var c: Traffic.Car = ahead.call()
+		for i in range(traffic.cars.size() - 1, -1, -1):
+			traffic._remove(i)
+		var c := traffic.pour(l.id, 60.0, true)
 		car.set_lights("run")
 		var s_ := 34.0
 		var gap := INF
@@ -389,8 +393,7 @@ func _siren() -> void:
 				var side := Vector3(-q[1].z, 0, q[1].x)
 				gap = minf(gap, minf((c.steer - q[0]).dot(side), (c.rear - q[0]).dot(side)) - 1.9)
 		check(gap > 0.15 and gap < 5.0, "%s: there is room between the patrol car and a car that has pulled over: %.2f m" % [cls, gap])
-	l = first
-	traffic.focus = l.pts[0]
+	traffic.focus = first.pts[0]
 	car.set_lights("off")
 	car._process(DT)
 	check(traffic.beacons.is_empty() and RightOfWay.sounding == "", "and nobody does once it is off")
