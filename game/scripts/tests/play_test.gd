@@ -542,6 +542,24 @@ func _detect() -> void:
 			await frames(30)
 			ok(game.windows.open_ == "detector", "the %s card shows its page" % kind)
 			await pic("see_%s%s" % [kind, "_" + bad if bad != "" else ""])
+			if bad == "zones":
+				# Zones that are moved and not saved are where they were, and those that are saved are not.
+				for keep: bool in [false, true]:
+					if game.windows.open_ != "detector":
+						GameState.detector.emit(s, 1)
+						await frames(3)
+					var was: Vector2 = s.sensors[0].shift
+					var by := {}
+					for b: Button in game.windows._hold.find_children("*", "Button", true, false):
+						by[b.text] = b
+					for k in 10:
+						by.Farther.pressed.emit()
+					if keep:
+						by["Save zones"].pressed.emit()
+					ok(s.sensors[0].shift != was, "the zones move on the picture")
+					game.windows.close()
+					await frames(2)
+					ok((s.sensors[0].shift != was) == keep, "and are kept only when they are saved: %s, %s" % [was, s.sensors[0].shift])
 			game.windows.close()
 			await frames(2)
 		if not s.sensors.is_empty():
@@ -894,6 +912,12 @@ func _aim_at(id: String) -> Usable:
 			if p.target != u:
 				continue
 			await frames(2)
+			# Set down first: from three centimetres up, a small button slips from under the crosshair.
+			for i in 30 if p.perch.is_empty() else 0:
+				await get_tree().physics_frame
+				if i > 1 and p.is_on_floor():
+					break
+			await frames(1)
 			var d := at - p.cam.global_position
 			p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 			await frames(2)

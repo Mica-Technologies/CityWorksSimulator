@@ -2,6 +2,25 @@
 
 What changed for players, newest first.
 
+## Not released yet
+
+### New
+
+- **Traffic signals:** two more kinds of call. One street stays dark when the signal goes to flash, and a walk signal is dark
+- **Traffic signals:** ADV WALK in the controller gives people on foot a head start on the cars, and EXTEND on the detector
+  page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
+- HELP on the signal monitor also lists the last faults it stored
+
+### Fixed
+
+- **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
+  which tells you where to look. Before, it tripped on the first red
+- **Traffic signals:** detection zones you moved but didn't save looked fixed the next time you plugged in. Now they go back to
+  where they were unless you save them
+- **Traffic signals:** a preemption test left running at the controller ends by itself after two minutes
+- The signal report only offers causes that could happen at that signal, and names the ones that look alike from the street
+- A signal call isn't finished while the controller has a phase on OMIT, ignores its day plan or fails its database check
+
 ## Second pre-release, on the way to 0.1.0
 
 Nothing new to do in this one: it fixes trouble found in the first.
