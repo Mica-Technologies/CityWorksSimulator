@@ -1260,12 +1260,14 @@ func _front(v: VBoxContainer) -> void:
 	_map_picker(v)
 	if not Party.on:
 		adder.show_on(v)
-		_roam_row(v)
 	var trades := _trades()
 	if Party.on:
 		v.add_child(_words(game.together.line(), 18, UI.GREEN))
 	if list == null:
 		list = _scroll(v)
+	# On top of what scrolls, so that it takes no height from the trades in a small window.
+	if not Party.on:
+		_roam_row(list)
 	var view := list.get_parent().get_parent() as ScrollContainer
 	var small := trades.size() > 3
 	var groups := {}
