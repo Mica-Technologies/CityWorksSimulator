@@ -209,6 +209,12 @@ From the start of the program to the title it takes 11 to 15 seconds without a w
   across the map gains from it in the same way.
 
 The squares themselves are read in a few hundredths of a second, so there is nothing to gain by asking for them earlier.
+A large building goes up in pieces of 3.5 milliseconds, and each piece has to be small for that to help. The longest frame
+while the hospital goes up was 127 to 178 milliseconds and is now 54 to 94, without a window at a load of about 100. What
+hides in a long piece is mostly a search through all the walls or lamps of the building for each thing in it: look only
+at what is near. What is left is furniture and devices that are drawn for the first time, up to 90 milliseconds each at
+that load.
+
 Automated runs build a whole building in one frame; add `--patient` to measure what a player gets.
 
 ## Measuring

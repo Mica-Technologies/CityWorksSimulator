@@ -239,18 +239,22 @@ func build(map_data: Dictionary) -> void:
 		await _floor(f)
 	for r in map.get("roofs", []):
 		_roof(r)
+		await _breathe()
 	if not shell:
 		for s in map.get("stairs", []):
 			_stairs(s)
+			await _breathe()
 		for s in map.get("switchbacks", []):
-			Stairwell.build(self, s)
+			await Stairwell.build(self, s)
+			await _breathe()
 	_place_occluder()
+	await _breathe()
 	for p in map.get("props", []):
 		if not shell or _open_air(p):
 			_prop(p)
 			await _breathe()
 	if in_town and not shell:
-		_gather_indoors()
+		await _gather_indoors()
 	await joined.finish()
 	pending_devices = map.get("devices", []).duplicate()
 
@@ -289,6 +293,7 @@ func _gather_indoors() -> void:
 		if c is Node3D and c != indoors and not (c is Door) and not (c is OccluderInstance3D) and _well_inside(c.position):
 			root.remove_child(c)
 			indoors.add_child(c)
+		await _breathe()
 
 
 ## Inside a room and clear of its walls, so the outside walls and what is in them stay.
@@ -438,7 +443,7 @@ func _floor(f: Dictionary) -> void:
 	for w in _walls:
 		await _wall(w, y, h)
 		await _breathe()
-	_open_boundaries(f.get("walls", []), y)
+	await _open_boundaries(f.get("walls", []), y)
 
 
 ## Rooms that meet with no wall between them (a lobby opening onto a corridor) are one open
@@ -446,6 +451,7 @@ func _floor(f: Dictionary) -> void:
 func _open_boundaries(walls: Array, y: float) -> void:
 	var first := _all_rooms.size() - _rooms.size()
 	for i in range(first, _all_rooms.size()):
+		await _breathe()
 		for j in range(i + 1, _all_rooms.size()):
 			var ra: Array = _all_rooms[i].rect
 			var rb: Array = _all_rooms[j].rect
@@ -465,13 +471,16 @@ func _open_boundaries(walls: Array, y: float) -> void:
 						segs.append([Vector2(x0, pair[0]), Vector2(x1, pair[0])])
 			var top: float = minf(_all_rooms[i].ceil_y, _all_rooms[j].ceil_y) - y
 			for s in segs:
+				# Only the walls along this edge can cover it.
+				var edge := Rect2(s[0], Vector2.ZERO).expand(s[1]).grow(0.2)
+				var along := walls.filter(func(w: Dictionary) -> bool: return edge.intersects(Rect2(Vector2(w.a[0], w.a[1]), Vector2.ZERO).expand(Vector2(w.b[0], w.b[1])).grow(0.05)))
 				var length: float = s[0].distance_to(s[1])
 				var steps := int(ceil(length / 0.1))
 				var run_start := -1.0
 				for k in steps + 1:
 					var t := minf(k * 0.1, length)
 					var p: Vector2 = s[0].lerp(s[1], t / length)
-					var open := k < steps and not _wall_covers(walls, p)
+					var open := k < steps and not _wall_covers(along, p)
 					if open and run_start < 0.0:
 						run_start = t
 					elif not open and run_start >= 0.0:
@@ -1202,22 +1211,58 @@ func clear_of_lights(at: Vector3) -> Vector3:
 	return at if _clear_step(at) == at else from
 
 
+## The lamps on the ceilings, by squares: a hospital has more than a thousand, and each of its sprinklers asks.
+const OVER := 3.0
+var _over_at := {}                  # square: the numbers of the lamps that reach into it, in order
+var _over_n := 0
+
+
+## The lamps that a point may be under, by number. More than one storey may be among them.
+func lights_near(x: float, z: float) -> Array:
+	while _over_n < light_panels.size():
+		var lp := light_panels[_over_n]
+		var pad := Vector2.ONE * maxf(LIGHT_CLEARANCE, 0.25)
+		var a := Vector2i(((lp.lo - pad) / OVER).floor())
+		var b := Vector2i(((lp.hi + pad) / OVER).floor())
+		for i in range(a.x, b.x + 1):
+			for k in range(a.y, b.y + 1):
+				(_over_at.get_or_add(Vector2i(i, k), []) as Array).append(_over_n)
+		_over_n += 1
+	return _over_at.get(Vector2i(floori(x / OVER), floori(z / OVER)), [])
+
+
 func _clear_step(at: Vector3) -> Vector3:
-	for lp in light_panels + ceilings.beams:
-		if absf(lp.y - at.y) > 0.5:
-			continue
-		var pad: float = lp.get("pad", LIGHT_CLEARANCE)
-		var lo: Vector2 = lp.lo - Vector2.ONE * pad
-		var hi: Vector2 = lp.hi + Vector2.ONE * pad
-		if at.x <= lo.x or at.x >= hi.x or at.z <= lo.y or at.z >= hi.y:
-			continue
-		var c: Vector2 = (lp.lo + lp.hi) / 2.0
-		var size: Vector2 = lp.hi - lp.lo
-		if size.x < size.y:
-			# Narrow in x: step aside in x.
-			at.x = hi.x + 0.02 if at.x >= c.x else lo.x - 0.02
-		else:
-			at.z = hi.y + 0.02 if at.z >= c.y else lo.y - 0.02
+	var l := lights_near(at.x, at.z)
+	var n := 0
+	while n < l.size():
+		var now := _aside(at, light_panels[l[n]])
+		n += 1
+		if now != at:
+			at = now
+			# Aside, and perhaps into the next square: on with those there that come after this one.
+			var after: int = l[n - 1]
+			l = lights_near(at.x, at.z)
+			n = l.bsearch(after, false)
+	for lp in ceilings.beams:
+		at = _aside(at, lp)
+	return at
+
+
+func _aside(at: Vector3, lp: Dictionary) -> Vector3:
+	if absf(lp.y - at.y) > 0.5:
+		return at
+	var pad: float = lp.get("pad", LIGHT_CLEARANCE)
+	var lo: Vector2 = lp.lo - Vector2.ONE * pad
+	var hi: Vector2 = lp.hi + Vector2.ONE * pad
+	if at.x <= lo.x or at.x >= hi.x or at.z <= lo.y or at.z >= hi.y:
+		return at
+	var c: Vector2 = (lp.lo + lp.hi) / 2.0
+	var size: Vector2 = lp.hi - lp.lo
+	if size.x < size.y:
+		# Narrow in x: step aside in x.
+		at.x = hi.x + 0.02 if at.x >= c.x else lo.x - 0.02
+	else:
+		at.z = hi.y + 0.02 if at.z >= c.y else lo.y - 0.02
 	return at
 
 
