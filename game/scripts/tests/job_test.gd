@@ -64,6 +64,7 @@ func _ready() -> void:
 		_every_signal(jobs, signals)
 		_ground(signals)
 		_relay_out(signals)
+		_rail_tested(jobs, signals)
 		_relay_burns(jobs, signals)
 		_reports(jobs, signals)
 		_left(jobs, signals)
@@ -393,6 +394,64 @@ func _left(jobs: Jobs, signals: Signals) -> void:
 	det.failed = false
 	ok(jobs.checks().size() == n, "and heard again it is done")
 	jobs.active = {}
+
+
+## A repair at a crossing is tested by a call that begins after it, whatever else is or was going on at the signal: a test
+## call for a fire engine left on, a rail test begun too early, the controller taken out and put back, a train.
+func _rail_tested(jobs: Jobs, signals: Signals) -> void:
+	var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("rail_stuck", q))
+	for how: String in ["plain", "engine", "early", "unit", "train"] if not list.is_empty() else []:
+		var s: SignalSite = list[1 % list.size()]
+		var c := s.cab
+		jobs.heal(s)
+		_run(s, 600)
+		jobs.active = {}
+		jobs.take(jobs.make("rail_stuck", s))
+		_watched(jobs, s, 300)
+		match how:
+			"engine": s.ctl.preempt = 2
+			"early": s.ctl.rail_test = 45.0
+			"unit":
+				c.unit.in = false
+				_watched(jobs, s, 50)
+				c.unit.in = true
+		_watched(jobs, s, 20)
+		ok(not jobs.active.info.has("tested"), "%s: the old fault proves nothing" % how)
+		if how == "train":
+			s.rail.call = true
+		c.link.bad = {}
+		_watched(jobs, s, 100)
+		ok(not jobs.active.info.has("tested"), "%s: nor does what began before the repair" % how)
+		s.rail.call = false
+		s.ctl.rail_test = 0.0
+		_watched(jobs, s, 200)
+		ok(not jobs.active.info.has("tested"), "%s: nothing has been tested yet" % how)
+		s.ctl.rail_test = 45.0
+		_watched(jobs, s, 30)
+		ok(jobs.active.info.has("tested"), "%s: the first test after the repair counts" % how)
+		s.ctl.preempt = 0
+		jobs.heal(s)
+		jobs.active = {}
+	# A signal without a crossing: a train is not a fire engine, and the call of an engine counts as ever.
+	var e: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("evp_dead", q))[0]
+	jobs.take(jobs.make("evp_dead", e))
+	for q: Dictionary in [e.cab.evp]:
+		q.bad = {}
+	_watched(jobs, e, 300)
+	ok(not jobs.active.info.has("tested"), "engine call: not tested yet")
+	e.ctl.preempt = 2 if e.ctl.prog.in_use[2] else 4
+	_watched(jobs, e, 20)
+	ok(jobs.active.info.has("tested"), "engine call: tested")
+	e.ctl.preempt = 0
+	jobs.heal(e)
+	jobs.active = {}
+
+
+## The signal runs, and the job looks on as it does in the game.
+func _watched(jobs: Jobs, s: SignalSite, ticks: int) -> void:
+	for i in ticks:
+		s.tick()
+		jobs._process(0.1)
 
 
 func _run(s: SignalSite, ticks: int) -> void:

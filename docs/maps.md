@@ -56,7 +56,8 @@ yourself. On your own computer the test looks at the small town only, and on Git
 A career whose map is not installed opens on another map with its money, grade and parts. What it left on the missing one stays
 in the save until that map is back.
 
-The recorded street names of every map stay in the game, about 13 MB each.
+The recorded street names of such a map are in its pack, not in the game: `node tools/voice/build.mjs` puts them in
+`game/sounds/maps`, and `tools/pack_map.mjs` takes them from there. A map that is not recorded yet says `voice: ''`.
 
 ## What the game reads of a map
 

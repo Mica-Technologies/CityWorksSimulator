@@ -592,7 +592,7 @@ func _swap(item: Dictionary, type: String, n: Node3D, name_: String) -> void:
 				site.ctl.prog.in_use[q] = true
 			site.ctl.power_up()
 	n.visible = item.in
-	play("clunk")
+	play("clunk" if item.in else "unplug")
 
 
 func _load_bay() -> void:
@@ -1018,7 +1018,7 @@ func _monitor() -> void:
 		ck.position = Vector3.ZERO if item.card else Vector3(0, 0, -0.022)
 		ck.visible = true
 		GameState.deed.emit("card", site, item.card)
-		play("clunk")
+		play("clunk" if item.card else "unplug")
 	ck.visible = true
 	ck.position = Vector3.ZERO if item.card else Vector3(0, 0, -0.022)
 

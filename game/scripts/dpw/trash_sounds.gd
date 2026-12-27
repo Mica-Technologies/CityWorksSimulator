@@ -14,7 +14,7 @@ static func _of(key: String) -> AudioStreamWAV:
 	return s
 
 
-static func _one(key: String, seconds: float, f: Callable, loop := false) -> AudioStreamWAV:
+static func _one(key: String, seconds: float, f: Callable, loop := false, gain := 1.0) -> AudioStreamWAV:
 	var made := _of(key)
 	if made:
 		return made
@@ -33,7 +33,7 @@ static func _one(key: String, seconds: float, f: Callable, loop := false) -> Aud
 		var v := x[i]
 		if i < fade:
 			v = lerpf(x[n + i], v, float(i) / fade)
-		data.encode_s16(i * 2, int(v / most * 27000.0))
+		data.encode_s16(i * 2, int(v / most * gain * 27000.0))
 	var s := AudioStreamWAV.new()
 	s.format = AudioStreamWAV.FORMAT_16_BITS
 	s.mix_rate = RATE
@@ -94,15 +94,15 @@ static func relief() -> AudioStreamWAV:
 
 static func air() -> AudioStreamWAV:
 	var h := Hiss.new(3)
-	return _one("air", 0.55, func(t: float) -> float: return h.band(0.9) * minf(1.0, t * 60.0) * exp(-t * 7.0))
+	return _one("air", 0.55, func(t: float) -> float: return h.band(0.9) * minf(1.0, t * 60.0) * exp(-t * 7.0), false, 0.42)
 
 
 static func reverse() -> AudioStreamWAV:
-	return _one("reverse", 1.1, func(t: float) -> float: return (tanh(3.0 * sin(TAU * 1240.0 * t)) * 0.5 if t < 0.5 else 0.0) * minf(1.0, minf(t, absf(0.5 - t)) * 200.0), true)
+	return _one("reverse", 1.1, func(t: float) -> float: return (tanh(3.0 * sin(TAU * 1240.0 * t)) * 0.5 if t < 0.5 else 0.0) * minf(1.0, minf(t, absf(0.5 - t)) * 200.0), true, 0.17)
 
 
 static func buzzer() -> AudioStreamWAV:
-	return _one("buzzer", 0.5, func(t: float) -> float: return tanh(4.0 * sin(TAU * 420.0 * t)) * (0.6 if fmod(t, 0.25) < 0.16 else 0.0), true)
+	return _one("buzzer", 0.5, func(t: float) -> float: return tanh(4.0 * sin(TAU * 420.0 * t)) * (0.6 if fmod(t, 0.25) < 0.16 else 0.0), true, 0.4)
 
 
 static func fire() -> AudioStreamWAV:

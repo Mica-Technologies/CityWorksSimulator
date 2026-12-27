@@ -135,6 +135,8 @@ func _ready() -> void:
 	storms.finished.connect(windows.weathered)
 	GameState.stop_sign.connect(storms.sign_)
 	GameState.plug_in.connect(storms.plug)
+	GameState.bucket_wanted.connect(_send_bucket)
+	truck.left_behind = func() -> bool: return bikes.by_bike()
 	add_child(watch)
 	add_child(winter)
 	winter.setup(self)
@@ -556,6 +558,18 @@ func bring_bucket(name_: String, to: Vector3) -> void:
 			if not at.is_empty():
 				return at
 		return kerbside(to))
+
+
+## Somebody at a thing the boom does not reach asks for the truck there. One who came by bicycle has none here to move.
+func _send_bucket(name_: String, to: Vector3) -> void:
+	if _moving or truck.can_reach(to):
+		return
+	if bikes.by_bike():
+		GameState.toast.emit("Your truck isn't here. Go back and get it first.", "warn")
+		return
+	await bring_bucket(name_, to)
+	if not truck.can_reach(to):
+		GameState.toast.emit("There's no room to park closer right now. Try again in a moment, or drive the truck closer yourself.", "warn")
 
 
 ## Parks at a building and gets out, facing its door.

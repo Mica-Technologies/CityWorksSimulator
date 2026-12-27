@@ -30,6 +30,9 @@ What has landed since the third pre-release.
 
 ### Fixed
 
+- **Parking enforcement and sweeping:** cars no longer drive through the tow truck while it loads the car you sent for. They wait
+  behind it or go around
+- **Police:** you can no longer walk through the road crew's truck when you direct traffic for them
 - Parking enforcement: the reader was only on the tablet in the car, so on foot with the phone there was no way to write a ticket. The phone has the reader now, and the Jobs page opens it.
 - The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
   stuck behind the sidewalk
@@ -38,6 +41,12 @@ What has landed since the third pre-release.
 - Speed limits, bike signs and bus stop signs no longer have their pole running across the front
 - Sign poles are solid: you walk around them, and a truck stops at one
 - People on bikes no longer cut across the curb when they turn right
+- **Traffic signals:** the lesson and the calls about a railroad crossing no longer ask for the RAIL TEST over and over. A test call
+  for a fire engine that was still on kept it from counting. If something is in the way, you're told what it is
+- **Traffic signals:** at the foundation of a knocked-down pole, holding the key under "Bring the truck closer" now brings the
+  truck. It did nothing before. Things that are too high for the truck where it stands say so, and no longer sound like a button
+- Cyclists no longer pile up at a crosswalk when the signal is flashing or dark, and no longer shuffle from side to side while they
+  wait. They stop, and drivers let them over in turn. People on foot look for a gap there before they step out
 - When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
   parked car, or down in the paving of a building's lot
 - **Metro:** a train you left between two stations is back at its last platform. It could come back in the tunnel with its
