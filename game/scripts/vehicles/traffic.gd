@@ -82,7 +82,7 @@ class Lane:
 ## A stretch where one way has the lane of the other, to get round what stands in its own. Those who come wait before it.
 class Pass:
 	const ASK := 8.0                 # after so long somebody lets them go
-	const GIVE_UP := 30.0            # when they still have not gone by then, the others drive on
+	const GIVE_UP := 30.0            # when it was free for them so long and they still have not gone, the others drive on
 	const TURN := 22.0               # and after so long it is the others' turn
 	var lane := 0                    # of those who go round
 	var a := 0.0                     # from here to there, along it
@@ -90,6 +90,7 @@ class Pass:
 	var over: Array = []             # the lanes they use: [lane, where those who come in it stop, where they are past]
 	var cars: Array = []             # who is over there, or on the way
 	var asked := 0.0                 # how long somebody has wanted to
+	var free := 0.0                  # and how long of that the others left it to them
 	var seen := 0.0                  # since they last did
 	var had := 0.0                   # how long it has been theirs
 	var others := false              # somebody waits to come through
@@ -1351,6 +1352,7 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 		return false
 	if c not in mine.cars and theirs and (not theirs.cars.is_empty() or theirs.asked > mine.asked):
 		theirs.others = true
+		mine.free = 0.0
 		return false             # those who come have it, or have waited longer
 	var i := l.cars.find(c)
 	# One who is out there already asks for more when it takes longer than it looked, and has until near the end without.
@@ -1446,19 +1448,22 @@ func _passes() -> void:
 		var p := passes[i]
 		p.seen += STEP
 		p.asked += STEP
+		p.free += STEP
 		p.cars = p.cars.filter(func(c: Car) -> bool: return c.lane == p.lane and c.link.is_empty() and (c.lat < -0.3 or c.dodge < -0.3))
 		if p.cars.is_empty():
 			if p.rest > 0.0:
 				p.rest -= STEP
 				p.asked = 0.0
+				p.free = 0.0
 			elif p.had > 0.0:
 				# It goes to those who waited, before anybody asks again.
 				p.rest = 6.0 if p.others else 0.1
 				p.had = 0.0
 				p.others = false
-			elif p.asked > Pass.GIVE_UP:
+			elif p.free > Pass.GIVE_UP:
 				# They were let go and could not, for want of room to swing out or to come back: the street is not kept for them.
 				p.asked = 0.0
+				p.free = 0.0
 				p.rest = 6.0
 			if p.seen > 1.0 and p.rest <= 0.0:
 				passes.remove_at(i)
@@ -1550,8 +1555,8 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 			"FY":
 				return _full(w, c) or _yield(c, l, w, left)
 			"Y":
-				# Too late to stop, or already waiting to finish a turn.
-				if left < brake and c.v > 3.0:
+				# Too late to stop, or already waiting to finish a turn. One who would come to the line after the red brakes harder.
+				if c.v > 0.5 and left < _hard(c) + 0.3 or c.v > 3.0 and left < brake and left < c.v * (_yellow_left(l, w) + 0.2):
 					return false
 				return not (w.mv == "L" and left < 3.0 and c.stopped > 2.0) or _coming(c, l, w)
 			"R":
@@ -1563,6 +1568,9 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 				if c.owed > 0.0:
 					c.owed -= STEP
 					return _coming(c, l, w)
+				# It has only just turned, and nobody stops in that.
+				if c.v > 3.0 and left < _hard(c) and _just_red(l, w):
+					return false
 				# Right on red after a stop, through a gap.
 				if w.mv == "R" and left < 2.5 and not l.ap.get("ntor", false) and l.site.ctl.prog.in_use[int(l.ap.phase)]:
 					if c.v < 0.3:
@@ -1589,6 +1597,26 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 	if w.mv == "L" and (l.next.size() > 1 or net.lanes[l.id].turn):
 		return _yield(c, l, w, left)
 	return left < 20.0 and _blocked(c, w, false)
+
+
+## In how many metres somebody stops who brakes hard.
+func _hard(c: Car) -> float:
+	return c.v * c.v / (11.0 * maxf(c.grip, 0.3)) + c.v * 0.1
+
+
+## Seconds until the yellow over this lane is red.
+func _yellow_left(l: Lane, w: Dictionary) -> float:
+	var ctl := l.site.ctl
+	var p := int(l.ap.leftPhase) if w.mv == "L" and l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase)
+	return ctl.left_of(ctl.RING[p]) if ctl._is_yellow(p) else 9.0
+
+
+## Whether the yellow over this lane has only just ended: everybody has red then.
+func _just_red(l: Lane, w: Dictionary) -> bool:
+	var ctl := l.site.ctl
+	var p := int(l.ap.leftPhase) if w.mv == "L" and l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase)
+	var r: int = ctl.RING[p]
+	return ctl.phase[r] == p and ctl.iv[r] == Controller.RED_CLR
 
 
 ## Somebody first in another line who is on the way over already, though not yet past it.

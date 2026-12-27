@@ -669,7 +669,11 @@ func _near_node(k: Vector2i) -> Node3D:
 			if far > 0.0:
 				off.visibility_range_end = far + 140.0
 			root.add_child(off)
-			if GameState.g_detail < 2:
+			if far > 0.0 and far < 115.0:
+				# Low things throw no shadow, near by or far off.
+				off.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif GameState.g_detail < 2:
 				# The simple one throws the shadow of the other too: there it is hard to tell them apart.
 				var shade := MultiMeshInstance3D.new()
 				shade.multimesh = mm2

@@ -240,14 +240,14 @@ function drygrass(kit, seed, n, R, blades = 4, wide = 1) {
 	const r = rng(seed);
 	for (let i = 0; i < n; i++) { const a = i * 2.39996 + r(), q = R * Math.sqrt((i + 0.3) / n), p = [Math.cos(a) * q, -0.03, Math.sin(a) * q], k = r.range(0.7, 1.3); for (let c = 0; c < blades; c++) { const b = c * 6.283 / blades + r(); fan(kit, p, [Math.cos(b), Math.sin(b)], 1.7, 0.42 * k, 0.24 * k * wide, 0.05, r.range(1.0, 1.6)); } }
 }
-/** A stiff rosette: agave in the yards, yucca in the wild. */
-function rosette(kit, seed, n, l) {
+/** A stiff rosette: agave in the yards, yucca in the wild. From far off it has fewer and broader leaves, without their undersides. */
+function rosette(kit, seed, n, l, far = false) {
 	const r = rng(seed), c = [0.20, 0.26, 0.19];
 	for (let i = 0; i < n; i++) {
-		const a = i * 2.39996, up = 2.4 - 2.2 * (i / n), h = Math.hypot(1, up), L = l * r.range(0.8, 1.1), d = [Math.cos(a), Math.sin(a)], w = 0.055 + 0.05 * l, g = r.range(0.85, 1.15);
+		const a = i * 2.39996, up = 2.4 - 2.2 * (i / n), h = Math.hypot(1, up), L = l * r.range(0.8, 1.1), d = [Math.cos(a), Math.sin(a)], w = (0.055 + 0.05 * l) * (far ? 1.6 : 1), g = r.range(0.85, 1.15);
 		const m = [d[0] * L * 0.45 / h, L * 0.45 * up / h, d[1] * L * 0.45 / h], t = [d[0] * L / h, L * up / h * 0.95, d[1] * L / h], S = [-d[1] * w, 0, d[0] * w], col = c.map((v) => v * g);
 		for (const q of [1, -1]) face(kit, [[S[0] * q * 0.7, 0, S[2] * q * 0.7], [m[0] + S[0] * q, m[1], m[2] + S[2] * q], t, [m[0], m[1] - 0.05, m[2]]], col, 0.7, [-d[0] * 0.5, 1, -d[1] * 0.5]);
-		face(kit, [[-S[0] * 0.7, 0, -S[2] * 0.7], [m[0] - S[0], m[1], m[2] - S[2]], t, [m[0] + S[0], m[1], m[2] + S[2]]], col.map((v) => v * 0.6), 0.8, [d[0], -0.6, d[1]]);
+		if (!far) face(kit, [[-S[0] * 0.7, 0, -S[2] * 0.7], [m[0] - S[0], m[1], m[2] - S[2]], t, [m[0] + S[0], m[1], m[2] + S[2]]], col.map((v) => v * 0.6), 0.8, [d[0], -0.6, d[1]]);
 	}
 }
 /** A cactus of flat pads. */
@@ -351,6 +351,7 @@ Object.assign(PREFABS, {
 	'tree_palm_tall_a~far': (k) => palmTall(k, 3, 17, true), 'tree_palm_tall_b~far': (k) => palmTall(k, 8, 13, true), 'tree_palm_date~far': (k) => palmDate(k, 5, 8.4, true), 'tree_palm_small~far': (k) => palmSmall(k, 6, true),
 	'tree_paloverde~far': (k) => desertTree(k, 4, PALOVERDE, true), 'tree_mesquite~far': (k) => desertTree(k, 9, MESQUITE, true),
 	'tree_yucca_a~far': (k) => yuccaTree(k, 2, 5.2, true), 'tree_yucca_b~far': (k) => yuccaTree(k, 11, 3.8, true),
+	'agave~far': (k) => rosette(k, 14, 9, 0.62, true), 'scrub_yucca~far': (k) => rosette(k, 4, 11, 0.75, true), 'scrub_rocks~far': (k) => rocks(k, 9, [[0, 0, 0.75], [1.1, 0.5, 0.45]]),
 	'scrub_grass~far': (k) => drygrass(k, 5, 11, 3.6, 2, 1.5),
 	...Object.fromEntries(Object.entries(PREFABS).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [k + '~far', afar(make)])),
 	'container~far': (k) => k.b(-6.1, 0, -1.24, 6.1, 2.59, 1.24, OWN, 0.66),

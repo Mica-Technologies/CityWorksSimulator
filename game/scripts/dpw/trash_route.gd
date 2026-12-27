@@ -178,7 +178,7 @@ func plan(world_: Node3D, home: Vector3, kind_: String, count: int, seed_: int, 
 		var d := Vector2(float(e.pts[0]) - home.x, float(e.pts[1]) - home.z).length()
 		if d > 350.0 and d < 1900.0:
 			from.append(i)
-	for attempt in 40:
+	for attempt in (40 if planned >= WAY else 14):
 		if from.is_empty():
 			return false
 		var on_ := [[from[rng.randi() % from.size()], rng.randf() < 0.5]]

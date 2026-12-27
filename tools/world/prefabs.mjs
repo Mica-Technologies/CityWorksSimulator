@@ -291,7 +291,8 @@ class Rough extends Kit {
 		super.tube(keep.map((i) => pts[i]), keep.map((i) => line && end > 2 ? mean : r[i]), c, rough, most > 0.2 ? 6 : 4, most > 0.1, mat);
 	}
 }
-const ROUGH = Object.fromEntries(['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm'].map((k) => [`${k}~far`, (kit) => { const t = new Rough(); LINE[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
+const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, (kit) => { const t = new Rough(); from[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
+const ROUGH = rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']);
 /** What stands in any region, unless a style has its own by the same name. */
 const COMMON = {
 	...LINE, ...ROUGH,
@@ -332,21 +333,6 @@ const COMMON = {
 		k.b(-1.76, 0.25, 0.59, 1.76, 2.3, 0.61, [0.2, 0.25, 0.27], 0.08, '');
 	},
 };
-/** The houses once more for squares farther off: `name~far` is drawn there in place of `name` (world.gd). */
-Object.assign(G, Object.fromEntries(Object.entries(G).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [`${k}~far`, (kit) => { kit.simple = true; make(kit); }])));
-/** Draws what it is asked to for somebody far off: four sides to a pole, no bolts, no wires as thin as a finger. */
-class Rough extends Kit {
-	box(lo, hi, ...how) { if (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 0.25) super.box(lo, hi, ...how); }
-	tube(pts, radii, c, rough, sides, cap, mat) {
-		const r = pts.map((_, i) => Array.isArray(radii) ? radii[i] : radii), most = Math.max(...r), end = pts.length - 1;
-		if (most < 0.02) return;
-		// Rings in one line become a plain post as wide as they are on average; a bend keeps every third.
-		const line = pts.every((p) => Math.hypot(p[0] - pts[0][0], p[2] - pts[0][2]) < 0.01), keep = line && end > 2 ? [0, end] : pts.map((_, i) => i).filter((i) => i === end || end < 4 || i % 3 === 0), mean = r.reduce((a, b) => a + b) / r.length;
-		super.tube(keep.map((i) => pts[i]), keep.map((i) => line && end > 2 ? mean : r[i]), c, rough, most > 0.2 ? 6 : 4, most > 0.1, mat);
-	}
-}
-const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, (kit) => { const t = new Rough(); from[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
-Object.assign(G, rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']));
 
 /** What only some maps have, by their settings. A wet-barrel hydrant goes by the name of the other kind: a map has one or the other. */
 const only = (MAP) => ({
