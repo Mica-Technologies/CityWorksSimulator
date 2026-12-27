@@ -185,3 +185,5 @@ func _look(kind: String, r: Rig) -> void:
 	await t.pic("paving_%s_side_%s" % [kind, r.kind])
 	g.player.cam.current = true
 	cam.queue_free()
+	if w.riding == r:
+		await t.pic("paving_%s_seat_%s" % [kind, r.kind])
