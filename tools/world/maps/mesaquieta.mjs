@@ -507,7 +507,7 @@ export default {
 		{ id: 'retail', plan: 'retail', name: 'Sandglass Home Goods', near: [-1700, 1100], districts: ANY, number: 900, signs: ['AISLE 1', 'AISLE 1', 'AISLE 2', 'AISLE 2', 'AISLE 3', 'AISLE 3', 'AISLE 4', 'AISLE 4', 'AISLE 5', 'AISLE 5', 'CUSTOMER SERVICE', 'SANDGLASS HOME GOODS'] },
 		{ id: 'midrise', plan: 'midrise', name: '200 Candela', near: [-2400, 1900], districts: CIVIC, number: 201, signs: ['200 CANDELA'] },
 		{ id: 'hotel', plan: 'hotel', name: 'The Paper Moon Hotel', near: [2900, 1900], districts: ANY, number: 33 },
-		{ id: 'apartments', plan: 'apartments', name: 'Veleta House', near: [-3000, 1500], districts: ANY, number: 57, signs: ['VELETA HOUSE'] },
+		{ id: 'apartments', plan: 'apartments', name: 'Veleta House', near: [-3000, 1290], districts: ANY, number: 57, signs: ['VELETA HOUSE'] },
 		{ id: 'city_school', plan: 'city_school', name: 'Alondra Street School', near: [-3300, 1900], districts: ANY, number: 121, optional: true, signs: ['WELCOME', 'ALONDRA KESTRELS', 'ALONDRA STREET SCHOOL'] },
 		{ id: 'factory', plan: 'factory', name: 'Tidegate Components', near: [-2300, 4700], districts: ['industrial'], number: 700, optional: true, signs: ['TIDEGATE COMPONENTS'] },
 		{ id: 'hospital', plan: 'hospital', name: 'Tinaja General', near: [-1600, 2800], districts: ANY, number: 1, optional: true, signs: ['TINAJA GENERAL', 'EMERGENCY'] },
