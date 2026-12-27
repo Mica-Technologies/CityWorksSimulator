@@ -738,6 +738,9 @@ func _slow() -> void:
 				s.remove_at(1)
 		if not j.is_empty() and not game.helper.on:
 			s.push_front([Keys.title("coach"), "walk me through it"])
+	if game.wreck.may_go_on():
+		s = s.duplicate()
+		s.push_front([Keys.title("go_on"), "carry on"])
 	if s != _hints:
 		_hints = s
 		for c in _keys.get_children():

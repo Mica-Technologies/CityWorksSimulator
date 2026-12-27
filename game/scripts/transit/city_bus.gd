@@ -423,6 +423,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	var went := Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001)
 	if went < velocity.length() * 0.6 and absf(speed) > 1.2:
 		if absf(speed) > 2.0:
+			lost = blow()
 			GameState.toast.emit("You hit something.", "warn")
 			GameState.deed.emit("bump", null, speed)
 			hit.emit(absf(speed))

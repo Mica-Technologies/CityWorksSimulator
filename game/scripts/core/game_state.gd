@@ -69,6 +69,7 @@ var brightness := 1.0
 var mouse_sensitivity := 1.0
 var invert_y := false
 var reduce_flashing := false
+var steady_view := false      # no shaking and swaying
 var master_db := 0.0
 var alarm_db := -6.0
 var traffic_density := 1.0
@@ -107,7 +108,7 @@ var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 ## Every setting as it is before anybody changes one.
 var fresh := {}
 
-const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "steady_view", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:

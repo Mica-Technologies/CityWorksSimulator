@@ -19,6 +19,12 @@ What has landed since the third pre-release.
   zero while the hand still flashes
 - **A way out when you're stuck:** the pause menu and the tablet's map can put your truck, bus, patrol car or bike back on the
   nearest free road, with you in the seat. It costs nothing. If you're on the pedal and going nowhere, a hint tells you about it
+- **Crashes of your own:** drive into something at more than about 17 mph and it's a crash. You're shaken but never badly hurt.
+  A patrol car, an ambulance and a fire engine come right away, with the lights turned green for them. They check on you, look
+  over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
+  on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
+  you get another one
+- **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
 ### Better
 
@@ -49,6 +55,7 @@ What has landed since the third pre-release.
   crash. You couldn't start the measuring wheel at one of them
 - Sirens are a good deal quieter when they go by, and quieter still when you sit at the wheel. You no longer hear one from
   many streets off
+- A fire engine can now start out on a long road with no junctions. Before, none came to a call there
 - A siren no longer keeps wailing after its patrol car or fire engine is gone, or while it's stuck in traffic
 
 ## Third pre-release, on the way to 0.1.0
