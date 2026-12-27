@@ -202,6 +202,10 @@ Rain, storm or snow calls sweeping off, by the same rule for the sweeper and the
 sign gives no tickets, the head of the Jobs page says so, and a cleaning round can be filed as it is. All other rules hold. This
 way nobody pays for being in the way of a sweeper that does not come. The fines are made up.
 
+While no player is an officer, the city has one of its own (`curb_warden.gd`). Now and then they walk a block near the player, by
+the same rules, and first where a sweeper is due. Their way is a list of stops, and where they are follows from the clock, so a
+company needs to be told only once.
+
 **Work zones.** `zone_plan.gd` is the manual as numbers: for a street's class and speed it gives every sign and cone of a
 closure, and `judge` measures what really stands against the same numbers. `ZoneSite` puts it in the street. A lane that both
 ways share, or a shift, is a `FlagZone`: one rule for each of the two lanes says where cars stop, where they swing over

@@ -27,6 +27,8 @@ func _go() -> void:
 	var watch := LaneWatch.on(game.main.traffic)
 	if part == "menus":
 		await _menus()
+	elif part == "hour":
+		await HourPlay.new(self).call_()
 	elif part == "title":
 		await game.title()
 		await pic("title")
@@ -158,6 +160,9 @@ func _go() -> void:
 	elif part == "parking_look":
 		await game.begin("practice")
 		await ParkingLook.new(self).call_()
+	elif part == "warden":
+		await game.begin("practice")
+		await WardenPlay.new(self).call_()
 	elif part == "cabs":
 		await game.begin("practice")
 		await CabsPlay.new(self).call_()

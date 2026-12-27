@@ -7,6 +7,7 @@ import path from 'node:path';
 import { add, sub, mul, dot, right, hash2, rng, png } from './util.mjs';
 import { HOUSE } from './mutcd.mjs';
 import { PARK } from './bikes.mjs';
+import { OUT } from './transit.mjs';
 import { openFont, Sheet } from './lettering.mjs';
 
 const FT = 0.3048, IN = 0.0254, r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
@@ -101,6 +102,8 @@ export function plan(ctx) {
 			const side = dir === 0 ? 1 : -1, S = (d) => (dir === 0 ? d : e.len - d), F = e.ends[dir === 0 ? 0 : 1], Z = e.ends[dir === 0 ? 1 : 0], ctl = net.nodes[dir === 0 ? e.b : e.a].ctl;
 			const b = { e, dir, side, S, controlled: ['signal', 'stop'].includes(ctl), zones: [], stalls: [], yellow: [], aisles: [], hydrants: (hyd.get(e.id) || []).filter((h) => h.side === side).map((h) => S(h.s)) };
 			const bay = transit?.stops.find((q) => q.e === e.id && q.dir === dir), bus = bay ? bay.zone.map(S).sort((p, q) => p - q) : null;
+			// Beside parked cars the stop goes on for as far as a bus needs to swing out.
+			if (bus && parks) bus[1] = Math.max(bus[1], Math.min(bus[1] + OUT, e.len - (Z.xw ? Z.xw[1] : Z.cut || 0) - 1));
 			const none = regOf({ kind: 'none' });
 			if (bus) b.zones.push({ a: bus[0], b: bus[1], kinds: ['bus'], regs: [regOf({ kind: 'bus' })] });
 			const corner = (E) => (E.xw ? E.xw[1] : E.cut || 0);

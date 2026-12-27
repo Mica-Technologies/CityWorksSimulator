@@ -32,6 +32,8 @@ func _run(v: VBoxContainer) -> void:
 		for q: Array in c.net.directions(c.active.round):
 			steps.append("%s %s" % q)
 		b.add_child(w._words("Detour: " + ", then ".join(steps) + ".", 18))
+		if c.longer() >= 30.0:
+			b.add_child(w._words("It takes about %d %s longer. Dispatch knows, so don't rush." % [maxi(1, roundi(c.longer() / 60.0)), "minute" if roundi(c.longer() / 60.0) < 2 else "minutes"], 17, UI.MUTED))
 		if not c.active.skips.is_empty():
 			b.add_child(w._words("Stops marked \"not served\" are left out today.", 17, UI.MUTED))
 	var grid := GridContainer.new()

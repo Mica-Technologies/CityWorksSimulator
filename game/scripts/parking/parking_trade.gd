@@ -29,6 +29,7 @@ const HEAD := 9.0                    # minutes the officer has before it comes
 const CAR := "res://scripts/parking/parking_car.gd"
 const SWEEP := "res://scripts/sweep/sweep_days.gd"
 
+var warden := CurbWarden.new()       # who does this work when no player does
 var street := CurbStreet.new()
 var rules: CurbRules
 var written := 0                     # tickets since the first day
@@ -66,6 +67,9 @@ func _wire() -> void:
 	street.name = "Curbs"
 	add_child(street)
 	street.bodied.connect(_dress)
+	warden.setup(game, street)
+	warden.name = "Warden"
+	add_child(warden)
 	GameState.deed.connect(func(what: String, _s: Variant, info: Variant) -> void:
 		if not mine() or active.is_empty():
 			return
@@ -201,6 +205,7 @@ func _mid(k: Vector2i) -> Vector3:
 
 
 func _set_the_scene() -> void:
+	street.drop(CurbWarden.KEY)
 	var k := Vector2i(int(active.edge), int(active.side))
 	active.info = {"skip": 0.0, "read": {}, "pics": {}, "looked": {}, "signs": [], "tickets": {}, "print": {}, "towed": {}, "wrong": {}, "reported": [], "clear": false, "off": "", "round": 1, "sweep": 0.0, "swept": {}}
 	if practice and absf(time() - float(active.start)) > 20.0:
@@ -784,6 +789,8 @@ func pack_job() -> Dictionary:
 
 func unpack_job(d: Dictionary) -> bool:
 	var ok := super(d)
+	# The city's officer of that day has gone home.
+	street.drop(CurbWarden.KEY)
 	_off = active.info.off
 	_beat = {}
 	_show()

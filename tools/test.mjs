@@ -89,6 +89,9 @@ jobs.push(['paving-mat', ['res://scenes/paving_mat_test.tscn', '--', '--test']])
 for (const t of ['paving', 'road', 'sanitation', 'police']) jobs.push(['street-' + t, ['res://scenes/street_test.tscn', '--', '--test', '--trade=' + t]]);
 for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,medic,road,snow,sanitation,engine,police,bus,zone,metro,tow']) jobs.push(['saving-' + p.split(',')[0], ['res://scenes/save_test.tscn', '--', '--test', `--only=${p}`]]);
 jobs.push(['saving-play', ['--', '--auto=saving']]);
+jobs.push(['menus', ['--', '--auto=menus']]);
+jobs.push(['hour', ['--', '--auto=hour', '--only=settings,career,pages,leaving,pad,map,first,words,cost']]);
+for (const t of ['signal,fire,power,water,paving,sanitation', 'bus,road,snow,tow,radio,cell', 'dispatch,engine,medic,police,zone,metro']) jobs.push(['hour-view-' + t.split(',')[0], ['--', '--auto=hour', '--only=hud', `--trade=${t}`]]);
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 // That a truck can stand where its work is within reach, wherever the map puts it: a part of the city each time.
@@ -111,7 +114,7 @@ jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 const TOWN = path.join(root, '.tmp', 'maps');
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
 jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
-for (const p of ['tickets', 'tickets_b', 'tickets_wrong']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
 const DRY = path.join(root, '.tmp', 'dry');

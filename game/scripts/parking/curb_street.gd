@@ -225,6 +225,8 @@ func _bring_back() -> void:
 static func fits(v: Variant, w: World) -> bool:
 	if not (v is Dictionary and v.get("curbs") is Array and v.get("cars") is Array and v.get("bags") is Array and v.curbs.size() <= 8 and v.cars.size() <= 80 and v.bags.size() <= 8):
 		return false
+	if v.has("man") and (v.curbs.size() != 1 or not CurbWarden.fits(v.man)):
+		return false
 	return v.curbs.all(func(k: Variant) -> bool: return k is Vector2i and k.x >= 0 and k.x < w.net.edges.size() and k.y in [0, 1]) \
 		and v.bags.all(func(i: Variant) -> bool: return Fit.whole(i, 0, 1 << 20)) \
 		and v.cars.all(func(c: Variant) -> bool: return c is Array and c.size() == 7 and Fit.word(c[ID], 8) and c[KIND] is String and c[KIND] in World.PARKED and Fit.whole(c[PAINT], 0, Vehicles.PAINT.size() - 1) and Fit.spot(c[AT]) and Fit.num(c[YAW], -10, 10) and Fit.whole(c[FLAGS], 0, 3) and Fit.word(c[PLATE], 10))

@@ -70,6 +70,18 @@ func _rules() -> void:
 			check(q.s[0] >= z.s[0] - 0.02 and q.s[1] <= z.s[1] + 0.02, "a stall lies in its zone")
 			for h: float in b.hydrants:
 				check(q.s[1] <= h - 3.0 or q.s[0] >= h + 3.0, "no stall within 10 ft of a hydrant")
+	# A bus needs 6 m to swing out of its stop.
+	var at := {}
+	for b: Dictionary in data.blocks:
+		at[Vector2i(int(b.e), int(b.dir))] = b
+	var stops: Array = JSON.parse_string(FileAccess.get_file_as_string(world.info.dir.path_join("transit.json"))).stops
+	for q: Dictionary in stops:
+		var way := 1.0 if int(q.dir) == 0 else -1.0
+		var out: float = (float(q.zone[1]) if way > 0.0 else float(q.zone[0])) + way * 6.0
+		var from := minf(q.zone[0], out)
+		var to := maxf(q.zone[1], out)
+		for v: Dictionary in at.get(Vector2i(int(q.e), int(q.dir)), {}).get("stalls", []):
+			check(v.s[1] <= from + 0.05 or v.s[0] >= to - 0.05, "no stall in a bus's way out of the stop at %s" % q.name)
 	check(lone == 0, "every zone has a sign: %d without" % lone)
 	for k in ["none", "corner", "bus", "load", "access", "clean", "limit", "meter"]:
 		check(seen.has(k), "the city has a %s zone somewhere" % k)
