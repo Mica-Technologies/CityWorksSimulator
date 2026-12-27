@@ -23,6 +23,7 @@ func _ready() -> void:
 	_wrong()
 	_heart()
 	_marks()
+	_missing()
 	_trace()
 	_shapes()
 	await _poses()
@@ -243,6 +244,22 @@ func _marks() -> void:
 		t.active.info.dx = "asthma")
 	check(worst.safety == 0 and worst.total <= 45, "A careless call is a bad one: %s" % worst)
 	check(MedicTrade._stars(100) == 5 and MedicTrade._stars(54) == 1, "stars")
+
+
+## What was not put back overnight costs time, and no call hangs on it.
+func _missing() -> void:
+	var t := MedicTrade.new()
+	t.patient = _here("chest")
+	t.active = {"kind": "chest", "deeds": [], "limit": 40, "info": {"stage": "scene"}}
+	var parts := Kit.PARTS
+	var stock := Kit.stock
+	Kit.PARTS = MedicKit.PARTS
+	Kit.stock = {"aspirin": 0}
+	check(not t._use_up("aspirin") and t.minutes >= 2.0, "aspirin that is not there costs time: %.1f minutes" % t.minutes)
+	check(t._use_up("aspirin"), "and somebody brings it, so that the call can go on")
+	Kit.PARTS = parts
+	Kit.stock = stock
+	t.free()
 
 
 func _trace() -> void:
