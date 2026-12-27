@@ -553,6 +553,24 @@ func step(alarm: bool, fd_on_site: bool) -> void:
 		_all_clear()
 
 
+## Everybody has left on the alarm already: a career is opened again in the middle of it.
+func clear_out() -> void:
+	alarm_time = sim.time
+	for p in people:
+		if p.act not in [Act.GOING, Act.STAYING, Act.LEAVING_ALARM]:
+			continue
+		_drop_extinguisher(p)
+		if p.seat != null:
+			p.seat.taken = false
+			p.seat = null
+		p.act = Act.OUT
+		p.sitting = false
+		p.task = ""
+		p.out_at = sim.time
+		_place(p, assembly + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-2, 2)))
+	last_out_time = sim.time
+
+
 ## The alarm is over and the fire department has gone: people go back in, staff to their desks
 ## and visitors on their way; anyone the fire department carried out is gone for the day.
 func _all_clear() -> void:
