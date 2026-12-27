@@ -29,7 +29,7 @@ var vehicle := "truck"              # what they call it
 var works_within: Array[float] = []  # how far from its truck the work can be, over the ground: what is best first
 var opinion := "The city's opinion"
 var grant := "From the city for next week"
-var idle_reading := "0 V"           # what the meter shows when it is on nothing
+var idle_reading := "-- V"          # what the meter shows when it is on nothing: 0 V would say that a wire is dead
 var remembers := "the city remembers"
 var guide: Array = []               # pages of the field guide: [title, text]
 var helper: CrewCoach
@@ -182,12 +182,12 @@ func people() -> Array:
 	return []
 
 
-## Marks on the street map: [Vector3, name, color].
+## Marks on the street map: [Vector3, name, color] and, where the color says something, a letter or "ring" that says it too.
 func marks() -> Array:
 	return []
 
 
-## Streets to color on the map: [PackedVector3Array, color].
+## Streets to color on the map: [PackedVector3Array, color] and, to tell the colors apart, "dashes" or "thin".
 func ribbons() -> Array:
 	return []
 

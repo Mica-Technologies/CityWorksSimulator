@@ -36,6 +36,7 @@ var _pushed := {}                    # movement action -> held by a stick
 var _again := 0.0                    # until a held direction in a menu moves once more
 var _way := Vector2i.ZERO
 var _cross := Vector2i.ZERO          # the D-pad
+var _tilted := false                 # the D-pad is a stick, while something is written
 var _points := false                 # the pointer was moved last, not the marked button
 var _at := Vector2.INF
 var _warped := -10000
@@ -44,6 +45,7 @@ var _panel := PanelContainer.new()
 var _list := VBoxContainer.new()
 var _rows: Array = []
 var _row := 0
+var board := Letters.new()
 
 
 func _ready() -> void:
@@ -62,6 +64,8 @@ func _ready() -> void:
 	_panel.visible = false
 	_panel.add_child(_list)
 	add_child(_panel)
+	add_child(board)
+	get_viewport().gui_focus_changed.connect(_focused)
 
 
 # ---------------------------------------------------------------- what the buttons are called
@@ -116,6 +120,7 @@ func _use(yes: bool) -> void:
 	Keys.times += 1
 	if not yes:
 		_open(false)
+		board.close(false)
 
 
 func _mode() -> int:
@@ -136,7 +141,10 @@ func _input(e: InputEvent) -> void:
 		_use(true)
 		_button(e.button_index, e.pressed)
 		get_viewport().set_input_as_handled()
-	elif on and not e.has_meta("pad"):
+		return
+	if e is InputEventMouseButton and Keys.MICE.has(e.button_index):
+		_send(_key(Keys.MICE[e.button_index], e.pressed))
+	if on and not e.has_meta("pad"):
 		if e is InputEventKey and e.pressed or e is InputEventMouseButton and e.pressed or e is InputEventMouseMotion and e.relative.length() > 3.0 and Time.get_ticks_msec() - _warped > 250:
 			_points = false
 			_at = Vector2.INF
@@ -182,6 +190,13 @@ func _button(b: int, down: bool) -> void:
 	if _panel.visible and mode == MENU:
 		_open(false)
 	var way: Vector2i = {JOY_BUTTON_DPAD_UP: Vector2i.UP, JOY_BUTTON_DPAD_DOWN: Vector2i.DOWN, JOY_BUTTON_DPAD_LEFT: Vector2i.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2i.RIGHT}.get(b, Vector2i.ZERO)
+	if board.visible:
+		if way != Vector2i.ZERO:
+			_cross = way
+			set_process(true)
+		else:
+			board.button(b)
+		return
 	if _panel.visible:
 		if way.y != 0:
 			_cross = way
@@ -202,7 +217,10 @@ func _button(b: int, down: bool) -> void:
 			return
 		match b:
 			JOY_BUTTON_A:
-				if _points:
+				var field := _marked() as LineEdit
+				if field and (not _points or field.get_global_rect().has_point(_spot())):
+					_write_in(field)
+				elif _points:
 					_click(MOUSE_BUTTON_LEFT, true)
 					_held[b] = [MOUSE_BUTTON_LEFT]
 				else:
@@ -271,6 +289,28 @@ func _click(b: MouseButton, down: bool) -> void:
 	_send(e)
 
 
+## The button or field that is marked, on the screen of what is in the hand or on the desk if the pages are there.
+func _marked() -> Control:
+	var s := _glass()
+	return (s.port if s else get_viewport()).gui_get_focus_owner()
+
+
+## Marks a first button. The phone has pages of its own, which the big pages know nothing of.
+func _mark() -> void:
+	game.windows._focus()
+	var s := _glass()
+	if s == null or _marked():
+		return
+	for b: Button in s.port.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and b.focus_mode != Control.FOCUS_NONE:
+			b.grab_focus()
+			return
+
+
+func _glass() -> TouchScreen:
+	return null if game.windows.over_all() else game.devices.screen()
+
+
 ## The next tool, or the one before.
 func _tool(d: int) -> void:
 	var list: Array = TOOLS.slice(0, 3)
@@ -319,7 +359,16 @@ func _process(delta: float) -> void:
 	var mode := _mode()
 	if mode == MENU and _panel.visible:
 		_open(false)
-	if mode == PLAY:
+	if board.visible:
+		# Here either stick is a D-pad. Nobody walks or turns while writing.
+		for a: String in _pushed.keys():
+			_push(a, 0.0)
+		var s := l if l.length() > r.length() else r
+		var by := Vector2i.ZERO if s.length() < 0.5 else (Vector2i(int(signf(s.x)), 0) if absf(s.x) > absf(s.y) else Vector2i(0, int(signf(s.y))))
+		if by != Vector2i.ZERO or _tilted:
+			_cross = by
+		_tilted = by != Vector2i.ZERO
+	elif mode == PLAY:
 		var seat := _seat()
 		var gas: float = _axis.get(JOY_AXIS_TRIGGER_RIGHT, 0.0) if seat else 0.0
 		var brake: float = _axis.get(JOY_AXIS_TRIGGER_LEFT, 0.0) if seat else 0.0
@@ -364,12 +413,18 @@ func _process(delta: float) -> void:
 func _step() -> void:
 	if _way == Vector2i.ZERO:
 		return
-	if _panel.visible:
+	if board.visible:
+		board.move(_way)
+	elif _panel.visible:
 		_row = posmod(_row + _way.y, _rows.size())
 		_draw_rows()
 	elif _mode() == MENU:
-		if get_viewport().gui_get_focus_owner() == null:
-			game.windows._focus()
+		if _marked() == null:
+			_mark()
+		# A field that is being written in keeps the arrows to itself.
+		var field := _marked() as LineEdit
+		if field and field.is_editing():
+			field.unedit()
 		_tap({Vector2i.UP: KEY_UP, Vector2i.DOWN: KEY_DOWN, Vector2i.LEFT: KEY_LEFT, Vector2i.RIGHT: KEY_RIGHT}[_way])
 
 
@@ -420,16 +475,42 @@ func _point(by: Vector2) -> void:
 	_send(e)
 
 
+## Where the pointer is, as the page under it counts.
+func _spot() -> Vector2:
+	var s := _glass()
+	if s == null:
+		return _at
+	var p: Variant = s.under(game.player.cam, _at)
+	return (p as Vector2) * Vector2(s.logical) / Vector2(s.port.size) if p != null else Vector2.INF
+
+
 ## Turns the page under the pointer, or the one the marked button is on.
 func _scroll(down: bool) -> void:
 	var on_it := get_viewport().gui_get_focus_owner()
 	var was := _at
 	if not _points:
 		_at = on_it.get_global_rect().get_center() if on_it else get_viewport().get_visible_rect().size / 2.0
+		if _glass():
+			_at = game.player.cam.unproject_position(_glass().global_position)
 		_at = _at.clamp(Vector2.ONE, get_viewport().get_visible_rect().size - Vector2.ONE)
 	_click(MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP, true)
 	_click(MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP, false)
 	_at = was
+
+
+# ---------------------------------------------------------------- the keys on the screen
+
+## A field that is clicked, or that opens over the city to write a message in.
+func _focused(c: Control) -> void:
+	if on and c is LineEdit and (_points or _mode() != MENU):
+		_open(false)
+		_write_in.call_deferred(c)
+
+
+func _write_in(e: LineEdit) -> void:
+	if is_instance_valid(e) and e.has_focus():
+		e.set_meta("stay", _mode() == MENU)
+		board.open(e)
 
 
 # ---------------------------------------------------------------- the list of everything else

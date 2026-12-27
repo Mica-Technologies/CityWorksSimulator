@@ -192,26 +192,35 @@ export const LINE = {
 		for (const [x, z] of [[-20, -26], [20, -8], [-20, 22], [20, 24]]) k.tube([[x, -0.2, z], [x, 9, z]], [0.09, 0.05], GALV, 0.45, 8);
 	},
 };
-/** Only for maps with a high line: posts on a taller pole, one above the other, over whatever hangs on it below. */
-export const HIGH_AT = [14.3, 16.1, 17.9];
-function posts(k, r) {
+/**
+ * Only for maps with a high line: its three wires, each at the end of a string of insulators as long as an arm, hung from
+ * brackets on both sides of a taller pole, over whatever that carries below. What tells it from the other lines is the
+ * length of the strings, so they are as long as 69 kV wants them. The heights and the reach are those of PowerGrid.high_hooks.
+ */
+export const HIGH_AT = [14.3, 16.1, 17.9], HIGH_OUT = 1.5;
+const RUST = [0.105, 0.05, 0.028], BROWN = [0.085, 0.03, 0.018];
+function strings(k, r, c, from = 0) {
 	for (const [i, y] of HIGH_AT.entries()) {
-		const s = i % 2 ? 1 : -1;
-		b(k, -0.07, y - 0.16, Math.min(s * r * 0.6, s * (r + 0.05)), 0.07, y + 0.16, Math.max(s * r * 0.6, s * (r + 0.05)), GALV, 0.5);
-		const p = [], q = [];
-		for (let n = 0; n < 8; n++) { const z = r + 0.05 + n * 0.09; p.push([0, y, s * z], [0, y, s * (z + 0.03)], [0, y, s * (z + 0.07)]); q.push(0.05, 0.1, 0.05); }
-		k.tube(p, q, GLAZE, 0.25, 8);
-		k.tube([[-0.09, y, s * 0.86], [0.09, y, s * 0.86]], 0.035, GALV, 0.4, 6);
+		const z = (i % 2 ? 1 : -1) * HIGH_OUT;
+		k.tube([[0, y + 0.95, z * r / HIGH_OUT * 0.8], [0, y + 1.22, z * 0.55], [0, y + 1.3, z]], [0.1, 0.075, 0.05], c, 0.6, 8);
+		b(k, -0.03, y + 1.12, z - 0.04, 0.03, y + 1.3, z + 0.04, GALV, 0.5);
+		if (i >= from) { sheds(k, 0, y + 0.1, y + 1.16, z, 0.145, 7, BROWN); k.tube([[-0.16, y, z], [0, y + 0.05, z], [0.16, y, z]], [0.03, 0.055, 0.03], GALV, 0.4, 6); }
 	}
 }
+/** On top: the wire that takes the lightning. And a yellow sign at eye level, on both sides. */
+const peak = (k, y) => { k.tube([[0, y - 0.1, 0], [0, y + 0.12, 0]], 0.04, GALV, 0.5, 6); };
+const danger = (k, r) => { for (const s of [-1, 1]) { b(k, -0.17, 1.95, s * r - 0.012, 0.17, 2.4, s * r + 0.012, YELLOW, 0.5); b(k, -0.13, 2.27, s * (r + 0.004) - 0.012, 0.13, 2.36, s * (r + 0.004) + 0.012, RED, 0.5); } };
+const steel = (from) => (k) => {
+	k.tube([[0, -0.4, 0], [0, 0.25, 0]], 0.62, CONC, 0.9, 14);
+	k.tube([[0, 0.25, 0], [0, 0.31, 0]], 0.52, RUST, 0.6, 12); k.tube([[0, 0.25, 0], [0, 20.2, 0]], [0.38, 0.17], RUST, 0.7, 12);
+	strings(k, 0.2, RUST, from); peak(k, 20.2); danger(k, 0.39);
+};
 export const HIGH_LINE = {
 	// It stands round the pole that is there already.
-	pole_high: (k) => { k.tube([[0, -1, 0], [0, 18.6, 0]], [0.215, 0.13], WOOD, 0.95, 8); posts(k, 0.13); b(k, -0.075, 2.1, -0.225, 0.075, 2.3, -0.2, YELLOW, 0.5); },
-	pole_steel: (k) => {
-		k.tube([[0, -0.4, 0], [0, 0.25, 0]], 0.5, CONC, 0.9, 14);
-		k.tube([[0, 0.25, 0], [0, 0.29, 0]], 0.4, [0.45, 0.40, 0.36], 0.6, 12); k.tube([[0, 0.25, 0], [0, 18.8, 0]], [0.29, 0.13], [0.45, 0.40, 0.36], 0.6, 12);
-		posts(k, 0.14); b(k, -0.1, 1.9, -0.30, 0.1, 2.15, -0.275, YELLOW, 0.5);
-	},
+	pole_high: (k) => { k.tube([[0, -1, 0], [0, 19.6, 0]], [0.26, 0.16], WOOD, 0.95, 10); strings(k, 0.17, GALV); peak(k, 19.6); danger(k, 0.265); },
+	pole_steel: steel(0),
+	// Without its lowest string, for the job that changes it.
+	pole_steel_open: steel(1),
 };
 /** Only for maps with buried lines: the switchgear at the end of a loop, and the lid of a pull box, flush with the ground. */
 export const BURIED = {

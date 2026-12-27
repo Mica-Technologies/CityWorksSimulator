@@ -53,7 +53,7 @@ func _init() -> void:
 		["Rolling", "Right behind the screed, the mat has about 80 percent of the weight it would have with no air in it. Rolling brings it to between 92 and 97. Every pass over 220°F counts double. Below 175°F all it does is break stones. Keep the drums wet, or they pick up the mat."],
 		["The gauge", "Test in at least three places, well apart. Under 92 percent, water gets in. Over 97 there's no room left for the binder on a hot day, and tires leave ruts."],
 		["Potholes", "Throw-and-roll lasts a month. Cut square edges into solid pavement, dry it, tack the sides, fill in lifts of three inches or less, compact, and seal the joint."],
-		["Cracks", "Blow the crack out until it's dry and clean. The sealer has to be at 380 to 400°F. Any colder and it sits on top and peels off with the first plow."],
+		["Cracks", "Blow the crack out until it's dry and clean. The sealer has to be at 380 to 400°F. Any colder and it sits on top and peels off in the first year."],
 		["Manholes", "After an overlay a manhole sits low, and every wheel drops into it. Lay a straightedge across and measure. The riser has to match to within a quarter inch."],
 		["The screed burners", "No heat with gas in the tank means it's electrical. Follow the 12 volts: the battery, the fuse, the igniter. Voltage before the fuse but none after it means the fuse. Voltage at the igniter but no spark means the igniter."],
 	]

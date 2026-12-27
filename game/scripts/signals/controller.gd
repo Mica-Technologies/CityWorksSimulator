@@ -8,10 +8,10 @@ extends RefCounted
 ## `prog` is the database a technician edits at the front panel.
 
 const TICK := 0.1
-const RING := [0, 0, 0, 0, 0, 1, 1, 1, 1]
-const GROUP := [0, 0, 0, 1, 1, 0, 0, 1, 1]
+const RING: Array[int] = [0, 0, 0, 0, 0, 1, 1, 1, 1]
+const GROUP: Array[int] = [0, 0, 0, 1, 1, 0, 0, 1, 1]
 const SEQ := [[1, 2, 3, 4], [5, 6, 7, 8]]
-const PEDS := [2, 4, 6, 8]
+const PEDS: Array[int] = [2, 4, 6, 8]
 
 enum { IDLE, GREEN, YELLOW, RED_CLR, REVERT }
 enum { DONT_WALK, WALK, CLEAR }
@@ -77,8 +77,8 @@ var lead_t := PackedFloat32Array([0, 0])     # left of the walk's head start, wh
 var next := PackedInt32Array([0, 0])
 var ended := PackedInt32Array([0, 0])
 var prev := PackedInt32Array([0, 0])
-var at_barrier := [false, false]
-var gapped := [false, false]
+var at_barrier: Array[bool] = [false, false]
+var gapped: Array[bool] = [false, false]
 var ped := PackedInt32Array()
 var ped_t := PackedFloat32Array()
 var call := PackedByteArray()
@@ -97,6 +97,7 @@ var fo := PackedFloat32Array()
 var cycle := 0.0
 var offset := 0.0
 var _coord_ok := false
+var _roomy := false                 # whether the plan's cycle may be run a sixth shorter
 var _plan_key := 0
 var _flash_t := 0.0
 var _pre_t := 0.0
@@ -127,7 +128,7 @@ static func blank() -> Dictionary:
 
 ## Whether it holds a program made for a signal. A unit off the shelf does not.
 func loaded() -> bool:
-	return prog.name != ""
+	return str(prog.name) != ""
 
 
 func _init() -> void:
@@ -181,8 +182,8 @@ func leave_flash() -> void:
 	state_t = 0.0
 	start_yellow = 0.0
 	for p in range(1, 9):
-		if prog.in_use[p] and prog.flash_color[p] == 2:
-			start_yellow = maxf(start_yellow, prog.yellow[p])
+		if prog.in_use[p] and int(prog.flash_color[p]) == 2:
+			start_yellow = maxf(start_yellow, float(prog.yellow[p]))
 	# The outputs change with the state, or greens timed out of sight would show for a moment.
 	_start_out()
 
@@ -192,7 +193,7 @@ func _start_out() -> void:
 	_all_red()
 	if state_t < start_yellow:
 		for p in range(1, 9):
-			if prog.in_use[p] and prog.flash_color[p] == 2:
+			if prog.in_use[p] and int(prog.flash_color[p]) == 2:
 				out[p] = Y
 
 
@@ -248,7 +249,7 @@ func tick() -> void:
 			return
 		START_FLASH:
 			out.fill(0)
-			if state_t >= prog.start_flash:
+			if state_t >= float(prog.start_flash):
 				state = START_RED
 				state_t = 0.0
 				cvm = true
@@ -257,7 +258,7 @@ func tick() -> void:
 			_start_out()
 			if stop_time:
 				state_t -= TICK
-			elif state_t >= prog.start_red + start_yellow:
+			elif state_t >= float(prog.start_red) + start_yellow:
 				state = RUN
 				state_t = 0.0
 				start_yellow = 0.0
@@ -299,33 +300,38 @@ func _detect() -> void:
 	extending.fill(0)
 	for d in detectors:
 		var p: int = d.phase
-		var raw: bool = d.on and not d.get("failed", false)
-		if raw:
-			d.t_on += TICK
-			d.t_off = 0.0
-		else:
-			d.t_off += TICK
-			d.t_on = 0.0
+		var failed: bool = d.get("failed", false)
+		var raw: bool = d.on and not failed
+		var t_on := float(d.t_on) + TICK if raw else 0.0
+		d.t_on = t_on
+		d.t_off = 0.0 if raw else float(d.t_off) + TICK
+		var delay: float = d.delay
+		var mode: String = d.mode
 		var green := _is_green(p)
 		if green:
 			# Its extension carries a car on from the detector to the stop line.
 			var off: float = d.t_off
 			var extend: float = d.extend
-			if raw or extend > 0.0 and off <= extend and not d.get("failed", false):
+			if raw or extend > 0.0 and off <= extend and not failed:
 				extending[p] = 1
-		elif raw and d.t_on >= d.delay:
-			if not call[p] or d.mode == "pulse":
-				if d.t_on < d.delay + TICK * 1.5:
+		elif raw and t_on >= delay:
+			if not call[p] or mode == "pulse":
+				if t_on < delay + TICK * 1.5:
 					arrivals[p] += 1
 			call[p] = 1
 			d.holding = true
 		if d.get("holding", false) and not raw:
 			# A call that is not locked goes when the car does.
 			d.holding = false
-			if not green and not prog.lock[p] and d.mode != "pulse" and not _held(p, d):
+			if not green and not bool(prog.lock[p]) and mode != "pulse" and not _held(p, d):
 				call[p] = 0
+	var in_use: Array = prog.in_use
+	var recall: Array = prog.recall
+	var max_recall: Array = prog.max_recall
+	var ped_recall: Array = prog.ped_recall
 	for p in range(1, 9):
-		if not prog.in_use[p]:
+		var used: bool = in_use[p]
+		if not used:
 			call[p] = 0
 			ped_call[p] = 0
 			continue
@@ -334,12 +340,13 @@ func _detect() -> void:
 				ped_call[p] = 1
 			ped_button[p] = 0
 		if not _is_green(p):
-			if prog.recall[p] or prog.max_recall[p]:
+			if recall[p] or max_recall[p]:
 				call[p] = 1
-		if prog.ped_recall[p] and prog.ped_use[p] and ped[p] == DONT_WALK and not _is_green(p):
+		if ped_recall[p] and prog.ped_use[p] and ped[p] == DONT_WALK and not _is_green(p):
 			ped_call[p] = 1
+	var soft_recall: Array = prog.soft_recall
 	for p in range(1, 9):
-		if prog.soft_recall[p] and not _is_green(p) and prog.in_use[p]:
+		if soft_recall[p] and not _is_green(p) and in_use[p]:
 			var other := false
 			for q in range(1, 9):
 				other = other or (q != p and (call[q] or ped_call[q]) and not _is_green(q))
@@ -349,7 +356,7 @@ func _detect() -> void:
 
 func _held(p: int, but: Dictionary) -> bool:
 	for d in detectors:
-		if d.phase == p and d != but and d.on and d.t_on >= d.delay:
+		if int(d.phase) == p and d != but and d.on and float(d.t_on) >= float(d.delay):
 			return true
 	return false
 
@@ -373,7 +380,11 @@ func compatible(p: int, q: int) -> bool:
 
 
 func _serviceable(p: int) -> bool:
-	if not prog.in_use[p] or prog.omit[p] or not (call[p] or ped_call[p]):
+	# The calls first: mostly there is none, and they are the quickest to ask.
+	if not (call[p] or ped_call[p]) or prog.omit[p]:
+		return false
+	var used: bool = prog.in_use[p]
+	if not used:
 		return false
 	if pre > 0:
 		return p == pre or p == _left_beside(pre)
@@ -395,7 +406,7 @@ static func _left_beside(p: int) -> int:
 
 func _conflicting_call(p: int) -> bool:
 	for q in range(1, 9):
-		if q != p and not compatible(p, q) and _serviceable(q):
+		if (call[q] or ped_call[q]) and q != p and not compatible(p, q) and _serviceable(q):
 			return true
 	return false
 
@@ -407,17 +418,17 @@ func _left_waits(p: int) -> bool:
 
 func _initial(p: int) -> float:
 	var g: float = prog.min_green[p]
-	if prog.added_init[p] > 0.0:
-		g = maxf(g, minf(maxf(prog.max_init[p], g), arrivals[p] * prog.added_init[p]))
+	if float(prog.added_init[p]) > 0.0:
+		g = maxf(g, minf(maxf(float(prog.max_init[p]), g), arrivals[p] * float(prog.added_init[p])))
 	# A rider needs longer to get going and across than a car does.
-	if bike_call[p] or p in prog.bike:
-		g = maxf(g, prog.bike_min[p])
+	if bike_call[p] or p in (prog.bike as Array):
+		g = maxf(g, float(prog.bike_min[p]))
 	return maxf(g, 2.0)
 
 
 ## The least green a plan has to leave room for.
 func _least(p: int) -> float:
-	return maxf(_initial(p), prog.bike_min[p]) + _head_start(p)
+	return maxf(_initial(p), float(prog.bike_min[p])) + _head_start(p)
 
 
 ## The bicycle overlap: green with any of its phases, and once it starts to clear it clears all the way.
@@ -425,7 +436,7 @@ func _bikes() -> void:
 	for p in range(1, 9):
 		if bike_call[p] and _is_yellow(p):
 			bike_call[p] = 0
-	if prog.bike_ch == 0:
+	if int(prog.bike_ch) == 0:
 		return
 	bike_t += TICK
 	match bike_show:
@@ -453,11 +464,11 @@ func _is_yellow(p: int) -> bool:
 
 
 func _max(p: int) -> float:
-	return maxf(prog.max2[p] if prog.plan == 2 else prog.max1[p], prog.min_green[p])
+	return maxf(float(prog.max2[p]) if int(prog.plan) == 2 else float(prog.max1[p]), float(prog.min_green[p]))
 
 
 func _clear_time(p: int) -> float:
-	return prog.yellow[p] + prog.red[p]
+	return float(prog.yellow[p]) + float(prog.red[p])
 
 
 # ---------------------------------------------------------------- coordination
@@ -465,15 +476,15 @@ func _clear_time(p: int) -> float:
 ## The pattern the day plan asks for now.
 func _choose_pattern() -> void:
 	var want := 0
-	if prog.mode == "MANUAL":
+	if str(prog.mode) == "MANUAL":
 		want = prog.manual_pattern
-	elif prog.mode == "TOD":
+	elif str(prog.mode) == "TOD":
 		var m := now() / 60.0
 		var plan: Array = prog.day_plan
 		if not plan.is_empty():
 			want = plan[-1][1]
 			for e: Array in plan:
-				if m >= e[0]:
+				if m >= float(e[0]):
 					want = e[1]
 	if manual:
 		want = 0
@@ -487,7 +498,8 @@ func _choose_pattern() -> void:
 
 
 func plan_of(n: int) -> Dictionary:
-	return prog.patterns[n - 1] if n > 0 and n <= prog.patterns.size() else {}
+	var list: Array = prog.patterns
+	return list[n - 1] if n > 0 and n <= list.size() else {}
 
 
 ## Why a pattern cannot run, or nothing if it can.
@@ -505,7 +517,7 @@ func check_plan(n: int) -> String:
 			return "BARRIER %d UNEVEN" % (g + 1)
 		total += maxf(sums[0], sums[1])
 	for p in range(1, 9):
-		if prog.in_use[p] and pl.splits[p] < _least(p) + _clear_time(p):
+		if prog.in_use[p] and float(pl.splits[p]) < _least(p) + _clear_time(p):
 			return "SPLIT %d UNDER MINIMUM" % p
 	if absf(total - c) > 0.5:
 		return "SPLITS ADD TO %d" % roundi(total)
@@ -513,11 +525,11 @@ func check_plan(n: int) -> String:
 
 
 ## What a plan's splits come to on one side of the barrier, by ring.
-func _group_sums(pl: Dictionary, g: int) -> Array:
-	var sums := [0.0, 0.0]
+func _group_sums(pl: Dictionary, g: int) -> Array[float]:
+	var sums: Array[float] = [0.0, 0.0]
 	for p in range(1, 9):
 		if prog.in_use[p] and GROUP[p] == g:
-			sums[RING[p]] += pl.splits[p]
+			sums[RING[p]] += float(pl.splits[p])
 	return sums
 
 
@@ -543,17 +555,22 @@ func _lay_out() -> void:
 			if GROUP[p] == 1:
 				x = maxf(x, _group_sums(pl, 0).max())
 			if prog.in_use[p]:
-				end[p] = x + pl.splits[p] - _clear_time(p)
-				x += pl.splits[p]
-				if p in prog.coordinated:
+				end[p] = x + float(pl.splits[p]) - _clear_time(p)
+				x += float(pl.splits[p])
+				if p in (prog.coordinated as Array):
 					ref = minf(ref, end[p])
 	for p in range(1, 9):
 		fo[p] = fposmod(end[p] - ref, cycle)
+	_roomy = true
+	for p in range(1, 9):
+		if prog.in_use[p]:
+			var ped_: float = prog.walk[p] + prog.ped_clear[p] if prog.ped_use[p] else 0.0
+			_roomy = _roomy and pl.splits[p] / 1.17 >= maxf(_least(p), ped_) + _clear_time(p) + 0.2
 	_coord_ok = true
 
 
 func _permitted(p: int) -> bool:
-	if p in prog.coordinated:
+	if p in (prog.coordinated as Array):
 		return true
 	var need := _needs(p)
 	var lead := 0.0
@@ -568,7 +585,10 @@ func _coordinate() -> void:
 		coord = 0
 		return
 	var err := fposmod(_master() - offset - lc + cycle * 0.5, cycle) - cycle * 0.5
-	# Out of step: run cycles up to a sixth shorter or longer until it is right again.
+	# Out of step: run cycles up to a sixth shorter or longer until it is right again. Shorter only where every phase
+	# still has time for what it must have, or a left turn planned for its least would lose its turn each cycle.
+	if err > 1.0 and not _roomy:
+		err -= cycle
 	var rate := 1.0
 	coord = 1
 	if absf(err) > 0.25:
@@ -578,7 +598,7 @@ func _coordinate() -> void:
 
 
 func _forced(p: int) -> bool:
-	if p in prog.coordinated:
+	if p in (prog.coordinated as Array):
 		return true     # it yields as soon as a permitted call wants it to
 	return fposmod(lc - fo[p], cycle) < cycle * 0.4
 
@@ -605,23 +625,23 @@ func _time(r: int) -> void:
 				gap_t[r] += TICK
 			if _conflicting_call(p) or prog.max_recall[p]:
 				max_t[r] += TICK
-				if max_t[r] >= prog.tbr[p] and prog.tbr[p] > 0.0:
+				if max_t[r] >= float(prog.tbr[p]) and float(prog.tbr[p]) > 0.0:
 					red_t[r] += TICK
 			var limit: float = prog.passage[p]
-			if prog.ttr[p] > 0.0 and prog.tbr[p] > 0.0:
-				limit = lerpf(limit, minf(prog.min_gap[p], limit), clampf(red_t[r] / prog.ttr[p], 0.0, 1.0))
-			if gap_t[r] >= limit - 0.01 and not prog.max_recall[p]:
+			if float(prog.ttr[p]) > 0.0 and float(prog.tbr[p]) > 0.0:
+				limit = lerpf(limit, minf(float(prog.min_gap[p]), limit), clampf(red_t[r] / float(prog.ttr[p]), 0.0, 1.0))
+			if gap_t[r] >= limit - 0.01 and not bool(prog.max_recall[p]):
 				gapped[r] = true
 			elif prog.simult_gap[p]:
 				gapped[r] = false
 		YELLOW:
-			if t[r] >= prog.yellow[p] - 0.01:
+			if t[r] >= float(prog.yellow[p]) - 0.01:
 				iv[r] = RED_CLR
 				t[r] = 0.0
 		RED_CLR:
 			# The same side again, for a left turn or an engine: its red has to be long enough to be seen.
 			var again: bool = next[r] == 0 and (pending == group or pre > 0 and GROUP[pre] == group)
-			if t[r] >= maxf(prog.red[p], prog.red_revert[p] if again else 0.0) - 0.01:
+			if t[r] >= maxf(float(prog.red[p]), float(prog.red_revert[p]) if again else 0.0) - 0.01:
 				if next[r] > 0:
 					_start(r, next[r])
 				elif not at_barrier[r]:
@@ -632,22 +652,22 @@ func _time_ped(r: int, p: int) -> void:
 	if ped[p] == DONT_WALK:
 		# Someone pressed the button while this green was already on.
 		if ped_call[p] and prog.ped_use[p] and pre == 0:
-			var need: float = prog.walk[p] + prog.ped_clear[p]
+			var need: float = float(prog.walk[p]) + float(prog.ped_clear[p])
 			var free_ok := _free() and not _conflicting_call(p)
-			var coord_ok: bool = not _free() and p in prog.coordinated and cycle - lc > need + 1.0 and not _conflicting_call(p)
+			var coord_ok: bool = not _free() and p in (prog.coordinated as Array) and cycle - lc > need + 1.0 and not _conflicting_call(p)
 			if free_ok or coord_ok:
 				_walk(p)
 		return
 	ped_t[p] += TICK
-	if ped[p] == WALK and ped_t[p] >= prog.walk[p] - 0.01:
+	if ped[p] == WALK and ped_t[p] >= float(prog.walk[p]) - 0.01:
 		var rest: bool = prog.rest_walk[p] and not _conflicting_call(p) and not manual and not _left_owed()
 		# In step with its neighbours, the walk has to be over and cleared by the time the side street may go.
-		if not _free() and p in prog.coordinated and cycle - lc <= prog.ped_clear[p] + 0.5:
+		if not _free() and p in (prog.coordinated as Array) and cycle - lc <= float(prog.ped_clear[p]) + 0.5:
 			rest = false
 		if not rest and not (manual and not advance_press):
 			ped[p] = CLEAR
 			ped_t[p] = 0.0
-	elif ped[p] == CLEAR and ped_t[p] >= prog.ped_clear[p] - 0.01:
+	elif ped[p] == CLEAR and ped_t[p] >= float(prog.ped_clear[p]) - 0.01:
 		ped[p] = DONT_WALK
 
 
@@ -659,7 +679,7 @@ func _walk(p: int) -> void:
 
 ## How long the walk comes on ahead of the green beside it: never longer than the walk itself.
 func _head_start(p: int) -> float:
-	if not prog.ped_use[p]:
+	if not bool(prog.ped_use[p]):
 		return 0.0
 	var ahead: float = prog.adv_walk[p]
 	var walk: float = prog.walk[p]
@@ -701,7 +721,7 @@ func _ready(r: int) -> int:
 		if p == tsp and why > 0 and tsp_held < TSP_HOLD and not _lapses(p):
 			return 0
 		# What stands in its way ends as soon as it has had its least green, with nobody left in the road.
-		if why == 0 and not compatible(p, tsp) and _serviceable(tsp) and not _is_green(tsp) and not prog.max_recall[p]:
+		if why == 0 and not compatible(p, tsp) and _serviceable(tsp) and not _is_green(tsp) and not bool(prog.max_recall[p]):
 			return 7
 	return why
 
@@ -722,7 +742,7 @@ func _lapses(p: int) -> bool:
 	if _free():
 		return false
 	for q in range(1, 9):
-		if q != p and not compatible(p, q) and q not in prog.coordinated and _serviceable(q):
+		if q != p and not compatible(p, q) and q not in (prog.coordinated as Array) and _serviceable(q):
 			var need := _needs(q)
 			if lc + 0.5 > fo[q] - need - _clear_time(p):
 				return true
@@ -855,7 +875,7 @@ func _resolve() -> void:
 			var q := _first(r, group)
 			if q == 0:
 				for p: int in SEQ[r]:
-					if GROUP[p] == group and prog.dual_entry[p] and prog.in_use[p] and not prog.omit[p] and _open(p):
+					if GROUP[p] == group and prog.dual_entry[p] and prog.in_use[p] and not bool(prog.omit[p]) and _open(p):
 						q = p
 			if q == 0 and manual:
 				for p: int in SEQ[r]:
@@ -917,7 +937,7 @@ func _start(r: int, p: int) -> void:
 ## for a fire engine or a train, and is given once and then not again for a while.
 func _priority() -> void:
 	_tsp_rest = maxf(0.0, _tsp_rest - TICK)
-	var want := tsp_in if pre == 0 and rail_st == NO_TRAIN and not manual and tsp_in > 0 and prog.in_use[tsp_in] and not prog.omit[tsp_in] else 0
+	var want := tsp_in if pre == 0 and rail_st == NO_TRAIN and not manual and tsp_in > 0 and prog.in_use[tsp_in] and not bool(prog.omit[tsp_in]) else 0
 	if tsp > 0 and (want != tsp or tsp_held >= TSP_HOLD):
 		_note("PRIORITY %d OFF" % tsp)
 		tsp = 0
@@ -943,7 +963,7 @@ func _preempt() -> void:
 		_note("PREEMPT %d TEST ENDED" % preempt)
 		preempt = 0
 	var want := preempt if preempt > 0 else evp_in
-	if want > 0 and not prog.in_use[want]:
+	if want > 0 and not bool(prog.in_use[want]):
 		want = 0
 	if want == 0:
 		_pre_late = false
@@ -954,7 +974,7 @@ func _preempt() -> void:
 		want = 0
 	# A train comes before everybody.
 	if rail_st != NO_TRAIN:
-		want = prog.rail_phase if rail_st == CLEAR_TRACK else 0
+		want = int(prog.rail_phase) if rail_st == CLEAR_TRACK else 0
 	pre = want
 	if pre != _pre_was:
 		if rail_st == NO_TRAIN:
@@ -992,7 +1012,7 @@ func _all_call() -> void:
 ## and when it has gone, the street that waited.
 func _rail() -> void:
 	rail_test = maxf(0.0, rail_test - TICK)
-	var on: bool = (rail_in or rail_test > 0.0) and prog.rail_phase > 0
+	var on: bool = (rail_in or rail_test > 0.0) and int(prog.rail_phase) > 0
 	if not on:
 		if rail_st != NO_TRAIN:
 			rail_st = NO_TRAIN
@@ -1005,9 +1025,9 @@ func _rail() -> void:
 			rail_t = 0.0
 			_note("RAIL PREEMPT ON")
 		CLEAR_TRACK:
-			if _is_green(prog.rail_phase):
+			if _is_green(int(prog.rail_phase)):
 				rail_t += TICK
-				if rail_t >= prog.rail_green:
+				if rail_t >= float(prog.rail_green):
 					rail_st = TRAIN_DWELL
 					_note("TRACK CLEAR %d S" % roundi(rail_t))
 					for p in range(1, 9):
@@ -1023,7 +1043,7 @@ func _open(p: int) -> bool:
 
 
 func _serviceable_side(p: int) -> bool:
-	return GROUP[p] != GROUP[prog.rail_phase] and p not in prog.rail_omit
+	return GROUP[p] != GROUP[int(prog.rail_phase)] and p not in (prog.rail_omit as Array)
 
 
 # ---------------------------------------------------------------- what goes to the load switches
@@ -1034,7 +1054,7 @@ func _all_red() -> void:
 	for i in 4:
 		out[9 + i] = R if prog.ped_use[PEDS[i]] else 0
 	for i in range(13, 17):
-		out[i] = R if prog.fya[(i - 13) * 2 + 1] or i == prog.bike_ch else 0
+		out[i] = R if prog.fya[(i - 13) * 2 + 1] or i == int(prog.bike_ch) else 0
 
 
 func _output() -> void:
@@ -1073,25 +1093,25 @@ func _output() -> void:
 				elif iv[r] == YELLOW:
 					out[slot] = Y
 		slot += 1
-	if prog.bike_ch > 0:
+	if int(prog.bike_ch) > 0:
 		if bike_show == G and not _bike_goes():
 			bike_show = Y
 			bike_t = 0.0
-		out[prog.bike_ch] = bike_show
+		out[int(prog.bike_ch)] = bike_show
 
 
 func _flash_out() -> void:
 	for p in range(1, 9):
 		out[p] = 0
 		if prog.in_use[p] and _flash_t < 0.5:
-			out[p] = prog.flash_color[p]
+			out[p] = int(prog.flash_color[p])
 	for i in range(9, 17):
 		out[i] = 0
 	for l: int in [1, 3, 5, 7]:
 		if prog.fya[l] and _flash_t < 0.5:
 			out[13 + l / 2] = R
-	if prog.bike_ch > 0 and _flash_t < 0.5:
-		out[prog.bike_ch] = prog.flash_color[2]
+	if int(prog.bike_ch) > 0 and _flash_t < 0.5:
+		out[int(prog.bike_ch)] = int(prog.flash_color[2])
 
 
 # ---------------------------------------------------------------- for the front panel
@@ -1102,14 +1122,14 @@ func left_of(r: int) -> float:
 	if p == 0:
 		return 0.0
 	match iv[r]:
-		YELLOW: return maxf(0.0, prog.yellow[p] - t[r])
-		RED_CLR: return maxf(0.0, prog.red[p] - t[r])
+		YELLOW: return maxf(0.0, float(prog.yellow[p]) - t[r])
+		RED_CLR: return maxf(0.0, float(prog.red[p]) - t[r])
 		GREEN:
 			if lead_t[r] > 0.0: return lead_t[r]
-			if ped[p] == WALK: return maxf(0.0, prog.walk[p] - ped_t[p])
-			if ped[p] == CLEAR: return maxf(0.0, prog.ped_clear[p] - ped_t[p])
+			if ped[p] == WALK: return maxf(0.0, float(prog.walk[p]) - ped_t[p])
+			if ped[p] == CLEAR: return maxf(0.0, float(prog.ped_clear[p]) - ped_t[p])
 			if green_t[r] < _initial(p): return _initial(p) - green_t[r]
-			return maxf(0.0, prog.passage[p] - gap_t[r])
+			return maxf(0.0, float(prog.passage[p]) - gap_t[r])
 	return 0.0
 
 
@@ -1125,14 +1145,14 @@ func interval_name(r: int) -> String:
 			if ped[p] == WALK: return "WALK"
 			if ped[p] == CLEAR: return "PED CLR"
 			if green_t[r] < _initial(p): return "MIN GRN"
-			if gap_t[r] < prog.passage[p]: return "PASSGE"
+			if gap_t[r] < float(prog.passage[p]): return "PASSGE"
 			return "REST" if not _conflicting_call(p) else "GREEN"
 	return "RED RST"
 
 
 ## Seconds a countdown should show for a pedestrian phase, or -1.
 func countdown(p: int) -> int:
-	return ceili(prog.ped_clear[p] - ped_t[p]) if ped[p] == CLEAR else -1
+	return ceili(float(prog.ped_clear[p]) - ped_t[p]) if ped[p] == CLEAR else -1
 
 
 func coordinated() -> bool:
@@ -1147,7 +1167,8 @@ func _note(text: String) -> void:
 
 func _alarm(text: String) -> void:
 	for a: Array in alarms:
-		if a[1] == text:
+		var said: String = a[1]
+		if said == text:
 			return
 	alarms.append([now(), text])
 	_note(text)

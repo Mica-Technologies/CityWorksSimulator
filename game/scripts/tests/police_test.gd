@@ -44,6 +44,8 @@ func _ready() -> void:
 		_keys()
 		_radar()
 		_together()
+		_siren()
+		_speed()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -304,6 +306,78 @@ func _radar() -> void:
 		print("  %s: %d cars in %d s" % [e.name, by.size(), int(secs)])
 
 
+## Drivers pull over for the patrol car's siren, for the light bar alone they do not, and for the siren of another player
+## whose streets are run from here they do as well.
+func _siren() -> void:
+	for o: Officer in traffic.officers.values():
+		o.stop()
+	var l: Traffic.Lane = null
+	for i in net.lanes.size():
+		if l == null and traffic.lane(i).length > 150.0 and not net.lanes[i].turn and traffic.lane(i).right < 0:
+			l = traffic.lane(i)
+	traffic.focus = l.pts[0]
+	traffic.populate()
+	var ahead := func() -> Traffic.Car:
+		for i in range(traffic.cars.size() - 1, -1, -1):
+			traffic._remove(i)
+		return traffic.pour(l.id, 60.0, true)
+	var behind := func(c: Traffic.Car) -> Transform3D:
+		var q := Traffic.along(l.pts, l.cum, maxf(1.0, c.s - 22.0))
+		return Transform3D(Basis.looking_at(q[1], Vector3.UP), q[0])
+	var car := PoliceCar.make()
+	add_child(car)
+	car.set_process(false)
+	car.set_physics_process(false)
+	car.traffic = traffic
+	car.driver = Player.new()
+	var over := {}
+	for how: String in ["scene", "run"]:
+		var c: Traffic.Car = ahead.call()
+		car.set_lights(how)
+		var most := 0.0
+		for i in int(5.0 / DT):
+			car.global_transform = behind.call(c)
+			car._process(DT)
+			traffic._step()
+			most = maxf(most, c.lat)
+		over[how] = most
+	check(over.scene < 0.5 and over.run > 1.2, "a driver pulls over for the siren behind them, not for the lights alone: %.1f and %.1f m" % [over.run, over.scene])
+	car.set_lights("off")
+	car._process(DT)
+	check(traffic.beacons.is_empty() and RightOfWay.sounding == "", "and nobody does once it is off")
+	car.driver.free()
+	car.driver = null
+	car.queue_free()
+	# The same with the siren on another player's computer.
+	var host := PoliceShare.new()
+	host.traffic = traffic
+	host.sites = signals.sites
+	host.details = PoliceDetails.new()
+	host.me = func() -> int: return 1
+	host.leads = func(id: int) -> bool: return id == 2
+	var c: Traffic.Car = ahead.call()
+	host.where = func(_id: int) -> Variant: return behind.call(c)
+	host._hear_siren("2", "ambulance")
+	var far := 0.0
+	for i in int(5.0 / DT):
+		host._process(DT)
+		traffic._step()
+		far = maxf(far, c.lat)
+	check(far > 1.2, "a driver pulls over for another player's siren: %.1f m" % far)
+	host._hear_siren("2", null)
+	check(traffic.beacons.is_empty(), "until it stops")
+	check(not PoliceShare.siren("tank") and not PoliceShare.siren(3), "and only a siren that there is counts")
+	host.details.free()
+	host.free()
+
+
+## The least speed of a car from its skid.
+func _speed() -> void:
+	check(PoliceTrade.skid_speed(60.0 * 0.3048, "dry") == 33, "sixty feet of skid on a dry road is 33 mph or more: %d" % PoliceTrade.skid_speed(60.0 * 0.3048, "dry"))
+	check(PoliceTrade.skid_speed(20.0, "wet") < PoliceTrade.skid_speed(20.0, "dry"), "and the same skid on a wet one takes less")
+	check(PoliceTrade.skid_speed(0.0, "snowy") == 0, "no skid says nothing")
+
+
 ## An officer on one computer and the streets on another, with only what goes over the network between them.
 func _together() -> void:
 	var s: SignalSite = crossroads()[0]
@@ -387,6 +461,29 @@ func _together() -> void:
 	told[0] = {}
 	go.call(1.0)
 	check(traffic.officers.is_empty() and host.rows.is_empty() and s.cab.utility and not traffic.cars.any(func(c: Traffic.Car) -> bool: return c.trouble > 0.0), "and when the job is done nothing of it is left")
+	# Road work: where cars stop comes with the work zone, and is farther out than the place of the job says.
+	var best := -1
+	for i in net.edges.size():
+		if int(net.edges[i].n) == 1 and float(net.edges[i].len) > 240.0 and not net.edges[i].get("oneway", false) and (best < 0 or net.edges[i].vol > net.edges[best].vol):
+			best = i
+	var mid := float(net.edges[best].len) / 2.0
+	var zone := FlagZone.new()
+	var plain_ := HandPost.make(traffic, best, mid - 22.0, mid + 22.0, 7.0)
+	for i in 2:
+		var id: int = plain_.ways[i].lanes.keys()[0]
+		zone.rules[i].lane = id
+		zone.rules[i].hold = plain_.ways[i].lanes[id] - 30.0
+		zone.rules[i].out = plain_.ways[i].clear[id] + 30.0
+		zone.rules[i].flagged = true
+	row.merge({"post": ["edge", best, mid - 22.0, mid + 22.0, 7.0], "says": [Officer.STOP, Officer.STOP], "car": [], "dark": -1, "waves": {}}, true)
+	told[0] = row.duplicate(true)
+	go.call(1.0)
+	FlagZone.join(traffic, "work", zone)
+	go.call(1.0)
+	check(zone.rules.all(func(r: FlagZone.Rule) -> bool: return traffic.paddles.get(r.lane) == r.hold), "a paddle at road work stops the cars at the line of the work zone, wherever the streets are run: %s" % [zone.rules.map(func(r: FlagZone.Rule) -> Array: return [r.hold, traffic.paddles.get(r.lane)])])
+	FlagZone.part(traffic, "work")
+	told[0] = {}
+	go.call(1.0)
 	for p: PoliceShare in [host, guest]:
 		p.details.free()
 		p.free()
