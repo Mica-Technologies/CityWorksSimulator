@@ -46,6 +46,43 @@ static func take(p: Premises.Place) -> Dictionary:
 	return out
 
 
+## Only what is not as it was in `fresh`, which `take` gave earlier: far less than all of it.
+static func changed(p: Premises.Place, fresh: Dictionary) -> Dictionary:
+	var now := take(p)
+	var gone: Array = fresh.devs.keys().filter(func(k: String) -> bool: return not now.devs.has(k))
+	var parts := [[now.devs, fresh.devs]]
+	if now.has("egress") and fresh.has("egress"):
+		parts.append([now.egress.units, fresh.egress.units])
+	for q: Array in parts:
+		for k: String in q[0].keys():
+			if q[1].get(k) == q[0][k]:
+				q[0].erase(k)
+	# Water on the floor of a large building is a great many numbers, nearly all of them alike.
+	if not now.rooms.is_empty():
+		now.rooms = Marshalls.raw_to_base64(var_to_bytes(now.rooms).compress(FileAccess.COMPRESSION_GZIP))
+	return {"now": now, "gone": gone}
+
+
+## All of it again, for `put`, once the building is as it was in `fresh`.
+static func whole(p: Premises.Place, d: Dictionary) -> Dictionary:
+	var full := take(p)
+	full.devs.merge(d.now.devs, true)
+	for k: String in d.gone:
+		full.devs.erase(k)
+	var units: Dictionary = full.egress.units if full.has("egress") else {}
+	if d.now.has("egress"):
+		units.merge(d.now.egress.units, true)
+	for k: String in d.now:
+		if k != "devs":
+			full[k] = d.now[k]
+	if full.rooms is String:
+		var rooms: Variant = bytes_to_var(Marshalls.base64_to_raw(full.rooms).decompress_dynamic(1 << 26, FileAccess.COMPRESSION_GZIP))
+		full.rooms = rooms if rooms is Dictionary else {}
+	if full.has("egress"):
+		full.egress.units = units
+	return full
+
+
 static func put(p: Premises.Place, was: Dictionary) -> void:
 	var f := p.fire
 	var by := {}

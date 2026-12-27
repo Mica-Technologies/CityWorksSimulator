@@ -96,11 +96,19 @@ func _check(what: String, act: Array, do: String, why: String, z: String) -> voi
 
 
 func _find_out(i: Dictionary, p: Patient) -> void:
+	if p.kind == "worker":
+		_add("check_look", i.seen.has("look"), ["care", "Talk"], "Look them over, head to toe.", "There's blood. Find where it comes from before anything else.", i.get("found", {}).get("look", ""), _zone("chest"))
+		_treat("dressing", "Heavy bleeding comes first, even before the airway.")
 	_check("airway", ["hold"], "Check the airway.", "Airway first, then breathing, then the pulse.", "head")
 	_check("breathing", ["hands"], "Watch the breathing.", "", "chest")
 	_check("pulse", ["hands"], "Feel the pulse.", "", "hand")
 	if p.kind == "overdose":
 		_treat("bvm", "They hardly breathe at all. Breathe for them before anything else.")
+	if p.kind in ["asthma", "chest"]:
+		_treat("sit_up", "It's easier to breathe that way, and it costs you nothing.")
+	if p.kind == "allergy":
+		_add("ask_what", i.asked.has("what"), ["care", "Talk"], "Ask: %s" % MedicKit.ASK.what, "", i.asked.get("what", ""), _zone("head"))
+		_treat("epi", "Hives and trouble breathing after something they ate: this can't wait for the monitor.")
 	for k: String in ["what", "history", "medicines"] if p.kind != "allergy" else ["what", "allergies", "history"]:
 		_add("ask_" + k, i.asked.has(k), ["care", "Talk"], "Ask: %s" % MedicKit.ASK[k], "", i.asked.get(k, ""), _zone("head"))
 	for k: String in MedicKit.FIRST:
@@ -120,7 +128,8 @@ func _find_out(i: Dictionary, p: Patient) -> void:
 	if p.kind == "sugar":
 		_add("wait", p.now.sugar >= 70.0 and p.now.awake >= 0.85, ["wait", "Give it a minute"], "Wait for the sugar to come up.", "Check it again when they look brighter.", "", _zone("head"))
 	for k: String in MedicKit.FIRST:
-		_measure(k, (i.got.get(k, []) as Array).size() > 1 or p.kind == "lift", "_again")
+		var l: Array = i.got.get(k, [])
+		_measure(k, p.kind == "lift" or l.size() > 1 and float(l[-1][0]) >= float(i.get("t_treat", 0.0)), "_again")
 
 
 ## A heart that has stopped comes before everything else.
@@ -149,6 +158,11 @@ func _away(i: Dictionary, p: Patient) -> void:
 		_add("release", false, ["care", "Where next"], "They can stay here. Have them sign.", "Wide awake, normal numbers, and nothing that needs the hospital.", "", _zone("chest"))
 		return
 	if i.stage == "released":
+		if i.cot == "out":
+			_add("cot_raise2", not i.low, ["hands"], "Raise the stretcher.", "It goes back empty.", "", t.cot_use)
+			_add("cot_push5", i.push or t._cot_by_rear(), ["hands"], "Push it to the ambulance.", "", "", t.cot_use)
+			_add("cot_back3", t._cot_by_rear(), ["wait", "Walk"], "Take it to the rear doors.", "", "", rear)
+			_add("cot_load3", false, ["hands"], "Put the stretcher in.", "", "", rear)
 		_add("pack", i.get("packed", false), ["hands"], "Pack up your bags.", "", "", t.to_pack())
 		return
 	if i.stage == "scene":

@@ -15,6 +15,11 @@ static func _b(kit: Dictionary, key: String, lo: Vector3, hi: Vector3, front := 
 	Vehicles.block(kit, key, lo.min(hi), lo.max(hi), front, back, side)
 
 
+## The same with its corners and edges rounded.
+static func _soft(kit: Dictionary, key: String, lo: Vector3, hi: Vector3, r: float, e: float) -> void:
+	Coachwork.pillow(kit, key, lo.min(hi), lo.max(hi), r, e)
+
+
 ## A flat pane on the side of the cab. It has no back, so whoever sits inside looks out through it. It leans in with the body.
 static func _pane(kit: Dictionary, key: String, s: float, x: float, y0: float, y1: float, z0: float, z1: float) -> void:
 	var near := z1 if s < 0.0 else z0
@@ -87,13 +92,17 @@ static func _cab(kit: Dictionary, f: float) -> void:
 		# Steps under the doors.
 		for q: Array in [[0.38, 1.32], [2.80, 3.60]]:
 			_b(kit, "steel", v3(s * (W - 0.30), 0.40, f + q[0]), v3(s * (W + 0.02), 0.55, f + q[1]))
+			for i in 6:
+				var z: float = f + lerpf(q[0], q[1], (i + 0.5) / 6.0)
+				_b(kit, "trim", v3(s * (W - 0.24), 0.55, z - 0.03), v3(s * (W + 0.0), 0.556, z + 0.03))
 		# Mirrors.
 		_bar(kit, "trim", v3(s * (W - 0.05), 2.30, f + 0.16), v3(s * (W + 0.26), 2.30, f + 0.02), 0.014, 6)
-		_b(kit, "trim", v3(s * (W + 0.17), 1.80, f - 0.03), v3(s * (W + 0.37), 2.36, f + 0.06), 0.0, 0.02, 0.01)
+		_soft(kit, "trim", v3(s * (W + 0.17), 1.80, f - 0.03), v3(s * (W + 0.37), 2.36, f + 0.06), 0.035, 0.03)
 		# The lamps: two each side over warning lights, in bright frames.
 		_b(kit, "rim", v3(s * 0.66, 0.92, f - 0.035), v3(s * 1.17, 1.20, f + 0.10))
-		_b(kit, "head", v3(s * 0.69, 0.95, f - 0.045), v3(s * 0.90, 1.17, f + 0.05))
-		_b(kit, "head", v3(s * 0.93, 0.95, f - 0.045), v3(s * 1.14, 1.17, f + 0.05))
+		for x: float in [0.795, 1.035]:
+			Coachwork.lathe(kit, "steel", v3(s * x, 1.06, f - 0.034), v3(0, 0, -1), [[0.118, 0.0], [0.114, 0.018], [0.100, 0.022]], 20)
+			Coachwork.lathe(kit, "head", v3(s * x, 1.06, f - 0.034), v3(0, 0, -1), [[0.100, 0.014], [0.070, 0.030], [0.0, 0.038]], 20)
 		_b(kit, "rim", v3(s * 0.66, 1.26, f - 0.035), v3(s * 1.05, 1.44, f + 0.10))
 		_b(kit, "tail", v3(s * 0.68, 1.29, f - 0.042), v3(s * 0.92, 1.41, f + 0.05))
 		_b(kit, "amber", v3(s * 1.10, 1.28, f - 0.030), v3(s * 1.18, 1.42, f + 0.05))
@@ -108,7 +117,10 @@ static func _cab(kit: Dictionary, f: float) -> void:
 	for i in 7:
 		_b(kit, "trim", v3(-0.55, 0.87 + i * 0.085, f - 0.036), v3(0.55, 0.92 + i * 0.085, f + 0.05))
 	_b(kit, "white", v3(-0.28, 1.53, f - 0.012), v3(0.28, 1.60, f + 0.05))
-	_b(kit, "rim", v3(-W - 0.02, 0.44, f - 0.52), v3(W + 0.02, 0.80, f + 0.02), 0.03, 0.0, 0.03)
+	_soft(kit, "rim", v3(-W - 0.02, 0.44, f - 0.52), v3(W + 0.02, 0.80, f + 0.02), 0.10, 0.035)
+	for y: float in [0.56, 0.68]:
+		for s: float in [-1.0, 1.0]:
+			_b(kit, "white" if y < 0.6 else RED, v3(s * 0.80, y - 0.03, f - 0.523), v3(s * 1.12, y + 0.03, f - 0.50))
 	_b(kit, "trim", v3(-0.50, 0.80, f - 0.46), v3(0.38, 0.82, f - 0.04))
 	_b(kit, "cloth", v3(-0.46, 0.80, f - 0.42), v3(0.34, 0.86, f - 0.10), 0.03, 0.03, 0.03)
 	_b(kit, "trim", v3(-0.62, 0.52, f - 0.528), v3(-0.30, 0.72, f - 0.45))
@@ -118,7 +130,7 @@ static func _cab(kit: Dictionary, f: float) -> void:
 	_b(kit, "trim", v3(-1.06, 3.10, f + 0.98), v3(1.06, 3.15, f + 1.42))
 	for i in 5:
 		var x := -1.04 + i * 0.42
-		_b(kit, "white" if i == 2 else "tail", v3(x + 0.01, 3.14, f + 1.03), v3(x + 0.39, 3.29, f + 1.37), 0.02, 0.02, 0.01)
+		_soft(kit, "white" if i == 2 else "tail", v3(x + 0.015, 3.14, f + 1.04), v3(x + 0.385, 3.28, f + 1.36), 0.05, 0.03)
 	_b(kit, "trim", v3(-0.5, 2.62, f + 0.20), v3(0.5, 2.72, f + 0.23))
 
 
@@ -215,9 +227,8 @@ static func _tailboard(kit: Dictionary, l: float, top: float) -> void:
 						st.set_color(Color.WHITE)
 						st.add_vertex(q)
 		_b(kit, "rim", v3(s * 0.96, 0.78, l - 0.05), v3(s * 1.16, 1.62, l + 0.014))
-		_b(kit, "tail", v3(s * 0.98, 1.36, l - 0.05), v3(s * 1.14, 1.58, l + 0.026))
-		_b(kit, "amber", v3(s * 0.98, 1.10, l - 0.05), v3(s * 1.14, 1.32, l + 0.026))
-		_b(kit, "white", v3(s * 0.98, 0.84, l - 0.05), v3(s * 1.14, 1.06, l + 0.026))
+		for q: Array in [["tail", 1.47], ["amber", 1.21], ["white", 0.95]]:
+			Coachwork.lathe(kit, q[0], v3(s * 1.06, q[1], l + 0.013), v3(0, 0, 1), [[0.082, 0.0], [0.076, 0.016], [0.0, 0.026]], 16)
 		var up := 2.88 if top > 2.0 else 1.99
 		_b(kit, "trim", v3(s * 0.80, up, l - 0.10), v3(s * 1.10, up + 0.22, l + 0.02))
 		_b(kit, "tail", v3(s * 0.82, up + 0.04, l - 0.05), v3(s * 1.08, up + 0.19, l + 0.03))
@@ -231,12 +242,7 @@ static func _tailboard(kit: Dictionary, l: float, top: float) -> void:
 static func _wheels(kit: Dictionary, zs: Array, across: int) -> void:
 	for z: float in zs:
 		for s: float in [-1.0, 1.0]:
-			if across == 1:
-				Vehicles.wheel(kit, v3(s * (W - 0.115), 0.52, z), 0.52, 0.31)
-			else:
-				Vehicles.drum(kit, "rubber", v3(s * (W - 0.46), 0.52, z), 0.52, 0.29)
-				Vehicles.wheel(kit, v3(s * (W - 0.11), 0.52, z), 0.52, 0.30)
-			Vehicles.drum(kit, "rim", v3(s * (W + 0.035), 0.52, z), 0.12, 0.07, false, 0.10, 14)
+			Coachwork.truck_wheel(kit, v3(s * (W - 0.115), 0.52, z), 0.52, 0.30, across == 2, 0.02)
 
 
 ## A ladder truck: the aerial is carried over the cab, on a turntable at the back over two axles.

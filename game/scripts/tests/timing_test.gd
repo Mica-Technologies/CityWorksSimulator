@@ -13,6 +13,17 @@ func check(ok: bool, what: String) -> void:
 		print("FAIL  ", what)
 
 
+## A drive with the new plan is told beside the one with the old, the same way down the street.
+func _runs() -> void:
+	var one := func(up: bool, secs: float, stops: int, good: bool, was: bool) -> Dictionary: return {"up": up, "secs": secs, "stops": stops, "good": good, "was": was}
+	check(Projects.run_says(one.call(true, 125.0, 1, true, false)) == "2:05 with 1 stop", "a run is told in minutes and stops")
+	var runs := [one.call(true, 185.0, 4, false, true), one.call(false, 99.0, 0, false, true)]
+	check("compare" in Projects.against(runs), "the first run is there to compare with")
+	runs.append(one.call(true, 125.0, 1, true, false))
+	check(Projects.against(runs) == "With the old plan it took 3:05 with 4 stops.", "the same way, before and after: %s" % Projects.against(runs))
+	check(Projects.against([runs[2]]) == "", "nothing to compare with, nothing said")
+
+
 func _ready() -> void:
 	var part := int(GameState.args.get("part", "0"))
 	var map: Dictionary = Maps.all()[0]
@@ -23,6 +34,7 @@ func _ready() -> void:
 	if part == 0:
 		_clocks(signals)
 		_given_up(all[0])
+		_runs()
 	if part == 0:
 		print(all.size(), " streets: ", ", ".join(all.map(func(c: Corridor) -> String: return "%s (%d)" % [c.title(), c.sites.size()])))
 	if part == 0:
@@ -127,6 +139,14 @@ func _given_up(c: Corridor) -> void:
 	s.ctl.prog.yellow[2] = 3.0
 	var was := c.sites.map(func(q: SignalSite) -> Dictionary: return q.ctl.prog.patterns[n - 1].duplicate(true))
 	p.take(p.make(c, 0))
+	# With every signal still on what it had.
+	check(p.all_in() and p.as_it_was() and not p.at_work(), "a drive before anything is changed is not the check of the new plan")
+	p.active.plans[0].offset = fposmod(p.active.plans[0].offset + 9.0, p.active.plans[0].cycle)
+	check(not p.at_work() and p.as_it_was(), "nor is one while the plan is only on paper")
+	p.load_here(0)
+	check(p.at_work() and not p.as_it_was(), "it is once the signals have it")
+	p.active.plans = p.active.was.duplicate(true)
+	p.load_here(0)
 	p.try_out()
 	check(p._sims.all(p._wanted), "what is run for a study is wanted")
 	p.active.plans[0].offset += 7.0

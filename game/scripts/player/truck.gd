@@ -87,7 +87,7 @@ func _ready() -> void:
 	add_child(cs)
 	for s: float in [-1.0, 1.0]:
 		var l := SpotLight3D.new()
-		l.position = Vector3(s * 0.75, 0.95, -3.75)
+		l.position = Vector3(s * 0.75, 0.95, -4.10)
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
@@ -119,12 +119,17 @@ func shown() -> String:
 	return Fleet.tidy(kind + ":" + ",".join(["up" if raised else "", "bare" if cones else "", "left" if _bays[0] else "", "right" if _bays[1] else "", "plain" if plain else ""]))
 
 
+## Whether its lamps flash.
+func working() -> bool:
+	return cones or raised
+
+
 ## Puts the body on it that goes with what is out, up or open, and lights its lamps while it works.
 func _redress() -> void:
 	if not Fleet.has(kind) or _view == null:
 		return
 	_view.mesh = Vehicles.mesh(shown())
-	var on := cones or raised
+	var on := working()
 	if on and _strobes == null:
 		_strobes = MeshInstance3D.new()
 		_strobes.name = "Lamps"
@@ -211,7 +216,7 @@ func _turn_into(to: String) -> void:
 		var s := i * 2 - 1.0
 		bins[i].position = Vector3(s * 0.94, 1.45, 1.95) if crew else Vector3(s * 1.12, 1.15, 1.2)
 		((bins[i].get_child(0) as CollisionShape3D).shape as BoxShape3D).size = Vector3(0.18, 0.75, 1.5) if crew else Vector3(0.14, 1.3, 3.4)
-		_heads[i].position = Vector3(s * 0.75, 0.95, -2.95 if crew else -3.75)
+		_heads[i].position = Vector3(s * 0.75, 0.95, -3.25 if crew else -4.10)
 		_cab_doors[i].position = Vector3(s * (1.0 if crew else 1.12), 1.35, -0.75 if crew else -1.6)
 	_rear.position.z = 2.98 if crew else 3.75
 	_beacon.position = BEACON[kind]
@@ -221,7 +226,7 @@ func _turn_into(to: String) -> void:
 ## The life safety technician drives a van: no bucket, no cones, its shelves behind the side and rear doors.
 func be_van() -> void:
 	# A truck another trade brought along has its own looks. Only a test goes from one trade to the next like that.
-	if _view == null:
+	if _view == null or bins.is_empty():
 		return
 	kind = "service"
 	eyes = CabKit.eye(kind)
@@ -260,7 +265,15 @@ func dials_seen() -> bool:
 	return dials != null and driver != null and dials.seen(driver.cam)
 
 
+## How much of the lane it takes up either way from its middle, with a little to spare.
+func _needs() -> float:
+	return _shape.size.z / 2.0 + 1.0 if _shape else 5.5
+
+
+## Sets it down somewhere else. Whoever is driving just there makes way: no two vehicles ever stand in one place.
 func put(at: Vector3, heading: Vector3) -> void:
+	if traffic and is_inside_tree():
+		traffic.make_room(at, heading, _needs())
 	global_position = at
 	_basis_y = atan2(-heading.x, -heading.z)
 	speed = 0.0
@@ -290,19 +303,67 @@ func get_out() -> void:
 	if absf(speed) > 1.0:
 		GameState.toast.emit("Stop first.", "warn")
 		return
+	var at := foot_at(Vector3(-1.65, 0, -1.8))
+	if at == Vector3.INF:
+		return
 	var p := driver
 	driver = null
 	speed = 0.0
 	p.truck = null
 	p.collision_layer = 4
 	p.collision_mask = 3
-	var side := -global_basis.x
-	var at := global_position + side * 1.65 - global_basis.z * 1.8
-	at.y = _g(at, global_position.y + 3.0) + 0.05
 	p.global_position = at
 	var look := -global_basis.z
 	p.face(atan2(-look.x, -look.z))
 	_engine.stop()
+
+
+## Where the driver comes to stand: at the door, or the nearest place that is free further back, or the same on the other
+## side. `door` is where that is, seen from the truck. Vector3.INF, and a word about it, when there is no room anywhere.
+func foot_at(door: Vector3) -> Vector3:
+	for side: float in [1.0, -1.0]:
+		for back: float in [0.0, 1.2, 2.4, 3.6, 4.8, -1.4]:
+			var at := to_global(Vector3(door.x * side, 0, door.z + back))
+			at.y = _g(at, global_position.y + 3.0) + 0.05
+			if _free(at):
+				return at
+	# Taken somewhere else, nobody has to stand here first.
+	if driver and driver.frozen:
+		var at := to_global(door)
+		at.y = _g(at, global_position.y + 3.0) + 0.05
+		return at
+	GameState.toast.emit("There's no room to get out here.", "warn")
+	return Vector3.INF
+
+
+## Whether a person can stand there: nothing is in the way, no wall is between that and the truck, no drop, and no car is
+## there or will be in the next moment.
+func _free(at: Vector3) -> bool:
+	if absf(at.y - global_position.y) > 1.2:
+		return false
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var body := CapsuleShape3D.new()
+	body.radius = 0.27
+	body.height = 1.4
+	q.shape = body
+	q.transform.origin = at + Vector3(0, 1.05, 0)
+	q.collision_mask = 3
+	if not space.intersect_shape(q, 1).is_empty():
+		return false
+	var from := to_global(Vector3(0, 1.2, to_local(at).z))
+	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, at + Vector3(0, 1.2, 0), 1)).is_empty():
+		return false
+	if traffic:
+		for c: Traffic.Car in traffic.cars:
+			var d := at - c.pos
+			if absf(d.y) > 3.0:
+				continue
+			var ahead := d.dot(c.dir) - c.length / 2.0
+			var wide := 1.30 if c.length > 7.0 else 1.0
+			if ahead > -c.length - 0.4 and ahead < 0.6 + c.v * 2.0 and absf(d.dot(c.dir.cross(Vector3.UP))) < wide + 0.35:
+				return false
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -375,10 +436,12 @@ func _process(_delta: float) -> void:
 	var dark := GameState.night > 0.1
 	for l in _heads:
 		l.visible = dark and driver != null
-	_beacon.visible = cones or raised
+	_beacon.visible = working()
+	if _beacon.visible:
+		Fleet.calm(GameState.reduce_flashing)
 	if raised:
 		_ride(_delta)
-	_beacon.light_energy = 6.0 if fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.25 else 0.0
+	_beacon.light_energy = 2.0 if GameState.reduce_flashing else 6.0 if fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.25 else 0.0
 
 
 # ---------------------------------------------------------------- the work zone and the bucket

@@ -12,11 +12,26 @@ What has landed since the second pre-release.
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+- **Recovery operator:** the driver at the roadside gets the bill from you, and tips you if you were quick
+- **Traffic signals:** two more kinds of call. One street stays dark when the signal goes to flash, and a walk signal is dark
+- **Traffic signals:** ADV WALK in the controller gives people on foot a head start on the cars, and EXTEND on the detector
+  page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
+- **Timing studies:** drive the street before you retime it and your later run is told beside it, minutes and stops. If a run
+  doesn't count, it says why
+- HELP on the signal monitor also lists the last faults it stored
+- **City bus:** the bus calls out its stops. Riders pay by card, phone, coins or pass, put up umbrellas in the rain, and now
+  and then somebody comes running: wait for them and they'll thank you. A closed street has detour signs, and the stops you
+  skip are covered
+- **City bus:** the wipers run in the rain. At night the shelter ahead is lit, and the lamp by your seat dims on the road
+- **City bus:** some riders bring a bike for the rack in front, or a stroller for the wheelchair space. School classes ride
+  before and after school, somebody may ring late, and when the bus is full the rest wait for the next one
 - You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
   hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
   don't need
 - The map can be worked from the keyboard: arrows to move, plus and minus to zoom, Enter to pick a signal
+- With a controller, keys come up on the screen to write your name, an address or a message to the others
+- The middle mouse button and the two side ones can be set to do anything a key does
 
 ### Better
 
@@ -26,15 +41,68 @@ What has landed since the second pre-release.
 - The pause page says when your career was last saved. If saving fails when you quit, the game stays open and tells you, and a host
   is asked first when leaving would close the company for others
 - Your own call has a white ring round it on the map, and signals hit by a storm have a letter, so color isn't all there is to go by
+- More on the map has its own shape: valves that are shut or partly open, hydrants, carts you missed and stops you've done, and
+  streets that still need salt. On the timing page red is a thin line and green a thick one
+- In a small window with large text, messages, radio captions and the reminders to eat and drink stay clear of what you're looking at
+- Radio captions stay a moment after the voice, and an answer that comes right away no longer fades out with the question
 
 ### Fixed
 
+- **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
+  report then said you hadn't signaled
+- **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
+  or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
+  truck
+- **Recovery operator:** the bed no longer goes through a car that's too close, and a towed car no longer swings through the
+  truck when you back up
+- **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
+  auction
+- **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
+  which tells you where to look. Before, it tripped on the first red
+- **Traffic signals:** detection zones you moved but didn't save looked fixed the next time you plugged in. Now they go back to
+  where they were unless you save them
+- **Traffic signals:** a preemption test left running at the controller ends by itself after two minutes
+- The signal report only offers causes that could happen at that signal, and names the ones that look alike from the street
+- A signal call isn't finished while the controller has a phase on OMIT, ignores its day plan or fails its database check
 - **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+- **Police traffic detail:** drivers pull over for your siren now, as they do for the engine and the ambulance. If the cars
+  were towed before you had done everything at a crash, you can still finish the call. It only costs you marks. The road work
+  detail can be finished in somebody else's city, and the crash report works out how fast each car was going at least
+- **Paramedic:** dark signals on the way no longer cost you marks, the walk-through stops heavy bleeding before it asks any
+  questions, and it tells you how to put back a stretcher you didn't need
+- **Firefighter:** you can flush a hydrant before the hose goes on, so you find out right away if it's dead. You don't lose
+  marks for tank water when the sprinklers put the fire out or there's no hydrant that works
+- **Fire alarms:** people on their way out of a building no longer push you off your spot or get between your meter and what
+  you hold it on. A meter that isn't on anything shows "-- V" and not "0 V", which looked like a dead wire
+- **Fire alarms:** the walk-through no longer points you at a breaker in the building next door
+- A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
+  room to steer, or backs up a little, and then goes around you. The cars waiting behind it back up too
+- Drivers no longer swing out over the middle of the street right in front of you to get around something
+- Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
+  stop in the middle of the junction when the street ahead was full
+- When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting
+  for minutes
+- A driver who turns left as the light goes yellow lets those by who can't stop anymore. They used to drive through each other
+- **City bus:** a hard stop for somebody who cut you off, a traffic jam or a detour no longer costs you points. If you're too
+  close to the car ahead or you brake late, it still does
+- **City bus:** a rider in a wheelchair asks for the ramp again to get off, where they used to sit and wait without a word
+- **City bus:** nobody is parked right in front of a stop any more, so you have room to pull out
+- On a slow computer, the traffic signal ahead of you could stay dark for minutes after a long drive. The nearest one comes
+  on first now
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
+- With a controller, the D-pad works on the phone too, not only the stick
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
+
+### Saving
+
+- **Firefighter:** leave in the middle of a call and you pick it up where you left it: the hose lines, the crew, the fire
+  itself and who is already out of the building
+- **Dispatcher:** your open calls are there when you come back, with what the callers said and who is on the way
+- **Garbage:** a load that caught fire is still burning where you dumped it, and the fire engine is on its way again
+- If something in your save can't be brought back in a newer version, the game tells you what
 
 ### Easier to follow
 
@@ -43,6 +111,8 @@ What has landed since the second pre-release.
 - Hints name the keys you've set, not the ones the game comes with
 - Pounds, feet and Fahrenheit everywhere, except on test instruments
 - The guide on the tablet covers more calls, and every trade's guide has pages on fuel, food, the bicycle and playing together
+- **City bus:** when nobody can reach the doors, you're told how to stand better. The key for what a rider asks for lights up,
+  and the walk-through says when you can drive on by an empty stop
 
 ## Second pre-release, on the way to 0.1.0
 
@@ -136,8 +206,9 @@ version is meant to keep it.
 ### Good to know
 
 - Windows and macOS warn you the first time you start it, because the builds aren't signed with a paid certificate
-- Leave a call half done and you pick it up where you left it, in nearly every trade. The firefighter's calls start over, and
-  the dispatcher comes back to a quiet desk. When you play together, only the host picks theirs up halfway
+- Leave a call half done and you pick it up where you left it, in nearly every trade. The firefighter's fires start over, and
+  the dispatcher comes back to a quiet desk. When you play together, whoever has been in a trade longest picks theirs up
+  halfway. A call that anybody else leaves goes back on the list
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car
 - If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
   and block the corner. Backing up a little should let the car go on

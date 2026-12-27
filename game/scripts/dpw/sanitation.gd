@@ -432,9 +432,8 @@ func _part_load() -> void:
 
 # ---------------------------------------------------------------- a job half done
 
-## A load that burns starts over: fire engine, flames and all are not put back halfway.
 func pack_job() -> Dictionary:
-	if active.info.has("fire") and not active.info.has("fire_out") or active.has("closing"):
+	if active.has("closing"):
 		return {}
 	var k := truck.packer
 	var d := _as_it_stands()
@@ -446,6 +445,7 @@ func pack_job() -> Dictionary:
 	d.hopper = k.hopper.map(func(i: Dictionary) -> Array: return [i.kind, i.get("seed", 0), i.kg, i.need, i.s])
 	d.repair = repair.kept()
 	d.strain = TrashHands.of(game.player).strain
+	d.pile = truck.pile_kept()
 	if route:
 		d.route = route.kept()
 	if station:
@@ -480,8 +480,14 @@ func unpack_job(d: Dictionary) -> bool:
 	TrashHands.of(game.player).strain = d.strain
 	if station and d.has("scale"):
 		Unfinished.set_props(station, d.scale)
+	truck.put_pile(d.get("pile", []))
 	# Last, for the loading was not done twice.
-	return super(d)
+	if not super(d):
+		return false
+	# The fire engine that was called sets out again.
+	if active.info.get("burning", false) and active.info.has("called"):
+		active.info.sent = game.fire.to_address(active.info.get("dump", truck.global_position))
+	return true
 
 
 func shared() -> Array:
@@ -767,12 +773,12 @@ func hints() -> Array:
 func marks() -> Array:
 	var out := []
 	if base():
-		out.append([base().at(27.0, 0.0, 32.0), "Public Works Yard", Color("3a7a4a")])
+		out.append([base().at(27.0, 0.0, 32.0), "Public Works Yard", Color("3a7a4a"), "Y"])
 	if station:
-		out.append([station.global_position, TransferStation.title(), Color("3a7a4a")])
+		out.append([station.global_position, TransferStation.title(), Color("3a7a4a"), "T"])
 	if route:
 		for s in route.stops:
-			out.append([s.at, "", Color("5a6a60") if s.done else (Color("c04030") if s.missed else Color("e0a020"))])
+			out.append([s.at, "", Color("5a6a60") if s.done else (Color("c04030") if s.missed else Color("e0a020")), "ring" if s.done else ("!" if s.missed else "")])
 	return out
 
 
