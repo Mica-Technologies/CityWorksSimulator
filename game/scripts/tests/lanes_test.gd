@@ -41,12 +41,14 @@ func _ready() -> void:
 			only = a.trim_prefix("--at=")
 	# The same cars on every run.
 	seed(seed_)
-	if not FileAccess.file_exists("res://maps/%s/world.json" % id):
+	# Asked for a map that is not there, the game gives another.
+	var info := Maps.find(id)
+	if info.get("id", "") != id:
 		print("%s is not built: node tools/world/build.mjs %s" % [id, id])
 		get_tree().quit(1)
 		return
 	add_child(world)
-	world.setup(Maps.find(id))
+	world.setup(info)
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(signals)
 	signals.setup(world.net, 10.0 * 3600.0)

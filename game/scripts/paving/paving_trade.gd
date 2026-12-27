@@ -15,7 +15,7 @@ var lay: Lay
 var rigs := {}                       # kind -> Rig
 var riding: Rig = null
 var lane := -1
-var _dump: MeshInstance3D
+var _dump: LoadTruck
 var _dump_s := 0.0
 var _dump_to := 0.0
 const BEHIND := 25.0                          # the closed lane begins this far before the strip: the truck stands there
@@ -478,12 +478,11 @@ func call_load() -> void:
 
 func _load_comes(from: float) -> void:
 	var i: Dictionary = active.info
-	_dump = MeshInstance3D.new()
-	_dump.mesh = RigModels.mesh("dump")
+	_dump = LoadTruck.new()
 	add_child(_dump)
 	_dump_s = from
 	_dump_to = rigs.paver.s + 10.0
-	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), "Dump truck, 16 tons", func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
+	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), func() -> String: return "" if riding else ("Dump truck, 16 tons" if i.has("load_heat") else "Dump truck, tipping"), func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
 	u.second = _send_back
 	u.second_hint = func() -> String: return "Send it back to the plant" if i.has("load_heat") else ""
 	u.reach = 4.0
@@ -502,8 +501,8 @@ func _take_load() -> void:
 	i.laid_heat = i.load_heat
 	i.erase("load_heat")
 	r.mix = 15.0
-	_dump.mesh = RigModels.mesh("dump_up")
-	_dump_to = r.s + 7.4
+	_dump.up = true
+	_dump_to = r.s + 6.7
 	_noise(_dump.global_position, "clunk")
 
 
@@ -522,13 +521,16 @@ func _feed(delta: float) -> void:
 		return
 	var r: Rig = rigs.get("paver")
 	if r and r.mix > 0.0 and not active.info.has("load_heat"):
-		_dump_to = r.s + 7.4
-		if r.mix < 4.5:
-			_dump.mesh = RigModels.mesh("dump")
+		_dump_to = r.s + 6.7
+		# The hopper has it all by now: it lets its bed down and drives off, and the road ahead is clear to see again.
+		if r.mix < 10.0:
+			_dump.up = false
 			_dump_to = Lay.LONG + AWAY
 	elif r == null:
 		_dump_to = Lay.LONG + AWAY
+	var was := _dump_s
 	_dump_s = move_toward(_dump_s, _dump_to, delta * 3.4)
+	_dump.roll(_dump_s - was)
 	_dump.global_transform = Transform3D(Basis.looking_at(lay.heading(_dump_s), Vector3.UP), lay.spot(_dump_s, 0.0) + Vector3(0, 0.02, 0))
 	if _dump_s > Lay.LONG + AWAY - 1.0 and _dump_to > Lay.LONG + AWAY - 1.0:
 		_dump.queue_free()
@@ -749,6 +751,13 @@ func _cracks(l: Traffic.Lane) -> void:
 	ke.mesh = RigModels.mesh("kettle")
 	var away := 7.6 if (game.truck.global_position - i.at).dot(i.dir) < 0.0 else -7.6
 	var at := _drop(i.at + i.dir * away + i.dir.cross(Vector3.UP) * 0.5)
+	ke.set_instance_shader_parameter("dirt", 0.4)
+	var hand := MeshInstance3D.new()
+	hand.name = "Hand"
+	hand.mesh = RigModels.mesh("kettle_hand")
+	hand.position = RigBodies.DIAL
+	hand.rotation.z = RigBodies.hand(70.0)
+	ke.add_child(hand)
 	_stand("kettle", ke, at)
 	ke.rotation.y = atan2(-i.dir.x, -i.dir.z)
 	_use("kettle_use", at + Vector3(0, 0.9, 0), Vector3(1.5, 1.8, 2.8), func() -> String: return "Sealer kettle, %d°F" % roundi(i.kettle), _burner, func() -> String: return "Shut the burner off" if i.lit else "Light the burner", _melt, func() -> String: return "" if i.get("melted", false) else ("Put the block in" if Kit.has("crack_seal") else "Needs a block of crack sealer from the truck"))
@@ -1004,6 +1013,8 @@ func _work(delta: float) -> void:
 		_gauge()
 	elif i.has("kettle"):
 		i.kettle = move_toward(float(i.kettle), 388.0 if i.lit else 70.0, delta * (24.0 if i.lit else 1.0))
+		if things.get("kettle"):
+			(things.kettle.get_node("Hand") as Node3D).rotation.z = RigBodies.hand(i.kettle)
 	elif active.kind in HOLES:
 		i.heat = 58.0 + (float(i.heat) - 58.0) * exp(-0.0045 * delta) if float(i.heat) > 0.0 else 0.0
 		if Kit.tool == "meter" and game.player.target == things.hole and float(i.heat) > 0.0:

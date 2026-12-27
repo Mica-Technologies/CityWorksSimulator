@@ -197,6 +197,7 @@ func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	_burns.get_or_add(group, []).append(mi)
 
 
 static func _beacon_mat() -> StandardMaterial3D:
@@ -216,9 +217,7 @@ func _burning(group: String, m: Mesh, mat: Material, at: Vector3) -> void:
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	if not _burns.has(group):
-		_burns[group] = []
-	_burns[group].append(mi)
+	_burns.get_or_add(group, []).append(mi)
 
 
 ## Sets how bright a group of lamps is. Those that burn are seen from far away too, the others are not drawn there.
@@ -233,7 +232,7 @@ func _glow(group: String, v: float) -> void:
 
 ## All that hangs on `on` is for near by. The parts have their middles in different places, so they stay a little
 ## longer than the plain shape needs.
-func _near(on: Node) -> void:
+static func _near(on: Node) -> void:
 	for c in on.get_children():
 		if c is GeometryInstance3D and not c is GPUParticles3D and (c.visibility_range_end <= 0.0 or c.visibility_range_end > AWAY + 3.0):
 			c.visibility_range_end = AWAY + 3.0
