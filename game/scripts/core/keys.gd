@@ -139,6 +139,8 @@ const USES := {
 ## Keys whose own names are long or odd.
 const SHORT := {KEY_COMMA: ",", KEY_PERIOD: ".", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn", KEY_KP_0: "Num 0", KEY_KP_1: "Num 1", KEY_KP_2: "Num 2", KEY_KP_3: "Num 3", KEY_KP_4: "Num 4", KEY_KP_5: "Num 5", KEY_KP_6: "Num 6", KEY_KP_7: "Num 7", KEY_KP_8: "Num 8", KEY_KP_9: "Num 9", KEY_KP_PERIOD: "Num ."}
 
+const WAYS := ["move", "drive", "steer", "look_with", "left_mouse", "zoom", "click", "step_back", "wheel"]
+
 static var times := 0               # goes up when the keys change: what shows them looks at it
 
 
@@ -163,8 +165,30 @@ static func of(action: String) -> int:
 
 
 ## The name on the key, on this computer's keyboard.
+## While a controller is in hand it is the button that does it.
 static func title(action: String) -> String:
-	return name_of(of(action))
+	return Pad.title(action) if Pad.on else name_of(of(action))
+
+
+## Two keys that go together, or the one stick that does for both.
+static func both(a: String, b: String) -> String:
+	var one := title(a)
+	return one if title(b) == one else one + " " + title(b)
+
+
+## What is not a key of its own, by name in a sentence: {move} and so on.
+static func _way(word: String) -> String:
+	match word:
+		"move": return title("forward") if Pad.on else "%s %s %s %s" % [title("forward"), title("left"), title("back"), title("right")]
+		"drive": return "%s %s" % [Pad.trigger(true), Pad.trigger(false)] if Pad.on else both("forward", "back")
+		"steer": return both("left", "right")
+		"look_with": return "the right stick" if Pad.on else "the mouse"
+		"left_mouse": return Pad.trigger(true) if Pad.on else "the left mouse button"
+		"zoom": return Pad.trigger(false) if Pad.on else "Right mouse"
+		"click": return Pad.title("use") if Pad.on else "Click"
+		"step_back": return Pad.called(JOY_BUTTON_B) if Pad.on else "Right click"
+		"wheel": return "D-pad left, right" if Pad.on else "Wheel"
+	return ""
 
 
 static func name_of(code: int) -> String:
@@ -178,6 +202,9 @@ static func name_of(code: int) -> String:
 ## Puts the names of keys where a sentence has {their action}.
 static func fill(text: String) -> String:
 	if "{" in text:
+		for word: String in WAYS:
+			if "{%s}" % word in text:
+				text = text.replace("{%s}" % word, _way(word))
 		for a: Array in LIST:
 			var at := "{%s}" % a[0]
 			if at in text:
