@@ -43,6 +43,8 @@ What has landed since the second pre-release.
   don't need
 - The map can be worked from the keyboard: arrows to move, plus and minus to zoom, Enter to pick a signal
 - With a controller, keys come up on the screen to write your name, an address or a message to the others
+- If Discord is running, it shows that you're playing, with your trade, your city, the job you're on and for how long. It never
+  shows your name. Settings, Game, Discord status shows less or turns it off
 - The middle mouse button and the two side ones can be set to do anything a key does
 
 ### Better
