@@ -1,6 +1,8 @@
 extends Node
 ## Takes pictures for checking the look of things: --shot=<file.json>, a list of
 ## {name, at: [x, up, z] (up above the ground), look: [x, up, z], hour, weather, fov}.
+## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
+## than --most=<thousands> of them fails.
 
 var main: Node3D
 
@@ -9,6 +11,9 @@ func _ready() -> void:
 	main = get_parent()
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(GameState.args.shot))
 	var folk := []
+	var over := 0
+	# A count of a city that is half there would pass whatever it holds.
+	var wait := 180000 if GameState.args.has("tally") else 30000
 	var cam := Camera3D.new()
 	cam.far = 6000.0
 	cam.near = 0.05
@@ -48,11 +53,14 @@ func _ready() -> void:
 		var t := Time.get_ticks_msec()
 		while not main.world.settled(GameState.view_chunks - 2) or not main.world.idle():
 			await get_tree().process_frame
-			if Time.get_ticks_msec() - t > 30000:
+			if Time.get_ticks_msec() - t > wait:
 				print("slow to load: ", s.name)
 				break
-		while not main.premises.settled() and Time.get_ticks_msec() - t < 30000:
+		while not main.premises.settled() and Time.get_ticks_msec() - t < wait:
 			await get_tree().process_frame
+		if GameState.args.has("most") and Time.get_ticks_msec() - t > wait:
+			print("FAIL %s: not all of it was there" % s.name)
+			over += 1
 		if s.has("place"):
 			# Heights and places are the building plan's own.
 			var pl: Premises.Place = main.premises.find(s.place)
@@ -132,8 +140,80 @@ func _ready() -> void:
 			await get_tree().process_frame
 			if i > 40 and main.world.grass.settled():
 				gpu = maxf(gpu, 0.0) + RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()) / 19.0
+		if GameState.args.has("tally"):
+			var n := _tally(s.name, cam)
+			if n > int(GameState.args.get("most", 1000000000)):
+				print("FAIL %s: %d thousand triangles, and %s are the most there may be" % [s.name, n, GameState.args.most])
+				over += 1
+			continue
 		await RenderingServer.frame_post_draw
 		var im := get_viewport().get_texture().get_image()
 		im.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
 		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms")
-	get_tree().quit()
+	get_tree().quit(1 if over else 0)
+
+
+## What is in front of the camera and near enough to be drawn, with its shadows, the most first. Of a square's many
+## copies all count, as they do for the renderer. The shadows are a guess: whatever may throw one near by, once.
+func _tally(what: String, cam: Camera3D) -> int:
+	var names := {}
+	for k: String in main.world._prefabs:
+		names[main.world._prefabs[k]] = k
+	var eye := cam.global_position
+	var planes := cam.get_frustum()
+	var by := {}
+	var sizes := {}
+	var all := 0
+	for g: GeometryInstance3D in main.find_children("*", "GeometryInstance3D", true, false):
+		var many := 1
+		var m: Mesh
+		if g is MultiMeshInstance3D and g.multimesh:
+			m = g.multimesh.mesh
+			many = g.multimesh.visible_instance_count if g.multimesh.visible_instance_count >= 0 else g.multimesh.instance_count
+		elif g is MeshInstance3D:
+			m = g.mesh
+		if m == null or not g.is_visible_in_tree():
+			continue
+		var box: AABB = g.global_transform * ((g.get_parent().get_child(0) as MeshInstance3D).get_aabb() if g is MultiMeshInstance3D and g.get_parent().get_parent() == main.world else g.get_aabb())
+		var away := eye.distance_to(box.get_center())
+		if (g.visibility_range_end > 0.0 and away > g.visibility_range_end) or away < g.visibility_range_begin:
+			continue
+		if not sizes.has(m):
+			var n := 0
+			for i in m.get_surface_count():
+				var a := m.surface_get_arrays(i)
+				n += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] else a[Mesh.ARRAY_VERTEX].size()) / 3
+			sizes[m] = n
+		var size: int = sizes[m]
+		var near := box.get_center() - (box.get_center() - eye).limit_length(box.size.length() / 2.0)
+		if m.has_meta("lods"):
+			for l: Array in m.get_meta("lods"):
+				# As the engine picks: how wide its error is on the screen, in pixels.
+				if l[0] * g.global_basis.get_scale().x / maxf(0.01, eye.distance_to(near) * 2.0 * tan(deg_to_rad(cam.fov / 2.0)) * 16.0 / 9.0) * 1600.0 < get_viewport().mesh_lod_threshold:
+					size = l[1]
+		var n := size * many
+		var seen: bool = g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and planes.all(func(q: Plane) -> bool: return q.distance_to(box.get_support(-q.normal)) < 0.0)
+		var shade: bool = g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and eye.distance_to(near) < main.sky._sun.directional_shadow_max_distance
+		var key: String = names.get(m, "")
+		if key == "":
+			var up: Node = g
+			while up != main and key.count(" < ") < 2:
+				var file: String = up.get_script().resource_path.get_file().get_basename() if up.get_script() else ""
+				if file != "" and not key.ends_with(file):
+					key += (" < " if key != "" else "") + file
+				elif up.get_parent() == main.premises:
+					key += " < " + up.name
+				up = up.get_parent()
+			if g.get_parent().get_parent() == main.world:
+				key = "land" if g.get_index() == 0 else "buildings"
+		var q: Array = by.get_or_add(key, [0, 0, 0])
+		q[0] += many
+		q[1] += n if seen else 0
+		q[2] += n if shade else 0
+		all += (n if seen else 0) + (n if shade else 0)
+	var keys := by.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return by[a][1] + by[a][2] > by[b][1] + by[b][2])
+	print("tally ", what, "  ", all / 1000, "k")
+	for k: String in keys.slice(0, 14):
+		print("    %-52s %6d of them  %6dk seen  %6dk in shadows" % [k, by[k][0], by[k][1] / 1000, by[k][2] / 1000])
+	return all / 1000

@@ -101,6 +101,37 @@ At Medium and High:
 | `work_zone` | 1,941 | 3.6 M | 1,192 | 2,091 | 4.3 M | 1,706 |
 | `yard` | 1,755 | 2.6 M | 1,063 | 2,093 | 3.6 M | 1,594 |
 
+### What is drawn simpler farther off
+
+These came after the tables above, which were not taken again. On Low, thousands of triangles in thirteen views of the city, shadows
+with them, counted without a screen (`tools/low_views.json`):
+
+| View | Before | Now |
+|---|---:|---:|
+| `downtown` | 1,125 | 723 |
+| `over_downtown` | 1,339 | 945 |
+| `roofs` | 1,202 | 788 |
+| `triple_deckers` | 1,523 | 833 |
+| `suburb` | 496 | 482 |
+| `edge_of_town` | 1,222 | 1,018 |
+| `front_headquarters` | 2,044 | 1,253 |
+| `front_station_2` | 1,731 | 1,011 |
+| `front_station_4` | 2,470 | 1,496 |
+| `front_hospital` | 2,173 | 1,359 |
+| `front_mall` | 2,161 | 1,267 |
+| `front_restaurant` | 2,148 | 1,001 |
+| `front_fuel_1` | 1,641 | 870 |
+
+- **Houses, poles, transformers and street light arms** have a second model in `prefabs.mjs`, called `name~far`, for the squares farther
+  off: 170, 230 or 300 metres from the middle of the square, by the setting for detail. Give one to what stands about in hundreds.
+  Below High the simple one also throws the shadow of the other.
+- **Parked cars** get theirs from `Vehicles.plain`.
+- **People** carry simpler versions of themselves, and the engine picks one by how large they are on the screen.
+- **On Low**, small things on the walls of a building are drawn to 21 or 35 metres instead of 30 or 50. With sun shadows on Low, nothing under a
+  roof throws one.
+
+The part `low-budget` of `tools/test.mjs` counts these views again, and fails where one is more than a tenth over the 1.5 million.
+
 Over the budget still, at Low: triangles inside the hospital, the mall and the school and in many places outdoors, shadow
 draws in the hospital, the game's own memory from `bus_cab` on in a run that has been everywhere, and video
 memory at the end of that run. The first sight of a new kind of

@@ -55,6 +55,8 @@ Nothing new to do in this one: it fixes trouble found in the first.
   missing when the game runs slowly
 - **Signal work:** the wireless sensors in the road could lie under the pavement, where you couldn't get at them, and a
   folding stop sign could stand too low. It happened when you drove up to a signal from far off. They sit at road height now
+- **On modest computers:** with graphics on Low the game has a third to a half less to draw in most streets, because houses, poles,
+  parked cars and people farther off are drawn more simply
 
 ### Still wrong
 
