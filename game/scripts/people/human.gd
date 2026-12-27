@@ -231,13 +231,7 @@ class Skin_:
 		# With simpler versions of itself, which the engine takes when somebody is small on the screen.
 		var m := ImporterMesh.new()
 		m.add_surface(Mesh.PRIMITIVE_TRIANGLES, a)
-		m.generate_lods(60.0, 25.0, [])
-		var lods := []
-		for k in m.get_surface_lod_count(0):
-			lods.append([m.get_surface_lod_size(0, k), m.get_surface_lod_indices(0, k).size() / 3])
-		var out := m.get_mesh()
-		out.set_meta("lods", lods)
-		return out
+		return Plain.with_lods(m)
 
 
 ## A sleeve of rings standing one on another. Each row: [middle, half width, half depth, bone, next bone, share of the next].

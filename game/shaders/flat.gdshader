@@ -1,8 +1,9 @@
 shader_type spatial;
 // Colour from the vertices: uv = red, green; uv2 = blue, roughness (2 + roughness: the instance's
-// own colour, drawn as lap siding on walls).
+// own colour, drawn as lap siding on walls; 4 + roughness: roof tiles; 6 + roughness: blocks of the instance's colour).
 #include "common.gdshaderinc"
 uniform bool siding = false;
+uniform bool plaster = false;     // walls of the instance's color are plaster, not boards
 varying vec3 wp;
 varying vec3 wn;
 varying vec4 tint;
@@ -21,10 +22,35 @@ void vertex() {
 void fragment() {
 	vec3 col = vec3(UV, UV2.x);
 	float rough = UV2.y;
-	if (rough > 1.5) {
+	if (rough > 5.5) {
+		// Concrete blocks laid in courses, under a flat cap.
+		rough -= 6.0;
+		vec2 q = vec2(abs(wn.x) > abs(wn.z) ? wp.z : wp.x, wp.y) / vec2(0.40, 0.20);
+		q.x += 0.5 * mod(floor(q.y), 2.0);
+		float sharp = smoothstep(0.10, 0.02, max(fwidth(q.x) * 0.40, fwidth(q.y) * 0.20));
+		vec2 e = abs(fract(q) - 0.5);
+		col = tint.rgb * 0.72 * mix(1.0, (0.90 + 0.18 * hash(floor(q))) * (1.0 - 0.30 * max(smoothstep(0.465, 0.485, e.x), smoothstep(0.44, 0.47, e.y))), sharp * step(abs(wn.y), 0.5));
+	} else if (rough > 3.5) {
+		// Barrel tiles in rows down the slope, no two quite alike.
+		rough -= 4.0;
+		vec3 n = normalize(wn);
+		vec2 down = length(n.xz) > 0.02 ? normalize(n.xz) : vec2(0.0, 1.0);
+		vec2 q = vec2(dot(wp.xz, vec2(-down.y, down.x)) / 0.27, dot(wp.xz, down) / 0.36);
+		float sharp = smoothstep(0.16, 0.03, max(fwidth(q.x) * 0.27, fwidth(q.y) * 0.36));
+		float round_ = abs(fract(q.x) - 0.5) * 2.0;
+		float lap = fract(q.y);
+		col *= mix(0.92, (0.72 + 0.56 * hash(floor(q))) * (1.0 - 0.55 * round_ * round_) * (1.0 - 0.35 * smoothstep(0.82, 1.0, lap)), sharp);
+		col *= 0.62 + 0.30 * hash(floor(MODEL_MATRIX[3].xz) + 5.0);
+	} else if (rough > 1.5) {
 		rough -= 2.0;
 		col = tint.rgb;
-		if (siding && abs(wn.y) < 0.5) {
+		if (plaster) {
+			// Trowelled, and streaked under the roof and above the ground.
+			vec2 q = vec2(wp.x + wp.z, wp.y);
+			col *= 0.72;
+			col *= 0.88 + 0.13 * texture(noise_tex, q * 0.14).r + 0.10 * texture(noise_tex, q * 1.3).g;
+			col *= 0.94 + 0.08 * texture(noise_tex, vec2(q.x * 0.5, q.y * 0.03)).r;
+		} else if (siding && abs(wn.y) < 0.5) {
 			float t = fract(wp.y / 0.115);
 			float px = fwidth(wp.y / 0.115);
 			if (detail > 0.5 && -VERTEX.z < 40.0) NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(0.0, -0.22 + 0.9 * smoothstep(0.86, 0.98, t), 0.0, 0.0)).xyz * (1.0 - smoothstep(15.0, 40.0, -VERTEX.z)));

@@ -30,7 +30,7 @@ static func setup() -> void:
 	_m.paint_green.render_priority = -1
 	_m.sealant = _shader("paint")
 	_m.sealant.set_shader_parameter("color", Color(0.022, 0.022, 0.024))
-	for k in ["facade", "water", "metro", "lamp", "canopy", "flat", "leaf", "bark"]:
+	for k in ["facade", "water", "metro", "lamp", "canopy", "flat", "leaf", "bark", "mountain"]:
 		_m[k] = _shader(k)
 	_m.house = _shader("flat")
 	_m.house.set_shader_parameter("siding", true)
@@ -42,6 +42,14 @@ static func setup() -> void:
 	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	s.roughness = 0.45
 	_m.sign = s
+
+
+## The ground and the houses as they are where the map is. For every map that is opened: the materials are the same ones.
+static func dress() -> void:
+	var dry: float = Scenery.look().dry
+	for k in ["asphalt", "concrete", "kerb", "grass", "ground", "lot_asphalt", "lot_concrete", "lot_grass", "canopy", "leaf"]:
+		_m[k].set_shader_parameter("dry", dry)
+	_m.house.set_shader_parameter("plaster", dry > 0.0)
 
 
 static func of(name: String) -> Material:

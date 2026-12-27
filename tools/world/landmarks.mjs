@@ -9,7 +9,7 @@ import { Kit } from './mesh.mjs';
 const STEEL = [0.5, 0.51, 0.52], PALE = [0.72, 0.7, 0.66], DARK = [0.06, 0.065, 0.07], GLASS = [0.2, 0.27, 0.3], AMBER = [0.75, 0.5, 0.05];
 
 export function landmarks(ctx) {
-	const { MAP, net, width, roadY, chunkAt, stamp, lot, building, driveway, solid, car, R, log, KERB, landY } = ctx, UPN = [0, 1, 0];
+	const { MAP, net, width, roadY, chunkAt, stamp, lot, building, driveway, solid, car, R, log, KERB, landY, walls } = ctx, UPN = [0, 1, 0];
 	const find = (q, what) => {
 		let best = null;
 		for (const e of net.edges) if (e.name === q.street) for (let s = 2; s < e.len; s += 2) { const d = dist(e.path.at(s), q.near); if (!best || d < best.d) best = { d, e, s }; }
@@ -25,8 +25,8 @@ export function landmarks(ctx) {
 		if (s < hw + 12 || s > e.len - hw - 12 || !lot(m, f, hw, deep)) throw new Error(`no room for ${q.name} on ${q.street}`);
 		lot(m, f, hw, deep, true);
 		// Podium across the lot, the rooms standing on it, and the canopy before the doors.
-		building(at(0, 84), f, hw - 4, 24, 11, 1, { name: q.name, sign: 8.6 });
-		building(at(0, 88), f, hw - 18, 9.5, 11 + (q.rooms || 18) * 3.4, 2);
+		building(at(0, 84), f, hw - 4, 24, 11, walls.low, { name: q.name, sign: 8.6, key: walls.key });
+		building(at(0, 88), f, hw - 18, 9.5, 11 + (q.rooms || 18) * 3.4, walls.high, { key: walls.key });
 		const y0 = roadY(at(0, 52)), kit = new Kit(), roof = 5.6;
 		kit.box([-17, roof, -9], [17, roof + 1.1, 9], PALE, 0.6);
 		kit.box([-16.6, roof - 0.04, -8.6], [16.6, roof, 8.6], [0.85, 0.8, 0.68], 0.5, 'tfblr');

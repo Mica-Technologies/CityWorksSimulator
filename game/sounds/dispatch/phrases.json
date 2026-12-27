@@ -30,6 +30,14 @@
 		"signal_unit": ["Signal shop", "Signal 1", "Signal 2"],
 		"line_unit": ["Line 5", "Line 7"]
 	},
+	"bus": {
+		"about": "What the city bus calls out. A stop is named as on its sign, with the short words said in full.",
+		"voice": "works",
+		"next": "Next stop,",
+		"stop": "{stop}.",
+		"last": "This is the last stop. Thank you for riding.",
+		"long": { "St": "Street", "Ave": "Avenue", "Rd": "Road", "Dr": "Drive", "Ln": "Lane", "Ct": "Court", "Pl": "Place", "Blvd": "Boulevard" }
+	},
 	"every_desk": {
 		"place": ["{place}."],
 		"street": ["{street},"],

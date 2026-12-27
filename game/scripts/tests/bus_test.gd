@@ -123,6 +123,20 @@ func _stops() -> void:
 
 
 func _routes() -> void:
+	# Everybody drives by the same points: working out a bus's line takes nothing away from them.
+	var ends := {}
+	for r: Dictionary in net.routes:
+		for q: Dictionary in r.dirs:
+			for h: Array in net.hops(q.legs):
+				var pts := Streets.lane(net.net, h[0])
+				if not ends.has(h[0]):
+					ends[h[0]] = [pts.size(), pts[0]]
+			net.line(q.legs)
+	var bent := 0
+	for id: int in ends:
+		var pts := Streets.lane(net.net, id)
+		bent += int(pts.size() != ends[id][0] or pts[0] != ends[id][1])
+	check(bent == 0, "the lanes of the city are as they were after a bus's line is worked out: %d of %d are not" % [bent, ends.size()])
 	check(net.routes.size() >= 4 and net.routes.size() <= 6, "four to six routes: %d" % net.routes.size())
 	var used := {}
 	for r: Dictionary in net.routes:
@@ -799,6 +813,10 @@ func _no_room() -> void:
 		b.sys.tick(STEP)
 		p.tick(STEP)
 	check(p.settled(0) and told[0] == 2, "a full bus is not kept waiting (%.0f s, %d turned away)" % [secs, told[0]])
+	p.people[0].excused = true
+	p.keep(JSON.to_native(JSON.from_native(p.kept())))
+	check(p.people.size() == 2 and p.people[0].excused and not p.people[1].excused, "a save knows who rang too late")
+	check(p.waiting(0).is_empty(), "and whom there was no room for")
 	check(p.leave_stop(0) == [0, 0], "and whoever does not fit is not left behind by the driver")
 	_done_with(q)
 
@@ -1005,8 +1023,9 @@ func _signs() -> void:
 	v.bank = PhraseBank.new()
 	if v.bank.open(map_id):
 		var dumb := net.stops.filter(func(x: Dictionary) -> bool: return v.parts(x.name).is_empty()).map(func(x: Dictionary) -> String: return x.name)
-		print("  %d of %d stops are called out by voice; not: %s" % [net.stops.size() - dumb.size(), net.stops.size(), dumb])
-		check(dumb.size() * 5 < net.stops.size(), "nearly every stop can be said")
+		check(dumb.is_empty(), "every stop can be said: %s" % [dumb])
+		var said := v.parts(net.stops[0].name, true)
+		check(said.size() == 3 and said[0] == "Next stop," and said[2].begins_with("This is the last stop") and said.all(func(t: String) -> bool: return v.bank.stream("works", t) != null), "and the last one with its goodbye: %s" % [said])
 	v.free()
 	# Each turn of a detour has its sign.
 	for r: Dictionary in net.routes:

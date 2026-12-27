@@ -186,8 +186,11 @@ func line(way: Array) -> PackedVector3Array:
 		# Where the way goes on in another lane it moves over along the street, not all at once.
 		if not out.is_empty() and out[-1].distance_to(pts[0]) > 1.5:
 			var from := out[-1]
-			while pts.size() > 2 and from.distance_to(pts[0]) < 15.0:
-				pts.remove_at(0)
+			# The points themselves are the ones everybody drives by, so it takes a copy from there on.
+			var k := 0
+			while pts.size() - k > 2 and from.distance_to(pts[k]) < 15.0:
+				k += 1
+			pts = pts.slice(k)
 		out.append_array(pts)
 		if h[1] >= 0:
 			out.append_array(Streets.way(net, h[0], h[1]))
