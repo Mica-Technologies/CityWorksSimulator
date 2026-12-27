@@ -176,6 +176,8 @@ for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the tr
 for (const [a, b] of [['room_fire', 'pipe'], ['car_fire', 'wires'], ['medical', 'room_fire']]) jobs.push(['engine-' + a, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=engine', `--only=${a}+${b}`]]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
+// Careers of the first pre-release, each left in the middle of a job.
+jobs.push(['old-saves-first', ['--fixed-fps', '30', '--', '--auto=resume', '--old']]);
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
 if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
 

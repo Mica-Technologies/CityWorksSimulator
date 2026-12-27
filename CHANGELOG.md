@@ -83,7 +83,7 @@ What has landed since the second pre-release.
   you hold it on. A meter that isn't on anything shows "-- V" and not "0 V", which looked like a dead wire
 - **Fire alarms:** the walk-through no longer points you at a breaker in the building next door
 - A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
-  room to steer, or backs up a little, and then goes around you
+  room to steer, or backs up a little, and then goes around you. The cars waiting behind it back up too
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
   stop in the middle of the junction when the street ahead was full
@@ -98,6 +98,14 @@ What has landed since the second pre-release.
   on first now
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
+
+### Saving
+
+- **Firefighter:** leave in the middle of a call and you pick it up where you left it: the hose lines, the crew, the fire
+  itself and who is already out of the building
+- **Dispatcher:** your open calls are there when you come back, with what the callers said and who is on the way
+- **Garbage:** a load that caught fire is still burning where you dumped it, and the fire engine is on its way again
+- If something in your save can't be brought back in a newer version, the game tells you what
 
 ### Easier to follow
 
