@@ -9,6 +9,7 @@ var railway: Railway
 var premises: Premises
 var dress: BaseDress
 var metro := Metro.new()
+var missed := ""                     # the map that was asked for and could not be opened
 var map: Dictionary
 var foci := Foci.new()               # where the city runs besides: see Party
 
@@ -30,9 +31,18 @@ func _ready() -> void:
 	map = Maps.find(GameState.map_id)
 	if map.is_empty():
 		push_error("No maps found. Build one with: node tools/world/build.mjs")
-		get_tree().quit(1)
+		if GameState.automated:
+			get_tree().quit(1)
+			return
+		var empty := LoadingScreen.new()
+		add_child(empty)
+		empty.stop("The game's map is missing or damaged, so there's no city to open. Install the game again, and your careers will still be there.")
 		return
-	GameState.map_id = map.id        # one that has been taken off this computer gives way to another
+	# One that has been taken off this computer gives way to another, and the front page says so.
+	missed = GameState.map_id if GameState.map_id != map.id else ""
+	GameState.map_id = map.id
+	if Vehicles.repaint():
+		StockKit.forget()
 	var loading := LoadingScreen.new()
 	add_child(loading)
 	loading.say("Opening " + map.name, 0.05)

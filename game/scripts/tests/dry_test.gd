@@ -791,7 +791,12 @@ func _shops() -> void:
 		ok(w.ready_to_close(), "cable: done: %s" % [w.checks()])
 		ok(not JSON.stringify(w.acts().map(func(a: Dictionary) -> String: return str(a.get("why", "")))).contains("7,970"), "cable: it says the voltage they have here")
 		w.close("cable")
-	ok(works > 0, "one of them was in a street of works: %d" % works)
+	# Eight may all be elsewhere by chance: a few more are only looked at.
+	for i in 40:
+		if works == 0:
+			var j := w.make("cable")
+			works += 1 if j.has("tx") and game.main.world.net.edges[int(g.tx[int(j.tx) * PowerGrid.TX + 9])].d == "industrial" else 0
+	ok(works > 0, "some of them are in streets of works")
 
 
 ## What stands there, by name.

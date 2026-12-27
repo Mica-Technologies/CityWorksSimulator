@@ -41,8 +41,31 @@ func _ready() -> void:
 	_tools()
 	_voice()
 	_art()
+	_other_counts()
 	print("radio: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
+
+
+## Any number of sites from three up: one is the prime site, and no two repeaters stand at one site while there are more.
+func _other_counts() -> void:
+	var dir := OS.get_temp_dir().path_join("city_works_radio_test_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(dir)
+	var names := ["pass", "ridge", "harbor", "central", "valley", "southwest", "mesa"]
+	for count in range(3, 8):
+		var list := range(count).map(func(i: int) -> Dictionary: return {"id": names[i], "name": names[i].capitalize(), "kind": "roof" if names[i] == "central" else "lattice", "p": [i * 900 - 2000, 60, i * 500 - 1000], "ground": 60.0, "height": 40.0})
+		var f := FileAccess.open(dir.path_join("radio.json"), FileAccess.WRITE)
+		f.store_string(JSON.stringify({"step": 50.0, "n": 0, "half": 5000.0, "cover": "", "heights": "", "sites": list}))
+		f.close()
+		var net := RadioNet.new()
+		ok(net.setup(dir) and net.sites.size() == count, "%d sites" % count)
+		ok(net.prime().id == ("central" if count > 3 else "pass"), "%d sites: the prime one is %s" % [count, net.prime().id])
+		var at := net.repeaters.values().map(func(r: Dictionary) -> String: return r.at)
+		ok(at.size() == mini(4, count - 1) and not net.prime().id in at and at.all(func(k: String) -> bool: return net.site(k) != null and at.count(k) == 1), "%d sites: repeaters at %s" % [count, at])
+		ok(count < 6 or net.repeaters.works.at == "southwest", "%d sites: a repeater stands at the site of its own name" % count)
+		_crew(net)
+		net.tick(0.1)
+	DirAccess.remove_absolute(dir.path_join("radio.json"))
+	DirAccess.remove_absolute(dir)
 
 
 func _reach() -> void:

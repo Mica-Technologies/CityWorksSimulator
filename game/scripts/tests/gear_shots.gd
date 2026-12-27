@@ -1,6 +1,8 @@
 extends Node3D
 ## Pictures of devices, cars and people in a plain studio: --gear=<file.json>, a list of
-## {name, ids: [device ids, "id|variant", "car:kind", "person:number" or "bike:kind|number"], turn (degrees), from: [x, y, z], to: [x, y, z], fov, gap}.
+## {name, ids: [device ids, "id|variant", "car:kind", "person:number|role", "bike:kind|number" or "rig:name"], turn (degrees), from: [x, y, z], to: [x, y, z], fov, gap}.
+## A rig is one with its lettering on, as the player has it: forty, thirty, police, engine, ambulance, stop or medic. With --map=<id>
+## it has the colors of that map. tools/world/liveries.json is a sheet of all that a map can paint.
 
 
 func _ready() -> void:
@@ -69,6 +71,15 @@ func _ready() -> void:
 						"sit": h.sit(0.1)
 						_: h.stand(0.1)
 				continue
+			if id[0].begins_with("rig:"):
+				var n := _rig(id[0].substr(4))
+				holder.add_child(n)
+				if n is Truck and n is not EngineTruck and n is not PoliceCar and n is not CityBus:
+					AmbulanceRig.fit(n)
+				n.set_physics_process(false)
+				n.rotation_degrees.y = s.get("turn", 0.0)
+				n.position.x = ((ids.size() - 1) / 2.0 - i) * float(s.get("gap", 0.4))
+				continue
 			var mi := MeshInstance3D.new()
 			if id[0].begins_with("car:"):
 				mi.mesh = Vehicles.mesh(id[0].substr(4))
@@ -86,7 +97,21 @@ func _ready() -> void:
 		cam.look_at_from_position(Vector3(s.from[0], s.from[1], s.from[2]), Vector3(s.to[0], s.to[1], s.to[2]))
 		for i in 10:
 			await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.92)
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.92)
 		holder.free()
 	get_tree().quit()
+
+
+func _rig(what: String) -> Node3D:
+	match what:
+		"forty", "thirty": return CityBus.make(what, int(Maps.livery("fleet", BusTrade.FLEET)[what]))
+		"police": return PoliceCar.make()
+		"engine": return EngineTruck.make(int(Maps.number(Maps.yours("Engine"), "4")))
+		"medic": return MedicKit.crew(3)
+		"stop":
+			var n := Node3D.new()
+			StopArt.stop(n, {"t": Maps.street(0), "r": ["4", "11"], "n": 212})
+			return n
+	return Truck.new()                  # the ambulance is built on it

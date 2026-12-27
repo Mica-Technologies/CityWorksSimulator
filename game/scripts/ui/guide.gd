@@ -26,7 +26,7 @@ The guided lessons in the main menu cover one kind of problem at a time."""],
 - SUPERVISORY, orange: the fire protection wouldn't work the way things are now. A sprinkler valve isn't open.
 - TROUBLE, yellow: the system itself has a fault. A loose wire, a missing device, no power, a worn battery, a zone turned off.
 ACK only stops the buzzer. SILENCE stops the horns, but the strobes keep going. RESET only works once nothing is in alarm."""],
-	["The monitoring station", """- In service, every alarm brings Engine 4 through the city with its lights on. The operator needs about half a minute before the call goes out. Until then you can still tell them it's a false alarm.
+	["The monitoring station", """- In service, every alarm brings {engine} through the city with its lights on. The operator needs about half a minute before the call goes out. Until then you can still tell them it's a false alarm.
 - On test they just log it and call nobody. That also proves the line to them works.
 - A drill from the panel isn't reported.
 - A false alarm costs you points. One that brings the engine costs a lot more, plus a bill."""],
@@ -114,9 +114,12 @@ All flash isn't one single fault. It's what every serious fault looks like from 
 - Police panel or test switch on FLASH: put it back to AUTO.
 - Monitor says CONFLICT: two greens or walks that should never be on together had voltage. Look for a load switch stuck on, or two field wires touching.
 - Monitor says RED FAIL: a channel had no lamp voltage at all. Suspect its load switch. The channel number is on the screen.
+- RED FAIL on two channels at once: look for what they share. Each flash transfer relay carries two, such as 4 and 8.
+- To tell a controller from a load switch, meter the switch's input, on the three pins at its foot. Near 0 volts is a call, 24 is none.
 - Monitor says DUAL IND: two colors at once on one channel.
-- Monitor says CVM: the controller is dead, off or not ready. Check its switch, its breaker, its screen.
+- Monitor says CVM: the controller is dead, off or not ready. Check its switch, its breaker, its screen. The meter on the line at the foot of the monitor reads near 0 volts while the controller is healthy.
 - Monitor says 24V: the cabinet supply has failed. Meter its terminals.
+- It goes in and out of flash by itself: press HELP on the monitor for the last faults. A supply that sags when it's warm reads fine at first, so keep the meter on it for a minute.
 - Monitor says PROGRAM CARD: the card is missing or loose.
 - Monitor screen blank: it has no power, or it's dead."""],
 	["Dark", """- Is anything else on the street dark? If not, the problem is yours.

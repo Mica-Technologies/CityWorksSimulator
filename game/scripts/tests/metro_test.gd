@@ -29,8 +29,44 @@ func _ready() -> void:
 		_service()
 		_signals()
 	_together()
+	_other_shapes()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## Lines that are not like this map's: the runs and the words for them have to be found on any.
+func _other_shapes() -> void:
+	var made := func(shape: Dictionary, meet: Array) -> MetroNet:
+		var m := MetroNet.new()
+		for id: String in shape:
+			var l: Array = []
+			for i: int in shape[id][0]:
+				var s := MetroNet.Station.new()
+				s.id = id + str(i)
+				s.name = "%s Street %d" % [id.capitalize(), i]
+				s.line = id
+				s.c = shape[id][1] * 600.0 * i
+				m.stations[s.id] = s
+				l.append(s.id)
+			m.lines[id] = {"id": id, "name": id.capitalize() + " Line", "stations": l}
+		if not meet.is_empty():
+			m.stations[meet[0]].below = meet[1]
+			m._changes = {meet[0]: true, meet[1]: true}
+		m.main = shape.keys()[0]
+		return m
+	for count in range(3, 13):
+		var o: Dictionary = made.call({"red": [count, Vector3.RIGHT]}, []).runs()
+		var l: Array = range(count).map(func(i: int) -> String: return "red%d" % i)
+		check(o.yard == l[-1] and o.out == l[0] and not o.has("other"), "%d stations: from the yard to the far end, and no other line" % count)
+		check(l.find(o.first) < l.find(o.yard) and l.find(o.work) < count - 1 and l.find(o.meet) in range(1, count - 1) and l.find(o.past) in range(1, count - 1), "%d stations: every run goes somewhere: %s" % [count, o])
+		check(o.words.to == "east" and o.words.from == "west" and o.words.meet.begins_with("Red Street"), "%d stations: with the line's own names" % count)
+		for k: String in MetroTrade.KINDS:
+			if k != "weft":
+				for t: String in [MetroTrade.KINDS[k][0]] + MetroTrade.KINDS[k][1]:
+					check(not "{" in t.format(o.words), "%s: %s" % [k, t.format(o.words)])
+	var two: Dictionary = made.call({"red": [6, Vector3.FORWARD], "blue": [3, Vector3.LEFT]}, ["blue1", "red2"]).runs({"power": "in the old town"})
+	check(two.meet == "red2" and two.other == "blue" and two.other_meet == "blue1" and two.other_end == "blue2", "two lines: the relief is where they meet: %s" % two)
+	check(two.words.to == "north" and two.words.other_to == "west" and two.words.power == "in the old town", "two lines: each with its own direction, and the map's words")
 
 
 func _tracks() -> void:

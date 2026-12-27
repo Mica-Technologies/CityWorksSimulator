@@ -1068,15 +1068,15 @@ func _antennas(side: Callable, h: float) -> void:
 	# Dishes toward the sites this one talks to.
 	var far: Array[RadioSite] = []
 	if site.rec.link.kind == "microwave":
-		far.append(net.site("central"))
-	elif site.kind == "roof":
+		far.append(net.prime())
+	elif site == net.prime():
 		for s in net.sites:
 			if s.rec.link.kind == "microwave":
 				far.append(s)
 	for i in far.size():
 		var to := (far[i].pos + Vector3(0, far[i].tower, 0)) - (site.pos + Vector3(0, h - 8.0, 0))
 		to = to.rotated(Vector3.UP, -site.turn).normalized()
-		var dy := h - 8.0 if site.kind != "roof" else 1.35 + i * 1.15
+		var dy := h - 8.0 - i * 1.15 if site.kind != "roof" else 1.35 + i * 1.15
 		_dish("dish" if i == 0 else "dish%d" % (i + 1), side.call(dy, atan2(to.z, to.x)), to)
 	# The red lamp.
 	if site.rec.light.fitted:
