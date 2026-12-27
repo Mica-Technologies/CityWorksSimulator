@@ -105,6 +105,8 @@ static func sort_of(t: Truck, trade: String) -> String:
 		return "engine"
 	if t.kind == "service":
 		return "electric" if trade == "cell" else "van"
+	if t.kind == "crew":
+		return "pickup"
 	return t.kind if Fuel.TANKS.has(t.kind) else "bucket"
 
 
@@ -133,6 +135,8 @@ static func filler_at(t: Truck, sort: String) -> Vector3:
 		return Vector3(side * 0.94, 0.90, 1.50)
 	if t.kind == "ambulance":
 		return Vector3(side * 1.21, 0.80, -0.35)
+	if t.kind == "crew":
+		return Vector3(side * 1.0, 0.95, 1.10)
 	if t.kind == "service":
 		return Vector3(side * 1.012, 0.74, -0.85)
 	return Vector3(side * 1.165, 0.83, -0.55)
@@ -186,7 +190,7 @@ func _process(delta: float) -> void:
 	if not live or game._moving or waiting:
 		return
 	fuel.setting = GameState.fuel
-	if game.truck != truck:
+	if game.truck != truck or _key.get_slice(":", 1) != truck.kind:
 		_take_over(game.truck)
 	_watch()
 

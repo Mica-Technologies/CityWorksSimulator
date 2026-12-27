@@ -279,6 +279,15 @@ func take(kit: Dictionary, prefix := "hw:") -> void:
 ## Takes in a vehicle, painted.
 func vehicle(kind: String, paint := Color(0.86, 0.86, 0.84)) -> void:
 	for q: Array in Vehicles.surfaces(kind):
+		if q[0] == "livery":
+			# Every corner has its own color here.
+			var from := c.size()
+			add_arrays(q[1], look("v:livery"))
+			var own: PackedColorArray = q[1][Mesh.ARRAY_COLOR]
+			var index: PackedInt32Array = q[1][Mesh.ARRAY_INDEX]
+			for i in index.size():
+				c[from + i] = Color(own[index[i]].linear_to_srgb(), 1.0)
+			continue
 		add_arrays(q[1], [paint, Vector2(0.28, 0.2), Vector2.ZERO] if q[0] == "paint" else look("v:" + str(q[0])))
 
 
