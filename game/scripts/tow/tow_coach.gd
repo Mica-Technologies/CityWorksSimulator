@@ -15,6 +15,9 @@ const LESSONS := {
 }
 
 
+const NEAREST := 9.2                 # from the middle of the truck to the nose of a car, for the bed to come down between them
+
+
 func _init() -> void:
 	lessons = LESSONS
 	tells = {"battery": "The meter read 9.4 volts on the battery.", "fuel": "It cranked fine, and the gauge was on E.", "starter": "Good battery, gas in the tank, and only a clunk."}
@@ -81,7 +84,15 @@ func _make() -> void:
 	if t.at_yard(tr.global_position) and t.active.info.has("cleared"):
 		_yard()
 		return
-	if not t.ready_() or tr.driver == null and crew.far(_job) > 60.0 or tr.driver != null and crew.far(_job) > 25.0:
+	if t.wrong_truck():
+		if t.at_yard(tr.global_position):
+			_add("swap", false, ["press", "{tablet}, then Take the flatbed instead"], "Take the flatbed.", "One car rides on the bed and the other on the wheel-lift.", "", tr.to_global(Vector3(-1.1, 1.55, -2.6)))
+		else:
+			_add("fetch", false, ["press", "{tablet}, then Go back for the flatbed"], "Go back to the yard for the flatbed.", "The wrecker takes one car at a time, and these two have to come in together.", "", tr.to_global(Vector3(-1.1, 1.55, -2.6)))
+		return
+	# Set down on the way, in the wrong place: it has to go up again from there.
+	var astray: bool = t.active.info.has("cleared") and tr.driver == null and t.cases.any(func(c: Casualty) -> bool: return is_instance_valid(c) and c.where == "road" and c.car.global_position.distance_to(tr.global_position) < 30.0)
+	if not t.ready_() or tr.driver == null and crew.far(_job) > 60.0 and not astray or tr.driver != null and crew.far(_job) > 25.0:
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the job page takes you there and parks you well." % game.bikes.skip(), "", crew.spot(_job).at)
 		return
 	if tr.driver != null and not _packed_up():
@@ -182,6 +193,10 @@ func _load(c: Casualty) -> bool:
 	if w.on == c and w.eye != "front":
 		return _unhook()
 	var nose := tr.to_local(c.car.to_global(c.eye("front")))
+	if tr.slide < 0.05 and w.state == "home" and nose.z < NEAREST:
+		var ahead := tr.to_local(c.car.global_position).z > 4.0
+		_add("ahead", false, ["press", "{use} at the driver's door"], "Pull ahead a few feet. The bed needs room to come down." if ahead else "Pull past the car, so your tail points at its nose.", "Leave about a car length between the two." if ahead else "The bed is at the back, so the car has to be behind you.", "", c)
+		return false
 	# The more road there is between them, the farther off to the side it may stand: it is steered in on the way.
 	if tr.slide < 0.05 and w.state == "home" and absf(nose.x) > 0.42 * maxf(nose.z - 8.5, 1.5):
 		_add("line_up", false, ["press", "{use} at the driver's door"], "Move the truck so its tail points straight at the car.", "From off to the side it comes up crooked and slips off the bed.", "", c)
@@ -231,6 +246,10 @@ func _upright(c: Casualty) -> bool:
 	if not c.over():
 		return true
 	var w := tow().truck.winch
+	var to := tow().truck.global_position - c.car.global_position
+	if w.state == "home" and (to * Vector3(1, 0, 1)).normalized().dot(-c.car.global_basis.y) < 0.4:
+		_add("ahead", false, ["press", "{use} at the driver's door"], "Move the truck to the side the wheels are on, with its tail toward the car.", "The winch pulls the high edge over toward you. From the other side it would only drag the car.", "", c)
+		return false
 	var high := "left" if c.car.to_global(c.eye("left")).y > c.car.to_global(c.eye("right")).y else "right"
 	if w.on != c:
 		return _hook(c, high, "Hook the frame, on the edge that's up in the air.")
@@ -274,6 +293,9 @@ func _lift(c: Casualty) -> bool:
 		return false
 	if tr.up > 0.09:
 		_lever("lift", -1.0, "Lower it to the ground.")
+		return false
+	if tr.to_local(c.car.global_position).z < tr.to_local(tr.bar().origin).z:
+		_add("ahead", false, ["press", "{use} at the driver's door"], "Pull past the car, so your tail points at its nose.", "The wheel-lift is at the back, so the car has to be behind you.", "", c)
 		return false
 	_add("back", false, ["press", "{use} at the driver's door"], "Back up until the bar is against the front tires.", "Slowly. A few feet are enough.", "", c)
 	return false
@@ -345,6 +367,9 @@ func _free() -> void:
 	var c := t.cases[0]
 	var w := t.truck.winch
 	if not t.active.info.has("freed") and not t.freed():
+		if w.state == "home" and t.truck.to_local(c.car.to_global(c.eye("front"))).z < 6.0:
+			_add("ahead", false, ["press", "{use} at the driver's door"], "Pull past the car and stop on the road, so your tail points at its nose.", "It comes out the way it points. The winch is at the back.", "", c)
+			return
 		if w.on != c:
 			_hook(c, "front", "Hook the front tow eye.")
 			return
@@ -453,6 +478,9 @@ func _lock(c: Casualty, f: Dictionary) -> void:
 func _tidy() -> bool:
 	var t := tow()
 	var h := t.hands
+	if t.may_settle():
+		_add("settle", false, ["use"], "Give the driver the bill." if _job.kind in TowTrade.BILL else "Tell the driver where to find the car.", "They pay you right here." if _job.kind in TowTrade.BILL else "They'll need their papers at the impound window.", "", t.person.global_position + Vector3(0, 1.1, 0))
+		return false
 	if h.held != "" and not (TowTruck.HOLDS.has(h.held) and h.count < int(TowHands.FULL[h.held]) and t.zone._all().any(func(n: Node3D) -> bool: return n.get_meta("kind") == h.held)):
 		_back()
 		return false

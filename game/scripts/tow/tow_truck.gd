@@ -602,7 +602,9 @@ func _physics_process(delta: float) -> void:
 			_bang("clang")
 	var l := lifted()
 	if l:
-		l.tow(bar().origin, _ground, v.length() * delta)
+		if l.tow(bar().origin, _ground, v.length() * delta, global_basis.z) and speed < -0.2:
+			speed = move_toward(speed, 0.0, delta * 9.0)
+			_stop("The car behind you is folding up against the truck. Pull ahead to straighten it out.")
 
 
 func _ground(p: Vector3) -> float:
@@ -632,6 +634,8 @@ func _machines(delta: float) -> void:
 		var w: float = levers.slide
 		if sort == "flatbed" and tilt > 1.0 and w > 0.0 and down_():
 			_stop("The tail is on the road. Raise it before you slide it farther.")
+		elif sort == "flatbed" and w > 0.0 and _against() != null:
+			_stop("The bed would hit the car. Pull the truck ahead a little.")
 		else:
 			slide = clampf(slide + w * 0.36 * delta, 0.0, FAR if sort == "flatbed" else 2.0)
 			_nudge()
@@ -664,6 +668,20 @@ func _machines(delta: float) -> void:
 			careless.emit(10, "Drove with the bed out")
 		elif sort == "flatbed" and lifted() == null and reach_ > 0.1:
 			careless.emit(4, "Drove with the wheel-lift out")
+
+
+## The car right behind the tail that the bed would be pushed into, or null.
+func _against() -> Casualty:
+	var tail := bed.position.z + _pivot.position.z + TowModels.LONG
+	for c in known:
+		if not is_instance_valid(c) or not is_instance_valid(c.car) or c.where != "road" or winch.on == c or c.wheels.any(Casualty.decked):
+			continue
+		for e: float in [-1.0, 1.0]:
+			for x: float in [-0.9, 0.9]:
+				var p := to_local(c.car.to_global(Vector3(x, 0.5, e * c.half())))
+				if absf(p.x) < 1.2 and p.z > tail - 2.0 and p.z < tail + 0.12:
+					return c
+	return null
 
 
 ## A car that stands part way on the bed is moved by it.
