@@ -674,6 +674,7 @@ func hand_in() -> void:
 func _work(delta: float) -> void:
 	if bus == null or not is_instance_valid(bus):
 		return
+	bus.rain = 0.0 if not game.peds.raining else (1.0 if game.main.sky.weather == SkyDome.STORM else 0.6)
 	if active.is_empty():
 		return
 	if bus.driver:

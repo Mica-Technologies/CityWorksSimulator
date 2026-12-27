@@ -323,6 +323,17 @@ func _able(r: Passenger, delta: float) -> bool:
 	return false
 
 
+## What somebody at the door has asked for and still waits for: "ramp", "kneel" or "".
+func wanted() -> String:
+	if served < 0 or served != sheet.next:
+		return ""
+	for r in people:
+		if r.told and (r.state == Passenger.WAITING and r.from == served or r.state == Passenger.RIDING and r.dest == served and r.on_wheels()):
+			if r.need == "ramp" and bus.sys.ramp < 0.98 or r.need == "kneel" and bus.sys.kneel < 0.9:
+				return r.need
+	return ""
+
+
 ## Whether the bus stands at a stop well enough for people to use it.
 func at_stop(i: int) -> bool:
 	var b := bus.beside(net.stops[sheet.list[i].stop])
@@ -352,6 +363,9 @@ func _board(r: Passenger) -> bool:
 	r.seat.who = r
 	r.state = Passenger.BOARDING
 	r.dry = false
+	# On the way out they ask again.
+	r.told = false
+	r.patience = 0.0
 	_into(r, bus.rig)
 	var y := bus.rig.to_local(net.stops[sheet.list[served].stop].wait).y
 	var d := bus.rig.front_door()

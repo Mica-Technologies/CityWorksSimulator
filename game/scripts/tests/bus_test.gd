@@ -44,6 +44,7 @@ func _ready() -> void:
 		_ride()
 		_signs()
 		_runs()
+		_asks_twice()
 		_how_far()
 		# A body moves by the length of a physics step only inside one.
 		await get_tree().physics_frame
@@ -560,6 +561,60 @@ func _ride() -> void:
 	b.put(stop0.p - stop0.h * 100.0, stop0.h)
 	p.tick(STEP)
 	check(p.leave_stop(0)[0] == p.plan[0].size(), "those driven past are counted")
+	p.queue_free()
+	b.driver.free()
+	b.driver = null
+	b.queue_free()
+
+
+## Somebody in a wheelchair asks for the ramp to get on, and asks again to get off. The key for it is pointed out meanwhile.
+func _asks_twice() -> void:
+	var b := _bus("forty")
+	var s := RunSheet.of(net, net.route("1"), 0, 0, 6)
+	var p := BusRiders.new()
+	p.bus = b
+	p.net = net
+	p.sheet = s
+	p.plan = s.list.map(func(_x: Dictionary) -> Array: return [])
+	add_child(p)
+	p.set_process(false)
+	var said := []
+	p.spoke.connect(func(text: String) -> void: said.append(text))
+	var r := p._come(4711, "ramp", 0, 0)
+	r.dest = 1
+	for i in 2:
+		var stop: Dictionary = net.stops[s.list[i].stop]
+		b.put(stop.p - stop.h.cross(Vector3.UP) * (BusRig.W + 0.2) + stop.h * (b.rig.front_door().z - 0.5), stop.h)
+		b.speed = 0.0
+		b.sys.press("front")
+		var lit := ""
+		for k in 3600:
+			b.sys.tick(STEP)
+			p.tick(STEP)
+			if k == 300:
+				lit = p.wanted()
+				b.sys.press("ramp")
+			if k > 700 and p.settled(i):
+				break
+		check(lit == "ramp" and said.size() == i + 1, "%s: the ramp is asked for: %s, \"%s\"" % [["getting on", "getting off"][i], said, lit])
+		check(p.settled(i) and p.wanted() == "", "and then used")
+		for what: String in ["ramp", "front"]:
+			b.sys.press(what)
+			for k in 300:
+				b.sys.tick(STEP)
+				p.tick(STEP)
+		p.leave_stop(i)
+		s.arrive(0.0, 0.1)
+		s.depart(0.0)
+	# The wipers go in the rain, sweep the whole way and lie down again after it.
+	var most := 0.0
+	for k in 240:
+		b.rig.wipe(STEP, 0.6, true)
+		most = maxf(most, b.rig._wipers[0].rotation.z)
+	check(most > 1.4 and b.rig._wet.visible, "the wipers sweep the windshield")
+	for k in 240:
+		b.rig.wipe(STEP, 0.0, true)
+	check(is_equal_approx(b.rig._wipers[0].rotation.z, BusRig.PARKED) and not b.rig._wet.visible, "and lie down when it stops")
 	p.queue_free()
 	b.driver.free()
 	b.driver = null

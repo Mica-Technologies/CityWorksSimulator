@@ -24,6 +24,7 @@ var felt := 0.0                     # how hard it is pulling or braking now, smo
 var swing := 0.0                    # and how hard it goes round, m/s2
 var backing := false
 var on_curb := false
+var rain := 0.0                     # how hard it rains: 0, 0.6 or 1
 var at_wheel := 0.0                 # seconds since the driver sat down
 var _base := 7.0
 var _box := {}
@@ -504,6 +505,7 @@ func _process(delta: float) -> void:
 	rig.light("back", 4.0 if backing else 0.0)
 	rig.entry.visible = dark and sys.front > 0.2
 	rig.night(dark, on)
+	rig.wipe(delta, rain if on else 0.0, on)
 	_run("beep", backing, -3.0)
 	_run("ramp", sys.ramp > 0.01 and sys.ramp < 0.99, -10.0)
 	_run("buzzer", on and sys.air < BusSystems.LOW_AIR, -8.0)
