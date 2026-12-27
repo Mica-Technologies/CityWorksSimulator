@@ -381,7 +381,7 @@ func _jobs(v: VBoxContainer) -> void:
 				_picked = k[0])
 	var send := _button(b, "File the report", func() -> void:
 		if _picked == "":
-			GameState.toast.emit("Say what the cause was first.", "warn")
+			GameState.toast.emit("Pick the cause first.", "warn")
 			return
 		var said := _picked
 		_picked = ""
@@ -389,7 +389,7 @@ func _jobs(v: VBoxContainer) -> void:
 		a.file.call(said), true)
 	send.disabled = not a.get("ready", false)
 	if send.disabled:
-		_say(b, "You can file it once the list above is done.", 16, UI.MUTED)
+		_say(b, "You can file the report once everything above is done.", 16, UI.MUTED)
 
 
 func _map(v: VBoxContainer) -> void:

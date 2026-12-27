@@ -121,7 +121,7 @@ static func tube(kit: Dictionary, key: String, pts: Array, rs: Array, sides := 1
 		var ring: Array[Vector3] = []
 		for k in sides:
 			var a := TAU * k / sides
-			ring.append(pts[i] + (side * cos(a) + up * sin(a)) * float(rs[i]))
+			ring.append((pts[i] as Vector3) + (side * cos(a) + up * sin(a)) * float(rs[i]))
 		rings.append(ring)
 	for i in rings.size() - 1:
 		for k in sides:
@@ -179,20 +179,21 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 			box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(h + 0.006, s * 0.10, 0.0)), Vector3(0.008, 0.018, 0.013))
 		var col: Color = {"R": RED, "Y": YELLOW, "G": GREEN}[shapes[i][0]]
 		_lens(lenses, c, LENS, col, arrow if shapes[i][1] else 0.0, first + i, dots)
-	if look.plate != "none":
-		_plate(kit, at, type, look.plate == "border")
+	var plate: String = look.plate
+	if plate != "none":
+		_plate(kit, at, type, plate == "border")
 	# Plugs top and bottom where the mounting goes.
 	tube(kit, body, [at * Vector3(0, spots[0].y + SECTION * 0.5, 0.075), at * Vector3(0, spots[0].y + SECTION * 0.5 + 0.03, 0.075)], [0.04, 0.035], 10)
 
 
 static func _lens(st: SurfaceTool, at: Transform3D, r: float, col: Color, shape: float, n: int, dots: float, square := Vector2.ONE, count := 0) -> void:
 	var c := Color(shape, n, dots, count)
-	for q: Array in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
+	for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		st.set_color(col)
 		st.set_custom(0, c)
-		st.set_uv(Vector2(-q[0], q[1]))
+		st.set_uv(Vector2(-q.x, q.y))
 		st.set_normal((at.basis * Vector3(0, 0, -1)).normalized())
-		st.add_vertex(at * Vector3(q[0] * r * square.x, q[1] * r * square.y, -0.0215))
+		st.add_vertex(at * Vector3(q.x * r * square.x, q.y * r * square.y, -0.0215))
 
 
 ## A bicycle face: 8 inch sections, or the small one on the near side for whoever waits at the line.
@@ -249,24 +250,25 @@ static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String,
 static func _plate(kit: Dictionary, at: Transform3D, type: String, border: bool) -> void:
 	var s := SECTION
 	var b := 5.0 * INCH
-	var rects: Array
+	var rects: Array[Vector4]      # left, bottom, right, top
 	if type == "doghouse":
-		rects = [[-s * 0.5 - b, 0.0, s * 0.5 + b, 1.5 * s + b], [-s - b, -1.5 * s - b, s + b, 0.5 * s + b]]
+		rects = [Vector4(-s * 0.5 - b, 0.0, s * 0.5 + b, 1.5 * s + b), Vector4(-s - b, -1.5 * s - b, s + b, 0.5 * s + b)]
 	else:
 		var h := (2.0 if type == "fya4" else 1.5) * s
-		rects = [[-s * 0.5 - b, -h - b, s * 0.5 + b, h + b]]
-	for r: Array in rects:
-		var c := at * Transform3D(Basis.IDENTITY, Vector3((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0, 0.022))
-		var hx: float = (r[2] - r[0]) / 2.0
-		var hy: float = (r[3] - r[1]) / 2.0
+		rects = [Vector4(-s * 0.5 - b, -h - b, s * 0.5 + b, h + b)]
+	for k in rects.size():
+		var r: Vector4 = rects[k]
+		var c := at * Transform3D(Basis.IDENTITY, Vector3((r.x + r.z) / 2.0, (r.y + r.w) / 2.0, 0.022))
+		var hx := (r.z - r.x) / 2.0
+		var hy := (r.w - r.y) / 2.0
 		box(kit, "dull", c, Vector3(hx, hy, 0.0016))
 		if border:
 			var t := 1.0 * INCH
 			var z := -0.0026
-			for e: Array in [[0, hy - t, hx, t], [0, -hy + t, hx, t], [hx - t, 0, t, hy - 2 * t], [-hx + t, 0, t, hy - 2 * t]]:
-				if type == "doghouse" and ((r == rects[0] and e[1] < 0.0) or (r == rects[1] and e[1] > 0.0 and e[0] == 0)):
+			for e: Vector4 in [Vector4(0, hy - t, hx, t), Vector4(0, -hy + t, hx, t), Vector4(hx - t, 0, t, hy - 2 * t), Vector4(-hx + t, 0, t, hy - 2 * t)]:
+				if type == "doghouse" and ((k == 0 and e.y < 0.0) or (k == 1 and e.y > 0.0 and e.x == 0.0)):
 					continue
-				box(kit, "border", c * Transform3D(Basis.IDENTITY, Vector3(e[0], e[1], z)), Vector3(e[2], e[3], 0.0008))
+				box(kit, "border", c * Transform3D(Basis.IDENTITY, Vector3(e.x, e.y, z)), Vector3(e.z, e.w, 0.0008))
 	# Louvres: rows of slots, as lighter lips on the back.
 	for side: float in [-1.0, 1.0]:
 		for i in 9:

@@ -199,7 +199,7 @@ func put_on(k: String) -> bool:
 
 func take_back(k: String) -> bool:
 	if Kit.carried.size() >= Kit.CARRY:
-		GameState.toast.emit("Your hands are full.", "warn")
+		GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 		return false
 	Kit.carried.append(yours[k])
 	Kit.chosen = Kit.carried.size() - 1

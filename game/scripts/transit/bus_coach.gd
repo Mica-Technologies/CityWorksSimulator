@@ -213,4 +213,4 @@ func _home() -> void:
 		if k[0]:
 			_press("home_" + str(k[1]), k[1], k[2])
 			return
-	_add("home", false, ["drive_home", "{forward}  drive"], "Take the bus back to the garage.", "{map} shows the way. \"Skip the drive\" on the job page takes you there.", "", c.base().gate())
+	_add("home", false, ["drive_home", "{forward}  drive"], "Take the bus back to the garage.", "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there.", "", c.base().gate())

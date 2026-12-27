@@ -931,6 +931,7 @@ const GUIDE := [
 	["The ramp and the step", "Somebody in a wheelchair needs the ramp: open the front door and fold it out. Somebody who has trouble with the step will ask you to lower the front. If you can see they need it, do it before they have to ask."],
 	["The timetable", "Some stops are timepoints. Never leave one early: somebody who shows up on time should find the bus there. A minute or two behind is normal. If you're more than a minute late, the bus asks the signals for a longer or an earlier green. They help a little, but they don't clear the way like they do for a fire engine."],
 	["Railroad tracks and dark signals", "A bus stops at every railroad crossing, before the line, even with nothing coming. Look, listen, then go. A dark signal is a stop sign for everybody: stop, take your turn, go when it's clear."],
+	["A closed street", "When a street on your route is closed, the Run page has the detour, turn by turn. Stops marked \"not served\" are left out for the day. Get back on your route as soon as the detour lets you."],
 	["When it breaks down", "Three things take a bus out of service right away: a door that won't shut, low air, and a hot engine. Stop somewhere safe, set the parking brake, turn on the hazards and call the garage. Nobody blames you for the delay."],
 	["The end of the trip", "Set the parking brake and walk through the bus before you leave it. People fall asleep. Then take it back to the garage, or leave it to the driver who relieves you."],
 ]

@@ -524,7 +524,7 @@ func _grab(what: String) -> void:
 		say.call("Your hands are full. Put it back first.")
 		return
 	if not truck.has(what):
-		say.call("None left on the truck.")
+		say.call("None left on the truck. Pick up one you've set out.")
 		return
 	var n := 1 if what == "paddle" else mini(h.most(what), int(truck.stock[what]))
 	truck.out(what, true, n)
@@ -536,7 +536,7 @@ func _grab(what: String) -> void:
 func _reach(n: Node3D) -> void:
 	var k: String = n.get_meta("kind")
 	if hands.held != "" and hands.held != k:
-		GameState.toast.emit("Your hands are full.", "warn")
+		GameState.toast.emit("Your hands are full. Put it back first.", "warn")
 		return
 	if hands.held == k and hands.count >= hands.most(k):
 		GameState.toast.emit("That's as many as you can carry.", "warn")

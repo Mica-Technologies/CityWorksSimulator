@@ -469,5 +469,6 @@ Watch the bars on your own phone near a site that's down: that's what the custom
 - The clock antenna draws 40 mA. Nothing means water in it."""],
 	["Fiber", """Never plug in a connector you haven't inspected. One speck on glass thinner than a hair blocks most of the light. The meter has a scope: it tells you if the glass is clean, dirty or cut.
 Never look into a fiber."""],
+	["A generator that failed its test", """Meter its starting battery first. A good one reads 12.7 V. Around 8 V it needs a new one. If the battery is good, look at the fuel valve: somebody may have left it shut. Then start it, meter its output, 240 V, and stop it again so it goes back to standby."""],
 	["After a storm", """An antenna turned by the wind still sends, just to the wrong place. Loosen the bolts, swing it a little at a time, watch the heading and the tilt, stop at the plan, tighten."""],
 ]

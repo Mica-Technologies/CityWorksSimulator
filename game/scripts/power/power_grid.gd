@@ -209,7 +209,8 @@ func role(i: int) -> int:
 
 
 func three(i: int) -> bool:
-	return secs[pole_sec(i)].kind != "tap"
+	var kind: String = secs[pole_sec(i)].kind
+	return kind != "tap"
 
 
 func pole_name(i: int) -> String:
@@ -531,8 +532,10 @@ func _lamp(i: int, at: Transform3D, q: Array) -> OmniLight3D:
 	l.omni_range = h[4]
 	l.omni_attenuation = 1.1
 	var full: Color = h[6]
-	l.light_energy = h[5] * (0.22 if q[3] == DIM else 1.0)
-	l.light_color = Color(0.45, 0.30, 1.0) if q[3] == VIOLET else Color(full.r, full.g * 1.07, full.b * 1.25).clamp()
+	var power: float = h[5]
+	var wrong: int = q[3]
+	l.light_energy = power * (0.22 if wrong == DIM else 1.0)
+	l.light_color = Color(0.45, 0.30, 1.0) if wrong == VIOLET else Color(full.r, full.g * 1.07, full.b * 1.25).clamp()
 	l.light_specular = 0.6
 	# A lamp does not stand in its own light.
 	l.shadow_caster_mask = 0xFFFFF & ~World.LAMP_LAYER
@@ -610,7 +613,8 @@ func hooks(i: int, all_three: bool) -> Array:
 
 
 func _span(v: PackedVector3Array, uv: PackedVector2Array, a: int, b: int, all_three: bool, cuts: Dictionary) -> void:
-	var down: Variant = cuts.get("%d-%d" % [a, b])
+	# Which wire is down: "" is none, "all" is every one.
+	var down := str(cuts.get("%d-%d" % [a, b], ""))
 	if down != "all":
 		var p := hooks(a, all_three)
 		var q := hooks(b, all_three)
@@ -618,7 +622,7 @@ func _span(v: PackedVector3Array, uv: PackedVector2Array, a: int, b: int, all_th
 		if all_three and pole_front(a).dot(pole_front(b)) < -0.3:
 			q.reverse()
 		for n in p.size():
-			if down == null or n != int(down):
+			if down == "" or n != int(down):
 				_wire(v, uv, p[n], q[n], 0.02, 0.011, 6)
 		var f := pole_at(a) + pole_front(a) * 0.2
 		var g := pole_at(b) + pole_front(b) * 0.2
