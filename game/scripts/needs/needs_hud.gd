@@ -44,6 +44,7 @@ func _ready() -> void:
 	_row.offset_bottom = -66
 	_row.add_theme_constant_override("separation", 8)
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_row.add_to_group("hud_marks")
 	_root.add_child(_row)
 	_rest.add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.SURFACE, 0.92), 8, 18, UI.DARK.LINE, 1))
 	_rest.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)

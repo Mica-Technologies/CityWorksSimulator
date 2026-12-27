@@ -18,6 +18,7 @@ var _zones: Array = []               # [detector, four corners]
 var _rows: VBoxContainer
 var _note: Label
 var _t := 0.0
+var _saved := Vector2.ZERO           # where the zones are on file; those only moved go back there
 
 
 static func open(g: Game, s: SignalSite, card: int) -> DetectorPage:
@@ -38,7 +39,14 @@ static func open(g: Game, s: SignalSite, card: int) -> DetectorPage:
 	return p
 
 
+func _exit_tree() -> void:
+	if sensor >= 0:
+		site.sensors[sensor].shift = _saved
+
+
 func _ready() -> void:
+	if sensor >= 0:
+		_saved = site.sensors[sensor].shift
 	var type: String = site.sensors[sensor].type if sensor >= 0 else "loop"
 	if type in Sensors.PICTURE:
 		_picture(type)
@@ -242,6 +250,7 @@ func _movers() -> void:
 	UI.lead(s)
 	s.pressed.connect(func() -> void:
 		var good := Sensors.save_zones(site, sensor)
+		_saved = site.sensors[sensor].shift
 		GameState.deed.emit("zones_set", site, sensor)
 		GameState.toast.emit("Zones saved, on the lanes." if good else "Zones saved, but they aren't on the lanes.", "good" if good else "warn"))
 	row.add_child(s)

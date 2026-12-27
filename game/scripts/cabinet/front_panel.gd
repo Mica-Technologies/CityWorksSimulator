@@ -459,7 +459,7 @@ func _ped_rows(at: int) -> void:
 		match n / 4:
 			0: _field(at, x, 3, "num0", "WALK %d" % q, func() -> float: return p.walk[q], func(v: float) -> void: p.walk[q] = v, 4, 60, "7 S OR MORE")
 			1: _field(at + 1, x, 3, "num0", "PED CLR %d" % q, func() -> float: return p.ped_clear[q], func(v: float) -> void: p.ped_clear[q] = v, 3, 99, "CROSSING FEET / 3.5, ROUNDED UP")
-			2: _field(at + 2, x, 3, "num0", "ADV WALK %d" % q, func() -> float: return p.adv_walk[q], func(v: float) -> void: p.adv_walk[q] = v, 0, 10, "WALK STARTS THIS LONG BEFORE GREEN")
+			2: _field(at + 2, x, 3, "num0", "ADV WALK %d" % q, func() -> float: return p.adv_walk[q], func(v: float) -> void: p.adv_walk[q] = v, 0, 10, "HEAD START ON THE CARS, 3 S OR MORE")
 			3: _field(at + 3, x + 2, 1, "flag", "REST WALK %d" % q, func() -> bool: return p.rest_walk[q], func(v: bool) -> void: p.rest_walk[q] = v, 0, 0, "STAY IN WALK WITH NO OTHER CALL")
 			4: _field(at + 4, x + 2, 1, "flag", "RECALL %d" % q, func() -> bool: return p.ped_recall[q], func(v: bool) -> void: p.ped_recall[q] = v, 0, 0, "WALK EVERY CYCLE, NO BUTTON NEEDED")
 	for i in 5:
@@ -740,7 +740,7 @@ func _status() -> void:
 	for q in range(1, 9):
 		colour += ({0: ".", 1: "R", 2: "Y", 4: "G"}[c.out[q]] if p.in_use[q] else "-") + " "
 		nx += ("N" if q in [c.next[0], c.next[1]] else ".") + " "
-	_put(9, 0, "COLOUR    " + colour)
+	_put(9, 0, "COLOR     " + colour)
 	_put(10, 0, "NEXT      " + nx)
 	_put(11, 0, "VEH CALL")
 	_put(12, 0, "PED CALL")
