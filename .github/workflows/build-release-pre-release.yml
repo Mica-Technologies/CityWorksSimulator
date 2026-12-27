@@ -44,6 +44,7 @@ jobs:
     outputs:
       version: ${{ steps.pick.outputs.version }}
       tag: ${{ steps.pick.outputs.tag }}
+      maps: ${{ steps.maps.outputs.ids }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -80,6 +81,11 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "Building $version" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The maps that are a download of their own, such as ["one","two"], or [] when all of them come with the game.
+      - name: List the maps that go out by themselves
+        id: maps
+        run: echo "ids=$(jq -c 'map(.id)' game/data/maps.json)" | tee -a "$GITHUB_OUTPUT"
 
   test:
     name: Test
@@ -133,11 +139,6 @@ jobs:
       - name: Get the map
         uses: ./.github/actions/build-map
 
-      - name: Get the second map
-        uses: ./.github/actions/build-map
-        with:
-          map: mesaquieta
-
       - name: Export the game
         run: node tools/export.mjs "$TARGET" godot
 
@@ -152,6 +153,59 @@ jobs:
           path: packed/
           compression-level: 1
           # As long as the packages: a job that never got a runner may be run again days later, and needs this.
+          retention-days: 7
+          overwrite: true
+
+  # A map that is a download of its own: packed, and then added to the Linux game and opened, before it is handed over.
+  # tools/release/mac_local.sh looks for steps by their names, so none here may be called like one of the job below.
+  maps:
+    name: Pack the map (${{ matrix.map }})
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.version.outputs.maps != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        map: ${{ fromJSON(needs.version.outputs.maps) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MAP: ${{ matrix.map }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Get the map to pack
+        uses: ./.github/actions/build-map
+        with:
+          map: ${{ matrix.map }}
+
+      - name: Pack the map
+        run: node tools/pack_map.mjs "$MAP" "$VERSION"
+
+      - name: Take the Linux game
+        uses: actions/download-artifact@v8
+        with:
+          name: build-linux-x64
+          path: packed
+
+      - name: Add the map to the game and open it
+        run: |
+          set -euo pipefail
+          tar -C export -xf packed/linux-x64.tar
+          node tools/smoke.mjs export/linux-x64 "$VERSION" "--pack=export/packages/CityWorksSimulator-$VERSION-map-$MAP.citymap"
+
+      - name: Hand over the packed map
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-map-${{ matrix.map }}
+          path: export/packages/
+          compression-level: 0
           retention-days: 7
           overwrite: true
 
@@ -262,15 +316,16 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps: *package
 
-  # Only after the tests and every Windows and Linux package have passed. It waits for the Mac job too, but goes on
+  # Only after the tests, every packed map and every Windows and Linux package have passed. It waits for the Mac job too, but goes on
   # without it when that fails or never gets a Mac. !cancelled() is about the whole run: stop that, and nothing is
   # published. The one job that may write to the repository.
   publish:
     name: Publish
-    needs: [version, test, package, package-mac]
+    needs: [version, test, maps, package, package-mac]
     if: >-
       ${{ !cancelled() && inputs.kind != 'dry-run' && needs.version.result == 'success' &&
-      needs.test.result == 'success' && needs.package.result == 'success' }}
+      needs.test.result == 'success' && needs.package.result == 'success' &&
+      (needs.maps.result == 'success' || (needs.maps.result == 'skipped' && needs.version.outputs.maps == '[]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -297,11 +352,21 @@ jobs:
       - name: Write the checksums and the notes
         run: |
           set -euo pipefail
-          # All 14, or the 12 without the Mac's. Any other number is a mistake.
+          # Each map that is a download of its own, by name, and what the notes say of it.
+          packs=0 more=""
+          while IFS=$'\t' read -r id name region; do
+            [ -f "out/CityWorksSimulator-$VERSION-map-$id.citymap" ] || { echo "::error::The map $id is missing"; ls -l out; exit 1; }
+            packs=$((packs + 1))
+            more+="| $name, $region | the \`-map-$id.citymap\` |"$'\n'
+          done < <(jq -r '.[] | [.id, .name, .region] | @tsv' game/data/maps.json)
+          if [ "$packs" -gt 0 ]; then
+            more=$'## More maps\n\nThese are optional. The first city comes with the game. Download the file, start the game and choose **Add a map** on\nthe front page, or drop the file on the window. It is the same file for every kind of computer.\n\n| Map | Download |\n|---|---|\n'"$more"
+          fi
+          # Beside the maps, all 14, or the 12 without the Mac's. Any other number is a mistake.
           # An earlier attempt of this run may have left Mac files behind: they count only if its job passed now.
           if [ "$MAC" = "success" ]; then want=2; else want=0; rm -f out/*-macos-universal.*; fi
           macs=$(find out -name '*-macos-universal.*' | wc -l)
-          if [ "$macs" -ne "$want" ] || [ "$(find out -type f | wc -l)" -ne $((12 + want)) ]; then
+          if [ "$macs" -ne "$want" ] || [ "$(find out -type f | wc -l)" -ne $((12 + want + packs)) ]; then
             echo "::error::The Mac job was $MAC, and these are not the packages to publish then"
             ls -l out
             exit 1
@@ -324,6 +389,7 @@ jobs:
 
           The Mac files are for Apple silicon (M1 or later) and for Intel. Nobody has tried the game on an Intel Mac yet.
 
+          $more
           \`SHA256SUMS.txt\` has the checksum of each file.
 
           **To upgrade,** run the new installer over the old version. Your career and settings are kept.

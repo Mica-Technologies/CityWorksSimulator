@@ -33,6 +33,7 @@ func _ready() -> void:
 	_colors()
 	_unfit()
 	_nothing()
+	_packs()
 	if GameState.args.get("only", "") != "files":
 		await _there_and_back()
 	Saves.finish()
@@ -106,6 +107,131 @@ func _unfit() -> void:
 			DirAccess.remove_absolute(dir.path_join("maps").path_join(id).path_join(f))
 		DirAccess.remove_absolute(dir.path_join("maps").path_join(id))
 	DirAccess.remove_absolute(dir.path_join("maps"))
+
+
+## A pack with made-up files in it: `files` is name: text.
+func _pack(name_: String, files: Dictionary) -> String:
+	var path := dir.path_join(name_ + ".citymap")
+	var z := ZIPPacker.new()
+	z.open(path)
+	for f: String in files:
+		z.start_file(f)
+		z.write_file(files[f].to_utf8_buffer())
+		z.close_file()
+	z.close()
+	return path
+
+
+func _tiny(id: String, more := {}, format := Maps.FORMAT) -> Dictionary:
+	var out := {id + "/map.json": '{"format": %d, "id": "%s", "name": "Tiny Town", "region": "Nowhere"}' % [format, id]}
+	for f: String in Maps.FILES:
+		out[id + "/" + (f if f != "chunks" else "chunks/0_0.bin")] = "x"
+	return out.merged(more, true)
+
+
+## A map that is a download of its own: the pack that tools/pack_map.mjs made goes in whole, and what is no map stays out.
+func _packs() -> void:
+	_on(Maps.FIRST)
+	Maps.home = dir.path_join("own")
+	var going := func(_far: float) -> bool: return true
+	var from: String = Maps.find(OTHER).dir
+	var pack := from.path_join("../../packs/%s.citymap" % OTHER).simplify_path()
+	ok(FileAccess.file_exists(pack), "the pack is there. Make it: node tools/pack_map.mjs testflat 0.0.1 --from=.tmp/maps/testflat --to=.tmp/packs/testflat.citymap")
+	var info := MapPacks.look(pack)
+	ok(info.why == "" and info.name == "Tarrowby Flats" and info.made == "0.0.1", "a pack says what is in it: %s" % [info.why])
+	var steps := []
+	var why := MapPacks.install(pack, func(far: float) -> bool:
+		steps.append(far)
+		return true)
+	var to := Maps.home.path_join(OTHER)
+	ok(why == "" and steps.size() > 50 and steps[-1] <= 1.0, "it goes in: %s" % why)
+	var same := 0
+	var other := []
+	for f: String in info.files:
+		var name_ := f.trim_prefix(OTHER + "/")
+		if FileAccess.get_file_as_bytes(to.path_join(name_)) == FileAccess.get_file_as_bytes(from.path_join(name_)):
+			same += 1
+		else:
+			other.append(name_)
+	ok(same == info.files.size() - 1 and other == ["map.json"], "with every file as it was built, and the version in map.json: %d, %s" % [same, other])
+	ok(Maps.why_shut(Maps.read(to)) == "" and _left().is_empty(), "and nothing is left lying about: %s" % [_left()])
+	ok(MapPacks.install(pack, going) == "" and Maps.why_shut(Maps.read(to)) == "" and _left().is_empty(), "a newer one takes its place")
+	ok(MapPacks.install(pack, func(far: float) -> bool: return far < 0.5) != "" and Maps.why_shut(Maps.read(to)) == "" and _left().is_empty(), "one that was stopped halfway leaves the one that was there")
+	Maps.playing = OTHER
+	ok("Choose another map first" in MapPacks.install(pack, going), "nobody takes the city from under the player")
+	Maps.playing = Maps.FIRST
+	# What is no map, or not all of one.
+	var whole := FileAccess.get_file_as_bytes(pack)
+	var w := FileAccess.open(dir.path_join("cut.citymap"), FileAccess.WRITE)
+	w.store_buffer(whole.slice(0, whole.size() / 2))
+	w.close()
+	for q: Array in [[dir.path_join("cut.citymap"), "didn't finish"], [dir.path_join("nowhere.citymap"), "didn't finish"], [_pack("empty", {"readme.txt": "x"}), "no map"],
+			[_pack("script", _tiny("tiny", {"tiny/extra.gd": "x"})), "more than a map"], [_pack("out", _tiny("tiny", {"tiny/../../out.json": "x"})), "more than a map"], [_pack("beside", _tiny("tiny", {"other/map.json": "x"})), "more than a map"],
+			[_pack("hidden", _tiny("tiny", {"tiny/.new/x.bin": "x"})), "more than a map"], [_pack("later", _tiny("tiny", {}, 9)), "newer version"], [_pack("early", _tiny("tiny", {}, 0)), "older version"],
+			[_pack("half", {"tiny/map.json": _tiny("tiny")["tiny/map.json"]}), "missing some"], [_pack("name", {"tiny/map.json": '{"format": 1, "id": "else"}'}), "no map"], [_pack("first", _tiny(Maps.FIRST)), "comes with the game"]]:
+		var said := MapPacks.install(q[0], going)
+		ok(q[1] in said and not Maps.has("tiny") and _left().is_empty(), "%s is refused: %s" % [q[0].get_file(), said])
+	ok(not FileAccess.file_exists(dir.path_join("out.json")) and not FileAccess.file_exists(Maps.home.path_join("out.json")), "and nothing gets out of the folder")
+	# The game was stopped just when the old one had been put aside.
+	DirAccess.rename_absolute(to, Maps.home.path_join(".old-" + OTHER))
+	MapPacks._clear(Maps.home)
+	ok(Maps.why_shut(Maps.read(to)) == "" and _left().is_empty(), "an old one that was put aside comes back")
+	# One that is known, and is not here.
+	MapPacks.also_known = [{"id": "tiny", "name": "Tiny Town", "region": "Nowhere"}]
+	ok(Maps.name_of("tiny") == "Tiny Town" and MapPacks.lacking().map(func(m: Dictionary) -> String: return m.id).has("tiny") and MapPacks.waiting().is_empty(), "a map that is not installed has a name")
+	DirAccess.rename_absolute(_pack("tiny", _tiny("tiny")), Maps.home.path_join("tiny.citymap"))
+	ok(MapPacks.waiting().map(func(m: Dictionary) -> String: return m.id) == ["tiny"], "a pack in the maps folder is found")
+	ok(MapPacks.install(MapPacks.waiting()[0].path, going) == "" and Maps.has("tiny") and MapPacks.waiting().is_empty() and not MapPacks.lacking().any(func(m: Dictionary) -> bool: return m.id == "tiny"), "and once it is in, nobody asks for it again")
+	MapPacks.also_known = []
+	MapPacks._remove(Maps.home)
+	Maps.home = "user://maps"
+
+
+## What an installation has left behind.
+func _left() -> Array:
+	var d := DirAccess.open(Maps.home)
+	d.include_hidden = true
+	return Array(d.get_directories()).filter(func(q: String) -> bool: return q.begins_with("."))
+
+
+## The front page names a map that is not here, and adds one.
+func _front_page() -> void:
+	var texts := func() -> String: return "\n".join(game.windows.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text) + game.windows.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text))
+	Maps.home = dir.path_join("own")
+	DirAccess.make_dir_recursive_absolute(Maps.home)
+	game.windows._asked = ""
+	game.windows.show_("title")
+	ok(not "Add a map" in texts.call(), "with every map here nobody is asked to add one")
+	MapPacks.also_known = [{"id": "tiny", "name": "Tiny Town", "region": "Nowhere"}]
+	game.main.missed = "tiny"
+	game.windows.show_("title")
+	var page: String = texts.call()
+	ok("Tiny Town isn't installed on this computer any more. You're in Merrimack Valley" in page and "Not installed: Tiny Town, Nowhere. It's a separate download" in page and "Add a map" in page and "Open the download page" in page, "a map that is missing is named, with what to do")
+	# A career that was last there.
+	Saves.save(Jobs.FILE, {"money": 77.0, "map": "tiny", "city": "tiny 1 2 3", "calls": [{"kind": "led", "site": 3}]})
+	Saves.finish()
+	var line := game.keeper.waiting(null)
+	ok("last in Tiny Town, which isn't installed here" in line and "until you install it again" in line, "and so is the career that was last there: %s" % line)
+	var d := Keeper.open(Jobs.FILE)
+	ok(d.money == 77.0 and d.maps.tiny.calls.size() == 1 and not d.has("calls"), "which opens here, and keeps what waits there")
+	game.windows.adder.take(_pack("script", _tiny("tiny", {"tiny/extra.gd": "x"})))
+	ok("holds more than a map" in texts.call() and game.windows.adder.busy == "", "what is no map is refused on the page")
+	game.windows.adder.take(_pack("tiny", _tiny("tiny")))
+	ok("Adding Tiny Town" in texts.call(), "one that is goes in while the page says how far it is")
+	for i in 600:
+		if game.windows.adder.busy == "":
+			break
+		await get_tree().process_frame
+	await get_tree().process_frame
+	page = texts.call()
+	ok(Maps.has("tiny") and "Tiny Town is installed" in page and not "any more" in page and not "Not installed" in page, "and then it can be chosen")
+	DirAccess.remove_absolute(Saves.at(Jobs.FILE))
+	Saves._seen.clear()
+	game.main.missed = ""
+	game.windows.adder.news = ""
+	MapPacks.also_known = []
+	MapPacks._remove(Maps.home)
+	Maps.home = "user://maps"
 
 
 ## With no map at all there is a page that says so, and a way out.
@@ -293,6 +419,7 @@ func _there_and_back() -> void:
 	ok(game.crews.has("snow") and game.windows._trades().size() == 19, "the first map has all the trades: %d" % game.windows._trades().size())
 	ok(_words_on(game.road.truck).any(func(t: String) -> bool: return t == "CITY OF MERRIMACK") if game.road.truck else true, "and its name on the trucks")
 	_chooser()
+	await _front_page()
 	# A signal technician with a job half done, a light changed to LEDs, and a street with plans of its own.
 	await _carry_on("signal", "new")
 	var jobs := game.jobs
@@ -534,7 +661,7 @@ func _chooser() -> void:
 	ok(Maps.here().about in said.call() and not "for now" in said.call(), "it says what the city is like")
 	game.main.missed = "gone"
 	w.show_("title")
-	ok("isn't on this computer any more. You're in Merrimack Valley for now" in said.call(), "and that the last map is gone, when it is")
+	ok("The map you last played on isn't installed on this computer any more. You're in Merrimack Valley for now" in said.call(), "and that the last map is gone, when it is")
 	game.main.missed = ""
 	w._asked = ""
 	w.show_("title")
@@ -569,4 +696,14 @@ func _dispatch() -> void:
 func _refusals() -> bool:
 	var a := Party._other_map({"map": "merrimack 1 2 3", "city": "Merrimack Valley"})
 	var b := Party._other_map({"map": OTHER + " 9 9 9", "city": "Tarrowby Flats"})
+	ok("If it isn't on your list" in a and "main menu" in a, "one whose game does not say which maps it has hears both")
+	var has := Party._other_map({"map": "merrimack 1 2 3", "city": "Merrimack Valley", "maps": ["merrimack", OTHER]})
+	ok("Choose Tarrowby Flats in the main menu" in has and not "separate download" in has and not "isn't on your list" in has, "one who has the map only has to choose it: %s" % has)
+	MapPacks.also_known = [{"id": OTHER, "name": "Tarrowby Flats", "region": "Nowhere"}]
+	var lacks := Party._other_map({"map": "merrimack 1 2 3", "city": "Merrimack Valley", "maps": ["merrimack"]})
+	ok("You don't have Tarrowby Flats yet: it's a separate download" in lacks and "how to add it" in lacks, "one who lacks it hears that it is a download: %s" % lacks)
+	ok("separate download" in Party._other_map({"map": "merrimack 1 2 3", "maps": 7}), "and nonsense for a list is no list")
+	var old := Party._other_map({"map": OTHER + " 9 9 9", "maps": [OTHER]})
+	ok("same download" in old and not "version of the game" in old, "two different downloads of a map are told apart from two games: %s" % old)
+	MapPacks.also_known = []
 	return "Tarrowby Flats" in a and "Merrimack Valley" in a and "different" in b and "Tarrowby Flats" in b

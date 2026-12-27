@@ -106,11 +106,6 @@ jobs:
       - name: Get the map
         uses: ./.github/actions/build-map
 
-      - name: Get the second map
-        uses: ./.github/actions/build-map
-        with:
-          map: mesaquieta
-
       - name: Export the Linux game
         run: node tools/export.mjs linux-x64 godot
 

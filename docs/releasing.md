@@ -5,6 +5,7 @@
 | `node tools/test.mjs` | imports the project, loads every script and runs the tests that need no screen |
 | `node tools/export.mjs <target>` | builds the game into `export/<target>` |
 | `node tools/smoke.mjs export/<target> [version]` | starts that build with no window and checks that the map opens |
+| `node tools/pack_map.mjs <id> <version>` | packs a map that is a download of its own: see [maps](maps.md#a-map-that-is-a-download-of-its-own) |
 | `node tools/package.mjs <target> <version>` | makes its installers in `export/packages`, on a machine of that kind |
 
 Targets are `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64` and `macos-universal`. The last is for
@@ -34,19 +35,22 @@ A pre-release runs the tests again itself. The first two commands are how to fin
 All of this on the commit that is to go out:
 
 - [ ] **Test Build** is green: every row of the table on `Build & Test`, not most of them.
-- [ ] A **dry run** is green: five **Build** jobs and five **Check and package** jobs. Only the Mac's may lack a runner.
+- [ ] A **dry run** is green: five **Build** jobs, five **Check and package** jobs, and a **Pack the map** job for each map
+      in `game/data/maps.json`. Only the Mac's may lack a runner.
 - [ ] Somebody has installed one of the dry run's packages and played it in a window. No job looks at a picture.
 - [ ] `CHANGELOG.md` says what is new, and the README's "Not done yet" is still true.
 - [ ] `config/version` in `game/project.godot` is the version it is on its way to, such as `0.1.0-dev`.
 
-It publishes a tag, and a GitHub release marked **Pre-release** with 14 packages for the five targets,
+It publishes a tag, and a GitHub release marked **Pre-release** with 14 packages for the five targets, one file for each
+[map that is a download of its own](maps.md#a-map-that-is-a-download-of-its-own),
 `SHA256SUMS.txt`, and notes that say which file to take. [What goes out](#what-goes-out) lists the kinds. Nothing
 is signed with a paid certificate: [what is not signed](#what-is-not-signed) says what a player sees at the first
 start on each system.
 
 Afterwards:
 
-- [ ] The release has 15 files, or 13 and a line in the notes that the Mac files are still to come. Then add them:
+- [ ] The release has 15 files, or 13 and a line in the notes that the Mac files are still to come, and one more for each
+      map that is a download of its own. For missing Mac files,
       see [When a job fails](#when-a-job-fails).
 - [ ] It has the **Pre-release** label.
 - [ ] One downloaded in a browser installs and starts. Only a download shows the warnings that players get.
@@ -70,7 +74,8 @@ Afterwards:
 | Choose the version | see below | under 1 min |
 | Build | exports the game, once for each target, all on Linux | 3 min |
 | Check and package | on a machine of the target's own kind: starts the game, makes the installers, installs twice (the second is an upgrade) and starts the installed game | 3 min |
-| Publish | when the tests and the Windows and Linux packages have passed, with or without the Mac's: writes the checksums and the notes, tags, uploads to a draft, checks every file, and only then publishes. If it fails, it takes the draft and the tag away again | 5 to 10 min |
+| Pack the map | only when `game/data/maps.json` names one, once for each: builds and packs it, adds it to the Linux game and opens it | not measured |
+| Publish | when the tests, the packed maps and the Windows and Linux packages have passed, with or without the Mac's: writes the checksums and the notes, tags, uploads to a draft, checks every file, and only then publishes. If it fails, it takes the draft and the tag away again | 5 to 10 min |
 
 The tests take 11 minutes in all and a dry run 6. A pre-release is both, one after the other, and the publishing: about
 25 minutes. All but the publishing is measured.
@@ -82,7 +87,7 @@ the game or in itself, and a second try would hide it. When a runner breaks down
 
 - **The Mac job is cancelled after 15 minutes, with no steps:** GitHub had no Mac free, which is common. Its page says
   "not acquired by Runner of type hosted". Nothing is wrong with the build. A `pre-release` or `release` run waits for
-  that, then publishes the 12 Windows and Linux files and their checksums, and the notes say that the Mac files are
+  that, then publishes the 12 Windows and Linux files, the maps and their checksums, and the notes say that the Mac files are
   still to come. The run is shown as failed all the same.
 
   Add the Mac files from a Mac of your own (Apple silicon, Node 24, `gh` signed in), once the run has ended:
@@ -94,8 +99,8 @@ the game or in itself, and a second try would hide it. When a runner breaks down
 
   The first takes the Mac build that the run made, and does what the Mac job does, with the steps of the workflow
   as they were at the run's commit. It says what it would add, and changes nothing. The second adds the `.dmg` and the
-  `.pkg` to the release, puts a `SHA256SUMS.txt` of all 14 files in place of the one there, and takes the line about
-  the Mac files out of the notes. The other 12 files are neither fetched nor sent. If it is stopped halfway, it puts the
+  `.pkg` to the release, puts a `SHA256SUMS.txt` of all the files in place of the one there, and takes the line about
+  the Mac files out of the notes. The other files are neither fetched nor sent. If it is stopped halfway, it puts the
   release back as it was. It refuses when there is no release for the run, when that has Mac files already or is for
   another commit, and when a file there is not the one in its checksums. The builds are kept for 7 days.
 
@@ -168,6 +173,7 @@ properties, so there it is `0.1.N`. The first two numbers come from `config/vers
 | Windows | setup program (for one user, or everyone), and a `.zip` |
 | Mac | `.dmg` and `.pkg` |
 | Linux | `.deb`, `.rpm`, `.AppImage` and `.tar.gz` |
+| Any of them | a `.citymap` for each map that does not come with the game |
 
 A newer installer replaces an older version in place, and leaves the player's saves alone. That depends on
 `AppId` in `tools/package/windows.iss`, the Mac bundle identifier and the Linux package name: never change them.
