@@ -4,7 +4,7 @@ extends RefCounted
 ## shared by all that look alike: one draw for the button and its sign together, and a plain one from farther away.
 ## In its own space: +Z out from the pole toward whoever presses, Y up, the button at the origin on the pole's face.
 
-## Kinds: "cast" a small chrome button in a cast plate, on the oldest signals; "dome" the same button in a plain collar;
+## Kinds: "cast" a small chrome button under a cast plaque with raised letters, on the oldest signals; "dome" the same button in a plain collar;
 ## "flat" a wide metal one in a round bezel; "large" a big yellow one; and two that also speak to those who can't see
 ## the signal: "drop", a small body that narrows to a foot, and "slab", a tall one that carries its sign.
 const SPEAKS := ["drop", "slab"]
@@ -32,9 +32,11 @@ const WHITE := Color(0.93, 0.93, 0.91)
 const INK := Color(0.03, 0.03, 0.03)
 const ORANGE := Color(0.95, 0.40, 0.10)
 const BLACK := Color(0.10, 0.10, 0.105)
-const YELLOW := Color(0.95, 0.74, 0.10)
+const YELLOW := Color(0.90, 0.68, 0.08)
 const GREEN := Color(0.09, 0.22, 0.17)
 const CAST := Color(0.56, 0.57, 0.56, 0.5)
+const RECESS := Color(0.36, 0.37, 0.37, 0.6)      # between raised letters, where the dirt stays
+const WORN := Color(0.74, 0.75, 0.74, 0.5)        # and on top of them, where hands and rain do not let it
 const STEEL := Color(0.80, 0.81, 0.81, 0.0)
 const LAMP := Color(0.35, 0.04, 0.04)
 
@@ -114,9 +116,15 @@ static func rightward(d: Dictionary, pj: int) -> bool:
 
 
 ## The sign of a button, by its number in the manual. Every head here counts down, so the one that explains the signs is
-## the one with a countdown on it.
-static func sign_of(kind: String) -> String:
-	return "R10-3e" if kind in ["large", "slab"] else "R10-3"
+## the one with a countdown on it. Two are none of the manual's: the "plaque" is older than the signs of today, and "wave"
+## is an R10-3 that says what a button without a push takes.
+static func sign_of(b: Dictionary) -> String:
+	if b.touchless:
+		return "wave"
+	match b.kind:
+		"cast": return "plaque"
+		"large", "slab": return "R10-3e"
+	return "R10-3"
 
 
 # ---------------------------------------------------------------- meshes
@@ -161,10 +169,10 @@ static func _unit(m: Maker, b: Dictionary, right: bool) -> void:
 	var z := 0.012               # and how far out it is
 	match b.kind:
 		"cast":
-			above = 0.075
-			m.slab(_rounded(Vector2(0, 0.0), Vector2(0.062, 0.070), 0.012), -0.02, 0.014, CAST)
-			m.disc(Vector2(0, 0), 0.038, 0.030, 0.014, 0.026, CAST)
-			m.dome(Vector2(0, 0), 0.016, 0.012, 0.026, STEEL)
+			above = 0.058
+			m.disc(Vector2(0, 0), 0.050, 0.044, -0.02, 0.018, CAST)
+			m.disc(Vector2(0, 0), 0.030, 0.026, 0.018, 0.027, CAST)
+			m.dome(Vector2(0, 0), 0.017, 0.013, 0.027, STEEL)
 		"dome":
 			m.disc(Vector2(0, 0), 0.050, 0.044, -0.02, 0.018, CAST)
 			m.disc(Vector2(0, 0), 0.030, 0.026, 0.018, 0.027, CAST)
@@ -215,10 +223,8 @@ static func _unit(m: Maker, b: Dictionary, right: bool) -> void:
 				for s: float in [-1.0, 1.0]:
 					for i in 2:
 						m.limb(Vector2(s * (0.011 + i * 0.006), -0.067), Vector2(s * (0.011 + i * 0.006), -0.054), 0.0011, 0.0011, 0.0506, INK)
-	var size := size_of(sign_of(b.kind))
-	if b.kind == "slab":
-		size.x = 0.2286
-	_sign(m, sign_of(b.kind), Vector2(0, above + size.y / 2.0), z, right)
+	var size := size_of(sign_of(b))
+	_sign(m, sign_of(b), Vector2(0, above + size.y / 2.0), z, right)
 	if b.kind != "slab":
 		# What holds the sign to the pole.
 		for y: float in [0.06, size.y - 0.06]:
@@ -227,7 +233,10 @@ static func _unit(m: Maker, b: Dictionary, right: bool) -> void:
 
 ## Width and height of a sign in metres.
 static func size_of(sign_: String) -> Vector2:
-	return Vector2(9.0, 15.0 if sign_ == "R10-3e" else 12.0) * 0.0254
+	match sign_:
+		"plaque": return Vector2(7.5, 12.0) * 0.0254
+		"R10-3e": return Vector2(9.0, 15.0) * 0.0254
+	return Vector2(9.0, 12.0) * 0.0254
 
 
 static func _speaker(m: Maker, c: Vector2, z: float) -> void:
@@ -240,6 +249,9 @@ static func _speaker(m: Maker, c: Vector2, z: float) -> void:
 
 static func _sign(m: Maker, what: String, c: Vector2, z: float, right: bool) -> void:
 	var h := size_of(what) / 2.0
+	if what == "plaque":
+		_plaque(m, c, h, z, right)
+		return
 	m.slab(_rounded(c, h, 0.018), z, z + 0.003, INK, 1.0)
 	z += 0.0034
 	m.flat(_rounded(c, h - Vector2(0.004, 0.004), 0.0145), z, WHITE, 1.0)
@@ -249,6 +261,12 @@ static func _sign(m: Maker, what: String, c: Vector2, z: float, right: bool) -> 
 	var on := func(symbol: Array, at_: Vector2, half: float, col: Color) -> void:
 		m.flat(_rounded(c + at_, Vector2(half * 0.78, half), 0.003), z, INK, 1.0)
 		m.symbol(symbol, c + at_, half * 0.92, z + 0.0005, col)
+	if what == "wave":
+		row.call("PUSH OR WAVE", 0.0205, 0.121)
+		row.call("AT BUTTON FOR", 0.0205, 0.090)
+		on.call(WALKER, Vector2(0, 0.006), 0.062, WHITE)
+		m.arrow(c + Vector2(0, -0.104), 0.15, right, z, INK)
+		return
 	if what == "R10-3":
 		row.call("PUSH BUTTON", 0.0235, 0.118)
 		row.call("FOR", 0.0235, 0.082)
@@ -277,6 +295,27 @@ static func _sign(m: Maker, what: String, c: Vector2, z: float, right: bool) -> 
 	row.call("TO CROSS", 0.0165, -0.094)
 	m.arrow(c + Vector2(0, -0.127), 0.125, right, z, INK)
 	row.call("PUSH BUTTON", 0.0165, -0.164)
+
+
+## The plaque of an old signal: one bare casting with a rim, three panels, and an arrow across the street under them. The
+## letters and symbols stand out of it and are worn bright.
+static func _plaque(m: Maker, c: Vector2, h: Vector2, z: float, right: bool) -> void:
+	m.slab(_rounded(c, h, 0.012), z - 0.006, z + 0.003, CAST)
+	z += 0.0034
+	var up := z + 0.0016
+	for q: Array in [[0.103, 0.042], [0.013, 0.042], [-0.069, 0.034], [-0.127, 0.018]]:
+		m.flat(_rounded(c + Vector2(0, q[0]), Vector2(h.x - 0.006, q[1]), 0.005), z, RECESS)
+	var row := func(t: String, cap: float, y: float) -> void:
+		m.text(t, cap, c + Vector2(0.028, y), up, WORN, 0.118)
+	for q: Array in [[WALKER, 0.103, 0.034], [HAND, 0.013, 0.034], [HAND, -0.069, 0.027]]:
+		m.symbol(q[0], c + Vector2(-0.062, q[1]), q[2], up, WORN)
+	row.call("CROSS", 0.017, 0.117)
+	row.call("WITH CAUTION", 0.0125, 0.090)
+	row.call("DO NOT START", 0.0125, 0.034)
+	row.call("CONTINUE IF", 0.0095, 0.011)
+	row.call("IN CROSSWALK", 0.0095, -0.006)
+	row.call("DO NOT CROSS", 0.0125, -0.069)
+	m.arrow(c + Vector2(0, -0.127), 0.12, right, up, WORN, z)
 
 
 static func _circle(c: Vector2, r: float, n: int) -> PackedVector2Array:
@@ -431,7 +470,7 @@ class Maker:
 		if far:
 			# From here the words are grey bars.
 			var h := Vector2(w * k / 2.0, cap * 0.32)
-			flat(PackedVector2Array([c - h, c + Vector2(h.x, -h.y), c + h, c + Vector2(-h.x, h.y)]), z, col.lerp(PushButtons.WHITE, 0.45), 1.0)
+			flat(PackedVector2Array([c - h, c + Vector2(h.x, -h.y), c + h, c + Vector2(-h.x, h.y)]), z, col.lerp(PushButtons.RECESS if col == PushButtons.WORN else PushButtons.WHITE, 0.45), 1.0)
 			return
 		var v: PackedVector3Array = a[0]
 		var n := Vector3(0, 0, 1)

@@ -34,7 +34,12 @@ static func mat(key: String) -> Material:
 		"black": m.albedo_color = Color(0.020, 0.020, 0.022); m.roughness = 0.38
 		"green": m.albedo_color = Color(0.025, 0.055, 0.04); m.roughness = 0.45
 		"dull": m.albedo_color = Color(0.012, 0.012, 0.013); m.roughness = 0.95; m.metallic_specular = 0.2; m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		"yellow": m.albedo_color = Color(0.93, 0.62, 0.035); m.roughness = 0.45
+		"yellow":
+			var y := ShaderMaterial.new()
+			y.shader = load("res://shaders/housing.gdshader")
+			y.set_shader_parameter("color", Color(0.86, 0.56, 0.035))
+			_mats[key] = y
+			return y
 		"border":
 			m.albedo_color = Color(0.95, 0.72, 0.02)
 			m.roughness = 0.5

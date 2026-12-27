@@ -97,7 +97,7 @@ government's own; PROWAG is the Access Board's text of 2023.
 | A walk that rests | heard for 7 s, and again after a press | MUTCD 4K.03 |
 | Loudness | up to 5 dBA over the street | MUTCD 4K.03, PROWAG R308.4 |
 | Lamp | from the press until the walk | MUTCD 4I.05 |
-| Sign | R10-3, 9 by 12 in, or R10-3e, 9 by 15 in, which explains a head with a countdown | MUTCD 2B.58 |
+| Sign | R10-3, 9 by 12 in, or R10-3e, 9 by 15 in, which explains a head with a countdown; its arrow the way across | MUTCD 2B.58 |
 
 Where the game departs from them:
 
@@ -107,7 +107,10 @@ Where the game departs from them:
 - **In flash they are silent**, as MUTCD 4K.04 has it. PROWAG R307.8.4 wants the tick to go on and a spoken message instead.
 - **Loudness** follows day and night and does not listen to the street.
 - **No long press.** There is no extra time to cross and no beacon from the far side (MUTCD 4K.05), so there is no R10-32P sign.
-- **A wave** works like a press. Its sign is the plain R10-3e, because the manual has none for a wave.
+- **A wave** works like a press. Its sign has the layout of an R10-3 with words of its own, as such buttons are sold with,
+  because the federal signs have none for a wave.
+- **The cast plaque** of the oldest signals is older than the signs of today and says things in its own words. A real one has
+  no arrow. This one has, because each button has to show whose it is (MUTCD 4I.05).
 - **Not everywhere.** PROWAG asks for one that speaks wherever a signal is new or rebuilt. Here some new ones still have a
   plain button, so that there is something left to put in.
 

@@ -285,6 +285,7 @@ func _button(s: SignalSite, pj: int, name_: String) -> void:
 	await t.frames(20)
 	_pic("buttons_" + name_)
 	t.ok(absf(at.y - (s.d.poles[int(s.d.peds[pj].pole)].p[1] + PushButtons.UP)) < 0.01, "%s: 42 in up" % name_)
+	t.ok((PushButtons.sign_of(s.button(pj)) == "wave") == s.button(pj).touchless, "%s: its sign says how to use it" % name_)
 	var u: Usable = v.uses["button:%d" % pj]
 	t.ok(u.act.is_valid() and u.global_position.distance_to(at) < 0.06, "%s: there to be pressed" % name_)
 	# Pressed: the lamp is on until the walk, and the walk comes.
@@ -370,6 +371,7 @@ func _heard(s: SignalSite, pj: int) -> void:
 	await t.frames(30)
 	_pic("buttons_corner")
 	eye.fov = 40.0
-	eye.look_at_from_position(at + f * 15.0 + out * 3.0 + Vector3(0, 0.6, 0), at + Vector3(0, 0.7, 0))
+	# It faces the crosswalk and not the street, so straight across shows its edge. This is from the far corner.
+	eye.look_at_from_position(at + f * 12.0 + out * 11.0 + Vector3(0, 0.6, 0), at + Vector3(0, 0.7, 0))
 	await t.frames(30)
 	_pic("buttons_across")
