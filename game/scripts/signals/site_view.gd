@@ -786,6 +786,8 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 			return ""
 		if Kit.has(part):
 			return "Put in the new %s" % Kit.low(part)
+		if q.type == "puck":
+			return "Check the plug and tighten the bolts"
 		return "Clean the glass and set the aim" if glass else "Set the aim and tighten it"
 	u.second = func() -> void:
 		if GameState.player.perch.is_empty():
@@ -799,13 +801,13 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 			if q.bad in ["dead", "dirty", "aim"]:
 				q.bad = ""
 			GameState.deed.emit("fitted", site, [part, q.name, got])
-			GameState.toast.emit("New one mounted, aimed and plugged in.", "good")
+			GameState.toast.emit("New hub mounted and plugged in." if q.type == "puck" else "New one mounted, aimed and plugged in.", "good")
 		else:
 			var was: String = q.bad
 			if q.bad in ["dirty", "aim"]:
 				q.bad = ""
 			GameState.deed.emit("aimed", site, "sensor:%d" % i)
-			GameState.toast.emit("Aim set and bolts tight." if not glass else "Glass wiped, aim set, bolts tight.", "good" if was != "dead" else "info")
+			GameState.toast.emit("Plug and bolts are tight." if q.type == "puck" else "Aim set and bolts tight." if not glass else "Glass wiped, aim set, bolts tight.", "good" if was != "dead" else "info")
 		_noise("drill", u.global_position)
 		GameState.remake.emit(site)
 

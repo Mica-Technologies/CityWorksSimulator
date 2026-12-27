@@ -124,7 +124,8 @@ func _job(kind: String) -> void:
 	if kind == "room_fire":
 		t.ok(e.did("dead_hydrant") > 0 and e.did("hydrant") > 0, "the first hydrant was dead, and the second gave water")
 		t.ok(e.did("rescued") > 0, "somebody was brought out")
-	var r := e.close(j.info.get("cause", ""))
+	# A call that was left and taken up again is another one by now, and may have another cause.
+	var r := e.close(e.active.info.get("cause", ""))
 	t.ok(r.total >= 85, "%s: %d marks in %d minutes %s" % [kind, r.total, r.minutes, r.notes])
 	await t.frames(20)
 
@@ -199,14 +200,17 @@ func _do(c: EngineCoach, same: int) -> void:
 		await t.get_tree().create_timer(0.6).timeout
 		p.hands.squeeze_override = false
 		return
-	# Step up to it from whichever side is free.
+	# Step up to it from whichever side is free. What hangs over a shelf is seen from the next aisle, or from right under it.
+	var r: float = [1.3, 0.4, 2.0, 2.8][maxi(same - 1, 0) % 4]
 	for k in 8:
 		var a := (k + same) * TAU / 8.0
-		var q := at + Vector3(sin(a), 0, cos(a)) * 1.3
+		var q := at + Vector3(sin(a), 0, cos(a)) * r
 		if e.inside() or e.place() and e.place().ready and e.place().fire.sim.room_at(at) >= 0:
 			q.y = _floor(at)
 		else:
 			q.y = g.main.world.ground(q, at.y - 1.0, at.y + 1.5) + 0.03
+		if r != 1.3 and not _free(q):
+			continue
 		p.global_position = q
 		p.velocity = Vector3.ZERO
 		_face(at)
@@ -216,6 +220,8 @@ func _do(c: EngineCoach, same: int) -> void:
 			break
 	if p.target == null or p._target() == null and p.target.global_position.distance_to(at) > 0.05:
 		return
+	if r != 1.3 and GameState.args.has("steps"):
+		print("  %s: done from %.1f m to the side" % [s.id, r])
 	if s.act[0] in ["hold", "pry"]:
 		if p.target.second.is_valid():
 			p.target.second.call()
@@ -226,6 +232,20 @@ func _do(c: EngineCoach, same: int) -> void:
 		p.step_back()
 	if g.windows.visible:
 		g.windows.close()
+
+
+## Somebody could stand there, and walk there.
+func _free(q: Vector3) -> bool:
+	var c := CapsuleShape3D.new()
+	c.radius = 0.26
+	c.height = 1.6
+	var s := PhysicsShapeQueryParameters3D.new()
+	s.shape = c
+	s.transform.origin = q + Vector3(0, 1.1, 0)
+	s.collision_mask = 3
+	s.exclude = [g.player.get_rid()]
+	var b := e.place()
+	return g.player.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty() and not (b and b.ready and b.fire.nav_ready() and e.sim().room_at(q + Vector3.UP) >= 0 and not b.fire.crowd.reachable(q))
 
 
 func _floor(at: Vector3) -> float:

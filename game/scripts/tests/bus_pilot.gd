@@ -2,6 +2,8 @@ class_name BusPilot
 extends RefCounted
 ## Drives a CityBus down a line the way a careful operator would, for the tests: how much pedal and how much wheel.
 
+const DEEP := 2.5                    # metres outside its line that it goes into a right turn
+
 var bus: CityBus
 var line := PackedVector3Array()
 var cum := PackedFloat32Array()
@@ -62,20 +64,21 @@ func steer() -> Array:
 	# The wheels are pointed at a place on the line a little ahead of the front axle.
 	# Round a corner it is further ahead: the nose swings wide of the axle.
 	var round_ := clampf(absf((place(at)[1] as Vector3).signed_angle_to(place(at + 7.0)[1], Vector3.UP)), 0.0, 0.6)
-	var goal: Vector3 = place(at + 2.4 + bus.speed * 0.55 + round_ * 1.5)[0]
+	# Into a right turn it goes on past the corner before it turns, for the back wheels cut in: they follow well inside.
+	var deep := clampf((-(place(at + 2.0)[1] as Vector3).signed_angle_to(place(at + 7.0)[1], Vector3.UP) - 0.08) / 0.5, 0.0, 1.0)
+	var goal: Vector3 = place(at + lerpf(2.4, 1.8, deep) + bus.speed * 0.55 + round_ * 1.5)[0]
 	# In a left turn it keeps to the inside, or the nose goes over the far curb.
 	var bend_ := (here[1] as Vector3).signed_angle_to(place(at + 7.0)[1], Vector3.UP)
 	if bend_ > 0.0:
 		goal -= (here[1] as Vector3).cross(Vector3.UP) * 3.0 * minf(bend_, 1.0)
 	# And back on to its line when it is beside it, or it comes out of a turn wide, where cars are parked.
 	var right := (here[1] as Vector3).cross(Vector3.UP)
-	# Less so in a right turn, where the rear wheels need the room to the curb.
 	var more := 1.0
-	if bend_ < -0.08:
-		more = 0.2
-	elif (-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP) > 0.05 and bus.speed < 6.0:
+	if (-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP) > 0.05 and bus.speed < 6.0:
 		more = 2.0
-	goal -= right * clampf((front - (here[0] as Vector3)).dot(right), -1.5, 1.5) * more
+	if bend_ < -0.08:
+		more = 1.0
+	goal -= right * (DEEP * deep + clampf((front - (here[0] as Vector3)).dot(right) + DEEP * deep, -1.5, 1.5) * more)
 	var to := bus.global_basis.inverse() * (goal - rear)
 	var far := Vector2(to.x, to.z).length()
 	var want := atan(2.0 * bus._base * (-to.x / far) / far)

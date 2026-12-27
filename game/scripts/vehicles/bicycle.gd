@@ -56,6 +56,14 @@ static func make(kind_: String, seed_: int) -> Bicycle:
 	return b
 
 
+## One that stands about or is pushed, with nobody on it.
+static func alone(kind_: String, seed_: int) -> Bicycle:
+	var b := Bicycle.new()
+	b.kind = kind_
+	b._build(Color.html(PAINT[hash(seed_ * 3) % PAINT.size()]))
+	return b
+
+
 ## A work bicycle, with this person on it or with nobody.
 static func of_work(rider: Human = null) -> Bicycle:
 	var b := Bicycle.new()
