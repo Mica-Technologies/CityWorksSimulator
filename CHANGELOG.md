@@ -33,6 +33,10 @@ What has landed since the second pre-release.
 
 ### Better
 
+- The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood
+- The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
+  its siren box, a radar and a laptop, the other the screen of its plate reader
+- The bus has gauges for air and heat, lamps for its doors, brake and signals, and switches you can see at night
 - With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
   top of each other
 - The end-of-call report and the Play together page scroll when they don't fit on the screen

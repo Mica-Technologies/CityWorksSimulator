@@ -192,13 +192,7 @@ func _back() -> void:
 
 func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 	if not _lamps.has(group):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = TrashRig.LAMP[group][1]
-		m.roughness = 0.12
-		m.emission_enabled = true
-		m.emission = TrashRig.LAMP[group][0]
-		m.emission_energy_multiplier = 0.0
-		_lamps[group] = m
+		_lamps[group] = RoadModels.lamp_mat(group)
 	var s := Solid.new()
 	s.turned(Vector3.ZERO, out, [Vector2(r, 0.0), Vector2(r * 0.96, 0.012), Vector2(r * 0.6, 0.022), Vector2(0.0, 0.026)], "white", 20)
 	var mi := MeshInstance3D.new()
@@ -209,14 +203,14 @@ func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 
 
 func _lights() -> void:
+	RoadModels.light_up(self, _lamps)
 	for e: float in [-1.0, 1.0]:
 		var side := "left" if e < 0.0 else "right"
-		_lamp("head", Vector3(e * 0.80, 1.02, -4.082), Vector3.FORWARD, 0.108)
 		for q: Array in [["brake", 1.02], [side, 0.88], ["back", 0.74], ["tail", 0.60]]:
 			_lamp(q[0], Vector3(e * float(q[1]), 0.67, 4.365), Vector3.BACK, 0.05)
 		_lamp("work", Vector3(e * 0.62, 2.50, -1.14), Vector3.BACK, 0.07)
 		var l := SpotLight3D.new()
-		l.position = Vector3(e * 0.8, 1.02, -4.3)
+		l.position = Vector3(e * 0.86, 0.92, -4.36)
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
@@ -881,6 +875,7 @@ func _process(delta: float) -> void:
 	var live := driver != null or lights or not levers.is_empty()
 	set_.call("head", 5.0 if dark and driver else 0.0)
 	set_.call("tail", 1.6 if dark and live else 0.0)
+	set_.call("amber", 1.8 if dark and live else 0.0)
 	set_.call("brake", 5.0 if driver and _braking else 0.0)
 	set_.call("back", 4.0 if _backing else 0.0)
 	set_.call("left", 4.5 if half and (_turning == 1 or lights) else 0.0)
