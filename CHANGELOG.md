@@ -39,6 +39,10 @@ What has landed since the second pre-release.
 
 ### Better
 
+- The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood
+- The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
+  its siren box, a radar and a laptop, the other the screen of its plate reader
+- The bus has gauges for air and heat, lamps for its doors, brake and signals, and switches you can see at night
 - With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
   top of each other
 - The end-of-call report and the Play together page scroll when they don't fit on the screen
@@ -59,6 +63,9 @@ What has landed since the second pre-release.
   truck
 - **Recovery operator:** the bed no longer goes through a car that's too close, and a towed car no longer swings through the
   truck when you back up
+- **Recovery operator:** the winch stops and tells you when the car is caught on something or about to tip over beside the bed.
+  If you can't get it any farther, call the yard for a hand from the Jobs page. That costs you a few points
+- **Recovery operator:** skipping the drive no longer puts your truck on top of a parked car
 - **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
   auction
 - **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,

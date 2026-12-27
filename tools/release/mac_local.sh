@@ -10,8 +10,8 @@
 #                                                   and the game inside it started.
 #
 # How they are made is not written down again here. The steps are read from the workflow as it was at the run's own
-# commit, by name, and run in a fresh checkout of that commit: .tmp/release/<run id>/src. The 12 files of the release are
-# not fetched or sent again: GitHub knows the checksum of each.
+# commit, by name, and run in a fresh checkout of that commit: .tmp/release/<run id>/src. The 12 files of the release, and
+# the maps that are a download of their own, are not fetched or sent again: GitHub knows the checksum of each.
 set -euo pipefail
 die() { echo "mac_local: $*" >&2; exit 1; }
 run="" publish="" install=""
@@ -64,8 +64,11 @@ if said="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1)"; then
   ! grep -q -- '-macos-' <<<"$now" || die "nothing to do: $TAG has its Mac files already: $(grep -- '-macos-' <<<"$now" | tr '\n' ' ')"
   at="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
   [ "$at" = "$GITHUB_SHA" ] || die "$TAG is for another commit: $at, and the run was for $GITHUB_SHA"
+  # Any number of maps may be beside them. The workflow made sure that they are all there, and the checksums name them.
+  maps="$(grep -E "^$name-map-[a-z0-9_]+\.citymap$" <<<"$now" || true)"
+  rest="$(printf '%s\n' "$rest" ${maps:+"$maps"} | LC_ALL=C sort)"
   [ -n "$not_yet" ] || [ "$now" = "$(LC_ALL=C sort <<<"$rest
-SHA256SUMS.txt")" ] || die "$TAG does not have the 12 Windows and Linux files and their checksums, and nothing else: $now"
+SHA256SUMS.txt")" ] || die "$TAG does not have the 12 Windows and Linux files, maps and their checksums, and nothing else: $now"
 elif [[ "$said" == *"release not found"* ]]; then
   not_yet="there is no release $TAG. The run makes it, once its tests and its Windows and Linux packages have passed"
 else
@@ -133,15 +136,15 @@ if [ -n "$not_yet" ]; then
   exit 0
 fi
 
-# ---- the checksums: the release's own 12 lines, which have to be true of the files that are there, and two more
+# ---- the checksums: the release's own lines, for its 12 files and the maps, which have to be true of the files that are there, and two more
 rm -rf "$work/old" "$work/sums"
 mkdir "$work/old" "$work/sums"
 gh release download "$TAG" -p SHA256SUMS.txt -D "$work/old"
-LC_ALL=C sort -k2 "$work/old/SHA256SUMS.txt" > "$work/12"
-[ "$(cut -c67- "$work/12")" = "$rest" ] || die "the release's SHA256SUMS.txt does not list its 12 files"
+LC_ALL=C sort -k2 "$work/old/SHA256SUMS.txt" > "$work/rest"
+[ "$(cut -c67- "$work/rest")" = "$rest" ] || die "the release's SHA256SUMS.txt does not list its files"
 there="$(assets)"
-diff "$work/12" <(grep -v '  SHA256SUMS.txt$' <<<"$there") || die "a file of the release is not the one in its SHA256SUMS.txt"
-cat "$work/12" "$work/new.sums" | LC_ALL=C sort -k2 > "$work/sums/SHA256SUMS.txt"
+diff "$work/rest" <(grep -v '  SHA256SUMS.txt$' <<<"$there") || die "a file of the release is not the one in its SHA256SUMS.txt"
+cat "$work/rest" "$work/new.sums" | LC_ALL=C sort -k2 > "$work/sums/SHA256SUMS.txt"
 
 # ---- the notes, without the line that says the Mac files are to come, and the empty one after it
 gh release view "$TAG" --json body --jq .body | tr -d '\r' > "$work/old/notes.md"
