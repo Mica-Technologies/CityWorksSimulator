@@ -142,6 +142,13 @@ func _build() -> void:
 	for x: float in [-W + 0.06, 0.0, W - 0.06]:
 		s.span(Vector3(x - (0.05 if x != 0.0 else 0.018), 1.15, n + 0.02), Vector3(x + (0.05 if x != 0.0 else 0.018), TOP, n + 0.10), "trim", 0.015)
 	g.span(Vector3(-W + 0.09, 1.16, n + 0.05), Vector3(W - 0.09, TOP, n + 0.062), "screen", 0.0)
+	# The lamps sit in dark frames. A plate at each end.
+	for k: float in [-1.0, 1.0]:
+		s.box(Vector3(k * 0.975, 0.835, n - 0.001), Vector3(0.175, 0.090, 0.006), "black", 0.005)
+		s.box(Vector3(k * 1.12, 1.44, l + 0.002), Vector3(0.085, 0.275, 0.005), "black", 0.004)
+	s.box(Vector3(0, 0.50, n - 0.083), Vector3(0.152, 0.076, 0.004), "white", 0.002)
+	s.box(Vector3(-0.60, 1.42, l + 0.004), Vector3(0.170, 0.094, 0.006), "black", 0.002)
+	s.box(Vector3(-0.60, 1.42, l + 0.010), Vector3(0.152, 0.076, 0.004), "white", 0.002)
 	# A rack for two bicycles, folded up.
 	for x: float in [-0.7, 0.7]:
 		s.rod(Vector3(x, 0.55, n - 0.10), Vector3(x, 1.02, n - 0.16), 0.018, "steel", 8)
@@ -362,11 +369,23 @@ func wipe(delta: float, rain: float, seen: bool) -> void:
 		m.set_shader_parameter("amount", rain)
 
 
-func _lamp(name_: String, at: Vector3, half: Vector3, col: Color) -> void:
+static var _lens: SphereMesh          # one for every round lamp
+
+func _lamp(name_: String, at: Vector3, half: Vector3, col: Color, round_ := false) -> void:
 	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = half * 2.0
-	mi.mesh = b
+	if round_:
+		if _lens == null:
+			_lens = SphereMesh.new()
+			_lens.radial_segments = 18
+			_lens.rings = 6
+			_lens.radius = 1.0
+			_lens.height = 2.0
+		mi.mesh = _lens
+		mi.scale = half
+	else:
+		var b := BoxMesh.new()
+		b.size = half * 2.0
+		mi.mesh = b
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not lamps.has(name_):
@@ -386,12 +405,13 @@ func _lamps(n: float, l: float) -> void:
 	var red := Color(1.0, 0.06, 0.03)
 	for k: float in [-1.0, 1.0]:
 		var side := "left" if k < 0.0 else "right"
-		_lamp("head", Vector3(k * 0.98, 0.84, n - 0.005), Vector3(0.14, 0.065, 0.012), Color(1.0, 0.96, 0.88))
+		for x: float in [0.89, 1.06]:
+			_lamp("head", Vector3(k * x, 0.835, n - 0.012), Vector3(0.070, 0.070, 0.022), Color(1.0, 0.96, 0.88), true)
 		_lamp(side, Vector3(k * 1.16, 0.98, n - 0.002), Vector3(0.07, 0.04, 0.012), amber)
 		_lamp(side, Vector3(k * (W + 0.006), 0.95, float(q.front) + 0.85), Vector3(0.008, 0.03, 0.06), amber)
-		_lamp(side, Vector3(k * 1.12, 1.44, l + 0.004), Vector3(0.075, 0.075, 0.012), amber)
-		_lamp("brake_" + side, Vector3(k * 1.12, 1.62, l + 0.004), Vector3(0.075, 0.075, 0.012), red)
-		_lamp("back", Vector3(k * 1.12, 1.26, l + 0.004), Vector3(0.075, 0.05, 0.012), Color.WHITE)
+		_lamp(side, Vector3(k * 1.12, 1.44, l + 0.010), Vector3(0.068, 0.068, 0.020), amber, true)
+		_lamp("brake_" + side, Vector3(k * 1.12, 1.62, l + 0.010), Vector3(0.068, 0.068, 0.020), red, true)
+		_lamp("back", Vector3(k * 1.12, 1.26, l + 0.010), Vector3(0.068, 0.068, 0.020), Color.WHITE, true)
 		_lamp("marker", Vector3(k * 1.10, 2.94, n + 0.02), Vector3(0.05, 0.02, 0.012), amber)
 		_lamp("tail", Vector3(k * 1.10, 2.90, l + 0.0), Vector3(0.05, 0.02, 0.012), red)
 	entry.position = Vector3(W + 0.1, 2.2, front_door().z)

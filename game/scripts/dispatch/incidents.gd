@@ -114,7 +114,7 @@ const CALLS := {
 ## Work that nobody telephones about: planned, or part of something else. {trade: kinds}
 const NEVER := {
 	"signal": [], "fire": [], "water": ["flow_test", "cross_check", "valve_frozen"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
-	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie"],
+	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie", "high_line"],
 	"tow": [],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
 	"sweep": ["route", "leaves", "curve", "spill", "bikes", "plaza", "alley", "inlets", "thaw", "service", "pretrip"],

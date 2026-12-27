@@ -714,20 +714,20 @@ func _beacons(e: Dictionary) -> void:
 		for i in 2:
 			var col := Color(1.0, 0.03, 0.02) if i == 0 else Color(0.03, 0.12, 1.0)
 			var l := OmniLight3D.new()
-			l.position = Vector3(-0.35 if i == 0 else 0.35, 1.75, -0.15)
+			l.position = Vector3(-0.35 if i == 0 else 0.35, 2.1, 0.10)
 			l.omni_range = 15.0
 			l.light_color = col
 			n.add_child(l)
 			var mi := MeshInstance3D.new()
 			var b := BoxMesh.new()
-			b.size = Vector3(0.5, 0.10, 0.24)
+			b.size = Vector3(0.55, 0.060, 0.266)
 			var m := StandardMaterial3D.new()
 			m.albedo_color = col * 0.3
 			m.emission_enabled = true
 			m.emission = col
 			b.material = m
 			mi.mesh = b
-			mi.position = Vector3(-0.28 if i == 0 else 0.28, 1.54, -0.15)
+			mi.position = Cruiser.BAR + Vector3(-0.287 if i == 0 else 0.287, 0.068, 0)
 			n.add_child(mi)
 			e.lights.append([l, m])
 		e.car = n

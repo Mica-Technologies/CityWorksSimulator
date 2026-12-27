@@ -166,7 +166,7 @@ func _ready() -> void:
 	Kit.PARTS = signal_parts
 	Kit.sorts = []
 	Kit.reset()
-	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild.call_deferred(s))
+	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild(s))
 	player.frozen = true
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	hud.visible = false

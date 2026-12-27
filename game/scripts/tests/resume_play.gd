@@ -204,7 +204,7 @@ func _play(id: String, k: String) -> void:
 
 ## The marks without those that go by what others happened to do: how much fell out of a cart, and how long the drivers of
 ## that day waited. The streets fill anew when a career is opened, so those are never twice the same.
-const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited", "Stepped into a lane", "without the vest"]
+const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited", "Stepped into a lane", "Stepped out in front", "without the vest"]
 ## And a bus is out in it the whole way: what it meets there is never the same twice.
 const BUS_LUCK := ["Hit something", "Braked hard", "Ran the wheels over", "A rough ride", " late at ", "Took "]
 

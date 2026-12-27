@@ -90,7 +90,7 @@ static func vehicle(w: RadioWorld, n: int) -> RadioShop:
 	b.collision_layer = 1
 	b.collision_mask = 0
 	# The body, and the cab on it: [half the width, bottom, top, front, back].
-	for q: Array in {"police": [[0.92, 0.15, 0.98, -2.4, 2.4], [0.70, 0.98, 1.45, -0.7, 1.2]], "pickup": [[0.97, 0.2, 1.15, -2.8, 2.8], [0.80, 1.15, 1.84, -1.3, 0.7]], "engine": [[1.2, 0.2, 3.0, -4.85, 4.85]]}[kind]:
+	for q: Array in {"police": [[0.96, 0.2, 1.12, -2.5, 2.45], [0.76, 1.12, 1.78, -1.0, 2.1]], "pickup": [[0.97, 0.2, 1.15, -2.8, 2.8], [0.80, 1.15, 1.84, -1.3, 0.7]], "engine": [[1.2, 0.2, 3.0, -4.85, 4.85]]}[kind]:
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(q[0] * 2.0, q[2] - q[1], q[4] - q[3])
@@ -128,7 +128,7 @@ static func vehicle(w: RadioWorld, n: int) -> RadioShop:
 	s._radio = head
 	# The antenna: on the trunk's lid, or on an arm at the back of an engine.
 	var whip := RadioArt.whip()
-	var up: Vector3 = {"police": Vector3(0.34, 1.02, z - 0.42), "pickup": Vector3(0.87, 1.19, z - 0.45), "engine": Vector3(0.72, 1.62, z + 0.10)}[kind]
+	var up: Vector3 = {"police": Vector3(0.55, 1.745, z - 1.05), "pickup": Vector3(0.87, 1.19, z - 0.45), "engine": Vector3(0.72, 1.62, z + 0.10)}[kind]
 	whip.position = up
 	s.add_child(whip)
 	var k2 := {}
