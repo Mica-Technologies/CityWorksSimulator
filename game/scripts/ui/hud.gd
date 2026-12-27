@@ -370,6 +370,14 @@ func toast(text: String, kind := "info") -> void:
 	tw.tween_callback(p.queue_free)
 
 
+## Takes messages back that begin like this, once a page says the same.
+func unsay(begins: String) -> void:
+	for p in _toasts.get_children():
+		if (p.get_child(0) as Label).text.begins_with(begins):
+			_toasts.remove_child(p)
+			p.queue_free()
+
+
 func _fit(p: Control) -> void:
 	var b := UI.box(Color(UI.DARK.SURFACE, 0.94), 6, 12)
 	b.border_color = p.get_meta("edge")

@@ -220,9 +220,26 @@ static func _side(s: Solid, g: Solid, k: float, plain: bool) -> void:
 	s.tube([Vector3(k * (WIDE - 0.058), BELT, GLASS + 0.085), Vector3(k * (top - 0.040), ROOF - 0.14, GLASS + 0.350)], 0.046, "liner", 10)
 
 
-## An orange stripe with a thin white line of foil along either edge, over the door and out on the fender.
+## The stripe of the city's own trucks, orange unless the map has another color for it.
+static func paint() -> String:
+	var own: Array = Maps.livery("works", [])
+	return (str(own[0]) if own.size() == 4 else "#e2580a") + ":0.32:0:0.5"
+
+
+## The color of its letters, and the two lines on the door.
+static func letters() -> Color:
+	var own: Array = Maps.livery("works", [])
+	return Color.html(str(own[1])) if own.size() == 4 else Color(0.09, 0.21, 0.36)
+
+
+static func words() -> Array:
+	var own: Array = Maps.livery("works_words", [])
+	return (own if own.size() == 2 else Fleet.WORDS).map(func(w: String) -> String: return w.format({"CITY": Maps.city()}).to_upper())
+
+
+## The stripe with a thin white line of foil along either edge, over the door and out on the fender.
 static func stripe(s: Solid, k: float) -> void:
-	for q: Array in [[1.255, 1.385, "#e2580a:0.32:0:0.5"], [1.240, 1.249, "#c9ccce:0.2:0.5:0.4"], [1.391, 1.400, "#c9ccce:0.2:0.5:0.4"]]:
+	for q: Array in [[1.255, 1.385, paint()], [1.240, 1.249, "#c9ccce:0.2:0.5:0.4"], [1.391, 1.400, "#c9ccce:0.2:0.5:0.4"]]:
 		s.span(Vector3(minf(k * WIDE, k * (WIDE + 0.0022)), q[0], GLASS + 0.085), Vector3(maxf(k * WIDE, k * (WIDE + 0.0022)), q[1], BACK - 0.06), q[2], 0.0)
 
 
@@ -357,7 +374,7 @@ static func far(s: Solid, rear: float, low := 1.255) -> void:
 	s.span(Vector3(-WIDE + 0.07, ROOF - 0.13, GLASS + 0.2), Vector3(WIDE - 0.07, ROOF, BACK), "white", 0.0)
 	for k: float in [-1.0, 1.0]:
 		if low > 0.0:
-			s.span(Vector3(minf(k * WIDE, k * (WIDE + 0.01)), low, GLASS), Vector3(maxf(k * WIDE, k * (WIDE + 0.01)), low + 0.13, BACK), "#e2580a:0.35", 0.0)
+			s.span(Vector3(minf(k * WIDE, k * (WIDE + 0.01)), low, GLASS), Vector3(maxf(k * WIDE, k * (WIDE + 0.01)), low + 0.13, BACK), paint().get_slice(":", 0) + ":0.35", 0.0)
 		s.span(Vector3(minf(k * 1.19, k * 1.39), BELT, GLASS + 0.05), Vector3(maxf(k * 1.19, k * 1.39), BELT + 0.66, GLASS + 0.15), "trim", 0.0)
 		for z: float in [AXLE, rear]:
 			var w := 0.28 if z == AXLE else 0.60

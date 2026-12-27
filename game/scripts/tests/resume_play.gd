@@ -13,7 +13,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"], "parking": ["limit", "hydrant"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"], "parking": ["limit", "hydrant"],
 }
 
 var t: Node
@@ -59,7 +59,7 @@ func call_() -> void:
 			await _run(id, k, -1)
 			whole = got
 		always = where == "all"
-		name_ = where if where not in ["all", "middle"] and not where.is_valid_int() else ""
+		name_ = where if where not in ["all", "middle"] and not where.is_valid_int() else ("filling" if k == "thirst" else "")
 		await _run(id, k, int(where) if where.is_valid_int() else maxi(1, n / 2))
 		always = false
 		name_ = ""
@@ -204,6 +204,17 @@ func _play(id: String, k: String) -> void:
 			var a := SnowHalf.new(t)
 			a.half = self
 			await a.job(k)
+		"sweep":
+			var a := SweepHalf.new(t)
+			a.half = self
+			# The same weather for both, or one of them needs no water.
+			game.main.sky.weather = SkyDome.CLEAR
+			game.main.sky.drizzle = false
+			game.main.sky.settle()
+			game._weather_t = 1.0e6
+			# "thirst": the same street, with a tank that runs out on it.
+			game.work.truck.tank = 9.0 if k == "thirst" else game.work.truck.cask
+			await a.job("route" if k == "thirst" else k)
 		"sanitation":
 			# In practice the truck changes by itself when the job is taken; in a career the call was planned for it.
 			var lesson: bool = game.work.practice
@@ -395,7 +406,7 @@ func leave(id: String) -> void:
 		if bare:
 			now = now.map(func(q: Array) -> Array: return [q[0].get_slice(": ", 0) if q[0].ends_with(" left") else q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
-		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and (["shut", "lock", "on the truck", "in the car", "Pump off", "Blade up, spreader off"] + (["On the scene"] if drove else [])).any(func(q: String) -> bool: return q in now[i][0]) or full and now[i][0] == "Nothing left lying around" and was[i][0] == now[i][0] and now[i][1] or id == "shut" and now[i][0] == "Check the train" and now[i][1] or "rooms searched" in was[i][0] and now[i][0] >= was[i][0])
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and (["shut", "lock", "on the truck", "on the sweeper", "on the vacuum truck", "in the car", "Pump off", "Fan off", "blower off", "everything off", "Blade up, spreader off"] + (["On the scene"] if drove else [])).any(func(q: String) -> bool: return q in now[i][0]) or full and now[i][0] == "Nothing left lying around" and was[i][0] == now[i][0] and now[i][1] or id == "shut" and now[i][0] == "Check the train" and now[i][1] or "rooms searched" in was[i][0] and now[i][0] >= was[i][0])
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
@@ -507,6 +518,13 @@ class RoadHalf extends RoadPlay:
 
 
 class SnowHalf extends PlowPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class SweepHalf extends SweepPlay:
 	var half: ResumePlay
 	func obey(st: Dictionary) -> void:
 		if not await half.between(st.id):
