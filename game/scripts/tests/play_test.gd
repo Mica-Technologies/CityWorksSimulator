@@ -27,6 +27,8 @@ func _go() -> void:
 	var watch := LaneWatch.on(game.main.traffic)
 	if part == "menus":
 		await _menus()
+	elif part == "hour":
+		await HourPlay.new(self).call_()
 	elif part == "title":
 		await game.title()
 		await pic("title")
@@ -57,6 +59,8 @@ func _go() -> void:
 		GameState.trade = "fire"
 		await game.begin("practice")
 		await AlarmTest.new(self).call(part)
+	elif part.begins_with("dry"):
+		await DryPlay.new(self).run(part)
 	elif part.begins_with("power"):
 		GameState.trade = "power"
 		await game.begin("practice")

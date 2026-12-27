@@ -58,7 +58,7 @@ for (const [name, own] of Object.entries(STYLES)) {
 }
 
 for (const dir of process.argv.slice(2)) {
-	const own = styleOf(JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8')).style), have = new Set(Object.keys(prefabs(own.prefabs))), found = {}, walls = new Set();
+	const map = JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8')), own = styleOf(map.style), have = new Set(Object.keys(prefabs(own.prefabs, map))), found = {}, walls = new Set();
 	for (const file of fs.readdirSync(path.join(dir, 'chunks'))) {
 		const b = fs.readFileSync(path.join(dir, 'chunks', file)), r = zlib.inflateSync(b.subarray(4)), l = r.readUInt32LE(0), h = JSON.parse(r.subarray(8, 8 + l).toString());
 		for (const i of h.instances) found[i.name] = (found[i.name] || 0) + i.n;
@@ -67,7 +67,7 @@ for (const dir of process.argv.slice(2)) {
 	for (const k of Object.keys(found)) ok(have.has(k) || k.startsWith('car_'), `${dir}: ${k} stands there and is not of ${own.id}`);
 	for (const k of walls) ok(own.facades.includes(k), `${dir}: a wall of style ${k}`);
 	// What the style has is also used: a piece that never finds room is as good as missing.
-	if (path.basename(dir) === 'testdry') {
+	if (path.basename(dir) === 'testlook') {
 		const unused = Object.keys(own.prefabs).filter((k) => !found[k] && !k.endsWith('~far') && !['shelter', 'crane_quay'].includes(k));
 		ok(unused.length === 0, `never put up: ${unused.join(', ')}`);
 		ok(own.facades.every((k) => walls.has(k)), `walls never built: ${own.facades.filter((k) => !walls.has(k)).join(', ')}`);
