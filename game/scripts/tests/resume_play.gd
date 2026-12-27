@@ -328,6 +328,9 @@ func leave(id: String) -> void:
 	var over: bool = GameState.args.has("over") or c.pack_job().is_empty()
 	t.ok(not over or GameState.args.has("over") or c is PoliceTrade and not c.event.is_empty() and not c.event.settled, "%s at %s: the job can be written down" % [kind, id])
 	c.practice = false
+	# A career keeps count of the time of day, which practice does not.
+	if c is Crew:
+		c.now = c.day() * 1440.0 + game.signals.clock / 60.0
 	game.keeper.forced = true
 	t.ok(game.save_now(), "%s at %s: saved" % [kind, id])
 	game.keeper.forced = false
