@@ -32,7 +32,7 @@ func request_tow(at: Vector3) -> bool:
 	var best := {}
 	var near := 80.0
 	for e in game.crashes.events:
-		var d: float = game.crashes.middle(e).distance_to(at)
+		var d: float = game.crashes.nearest(e, at).distance_to(at)
 		if d < near and not e.wrecks.is_empty() and not is_same(e, game.tow.event):
 			near = d
 			best = e
@@ -247,7 +247,8 @@ func _go(r: Dictionary, delta: float) -> void:
 	var c: Traffic.Car = r.truck
 	# Nobody hooks up a car while the medics are still at it.
 	var kept: bool = not r.has("car") and game.crashes.kept.is_valid() and game.crashes.kept.call(e)
-	if not kept and c.stopped > 2.0 and c.pos.distance_to(_mid(r)) < (60.0 if c.stopped < 15.0 else 160.0):
+	# Once it has taken one it is there, and the rest is fetched too, even a car that was thrown a long way.
+	if not kept and c.stopped > 2.0 and (not r.cargo.is_empty() or c.pos.distance_to(_mid(r)) < (60.0 if c.stopped < 15.0 else 160.0)):
 		c.trouble = 1.0
 		r.work += delta
 		if r.work > (EACH_ASKED if r.asked else EACH):

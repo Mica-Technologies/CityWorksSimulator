@@ -69,6 +69,7 @@ What has landed since the second pre-release.
 - **Recovery operator:** the winch stops and tells you when the car is caught on something or about to tip over beside the bed.
   If you can't get it any farther, call the yard for a hand from the Jobs page. That costs you a few points
 - **Recovery operator:** skipping the drive no longer puts your truck on top of a parked car
+- The city's tow truck comes to a crash even when one of the cars was thrown far down the street, and fetches that one too
 - **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
   auction
 - **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,

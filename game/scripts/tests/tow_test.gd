@@ -1138,7 +1138,10 @@ func _officers(game: Game, site: SignalSite, at: Vector3, f: Vector3) -> void:
 			break
 	await steps(60)
 	check(not game.tow_service.coming(ev), "nobody is sent to a crash that an officer has in hand")
-	check(game.tow_service.request_tow(at) and game.tow_service.coming(ev), "until the officer asks")
+	# One of them has ended up far away. The other still lies here.
+	ev.wrecks[0].global_position += f * 138.0
+	check(game.crashes.middle(ev).distance_to(at) < 20.0, "a car that was thrown far off does not take the scene with it, %.0f m" % game.crashes.middle(ev).distance_to(at))
+	check(game.tow_service.request_tow(at) and game.tow_service.coming(ev), "until the officer asks (%d cars, %s m away)" % [ev.wrecks.size(), ev.wrecks.map(func(w: Wreck) -> float: return snappedf(w.global_position.distance_to(at), 0.1))])
 	for i in 60 * 90:
 		await get_tree().physics_frame
 		if ev.wrecks.is_empty():
