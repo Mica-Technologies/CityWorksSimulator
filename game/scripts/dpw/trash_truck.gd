@@ -501,10 +501,7 @@ func clear_jam() -> String:
 		return "Press STOP before you reach in."
 	if packer.faults.jam != "free":
 		return "It's wedged. Run REVERSE first, then STOP, then use the hook."
-	packer.faults.erase("jam")
-	for i in packer.hopper:
-		i.c = minf(float(i.c), 0.5)
-		i.s = 0.0 if p.type == "rear" else 0.5
+	packer.unjam()
 	GameState.deed.emit("jam_cleared", null, null)
 	return ""
 

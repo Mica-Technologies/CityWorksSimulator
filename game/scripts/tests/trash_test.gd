@@ -33,9 +33,11 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
 			map_id = a.trim_prefix("--map=")
-		if a in ["--only=tips", "--only=full", "--only=rounds"]:
+		if a in ["--only=tips", "--only=full", "--only=rounds", "--only=faults"]:
 			if a == "--only=rounds":
 				_rounds()
+			elif a == "--only=faults":
+				_faults()
 			elif a == "--only=tips":
 				await _tips()
 			else:
@@ -701,6 +703,29 @@ func _faults() -> void:
 	k.press("reverse")
 	spin(k, 40.0, func() -> bool: return k.cycle == "")
 	check(k.faults.jam == "free", "reverse lets go of it")
+	# Too much that is hard at once jams it. It must not jam for ever: each time it is cleared, more goes under.
+	for kind: String in ["rearhog", "packmule", "sidekick", "overlord"]:
+		for load_: Array in [["fridge", "fridge", "fridge"], ["fridge", "bookcase", "fridge", "fridge"], ["fridge", "fridge", "fridge", "armchair"], ["fridge", "bookcase", "fridge", "washer"], ["washer", "fridge", "washer", "sofa"]]:
+			k = machine(kind)
+			k.kg = float(k.spec.payload) * 0.5
+			k.m3 = k.room() * 0.5
+			k.press("pto")
+			k.press("throttle")
+			for q: String in load_:
+				put(k, q)
+			var jams := 0
+			for n in 14:
+				if k.hopper.is_empty():
+					break
+				k.press("pack")
+				spin(k, 90.0, func() -> bool: return k.cycle == "")
+				if k.faults.has("jam"):
+					jams += 1
+					k.press("reverse")
+					spin(k, 90.0, func() -> bool: return k.cycle == "")
+					k.unjam()
+			check(k.hopper.is_empty() and jams < 4, "%s: %s goes in after %d jams, %d left" % [kind, ", ".join(load_), jams, k.hopper.size()])
+	k = machine("rearhog")
 	k = machine("rearhog")
 	k.faults.slow = true
 	k.press("pto")

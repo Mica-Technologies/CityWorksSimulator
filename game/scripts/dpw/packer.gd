@@ -173,6 +173,16 @@ func take(i: Dictionary) -> void:
 	mix[i.kind] = int(mix.get(i.kind, 1)) - 1
 
 
+## What was wedged has been pulled straight with the hook. It has been bent already and gives more easily the next time,
+## so that a hopper full of refrigerators goes under in the end.
+func unjam() -> void:
+	faults.erase("jam")
+	for i in hopper:
+		i.c = minf(float(i.c), 0.5)
+		i.s = 0.0 if type == "rear" else 0.5
+		i.give = float(i.get("give", 1.0)) * 0.5
+
+
 # ---------------------------------------------------------------- the controls
 
 ## Presses a button. What is wrong comes back in words, or nothing.
@@ -465,7 +475,7 @@ func _resistance() -> float:
 	var push := 0.0
 	var kn := 0.0
 	for i in hopper:
-		kn += float(TrashItem.KINDS[i.kind].get("kn", 1.0)) * (1.0 - 0.4 * float(i.c)) if float(i.squeezed) > 0.0 else 0.0
+		kn += float(TrashItem.KINDS[i.kind].get("kn", 1.0)) * float(i.get("give", 1.0)) * (1.0 - 0.4 * float(i.c)) if float(i.squeezed) > 0.0 else 0.0
 	if type == "rear":
 		if step == 2:
 			push = (1.0 - sweep) * 0.35 * minf(1.5, hopper_full()) + kn / 95.0
