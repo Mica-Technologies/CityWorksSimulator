@@ -1128,7 +1128,7 @@ func _think(c: Car) -> void:
 	elif rule and rule.swings(c):
 		c.dodge = rule.lat
 		top = minf(top, FlagZone.CRAWL)
-		if rule.turns and rule.lat < -1.0 and rule.b - c.s < 12.0:
+		if rule.turns and rule.lat < -1.0 and rule.till(c) - c.s < 12.0:
 			top = minf(top, 4.0)         # it has to come back in soon
 	elif rule and rule.beside(c.s) and not c.beacon:
 		c.dodge = 1.7 if c.lat > 0.6 and _passed_by(c) < 30.0 else 0.0
