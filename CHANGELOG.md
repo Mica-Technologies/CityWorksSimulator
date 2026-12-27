@@ -24,6 +24,8 @@ What has landed since the third pre-release.
 
 ### Fixed
 
+- **Traffic signals:** the lesson and the calls about a railroad crossing no longer ask for the RAIL TEST over and over. A test call
+  for a fire engine that was still on kept it from counting. If something is in the way, you're told what it is
 - When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
   parked car, or down in the paving of a building's lot
 - **Metro:** a train you left between two stations is back at its last platform. It could come back in the tunnel with its

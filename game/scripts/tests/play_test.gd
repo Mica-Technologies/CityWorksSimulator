@@ -609,6 +609,36 @@ func _west_look() -> void:
 	await WestLook.new(self).run()
 
 
+## The railroad lesson, started as a player starts it. On the way ENTER is pressed on something else of the PREEMPT page: a test
+## call for a fire engine that stays on, or the RAIL TEST before there is anything to test. It is asked for once afterwards.
+func _walk_rail() -> void:
+	if not game.signals.sites.any(func(q: SignalSite) -> bool: return Jobs.suits("rail_stuck", q)):
+		print("no railroad crossing on this map")
+		return
+	for field: String in ["", "PH", "RAIL TEST"]:
+		await game.lesson("preempt")
+		ok(not game.jobs.active.is_empty() and game.jobs.active.kind == "rail_stuck" and game.jobs.practice, "the railroad lesson is on")
+		var s: SignalSite = game.jobs.active.site
+		var state := {"pressed": false, "asked": 0, "test": 0.0}
+		between = func(step: String) -> bool:
+			if field != "" and not state.pressed and step == "INPUT says TRAIN.":
+				state.pressed = true
+				var pan: FrontPanel = game.signals.cabs[s.id].panel
+				pan.cursor = pan._f.find_custom(func(f: Dictionary) -> bool: return f.name.begins_with(field))
+				pan.key("ENTER")
+				ok(s.ctl.preempt > 0 if field == "PH" else s.ctl.rail_test > 0.0, "%s: the key starts it" % field)
+			if s.ctl.rail_test > 0.0 and state.test <= 0.0 and game.jobs.mended(game.jobs.active):
+				state.asked += 1
+			state.test = s.ctl.rail_test
+			return false
+		await _follow("rail_stuck", "")
+		between = Callable()
+		ok(state.pressed or field == "", "%s was pressed on the way" % field)
+		ok(state.asked == 1, "%s: one rail test after the repair is enough: %d" % [field, state.asked])
+		s.ctl.preempt = 0
+		s.ctl.rail_test = 0.0
+
+
 ## What somebody changed in the controller on the way is put back by the walk-through as well, before it lets the call go.
 func _walk_left() -> void:
 	var marked := [false]
