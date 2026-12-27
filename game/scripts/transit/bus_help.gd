@@ -11,7 +11,7 @@ var _said := UI.label("", 21, UI.DARK.TEXT)
 var _answers := VBoxContainer.new()
 var _left := 0.0
 var _caps: Array[Control] = []
-var _lit: Array[int] = []             # of each key: 1 lit, 0 not, -1 not known yet
+var _lit: Array[int] = []             # of each key: 1 lit, 2 asked for, 0 not, -1 not known yet
 var _set := -1                       # Keys.times when the panel was made
 var _for: Passenger
 
@@ -30,6 +30,7 @@ func _ready() -> void:
 	_keys.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_keys.offset_left = 24
 	_keys.offset_bottom = -22
+	_keys.add_to_group("hud_corner")
 	_grid.columns = 2
 	_grid.add_theme_constant_override("h_separation", 14)
 	_grid.add_theme_constant_override("v_separation", 3)
@@ -72,10 +73,16 @@ static func _on(s: BusSystems, what: String) -> bool:
 	return false
 
 
+## The bus itself says something.
+func tell(text: String) -> void:
+	_said.text = text
+	_left = 4.0 * GameState.toast_time
+
+
 ## Somebody aboard says something.
 func say(text: String) -> void:
 	_said.text = "\"%s\"" % text
-	_left = 5.0
+	_left = 5.0 * GameState.toast_time
 
 
 func _process(delta: float) -> void:
@@ -99,11 +106,16 @@ func _process(delta: float) -> void:
 		return
 	if _set != Keys.times:
 		_build()
+	_show(b.sys, crew.riders.wanted() if crew.riders and is_instance_valid(crew.riders) else "")
+
+
+## The keys in their colors: green for what is on, amber for what somebody waits for.
+func _show(s: BusSystems, asked: String) -> void:
 	for i in _caps.size():
-		var on := int(_on(b.sys, CityBus.KEYS[i][1]))
+		var on := 2 if CityBus.KEYS[i][1] == asked else int(_on(s, CityBus.KEYS[i][1]))
 		if on != _lit[i]:
 			_lit[i] = on
-			_caps[i].modulate = UI.DARK.GREEN.lightened(0.35) if on else Color.WHITE
+			_caps[i].modulate = [Color.WHITE, UI.DARK.GREEN.lightened(0.35), UI.DARK.AMBER][on]
 
 
 func _unhandled_input(e: InputEvent) -> void:

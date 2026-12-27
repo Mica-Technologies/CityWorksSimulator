@@ -327,9 +327,9 @@ static func _ped(k: StockKit, a: PackedStringArray) -> void:
 	var lens := SurfaceTool.new()
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 	lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	Hardware.ped_head(kit, lens, Transform3D.IDENTITY, word(a, 1, "black"), 0, 0)
+	Hardware.ped_head(kit, lens, Transform3D.IDENTITY, word(a, 1, "black"), 0, word(a, 2, "bare"))
 	k.take(kit)
-	k.box("#0b0b0d", v3(-0.215, -0.215, 0.008), v3(0.215, 0.215, 0.012), 0.0)
+	k.box("#0b0b0d", v3(-0.202, -0.202, -0.009), v3(0.202, 0.202, -0.005), 0.0)
 
 
 static func _button(k: StockKit, _a: PackedStringArray) -> void:
@@ -372,7 +372,7 @@ static func _head_rack(k: StockKit, a: PackedStringArray) -> void:
 		var i := 0
 		while x < h - 0.3:
 			k.at = Transform3D(Basis(Vector3.UP, 0.0 if row < 0 else PI), v3(x, 0.258 + 0.245, row * 0.20))
-			k.stamp(piece("ped:black" if (i + int(row)) % 3 else "ped:yellow"))
+			k.stamp(piece(["ped:yellow", "ped:black:hood", "ped:black"][posmod(i + int(row), 3)]))
 			x += 0.56
 			i += 1
 	k.at = Transform3D.IDENTITY
@@ -1001,29 +1001,10 @@ static func _vehicle(k: StockKit, a: PackedStringArray) -> void:
 	k.vehicle(word(a, 1, "sedan"), c)
 
 
-## A second bucket truck, its boom laid along its back.
-static func _bucket_truck(k: StockKit, _a: PackedStringArray) -> void:
-	k.vehicle("bucket", Color(0.86, 0.86, 0.84))
-	var t := v3(0, 2.02, -0.10)
-	k.turn("yard_white", v3(0, 1.80, -0.10), [[0.0, 0.0], [0.30, 0.0], [0.30, 0.12], [0.22, 0.20], [0.0, 0.20]], 18)
-	for s: float in [-1.0, 1.0]:
-		k.box("v:white", v3(s * 0.17 - 0.02, 1.98, -0.32), v3(s * 0.17 + 0.02, 2.38, 0.14), 0.01)
-	k.bar("v:white", v3(0, 2.26, -0.35), v3(0, 2.30, 3.30), 0.20, 0.24)
-	k.rod("dark", v3(0.0, 2.05, 0.1), v3(0, 2.20, 1.3), 0.045, 10)
-	k.rod("worn", v3(0.0, 2.17, 1.1), v3(0, 2.24, 1.9), 0.026, 8)
-	k.rod("v:white", v3(-0.26, 2.30, 3.22), v3(0.14, 2.30, 3.22), 0.15, 14)
-	k.bar("v:white", v3(-0.24, 2.36, 3.30), v3(-0.24, 2.52, -1.7), 0.16, 0.18)
-	k.bar("hw:face", v3(-0.24, 2.44, 1.0), v3(-0.24, 2.525, -1.75), 0.13, 0.15)
-	# The bucket, over the cab.
-	k.box("v:white", v3(-0.60, 1.0 + 1.42, -2.62), v3(0.06, 1.0 + 2.42, -1.86), 0.05)
-	k.box("dark", v3(-0.56, 3.40, -2.58), v3(0.02, 3.425, -1.90), 0.03)
-	k.box("dark", v3(-0.34, 2.40, -1.88), v3(-0.14, 2.75, -1.74), 0.01)
-	k.lathe("cone", v3(0.45, 0.70, 3.86), v3(0.45, 1.5, 3.86), [[0.15, 0.0], [0.03, 0.66], [0.0, 0.67]], 12)
-	for s: float in [-1.0, 1.0]:
-		var keep := k.at
-		k.at = k.at * Transform3D(Basis(Vector3.UP, -s * PI / 2), v3(s * 1.178, 1.52, 1.1))
-		k.text("ink", "TRAFFIC SIGNALS", 0.13, v3(0, 0, 0), 2.6)
-		k.at = keep
+## A bucket truck in its bay, its boom at rest. "bucket_truck:power": the power company's.
+static func _bucket_truck(k: StockKit, a: PackedStringArray) -> void:
+	var kind := "bucket:plain" if word(a, 1, "") == "power" else "bucket"
+	k.vehicle(kind, Fleet.colour(kind).linear_to_srgb())
 
 
 # ---------------------------------------------------------------- the fire department
@@ -1067,12 +1048,7 @@ static func _kit_marks(k: StockKit) -> void:
 
 static func _police(k: StockKit, a: PackedStringArray) -> void:
 	k.vehicle("police", Color(0.90, 0.90, 0.89))
-	k.box("v:tail", v3(-0.56, 1.50, -0.29), v3(-0.06, 1.594, -0.01), 0.012)
-	k.box("#0f2f8a", v3(0.06, 1.50, -0.29), v3(0.56, 1.594, -0.01), 0.012)
-	for s: float in [-1.0, 1.0]:
-		k.box("#15306b", v3(s * 0.914 - 0.008, 0.60, -0.92), v3(s * 0.914 + 0.008, 0.70, 1.20), 0.0)
-	_sides(k, "#15306b", "POLICE", 0.17, 0.926, 0.80, 0.02, 1.0)
-	_sides(k, "ink", word(a, 1, "12"), 0.09, 0.925, 0.80, -1.75)
+	_sides(k, "ink", word(a, 1, "12"), 0.085, 0.972, 0.93, -1.50)
 
 
 ## Boots with the trousers pushed down over them, ready to step into.

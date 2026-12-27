@@ -15,7 +15,7 @@ var lay: Lay
 var rigs := {}                       # kind -> Rig
 var riding: Rig = null
 var lane := -1
-var _dump: MeshInstance3D
+var _dump: LoadTruck
 var _dump_s := 0.0
 var _dump_to := 0.0
 const BEHIND := 25.0                          # the closed lane begins this far before the strip: the truck stands there
@@ -32,7 +32,7 @@ func _init() -> void:
 	icon = "road"
 	group = "Streets and signals"
 	company = Maps.agency("paving", "Paving contractor")
-	home = "paving"
+	home = Maps.at("paving")
 	blurb = "Milling, paving and rolling, and every pothole in between."
 	pitch = "Drive the milling machine, the sweeper, the tack truck, the paver and the roller, one after the other, down a lane you have closed. Check the mix when it arrives, and roll it while it's hot. Between the big jobs there are potholes, trenches, cracks and manholes."
 	channel = "City works"
@@ -45,7 +45,7 @@ func _init() -> void:
 		"screed_fuse": ["Fuse, 30 amp", 3, 6], "igniter": ["Screed burner igniter", 58, 2],
 	}
 	guide = [
-		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page takes you there. Parts are in the bins on the truck, and {meter} is the thermometer and the gauge. {down} climbs off a machine.\nWhen the paver needs mix, call the asphalt plant: it's under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the truck\"."],
+		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the Jobs page takes you there. Parts are in the bins on the truck, and {meter} is the thermometer and the gauge. {down} climbs off a machine.\nWhen the paver needs mix, call the asphalt plant: it's under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the truck\"."],
 		["Mill and fill", "The order never changes. Mill off the worn surface. Sweep it until no dust is left. Spray tack coat and let it break, which means it turns from brown to black. Lay the mat. Roll it."],
 		["Tack coat", "Tack is the glue between the old pavement and the new. On dust it sticks to the dust. If you pave over it while it's still brown, the mat slides. It breaks in a few minutes on a warm day."],
 		["The mix", "It leaves the plant at about 325°F and should reach the paver between 285 and 325. Put the thermometer into every load. Below about 250 it won't get tight no matter how long you roll it, so send it back."],
@@ -53,7 +53,7 @@ func _init() -> void:
 		["Rolling", "Right behind the screed, the mat has about 80 percent of the weight it would have with no air in it. Rolling brings it to between 92 and 97. Every pass over 220°F counts double. Below 175°F all it does is break stones. Keep the drums wet, or they pick up the mat."],
 		["The gauge", "Test in at least three places, well apart. Under 92 percent, water gets in. Over 97 there's no room left for the binder on a hot day, and tires leave ruts."],
 		["Potholes", "Throw-and-roll lasts a month. Cut square edges into solid pavement, dry it, tack the sides, fill in lifts of three inches or less, compact, and seal the joint."],
-		["Cracks", "Blow the crack out until it's dry and clean. The sealer has to be at 380 to 400°F. Any colder and it sits on top and peels off with the first plow."],
+		["Cracks", "Blow the crack out until it's dry and clean. The sealer has to be at 380 to 400°F. Any colder and it sits on top and peels off in the first year."],
 		["Manholes", "After an overlay a manhole sits low, and every wheel drops into it. Lay a straightedge across and measure. The riser has to match to within a quarter inch."],
 		["The screed burners", "No heat with gas in the tank means it's electrical. Follow the 12 volts: the battery, the fuse, the igniter. Voltage before the fuse but none after it means the fuse. Voltage at the igniter but no spark means the igniter."],
 	]
@@ -478,12 +478,11 @@ func call_load() -> void:
 
 func _load_comes(from: float) -> void:
 	var i: Dictionary = active.info
-	_dump = MeshInstance3D.new()
-	_dump.mesh = RigModels.mesh("dump")
+	_dump = LoadTruck.new()
 	add_child(_dump)
 	_dump_s = from
 	_dump_to = rigs.paver.s + 10.0
-	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), "Dump truck, 16 tons", func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
+	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), func() -> String: return "" if riding else ("Dump truck, 16 tons" if i.has("load_heat") else "Dump truck, tipping"), func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
 	u.second = _send_back
 	u.second_hint = func() -> String: return "Send it back to the plant" if i.has("load_heat") else ""
 	u.reach = 4.0
@@ -502,8 +501,8 @@ func _take_load() -> void:
 	i.laid_heat = i.load_heat
 	i.erase("load_heat")
 	r.mix = 15.0
-	_dump.mesh = RigModels.mesh("dump_up")
-	_dump_to = r.s + 7.4
+	_dump.up = true
+	_dump_to = r.s + 6.7
 	_noise(_dump.global_position, "clunk")
 
 
@@ -522,13 +521,16 @@ func _feed(delta: float) -> void:
 		return
 	var r: Rig = rigs.get("paver")
 	if r and r.mix > 0.0 and not active.info.has("load_heat"):
-		_dump_to = r.s + 7.4
-		if r.mix < 4.5:
-			_dump.mesh = RigModels.mesh("dump")
+		_dump_to = r.s + 6.7
+		# The hopper has it all by now: it lets its bed down and drives off, and the road ahead is clear to see again.
+		if r.mix < 10.0:
+			_dump.up = false
 			_dump_to = Lay.LONG + AWAY
 	elif r == null:
 		_dump_to = Lay.LONG + AWAY
+	var was := _dump_s
 	_dump_s = move_toward(_dump_s, _dump_to, delta * 3.4)
+	_dump.roll(_dump_s - was)
 	_dump.global_transform = Transform3D(Basis.looking_at(lay.heading(_dump_s), Vector3.UP), lay.spot(_dump_s, 0.0) + Vector3(0, 0.02, 0))
 	if _dump_s > Lay.LONG + AWAY - 1.0 and _dump_to > Lay.LONG + AWAY - 1.0:
 		_dump.queue_free()
@@ -743,15 +745,39 @@ func _cracks(l: Traffic.Lane) -> void:
 		_lines.append(pts)
 		_ribbon(k, pts, 0.018, Color(0.008, 0.008, 0.008), 0.95, 0.014)
 		var n := k
-		var u := _use("crack%d" % k, pts[8] + Vector3(0, 0.1, 0), Vector3(3.2, 0.3, 0.9), func() -> String: return "Crack, sealed" if i.cracks[n].sealed else ("Crack, clean and dry" if i.cracks[n].blown else "Crack, full of sand and seeds"), Callable(), "", func() -> void: _crack_work(n, pts), func() -> String: return "" if i.cracks[n].sealed else ("Blow it out with the hot lance" if not i.cracks[n].blown else ("Fill it" if Kit.has("crack_seal") else "Needs a block of crack sealer from the truck")), 1.3)
+		var u := _use("crack%d" % k, pts[8] + Vector3(0, 0.1, 0), Vector3(3.2, 0.3, 0.9), func() -> String: return "Crack, sealed" if i.cracks[n].sealed else ("Crack, clean and dry" if i.cracks[n].blown else "Crack, full of sand and seeds"), Callable(), "", func() -> void: _crack_work(n, pts), func() -> String: return "" if i.cracks[n].sealed else ("Blow it out with the hot lance" if not i.cracks[n].blown else ("Fill it with the wand" if i.get("melted", false) else "There's no sealer in the kettle yet")), 1.3)
 		u.rotation.y = atan2(-d.x, -d.z)
 	var ke := MeshInstance3D.new()
 	ke.mesh = RigModels.mesh("kettle")
 	var away := 7.6 if (game.truck.global_position - i.at).dot(i.dir) < 0.0 else -7.6
 	var at := _drop(i.at + i.dir * away + i.dir.cross(Vector3.UP) * 0.5)
+	ke.set_instance_shader_parameter("dirt", 0.4)
+	var hand := MeshInstance3D.new()
+	hand.name = "Hand"
+	hand.mesh = RigModels.mesh("kettle_hand")
+	hand.position = RigBodies.DIAL
+	hand.rotation.z = RigBodies.hand(70.0)
+	ke.add_child(hand)
 	_stand("kettle", ke, at)
 	ke.rotation.y = atan2(-i.dir.x, -i.dir.z)
-	_use("kettle_use", at + Vector3(0, 0.9, 0), Vector3(1.5, 1.8, 2.8), func() -> String: return "Sealer kettle, %d°F" % roundi(i.kettle), func() -> void: i.lit = not i.lit, func() -> String: return "Shut the burner off" if i.lit else "Light the burner")
+	_use("kettle_use", at + Vector3(0, 0.9, 0), Vector3(1.5, 1.8, 2.8), func() -> String: return "Sealer kettle, %d°F" % roundi(i.kettle), _burner, func() -> String: return "Shut the burner off" if i.lit else "Light the burner", _melt, func() -> String: return "" if i.get("melted", false) else ("Put the block in" if Kit.has("crack_seal") else "Needs a block of crack sealer from the truck"))
+
+
+func _burner() -> void:
+	var i: Dictionary = active.info
+	if not i.lit and not i.get("melted", false):
+		GameState.toast.emit("The kettle is empty. Put a block of sealer in first.", "warn")
+		return
+	i.lit = not i.lit
+
+
+## One block is enough for all of them: it melts in the kettle and goes on with the wand.
+func _melt() -> void:
+	var i: Dictionary = active.info
+	if i.get("melted", false) or Kit.draw("crack_seal").is_empty():
+		return
+	i.melted = true
+	_noise((things.kettle_use as Node3D).global_position, "clunk")
 
 
 func _ribbon(k: int, pts: Array, w: float, c: Color, rough: float, up: float) -> void:
@@ -794,7 +820,8 @@ func _crack_work(k: int, pts: Array) -> void:
 		GameState.toast.emit("At %d°F it just drags in strings. It needs 380." % roundi(i.kettle), "warn")
 		deed("cold_seal")
 		return
-	if Kit.draw("crack_seal").is_empty():
+	if not i.get("melted", false):
+		GameState.toast.emit("The kettle is empty. Put a block of sealer in first.", "warn")
 		return
 	c.sealed = true
 	_show_crack(k)
@@ -986,6 +1013,8 @@ func _work(delta: float) -> void:
 		_gauge()
 	elif i.has("kettle"):
 		i.kettle = move_toward(float(i.kettle), 388.0 if i.lit else 70.0, delta * (24.0 if i.lit else 1.0))
+		if things.get("kettle"):
+			(things.kettle.get_node("Hand") as Node3D).rotation.z = RigBodies.hand(i.kettle)
 	elif active.kind in HOLES:
 		i.heat = 58.0 + (float(i.heat) - 58.0) * exp(-0.0045 * delta) if float(i.heat) > 0.0 else 0.0
 		if Kit.tool == "meter" and game.player.target == things.hole and float(i.heat) > 0.0:
@@ -1149,7 +1178,7 @@ func card_line(j: Dictionary) -> String:
 
 func hints() -> Array:
 	if riding:
-		return [[Keys.title("forward") + " " + Keys.title("back"), "drive"], [Keys.title("left") + " " + Keys.title("right"), "steer"], [Keys.title("work"), (riding.spec(7)[1 if riding.on else 0] as String).to_lower()], [Keys.title("down"), "climb down"]]
+		return [[Keys.both("forward", "back"), "drive"], [Keys.both("left", "right"), "steer"], [Keys.title("work"), (riding.spec(7)[1 if riding.on else 0] as String).to_lower()], [Keys.title("down"), "climb down"]]
 	if Kit.tool == "meter" and big():
 		return [[Keys.title("work"), "keep the reading"]]
 	return []

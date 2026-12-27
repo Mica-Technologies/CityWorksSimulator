@@ -201,8 +201,8 @@ func _building(net: Dictionary) -> void:
 	homes.set_process(false)
 	homes.dress = BaseDress.new()
 	city.add_child(homes)
-	homes.setup(net.premises.filter(func(d: Dictionary) -> bool: return d.id == ShopDay.HOME))
-	var p := homes.find(ShopDay.HOME)
+	homes.setup(net.premises.filter(func(d: Dictionary) -> bool: return d.id == Maps.at("signals")))
+	var p := homes.find(Maps.at("signals"))
 	ok(p != null, "the map has the signal shop")
 	if p == null:
 		return

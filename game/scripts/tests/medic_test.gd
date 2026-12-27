@@ -23,6 +23,7 @@ func _ready() -> void:
 	_wrong()
 	_heart()
 	_marks()
+	_missing()
 	_trace()
 	_shapes()
 	await _poses()
@@ -230,12 +231,35 @@ func _marks() -> void:
 	less.call("No vital signs", "chest", "records", func(t: MedicTrade) -> void: t.active.info.got = {})
 	less.call("No questions", "chest", "records", func(t: MedicTrade) -> void: t.active.info.asked = {})
 	less.call("Nobody told", "chest", "records", func(t: MedicTrade) -> void: t.active.info.told = "")
+	less.call("Questions before the bleeding", "worker", "care", func(t: MedicTrade) -> void: t.active.info.first_aid = 120.0)
+	less.call("No second look after the treatment", "asthma", "records", func(t: MedicTrade) -> void: t.active.info.t_treat = 16.0)
+	var dark := _call("chest", func(t: MedicTrade) -> void:
+		t.active.info.t_there = 13.0
+		t.active.info.slow_there = 5.0
+		t.active.info.t_left = 25.0)
+	check(dark.total == 100, "Dark signals on the way cost no marks: %s" % dark)
 	var worst := _call("chest", func(t: MedicTrade) -> void:
 		t.blame(35, "Gave a shock while somebody was touching the patient")
 		t.patient.given.clear()
 		t.active.info.dx = "asthma")
 	check(worst.safety == 0 and worst.total <= 45, "A careless call is a bad one: %s" % worst)
 	check(MedicTrade._stars(100) == 5 and MedicTrade._stars(54) == 1, "stars")
+
+
+## What was not put back overnight costs time, and no call hangs on it.
+func _missing() -> void:
+	var t := MedicTrade.new()
+	t.patient = _here("chest")
+	t.active = {"kind": "chest", "deeds": [], "limit": 40, "info": {"stage": "scene"}}
+	var parts := Kit.PARTS
+	var stock := Kit.stock
+	Kit.PARTS = MedicKit.PARTS
+	Kit.stock = {"aspirin": 0}
+	check(not t._use_up("aspirin") and t.minutes >= 2.0, "aspirin that is not there costs time: %.1f minutes" % t.minutes)
+	check(t._use_up("aspirin"), "and somebody brings it, so that the call can go on")
+	Kit.PARTS = parts
+	Kit.stock = stock
+	t.free()
 
 
 func _trace() -> void:

@@ -31,13 +31,8 @@ static func _thing(s: String, p: Premises.Place, by: Dictionary) -> Variant:
 
 static func pack(t: FireTrade, fresh: Dictionary) -> Dictionary:
 	var p: Premises.Place = t.active.place
-	var now := Kept.take(p)
-	var gone: Array = fresh.devs.keys().filter(func(k: String) -> bool: return not now.devs.has(k))
-	for q: Array in [[now, fresh, "devs"], [now.egress, fresh.egress, "units"]]:
-		for k: String in q[0][q[2]].keys():
-			if q[1][q[2]].get(k) == q[0][q[2]][k]:
-				q[0][q[2]].erase(k)
-	var d := {"now": now, "gone": gone, "lists": {}, "told": p.fire.people_told}
+	var d := Kept.changed(p, fresh)
+	d.merge({"lists": {}, "told": p.fire.people_told})
 	for k: String in LISTS:
 		if t.active.has(k):
 			var q := {}
@@ -58,16 +53,7 @@ static func pack(t: FireTrade, fresh: Dictionary) -> Dictionary:
 static func unpack(t: FireTrade, d: Dictionary) -> void:
 	var p: Premises.Place = t.active.place
 	var w := t.wiring()
-	var full := Kept.take(p)
-	full.devs.merge(d.now.devs, true)
-	for k: String in d.gone:
-		full.devs.erase(k)
-	var units: Dictionary = full.egress.units
-	units.merge(d.now.egress.units, true)
-	for k: String in d.now:
-		if k != "devs":
-			full[k] = d.now[k]
-	full.egress.units = units
+	var full := Kept.whole(p, d)
 	if d.fitted:
 		match t.active.kind:
 			"ex_missing": p.fire.egress.hang(t.active.fault.unit)

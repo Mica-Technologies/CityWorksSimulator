@@ -38,6 +38,9 @@ func _report(v: VBoxContainer) -> void:
 		for k in 2:
 			if i.measured.has(k):
 				b.add_child(w._words("Skid %d: %s from the first mark to where it stands." % [k + 1, PoliceTrade.feet(i.measured[k])], 17))
+				if i.get("at_least", {}).has(k):
+					var q: Array = i.at_least[k]
+					b.add_child(w._words("On a %s road that takes at least %d mph%s." % [q[1], q[0], ". The limit is %d" % q[2] if q[2] > 0 else ""], 17, UI.MUTED))
 		b.add_child(w._words("The signal had %s when you got there." % ("no power" if c.active.truth == "dark" else "power, and it was running normally"), 17))
 	for q: Array in i.said:
 		b.add_child(w._words("%s: \"%s\"" % q, 17))
@@ -94,7 +97,47 @@ class Diagram extends Control:
 			draw_rect(Rect2(Vector2(-0.95, -q.length / 2.0) * k, Vector2(1.9, q.length) * k), UI.ACCENT)
 			draw_rect(Rect2(Vector2(-0.75, -q.length * 0.28) * k, Vector2(1.5, 0.8) * k), Color(0.1, 0.12, 0.15))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			draw_string_outline(font, at + Vector2(12, -8), q.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color.BLACK)
-			draw_string(font, at + Vector2(12, -8), q.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+		var ats: Array = list.map(func(q: Dictionary) -> Vector2: return mid + q.at * k)
+		var froms: Array = list.map(func(q: Dictionary) -> Vector2: return mid + q.from * k)
+		var wide: Array = list.map(func(q: Dictionary) -> float: return font.get_string_size(q.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x)
+		var boxes := names(ats, froms, wide, size)
+		for j in list.size():
+			var r: Rect2 = boxes[j]
+			var to := Vector2(clampf(ats[j].x, r.position.x, r.end.x), clampf(ats[j].y, r.position.y, r.end.y))
+			draw_line(ats[j], to, Color.BLACK, 3.5)
+			draw_line(ats[j], to, Color.WHITE, 1.5)
+			draw_rect(r, Color(0.07, 0.08, 0.10, 0.92))
+			draw_string(font, r.position + Vector2(6, 16), list[j].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 		draw_string(font, Vector2(10, 20), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 		draw_line(Vector2(16, 26), Vector2(16, 46), Color.WHITE, 2.0)
+
+	## Where the names go: each off to the side of its own car, clear of both cars, of the skids and of the other name.
+	static func names(ats: Array, froms: Array, wide: Array, room: Vector2) -> Array[Rect2]:
+		var out: Array[Rect2] = []
+		for j in ats.size():
+			var best := Rect2()
+			var least := INF
+			for far: float in [34.0, 56.0, 80.0, 110.0]:
+				for i in 16:
+					var way := Vector2.from_angle(TAU * i / 16.0)
+					var box := Vector2(wide[j] + 12.0, 22.0)
+					var mid: Vector2 = ats[j] + way * far + Vector2(signf(way.x) * box.x / 2.0 if absf(way.x) > 0.1 else 0.0, 0)
+					var r := Rect2(mid - box / 2.0, box)
+					var bad := far
+					if not Rect2(Vector2.ZERO, room).grow(-4.0).encloses(r):
+						bad += 10000.0
+					for q in out:
+						if q.grow(6.0).intersects(r):
+							bad += 5000.0
+					for n in ats.size():
+						for step in 9:
+							if r.grow(14.0 if step == 0 else 5.0).has_point((ats[n] as Vector2).lerp(froms[n], step / 8.0)):
+								bad += 1000.0
+						# Its line does not run over the other car, which would make it that one's name.
+						if n != j and Geometry2D.get_closest_point_to_segment(ats[n], ats[j], mid).distance_to(ats[n]) < 9.0:
+							bad += 300.0
+					if bad < least:
+						least = bad
+						best = r
+			out.append(best)
+		return out

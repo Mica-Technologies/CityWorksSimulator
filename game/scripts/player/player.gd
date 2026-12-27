@@ -313,10 +313,17 @@ func _let_through() -> void:
 			_through.remove_at(i)
 
 
-## Falling with nothing at all below: they are under the ground, or it is not there yet. Back onto it.
+## Falling with nothing at all below: they are under the ground, or it is not there yet. Back onto it. The same when the
+## floor they stood on a moment ago is over their head now, whatever is below: a tunnel, or a basement.
 func _catch() -> void:
 	var space := get_world_3d().direct_space_state
 	var p := global_position
+	if _stood != Vector3.INF and _stood.y - p.y > 1.5 and Vector2(p.x - _stood.x, p.z - _stood.z).length() < 3.0:
+		var over := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, _stood.y + 0.6, p.z), p + Vector3(0, 1.0, 0), 1))
+		if not over.is_empty() and over.normal.y > 0.7:
+			velocity = Vector3.ZERO
+			global_position = over.position + Vector3(0, 0.05, 0)
+			return
 	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.5, 0), p + Vector3(0, -200, 0), 3, [get_rid()])).is_empty():
 		return
 	velocity = Vector3.ZERO
@@ -499,7 +506,7 @@ func stun(seconds: float) -> void:
 func mop_feedback(left_mm: float) -> void:
 	if _mop_t <= 0.0:
 		_mop_t = 1.5
-		get_tree().call_group("hud", "toast", "Mopping: %.0f mm of water left here" % left_mm if left_mm > 0.5 else "That's dry")
+		get_tree().call_group("hud", "toast", "Mopping: %.2f in of water left here" % (left_mm / 25.4) if left_mm > 0.5 else "That's dry")
 
 
 var _goes_on := false

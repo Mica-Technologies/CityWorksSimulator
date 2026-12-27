@@ -13,9 +13,10 @@ const CAUSES := {
 	"controller_off": "The controller's switch had been left off", "supply": "The 24 volt supply had failed", "contactor": "The signal contactor wouldn't close",
 	"monitor": "The monitor itself had failed", "card": "The monitor's program card was not seated", "splice": "A bad splice in a handhole joined two wires",
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
-	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "turned": "A signal head had been knocked out of line",
+	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "walk_led": "A walk signal's module had failed", "turned": "A signal head had been knocked out of line",
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
-	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "surge": "Lightning had burned out the surge protector",
+	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "relay_flash": "A flash transfer relay made no contact in flash", "relay_open": "A flash transfer relay had burned contacts",
+	"supply_weak": "The 24 volt supply sagged as it warmed up", "surge": "Lightning had burned out the surge protector",
 	"evp_dead": "The preemption card had failed", "evp_stuck": "A preemption detector was calling with no engine there",
 	"cam_dead": "A detection camera had failed", "cam_dirty": "A detection camera's glass was dirty", "cam_aim": "A detection camera had been knocked out of aim", "zones": "The camera's zones were not on the lanes",
 	"fish_dead": "The overhead camera had failed", "radar_aim": "A radar had been knocked out of aim", "radar_dead": "A radar had failed", "puck_flat": "A wireless road sensor had a dead battery", "puck_hub": "The radio hub had failed",
@@ -53,7 +54,7 @@ const KINDS := {
 	"puck_hub": ["Every street gets a full green", ["Everybody gets a long green, whether they need it or not. It started all at once."], 60, 2200, 2],
 	"split": ["Left arrow too short", ["Three cars get through on the arrow, then it's red. The queue is out into the road."], 45, 320, 2],
 	"surge": ["Signals dark", ["Lightning hit close by. The street has power again, but the signal doesn't.", "The lights came back on after the storm. The traffic signal didn't."], 45, 520, 1],
-	"evp_dead": ["Engine 4 got no green", ["Fire department: we came through there last night with everything on and sat at a red. It used to change for us.", "Our driver says that signal doesn't see us anymore."], 40, 780, 1],
+	"evp_dead": ["{engine} got no green", ["Fire department: we came through there last night with everything on and sat at a red. It used to change for us.", "Our driver says that signal doesn't see us anymore."], 40, 780, 1],
 	"evp_stuck": ["One street gets all the green", ["It goes green for one street and stays there for two minutes, over and over, with nobody on it."], 50, 620, 2],
 	"rail_stuck": ["Side street never gets a green", ["No green on the street that crosses the track. Not once. And there's no train.", "We're stuck behind the crossing. The main road just goes and goes."], 45, 420, 2],
 	"rail_short": ["Cars left on the track", ["The gates came down behind a car and in front of another. It was sitting on the rails with nowhere to go.", "The railroad reports a near miss: a car stopped on the crossing at a red light with a train due."], 40, 520, 2],
@@ -63,7 +64,24 @@ const KINDS := {
 	"splice": ["Flash in wet weather", ["It flashes when it rains. It's raining now."], 70, 620, 2],
 	"ground": ["Signals dark", ["Dark. No flash, nothing. The shop on the corner has power."], 70, 660, 2],
 	"pole": ["Pole down", ["Police dispatch: a car has taken down a signal pole. The road is open but there are wires on the ground."], 120, 9200, 3],
+	"flasher": ["One street dark in flash", ["When it went to flash last night, one street had nothing at all. People drove straight through.", "Our officer put it in flash for a crash. Some of the lights flashed and the rest were dark. It looks fine now."], 45, 340, 1],
+	"walk_led": ["Walk signal dark", ["One of the walk signals is dark. You wait for the walk and can't tell when to go.", "The hand never lights up across from the bus stop. Half the people guess."], 40, 300, 0],
+	"relay_flash": ["One street dark in flash", ["It was in flash this morning, and one street had no lights at all. The other one was flashing.", "We put it in flash to work a crash. Two of the signals never lit up. It's running fine again now."], 45, 320, 2],
+	"relay_open": ["All flash", ["It went dark for our street for a second, and now it's flashing all around.", "Flashing red. It tries to start, and it's right back in flash."], 50, 340, 2],
+	"supply_weak": ["In and out of flash", ["It runs, then it flashes, then it runs again. All day long, all by itself.", "Your other tech came by and it was working. He left, and ten minutes later it was flashing."], 60, 880, 2],
 }
+## Faults that show only in flash: it has to be seen flashing again before the call is done.
+const IN_FLASH := ["flasher", "relay_flash"]
+## Causes that look alike from the street. The report offers these beside the true one.
+const ALIKE := [
+	["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "supply_weak", "relay_open", "monitor", "contactor", "splice"],
+	["police_off", "ground", "surge", "contactor"],
+	["button_stuck", "loop", "cam_dirty", "cam_dead", "radar_dead", "fish_dead", "puck_hub", "evp_stuck"],
+	["det_card", "cam_aim", "zones", "radar_aim", "puck_flat", "button_dead", "split", "rail_stuck", "stop_time"],
+	["clock", "yellow", "ped", "split", "bike_min", "rail_short"],
+	["led", "walk_led", "turned", "flasher", "relay_flash"],
+	["evp_dead", "evp_stuck"], ["rail_stuck", "rail_short"],
+]
 ## What an inspection may turn up.
 const FOUND := {
 	"none": "Nothing was wrong", "weak": "A load switch output was low: it is failing", "dim": "An LED module had gone dim",
@@ -72,6 +90,7 @@ const FOUND := {
 const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Signal engineer"]
 const STEPS := [0, 4, 10, 18, 30]
 
+static var _more := {}               # KINDS and those of this map
 var signals: Signals
 var open: Array[Dictionary] = []
 var active := {}
@@ -135,7 +154,7 @@ func fill(near: Vector3, count := 4) -> void:
 	var tries := 0
 	while open.size() < count and tries < 80:
 		tries += 1
-		var ids := KINDS.keys().filter(func(k: String) -> bool: return KINDS[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		var ids := kinds().keys().filter(func(k: String) -> bool: return kinds()[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
 		if ids.is_empty():
 			return
 		var kind: String = ids[_rng.randi() % ids.size()]
@@ -156,10 +175,26 @@ func _busy(s: SignalSite) -> bool:
 	return s.cab.m_state == Cabinet.M_FAULT or not s.cab.utility or open.any(func(j: Dictionary) -> bool: return j.site == s) or active.get("site") == s
 
 
+## The kinds of call there can be on this map: some hardware has faults of its own.
+static func kinds() -> Dictionary:
+	if not SignalGear.west():
+		return KINDS
+	if _more.is_empty():
+		_more = KINDS.merged(SignalGear.KINDS)
+	return _more
+
+
+static func causes() -> Dictionary:
+	return CAUSES.merged(SignalGear.CAUSES) if SignalGear.west() else CAUSES
+
+
 static func suits(kind: String, s: SignalSite) -> bool:
 	match kind:
+		"bbs": return s.d.cabinet.get("bbs", false)
 		"button_dead", "button_stuck": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
 		"ped": return s.d.crosswalks.any(func(c: Dictionary) -> bool: return c.len > 14.0)
+		"walk_led": return s.lamps.any(func(q: Dictionary) -> bool: return q.head < 0)
+		"relay_open": return not s.cab.red_pairs().is_empty()
 		"turned": return s.d.heads.any(func(q: Dictionary) -> bool: return q.mount == "arm")
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
@@ -169,19 +204,28 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"rail_stuck", "rail_short": return s.d.has("rail")
 		"surge", "contactor": return s.d.cabinet.kind != "rack_332"     # the rack cabinet has no contactor on its panel
 		"split": return s.ctl.prog.in_use[5] or s.ctl.prog.in_use[1]
-		"loop" when s.sees != "loop": return false
+		"loop": return s.sees == "loop" and _loop_of(s) >= 0
 		"cam_dead", "cam_dirty", "cam_aim": return s.sees in ["bullet", "thermal", "hybrid"]
 		"zones": return s.sees in Sensors.PICTURE
 		"fish_dead": return s.sees == "fisheye"
 		"radar_aim", "radar_dead": return s.sees == "radar"
 		"puck_flat", "puck_hub": return s.sees == "puck"
-		"det_card", "loop": return not s.ctl.detectors.is_empty() and s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.phase in [4, 8, 3, 7])
+		"det_card": return not s.ctl.detectors.is_empty() and s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.phase in [4, 8, 3, 7])
 	return true
 
 
+## The loop that breaks next. One that is broken already stays so until the road is cut, and the controller passes it over.
+static func _loop_of(s: SignalSite) -> int:
+	for i in s.carded():
+		var d: Dictionary = s.ctl.detectors[i]
+		if d.phase in [3, 4, 7, 8] and not d.get("open_loop", false) and not d.get("failed", false):
+			return i
+	return -1
+
+
 func make(kind: String, s: SignalSite) -> Dictionary:
-	var k: Array = KINDS[kind]
-	return {"kind": kind, "site": s, "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
+	var k: Array = kinds()[kind]
+	return {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
 
 
 ## Something has really happened at a signal, and there is a call about it. The damage is already done.
@@ -252,11 +296,11 @@ func _get_ready() -> void:
 
 # What somebody can have left changed at a signal without a job there: parts, switches, wires and the program.
 const LEFT := {
-	"site": ["fallen", "turned", "stuck_button", "bad_splice", "evp_bad", "leds", "sensors", "filed", "lamps"],
-	"cab": ["generator", "inlet", "breaker", "sw", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
+	"site": ["fallen", "turned", "stuck_button", "aps", "bad_splice", "evp_bad", "leds", "sensors", "filed", "lamps"],
+	"cab": ["generator", "inlet", "breaker", "sw", "bbs", "bypass", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
 	"ctl": ["prog", "clock_error"],
 }
-const DETECTOR := ["phase", "delay", "extend", "mode", "flat", "open_loop"]
+const DETECTOR := ["phase", "delay", "extend", "mode", "flat", "open_loop", "failed"]
 
 
 static func _parts(s: SignalSite) -> Dictionary:
@@ -302,7 +346,8 @@ func put_left(all: Dictionary) -> void:
 			Share.pour(to[k], d.get(k, {}).duplicate(true))
 		var l: Array = d.get("loops", [])
 		for i in mini(l.size(), s.ctl.detectors.size()):
-			for k in DETECTOR.size():
+			# An older save has fewer of them.
+			for k in mini(l[i].size(), DETECTOR.size()):
 				if l[i][k] != null:
 					s.ctl.detectors[i][DETECTOR[k]] = l[i][k]
 		if s.visited:
@@ -349,7 +394,7 @@ func inject(j: Dictionary) -> void:
 					n[_rng.randi() % n.size()].bad = "dim"
 				"drift": s.ctl.clock_error = [-430.0, -260.0, 260.0, 430.0][_rng.randi() % 4]
 				"det":
-					for i in mini(16, s.ctl.detectors.size()):
+					for i in s.carded():
 						if s.ctl.detectors[i].phase in [3, 4, 7, 8]:
 							c.cards[s.card_of(i)].bad = {"dead": true}
 							j.info.card = s.card_of(i)
@@ -366,9 +411,31 @@ func inject(j: Dictionary) -> void:
 			# Green stuck on while the other street has its turn.
 			c.ls[ph].bad = {"G": "short"}
 		"controller_dead": c.unit.bad = {"dead": true}
+		"flasher":
+			var sides := range(1, 17).filter(func(ch: int) -> bool: return c.used[ch] and c.flash_prog[ch] > 0).map(c.flash_side)
+			c.flasher.bad = {sides[_rng.randi() % sides.size()]: true}
+		"relay_flash":
+			j.info.relay = Cabinet.relay_of(ph)
+			c.ftr[j.info.relay].bad = {"flash": true}
+		"relay_open":
+			var pairs := c.red_pairs()
+			j.info.relay = pairs[_rng.randi() % pairs.size()]
+			j.info.phase = c.on_relay(j.info.relay)[1]
+			# Also at a signal that is asleep, as most are when the call comes in: it trips now, and stays tripped.
+			_to_red(s, c.on_relay(j.info.relay))
+			c.ftr[j.info.relay].bad = {"normal": true}
+			for i in 20:
+				s.tick()
+		"supply_weak":
+			c.supply.bad = {"tired": true}
+			c.warm = 0.5
+			# It has been at this all day.
+			for ago: float in [2900.0, 1700.0, 640.0]:
+				c.m_log.append([fposmod(s.ctl.clock - ago, 86400.0), "24V-1", []])
 		"supply": c.supply.bad = {"dead": true}
 		"contactor": c.contactor.bad = {"open": true}
 		"monitor": c.mmu.bad = {"dead": true}
+		"bbs": c.bbs.bad = {"dead": true}
 		"evp_dead": c.evp.bad = {"dead": true}
 		"evp_stuck":
 			var q: Array = s.evp.keys()
@@ -386,6 +453,10 @@ func inject(j: Dictionary) -> void:
 			n[_rng.randi() % n.size()].bad = "dead"
 			if rides:
 				j.text = "One of the lights on the bicycle signal by the path is out. The riders are guessing."
+		"walk_led":
+			# The hand and the walking person are one module, and go together.
+			for i: int in s.ped_lamps[_rng.randi() % s.ped_lamps.size()]:
+				s.lamps[i].bad = "dead"
 		"turned":
 			var arms := range(s.d.heads.size()).filter(func(i: int) -> bool: return s.d.heads[i].mount == "arm")
 			s.turned[arms[_rng.randi() % arms.size()]] = 0.75 * (1.0 if _rng.randf() < 0.5 else -1.0)
@@ -414,7 +485,7 @@ func inject(j: Dictionary) -> void:
 					p.min_green[q] = 4.0
 		"det_card":
 			for i in s.ctl.detectors.size():
-				if s.ctl.detectors[i].phase in [3, 4, 7, 8] and (i < 16 or s.sees != "loop"):
+				if s.ctl.detectors[i].phase in [3, 4, 7, 8] and i < s.carded():
 					c.cards[s.card_of(i)].bad = {"dead": true}
 					j.info.card = s.card_of(i)
 					break
@@ -433,11 +504,9 @@ func inject(j: Dictionary) -> void:
 					j.info.det = i
 					break
 		"loop":
-			for i in mini(16, s.ctl.detectors.size()):
-				if s.ctl.detectors[i].phase in [3, 4, 7, 8]:
-					s.ctl.detectors[i].open_loop = true
-					j.info.det = i
-					break
+			j.info.det = _loop_of(s)
+			if j.info.det >= 0:
+				s.ctl.detectors[j.info.det].open_loop = true
 		"splice", "ground":
 			var m := range(s.d.poles.size()).filter(func(i: int) -> bool: return s.d.poles[i].kind == "mast")
 			# The wires are joined at the foot of a pole that carries heads of that phase.
@@ -456,7 +525,8 @@ func inject(j: Dictionary) -> void:
 			if j.kind == "splice":
 				c.shorts.append([ph * 3, ph * 3 + 2])
 			else:
-				c.grounded[ph * 3] = true
+				# The green: flash never feeds it, so the breaker holds until that street has its turn.
+				c.grounded[ph * 3 + 2] = true
 		"pole":
 			var m := range(s.d.poles.size()).filter(func(i: int) -> bool: return s.d.poles[i].kind in ["mast", "post", "pedestal"])
 			var pi: int = m[_rng.randi() % m.size()]
@@ -470,6 +540,25 @@ func inject(j: Dictionary) -> void:
 			s.tick()
 		s.cab.events.clear()
 	GameState.remake.emit(s)
+
+
+## Runs a signal on to where another street has just got its green and these channels are all at red. A relay that goes
+## then is told by all of them: a moment earlier, one of them can still have green and the monitor misses only the other.
+static func _to_red(s: SignalSite, chs: Array) -> void:
+	var was := true
+	var clock := s.ctl.clock
+	for i in 3000:
+		if i % 7 == 0:
+			# Cars that nobody sees, or one street could rest in green for good.
+			for d: Dictionary in s.ctl.detectors:
+				d.on = i % 70 < 21
+		var others := range(1, 9).any(func(ch: int) -> bool: return not ch in chs and s.ctl.out[ch] & 4 != 0)
+		var now: bool = s.cab.mode == Cabinet.NORMAL and others and chs.all(func(ch: int) -> bool: return s.ctl.out[ch] & 1 != 0)
+		if now and not was:
+			break
+		was = now
+		s.tick()
+	s.ctl.clock = clock
 
 
 static func Controller_need(p: Dictionary, q: int) -> float:
@@ -529,20 +618,54 @@ func checks() -> Array:
 		list.append(["Controller clock checked", seen.has("clock"), true])
 		list.append(["Air filter changed", not s.dusty, true])
 		list.append(["All parts in, switches normal, no wires lifted", c.lifted.is_empty() and _parts_in(c) and c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and s.cab.healthy() and not s.lamps.any(func(l: Dictionary) -> bool: return l.bad == "out")])
-		list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open)])
+		list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open and not c.bbs_open)])
 		return list
 	list.append(["Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	if active.kind.begins_with("evp") or active.kind.begins_with("rail"):
 		list.append(["Preemption tested or seen working", active.info.has("tested")])
+	if active.kind in IN_FLASH:
+		list.append(["Flash tried again, and all of it flashes", active.info.has("flashed")])
+	# Only once the fault itself is mended, or the list would name a timing fault before it's found.
+	for left: String in left_wrong(s) if mended(active) else []:
+		list.append([left, false])
 	list.append(["Signal runs normally for 45 seconds", _ok_t >= 45.0])
-	list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open)])
+	list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open and not c.bbs_open)])
 	return list
+
+
+## What was changed in the controller and would do harm after the truck has gone. Empty on almost every call.
+static func left_wrong(s: SignalSite) -> Array[String]:
+	var out: Array[String] = []
+	var p := s.ctl.prog
+	if not s.ctl.loaded():
+		return out
+	if not s.ctl.audit().is_empty():
+		out.append("Timing passes the database check")
+	if p.omit.any(func(v: bool) -> bool: return v):
+		out.append("No phase left on OMIT")
+	if p.mode != "TOD":
+		out.append("Controller back on its day plan")
+	for q in unheard(s):
+		out.append("Phase %d on recall while its detector is marked FAILED" % q if s.ctl.detectors.any(func(d: Dictionary) -> bool: return d.phase == q and d.get("open_loop", false)) else "No working detector marked FAILED")
+	return out
+
+
+## Phases with a detector the controller has been told not to hear, and no recall to give them a green without it:
+## whoever waits over that detector waits for good.
+static func unheard(s: SignalSite) -> Array[int]:
+	var out: Array[int] = []
+	var p := s.ctl.prog
+	for d: Dictionary in s.ctl.detectors:
+		var q := int(d.phase)
+		if d.get("failed", false) and p.in_use[q] and not (p.recall[q] or p.soft_recall[q] or p.max_recall[q]) and not q in out:
+			out.append(q)
+	return out
 
 
 ## No part in place has anything wrong with it.
 static func _parts_good(c: Cabinet) -> bool:
-	for list: Array in [c.ls, c.ftr, c.cards, [c.flasher, c.supply, c.unit, c.contactor, c.surge, c.mmu, c.evp, c.link]]:
+	for list: Array in [c.ls, c.ftr, c.cards, [c.flasher, c.supply, c.unit, c.contactor, c.surge, c.mmu, c.evp, c.link, c.bbs]]:
 		for q: Dictionary in list:
 			if not q.is_empty() and not q.bad.is_empty():
 				return false
@@ -559,7 +682,7 @@ static func _parts_in(c: Cabinet) -> bool:
 	for i in range(1, 9):
 		if not c.cards[i].in:
 			return false
-	return c.evp.in and c.link.in and c.flasher.in and c.supply.in and c.unit.in and c.contactor.in and c.mmu.in and c.mmu.card
+	return c.bbs.in and not c.bypass and c.evp.in and c.link.in and c.flasher.in and c.supply.in and c.unit.in and c.contactor.in and c.mmu.in and c.mmu.card
 
 
 func ready_to_close() -> bool:
@@ -601,6 +724,12 @@ func _process(delta: float) -> void:
 	if active.kind == "inspect":
 		_look()
 	elif mended(active):
+		# Long enough in flash to see both halves of it.
+		if active.kind in IN_FLASH and not active.info.has("flashed"):
+			if s.cab.mode != Cabinet.FLASH or float(active.info.get("flash_from", 0.0)) > s.cab.t:
+				active.info.erase("flash_from")
+			elif s.cab.t - float(active.info.get_or_add("flash_from", s.cab.t)) >= 3.0:
+				active.info.flashed = true
 		# Seen to begin after the repair: a call left over from the fault proves nothing.
 		if s.ctl.pre == 0 and s.ctl.rail_st == Controller.NO_TRAIN:
 			active.info.calm = true
@@ -623,17 +752,25 @@ func choices() -> Array:
 		return FOUND.keys()
 	var right: String = active.kind
 	var out := [right]
-	var rest := CAUSES.keys().filter(func(k: String) -> bool: return k != right)
-	while out.size() < 4:
-		var k: String = rest[_rng.randi() % rest.size()]
-		if k not in out:
-			out.append(k)
+	# Only what this signal has can have failed. Those that look the same come first, then anything else.
+	var rest := causes().keys().filter(func(k: String) -> bool: return k != right and suits(k, active.site))
+	var near := rest.filter(func(k: String) -> bool: return ALIKE.any(func(l: Array) -> bool: return right in l and k in l))
+	for from: Array in [near, rest]:
+		while out.size() < 4 and not from.is_empty():
+			var k: String = from.pop_at(_rng.randi() % from.size())
+			if k not in out:
+				out.append(k)
 	out.sort()
 	return out
 
 
+## A sentence as it stands inside another: its first letter small, unless it begins with a name in capitals.
+static func within(text: String) -> String:
+	return text if text.length() > 1 and text[1] != " " and text[1] == text[1].to_upper() and text[1] != text[1].to_lower() else text.left(1).to_lower() + text.substr(1)
+
+
 static func cause(k: String) -> String:
-	return FOUND[k] if FOUND.has(k) else CAUSES[k]
+	return SignalGear.say(FOUND[k] if FOUND.has(k) else causes()[k])
 
 
 ## An inspection: what was looked at, and whether the small fault was found and put right.
@@ -652,20 +789,20 @@ func _close_inspection(said: String) -> Dictionary:
 		if l[i][1]:
 			total += worth[i]
 		else:
-			notes.append([-worth[i], "Not done: %s" % str(l[i][0]).to_lower()])
+			notes.append([-worth[i], "Not done: %s" % Jobs.within(str(l[i][0]))])
 	var flaw: String = active.info.flaw if active.info.flaw != "" else "none"
 	var fixed := mended(active)
 	if said == flaw and fixed:
 		total += 25
-		notes.append([25, "Found it early: %s" % FOUND[flaw].to_lower() if flaw != "none" else "Nothing wrong with the signal, and you said so"])
+		notes.append([25, "Found it early: %s" % within(cause(flaw)) if flaw != "none" else "Nothing wrong with the signal, and you said so"])
 	elif fixed:
 		total += 15
-		notes.append([15, "All fixed now, but the report should say: %s" % FOUND[flaw].to_lower()])
+		notes.append([15, "All fixed now, but the report should say: %s" % within(cause(flaw))])
 	elif said == flaw:
 		total += 8
-		notes.append([8, "Found but not fixed: %s" % FOUND[flaw].to_lower()])
+		notes.append([8, "Found but not fixed: %s" % within(cause(flaw))])
 	else:
-		notes.append([0, "Missed: %s. Expect a call about it soon" % FOUND[flaw].to_lower()])
+		notes.append([0, "Missed: %s. Expect a call about it soon" % within(cause(flaw))])
 	if not fixed:
 		_settle(active.site)
 	return {"total": total, "notes": notes, "fixed": fixed}
@@ -735,9 +872,9 @@ func close(cause: String) -> Dictionary:
 	var known := 0
 	if cause == active.kind:
 		known = 20
-		notes.append([20, "Found the real cause: %s" % CAUSES[active.kind].to_lower()])
+		notes.append([20, "Found the real cause: %s" % within(cause(active.kind))])
 	else:
-		notes.append([0, "The real cause was: %s" % CAUSES[active.kind].to_lower()])
+		notes.append([0, "The real cause was: %s" % within(cause(active.kind))])
 	var late := maxf(0.0, minutes / active.limit - 1.0)
 	var time := maxi(0, 15 - int(late * 20.0))
 	if time < 15:
@@ -777,11 +914,12 @@ func heal(s: SignalSite) -> void:
 	c.sw = {"controller": true, "stop_time": "AUTO", "flash": false, "police_flash": false, "police_signals": true, "police_manual": false}
 	for k: String in c.breaker:
 		c.breaker[k] = true
-	for list: Array in [c.ls, c.ftr, c.cards, [c.flasher, c.supply, c.unit, c.contactor, c.surge, c.mmu, c.evp, c.link]]:
+	for list: Array in [c.ls, c.ftr, c.cards, [c.flasher, c.supply, c.unit, c.contactor, c.surge, c.mmu, c.evp, c.link, c.bbs]]:
 		for q: Dictionary in list:
 			q.in = true
 			q.bad = {}
 	c.mmu.card = true
+	c.bypass = false
 	c.shorts.clear()
 	c.grounded.clear()
 	c.lifted.clear()

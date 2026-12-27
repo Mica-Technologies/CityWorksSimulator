@@ -37,7 +37,9 @@ var cell := CellTrade.new()
 var metro := MetroTrade.new()
 var medic := MedicTrade.new()
 var snow := SnowCrew.new()
+var sweep := SweepCrew.new()
 var zone := ZoneCrew.new()
+var enforcement := ParkingTrade.new()
 var winter := Winter.new()
 var shop_day := ShopDay.new()
 var fire_coach: FireCoach:
@@ -61,12 +63,15 @@ var _pace := 0.0                     # how fast the truck went when traffic was 
 var upkeep := Upkeep.new()
 var fueling := Fueling.new()
 var keeper := Keeper.new()
+var first := FirstSteps.new()
+var pad := Pad.new()
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
 var _show: SignalSite
 var _view: TitleView
 var _weather_t := 900.0
+static var first_parts := {}        # as Kit had them, before a map or a trade put in its own
 static var signal_parts := {}
 
 
@@ -103,6 +108,9 @@ func _ready() -> void:
 	devices.game = self
 	add_child(devices)
 	add_child(windows)
+	first.game = self
+	pad.game = self
+	add_child(pad)
 	# Over everything, the menus as well, so that a change of settings shows at once.
 	var over := CanvasLayer.new()
 	over.layer = 60
@@ -128,7 +136,7 @@ func _ready() -> void:
 	winter.setup(self)
 	watch.setup(self)
 	main.metro.game = self
-	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, tow, radio, cell, dispatch, engine, medic, police, zone, metro]:
+	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, sweep, tow, radio, cell, dispatch, engine, medic, police, zone, enforcement, metro]:
 		if c == metro and main.metro.net == null:
 			continue                 # this map has no trains under it
 		# One that the map does not offer is there for the others, who call on it, and never on the list.
@@ -155,12 +163,13 @@ func _ready() -> void:
 	jobs.keeper = keeper
 	add_child(keeper)
 	Party.game = self
-	if signal_parts.is_empty():
-		signal_parts = Kit.PARTS
+	if first_parts.is_empty():
+		first_parts = Kit.PARTS
+	signal_parts = SignalGear.parts(first_parts)
 	Kit.PARTS = signal_parts
 	Kit.sorts = []
 	Kit.reset()
-	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild.call_deferred(s))
+	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild(s))
 	player.frozen = true
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	hud.visible = false
@@ -186,8 +195,6 @@ func settle(at: Vector3) -> void:
 		await get_tree().process_frame
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	for i in 40:
-		signals.refresh()
 	signals.finish()
 
 
@@ -197,10 +204,12 @@ func lesson(id: String) -> void:
 		if c.lessons().has(id):
 			await _crew_lesson(c, id)
 			return
-	var kind: String = Coach.LESSONS[id][2]
-	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
+	var kind: String = Coach.all()[id][2]
+	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and (s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" or s.d.cabinet.kind == "rack_west") and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
 	if list.is_empty():
 		list = signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
+	if list.is_empty():
+		return                           # no signal here to learn it on
 	var s: SignalSite = list[0 if GameState.automated else randi() % list.size()]
 	if not started:
 		await begin("practice", s)
@@ -263,6 +272,7 @@ func _begin_crew(c: Crew, how: String) -> void:
 	if not GameState.automated and c.tabs()[0] == "Jobs":
 		windows.show_("tablet")
 	keeper.began(how)
+	first.begin()
 
 
 ## Where a call is, for the tablet and the card: {name, at}.
@@ -289,7 +299,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 		jobs.money = 2500.0
 		jobs.done_count = 0
 		jobs.stars_sum = 0
-	var home := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized"] and s.cab.used[2])
+	var home := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized", "west"] and s.cab.used[2])
 	if home.is_empty():
 		home = signals.sites
 	var s: SignalSite = home[0 if GameState.automated else randi() % home.size()]
@@ -325,12 +335,14 @@ func begin(how: String, at: SignalSite = null) -> void:
 		windows.close()
 		shop_day.greet()
 		keeper.began(how)
+		first.begin()
 		return
 	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated:
 		windows.show_("tablet")
 	keeper.began(how)
+	first.begin()
 
 
 ## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass,
@@ -385,7 +397,7 @@ func _lot(p: Premises.Place) -> Array:
 		return pump
 	if crew and p.id == crew.home and not crew.berth().is_empty():
 		return crew.berth()
-	if crew == null and shop_day.from_shop and p.id == ShopDay.HOME:
+	if crew == null and shop_day.from_shop and p.id == Maps.at("signals"):
 		var bay := shop_day.berth(p)
 		if not bay.is_empty():
 			return bay
@@ -437,7 +449,7 @@ func _lot(p: Premises.Place) -> Array:
 func go_to_base(driven := false) -> void:
 	if crew and await crew.turn_up(driven):
 		return
-	var p: Premises.Place = crew.base() if crew else main.premises.find("signals")
+	var p: Premises.Place = crew.base() if crew else main.premises.find(Maps.at("signals"))
 	if p == null and not main.premises.places.is_empty():
 		p = main.premises.places[0]
 	if p:
@@ -479,7 +491,12 @@ func kerbside(to: Vector3, within := 0.0, room := Vector3(2.5, 1.4, 8.6), over_i
 	q.exclude = out
 	for e: Array in t._near:
 		var l := t.lane(e[0])
-		if (l.right >= 0 or l.length < 30.0) and not over_it:
+		# Beside a lane that is only for turning right it is the lane at the curb, up to where that one begins.
+		var last := l.length
+		if l.right >= 0 and not over_it:
+			var bay := t.lane(l.right)
+			last = bay.starts - 6.0 if bay.starts > 0.0 and bay.right < 0 else 0.0
+		if (last < 30.0 or l.length < 30.0) and not over_it:
 			continue
 		for i in l.pts.size() - 1:
 			var p := Geometry3D.get_closest_point_to_segment(to, l.pts[i], l.pts[i + 1])
@@ -492,7 +509,7 @@ func kerbside(to: Vector3, within := 0.0, room := Vector3(2.5, 1.4, 8.6), over_i
 			for along: float in [9.0, -9.0, 11.0, -11.0, 7.0, -7.0, 5.0, -5.0, 3.0, -3.0, 1.0, -1.0, 14.0, -14.0, 18.0, -18.0] if tight else [9.0, -9.0, 11.5, -11.5, 14.0, -14.0, 6.0, -6.0, 0.0, 22.0, -22.0]:
 				var s: float = l.cum[i] + l.pts[i].distance_to(p) + along
 				var ends := -OUT if over_it else (5.0 if tight else 12.0)
-				if s < ends or s > l.length - ends:
+				if s < ends or s > last - ends:
 					continue
 				# At the curb, or in the lane beside a parked car if a bucket cannot reach otherwise.
 				for over: float in [0.0] if over_it else ([1.5, -0.6] if tight else [1.5]):
@@ -511,6 +528,10 @@ func kerbside(to: Vector3, within := 0.0, room := Vector3(2.5, 1.4, 8.6), over_i
 
 ## Brings the truck to where its bucket gets to `to`: at the curb, or in the lane right under it.
 func bring_bucket(name_: String, to: Vector3) -> void:
+	if player.truck:
+		truck.speed = 0.0
+		truck.get_out()
+	truck.be_bucket()
 	await _travel(name_, to, true, func() -> Array:
 		for q: Array in [[Truck.REACH - 2.5, false], [Truck.REACH - 0.5, false], [Truck.REACH - 0.5, true]]:
 			var at := kerbside(to, q[0], Vector3(2.5, 1.4, 8.6), q[1])
@@ -573,9 +594,9 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	main.traffic.obstacles = []
 	main.traffic.populate()
 	var at: Array = await park.call()
-	# Behind whoever has parked there already.
+	# Behind whoever has parked there already, and never right before somebody who is driving.
 	for i in 7:
-		if Party.mates.values().any(func(m: Mate) -> bool: return m.truck_at.origin.distance_to(at[0]) < 8.5):
+		if Party.taken(at[0], at[1]):
 			at[0] -= at[1] * 9.0
 	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
 	if not by_bike:
@@ -764,7 +785,17 @@ func _process(delta: float) -> void:
 	_weather_t -= delta
 	if _weather_t < 0.0 and (Party.host or not Party.on):
 		_weather_t = randf_range(1500.0, 5000.0)
-		main.sky.weather = [0, 0, 0, 1, 1, 2, 2, 3][randi() % 8]
+		var snowed := winter.from_sky
+		if snowed:
+			winter.end()
+		main.sky.weather = Scenery.roll()
+		main.sky.drizzle = randf() < 0.35
+		if snowed:
+			main.sky.weather = mini(main.sky.weather, SkyDome.CLOUDY)
+			GameState.toast.emit("It has stopped snowing, and the streets are clearing up.", "info")
+		elif randi() % 8 == 0 and winter.may():
+			winter.come()
+			GameState.toast.emit("It's snowing.", "info")
 		if main.sky.weather == SkyDome.STORM and not jobs.practice and jobs.done_count >= 3 and jobs.active.is_empty() and not GameState.automated:
 			storms.start(p)
 	if not jobs.active.is_empty() and jobs.active.kind == "splice" and main.sky.weather < 2:

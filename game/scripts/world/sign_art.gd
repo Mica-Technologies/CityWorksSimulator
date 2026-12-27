@@ -104,6 +104,31 @@ static func blade(root: Node3D, name: String, height := 0.2, letter := 0.105) ->
 	return w
 
 
+static var _boxes := {}
+
+## A street name in a box with a lamp in it, six feet long or as long as the name needs, that hangs under a mast arm.
+static func lit_blade(root: Node3D, name: String) -> float:
+	var w := clampf(UI.road_font().get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x * 0.26 / 51.0 + 0.30, 1.83, 2.75)
+	w = ceilf(w * 5.0) / 5.0
+	if not _boxes.has(w):
+		var kit := {}
+		Hardware.box(kit, "lit_green", Transform3D.IDENTITY, Vector3(w / 2.0 - 0.02, 0.26, 0.060))
+		for y: float in [-0.27, 0.27]:
+			Hardware.box(kit, "bare", Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), Vector3(w / 2.0, 0.012, 0.068))
+		for x: float in [-1.0, 1.0]:
+			Hardware.box(kit, "bare", Transform3D(Basis.IDENTITY, Vector3(x * (w / 2.0 - 0.012), 0, 0)), Vector3(0.012, 0.27, 0.068))
+			Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(x * w * 0.32, 0.33, 0)), Vector3(0.02, 0.06, 0.02))
+		_boxes[w] = Hardware.commit(kit)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _boxes[w]
+	mi.visibility_range_end = 260.0
+	root.add_child(mi)
+	for back: bool in [false, true]:
+		var l := text(root, name, 0.26, Color(0.95, 0.96, 0.95), Vector3(0, 0, -0.062 if back else 0.062), w - 0.16, back)
+		l.shaded = false
+	return w
+
+
 static func speed(root: Node3D, mph: String) -> void:
 	plate(root, 0.61, 0.76, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
 	text(root, "SPEED", 0.095, Color(0.03, 0.03, 0.03), Vector3(0, 0.27, 0.005))
@@ -181,6 +206,123 @@ static func _arrow(root: Node3D, at: Vector3, length: float, turn := 0.0) -> voi
 	_bar(a, Vector3(0, -length * 0.1, 0), Vector2(length * 0.15, length * 0.8))
 	for s: float in [-1.0, 1.0]:
 		_bar(a, Vector3(s * length * 0.15, length * 0.3, 0), Vector2(length * 0.14, length * 0.46), INK, s * 0.72)
+
+
+## The signs of a street with a median, by their numbers in the manual: `t` which one, `w` and `h` its size in metres, `d`
+## which way a one-way arrow points, 1 to the right.
+static func divided(root: Node3D, l: Dictionary) -> void:
+	var w: float = l.w
+	var h: float = l.h
+	var z := 0.005
+	match l.t:
+		"R3-2", "R3-27":
+			plate(root, w, h, WHITE, INK)
+			if l.t == "R3-2":
+				_bar(root, Vector3(w * 0.12, -h * 0.13, z), Vector2(w * 0.1, h * 0.32))
+				_bar(root, Vector3(-w * 0.01, h * 0.05, z), Vector2(w * 0.34, h * 0.1))
+				for s: float in [-1.0, 1.0]:
+					_bar(root, Vector3(-w * 0.17, h * 0.05 + s * h * 0.05, z), Vector2(w * 0.2, h * 0.08), INK, s * 0.75)
+			else:
+				_arrow(root, Vector3(0, 0, z), h * 0.62)
+			_ring(root, w * 0.44, z + 0.002)
+			_bar(root, Vector3(0, 0, z + 0.002), Vector2(w * 0.8, h * 0.085), RED, -PI / 4.0)
+		"R4-7", "R4-7c":
+			plate(root, w, h, WHITE, INK)
+			# The end of the median, and the way round it on the right.
+			_bar(root, Vector3(-w * 0.2, -h * 0.16, z), Vector2(w * 0.24, h * 0.42))
+			_bar(root, Vector3(-w * 0.09, -h * 0.33, z), Vector2(w * 0.1, h * 0.2))
+			_bar(root, Vector3(w * 0.06, -h * 0.13, z), Vector2(w * 0.11, h * 0.4), INK, -0.72)
+			_bar(root, Vector3(w * 0.26, h * 0.14, z), Vector2(w * 0.11, h * 0.24))
+			for s: float in [-1.0, 1.0]:
+				_bar(root, Vector3(w * 0.26 + s * w * 0.08, h * 0.27, z), Vector2(w * 0.1, h * 0.19), INK, s * 0.72)
+		"R6-1":
+			var s := -1.0 if int(l.get("d", 1)) < 0 else 1.0
+			plate(root, w, h, INK, WHITE)
+			_bar(root, Vector3(-s * w * 0.06, 0, z), Vector2(w * 0.72, h * 0.5), WHITE)
+			_wedge(root, Vector3(s * w * 0.3, 0, z), Vector2(s * w * 0.16, h * 0.8), WHITE)
+			text(root, "ONE WAY", h * 0.36, INK, Vector3(-s * w * 0.04, 0, z + 0.003), w * 0.62)
+		"R1-2":
+			# A red triangle on its point, white inside.
+			for q: Array in [[1.0, RED, 0.0], [0.94, WHITE, 0.001], [0.9, RED, 0.002], [0.5, WHITE, 0.003]]:
+				var k: float = q[0]
+				# Every one keeps the same middle, a third of the way down from the flat side.
+				_flat(root, _shape(PackedVector2Array([Vector2(-w * 0.5 * k, h / 6.0 + h / 3.0 * k), Vector2(w * 0.5 * k, h / 6.0 + h / 3.0 * k), Vector2(0, h / 6.0 - h * 2.0 / 3.0 * k)])), Vector3(0, 0, q[2] + 0.002), q[1])
+			text(root, "YIELD", h * 0.15, WHITE, Vector3(0, h * 0.405, z + 0.002), w * 0.6)
+		"R15-1":
+			for q: Array in [[-PI / 4.0, 0.0, "RAIL      ROAD"], [PI / 4.0, 0.012, "CROSSING"]]:
+				var b := Node3D.new()
+				b.position.z = q[1]
+				b.rotation.z = q[0]
+				root.add_child(b)
+				plate(b, w, h, WHITE, INK, 0.0, true)
+				text(b, q[2], h * 0.57, INK, Vector3(0, 0, z), w * 0.88)
+		"W8-18":
+			var b := Node3D.new()
+			b.rotation.z = PI / 4.0
+			root.add_child(b)
+			plate(b, w / sqrt(2.0), h / sqrt(2.0), Color(0.98, 0.74, 0.02), INK)
+			for i in 3:
+				text(root, ["ROAD", "MAY", "FLOOD"][i], h * 0.125, INK, Vector3(0, h * (0.17 - i * 0.17), z), w * 0.62)
+		"OM3-L":
+			plate(root, w, h, Color(0.95, 0.68, 0.0))
+			# Stripes that fall to the right, the side to pass on.
+			for i in range(-1, 6):
+				_stripe(root, w, h, h * 0.5 - i * w * 0.5, w * 0.25, z)
+
+
+const RED := Color(0.75, 0.02, 0.02)
+
+
+static func _flat(root: Node3D, mesh: Mesh, at: Vector3, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = at
+	mi.material_override = paint(color)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 140.0
+	root.add_child(mi)
+
+
+## A flat shape from a row of corners that bulges nowhere inward, facing +Z.
+static func _shape(points: PackedVector2Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(1, points.size() - 1):
+		var a := points[i]
+		var b := points[i + 1]
+		for v: Vector2 in ([points[0], a, b] if (a - points[0]).cross(b - points[0]) < 0.0 else [points[0], b, a]):
+			st.set_normal(Vector3(0, 0, 1))
+			st.add_vertex(Vector3(v.x, v.y, 0))
+	return st.commit()
+
+
+static func _wedge(root: Node3D, at: Vector3, size: Vector2, color: Color) -> void:
+	_flat(root, _shape(PackedVector2Array([Vector2(0, size.y / 2.0), Vector2(size.x, 0), Vector2(0, -size.y / 2.0)])), at, color)
+
+
+static func _ring(root: Node3D, r: float, z: float) -> void:
+	var m := TorusMesh.new()
+	m.inner_radius = r * 0.82
+	m.outer_radius = r
+	m.rings = 24
+	m.ring_segments = 4
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.rotation.x = PI / 2.0
+	mi.scale = Vector3(1, 0.02, 1)
+	mi.position.z = z
+	mi.material_override = paint(RED)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 140.0
+	root.add_child(mi)
+
+
+## One black stripe across a marker, cut off at its edges: `top` its upper corner on the left, `deep` how high it is there.
+static func _stripe(root: Node3D, w: float, h: float, top: float, deep: float, z: float) -> void:
+	var q := PackedVector2Array([Vector2(-w / 2.0, top), Vector2(w / 2.0, top - w), Vector2(w / 2.0, top - w - deep), Vector2(-w / 2.0, top - deep)])
+	var plate_ := PackedVector2Array([Vector2(-w / 2.0, h / 2.0), Vector2(w / 2.0, h / 2.0), Vector2(w / 2.0, -h / 2.0), Vector2(-w / 2.0, -h / 2.0)])
+	for part in Geometry2D.intersect_polygons(q, plate_):
+		_flat(root, _shape(part), Vector3(0, 0, z), INK)
 
 
 ## The signs a street with bicycles has, by their numbers in the manual.

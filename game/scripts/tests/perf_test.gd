@@ -5,7 +5,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "room_fire", "crush", "work_zone", "metro_desk"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "small_sweeper", "flood", "drains", "room_fire", "crush", "work_zone", "metro_desk", "parking"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -62,7 +62,9 @@ func call_() -> void:
 		out.pictures = await _pictures()
 	if a.get("only") == "back":
 		out.back = await _back()
-	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back"] else []:
+	if a.get("only") == "trades":
+		await _trades()
+	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back", "trades"] else []:
 		t.ok(has_method("_" + s), "there is a scene called " + s)
 		if not has_method("_" + s):
 			continue
@@ -211,6 +213,57 @@ func _bus_blind() -> bool:
 	if ok:
 		(game.truck as CityBus).mirrors = false
 		_after = func() -> void: (game.truck as CityBus).mirrors = true
+	return ok
+
+
+## At night in a storm, with the wipers going and a lit shelter by the road.
+func _bus_storm() -> bool:
+	var ok: bool = await _bus_cab()
+	_set_time(21.5, SkyDome.STORM)
+	if ok:
+		_shelter_lamp()
+	return ok
+
+
+## The same without the drops on the glass and that lamp, to see what they take.
+func _bus_storm_bare() -> bool:
+	var ok: bool = await _bus_cab()
+	_set_time(21.5, SkyDome.STORM)
+	if ok:
+		var rig: BusRig = (game.truck as CityBus).rig
+		rig._wet.layers = 0
+		_after = func() -> void: rig._wet.layers = 1
+	return ok
+
+
+## The lamp of BusRiders, that goes along ahead of the bus: here it is always the one stop that is near.
+func _shelter_lamp() -> void:
+	var o := OmniLight3D.new()
+	o.omni_range = 5.5
+	o.light_energy = 1.6
+	o.light_specular = 0.1
+	o.position = Vector3(4.0, 2.3, -16.0)
+	game.truck.add_child(o)
+	_after = o.queue_free
+
+
+## By day with every place aboard taken.
+func _bus_full() -> bool:
+	var ok: bool = await _bus_cab()
+	if ok:
+		var b := game.truck as CityBus
+		var net: TransitNet = game.bus.net
+		var q := BusRiders.new()
+		q.bus = b
+		q.net = net
+		q.sheet = RunSheet.of(net, net.routes[0], 0)
+		q.plan = q.sheet.list.map(func(_x: Dictionary) -> Array: return [])
+		game.add_child(q)
+		var all := []
+		for i in BusRiders.CROWD:
+			all.append([i * 37 + 5, "", 0, 9, i, true, 0.0, {}, false, false, "", false])
+		q.keep({"people": all, "shown": range(q.plan.size())})
+		_after = q.queue_free
 	return ok
 
 
@@ -514,6 +567,27 @@ func _work_zone() -> bool:
 	return true
 
 
+## On the sidewalk of a block that is being ticketed, cars along both curbs.
+func _parking() -> bool:
+	await _trade("parking")
+	_set_time(10.4)
+	var c := game.enforcement
+	var j := c.make("meters")
+	if not j.has("edge"):
+		return false
+	c.take(j)
+	await c.go_to(j)
+	var q := c.present()
+	if q.is_empty() or not await _until(func() -> bool: return not c.street.bodies.is_empty(), 20.0):
+		return false
+	var of := c.stands(q[0])
+	var from: Vector3 = of * Vector3(float(q[0].face) * 2.6, 0.5, 5.0)
+	var to: Vector3 = of * Vector3(0, 0.5, -20.0) - from
+	from.y = game.main.world.ground(from, from.y, from.y + 2.0) + 0.1
+	_stand(from, atan2(-to.x, -to.z), -0.03)
+	return true
+
+
 ## At the desk of a train that stands in a station, where the platform cameras draw their pictures.
 func _metro_desk() -> bool:
 	if not await _metro_ride():
@@ -555,6 +629,87 @@ func _snow_storm() -> bool:
 		y.global_transform = Transform3D(Basis.looking_at(at[1], Vector3.UP), at[0])
 		y.speed = 9.0
 	return p.truck != null and game.winter.on
+
+
+## Along a curb full of leaves with everything running, and the leaves always there again.
+func _sweeper(what := "leaves") -> bool:
+	await _trade("sweep")
+	var w := game.sweep
+	Kit.reset()
+	w._rng.seed = 4 if what == "leaves" else 8
+	w.take(w.make(what))
+	await w.go_to(w.active)
+	if w.route == null or w.route.jobs.is_empty():
+		return false
+	var j: Dictionary = w.route.jobs[0]
+	var l := w.route.length(j)
+	var y := w.truck
+	if y.driver == null:
+		y.get_in(p)
+	y.set_physics_process(false)
+	for k: String in ["brooms", "head", "fan", "water"]:
+		if not y.get(k):
+			y.push(k)
+	var fresh := w.route.curb(j).cells.duplicate()
+	var s := [0.0]
+	_each = func(d: float) -> void:
+		s[0] += d * minf(4.0, y.good)
+		if s[0] > l:
+			s[0] = 0.0
+			w.route.curb(j).cells = fresh.duplicate()
+		y.load_ = minf(y.load_, y.room * 0.7)
+		y.tank = y.cask * 0.8
+		var at := w.route.along(j, s[0])
+		y.global_transform = Transform3D(Basis.looking_at(at[1], Vector3.UP), at[0])
+		y.speed = 4.0
+		y.work()
+	return p.truck != null and w.work.on()
+
+
+## The small one in a lane for bicycles behind posts, downtown.
+func _small_sweeper() -> bool:
+	return await _sweeper("bikes")
+
+
+## A street under water in the rain, both ends of it closed, and the hose in the hand.
+func _flood() -> bool:
+	await _trade("sweep")
+	var w := game.sweep
+	w.give_up()
+	Kit.reset()
+	w._rng.seed = 4
+	w.take(w.make("flood"))
+	await w.go_to(w.active)
+	for i in w.active.items.size():
+		w.active.info.up[i] = true
+	w.storm._all_items()
+	w.storm._shut()
+	await w.go_to(w.active)
+	w.storm.grab("hose")
+	var at := w.storm.focus()
+	var from := at + w.storm.way(w.active.edge, 0, w.active.s) * 9.0
+	p.global_position = Vector3(from.x, at.y + 0.3, from.z)
+	var d := at - p.global_position
+	p.face(atan2(-d.x, -d.z), -0.12)
+	return w.storm._up and w.storm.stage() == "drains"
+
+
+## A blocked drain in the rain, the boom of the vacuum truck out and its tube in the hands.
+func _drains() -> bool:
+	await _trade("sweep")
+	var w := game.sweep
+	w.give_up()
+	Kit.reset()
+	w._rng.seed = 5
+	w.take(w.make("drains"))
+	await w.go_to(w.active)
+	w.active.info.drains[0].rake = 0
+	w.storm.grab("hose")
+	var d: Dictionary = w.active.drains[0]
+	var from := w.storm.by_curb(d.e, d.side, d.s, 1.4)
+	p.global_position = Vector3(from.x, d.at.y + 0.3, from.z)
+	await t.frames(300)
+	return w.storm._up and w.truck is VacTruck and not (w.truck as VacTruck).rested()
 
 
 ## A room on fire with the line charged and the nozzle open.
@@ -997,7 +1152,7 @@ func _who() -> void:
 			fixed.append(n)
 	for n in list:
 		n.set_process(false)
-	var took := {}
+	var took := {}               # name: [microseconds in each frame, how many calls]
 	const FRAMES := 240
 	for i in FRAMES:
 		await t.get_tree().process_frame
@@ -1005,41 +1160,72 @@ func _who() -> void:
 			if not is_instance_valid(n) or not n.is_inside_tree():
 				continue
 			var k: String = _name_of(n)
+			if not took.has(k):
+				took[k] = [PackedInt32Array(), 0]
+				took[k][0].resize(FRAMES)
 			var t0 := Time.get_ticks_usec()
 			n._process(1.0 / 60.0)
-			var d := Time.get_ticks_usec() - t0
-			if not took.has(k):
-				took[k] = [0, 0, 0]
-			took[k][0] += d
-			took[k][1] = maxi(took[k][1], d)
-			took[k][2] += 1
+			took[k][0][i] += Time.get_ticks_usec() - t0
+			took[k][1] += 1
 	for n in list:
 		if is_instance_valid(n):
 			n.set_process(true)
 	for n in fixed:
 		if is_instance_valid(n):
 			n.set_physics_process(false)
-	for i in FRAMES / 2:
+	for i in FRAMES:
 		await t.get_tree().physics_frame
 		for n in fixed:
 			if not is_instance_valid(n) or not n.is_inside_tree():
 				continue
 			var k: String = _name_of(n) + " (60 a second)"
+			if not took.has(k):
+				took[k] = [PackedInt32Array(), 0]
+				took[k][0].resize(FRAMES)
 			var t0 := Time.get_ticks_usec()
 			n._physics_process(1.0 / 60.0)
-			var d := Time.get_ticks_usec() - t0
-			if not took.has(k):
-				took[k] = [0, 0, 0]
-			took[k][0] += d * 2
-			took[k][1] = maxi(took[k][1], d)
-			took[k][2] += 2
+			took[k][0][i] += Time.get_ticks_usec() - t0
+			took[k][1] += 1
 	for n in fixed:
 		if is_instance_valid(n):
 			n.set_physics_process(true)
+	# Without the slowest three in a hundred: on a busy computer those are what else it was doing.
+	var mean := {}
+	for k: String in took:
+		var us: PackedInt32Array = took[k][0]
+		us.sort()
+		var sum := 0
+		for i in int(FRAMES * 0.97):
+			sum += us[i]
+		mean[k] = sum / 1000.0 / int(FRAMES * 0.97)
 	var names := took.keys()
-	names.sort_custom(func(a: String, b: String) -> bool: return took[a][0] > took[b][0])
+	names.sort_custom(func(a: String, b: String) -> bool: return mean[a] > mean[b])
 	for k: String in names.slice(0, 16):
-		print("  WHO %s  %.3f ms a frame, at most %.2f, %d of them" % [k.rpad(34), took[k][0] / 1000.0 / FRAMES, took[k][1] / 1000.0, roundi(took[k][2] / float(FRAMES))])
+		print("  WHO %s  %.3f ms a frame, one in twenty over %.2f, at most %.2f, %d of them" % [k.rpad(34), mean[k], took[k][0][int(FRAMES * 0.95)] / 1000.0, took[k][0][-1] / 1000.0, roundi(took[k][1] / float(FRAMES))])
+
+
+## What each trade's scripts take at a job of each of its kinds, the truck there and the tools out. `--places=` picks trades.
+func _trades() -> void:
+	var want := str(GameState.args.get("places", ",".join(game.crews.keys()))).split(",")
+	for id: String in want:
+		await _trade(id)
+		_set_time(14.0)
+		var c: Crew = game.crews[id]
+		var kinds: Array = c.kinds().keys()
+		for i in mini(int(GameState.args.get("kinds", 2)), kinds.size()):
+			Kit.reset()
+			var j := c.make(kinds[i])
+			if j.is_empty():
+				continue
+			c.take(j)
+			await c.go_to(j)
+			await _loaded()
+			await _wait(2.0)
+			var r := await _watch(float(GameState.args.get("seconds", 5.0)))
+			out["%s_%s" % [id, kinds[i]]] = r
+			_say("%s %s" % [id, kinds[i]], r)
+			await _who()
+			c.give_up()
 
 
 static func _name_of(n: Node) -> String:

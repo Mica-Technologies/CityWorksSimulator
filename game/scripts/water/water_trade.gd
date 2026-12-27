@@ -8,6 +8,9 @@ const CLASSES := [["Light blue", 1500.0, Color(0.25, 0.55, 0.85), "AA"], ["Green
 const NEAR := 34.0
 
 var net := WaterNet.new()
+var wet := WetHydrants.here()         # hydrants that stand full of water, where it never freezes
+var zoned := ZoneValves.here()        # more than one pressure zone, with stations between them
+var purple := PurplePipe.here()       # reclaimed water beside the drinking water
 var dir := {}                        # what is being turned -> +1 to open it, -1 to close it
 var diffuser := {}                   # hydrants with one on
 var _handles := {}                   # Usables at the valves and hydrants near the player
@@ -24,8 +27,8 @@ func _init() -> void:
 	icon = "drop"
 	group = "Utilities"
 	company = "City Water Works"
-	home = "water"
-	blurb = "Water mains, hydrants, meters and sewers under %d km of streets."
+	home = Maps.at("water")
+	blurb = "Water mains, hydrants, meters and sewers under %d miles of streets."
 	pitch = "Everything you take care of is under the street. Shut the right valves with a key as tall as you are, dig, clamp the pipe, bring the water back slowly, and flush it clear. Find leaks by ear, test hydrants, and clear sewers."
 	channel = "City works"
 	levels = ["Helper", "Operator, grade 1", "Operator, grade 2", "Foreman", "Superintendent"]
@@ -37,7 +40,7 @@ func _init() -> void:
 		"chlorine": ["Chlorine and swabs", 18, 6], "patch": ["Cold patch", 24, 6], "flange_kit": ["Hydrant breakaway kit", 210, 2], "hydrant_valve": ["Hydrant main valve", 165, 2], "water_meter": ["Water meter", 135, 3],
 	}
 	guide = [
-		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page takes you there. Parts are in the bins on the truck. {hands} is your hands, {keys} the valve key and {meter} the gauge, which is also what you listen for leaks with.\n811 marks the lines before you dig. Call them from the job page, or from Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the truck\"."],
+		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the Jobs page takes you there. Parts are in the bins on the truck. {hands} is your hands, {keys} the valve key and {meter} the gauge, which is also what you listen for leaks with.\n811 marks the lines before you dig. Call them from the Jobs page, or from Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the truck\"."],
 		["Shutting off a main", "A main has a gate valve near each end of its block. Close those two and nobody else loses water. A valve takes three turns for each inch of pipe, plus two or three more. Turn slowly, especially at the end: water that stops all at once hits the pipe like a hammer, and old mains break somewhere else."],
 		["Before you dig", "Call 811 first. They mark the spot you give them, so find it before you call. Gas, power and telephone lines run in the same street. In an emergency they come right away, and you can start once they've marked the lines."],
 		["Fixing a break", "Shut it off, pump the hole dry, clean the pipe and swab the clamp with chlorine. Tighten the clamp from the middle out. Open one valve a little and let the air out at a hydrant, then open both fully and flush until the water runs clear."],
@@ -48,14 +51,25 @@ func _init() -> void:
 		["No water in one house", "Check the street first: a hydrant with no pressure means the main is off, and it isn't the house at all. Then check the meter pit. Pressure before the meter but none after it means the meter. None before it means the curb valve."],
 		["Sewers", "A sewer runs by gravity and is never quite full. When it backs up, open the manholes one by one going downhill. The blockage is between the last full one and the first dry one. Work from the dry one, up the pipe. Test the air before you lean over: sewer gas kills."],
 	]
+	# Mains of a size that only this map has.
+	for d: Variant in Maps.here().get("water", {}).get("mains", {}).values():
+		if not parts.has("clamp_%d" % int(d)):
+			parts["clamp_%d" % int(d)] = ["Repair clamp, %d inch" % int(d), int(d) * 34, 1]
 	idle_reading = "0 psi"
 	remembers = "the neighbors remember"
 	helper = WaterCoach.new()
+	if wet:
+		WetHydrants.fit(self)
+		StreetBoxes.fit(self)
+	if zoned:
+		ZoneValves.fit(self)
+	if purple:
+		PurplePipe.fit(self)
 
 
 func _wire() -> void:
 	net.setup(game.main.world.net)
-	blurb = blurb % int(net.pipes.reduce(func(sum: float, p: Dictionary) -> float: return sum + float(net.edges[int(p.e)].len), 0.0) / 1000.0)
+	blurb = blurb % int(net.pipes.reduce(func(sum: float, p: Dictionary) -> float: return sum + float(net.edges[int(p.e)].len), 0.0) / 1609.0)
 	_ear.stream = Sounds.hose()
 	_ear.volume_db = -80.0
 	add_child(_ear)
@@ -66,7 +80,7 @@ func outfit() -> void:
 
 
 func kinds() -> Dictionary:
-	return {
+	var all := {
 		"hydrant_hit": ["Hydrant knocked over", ["A car took out the hydrant. There's water shooting higher than the houses.", "Police dispatch: car against a hydrant, water in the street, nobody hurt."], 60, 1350, 0, "A vehicle broke the hydrant at its breakaway flange"],
 		"curb_shut": ["No water in a house", ["Nothing comes out of any faucet. The neighbors have water.", "We just moved in and there's no water at all."], 35, 170, 0, "The curb valve was closed"],
 		"meter_stuck": ["No water in a house", ["The water stopped overnight. Nothing in the kitchen, nothing upstairs.", "It went to a trickle and then it stopped."], 45, 260, 0, "The meter had seized"],
@@ -79,6 +93,15 @@ func kinds() -> Dictionary:
 		"sewer": ["Sewer backing up", ["It's coming up through the floor drain. Please hurry.", "The manhole in front of us is bubbling."], 60, 880, 1, "Grease and rags blocked the sewer"],
 		"leak": ["Missing water", ["The night flow in this district is up by ninety gallons a minute, and nobody has reported water.", "The meter reader hears hissing in this street, and it's dry as a bone."], 90, 2900, 2, "A joint in the main was leaking below the frost"],
 	}
+	if wet:
+		all.merge(WetHydrants.KINDS, true)
+		all.merge(StreetBoxes.KINDS)
+	if zoned:
+		all.merge(ZoneValves.KINDS)
+	if purple:
+		all.merge(PurplePipe.KINDS)
+	return all
+
 
 
 func alike(kind: String) -> Array:
@@ -141,6 +164,12 @@ func _find_place(j: Dictionary) -> void:
 		return
 	var from := game.player.global_position if game.started else base().at(40, 0, 40)
 	var kind: String = j.kind
+	if ZoneValves.KINDS.has(kind):
+		ZoneValves.find(self, j)
+		return
+	if kind == "cross_check":
+		PurplePipe.find(self, j)
+		return
 	for t in 400:
 		var p := _rng.randi() % net.pipes.size()
 		var q: Dictionary = net.pipes[p]
@@ -148,7 +177,7 @@ func _find_place(j: Dictionary) -> void:
 		var room := float(q.hi) - float(q.lo)
 		if room < (105.0 if kind == "sewer" else 58.0) or int(q.v[0]) < 0 or int(q.v[1]) < 0 or p == int(net.tower.get("pipe", -1)):
 			continue
-		if kind in ["curb_shut", "meter_stuck", "rusty", "valve_shut", "valve_part", "leak"] and e.cls not in ["local", "collector", "side"]:
+		if kind in ["curb_shut", "meter_stuck", "rusty", "valve_shut", "valve_part", "leak", "valve_frozen", "meter_box"] and e.cls not in ["local", "collector", "side"]:
 			continue
 		if kind == "leak" and (room > 220.0 or q.m != "cast iron") or kind == "break" and (q.m == "ductile iron" or e.cls in ["main", "ramp"]):
 			continue
@@ -162,8 +191,10 @@ func _find_place(j: Dictionary) -> void:
 				continue
 			s = c[0][4]
 			j.info.cover = Vector3(c[0][0], c[0][1], c[0][2])
-		if kind.begins_with("hydrant") or kind == "flow_test" or kind == "rusty":
+		if kind.begins_with("hydrant") or kind == "flow_test" or kind in ["rusty", "meter_box"]:
 			s = net.hydrants[hy[0]][9]
+		elif kind == "valve_frozen":
+			s = q.lo
 		var at := _on(p, s)
 		if kind != "sewer" and not net.serves(p, at.y):
 			continue
@@ -206,6 +237,9 @@ func _set_the_scene() -> void:
 		"rusty": net.dirt[p] = 1.0
 		"hydrant_hit": net.broken[i.hyd[0]] = 1200.0
 		"hydrant_seat": net.hyd_open[i.hyd[0]] = 0.12
+		"prv_high", "prv_low": ZoneValves.scene(self)
+		"cross_check": PurplePipe.scene(self)
+		"valve_frozen", "meter_box": StreetBoxes.scene(self)
 
 
 func _clear_the_scene() -> void:
@@ -244,9 +278,12 @@ func _build() -> void:
 			down.mesh = game.main.world._prefabs.hydrant
 			_stand("fallen", down, i.at + Vector3(net.hydrants[h][3], 0.12, net.hydrants[h][4]) * -0.9)
 			down.rotation = Vector3(0.2, 0.7, PI / 2 - 0.1)
-			_use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return "Install the breakaway kit and stand it up" if Kit.has("flange_kit") else "Needs a hydrant breakaway kit from the truck", 2.5)
+			_use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return ("Put in new bolts and stand it up" if wet else "Install the breakaway kit and stand it up") if Kit.has("flange_kit") else ("Needs break-off bolts and a gasket from the truck" if wet else "Needs a hydrant breakaway kit from the truck"), 2.5)
 		"curb_shut", "meter_stuck": _service()
 		"sewer": _sewer()
+		"prv_high", "prv_low": ZoneValves.build(self)
+		"cross_check": PurplePipe.build(self)
+		"valve_frozen", "meter_box": StreetBoxes.build(self)
 		"flow_test":
 			var ring := MeshInstance3D.new()
 			var m := TorusMesh.new()
@@ -434,6 +471,12 @@ func _service() -> void:
 		c.bottom_radius = t[2]
 		c.height = 0.03
 		m.mesh = c
+		if wet and t[0] == "lid":
+			# Where it never freezes it is a shallow box with a lid as long as an arm.
+			var b := BoxMesh.new()
+			b.size = Vector3(0.52, 0.03, 0.36)
+			m.mesh = b
+			m.basis = Basis.looking_at(r, Vector3.UP)
 		var a := StandardMaterial3D.new()
 		a.albedo_color = t[3]
 		a.roughness = 0.55
@@ -455,7 +498,7 @@ func _in() -> float:
 func _meter_label() -> String:
 	var i: Dictionary = active.info
 	if not i.step.has("lid"):
-		return "Meter pit"
+		return "Meter box" if wet else "Meter pit"
 	if Kit.tool == "meter":
 		return "Before the meter %d psi, after it %d psi" % [roundi(_in()), roundi(_in() if i.meter == "good" else 0.0)]
 	return "Water meter" + (", the dial doesn't move" if i.meter == "stuck" or _in() <= 0.0 else ", the dial turns")
@@ -494,14 +537,17 @@ func _lift_lid() -> void:
 	m.mesh = pl
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/pit.gdshader")
-	mat.set_shader_parameter("half_size", Vector2(0.24, 0.24))
-	mat.set_shader_parameter("depth", 0.7)
+	mat.set_shader_parameter("half_size", Vector2(0.24, 0.16) if wet else Vector2(0.24, 0.24))
+	mat.set_shader_parameter("depth", 0.42 if wet else 0.7)
 	mat.set_shader_parameter("pipe_r", 0.05)
-	mat.set_shader_parameter("pipe_y", 0.42)
+	mat.set_shader_parameter("pipe_y", 0.2 if wet else 0.42)
 	mat.set_shader_parameter("pipe_color", Color(0.45, 0.24, 0.07))
 	mat.set_shader_parameter("crack", 0.0)
 	m.material_override = mat
 	_stand("hole", m, active.info.at + Vector3(0, 0.018, 0))
+	if wet:
+		pl.size = Vector2(0.5, 0.34)
+		m.global_basis = things.lid.global_basis
 
 
 func _meter_swap() -> void:
@@ -552,6 +598,9 @@ func _new_seat(h: int) -> void:
 		return
 	if not net.hyd_shut.has(h):
 		blame(8, "You opened a hydrant with the water on")
+		return
+	if wet and not active.info.step.has("bled"):
+		GameState.toast.emit("It's still full, and under pressure. Take a cap off and let it drain first.", "warn")
 		return
 	if Kit.draw("hydrant_valve").is_empty():
 		return
@@ -678,6 +727,8 @@ func _hold_handles() -> void:
 	var at := game.player.global_position
 	var want := {}
 	for v: int in net.valves_near(at, NEAR):
+		if things.has("frozen") and v == StreetBoxes.valve(self):
+			continue
 		if absf(net.valves[v][0] - at.x) < NEAR and absf(net.valves[v][2] - at.z) < NEAR:
 			want["v%d" % v] = [net.valve_at(v), 0, v]
 	for h: int in net.hydrants_near(at, NEAR):
@@ -743,14 +794,21 @@ func _hyd_hint(h: int) -> String:
 	match Kit.tool:
 		"meter": return "Write it down"
 		"keys": return "Turn the other way"
+	if _to_bleed(h):
+		return "Take a cap off and let it drain"
 	return "Take the diffuser off" if diffuser.has(h) else "Put the diffuser on"
+
+
+## A wet hydrant that is about to lose a valve, with its water off: what is in it has to go first.
+func _to_bleed(h: int) -> bool:
+	return wet and Kit.tool == "hands" and not active.is_empty() and active.kind == "hydrant_seat" and h == active.info.hyd[0] and net.hyd_shut.has(h) and not active.info.step.has("bled")
 
 
 func _hyd_second(h: int) -> String:
 	if Kit.tool == "keys":
 		return _turn_hint("h%d" % h, net.hyd_open.get(h, 0.0), 14)
 	if not active.is_empty() and active.kind == "hydrant_seat" and h == active.info.hyd[0] and not active.info.step.has("seat") and Kit.tool == "hands":
-		return "Hold: change the main valve" if Kit.has("hydrant_valve") else "Needs a hydrant main valve from the truck"
+		return ("Hold: change the outlet valve" if wet else "Hold: change the main valve") if Kit.has("hydrant_valve") else ("Needs a hydrant outlet valve from the truck" if wet else "Needs a hydrant main valve from the truck")
 	return "Needs the valve key"
 
 
@@ -767,7 +825,10 @@ func _hyd_use(h: int) -> void:
 			game.hud.toast("%d psi%s" % [roundi(q), ", %d gallons a minute" % (roundi(f / 10.0) * 10) if f > 50.0 else (" with the next one running" if others else ", nothing running")], "info")
 		"keys": dir["h%d" % h] = -float(dir.get("h%d" % h, -1.0 if net.hyd_open.get(h, 0.0) > 0.5 else 1.0))
 		_:
-			if diffuser.has(h):
+			if _to_bleed(h):
+				active.info.step.bled = true
+				GameState.toast.emit("It gurgles, spits, and runs dry.", "good")
+			elif diffuser.has(h):
 				diffuser.erase(h)
 			else:
 				diffuser[h] = true
@@ -805,6 +866,9 @@ func _work(delta: float) -> void:
 	if Kit.tool != "keys":
 		return
 	var quick := Input.is_action_pressed("run")
+	if key[0] == "x":
+		StreetBoxes.turning(self, key, delta, quick)
+		return
 	var n := int(key.substr(1)) if key != "curb" else 0
 	var now := 0.0
 	var turns := 8
@@ -819,16 +883,22 @@ func _work(delta: float) -> void:
 			now = _g(n)
 			turns = 21
 		"c": now = active.info.curb
-	var way: float = dir.get(key, -1.0 if now > 0.5 else 1.0)
+		"p":
+			now = active.info.gates[key.substr(1)]
+			turns = ZoneValves.FAST[key.substr(1)]
+		"q": now = active.info.gates[key.substr(1)]
+	var way: float = dir.get(key, 1.0 if key == "pscrew" else (-1.0 if now > 0.5 else 1.0))
 	dir[key] = way
-	var to := clampf(now + way * delta * (7.5 if quick else 3.4) / turns, 0.0, 1.0)
-	if to <= 0.0 or to >= 1.0:
+	var least := ZoneValves.least(key)
+	var most := ZoneValves.most(key)
+	var to := clampf(now + way * delta * (7.5 if quick else 3.4) / turns, least, most)
+	if to <= least or to >= most:
 		# It is home: letting go and holding again turns it back.
 		_held_at_end = true
 		dir.erase(key)
 	if to == now:
 		return
-	if quick and key[0] in ["v", "h"] and (to < 0.35 or way > 0.0 and to < 0.5):
+	if quick and (key[0] in ["v", "h"] or key in ["pin", "pout"]) and (to < 0.35 or way > 0.0 and to < 0.5):
 		_fast += delta
 		if _fast > 0.7:
 			blame(6, "You turned it too fast, and the pressure wave shook the mains")
@@ -862,6 +932,8 @@ func _work(delta: float) -> void:
 			if to <= 0.0 or to >= 1.0:
 				game.hud.toast("%s, 21 turns." % ("Closed" if to <= 0.0 else "Open"), "info")
 		"c": active.info.curb = to
+		"p": ZoneValves.turned(self, key, to)
+		"q": PurplePipe.turned(self, key, to)
 
 
 var _seat_t := 0.0
@@ -1004,6 +1076,10 @@ func unpack_job(d: Dictionary) -> bool:
 			_lift_cover(k)
 	if i.has("class"):
 		_paint(i["class"])
+	if i.has("prv") and s.has("open"):
+		ZoneValves._lift(self)
+	if StreetBoxes.KINDS.has(active.kind):
+		StreetBoxes.again(self)
 	return true
 
 
@@ -1028,7 +1104,7 @@ func shared() -> Array:
 		["water.torn", func() -> Dictionary: return net.broken, Ledger.into(net.broken), false, Callable(), Fit.at_most(hydrants, func(v: Variant) -> bool: return Fit.num(v, 0.0, 20000.0))],
 		["water.brown", func() -> Dictionary: return net.dirt, Ledger.into(net.dirt), false, Ledger.steps(0.1), Fit.at_most(pipes, Fit.share_of)],
 		["water.diffusers", func() -> Dictionary: return diffuser, Ledger.into(diffuser), false, Callable(), Fit.at_most(hydrants, Fit.yes)],
-	]
+	] + ([] if not zoned else [["water.stations", func() -> Dictionary: return net.valve_set, func(s: int, to: Variant) -> void: net.set_station(s, 1.0 if to == null else float(to)), false, Ledger.steps(0.02), Fit.at_most(func() -> int: return net.stations.size(), func(v: Variant) -> bool: return Fit.num(v, 0.0, 9.0))]])
 
 
 ## A hydrant runs on every computer by itself.
@@ -1081,9 +1157,12 @@ func checks() -> Array:
 				l.push_front(["Leak marked", i.has("mark") or s.has("dug")])
 			return l
 		"hydrant_hit": return [["Water off", s.has("up") or net.hyd_shut.has(i.hyd[0])], ["Hydrant standing again", s.has("up")], ["Its valve open", s.has("up") and _all_open()], ["Pressure checked", s.has("up") and _proved(i.hyd[0])]]
-		"hydrant_seat": return [["New main valve in", s.has("seat")], ["Hydrant's own valve open", s.has("seat") and _all_open()], ["Dry when shut", s.has("seat") and net.hyd_open.is_empty()]]
+		"hydrant_seat": return [["New outlet valve in" if wet else "New main valve in", s.has("seat")], ["Hydrant's own valve open", s.has("seat") and _all_open()], ["Dry when shut", s.has("seat") and net.hyd_open.is_empty()]]
 		"curb_shut", "meter_stuck": return [["Water after the meter", s.has("good") and i.meter == "good" and i.curb > 0.98], ["Lid back on", s.has("shut") and not s.has("lid")]]
 		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and _proved()], ["Hydrants shut", _all_shut()]]
+		"prv_high", "prv_low": return ZoneValves.checks(self)
+		"cross_check": return PurplePipe.checks(self)
+		"valve_frozen", "meter_box": return StreetBoxes.checks(self)
 		"rusty": return [["Water running clear", _clean()], ["Hydrants shut", _all_shut()]]
 		"flow_test": return [["Static pressure", _gauged(i.hyd[0], false)], ["Residual, with the next one running", _gauged(i.hyd[0], true)], ["The flow of the next one", active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and d[1][2] > 300.0)], ["Hydrants shut", _all_shut()], ["Top painted the right color", i.has("class")]]
 		"sewer": return [["Line running", s.has("clear")], ["Every cover back on", s.has("clear") and not s.has("open0") and not s.has("open1") and not s.has("open2")]]
@@ -1154,11 +1233,11 @@ func marks() -> Array:
 	for v: int in net.valves_near(at, 260.0):
 		var q := net.valve_at(v)
 		if Vector2(q.x - at.x, q.z - at.z).length() < 260.0:
-			out.append([q, "valve", Color(0.85, 0.15, 0.1) if net.opening(v) <= 0.0 else (Color(0.95, 0.65, 0.1) if net.opening(v) < 1.0 else Color(0.2, 0.55, 0.9))])
+			out.append([q, "valve", Color(0.85, 0.15, 0.1) if net.opening(v) <= 0.0 else (Color(0.95, 0.65, 0.1) if net.opening(v) < 1.0 else Color(0.2, 0.55, 0.9)), "X" if net.opening(v) <= 0.0 else ("/" if net.opening(v) < 1.0 else "")])
 	for h: int in net.hydrants_near(at, 260.0):
 		var q := net.hydrant_at(h)
 		if Vector2(q.x - at.x, q.z - at.z).length() < 260.0:
-			out.append([q, "hydrant", Color(0.9, 0.2, 0.15)])
+			out.append([q, "hydrant", Color(0.9, 0.2, 0.15), "H"])
 	return out
 
 

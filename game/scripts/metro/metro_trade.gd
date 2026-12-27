@@ -1,26 +1,29 @@
 class_name MetroTrade
 extends Crew
-## The metro train operator: signs on at the South Bank yard, checks a train, takes it out and runs it to the timetable, stop by stop.
+## The metro train operator: signs on at the yard, checks a train, takes it out and runs it to the timetable, stop by stop.
 ## The trains, signals and clock are MetroSim's; this is what the operator does in the cab, what goes wrong, and the marks.
 
+## The names of stations and lines are the map's: see MetroNet.runs(). "weft" is the relief on the other line, where there is one.
 const KINDS := {
-	"first": ["First run out", ["Your first solo. Bring a train out of the yard and take it as far as Canal Landing.", "We need one more train for the rush. Take it out; someone will relieve you at Canal Landing."], 24, 260, 0, "An ordinary run"],
-	"relief": ["Take over a train", ["The operator on the southbound finishes at Granite Crossing. Take the train down to South Bank.", "Relief needed at Granite Crossing. It's a straight run to the end of the line."], 20, 240, 0, "An ordinary run"],
-	"trip": ["Full run north", ["Take a train out of the yard and run the whole Warp Line up to Belcourt Road."], 38, 420, 0, "An ordinary run"],
-	"door": ["Relief run, door trouble", ["The operator says a door has been slow all morning. Keep an eye on it.", "Take over southbound at Granite Crossing. There's a note about a door."], 24, 380, 1, "A door jammed in its track"],
-	"held": ["Relief run, signal trouble", ["Take over southbound at Granite Crossing. Signals have been acting up past Valley Street."], 24, 380, 1, "A track circuit showing a train that isn't there"],
-	"round": ["Round trip", ["Out of the yard, up to Belcourt Road, turn around and come back. A full round of the Warp Line."], 66, 760, 1, "An ordinary run"],
-	"weft": ["Relief on the Weft Line", ["We're short on the Weft Line. Pick up the eastbound at Granite Crossing and take it to Merchants Way."], 24, 340, 1, "An ordinary run"],
-	"alarm": ["Relief run, rider needs help", ["Take over southbound at Granite Crossing. It's packed and it's warm in there."], 24, 420, 2, "A rider who felt sick"],
-	"slow": ["Relief run, track work", ["Crews are working on the track south of Canal Landing. Watch for the speed boards."], 24, 380, 2, "An ordinary run"],
+	"first": ["First run out", ["Your first solo. Bring a train out of the yard and take it as far as {first}.", "We need one more train for the rush. Take it out; someone will relieve you at {first}."], 24, 260, 0, "An ordinary run"],
+	"relief": ["Take over a train", ["The operator on the {to}bound finishes at {meet}. Take the train down to {yard}.", "Relief needed at {meet}. It's a straight run to the end of the line."], 20, 240, 0, "An ordinary run"],
+	"trip": ["Full run {from}", ["Take a train out of the yard and run the whole {line} up to {out}."], 38, 420, 0, "An ordinary run"],
+	"door": ["Relief run, door trouble", ["The operator says a door has been slow all morning. Keep an eye on it.", "Take over {to}bound at {meet}. There's a note about a door."], 24, 380, 1, "A door jammed in its track"],
+	"held": ["Relief run, signal trouble", ["Take over {to}bound at {meet}. Signals have been acting up past {past}."], 24, 380, 1, "A track circuit showing a train that isn't there"],
+	"round": ["Round trip", ["Out of the yard, up to {out}, turn around and come back. A full round of the {line}."], 66, 760, 1, "An ordinary run"],
+	"weft": ["Relief on the {other}", ["We're short on the {other}. Pick up the {other_to}bound at {other_meet} and take it to {other_end}."], 24, 340, 1, "An ordinary run"],
+	"alarm": ["Relief run, rider needs help", ["Take over {to}bound at {meet}. It's packed and it's warm in there."], 24, 420, 2, "A rider who felt sick"],
+	"slow": ["Relief run, track work", ["Crews are working on the track {to} of {work}. Watch for the speed boards."], 24, 380, 2, "An ordinary run"],
 	"brake": ["Relief run, sluggish train", ["The last operator says the train feels heavy, like something is holding it back."], 26, 460, 2, "Brakes dragging on one car"],
-	"power": ["Relief run, power trouble", ["The power department is chasing a breaker south of the river. Take the southbound at Granite Crossing."], 26, 460, 3, "A breaker that tripped at the substation"],
+	"power": ["Relief run, power trouble", ["The power department is chasing a breaker {power}. Take the {to}bound at {meet}."], 26, 460, 3, "A breaker that tripped at the substation"],
 }
 const FAULTS := ["door", "held", "alarm", "brake", "power"]
 const YARD := ["first", "trip", "round"]
 const SAFE := 35
 
 var metro: Metro
+var runs := {}                      # where the runs go, on this map
+var _kinds := {}
 var cab := {}                       # what is set in the cab: key, lights, tested
 var _repeat := 0.0
 var _hold := 0.0
@@ -52,7 +55,7 @@ func _init() -> void:
 	remembers = "riders remember"
 	helper = MetroCoach.new()
 	guide = [
-		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page takes you there. You work with your hands and the cab, so there are no tools to carry. {train_stand} gets you out of the seat.\nWhen something is wrong with the signals, the power or the time, ask Metro control: it's under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the van\"."],
+		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the Jobs page takes you there. You work with your hands and the cab, so there are no tools to carry. {train_stand} gets you out of the seat.\nWhen something is wrong with the signals, the power or the time, ask Metro control: it's under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the van\"."],
 		["The handle", "One handle does it all. Forward gives power, 1 to 4. The middle is coast. Back gives brakes, 1 to 4. Brake 2 is a comfortable stop from any speed; Brake 4 is as hard as a normal stop gets. {train_stop} is the emergency brake: people fall over, so save it for emergencies."],
 		["Signals and the cab limit", "The line is cut into blocks, and only one train may be in each. Green: at least two blocks are clear. Yellow: the next signal is red. Red: stop. The LIMIT in the cab works all that out for you and never goes above what the curve allows. Stay over it for more than a few seconds and the train brakes by itself. Pass a red signal and it trips: the emergency brake comes on and you have to call control."],
 		["Stopping at the mark", "Stop with the cab at the yellow S5 board, within 3 feet. Begin with Brake 2 when the display says so, ease to Brake 1 near the end, and let it roll the last few feet."],
@@ -65,6 +68,17 @@ func _init() -> void:
 
 func _wire() -> void:
 	metro = game.main.metro
+	if metro.net:
+		runs = metro.net.runs(Maps.here().get("metro", {}))
+		for k: String in KINDS:
+			if k == "weft" and not runs.has("other"):
+				continue
+			var q: Array = KINDS[k].duplicate()
+			q[0] = q[0].format(runs.words)
+			q[1] = q[1].map(func(t: String) -> String: return t.format(runs.words))
+			_kinds[k] = q
+		helper.lessons = MetroCoach.LESSONS.duplicate(true)
+		helper.lessons.metro_first[1] = helper.lessons.metro_first[1].format(runs.words)
 	add_child(_horn)
 	add_child(_buzz)
 	_horn.stream = Sounds.train_horn()
@@ -75,7 +89,7 @@ func _wire() -> void:
 
 
 func kinds() -> Dictionary:
-	return KINDS
+	return _kinds if not _kinds.is_empty() else KINDS
 
 
 func alike(kind: String) -> Array:
@@ -101,22 +115,23 @@ func depot() -> Dictionary:
 
 
 func _find_place(j: Dictionary) -> void:
-	j.line = "weft" if j.kind == "weft" else "warp"
+	var other: bool = j.kind == "weft"
+	j.line = runs.other if other else runs.line
 	j.info.legs = 0
 	if j.kind in YARD:
 		var n: int = _rng.randi() % depot().board.size()
 		j.yard = n
 		j.way = -1
-		j.from = "southbank"
-		j.to = "canal" if j.kind == "first" else ("southbank" if j.kind == "round" else "belcourt")
-		j.spot = "South Bank yard, track %d" % (n + 1)
+		j.from = runs.yard
+		j.to = runs.first if j.kind == "first" else (runs.yard if j.kind == "round" else runs.out)
+		j.spot = "%s yard, track %d" % [runs.words.yard, n + 1]
 		j.at = MetroNet.v3(depot().spawn)
 	else:
 		j.way = 1
-		j.from = "crossingw" if j.line == "weft" else "crossing"
-		j.to = "merchants" if j.line == "weft" else "southbank"
+		j.from = runs.other_meet if other else runs.meet
+		j.to = runs.other_end if other else runs.yard
 		var s: MetroNet.Station = metro.net.stations[j.from]
-		j.spot = "%s, %s platform" % [s.name, "eastbound" if j.line == "weft" else "southbound"]
+		j.spot = "%s, %sbound platform" % [s.name, runs.words.other_to if other else runs.words.to]
 		j.at = meeting(j)
 
 
@@ -132,7 +147,7 @@ func turn_up(driven: bool) -> bool:
 	_leave_train()
 	var s: MetroNet.Station = metro.net.stations[depot().station]
 	var park := MetroNet.v3(s.ways[0].p)
-	await game._travel("South Bank yard", park, driven, func() -> Array: return game.kerbside(park))
+	await game._travel("%s yard" % s.name, park, driven, func() -> Array: return game.kerbside(park))
 	var f := MetroNet.v3(depot().spawn_face)
 	await metro.put(MetroNet.v3(depot().spawn), atan2(-f.x, -f.z))
 	_furnish()
@@ -204,7 +219,7 @@ func go_to(j: Dictionary) -> void:
 		await turn_up(true)
 		return
 	var s: MetroNet.Station = metro.net.stations[j.from]
-	var way: Dictionary = (metro.net.stations["crossing"] if s.below != "" else s).ways[0]
+	var way: Dictionary = (metro.net.stations[s.below] if s.below != "" else s).ways[0]
 	var at := MetroNet.v3(way.p)
 	await game._travel(s.name, at, true, func() -> Array: return game.kerbside(at))
 	# No use standing about: the clock goes on to a minute before the train.
@@ -227,16 +242,18 @@ func _set_the_scene() -> void:
 	active.stage = 0
 	active.said = ""                # what control has said last
 	if active.has("yard"):
-		var t := metro.sim.in_yard("yard%d" % (int(active.yard) + 1), "warp")
+		var t := metro.sim.in_yard("yard%d" % (int(active.yard) + 1), runs.line)
 		t.open[0] = true
 		t.doors[0] = 1.0
 		t.lit = true
 		active.t = t
 		active.seen = {}
 	if active.kind == "slow":
-		var a: MetroNet.Station = metro.net.stations["canal"]
-		var from: float = float(a.at[0][1]) + 260.0
-		metro.boards([["warp0", from, from + 330.0, 15]])
+		var l: Array = metro.net.lines[runs.line].stations
+		var a: float = metro.net.stations[runs.work].at[0][1]
+		var gap: float = float(metro.net.stations[l[l.find(runs.work) + 1]].at[0][0]) - a
+		var from := a + minf(260.0, gap * 0.35)
+		metro.boards([[runs.line + "0", from, from + minf(330.0, gap * 0.45), 15]])
 
 
 # ---------------------------------------------------------------- a job half done
@@ -316,7 +333,7 @@ func unpack_job(d: Dictionary) -> bool:
 	elif active.kind == "held" and active.stage == 4:
 		_past_the_red(t)
 	elif active.kind == "power" and active.stage in [2, 3]:
-		metro.sim.dead = [["warp0", -1e9, 1e9]]
+		metro.sim.dead = [[runs.line + "0", -1e9, 1e9]]
 	if t.state == "yard" and d.ride.is_empty():
 		active.info.way = 0
 	else:
@@ -742,7 +759,7 @@ func _announce(t: MetroTrain) -> void:
 		line = "We're being held for a moment. We should be moving again shortly. Thanks for waiting."
 	elif not s.is_empty():
 		var st: MetroNet.Station = metro.net.stations[s.id]
-		line = ("This is %s. " if t.at_stop() == s else "Next stop: %s. ") % st.name + ("Change here for the other line. " if s.id.begins_with("crossing") else "") + "Doors open on the %s." % ("right" if s.side > 0 else "left")
+		line = ("This is %s. " if t.at_stop() == s else "Next stop: %s. ") % st.name + ("Change here for the other line. " if metro.net.meets(s.id) else "") + "Doors open on the %s." % ("right" if s.side > 0 else "left")
 	deed("said")
 	GameState.toast.emit("You: \"%s\"" % line, "info")
 
@@ -822,10 +839,10 @@ func call_control() -> void:
 		if lack != "":
 			control("Finish your checks first: %s." % lack)
 			return
-		var start := metro.sim.departure("warp", -1, metro.sim.time + 125.0)
+		var start := metro.sim.departure(runs.line, -1, metro.sim.time + 125.0)
 		metro.sim.book(t, start)
 		_start_trouble(t)
-		control("Morning. You're the %s from South Bank. Your signal is coming up: take her to the platform." % Hud.clock(start))
+		control("Morning. You're the %s from %s. Your signal is coming up: take her to the platform." % [Hud.clock(start), runs.words.yard])
 		return
 	var s := t.at_stop()
 	if not s.is_empty() and not s.get("done", false) and t.v == 0.0 and t.x > s.x + 3.2:
@@ -932,7 +949,7 @@ func _trouble(t: MetroTrain, _delta: float) -> void:
 			if active.stage == 1 and t.state == "run" and t.trip.i > active.info.at and t.x > t.path.stops[active.info.at].x + 260.0:
 				active.stage = 2
 				active.info.from = now
-				metro.sim.dead = [["warp0", -1e9, 1e9]]
+				metro.sim.dead = [[runs.line + "0", -1e9, 1e9]]
 				GameState.toast.emit("The third rail is dead: no power.", "warn")
 			elif active.stage == 3 and now > active.info.wait:
 				active.stage = 4
@@ -1055,7 +1072,7 @@ func checks() -> Array:
 	else:
 		out.append(["Take over the train at %s" % metro.net.stations[active.from].name, train() != null and not train().ai or did("signed") > 0])
 	if active.kind == "round":
-		out.append(["Run to Belcourt Road and change ends", int(active.info.legs) > 0])
+		out.append(["Run to %s and change ends" % runs.words.out, int(active.info.legs) > 0])
 	if active.kind in FAULTS:
 		out.append(["Deal with whatever goes wrong", did("fixed") > 0])
 		out.append(["Write it up on the run sheet", did("written") > 0])
@@ -1093,7 +1110,7 @@ func hints() -> Array:
 	if metro == null or metro.ride.is_empty():
 		return []
 	if seated() and cab.get("key", false) and not train().ai:
-		return [["%s %s" % [Keys.title("train_power"), Keys.title("train_brake")], "power, brake"], ["%s %s" % [Keys.title("train_left"), Keys.title("train_right")], "doors (hold)"], [Keys.title("train_stop"), "emergency brake"], [Keys.title("train_horn"), "horn"], [Keys.title("train_stand"), "stand up"]]
+		return [[Keys.both("train_power", "train_brake"), "power, brake"], [Keys.both("train_left", "train_right"), "doors (hold)"], [Keys.title("train_stop"), "emergency brake"], [Keys.title("train_horn"), "horn"], [Keys.title("train_stand"), "stand up"]]
 	if metro.ride.seat >= 0:
 		return [[Keys.title("use"), "use"], [Keys.title("train_stand"), "stand up"]]
 	return [[Keys.title("tablet"), "phone"], [Keys.title("run"), "walk faster"]]

@@ -1,7 +1,9 @@
-// Checks every designed signal against the MUTCD, 11th Edition, Part 4 (and what Massachusetts adds).
+// Checks every designed signal against the MUTCD, 11th Edition, Part 4, and what the map's rule pack adds (rules.mjs).
 // `must` is a Standard; `should` is Guidance. The build prints what fails; nothing marked `must` may.
 // Some Guidance is held as a `must` here all the same, so that the build never gets looser: those say so.
 // Rules that begin with MA are the state's own and have not been read in its text: they are marked so.
+import { packOf, checkSignal } from './rules.mjs';
+
 const FT = 0.3048;
 /** Added to what fails a rule that is Guidance in the manual and a house rule here. */
 export const HOUSE = ' (Guidance in the 11th Edition, held as a must here)';
@@ -33,8 +35,8 @@ export const buttonAt = (p, c, q) => {
 };
 export const buttonOk = (s, o, c) => s > 0.45 && s < 3.06 && o < c.w / 2 + 1.53;
 
-export function check(sig) {
-	const out = [];
+export function check(sig, pack = packOf()) {
+	const out = [], seen = new Map();
 	const say = (level, rule, ap, text) => out.push({ level, rule, text: `${sig.name}, ${ap.bound}: ${text}` });
 	for (const ap of sig.approaches) {
 		const h = ap.heading, r = [-h[1], h[0]], S = [ap.stop[0], ap.stop[2]];
@@ -43,7 +45,8 @@ export function check(sig) {
 			const [x, z, y] = headAt(sig, q), dx = x - S[0], dz = z - S[1];
 			return { ...q, along: (dx * h[0] + dz * h[1]) / FT, o: dx * r[0] + dz * r[1], cy: y };
 		});
-		const fast = ap.mph + 7 >= 45;
+		seen.set(ap, f.map((q) => ({ type: q.type, mount: q.mount, cy: q.cy, half: SIZE[q.type][0] / 2 })));
+		const fast = ap.mph + pack.over(ap.mph) >= 45;
 		const has = (m) => ap.lanes.some((l) => l.mv.includes(m));
 		const thruLanes = ap.lanes.filter((l) => l.mv.includes('T'));
 		const main = f.filter((q) => (ap.thru ? CIRCULAR.has(q.type) : true) && !q.extra);
@@ -63,8 +66,8 @@ export function check(sig) {
 		else if (good.length < 2) say('should', '4D.07', ap, 'only one face in the cone');
 		// Massachusetts: overhead faces for three lanes or two through lanes (4D.05, 06A), and no through face
 		// left of the left-turn face on the same support (4D.07, 13A).
-		if ((ap.lanes.length >= 3 || n >= 2) && !f.some((q) => q.mount !== 'post')) say('should', 'MA 4D.05 (unverified)', ap, 'no overhead faces');
-		for (const q of f) if (q.phase === ap.leftPhase && q.phase > 0 && !CIRCULAR.has(q.type) && q.mount !== 'post') for (const t of f) if (CIRCULAR.has(t.type) && t.mount === q.mount && t.pole === q.pole && t.arm === q.arm && t.span === q.span && t.o < q.o - 0.1) say('must', 'MA 4D.07 (unverified)', ap, 'through face left of the left-turn face');
+		if (pack.rules['MA 4D.05 (unverified)'] && (ap.lanes.length >= 3 || n >= 2) && !f.some((q) => q.mount !== 'post')) say('should', 'MA 4D.05 (unverified)', ap, 'no overhead faces');
+		if (pack.rules['MA 4D.07 (unverified)']) for (const q of f) if (q.phase === ap.leftPhase && q.phase > 0 && !CIRCULAR.has(q.type) && q.mount !== 'post') for (const t of f) if (CIRCULAR.has(t.type) && t.mount === q.mount && t.pole === q.pole && t.arm === q.arm && t.span === q.span && t.o < q.o - 0.1) say('must', 'MA 4D.07 (unverified)', ap, 'through face left of the left-turn face');
 		// 8 ft between faces; a cluster is measured from its nearest column.
 		const s = [...f].filter((q) => !q.extra).sort((a, b) => a.o - b.o);
 		for (let i = 1; i < s.length; i++) {
@@ -115,7 +118,7 @@ export function check(sig) {
 		if (!p.every((k) => sig.phases[k])) ride('must', '4H.01', 'bicycle overlap of a phase that is not there');
 		// No street may leave across the path while it is green, and nobody may be walking over it.
 		if (legs.some((l) => l.e.bike?.kind !== 'path' && l.d[0] * w[0] + l.d[1] * w[1] > 0.35)) ride('must', '4H.01', 'turning cars cross the bicycle green');
-		if (sig.bike.walks.some((k) => p.includes(k))) ride('must', 'MA 4H.01 (unverified)', 'people walk across the bicycle green');
+		if (pack.rules['MA 4H.01 (unverified)'] && sig.bike.walks.some((k) => p.includes(k))) ride('must', 'MA 4H.01 (unverified)', 'people walk across the bicycle green');
 		const y = Math.max(...p.map((k) => sig.phases[k].yellow)), r = Math.max(...p.map((k) => sig.phases[k].red));
 		if (y < 3) ride('must', '4H.11', `bicycle yellow ${y}${HOUSE}`);
 		if (sig.bike.min + y + r < 6 + (sig.bike.width + 1.83) / 4.47 - 0.01) ride('should', '4H.11', 'bicycle minimum too short');
@@ -150,6 +153,14 @@ export function check(sig) {
 		// 4I.05: the button within 5 ft of the outside of the crosswalk and 1.5 to 10 ft from the kerb.
 		for (const q of mine) if (q.button) { const [s, o] = buttonAt(sig.poles[q.pole].p, c, q); if (!buttonOk(s, o, c)) one('should', '4I.05', `button ${(o / FT).toFixed(0)} ft from the middle of the crosswalk and ${(s / FT).toFixed(0)} ft from the curb`); }
 	}
+	// 4I.05: two buttons at a corner 10 ft apart, so that nobody takes one for the other, which those with a tone need
+	// all the more (4K.02). Where one stands has to show whose it is: beside its crosswalk, with room to face it from there.
+	const buttons = sig.peds.filter((q) => q.button);
+	buttons.forEach((q, i) => {
+		const c = sig.crosswalks.find((c) => c.leg === q.leg), p = sig.poles[q.pole].p;
+		if (c && buttonAt(p, c, q)[1] < 0.25) one('must', '4I.05', `the button for ${q.phase} stands in line with its crosswalk, and neither side of it shows whose it is`);
+		for (const r of buttons.slice(i + 1)) { const g = Math.hypot(p[0] - sig.poles[r.pole].p[0], p[2] - sig.poles[r.pole].p[2]) / FT; if (g < 10) one('should', '4I.05', `buttons for ${q.phase} and ${r.phase} ${g.toFixed(1)} ft apart`); }
+	});
 	// 4A.07: posts stand outside the lines of the crosswalk, not in the way of those who use it.
 	for (const c of sig.crosswalks) for (const [e, o] of [[c.a, c.b], [c.b, c.a]]) for (const q of sig.poles) {
 		const L = Math.hypot(e[0] - o[0], e[2] - o[2]), f = [(e[0] - o[0]) / L, (e[2] - o[2]) / L], x = q.p[0] - e[0], z = q.p[2] - e[2];
@@ -172,5 +183,5 @@ export function check(sig) {
 		else if (to < 3.999 || (!end.xw && to > 30)) say('should', '3B.19', ap, `stop line ${to.toFixed(2)} ft before the ${end.xw ? 'crosswalk' : 'street'}`);
 		if (end.xw && (end.xw[1] - end.xw[0]) / FT < 6) say('must', '3C.03', ap, 'crosswalk under 6 ft wide');
 	}
-	return out;
+	return [...out, ...checkSignal(sig, pack, seen)];
 }

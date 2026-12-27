@@ -29,13 +29,33 @@ chosen, the walk-through and the ring around the next thing to touch. Amber is a
 red for danger and green for what is right, so none of the three is ever decoration. Real things keep their real
 colors: signs, lamps and vehicles, and blue for the police.
 
+**Never by color alone.** What a color says is said by a letter, a shape or a word too. `Crew.marks()` takes a letter or
+"ring" as its fourth value and `ribbons()` "dashes" or "thin" as its third, and the street map draws them.
+
+**First steps.** `first_steps.gd` tells somebody new how to look, walk, find the calls, take one and drive there, on the card
+of the walk-through. Each step ends when the player has done it, and any of it can be skipped. It is told once.
+
+**Keys, mouse and controller.** Everything listens for the actions of `Keys`, and what the player reads names them as
+`{use}` or `{move}`, which `Keys.fill()` turns into the key that is set, or the button while a controller is in hand. `Pad`
+hands a controller on as the keys and mouse moves it stands for, so a page or a machine needs nothing of its own for one.
+What has no button is on the list the D-pad opens: a trade with its own group of keys is added to `Pad.OWN`. The extra
+buttons of a mouse are keys that no keyboard has (`Keys.MICE`). `Letters` is the keyboard on the screen.
+
+**Room in the view.** `Hud._arrange()` places what lies over the view, five times a second: the corner, the row of keys,
+messages, captions and chat, clear of each other and of the middle, where what is looked at is told. A new card joins
+the group `hud_corner`, `hud_low` or `hud_marks`, and `--auto=hour --only=hud` checks that nothing overlaps at any size.
+
 ## Signals
 
 **Signals.** Mast arms are the rule. Span wire is for older signals and the outskirts, posts for small
 downtown corners. Lefts are protected, flashing-arrow or doghouse by the road and its age.
 
-**Cabinets.** Three kinds: a large and a small NEMA cabinet and a 332 rack. One set of parts serves all;
-a table says where each goes. Makers' names are invented.
+**Cabinets.** Four kinds: a large and a small NEMA cabinet, a 332 rack, and the tall rack of the Southwest. One set of parts
+serves all; a table says where each goes. Makers' names are invented.
+
+**Equipment.** A map picks its set (`equipment`, see [maps.md](maps.md#signal-hardware-by-region)). `SignalGear` puts the words of
+the set in place where they are shown, so jobs, coach and guide are written once. A call that only one set can have is in
+`SignalGear.KINDS`; ask `Jobs.kinds()`, not `Jobs.KINDS`, for all there are on this map.
 
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
@@ -50,9 +70,71 @@ controller: a dead or dirty camera calls all the time, one that is knocked round
 does. Traffic writes what is really there to `seen`, and only `Sensors.filter()` turns that into the call in `on`.
 `detector_page.gd` is the screen on a card: the live picture, the radar plan, or the table of loops.
 
+**A head start for the walk.** `ADV WALK` on the pedestrian page is a leading pedestrian interval: the walk comes on and the
+cars beside it keep their red for that long (`Controller.lead_t`). None of the green is used up meanwhile, the time a plan has
+to leave for the phase grows with it, and an engine or a train ends it at once. MUTCD, 11th edition, section 4I.06, has at
+least 3 seconds for one. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
+reached the stop line. It holds a green and never calls for one, as NTCIP 1202 has it.
+
+**Pedestrian heads.** `Hardware.ped_head` builds the box and one plain face; `lens.gdshader` draws all that is on the face,
+the lattice before some of them included. The number has the hand's place in `digits` and comes from
+`SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module.
+
+**Push buttons.** `PushButtons.at` says which button stands at a head, by the age of the signal, and
+`SignalSite.button` is the one place that asks. `ButtonArt` draws them: each kind is one shared mesh with its sign, one
+draw, and a plain one past 13 m. Two kinds speak: they tick once a second to be found and fast during the walk, and the
+player reads "buzzing" where the arrow shakes. `ButtonVoices` plays the three nearest within 6 m, and the ticks are in
+the loop itself. For a job that fits one, set `site.aps[head] = true` and emit `GameState.remake`: it is saved and
+shared like other changes at a signal.
+
+What they go by. MUTCD is the 11th edition, whose chapters 4I and 4K and section 2B.58 were read in a copy that is not the
+government's own; PROWAG is the Access Board's text of 2023, and ADA its 2010 standards.
+
+| | Figure | From |
+| --- | --- | --- |
+| Pressed at | 42 in up, 40 in the Southwest; no more than 48 in | MUTCD 4I.05, PROWAG R406.2, ADA 308.2.1 |
+| Stands | within 5 ft of the crosswalk, 1.5 to 6 ft from the curb, 10 at most | MUTCD 4I.05, PROWAG R307.4 |
+| Two on a corner | 10 ft apart; nearer, each needs words | MUTCD 4I.05, 4K.02, PROWAG R307.4.1 |
+| Face and arrow | parallel to the crosswalk, along the way across, on the button itself | MUTCD 4I.05, 4K.04, PROWAG R307.5, R307.9 |
+| Force | 5 lb at most, one hand, no grasping | MUTCD 4I.05, PROWAG R403.4, ADA 309.4 |
+| Tick to find it by | 0.15 s at most, every second, heard 6 to 12 ft off | MUTCD 4K.04, PROWAG R307.8 |
+| Walk | 8 to 10 ticks a second, mostly 880 Hz, and a shaking arrow, during the walk only | MUTCD 4K.03, PROWAG R308 |
+| A walk that rests | heard for 7 s, and again after a press | MUTCD 4K.03 |
+| Loudness | up to 5 dBA over the street | MUTCD 4K.03, PROWAG R308.4 |
+| Lamp | from the press until the walk | MUTCD 4I.05 |
+| Sign | R10-3, 9 by 12 in, or R10-3e, 9 by 15 in, which explains a head with a countdown; its arrow the way across | MUTCD 2B.58 |
+
+Where the game departs from them:
+
+- **No words yet.** A lamp on a button that speaks should come with a spoken "Wait" (MUTCD 4K.03, PROWAG R308.3.2.4). The
+  lamp lights without it until the project's voice tools have recorded one. A corner whose buttons are too close together
+  gets no button that speaks, for the same reason.
+- **In flash they are silent**, as MUTCD 4K.04 has it. PROWAG R307.8.4 wants the tick to go on and a spoken message instead.
+- **Loudness** follows day and night and does not listen to the street.
+- **No long press.** There is no extra time to cross and no beacon from the far side (MUTCD 4K.05), so there is no R10-32P sign.
+- **A wave** works like a press. Its sign has the layout of an R10-3 with words of its own, as such buttons are sold with,
+  because the federal signs have none for a wave.
+- **The cast plaque** of the oldest signals is older than the signs of today and says things in its own words. A real one has
+  no arrow. This one has, because each button has to show whose it is (MUTCD 4I.05).
+- **Not everywhere.** PROWAG asks for one that speaks wherever a signal is new or rebuilt. Here some new ones still have a
+  plain button, so that there is something left to put in.
+
+**What fails in flash.** Flash goes round the load switches: the flasher feeds red or yellow over the same field wires. So a
+green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
+a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of
+both at once (RED FAIL on a pair), burned on its flash side the pair is dark only in flash, and pulled out it does both.
+
+**A tired supply** (`supply.bad.tired`) sags while the signal runs and recovers in flash. The monitor trips under 20 V and lets
+go over 22 V, so it goes in and out of flash with nobody touching it, and only the monitor's stored faults and a patient meter
+show why. The meter also reads a load switch's inputs, where near 0 V is a call, and the controller voltage monitor's line.
+
+**A call that is done** is one with the fault mended and nothing harmful left behind. `Jobs.left_wrong()` looks at the
+controller once the fault itself is gone: timing under the minimums, a phase on OMIT, or a mode that ignores the day plan.
+The report offers causes that look alike from the street and could happen at that signal (`Jobs.ALIKE`, `Jobs.suits`).
+
 **Preemption.** `Controller.pre` is the through phase held now, whoever asked. A fire engine (`fire.gd`) lights the
 detector on a mast arm (`SignalSite.evp_seen`); the call passes through the card in the cabinet. A walk may be cut for
-it, the time to finish crossing may not, and a call over two minutes is dropped. A train outranks it: `_rail()` goes
+it, the time to finish crossing may not, and a call over two minutes is dropped, a test call from the front panel too. A train outranks it: `_rail()` goes
 from CLEAR_TRACK (a green off the track for `rail_green` seconds) to TRAIN_DWELL (only what does not cross the track)
 and back. If the other direction went first and the left turn off the track was passed by, everything is cleared and
 that side starts again, or its queue would be left on the rails.
@@ -118,12 +200,18 @@ in a socket, so the bench shows what the street did.
 **Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
 place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
 up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
+`VERSION` counts the format and goes up when an older game could not read a new save, or a new game an old one as it is;
+a key that is only added needs neither. `by` beside it is the version of the game that wrote the save, which the front page
+names when it refuses one. When calls can't be brought back, because the city was built anew or a call no longer exists,
+the player is told once they are back at work (`Keeper.CHANGED`, `Keeper.LOST`).
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got in every trade but the firefighter's and the tow truck's. A few things nobody can put back
-start the call over there too, such as a crash that is being cleared or a load that is on fire.
-The host of a company goes on with theirs; the others start over. The
+is saved as far as it has got in every trade, and the dispatcher's board with every open call on it
+(`DispatchBoard.resume`). Only a crash whose cars are still sliding starts the call over.
+In a company, whoever keeps the books of a trade goes on with their call, on any computer: the host has the save. A call that
+a helper leaves goes back on the keeper's list and starts over (`Keeper.back_on_list`), and so does the keeper's own when
+they leave and a helper takes the books over (`Keeper.take_over`). The
 trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
 was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
 `pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
@@ -164,6 +252,8 @@ hour three times, Realistic six times: a full bucket truck goes 107 miles or 53.
 | Patch truck | diesel | 50 | 7 | 0.9 | 1.4 | right |
 | Traffic control truck | diesel | 50 | 8 | 0.9 | 1.2 | right |
 | Plow | diesel | 70 | 5 | 1 | 1.6 | left |
+| Street sweeper | diesel | 50 | 5 | 1 | 2.4 | right |
+| Vacuum truck | diesel | 50 | 5 | 1 | 2.6 | right |
 | Garbage truck | diesel | 70 | 3.8 | 1 | 2.6 | right |
 | Fire engine | diesel | 65 | 4.5 | 1.2 | 7 | left |
 | Bus | diesel | 120 | 4.5 | 1.1 | 1.1 | right |
@@ -186,6 +276,26 @@ no more than that (`LIGHT`): a new small part or call goes in there.
 
 ## The other trades
 
+**Parking enforcement.** `curb_rules.gd` reads `parking.json` and says what a car does wrong at a moment: it is plain data and
+is tested without a city. `curb_deal.gd` fills a block for a job. It takes the cars the map has there, gives each a plate and
+a story, and puts in the ones to find: a meter that ran out, a car that stayed past the limit, one on a hydrant. It also puts in
+some that only look wrong: paid by phone, driven away and back, a hair outside the hydrant's 10 ft. `curb_street.gd` hides the
+map's cars on that block and has `CarView` draw the others with the traffic, so they cost what parked cars cost. They have a
+body only within 60 m. With no officer at work it does nothing.
+
+A ticket stands when it is true and can be proved: the plate, a picture, the sign for that spot (read, or in the picture), and
+what the case needs. For a time limit that is a mark on the tire, seen again when the time is up. The plate alone does not
+prove that a car stayed. A ticket on a car that was in the right costs more than one that was missed. Where a sign cannot be
+read, its rule does not hold.
+
+Rain, storm or snow calls sweeping off, by the same rule for the sweeper and the officer (`ParkingTrade.off`). Then the cleaning
+sign gives no tickets, the head of the Jobs page says so, and a cleaning round can be filed as it is. All other rules hold. This
+way nobody pays for being in the way of a sweeper that does not come. The fines are made up.
+
+While no player is an officer, the city has one of its own (`curb_warden.gd`). Now and then they walk a block near the player, by
+the same rules, and first where a sweeper is due. Their way is a list of stops, and where they are follows from the clock, so a
+company needs to be told only once.
+
 **Work zones.** `zone_plan.gd` is the manual as numbers: for a street's class and speed it gives every sign and cone of a
 closure, and `judge` measures what really stands against the same numbers. `ZoneSite` puts it in the street. A lane that both
 ways share, or a shift, is a `FlagZone`: one rule for each of the two lanes says where cars stop, where they swing over
@@ -206,12 +316,71 @@ flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it
 wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
 truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
 
+**Parked cars.** They belong to the map. `World.clear_parked` takes them out of a strip until that part of the city is
+loaded again, and only the scene of a tow may call it: for the strip between the casualty and the truck. A trade that has
+a parked car as its job adds a callable to `World.keeps`, which says of a place whether the car there is its own; that car
+is never taken. Whoever hides one does it through `World._move`, or its simple version is still seen from far off.
+
+**Fire, police and medic.** `RightOfWay` is a siren to the other drivers: a car that is not there, in the lane the
+engine, ambulance or patrol car is in, so whoever is ahead pulls over. The siren of another player goes over the network
+and does the same where their streets are run. What can only be done while wrecked cars are there costs marks when it was
+left out, but never keeps a report from being filed after the tow. The crash report works out from each skid the least
+speed it takes, `S = sqrt(30 d f)` in mph and feet, as crash investigators do; `f` is the game's own round number for a
+dry, wet or snowy road. A medic's marks leave out the time lost to dark signals, and ask for what cannot wait
+(`MedicKit.AT_ONCE`) before the questions. A hydrant can be flushed before the line goes on, which shows a dead one.
+
 **Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
 `snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
 Only streets near the player or already worked on have cells. Every other street is read off a few sample streets that
 nobody plows, by how many cars it has, and the marking compares with those too. A storm runs ten times as fast as the
 clock. `snow_sheet.gd` draws it from a small picture of the cells. Where a turn lane opens, the lanes swing out;
 `straight` and `real` convert between the road as it is and the strips.
+
+**Sweeping.** `dirt_field.gd` keeps what lies along a curb: four strips and two metres to a cell, one byte for the dirt and one
+for how wet the road is. Only the streets of a job have any, and how they looked before is worked out from their number, so
+saves and other players only need the bytes. `dirt_sheet.gd` draws a film and the scraps on it from those same bytes, two draws
+to 60 m of curb, near the player only. `sweep_route.gd` gives the line of the truck, which swings out round the cars left
+on a posted day; `dirt_work.gd` takes the other parked cars of the map away for the length of the job. The gutter is picked up by
+the broom and the rest by the head, and each less the faster the truck goes.
+
+**Storm work.** `storm_work.gd` is the part done on foot by the same crew: blocked drains, a flooded street, a spill. How far
+each of them is stands in the job as plain numbers, and what lies in the street is built from those, so a save or another
+player needs nothing else. The drains are the ones the map has. A street floods if its lane runs down to a low point between
+two junctions. An end counts as closed with both its barricades up; its lanes then go into `Traffic.closed`, and drivers
+choose another way. `flood_pond.gd` lays the water on the ground there is, at one level, and it falls by being lowered. The mud
+it leaves is dirt like any other, on a part of the street. A flooded street and a blocked drain also ring in at the dispatch desk while it is wet, and go to Sweeper 1 or 2.
+
+Blocked drains are done with the vacuum truck (`vac_truck.gd`, a sweeper by its class and `vac_body.gd` by its looks). It takes
+the place of the sweeper when such a job is taken, each keeps what is in its tanks, and the sweeper comes back with the next job.
+Its boom follows the tube in the player's hands, always round over the curb, and it does not drive until the boom is back in its
+rest. The last drain of a row has its pipe blocked as well, which takes the jetting hose and water.
+
+**The small sweeper** (`compact_truck.gd`, `compact_body.gd`) comes out the same way for bike lanes, alleys and plazas. It is 1.3 m wide
+on a wheelbase of its own, and what a `RoadTruck` has otherwise is a handful of its variables: axles, tyre, track, top speed, where
+the driver sits. A bike lane is swept where the map's riders keep to, so the curb is right on streets that were widened for it, for the
+big sweeper too, which is never sent behind posts. Alleys are edges of the class `alley`. A plaza is laid out in rows: each is a line
+with two sides, numbered on from where the streets end, 64 to a place, so routes, saves and other players treat it as a street.
+A map names one with `"plaza": [x, z, x, z]` on a place, from its corner. Without that it is a large paved court of the building's
+plan, less what stands on it. A kind of job that a city has no place for is not offered there.
+
+**Water for a sweeper.** The tank lasts about a mile of curb, and sweeping dry is possible but raises dust and costs marks.
+`hydrant_fill.gd` is the other way to fill up besides the yard: `pick` finds a hydrant a truck can stand beside, and the steps are
+"called", "fitting" (the meter and the backflow preventer), "hook", "filling", "closing" and "unhook". Where it is follows from
+plain numbers in the job, so a save resumes in the middle of it. Somebody in the water trade is asked first, through the tables
+`sweep.asks` and `sweep.helps`: they put the fittings on and turn the hydrant a quarter at a time. Without one a crew comes by itself.
+`DirtField.curb_of` says how far the curb is from the middle of a street, with the parking that ends before a turn lane.
+
+**Days without sweeping.** `sweep_days.gd` says whether anybody sweeps in this weather (`off`, `sweeping`, `why`), which curbs are due
+(`today`, `due`, `on_sign`) and whether a parked car is in the way of it (`blocks`, `curb_at`). It needs no job, and parking enforcement
+asks there too, so nobody is ticketed on a day that is called off. The day of a street follows from its name, so its signs say the same to
+everybody. In rain and snow `SweepCrew.suits` leaves the routes off the list and `notice` says why; open drains, flooded streets and the
+sweeper itself (`yard_work.gd`: washing it out, new brooms, looking it over) are what is left. A drizzle stops nobody, and nobody
+needs water in it. A route that the rain catches can be called off, and what was swept is paid.
+Snow is part of the forecast while somebody plows or sweeps (`Winter.may`, `come`): the same winter as a plow job has, until the next
+change in the weather. A plow job that begins puts its own in place of it.
+
+**Getting out.** `Truck.foot_at()` finds the nearest free ground beside the door: the driver's side first, then farther back, then
+the other side. It takes no place in a wall, in a car or where one will be within two seconds. With no room at all the driver stays in.
 
 **Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
 a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
@@ -253,6 +422,36 @@ clock; a player gets the job on their own list and is done when their report is 
 sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
 waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
 
+### The vehicle model standard
+
+The street sweeper (`sweep_body.gd` on the cab in `duty_cab.gd`) is what the other trucks are to be brought up to. What makes
+it better than the ones before it:
+
+- **Proportions first.** Wheelbase, tires, the height of the cab and of the body are those of the real type, in metres, before
+  any part is drawn. The side view alone has to say what the truck is for.
+- **Curved sheet metal.** The hood, the fenders and the windshield are surfaces (`DutyCab.grid`), and every sheet has a rounded
+  edge that catches the light. Plain boxes are for boxes.
+- **The parts people know.** A grille with a surround, lamps set into the fenders, a bumper with a plate, clearance lights, door
+  mirrors on tubes and round ones on the fenders, wipers, a step with holes, a handrail, door seams and hinges, a fuel tank with
+  straps, a silencer, mud flaps, marker lamps, reflective tape, chevrons, a beacon in its cage.
+- **What works, moves.** Each working part is a mesh of its own with its pivot where the real one is: brooms turn and come down,
+  the head drops and its hoses stretch, the hopper tips on rams that point at each other, the door swings, the arrow bar runs.
+- **The cab is a workplace.** Gauges, a screen, and a switch with a lamp for each key the driver has.
+- **One look for the city.** White, an orange stripe, the city's name from the map, a seal and a unit number of our own. Makers
+  and models are invented.
+
+How it is kept cheap:
+
+| | |
+|---|---|
+| Near | one mesh for each part that moves and one for all that does not, with one material. Lamps that burn together are one mesh. At most 90,000 triangles and 60 meshes |
+| Shadow | near by the plain shape throws it, a little smaller than the truck. The real parts do only while the hopper is up or the boom is out |
+| Far, from 65 m | one plain mesh of under 1,000 triangles in the same colours |
+| Inside | switches and small print stop at 3 to 4 m. The camera behind draws ten small pictures a second, and only while backing up |
+| Seen whole at Low | at most 70 draws and 90,000 triangles, shadow and all, and 0.1 ms of script |
+
+`--auto=sweep_look` takes its picture from every side, at work, tipping and at night, and prints the counts, `--auto=sweep_vac_look` does it for the vacuum truck and `--auto=sweep_small_look` for the small one.
+
 ## Playing together
 
 **Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
@@ -284,3 +483,54 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 **A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.
+
+## Sources for buried lines, desert faults, wet hydrants, pressure zones and purple pipe
+
+Facts and sizes only; no text or drawing was taken over.
+
+- Wet-barrel hydrants: AWWA C503. Full of water at all times, a valve of its own at each outlet, for places without frost.
+  That they break at a flange and have a gate valve of their own in the street is in
+  [San Diego's specification 15118](https://www.sandiego.gov/sites/default/files/legacy/mwwd/business/cwpspecs/pdf/15118.pdf).
+- Pad-mounted cabinets: utilities ask for about 10 ft clear in front of the doors and 3 ft at the sides and back, as in
+  [PG&E's document 051122](https://www.pge.com/content/dam/pge/docs/account/service-requests/051122-r-22-clearances-and-location-requirements-for-enclosures-pads-and-underground-equipment.pdf).
+  Ours have their doors to the street.
+- Loops: the [Underground Distribution System Design Guide](https://www.cooperative.com/programs-services/bts/Documents/Reports/03-08UnderDistSystemDesignGuide.pdf)
+  of the rural electric cooperatives (2008). The loop is open at one place; the bad stretch is taken off at both ends and
+  the open place closed, so that everybody has power before the repair (section 1). Both ends have to hang on the same
+  feeder and the same phase. The bad stretch lies between the last indicator that tripped and the first that did not
+  (section 3). Its example has 13 transformers for 75 lots, about six customers each, and a cabinet takes eight house
+  cables at most. Our cabinets have up to seven customers. It gives no distance in feet: our 60 m follow from three
+  lots or so on each side of the street.
+- The order for the clearance: OSHA [29 CFR 1910.269](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.269)
+  (m)(3) and (n)(5) and (6). Ask, open and tag, test, ground with the ground's own end first. Afterwards the grounds come
+  off, line end first, then the crew reports that everybody is clear, and only then does the power go back on.
+- Pressure zones: the [Uniform Design and Construction Standards](https://www.lvvwd.com/assets/pdf/udacs-2025.pdf) of the
+  water agencies around Las Vegas (2025), 2.01: 45 to 100 psi at rest, and at least 20 psi on the day of a fire. The build
+  gives the highest ground of a zone 45 psi.
+- Reducing valves: [Singer's troubleshooting charts](https://www.singervalve.com/hubfs/Whitepapers/Singer-Valve-Troubleshooting-Charts.pdf)
+  and the [AWWA Pacific Northwest section's slides](https://pnws-awwa.org/wp-content/uploads/2024/06/Hands-On-With-Hydraulic-Control-Valves-Part-3-Troubleshooting.pdf).
+  A torn diaphragm or a clogged strainer keeps the valve from closing; a pilot that can't let water out of the cover keeps it
+  from opening. Turning the screw in raises the pressure, and the two gauges are read while it is set.
+- Reclaimed water: the two halves of the check, with at least an hour each, are in
+  [San Luis Obispo County's procedure](https://www.slocounty.ca.gov/departments/health-agency/public-health/environmental-health-services/forms-documents/reference-materials/drinking-water-protection-reference-documents/cross-connection-reference-materials/cross-connection-test-procedures).
+  Every four years, and "do not drink" signs: [San Diego County's manual](https://www.sandiegocounty.gov/content/dam/sdc/deh/lwqd/recycled%20water%20manual-all.pdf).
+  Purple pipe: California Health and Safety Code 116815. The 10 ft between the mains: [San Jose's notes](https://sanjoseca.gov/home/showpublisheddocument/107573/638373665858100000).
+  In the game one person does the check; there it takes a certified specialist. The pressures and the flushing afterwards are ours.
+- Pole-top fires: [Western Power](https://www.westernpower.com.au/safety/pole-top-fires/). Dust on the insulators, wet from
+  mist or drizzle, carries current that lights the pole; a heavy rain washes it off. That the line is still live while
+  it burns is our choice; there the fire can put it out as well.
+- Foil balloons: [SDG&E](https://sdgetoday.com/news/mylar-balloons-cause-another-power-outage). The skin conducts, and one
+  in the wires can black out a neighborhood. Only the utility takes it down.
+- A car in a cabinet: [Duke Energy's sheet for first responders](https://safety.duke-energy.com/firstresponders/wp-content/uploads/2025/01/14974_duke_fr_email).
+  People in the car stay in it unless they can drive off, and nobody goes near until the utility gives the all clear.
+  The sheet asks for 100 ft; our barrier stands closer, so that it fits on the sidewalk. The order of the switching is ours.
+- The high line: [Great River Energy](https://greatriverenergy.com/?p=3106) gives 50 to 70 ft for single poles at 69 kV. Ours
+  are 64 and 66 ft. The length of the spans, the strings of seven discs over the wires that were there and the way through the
+  streets are ours. Not from a source, but from general knowledge of the trade: insulators that were shot at, and grounding all
+  three wires because a live line beside a dead one charges it.
+- Not from a source, but from general knowledge of the trade: working a seized valve back and forth, counting its turns, and
+  looking for spiders before reaching into a meter box. The three places where the valve stops are ours.
+- Not from a source: how far the pressure of a zone falls with one of its stations shut (`WaterNet.LOST_FEED`), the turns of
+  the valves in a vault, and backing the pilot off before the water comes back.
+- Not from a source, but from general knowledge of the trade: looking into the middle cabinet first, pulling the far
+  elbow of a bad cable before the near one, and four to seven cabinets to a loop.

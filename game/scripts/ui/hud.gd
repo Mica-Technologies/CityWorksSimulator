@@ -3,6 +3,7 @@ extends CanvasLayer
 ## What is on the screen while working: what is under the crosshair, the tool in hand, the job.
 
 const GAP := 16.0                    # from a message to the page beside it and to the edge
+const SIDE := 24.0                   # from the edge of the view to what stands along it
 
 var game: Game
 var _root := Control.new()
@@ -26,11 +27,17 @@ var _job_place: Label
 var _job_way: Label
 var _job_time: Label
 var _checks: Array[HBoxContainer] = []
-var _keys := HBoxContainer.new()
+var _keys := HFlowContainer.new()
+var _left := VBoxContainer.new()     # the tools and what is carried
 var _speed: Label
-var _toasts := VBoxContainer.new()
+var _toasts := BoxContainer.new()
+var _thin := false                   # they stand in one line, in the margin below an open page
 var _low := false
 var _wide := 0.0                     # the room beside an open page that the messages have, or 0 for the whole width
+var _strip := Rect2(0, 22, 0, 0)     # where the messages stand over the city: how far right of the middle, how far down, how wide
+var lift := 0.0                      # how much higher than usual what is over the row of keys stands: the keys take more than one row
+var _brief := false                  # the walk-through leaves out the reasons while a message needs its room
+var aside := 0.0                     # and how far to the right of the middle, clear of what is in the corner
 var _coach := PanelContainer.new()
 var _coach_top: Label
 var _coach_do: Label
@@ -109,7 +116,7 @@ func _ready() -> void:
 	_meter.add_child(screen)
 	_root.add_child(_meter)
 	# Tools and parts, bottom left.
-	var left := VBoxContainer.new()
+	var left := _left
 	left.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	left.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	left.offset_left = 24
@@ -118,6 +125,7 @@ func _ready() -> void:
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(left)
 	_bag = _line(18, UI.DARK.TEXT)
+	_bag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(_bag)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -154,7 +162,9 @@ func _ready() -> void:
 		var l := UI.check("", false, 17, UI.DARK.MUTED)
 		_checks.append(l)
 		_job_box.add_child(l)
-	_keys.add_theme_constant_override("separation", 20)
+	_keys.add_theme_constant_override("h_separation", 20)
+	_keys.add_theme_constant_override("v_separation", 6)
+	_keys.alignment = FlowContainer.ALIGNMENT_END
 	_keys.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_keys.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_keys.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -173,6 +183,7 @@ func _ready() -> void:
 	_toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toasts.offset_top = 22
 	_toasts.add_theme_constant_override("separation", 6)
+	_toasts.vertical = true
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Over the tablet too: what was said there would be missed otherwise.
 	var over := CanvasLayer.new()
@@ -236,19 +247,33 @@ func _coach_card() -> void:
 func _show_coach() -> void:
 	var c: Node = game.helper
 	var s: Dictionary = c.step
+	if game.first.leads():
+		s = game.first.step
+		_coach_top.text = "GETTING STARTED"
+		_coach_do.text = Keys.fill(s.do)
+		_coach_why.text = Keys.fill(s.why)
+		_coach_why.visible = s.why != "" and not _brief
+		_coach_how.text = Keys.fill(s.how)
+		_coach_how.visible = true
+		_coach_known.visible = false
+		_coach_foot.text = Keys.fill("{go_on}  skip this")
+		_coach.visible = true
+		_mark.visible = true
+		_coach.reset_size()
+		return
 	_coach.visible = not s.is_empty()
 	_mark.visible = _coach.visible
 	if s.is_empty():
 		return
-	_coach_top.text = "LESSON: " + str((game.crew.lessons() if game.crew else Coach.LESSONS).get(c.lesson, [""])[0]).to_upper() if c.lesson != "" else "WALK-THROUGH"
+	_coach_top.text = "LESSON: " + str((game.crew.lessons() if game.crew else Coach.all()).get(c.lesson, [""])[0]).to_upper() if c.lesson != "" else "WALK-THROUGH"
 	_coach_do.text = Keys.fill(s.do)
 	_coach_why.text = Keys.fill(s.why)
 	_coach_foot.text = Keys.fill("{coach}  hides this")
-	_coach_why.visible = s.why != ""
+	_coach_why.visible = s.why != "" and not _brief
 	_coach_how.text = Keys.fill(c.how())
 	_coach_how.visible = _coach_how.text != ""
 	_coach_known.text = "\n".join(c.known.slice(-4).map(func(t: String) -> String: return "·  " + t))
-	_coach_known.visible = not c.known.is_empty()
+	_coach_known.visible = not c.known.is_empty() and not _brief
 	_coach.reset_size()
 
 
@@ -328,17 +353,15 @@ func _line(size: int, color: Color, heading := false) -> Label:
 func toast(text: String, kind := "info") -> void:
 	var p := PanelContainer.new()
 	var edge: Color = {"warn": UI.DARK.AMBER, "danger": UI.DARK.RED, "good": UI.DARK.GREEN}.get(kind, UI.DARK.ACCENT)
-	var b := UI.box(Color(UI.DARK.SURFACE, 0.94), 6, 12)
-	b.border_color = edge
-	b.border_width_left = 4
-	p.add_theme_stylebox_override("panel", b)
+	p.set_meta("edge", edge)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := UI.label(text, 18, UI.DARK.TEXT)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.set_meta("wide", minf(620.0, 12.0 + UI.theme().default_font_size + text.length() * 9.4))
-	_fit(l)
 	p.add_child(l)
+	_fit(p)
 	_toasts.add_child(p)
+	_t = minf(_t, 0.03)                # room is found for it at once
 	if _toasts.get_child_count() > 3:
 		_toasts.get_child(0).free()
 	var tw := p.create_tween()
@@ -347,8 +370,29 @@ func toast(text: String, kind := "info") -> void:
 	tw.tween_callback(p.queue_free)
 
 
-func _fit(l: Label) -> void:
-	l.custom_minimum_size.x = l.get_meta("wide") if _wide <= 0.0 else minf(l.get_meta("wide"), _wide - 28.0)
+## Takes messages back that begin like this, once a page says the same.
+func unsay(begins: String) -> void:
+	for p in _toasts.get_children():
+		if (p.get_child(0) as Label).text.begins_with(begins):
+			_toasts.remove_child(p)
+			p.queue_free()
+
+
+func _fit(p: Control) -> void:
+	var b := UI.box(Color(UI.DARK.SURFACE, 0.94), 6, 12)
+	b.border_color = p.get_meta("edge")
+	b.border_width_left = 4
+	if _thin:
+		b.content_margin_top = 3
+		b.content_margin_bottom = 3
+	p.add_theme_stylebox_override("panel", b)
+	var l := p.get_child(0) as Label
+	if _thin:
+		var line := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x + 4.0
+		l.custom_minimum_size.x = minf(line, _root.size.x - 68.0)
+		return
+	var most := _wide if _wide > 0.0 else _strip.size.x
+	l.custom_minimum_size.x = l.get_meta("wide") if most <= 0.0 else minf(l.get_meta("wide"), most - 28.0)
 
 
 ## How wide the strip to the right of an open page is, for messages to stand in. 0 when it is too narrow for words.
@@ -358,24 +402,163 @@ static func beside(page: Rect2, view: Vector2) -> float:
 
 
 ## Messages come in at the top. With a page open they stand beside it, so that they never cover its buttons, or at the
-## bottom, clear of its tabs, when it leaves no room.
+## in one line in the margin below it, when it leaves no room.
 func _place_toasts() -> void:
 	var low := not visible
 	var wide := beside(game.windows.page(), _root.size) if low and _toasts.get_child_count() > 0 else (_wide if low else 0.0)
-	if low == _low and is_equal_approx(wide, _wide):
+	var strip := Rect2(0, 22, 0, 0) if low else _between()
+	var thin := low and wide <= 0.0 and game.windows.over_all()
+	if thin == _thin and low == _low and is_equal_approx(wide, _wide) and strip.is_equal_approx(_strip):
 		return
 	_low = low
 	_wide = wide
+	_strip = strip
+	_thin = thin
+	_toasts.vertical = not thin
 	_toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN if low else Control.GROW_DIRECTION_END
 	_toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN if wide > 0.0 else Control.GROW_DIRECTION_BOTH
 	_toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT if wide > 0.0 else (Control.PRESET_CENTER_BOTTOM if low else Control.PRESET_CENTER_TOP))
 	for p in _toasts.get_children():
-		_fit(p.get_child(0))
-	_toasts.offset_top = -14.0 if low else 22.0
+		p.visible = true
+		_fit(p)
+	_toasts.offset_top = (-4.0 if thin else -14.0) if low else strip.position.y
 	_toasts.offset_bottom = _toasts.offset_top
+	if not low:
+		_toasts.offset_left = strip.position.x
+		_toasts.offset_right = strip.position.x
 	if wide > 0.0:
 		_toasts.offset_right = -GAP
 		_toasts.offset_left = -GAP - wide
+
+
+## As many of the messages as there is room for in the one line, the newest first.
+func _line_up() -> void:
+	var left := _root.size.x - 24.0
+	for i in range(_toasts.get_child_count() - 1, -1, -1):
+		var p := _toasts.get_child(i) as Control
+		left -= p.get_combined_minimum_size().x + 6.0
+		p.visible = left >= 0.0 or i == _toasts.get_child_count() - 1
+
+
+## Over the city the messages stand in the middle, or as near to it as the job and the walk-through leave room. With
+## large words there may be too little between the two: then they go below the walk-through.
+func _between() -> Rect2:
+	var from := _job.position.x + _job.size.x + GAP if _job.visible else _clock.position.x + _clock.size.x + GAP
+	var to := _coach.position.x - GAP if _coach.visible else _root.size.x - GAP
+	var half_ := _root.size.x / 2.0
+	if to - from >= 300.0:
+		var wide := minf(to - from, 648.0)
+		return Rect2(clampf(half_, from + wide / 2.0, to - wide / 2.0) - half_, 22, wide, 0)
+	return Rect2(_coach.position.x + _coach.size.x / 2.0 - half_, _coach.position.y + _coach.size.y + 10.0, _coach.size.x, 0)
+
+
+## With large words in a small window the messages can come down as far as the crosshair. What is looked at is then told
+## below them.
+func _clear(spot: Vector2) -> float:
+	var y := spot.y
+	for p: Control in _toasts.get_children():
+		var r := p.get_global_rect()
+		if p.visible and r.end.y > spot.y - 8.0 and r.position.y < spot.y + _prompt.size.y and r.position.x < spot.x + _prompt.size.x and r.end.x > spot.x:
+			y = maxf(y, r.end.y + 8.0)
+	return y
+
+
+## Finds room for everything along the bottom, whatever the size of the window and of the words. A few times a second.
+func _arrange() -> void:
+	var room := _root.size
+	var brief := _coach.visible and _toasts.get_child_count() > 0 and _strip.position.y > 40.0
+	if brief != _brief:
+		_brief = brief
+		_show_coach()
+		_place_toasts()
+	var corner := Rect2(SIDE, room.y - 22.0, 0, 0)
+	for c: Control in [_left] + get_tree().get_nodes_in_group("hud_corner"):
+		if c.is_visible_in_tree() and c.size.y > 4.0:
+			corner = corner.merge(c.get_global_rect())
+	# The job is told in short where the corner needs the room.
+	if _job.visible and _job.position.y + _job.get_combined_minimum_size().y > corner.position.y - 8.0:
+		for c in _checks:
+			c.visible = false
+	# The keys: in one row beside the corner, or in as many as it takes.
+	var long := -20.0
+	for c: Control in _keys.get_children():
+		long += c.get_combined_minimum_size().x + 20.0
+	_keys.custom_minimum_size.x = clampf(long, 0.0, room.x - SIDE - (corner.end.x + 20.0 if corner.size.y > 4.0 else SIDE))
+	lift = maxf(0.0, _keys.size.y - 34.0)
+	aside = maxf(0.0, corner.end.x + 12.0 - (room.x / 2.0 - 280.0)) if corner.size.y > 60.0 else 0.0
+	_speed.offset_bottom = -64.0 - lift
+	_hands.offset_bottom = -76.0 - lift
+	_meter.offset_top = -130.0 - lift
+	_meter.offset_bottom = _meter.offset_top
+	for c: Control in [_speed, _hands]:
+		c.offset_left = aside
+		c.offset_right = aside
+	# What is said on the air, and over it what the others write: at the left, or beside the job if that comes down so far.
+	var low: Array[Rect2] = []
+	for c: Control in [_left, _keys, _speed, _hands, _meter] + get_tree().get_nodes_in_group("hud_corner") + get_tree().get_nodes_in_group("hud_low"):
+		if c.is_visible_in_tree() and c.size.y > 4.0:
+			low.append(c.get_global_rect())
+	var high: Array[Rect2] = [Rect2(28, 18, 330, 27)]
+	# What the body asks for, at the right: over the keys, and over whatever reaches as far as that.
+	var riding := game.player.truck != null or game.player.bike != null
+	var middle := Rect2(room / 2.0 + Vector2(10, -6), Vector2(300, 126))      # where what is looked at is told
+	for c: Control in get_tree().get_nodes_in_group("hud_marks"):
+		if not c.is_visible_in_tree() or c.get_child_count() == 0:
+			continue
+		# In a small window they stand on top of each other at the edge, and not in the middle of the view.
+		if c is BoxContainer:
+			var across := -8.0
+			for p: Control in c.get_children():
+				across += p.get_combined_minimum_size().x + 8.0
+			var tight := room.x - SIDE - across < middle.end.x and room.y < 640.0
+			if tight != c.vertical:
+				c.vertical = tight
+				c.add_theme_constant_override("separation", 3 if tight else 8)
+		var wants := c.get_combined_minimum_size()
+		var from := room.x - SIDE - wants.x - 12.0
+		var y := room.y - 66.0 - lift
+		for r in low:
+			if r.end.x > from and r.position.y < y + 4.0 and r.position.y > room.y / 2.0:
+				y = r.position.y - 8.0
+		c.offset_bottom = y - room.y
+		c.offset_top = c.offset_bottom
+		low.append(Rect2(from + 12.0, y - wants.y, wants.x, wants.y))
+	# As many of the messages as there is room for, the newest first.
+	var wide := maxf(_strip.size.x, 320.0)
+	var left := _slot(room.x / 2.0 + _strip.position.x - wide / 2.0, wide, low, []).end.y - _strip.position.y
+	left = minf(left, room.y * 0.45 - 22.0)
+	for i in range(_toasts.get_child_count() - 1, -1, -1):
+		var p := _toasts.get_child(i) as Control
+		left -= p.get_combined_minimum_size().y + 6.0
+		p.visible = left >= 0.0 or i == _toasts.get_child_count() - 1
+	for c: Control in [_job, _coach, _toasts]:
+		if c.visible and c.size.y > 4.0:
+			high.append(c.get_global_rect())
+	# Never so wide that it comes to the middle, where what is looked at is told.
+	var most := clampf(room.x / 2.0 - 130.0, 300.0, 544.0)
+	var best := _slot(18.0, most, low, high)
+	if best.size.y < game.air.tall(best.size.x) + 60.0:
+		var x := maxf(corner.end.x, _job.get_rect().end.x if _job.visible else 0.0) + 16.0
+		if room.x - x - SIDE > 300.0:
+			var other := _slot(x, minf(544.0, room.x - x - SIDE), low if riding else low + ([middle] as Array[Rect2]), high)
+			if other.size.y > best.size.y:
+				best = other
+	game.air.stand(Vector2(best.position.x, best.end.y), best.size.x)
+	best.size.y -= game.air.tall(best.size.x)
+	game.together.stand(Vector2(best.position.x + 6.0, best.end.y), minf(best.size.x - 6.0, 460.0), best.size.y)
+
+
+## The free part of a column of the view, between what hangs from the top and what stands along the bottom.
+func _slot(x: float, wide: float, low: Array[Rect2], high: Array[Rect2]) -> Rect2:
+	var top := 18.0
+	var end := _root.size.y - 22.0
+	for r in low:
+		if r.position.x < x + wide and r.end.x > x:
+			end = minf(end, r.position.y - 10.0)
+	for r in high:
+		if r.position.x < x + wide and r.end.x > x:
+			top = maxf(top, r.end.y + 8.0)
+	return Rect2(x, top, wide, maxf(0.0, end - top))
 
 
 func _say(row: HBoxContainer, key: String, text: String) -> void:
@@ -388,6 +571,8 @@ func _process(delta: float) -> void:
 	visible = not game.windows.busy()
 	_place_toasts()
 	_toasts.visible = game.windows.open_ != "title"
+	if _thin:
+		_line_up()
 	if not visible:
 		return
 	var free_mouse := pl.close_up != null
@@ -400,7 +585,10 @@ func _process(delta: float) -> void:
 	var u := pl.target
 	var show_u := u != null and not pl.frozen
 	_prompt.visible = show_u or pl.target_far != null
-	_prompt.position = (at + Vector2(22, 14)).min(_root.size - Vector2(360, 120))
+	var spot := (at + Vector2(22, 14)).min(_root.size - Vector2(360, 120))
+	if _prompt.visible:
+		spot.y = _clear(spot)
+	_prompt.position = spot
 	if show_u:
 		var hint := Usable.say(u.hint)
 		var second := Usable.say(u.second_hint)
@@ -408,7 +596,7 @@ func _process(delta: float) -> void:
 		_name.text = label if GameState.help >= 1 or label.length() < 1 else ""
 		_name.visible = _name.text != ""
 		_act.visible = u.act.is_valid() and hint != "" and GameState.help >= 1
-		_say(_act, "Click" if free_mouse else Keys.title("use"), hint)
+		_say(_act, Keys.fill("{click}") if free_mouse else Keys.title("use"), hint)
 		_second.visible = u.second.is_valid() and second != "" and GameState.help >= 1
 		_say(_second, Keys.title("work"), second if GameState.press_once else second + "  (hold)")
 		_ring.visible = pl.held > 0.0
@@ -420,7 +608,7 @@ func _process(delta: float) -> void:
 		_second.visible = false
 		_ring.visible = false
 	_meter.visible = Kit.tool in ["meter", "light"] and not riding
-	_volts.text = pl.reading if pl.reading != "" else ("-- fc" if Kit.tool == "light" else (game.crew.idle_reading if game.crew else "0 V"))
+	_volts.text = pl.reading if pl.reading != "" else ("-- fc" if Kit.tool == "light" else (game.crew.idle_reading if game.crew else "-- V"))
 	var names := [Keys.title("hands") + "  " + str(game.crew.tools[0]), Keys.title("keys") + "  " + str(game.crew.tools[1]), Keys.title("meter") + "  " + str(game.crew.tools[2])] if game.crew else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
 	if game.crew and game.crew.tools.size() > 3:
 		names.append(Keys.title("gauge") + "  " + str(game.crew.tools[3]))
@@ -450,7 +638,7 @@ func _process(delta: float) -> void:
 	elif pl.perch.has("metro"):
 		_speed.text = game.metro.dial()
 		_speed.visible = _speed.text != ""
-	var w: Variant = game.helper.where()
+	var w: Variant = game.first.where() if game.first.leads() else game.helper.where()
 	_mark_at = w if w != null else Vector3.INF
 	_mark.queue_redraw()
 	_t -= delta
@@ -502,21 +690,21 @@ func _slow() -> void:
 	var s := []
 	if GameState.help >= 1:
 		if pl.truck:
-			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), game.devices.at_hand()]]
+			s = [[Keys.both("forward", "back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), game.devices.at_hand()]]
 			if pl.truck is EngineTruck or pl.truck is PoliceCar:
 				s = pl.truck.hints()
 		elif pl.bike:
-			s = [[Keys.title("forward") + " " + Keys.title("back"), "pedal, brake"], [Keys.title("run"), "pedal hard"], [Keys.title("work"), "bell"], [Keys.title("use"), "get off"], [Keys.title("phone"), "phone"]]
+			s = [[Keys.both("forward", "back"), "pedal, brake"], [Keys.title("run"), "pedal hard"], [Keys.title("work"), "bell"], [Keys.title("use"), "get off"], [Keys.title("phone"), "phone"]]
 		elif pl.close_up:
-			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
+			s = [[Keys.fill("{step_back}"), "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if not Pad.on and pl.close_up.info.get("keys", false) else [])
 		elif game.crew and not game.crew.hints().is_empty():
 			s = game.crew.hints()
 		elif pl.perch.has("metro"):
 			s = game.main.metro.hints()
 		elif not pl.perch.is_empty():
-			s = [[Keys.title("down"), "come down"], ["%s %s %s %s" % [Keys.title("forward"), Keys.title("left"), Keys.title("back"), Keys.title("right")], "move the bucket"], ["%s %s" % [Keys.title("jump"), Keys.title("crouch")], "up, down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
+			s = [[Keys.title("down"), "come down"], [Keys.fill("{move}"), "move the bucket"], [Keys.both("jump", "crouch"), "up, down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], [Keys.fill("{wheel}"), "choose a part"]]
 		else:
-			s = [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("next_key"), "next key"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+			s = [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("next_key"), "next key"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], [Keys.fill("{zoom}"), "look closely"]]
 			if game.crew:
 				s.remove_at(1)
 		if not j.is_empty() and not game.helper.on:
@@ -528,6 +716,8 @@ func _slow() -> void:
 			c.queue_free()
 		for q: Array in s:
 			_keys.add_child(cap(q[0], q[1]))
+	game.first.tick(0.2)
+	_arrange()
 	_job.reset_size()
 
 

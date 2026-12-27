@@ -50,13 +50,19 @@ func alarm_d() -> void:
 	await kinds(Egress.KINDS.keys() + ["el_month", "el_year"])
 
 
-## The rest of the town: calls in buildings of every size, some with floors above.
-func alarm_e() -> void:
-	var list := {"life": ["batteries", "el_lamp"], "restaurant": ["ext_used", "ex_dark"], "hospital": ["nac_dead", "el_charger", "el_month"], "midrise": ["pull_latched", "ex_arrow"],
+## The rest of the town: calls in buildings of every size, some with floors above. tools/test.mjs reads the names from here
+## and gives a few of them to each part.
+const PLACES := {"life": ["batteries", "el_lamp"], "restaurant": ["ext_used", "ex_dark"], "hospital": ["nac_dead", "el_charger", "el_month"], "midrise": ["pull_latched", "ex_arrow"],
 		"school": ["ground", "el_aim"], "mall": ["detector_dusty", "el_breaker", "inspect"], "retail": ["inspect"], "hotel": ["device_missing", "ex_missing"], "station_2": ["ac_power", "ex_blocked"], "factory": ["inspect"], "apartments": ["el_year"], "fuel_4": ["pull_latched", "ext_used", "el_lamp"]}
+
+
+func alarm_e() -> void:
+	var asked: Array = Array(str(GameState.args.place).split(",")) if GameState.args.has("place") else PLACES.keys()
+	for id: String in asked:
+		t.ok(PLACES.has(id), "there is a list of calls for %s" % id)
 	t.ok(game.alarm.base().id == "life", "the van starts at its own shop")
-	for id: String in list:
-		if GameState.args.has("place") and GameState.args.place != id:
+	for id: String in PLACES:
+		if id not in asked:
 			continue
 		where = id
 		_count = 0
@@ -72,7 +78,7 @@ func alarm_e() -> void:
 		print("  %s: up in %.1f s, %d devices, the door is %d m from the van, the van %.1f m up" % [id, (Time.get_ticks_msec() - from) / 1000.0, at_().builder.devices().size(), int(d.length()), game.truck.global_position.y - at_().d.origin[1]])
 		await t.frames(20)
 		await t.pic("fa_at_%s" % id)
-		await kinds(list[id])
+		await kinds(PLACES[id])
 	where = "office"
 
 
@@ -87,6 +93,22 @@ func kinds(list: Array) -> void:
 			await follow(k, flaws[i if GameState.args.has("all") else (3 if flaws.size() > 3 else 0)])
 
 
+## A building that is put up nearby during a call has breakers too. The walk-through still means the ones in this building.
+func another_goes_up() -> void:
+	var boards: Array = at_().map.get("props", []).filter(func(q: Dictionary) -> bool: return q.get("model", "") == "panelboard")
+	if shots.has("another") or boards.is_empty():
+		return
+	shots.another = true
+	var was: Array = [game.alarm._six, game.alarm._breaker, game.alarm._switch]
+	var other := Premises.Place.new()
+	other.root = Node3D.new()
+	other.fire = at_().fire
+	game.add_child(other.root)
+	game.alarm._handles(other, boards[0])
+	t.ok(was[0] != null and was == [game.alarm._six, game.alarm._breaker, game.alarm._switch], "the breakers are the ones in this building")
+	other.root.free()
+
+
 ## One call, from taking it to the report, by the walk-through alone.
 func follow(kind: String, flaw := "") -> void:
 	var j := game.alarm.make(kind, at_())
@@ -97,6 +119,7 @@ func follow(kind: String, flaw := "") -> void:
 	game.alarm.take(j)
 	t.ok(not game.alarm.set_up() or not FireFaults.fixed(at_(), game.alarm.wiring(), j.fault) or flaw == "none", "%s: something is wrong" % kind)
 	t.ok(not game.alarm.ready_to_close(), "%s: not finished before it is begun" % kind)
+	another_goes_up()
 	game.fire_coach.turn(true)
 	await t.frames(4)
 	var last := ""
@@ -269,12 +292,22 @@ func obey(st: Dictionary, kind: String) -> void:
 				await t.frames(8)
 				await t.pic("fa_%s_%s" % [kind, verb])
 			if verb == "hold":
+				if p.target == null:
+					return          # somebody walks by in between: the walk-through asks for it again
 				t.ok(p.target.second.is_valid(), "there is longer work to do at: %s" % st.do)
 				if p.target.second.is_valid():
 					p.target.second.call()
 			elif verb == "meter":
+				# Somebody who stands still and holds it there sees it all the time.
 				await t.frames(3)
-				t.ok(p.reading != "", "the meter reads something at: %s" % st.do)
+				var blank := 0
+				for i in 30:
+					blank += int(p.reading == "")
+					await t.frames(1)
+				t.ok(blank == 0, "the meter reads something at: %s (nothing for %d of 30 frames: %s)" % [st.do, blank, _in_the_way(u)])
+				if kind == "nac_dead" and not shots.has("passer_by"):
+					shots.passer_by = true
+					await passer_by()
 			else:
 				if p.target == null:
 					return
@@ -319,14 +352,7 @@ func floor_(at: Vector3) -> float:
 
 func clear(q: Vector3) -> bool:
 	q.y = floor_(q)
-	var s := PhysicsShapeQueryParameters3D.new()
-	var c := CapsuleShape3D.new()
-	c.radius = 0.26
-	c.height = 1.7
-	s.shape = c
-	s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 0.98, 0))
-	s.collision_mask = 3
-	if not p.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty():
+	if not fits(q):
 		return false
 	p.global_position = q
 	p.velocity = Vector3.ZERO
@@ -341,22 +367,29 @@ func stand(at: Vector3, r: float) -> bool:
 		q.y = floor_(at)
 		if room >= 0 and fw.sim.room_at(q + Vector3.UP) != room:
 			continue
-		var s := PhysicsShapeQueryParameters3D.new()
-		var c := CapsuleShape3D.new()
-		c.radius = 0.26
-		c.height = 1.7
-		s.shape = c
-		s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 0.98, 0))
-		s.collision_mask = 3
-		if p.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty():
+		if fits(q):
 			p.global_position = q
 			p.velocity = Vector3.ZERO
 			return true
 	return false
 
 
+## Whether a person has room there. In a gap that is too narrow for one, what stands on both sides of it goes on shoving the
+## player to and fro, and the crosshair with them.
+func fits(q: Vector3) -> bool:
+	var s := PhysicsShapeQueryParameters3D.new()
+	var c := CapsuleShape3D.new()
+	c.radius = 0.26
+	c.height = 1.7
+	s.shape = c
+	s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 0.98, 0))
+	s.collision_mask = 3
+	s.exclude = [p.get_rid()]
+	return p.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty()
+
+
 ## Stands somewhere a person could, and points at it.
-func aim(what: String, at: Vector3) -> Usable:
+func aim(what: String, at: Vector3, must := true) -> Usable:
 	for r: float in [1.2, 0.8, 1.6, 0.5, 2.0, 2.4]:
 		if not stand(at, r):
 			continue
@@ -366,6 +399,8 @@ func aim(what: String, at: Vector3) -> Usable:
 			q.y = home.y
 			var room := at_().fire.sim.room_at(q + Vector3.UP)
 			if room < 0 or room != at_().fire.sim.room_at(home + Vector3.UP):
+				continue
+			if not fits(q):
 				continue
 			for low: bool in [false, true]:
 				p.global_position = q
@@ -385,8 +420,77 @@ func aim(what: String, at: Vector3) -> Usable:
 				p._find()
 				if p.target != null and right(p.target):
 					return p.target
-	t.ok(false, "cannot point at it: %s" % what)
+	t.ok(not must, "cannot point at it: %s" % what)
 	return null
+
+
+## Somebody hurries by between the player and what the meter is held on, and then right through where the player stands.
+## The meter goes on reading, and the player stays put.
+func passer_by() -> void:
+	var low := FireFaults.of_kind(at_(), ["pull"])
+	low.sort_custom(func(a: Device, b: Device) -> bool: return a.global_position.distance_squared_to(p.global_position) < b.global_position.distance_squared_to(p.global_position))
+	var d: Device = null
+	for q: Device in low:
+		_step = {"act": ["meter", "dev"], "at": q}
+		if d == null and await aim("the %s" % q.label(), q.global_position, false):
+			d = q
+	t.ok(d != null, "a pull station can be metered")
+	if d == null:
+		return
+	await t.frames(3)
+	t.ok(p.reading != "", "the meter reads a pull station")
+	var at := p.global_position
+	var to := (d.global_position - at) * Vector3(1, 0, 1)
+	var side := to.normalized().cross(Vector3.UP)
+	var who: Dictionary = {"id": 9999, "look": {"seed": 5, "role": "office"}, "pos": at + to * 0.5 + side * 1.2, "yaw": 0.0}
+	var n := Npc.new().setup(who)
+	n.set_process(false)
+	at_().root.add_child(n)
+	var blank := 0
+	var off := 0.0
+	for from: float in [0.5, 0.0]:
+		for i in 60:
+			n.global_position = at + to * from + side * lerpf(1.2, -1.2, i / 59.0)
+			await t.frames(1)
+			blank += int(p.reading == "")
+			off = maxf(off, (p.global_position - at).length())
+	# Drawn as in the game, on a way that leads right through the player: they go round, where nothing stands beside.
+	var near := INF
+	# Room for it on one side or the other, all along the piece of the way that is near the player.
+	var clear_ := [-1.1, 1.1].any(func(x: float) -> bool:
+		return range(-4, 5).all(func(k: int) -> bool:
+			var from := at + side * k * 0.45 + Vector3(0, 0.9, 0)
+			return n.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + to.normalized() * x, 1, [p.get_rid()])).is_empty()))
+	who.merge({"act": Crowd.Act.LEAVING_ALARM, "sitting": false, "ext": "", "spraying": false}, true)
+	who.pos = at + side * 2.4
+	n.global_position = who.pos
+	for i in 110:
+		who.pos = at + side * lerpf(2.4, -2.4, i / 109.0)
+		n.sync(1.0 / 30.0, p.cam.global_position)
+		near = minf(near, ((n.global_position - at) * Vector3(1, 0, 1)).length())
+	var again_: float = (n.global_position - who.pos).length()
+	print("  somebody whose way leads through the player keeps %.2f m off%s" % [near, "" if clear_ else ", with little room"])
+	t.ok(near > 0.5 or not clear_, "they step round the player: %.2f m" % near)
+	t.ok(again_ < 0.35, "and are back on their way after it: %.2f m" % again_)
+	var us := Time.get_ticks_usec()
+	for i in 2000:
+		n._step_aside(0.016, p.cam.global_position + side * 0.3, who.pos + side)
+	print("  stepping aside: %.1f us for each person that near" % ((Time.get_ticks_usec() - us) / 2000.0))
+	n.queue_free()
+	t.ok(blank == 0, "somebody who walks by does not come between: nothing on the meter for %d of 120 frames" % blank)
+	t.ok(off < 0.02, "nor push anybody off their spot: %.2f m" % off)
+	p.face(p.rotation.y + PI, 0.6)
+	await t.frames(3)
+	if p.reading == "":
+		t.ok(game.hud._volts.text == "-- V", "on nothing it does not say that a wire is dead: %s" % game.hud._volts.text)
+
+
+## What the crosshair is on instead.
+func _in_the_way(u: Usable) -> String:
+	var from := p.cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - p.cam.global_basis.z * 30.0, 3 | Usable.LAYER, [p.get_rid()])
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+	return "%s with the %s, on %s at %.2f m, meant %s, player at %s moving %s" % [Usable.say(p.target.label) if p.target else "nothing", Kit.tool, hit.collider.get_path() if not hit.is_empty() else "nothing", from.distance_to(hit.position) if not hit.is_empty() else 0.0, u.info.get("of"), p.global_position, p.velocity]
 
 
 ## The crosshair is on what the walk-through means.

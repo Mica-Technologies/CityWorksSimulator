@@ -228,9 +228,10 @@ class Skin_:
 		a[Mesh.ARRAY_BONES] = b
 		a[Mesh.ARRAY_WEIGHTS] = w
 		a[Mesh.ARRAY_INDEX] = i
-		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		return m
+		# With simpler versions of itself, which the engine takes when somebody is small on the screen.
+		var m := ImporterMesh.new()
+		m.add_surface(Mesh.PRIMITIVE_TRIANGLES, a)
+		return Plain.with_lods(m)
 
 
 ## A sleeve of rings standing one on another. Each row: [middle, half width, half depth, bone, next bone, share of the next].

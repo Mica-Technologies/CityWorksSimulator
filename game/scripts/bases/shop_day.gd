@@ -4,7 +4,6 @@ extends Node
 ## and what the shop has on its shelves; it ends when the truck is back in. Practice, lessons and tests start at a
 ## signal and know nothing of this.
 
-const HOME := "signals"
 const CREDIT := 0.25                # of a new one's price, for a bad part that goes back to its maker
 
 var game: Game
@@ -23,7 +22,7 @@ func setup(g: Game) -> void:
 
 
 func place() -> Premises.Place:
-	return game.main.premises.find(HOME)
+	return game.main.premises.find(Maps.at("signals"))
 
 
 ## A working day of the signal trade, run from the shop.
@@ -80,8 +79,7 @@ static func bay(p: Premises.Place, space: PhysicsDirectSpaceState3D, but: Array[
 	for i: int in [0, bays.size() - 1]:
 		var at := p.at(bays[i][0], 0.0, bays[i][1])
 		q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.3, 0))
-		var mate := Party.mates.values().any(func(m: Mate) -> bool: return m.truck_at.origin.distance_to(at) < 4.0)
-		if not mate and space.intersect_shape(q, 1).is_empty():
+		if not Party.taken(at, Vector3(0, 0, 1)) and space.intersect_shape(q, 1).is_empty():
 			return [at, Vector3(0, 0, 1)]
 	return []
 
@@ -118,9 +116,26 @@ func greet() -> void:
 	GameState.toast.emit(("Good morning. " if game.career.minute() < 720.0 else "Welcome back. ") + "Today's calls are on the computer at your desk.", "info")
 
 
+## Where the board with the truck's keys hangs.
+func keys_at() -> Vector3:
+	var k := ShopSignals.KEYS
+	return place().at(k.x + 0.03, k.y, k.z)
+
+
 func take_keys() -> void:
 	signed = not signed
 	GameState.toast.emit("You have the keys to Truck 1." if signed else "The keys are back on the board.", "good" if signed else "info")
+
+
+## The other one of the city's two trucks: the pickup for a day on the ground, or the bucket truck.
+func swap() -> void:
+	var up := game.truck.kind == "crew"
+	if up:
+		game.truck.be_bucket()
+	else:
+		game.truck.be_pickup()
+	signed = true
+	GameState.toast.emit("You have the bucket truck. The parts are on board." if up else "You have the pickup. The parts are under its cap. It has no bucket, so nothing high up today.", "good")
 
 
 # ---------------------------------------------------------------- the shelves
@@ -198,7 +213,7 @@ func hand_in(i: int) -> void:
 # ---------------------------------------------------------------- what can be used here
 
 func _fit(p: Premises.Place) -> void:
-	if p.id != HOME or not p.map.has("base"):
+	if p.id != Maps.at("signals") or not p.map.has("base"):
 		return
 	_rack = Node3D.new()
 	_rack.name = "ShopDay"
@@ -207,6 +222,11 @@ func _fit(p: Premises.Place) -> void:
 	Usable.make(_rack, p.at(k.x + 0.03, k.y, k.z), Vector3(0.08, 0.42, 0.54), func() -> String: return "Truck keys" if not signed else "Hook for Truck 1", func() -> void:
 		if on():
 			take_keys(), func() -> String: return "" if not on() else ("Take the keys to Truck 1" if not signed else "Hang the keys up"))
+	var hooks: Usable = _rack.get_child(0)
+	hooks.second = func() -> void:
+		if on() and truck_in():
+			swap()
+	hooks.second_hint = func() -> String: return "" if not on() or not truck_in() else ("Take the pickup today" if game.truck.kind != "crew" else "Take the bucket truck today")
 	for at: Array in [[Vector3(13.8, 1.1, 21.44), Vector3(3.9, 1.7, 0.08)], [Vector3(12.16, 1.1, 22.7), Vector3(0.08, 1.8, 2.0)]]:
 		Usable.make(_rack, p.at(at[0].x, at[0].y, at[0].z), at[1], "Shop shelves", func() -> void:
 			if on():

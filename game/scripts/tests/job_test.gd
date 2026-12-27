@@ -54,13 +54,19 @@ func _ready() -> void:
 			ok(jobs.mended(j) and s.cab.healthy() and s.dead_lamps().is_empty() and _switches(s), "%s mended at %s: %s %s" % [kind, s.d.name, s.cab.fault, s.ctl.audit()])
 			jobs.heal(s)
 			_run(s, 900)
-			ok(s.cab.healthy(), "%s healed at %s" % [kind, s.d.name])
+			ok(s.cab.healthy() and Jobs.left_wrong(s).is_empty(), "%s healed at %s: %s" % [kind, s.d.name, Jobs.left_wrong(s)])
 	if part == 0:
 		_pages(signals)
 		_two_faults(signals)
+		_next_loop(jobs, signals)
 		_near_by(jobs, signals)
 		_pockets()
 		_every_signal(jobs, signals)
+		_ground(signals)
+		_relay_out(signals)
+		_relay_burns(jobs, signals)
+		_reports(jobs, signals)
+		_left(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -159,6 +165,184 @@ func _every_signal(jobs: Jobs, signals: Signals) -> void:
 	ok(wrong.is_empty(), "%d faults that are none: %s" % [wrong.size(), wrong.keys().slice(0, 12)])
 
 
+## A wire on ground lets the signal flash. The breaker goes when the street it feeds has its turn, with or without cars.
+func _ground(signals: Signals) -> void:
+	var jobs := Jobs.new()
+	jobs.setup(signals)
+	var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("ground", q))
+	for i in 12:
+		var s: SignalSite = list[i * 17 % list.size()]
+		_run(s, 900)
+		jobs.inject(jobs.make("ground", s))
+		var c := s.cab
+		c.sw.flash = true
+		c.breaker.signal = true
+		for k in 600:
+			s.tick()
+		ok(c.breaker.signal and c.mode == Cabinet.FLASH, "%s: the breaker holds in flash" % s.d.name)
+		c.sw.flash = false
+		var green := -1
+		for k in 1500:
+			for ch in range(1, 9):
+				if c.volts[ch * 3 + 2] > 60.0 and c.grounded.has(ch * 3 + 2):
+					green = ch
+			if not c.breaker.signal:
+				break
+			for q in s.ctl.detectors:
+				q.on = false
+			s.tick()
+		ok(not c.breaker.signal and green > 0, "%s: it trips on the green of the street with the bad wire, on an empty road" % s.d.name)
+		ok(green > 0 and "\u03a9" in c.reading("field:%d:2" % green), "%s: and the meter finds it there" % s.d.name)
+		jobs.heal(s)
+	jobs.free()
+
+
+## The lamps get their power through the flash transfer relay: pulled out of a running cabinet, it takes a red with it.
+## Drivers see a street that has no light in flash as dark.
+func _relay_out(signals: Signals) -> void:
+	var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return not q.cab.red_pairs().is_empty() and q.approaches.any(func(ap: Dictionary) -> bool: return int(ap.phase) in [4, 8]))[0]
+	var c := s.cab
+	var n: int = c.red_pairs()[0]
+	_run(s, 900)
+	ok(c.healthy(), "it runs")
+	var told := range(1, 9).filter(func(ch: int) -> bool: return c.used[ch]).all(func(ch: int) -> bool:
+		return range(3).all(func(k: int) -> bool: return (c.read("in:%d:%d" % [ch, k]) < 2.0) == (s.ctl.out[ch] & (1 << k) != 0)))
+	ok(told, "the meter on a load switch's inputs reads what the controller asks for")
+	# Under 20 volts it trips, and it lets go by itself over 22.
+	for q: Array in [[19.0, true], [21.0, true], [24.0, false]]:
+		c.supply.bad = {"low": q[0]}
+		_run(s, 150)
+		ok((c.fault == "24V-1") == q[1], "at %d volts it is %s" % [q[0], c.fault])
+	c.supply.bad = {}
+	_run(s, 200)
+	c.ftr[n].in = false
+	_run(s, 900)
+	ok(c.fault == "RED FAIL" and c.mode == Cabinet.FLASH, "with relay K%d out it trips: %s" % [n, c.fault])
+	c.ftr[n].in = true
+	c.reset()
+	_run(s, 300)
+	ok(c.healthy(), "and runs again with it in")
+	c.sw.flash = true
+	_run(s, 20)
+	var ap: Dictionary = s.approaches.filter(func(q: Dictionary) -> bool: return int(q.phase) in [4, 8])[0]
+	ok(s.aspect(ap) in ["FR", "FYB"], "that street flashes")
+	c.ftr[Cabinet.relay_of(int(ap.phase))].bad = {"flash": true}
+	ok(s.aspect(ap) == "", "and is dark to its drivers when its relay makes no contact")
+	c.ftr[Cabinet.relay_of(int(ap.phase))].bad = {}
+	c.sw.flash = false
+	_run(s, 200)
+
+
+## A relay that burns always shows itself on both its channels, also when one of them has green while the other is at red.
+func _relay_burns(jobs: Jobs, signals: Signals) -> void:
+	seed(11)
+	var one := []
+	var n := 0
+	for s: SignalSite in signals.sites:
+		var pairs := s.cab.red_pairs()
+		if n >= 8:
+			break
+		# Only where a left arrow can hold one side of the street back.
+		if pairs.is_empty() or not (s.ctl.prog.in_use[1] or s.ctl.prog.in_use[5]):
+			continue
+		if not s.cab.healthy():
+			_run(s, 900)
+		# Somebody waits at every phase, so that the turns of the left arrows come up too.
+		for q in range(1, 9):
+			s.ctl.prog.recall[q] = s.ctl.prog.in_use[q]
+			s.ctl.prog.max_recall[q] = q in [1, 6] and s.ctl.prog.in_use[q]
+		var split := false
+		for i in 2400:
+			_run(s, 1)
+			split = pairs.any(func(r: int) -> bool:
+				var o: Array = s.cab.on_relay(r).map(func(ch: int) -> int: return s.ctl.out[ch] & 5)
+				return 1 in o and 4 in o)
+			if split:
+				break
+		if not split:
+			continue
+		n += 1
+		# Most signals sleep when the call comes in, and run on when somebody gets near.
+		s.awake = n % 2 == 0
+		jobs.inject(jobs.make("relay_open", s))
+		_run(s, 900)
+		if s.cab.fault != "RED FAIL" or s.cab.fault_ch.size() != 2:
+			one.append("%s %s %s" % [s.d.name, s.cab.fault, s.cab.fault_ch])
+		for q: Dictionary in s.cab.ftr:
+			q.bad = {}
+		s.awake = false
+	ok(n >= 6 and one.is_empty(), "a burned relay is told by both its channels at %d signals: %s" % [n, one])
+
+
+## A broken loop stays in the road, marked FAILED, until the road is cut. The next call there is about another one, and
+## with none left there is no such call.
+func _next_loop(jobs: Jobs, signals: Signals) -> void:
+	var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("loop", q))[0]
+	var before: Array = s.ctl.detectors.duplicate(true)
+	var recall: Variant = s.ctl.prog.recall.duplicate()
+	var dice := jobs._rng.state
+	var calls := 0
+	while Jobs.suits("loop", s) and calls < 20:
+		calls += 1
+		jobs.active = {}
+		jobs.take(jobs.make("loop", s))
+		var j := jobs.active
+		ok(not jobs.mended(j), "broken loop %d at %s is not fixed before it is looked at" % [calls, s.d.name])
+		s.ctl.detectors[j.info.det].failed = true
+		s.ctl.prog.recall[s.ctl.detectors[j.info.det].phase] = true
+	ok(calls > 0 and calls < 20, "%d loops can break there" % calls)
+	jobs.active = {}
+	jobs.heal(s)
+	ok(not s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.failed), "with the loops whole again, no detector is passed over")
+	s.ctl.detectors.assign(before)
+	jobs._rng.state = dice
+	s.ctl.prog.recall = recall
+
+
+## What the report offers could have happened at that signal, and its notes read as sentences.
+func _reports(jobs: Jobs, signals: Signals) -> void:
+	var odd := {}
+	for kind: String in Jobs.KINDS:
+		var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))
+		for i in 6:
+			var s: SignalSite = list[i * 29 % list.size()]
+			jobs.active = jobs.make(kind, s)
+			var c := jobs.choices()
+			if c.size() != 4 or kind not in c or c.any(func(k: String) -> bool: return not Jobs.suits(k, s)):
+				odd["%s at %s: %s" % [kind, s.d.name, c]] = true
+	jobs.active = {}
+	ok(odd.is_empty(), "%d reports offer what can't be: %s" % [odd.size(), odd.keys().slice(0, 4)])
+	for q: Array in [["An LED module had failed", "an LED module had failed"], ["STOP TIME had been left on", "STOP TIME had been left on"], ["The controller had failed", "the controller had failed"], ["Lit output", "lit output"]]:
+		ok(Jobs.within(q[0]) == q[1], "\"%s\" inside a sentence: %s" % [q[0], Jobs.within(q[0])])
+
+
+## A mended signal with something else left wrong in its controller is not a finished call.
+func _left(jobs: Jobs, signals: Signals) -> void:
+	var sound := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.left_wrong(q).is_empty()).size()
+	ok(sound == signals.sites.size(), "%d of %d signals are sound as they stand" % [sound, signals.sites.size()])
+	var s := signals.sites[0]
+	jobs.active = jobs.make("police_off", s)
+	var n := jobs.checks().size()
+	for q: Callable in [func(p: Dictionary) -> void: p.omit[2] = true, func(p: Dictionary) -> void: p.mode = "FREE", func(p: Dictionary) -> void: p.yellow[2] = 3.0]:
+		q.call(s.ctl.prog)
+		ok(jobs.checks().size() == n + 1 and not jobs.ready_to_close(), "it isn't done with that left: %s" % [Jobs.left_wrong(s)])
+		s.reload_program()
+	ok(jobs.checks().size() == n, "and is once it's put right")
+	# A detector the controller is told not to hear, with nothing to give its street a green: the next call.
+	s = signals.sites.filter(func(q: SignalSite) -> bool: return q.ctl.detectors.any(func(d: Dictionary) -> bool: return d.phase in [4, 8] and not q.ctl.prog.recall[d.phase] and not q.ctl.prog.soft_recall[d.phase] and not q.ctl.prog.max_recall[d.phase]))[0]
+	jobs.active = jobs.make("police_off", s)
+	n = jobs.checks().size()
+	var det: Dictionary = s.ctl.detectors.filter(func(d: Dictionary) -> bool: return d.phase in [4, 8] and not s.ctl.prog.recall[d.phase])[0]
+	det.failed = true
+	ok(jobs.checks().size() == n + 1 and not jobs.ready_to_close(), "a detector left marked FAILED without recall isn't done: %s" % [Jobs.left_wrong(s)])
+	s.ctl.prog.recall[det.phase] = true
+	ok(Jobs.left_wrong(s).is_empty(), "with recall it may stay: %s" % [Jobs.left_wrong(s)])
+	s.ctl.prog.recall[det.phase] = false
+	det.failed = false
+	ok(jobs.checks().size() == n, "and heard again it is done")
+	jobs.active = {}
+
+
 func _run(s: SignalSite, ticks: int) -> void:
 	for i in ticks:
 		if i % 9 == 0:
@@ -180,6 +364,25 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
+		"walk_led": return s.dead_lamps().size() == 2 and s.dead_lamps().all(func(i: int) -> bool: return s.lamps[i].head < 0)
+		"relay_open": return s.cab.fault == "RED FAIL" and s.cab.fault_ch == s.cab.on_relay(s.cab.ftr.find_custom(func(q: Dictionary) -> bool: return not q.bad.is_empty()))
+		"supply_weak":
+			# It goes out and comes back with nobody touching it.
+			var was := s.cab.m_log.size()
+			var modes := {}
+			for i in 1800:
+				s.tick()
+				modes[s.cab.mode] = true
+			return s.cab.m_log.size() >= was + 2 and s.cab.m_log.slice(was).all(func(e: Array) -> bool: return e[1] == "24V-1") and modes.has(Cabinet.NORMAL) and modes.has(Cabinet.FLASH)
+		"flasher", "relay_flash":
+			# It runs, and in flash some street has no light at all.
+			var ran := s.cab.healthy()
+			s.cab.sw.flash = true
+			_run(s, 30)
+			var dark := range(1, 17).filter(func(ch: int) -> bool: return s.cab.used[ch] and s.cab.flash_prog[ch] > 0 and s.cab.t - s.cab.last_lit[ch * 3 + s.cab.flash_prog[ch] - 1] > 2.0)
+			var told := dark.all(func(ch: int) -> bool: return not s.cab.flashes(ch))
+			s.cab.sw.flash = false
+			return ran and told and not dark.is_empty() and (kind == "flasher" or dark.size() <= 2)
 		"turned": return not s.turned.is_empty()
 		"button_dead", "button_stuck": return not s.stuck_button.is_empty()
 		"clock": return absf(s.ctl.clock_error) > 3600.0
@@ -215,7 +418,8 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			_page(p, "load")
 			_type(p, "LOAD NOW", "")
 			s.ctl.power_up()
-		"supply": c.supply.bad = {}
+		"supply", "supply_weak": c.supply.bad = {}
+		"relay_open", "relay_flash": c.ftr[j.info.relay].bad = {}
 		"contactor": c.contactor.bad = {}
 		"monitor": c.mmu.bad = {}
 		"surge":
@@ -224,7 +428,10 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			ok(not c.breaker.main, "MAIN will not hold on a burnt surge protector")
 			c.surge.bad = {}
 			c.breaker.main = true
-		"led": s.lamps[s.dead_lamps()[0]].bad = ""
+		"led", "walk_led":
+			for i in s.dead_lamps():
+				s.lamps[i].bad = ""
+		"flasher": c.flasher.bad = {}
 		"turned": s.turned.clear()
 		"button_dead", "button_stuck": s.stuck_button.clear()
 		"clock":

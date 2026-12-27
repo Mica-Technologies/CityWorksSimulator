@@ -53,6 +53,7 @@ func _ready() -> void:
 	await _on_foot()
 	_glide()
 	_signals()
+	await _from_afar()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -232,4 +233,129 @@ func _signals() -> void:
 	check(bad == 0, "every signal has run ten seconds in ten seconds (%d have not)" % bad)
 	check(absf(fposmod(s.clock - 36000.0, 86400.0) - 10.0) < 0.15, "and so has the clock (%.2f)" % (s.clock - 36000.0))
 	check(most <= 4, "never more than a few in one picture (%d of %d)" % [most, s.awake.size()])
+	s.queue_free()
+	_slowly(net)
+	_side_by_side(net)
+
+
+## A shut cabinet with nobody near it is looked at less often. What another player does to it still shows from across
+## the street: it goes the way it comes over the network, and the camera stands sixty meters off.
+func _from_afar() -> void:
+	Engine.max_fps = 60
+	var map: Dictionary = Maps.all()[0]
+	var theirs: SignalSite
+	var mine: SignalSite
+	for d: Dictionary in Streets.read(map.dir).signals:
+		theirs = SignalSite.new(d.duplicate(true), 36000.0)
+		if not theirs.cab.battery.is_empty():
+			mine = SignalSite.new(d.duplicate(true), 36000.0)
+			break
+	if not mine:
+		check(false, "a signal with a battery cabinet")
+		return
+	var c := Cabinet3D.new(mine)
+	add_child(c)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.global_position = c.global_position + Vector3(60, 2, 0)
+	cam.make_current()
+	await get_tree().create_timer(0.7).timeout
+	check(not c._close and c._in == null, "nobody is at the cabinet")
+	theirs.cab.utility = false
+	theirs.cab.sw.police_flash = true
+	for i in 600:
+		theirs.tick()
+	check(theirs.cab.mode == Cabinet.FLASH and theirs.cab.source() == "battery", "theirs flashes on its battery")
+	Share.into_site(mine, Share.site(theirs))
+	c.follow([false, true])
+	await get_tree().create_timer(0.7).timeout
+	check(mine.cab.mode == Cabinet.FLASH, "the signal here flashes too")
+	check(absf(c._police.rotation.y - deg_to_rad(125.0)) < 0.01, "the police panel stands open (%.2f)" % c._police.rotation.y)
+	check(c._batt.text.begins_with("ON BATT"), "the battery cabinet says that it carries the signal (%s)" % c._batt.text)
+	check(c._lamps.all(func(q: Array) -> bool: return q[0].emission_enabled == q[1].call()), "the lamps outside are as theirs")
+	check(c._toggles.all(func(t: Array) -> bool: return absf(t[0].rotation.y - (-0.6 if t[1].call() else 0.6) * t[2]) < 0.05), "and so are the police switches")
+	c.follow([true, true])
+	await get_tree().create_timer(1.2).timeout
+	check(absf(c._door.rotation.y - deg_to_rad(118.0)) < 0.01 and c._in != null, "the big door stands open, with everything in it")
+	c.follow([false, false])
+	theirs.cab.utility = true
+	theirs.cab.sw.police_flash = false
+	theirs.tick()
+	Share.into_site(mine, Share.site(theirs))
+	await get_tree().create_timer(1.5).timeout
+	check(absf(c._door.rotation.y) < 0.01 and absf(c._police.rotation.y) < 0.01 and c._in == null, "both are shut again")
+	check(c._batt.text.begins_with("READY") and c._lamps.all(func(q: Array) -> bool: return q[0].emission_enabled == q[1].call()), "and it is back on the city's power (%s)" % c._batt.text)
+	c.queue_free()
+	cam.queue_free()
+
+
+## Signals that only run, and are neither drawn nor sent to sleep.
+class Unseen:
+	extends Signals
+	func refresh(_all := false) -> void:
+		pass
+
+
+## After a jump across the map the signals run forward on several threads. Each comes out just as it does alone.
+func _side_by_side(net: Dictionary) -> void:
+	var made := []
+	for way in 2:
+		var s := Unseen.new()
+		s.set_process(false)
+		add_child(s)
+		s.setup(net, 36000.0)
+		for q: SignalSite in s.sites.slice(0, 40):
+			q.awake = true
+			q.ctl.power_up()
+			q.catch_up = 900
+			q.ctl.clock = 36000.0 - 90.0
+			s.awake.append(q)
+			s._pending.append(q)
+		seed(11)
+		if way == 0:
+			s.finish()
+		else:
+			for q: SignalSite in s._pending:
+				var luck := RandomNumberGenerator.new()
+				luck.seed = randi()
+				s.run_ahead(q, 5000, luck)
+		made.append(s.awake.map(func(q: SignalSite) -> String:
+			var c := q.ctl
+			return var_to_str([q.catch_up, q.cab.mode, c.state, c.state_t, c.clock, c.phase, c.iv, c.t, c.green_t, c.max_t, c.lc, c.offset, c.ped, c.ped_t, c.call, c.out, c.log, c.detectors, q.cab.volts])))
+		var idle := s.awake.filter(func(q: SignalSite) -> bool: return q.catch_up > 0 or q.ctl.state != Controller.RUN).size()
+		check(idle == 0, "%s: every signal runs (%d do not)" % [["side by side", "one after the other"][way], idle])
+		s.queue_free()
+	var other := range(made[0].size()).filter(func(i: int) -> bool: return made[0][i] != made[1][i]).size()
+	check(made[0].size() == 40 and other == 0, "on several threads each signal comes out as it does alone (%d do not)" % other)
+
+
+## A slow computer runs only a few steps of them forward in a picture. The signal ahead still comes on in seconds, though
+## many others came awake with it, and all of them do in the end and keep the city's time.
+func _slowly(net: Dictionary) -> void:
+	var s := Signals.new()
+	s.set_process(false)
+	add_child(s)
+	s.setup(net, 36000.0)
+	s.ahead = 0
+	s._look = 1e9
+	var many := s.sites.slice(0, 30)
+	var last: SignalSite = many[-1]
+	s.focus = last.at
+	for q: SignalSite in many:
+		q.awake = true
+		q.visited = true
+		q.ctl.power_up()
+		q.catch_up = 900
+		q.ctl.clock = 36000.0 - 90.0
+		s.awake.append(q)
+		s._pending.append(q)
+	for i in 300:
+		s._process(1.0 / 30.0)
+	check(last.catch_up == 0 and last.ctl.state == Controller.RUN, "the signal ahead is on after ten seconds (%d steps to go)" % last.catch_up)
+	for i in 6000:
+		s._process(1.0 / 30.0)
+	var left := many.filter(func(q: SignalSite) -> bool: return q.catch_up > 0).size()
+	check(left == 0, "and all the others after a while (%d are not)" % left)
+	var off := many.map(func(q: SignalSite) -> float: return absf(q.ctl.clock - s.clock))
+	check(off.max() < 0.15, "and they keep the city's time (%.2f s off)" % off.max())
 	s.queue_free()

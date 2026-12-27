@@ -267,7 +267,7 @@ func start_crowd(force := false) -> void:
 		crowd.enabled = LifeState.people
 		crowd.start(crowd.busy_time() if LifeState.start_hour == LifeState.BUSY else LifeState.start_hour * 3600.0)
 		if crowd.enabled and crowd.has_people() and not crowd.open_now():
-			_toast("%s: the building is closed (%s). Press ] to speed up the day." % [crowd.clock_text(), crowd.hours_text().to_lower()])
+			_toast("%s: the building is closed (%s)." % [crowd.clock_text(), crowd.hours_text().to_lower()])
 
 
 ## In a town every building keeps the town's time.
@@ -351,7 +351,7 @@ func _draw_people(delta: float) -> void:
 				wait = 0.25 if to.dot(ahead) < 0.0 else (0.1 if far > 1600.0 else 0.066)
 			n.late += delta
 			if n.late >= wait:
-				n.sync(n.late)
+				n.sync(n.late, eye if far < 9.0 else Vector3.INF)
 				n.late = 0.0
 	if live == _npcs.size():
 		return
@@ -475,7 +475,13 @@ func _physics_process(delta: float) -> void:
 		while _accum >= FireSim.STEP and steps < 32:
 			_accum -= FireSim.STEP
 			steps += 1
-			_tick()
+			if _people_wait:
+				_tick_people()
+			_tick_fire()
+			_people_wait = true
+		# The people have their turn in the frame after: a school's fire and its people in one is a frame that is late.
+		if _people_wait and steps == 0:
+			_tick_people()
 		if _accum >= FireSim.STEP:
 			_accum = 0.0   # more than a slow machine can keep up with: let it go, or it never catches up
 		_mop(delta)
@@ -544,7 +550,7 @@ func _track_incident() -> void:
 	incident.water_damage = sim.water_damage - incident.water0
 	if incident.out >= 0.0 and not burning and aftermath().all(func(a): return a[1]):
 		incident.restored = true
-		_toast("Building restored after the fire. The incident report is in the Esc menu.")
+		_toast("The building is back in order after the fire.")
 
 
 ## What the technician must put right after a fire: [what, done].
@@ -864,6 +870,16 @@ func _water_on() -> bool:
 # ---------------------------------------------------------------- stepping
 
 func _tick() -> void:
+	if _people_wait:
+		_tick_people()
+	_tick_fire()
+	_tick_people()
+
+
+var _people_wait := false        # the fire has had its step, and they have not had theirs
+
+
+func _tick_fire() -> void:
 	if _dirty:
 		_bind()
 	for i in _door_nodes.size():
@@ -885,6 +901,10 @@ func _tick() -> void:
 	_tick_devices()
 	_fire_department()
 	_power_step()
+
+
+func _tick_people() -> void:
+	_people_wait = false
 	crowd.step(_alarm_any() and not (people_told and not sim.burning()), fd_on_site)
 	for e in crowd.events:
 		_toast(e)

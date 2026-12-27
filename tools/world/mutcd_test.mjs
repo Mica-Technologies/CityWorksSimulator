@@ -4,6 +4,9 @@
 // `house` is Guidance that stops the build all the same, and says that it is.
 import { check, kinematic, HOUSE } from './mutcd.mjs';
 import * as signs from './signs.mjs';
+import * as parking from './parking.mjs';
+import { width, centre } from './network.mjs';
+import { packOf } from './rules.mjs';
 import { Path } from './util.mjs';
 
 let bad = 0, n = 0;
@@ -61,7 +64,9 @@ on('no time from the button', 'should', '4I.06', (s) => { const p = s.phases[4];
 on('a crossing at 3.8 ft/s', 'house', '4I.06', (s) => { s.crosswalks[0].len = 3.8 * FT * (10 + s.phases[4].yellow + s.phases[4].red); });
 on('a pedestrian head 6 ft up', 'must', '4I.03', (s) => { s.peds[0].y = 6 * FT + 0.24; });
 on('a button out of reach', 'should', '4I.05', (s) => { s.poles[1].p[2] = 13; });
-on('a pole in front of the ramp', 'should', '4A.07', (s) => { s.poles[1].p[2] = 8.5; });
+on('two buttons on one pole', 'should', '4I.05', (s) => { s.peds[1].pole = 1; });
+on('a button in line with its crosswalk', 'must', '4I.05', (s) => { s.poles[1].p[2] = 8.5; });
+on('a pole in front of the ramp', 'should', '4A.07', (s) => { s.poles[1].p[2] = 8.2; });
 on('a stop line 2 ft from the crosswalk', 'should', '3B.19', (s) => { s.legs[0].e.ends[0].stop = 10.6; });
 on('a crosswalk 5 ft wide', 'must', '3C.03', (s) => { s.legs[0].e.ends[0].xw = [8.5, 10]; });
 
@@ -107,5 +112,118 @@ street('a busy street without a center line', 'must', '3B.02', (t) => { t.unmark
 street('a bus lane without its sign', 'must', '2G.03', (t) => { t.busLanes[0].sign = false; });
 street('a bus lane without its words', 'must', '3E.03', (t) => { t.busLanes[0].word = false; });
 street('a bus lane that just stops', 'must', '2G.07', (t) => { t.busLanes[0].ends = false; });
+// ---------------------------------------------------------------- parking
+/** Two blocks downtown with a hydrant and a bus stop, laid out as the build does it, and one without room to park. */
+const curbs = () => {
+	const E = (id, name, cls, strip, os) => ({ id, name, cls, district: 'downtown', a: 0, b: 1, len: 220, path: new Path([[0, id * 100], [220, id * 100]]), sec: { n: 1, w: 3.3, c: 0, os, strip, verge: 0, walk: 3.2, mph: 25 }, ends: [0, 1].map(() => ({ cut: 7, xw: [8, 11], stop: 12.3, L: 0, T: 0, lanes: [{}] })) });
+	const edges = [E(0, 'Test Street', 'core', 'park', 2.4), E(1, 'Trial Street', 'main', 'park', 2.4), E(2, 'Proof Street', 'minor', 'bike', 1.5), ...[3, 4, 5, 6].map((i) => E(i, 'Sample Street', 'core', 'park', 2.4))], taken = [];
+	const net = { edges, nodes: [{ ctl: 'signal' }, { ctl: 'signal' }] };
+	const P = parking.plan({ net, width, centre, isBridge: () => false, roadY: () => 0, KERB: 0.15, transit: { stops: [{ e: 0, dir: 0, zone: [40, 67] }] }, water: { pipes: [{ e: 0 }, { e: 1 }], hydrants: [[100, 0, 6.5, 0, -1, 0, 0, 0, 0, 100], [110, 0, 106.5, 0, -1, 1, 0, 0, 0, 110]] }, taken: (p, r = 0.6) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) });
+	parking.draw(P, parking.font());
+	return P;
+};
+const zoneOf = (P, kind, long = false) => P.blocks.flatMap((b) => b.zones).find((z) => z.kinds.includes(kind) && (!long || z.b - z.a > 16));
+const hung = (z, kind) => z.posts.flatMap((q) => q.hung).filter((k) => k.face.kind === kind);
+/** A change to the face of one sign alone, not to all that look like it. */
+const repaint = (k, change) => { k.face = { ...k.face, lines: k.face.lines.map((l) => [...l]) }; change(k.face); return k.face; };
+const curb = (what, level, rule, change) => { const P = curbs(); change(P); expect(what, parking.check(P), level, rule); };
+{ const P = curbs(), have = new Set(P.blocks.flatMap((b) => b.zones.flatMap((z) => z.kinds))); expect('good curbs', parking.check(P)); for (const k of ['none', 'corner', 'load', 'bus', 'clean', 'meter', 'access']) { n++; if (!have.has(k)) { bad++; console.log(`FAIL  the blocks of this test have no ${k} zone`); } } }
+curb('a prohibition in green', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-1').ink = 'green'; });
+curb('a time limit in red', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-21').ink = 'red'; });
+curb('letters 1.5 in tall', 'should', '2B.53', (P) => { for (const l of P.faces[0].lines) l[1] = 1.5; });
+curb('the days above the hours', 'should', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-2a').lines.reverse(); });
+curb('an accessible stall without the symbol', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-8').lines.pop(); });
+curb('an accessible stall without its sign', 'must', '2B.53', (P) => { zoneOf(P, 'access').posts = []; });
+curb('a van stall that does not say so', 'must', '2B.53', (P) => { for (const q of zoneOf(P, 'access').posts) q.hung.pop(); });
+curb('street cleaning without its hours', 'must', '2B.53', (P) => { repaint(hung(zoneOf(P, 'clean'), 'clean')[0], (f) => f.lines.splice(2, 1)); });
+curb('street cleaning without its day', 'must', '2B.53', (P) => { repaint(hung(zoneOf(P, 'clean'), 'clean')[0], (f) => f.lines.splice(3, 1)); });
+curb('a meter sign without the limit', 'must', '2B.53', (P) => { repaint(hung(zoneOf(P, 'meter'), 'meter')[0], (f) => f.lines.shift()); });
+curb('a pay station that does not say the limit', 'must', '2B.53', (P) => { repaint(P.blocks.flatMap((b) => b.zones).find((z) => z.pay).pay[0].hung[0], (f) => { f.lines.splice(1, 1); }); });
+curb('a pay station sign in words alone', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-20').lines.shift(); });
+curb('a green sign over a red one', 'should', '2B.53', (P) => { zoneOf(P, 'meter').posts[0].hung.reverse(); });
+curb('a parking sign 6 ft up', 'must', '2A.15', (P) => { P.posts[0].hung.at(-1).up -= 0.3; });
+curb('a parking sign over the curb', 'should', '2A.16', (P) => { P.posts[0].off = 0.3; });
+curb('a parking sign square to the traffic', 'house', '2B.54', (P) => { const q = P.posts[0]; q.f = q.h.map((v) => -v); });
+curb('a parking sign turned to traffic from behind', 'house', '2B.54', (P) => { const q = P.posts[0]; q.f = q.f.map((v, i) => v - 2 * q.h[i] * (q.f[0] * q.h[0] + q.f[1] * q.h[1])); });
+curb('a bus stop nobody has posted', 'house', '2B.53', (P) => { zoneOf(P, 'bus').posts = []; });
+curb('an arrow out of its zone', 'house', '2B.53', (P) => { repaint(hung(zoneOf(P, 'bus'), 'bus')[0], (f) => { f.arrow = 'R'; }); });
+curb('a zone that seems to end halfway', 'house', '2B.53', (P) => { const z = P.blocks.flatMap((b) => b.zones).find((v) => v.posts.length > 2 && v.kinds.includes('none')); repaint(z.posts.sort((a, b) => a.d - b.d)[1].hung[0], (f) => { f.arrow = 'R'; }); });
+curb('a long zone with nothing in it', 'should', '2B.54', (P) => { const z = P.blocks.flatMap((b) => b.zones).find((v) => v.posts.length > 2 && v.kinds.includes('none')); z.posts = z.posts.filter((q) => q.hung[0].face.arrow !== 'B'); });
+curb('a stall at the crosswalk', 'house', '3B.27', (P) => { P.blocks[0].stalls[0].a = 14; });
+curb('a stall at the stop line', 'house', '3B.27', (P) => { P.blocks[0].stalls.at(-1).b = 220 - 12.3 - 8; });
+curb('a stall at a hydrant', 'house', '3B.18', (P) => { P.blocks[0].hydrants.push((P.blocks[0].stalls[0].a + P.blocks[0].stalls[0].b) / 2); });
+curb('a stall of 30 ft', 'should', '3B.27', (P) => { const q = P.blocks[0].stalls[2]; q.a = q.b - 30 * FT; });
+curb('stall lines in yellow', 'must', '3B.27', (P) => { P.paint = 'yellow'; });
+curb('stall lines 2 in wide', 'should', '3B.27', (P) => { P.line = 0.05; });
+
+// What California adds, on the same signal and streets. Merrimack's pack must not ask for any of it.
+const CA = packOf('ca');
+const onCa = (what, level, rule, change) => { const s = signal(); change(s); expect(what, check(s, CA), level, rule); expect(`${what}, elsewhere`, check(s).filter((f) => f.rule.startsWith('CA'))); };
+expect('a good signal in California', check(signal(), CA));
+onCa('a 25 mph street timed for 32', 'must', 'CA 4F.17', (s) => { s.approaches[0].mph = 25; const [y] = kinematic(32, 80); s.phases[2].v85 = 32; s.phases[2].yellow = Math.ceil(y * 10) / 10; });
+onCa('a U-turn into those with a green arrow', 'must', 'CA 4F.01', (s) => { s.approaches[0].rightArrow = true; s.approaches.push({ ...s.approaches[0], heading: [-1, 0], rightArrow: false, uturn: true }); });
+onCa('an arm 16 ft up', 'should', 'CA 4D.09', (s) => { s.poles[0].arms[0].y = 16 * FT + 0.55; });
+onCa('no more time where people walk slowly', 'should', 'CA 4I.06', (s) => { s.slow = true; s.crosswalks[0].len = 3.4 * FT * (10 + s.phases[4].yellow + s.phases[4].red); });
+{
+	const s = signal();
+	s.poles[0].arms = [{ dir: [-1, 0], y: 6 }];
+	expect('the rules of Massachusetts stay there', check(s, CA).filter((f) => f.rule.startsWith('MA')));
+}
+const streetCa = (what, level, rule, change) => { const t = { ...town(), pack: { ...CA } }; change(t); expect(what, signs.check(t), level, rule); };
+expect('good streets in California', signs.check({ ...town(), pack: CA }));
+const walked = (t, k, paint) => { const l = t.net.nodes[0].legs[k]; l.e.ends[0].xw = [6.7, 9.8]; l.e.ends[0].stop = 11.05; l.e.ends[0].paint = paint; return l; };
+streetCa('a white crosswalk beside a school', 'must', 'CA 7C.01', (t) => { t.net.nodes[0].school = true; walked(t, 0, undefined); });
+streetCa('a yellow one that nothing stops traffic for', 'must', 'CA 7B.03', (t) => { t.net.nodes[0].school = true; walked(t, 1, 'paint_yellow').stops = false; });
+streetCa('lines of a crosswalk 11.8 in wide', 'must', 'CA 7C.01', (t) => { t.pack.walkLine = 0.3; });
+streetCa('a stop line at the track 23.6 in wide', 'must', 'CA 8C.03', (t) => { t.pack.railStop = 0.6; });
+streetCa('a STOP sign at gates', 'must', 'CA 8B.04', (t) => { t.crossings[0].e = t.net.edges[0]; t.signs.push({ ...t.signs.find((q) => q.code === 'R1-1'), e: t.net.edges[0], s: 192 }); });
+{
+	// The signs of so fast a street are another matter.
+	const t = { ...town(), pack: CA }, l = walked(t, 1, undefined);
+	l.stops = false; l.e.vol = 20000; l.e.sec.mph = 45; l.e.sec.n = 3;
+	expect('a crosswalk across a fast, wide, busy street', signs.check(t).filter((f) => f.rule.startsWith('CA')), 'should', 'CA 3C.02');
+}
+
+// The signs of streets with a median, on the test district's own streets.
+const { buildNetwork } = await import('./network.mjs');
+const { default: SW } = await import('./maps/southwest_test.mjs');
+const wide = () => {
+	const net = buildNetwork({ ...SW.makePlan(SW.seed), bikes: SW.bikes, pack: SW.pack }), taken = [];
+	return { net, crossings: [], signs: signs.plan({ net, crossings: [], roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) }) };
+};
+const median = (what, level, rule, change) => { const t = wide(); change(t); expect(what, signs.check(t).filter((f) => /^2[ABC]/.test(f.rule)), level, rule); };
+const first = (t, test) => { const q = t.signs.find(test); if (!q) throw new Error('the test district has no such sign'); return q; };
+const without = (t, test) => { t.signs.splice(t.signs.indexOf(first(t, test)), 1); };
+expect('good streets with a median', signs.check(wide()).filter((f) => f.level === 'must'));
+median('a crossing that tells nobody which way', 'must', '2B.49', (t) => without(t, (q) => q.code.startsWith('R6-1') && q.corner === 'near'));
+median('a one-way sign that points the wrong way', 'must', '2B.49', (t) => { first(t, (q) => q.code.startsWith('R6-1') && q.corner === 'far').dir *= -1; });
+median('a one-way sign for one lane before two', 'must', '2B.03', (t) => { first(t, (q) => q.code === 'R6-1 48').w = 36 * 0.0254; });
+median('a left turn that is not allowed and does not say so', 'must', '2B.26', (t) => without(t, (q) => q.code.startsWith('R3-2') && !q.code.startsWith('R3-27') && q.node.opening === 'left_in'));
+median('a way straight on that is not there', 'must', '2B.26', (t) => without(t, (q) => q.code.startsWith('R3-27')));
+median('a Keep Right sign 60 ft back', 'must', '2B.39', (t) => { const q = first(t, (k) => k.code === 'R4-7'); q.s += (q.nose.end === 0 ? 1 : -1) * 18; });
+median('a narrow Keep Right sign on a wide median', 'must', '2B.39', (t) => { first(t, (q) => q.code === 'R4-7c').median = 3.8; });
+median('a Keep Right sign that looks away', 'must', '2B.39', (t) => { const q = first(t, (k) => k.code === 'R4-7'); q.f = q.f.map((v) => -v); });
+median('a marker 8 in wide', 'must', '2C.70', (t) => { first(t, (q) => q.code === 'OM3-L').w = 0.2; });
+median('a marker 2 ft up', 'should', '2C.70', (t) => { first(t, (q) => q.code === 'OM3-L').up = 1.07; });
+
+// A track that only signs guard, a street through a wash and a signal between two corners.
+const guarded = () => {
+	const net = buildNetwork({ ...SW.makePlan(SW.seed), bikes: SW.bikes, pack: SW.pack }), taken = [], [one, two] = ['Berth One', 'Drayage Road'].map((name) => net.edges.find((e) => e.name === name));
+	const crossings = [one, two].map((e) => { const s = e.len * 0.6; return (e.rail = { e, s, p: e.path.at(s), passive: true }); }), dip = net.edges.find((e) => e.name === 'Yucca Flat Drive');
+	const waters = [{ how: 'dip', e: dip, s: dip.len * 0.4, w: { name: 'Test Wash', top: 32, half: 12 } }];
+	return { net, crossings, waters, signs: signs.plan({ net, crossings, waters, roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) }) };
+};
+const track = (what, level, rule, change) => { const t = guarded(); change(t); expect(what, signs.check(t).filter((f) => /^(8|2B.03|2C.34|3B.19|4D)/.test(f.rule)), level, rule); };
+expect('a good crossing without lights', signs.check(guarded()).filter((f) => f.level === 'must' || /^(8B|2C.34|4D|3B.19)/.test(f.rule)));
+track('an approach without its crossbuck', 'must', '8B.03', (t) => without(t, (q) => q.code === 'R15-1'));
+track('a crossbuck without YIELD', 'must', '8B.04', (t) => without(t, (q) => q.code === 'R1-2'));
+track('YIELD on a post of its own, away from the crossbuck', 'must', '8B.04', (t) => { const q = first(t, (k) => k.code === 'R1-2'); q.p = [q.p[0] + 9, q.p[1]]; });
+track('a crossbuck on the left', 'must', '8B.04', (t) => { first(t, (q) => q.code === 'R15-1').side *= -1; });
+track('YIELD for one lane before two', 'must', '2B.03', (t) => { first(t, (q) => q.code === 'R1-2 36').w = 30 * 0.0254; });
+track('a crossing without lights and without a warning', 'must', '8B.06', (t) => { t.crossings[0].signs = []; });
+track('a wash that nothing warns of', 'should', '2C.34', (t) => without(t, (q) => q.code === 'W8-18'));
+track('a yield line of small triangles', 'should', '3B.19', (t) => { t.line = { ...signs.LINE, yield: { base: 0.2, gap: 0.2 } }; });
+track('a crosswalk signal 200 ft from another', 'should', '4D.01', (t) => { const a = t.net.nodes.find((k) => k.crossing), b = t.net.nodes.find((k) => k.ctl === 'signal' && k !== a); a.p = [b.p[0] + 60, b.p[1]]; });
+
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

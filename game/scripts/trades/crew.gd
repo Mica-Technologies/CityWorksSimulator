@@ -29,7 +29,7 @@ var vehicle := "truck"              # what they call it
 var works_within: Array[float] = []  # how far from its truck the work can be, over the ground: what is best first
 var opinion := "The city's opinion"
 var grant := "From the city for next week"
-var idle_reading := "0 V"           # what the meter shows when it is on nothing
+var idle_reading := "-- V"          # what the meter shows when it is on nothing: 0 V would say that a wire is dead
 var remembers := "the city remembers"
 var guide: Array = []               # pages of the field guide: [title, text]
 var helper: CrewCoach
@@ -92,6 +92,16 @@ func kinds() -> Dictionary:
 ## Kinds of work in the kinds table that a call never brings (they are planned, or come another way).
 func planned() -> Array:
 	return []
+
+
+## Whether calls of this kind come in now, as the weather is.
+func suits(_kind: String) -> bool:
+	return true
+
+
+## What the list of calls says first: why there is less to do today, say.
+func notice() -> String:
+	return ""
 
 
 ## Finds where a job of this kind can be and puts it in: {at: Vector3, spot: String} and what the trade
@@ -182,12 +192,12 @@ func people() -> Array:
 	return []
 
 
-## Marks on the street map: [Vector3, name, color].
+## Marks on the street map: [Vector3, name, color] and, where the color says something, a letter or "ring" that says it too.
 func marks() -> Array:
 	return []
 
 
-## Streets to color on the map: [PackedVector3Array, color].
+## Streets to color on the map: [PackedVector3Array, color] and, to tell the colors apart, "dashes" or "thin".
 func ribbons() -> Array:
 	return []
 
@@ -434,7 +444,7 @@ func fill(_near := Vector3.ZERO, count := 3) -> void:
 	var tries := 0
 	while open.size() < count and tries < 60:
 		tries += 1
-		var ids := kinds().keys().filter(func(k: String) -> bool: return k not in planned() and int(kinds()[k][4]) <= level() and k != _last and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		var ids := kinds().keys().filter(func(k: String) -> bool: return k not in planned() and suits(k) and int(kinds()[k][4]) <= level() and k != _last and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
 		if ids.is_empty():
 			break
 		var j := make(ids[_rng.randi() % ids.size()])
@@ -445,7 +455,7 @@ func fill(_near := Vector3.ZERO, count := 3) -> void:
 
 func make(kind: String) -> Dictionary:
 	var k: Array = kinds()[kind]
-	var j := {"kind": kind, "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": k[2], "pay": float(k[3]), "deeds": [], "info": {}}
+	var j := {"kind": kind, "title": k[0], "text": k[1][_rng.randi() % k[1].size()].replace("{engine}", Maps.yours("Engine")), "limit": k[2], "pay": float(k[3]), "deeds": [], "info": {}}
 	_find_place(j)
 	return j
 

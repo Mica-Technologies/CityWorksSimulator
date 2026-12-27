@@ -105,6 +105,8 @@ static func sort_of(t: Truck, trade: String) -> String:
 		return "engine"
 	if t.kind == "service":
 		return "electric" if trade == "cell" else "van"
+	if t.kind == "crew":
+		return "pickup"
 	return t.kind if Fuel.TANKS.has(t.kind) else "bucket"
 
 
@@ -117,18 +119,26 @@ static func filler_at(t: Truck, sort: String) -> Vector3:
 		return Vector3(side * 1.162, 0.75, float(p.axles[0]) + (1.02 if (t as TrashTruck).kind == "sidekick" else 1.50))
 	if t is PlowTruck:
 		return Vector3(side * 1.162, 0.75, -0.55)
+	if t is CompactTruck:
+		return Vector3(side * 0.642, 0.57, 1.42)       # on the tank behind the rear wheel
+	if t is SweeperTruck:
+		return Vector3(side * 1.055, 0.70, -0.50)      # on the round tank before the pickup head
 	if t is RoadTruck:
-		return Vector3(side * 1.162, 0.75, float(RoadTruck.P.axles[0]) + 1.55)
+		return Vector3(side * 1.162, 0.75, -0.75)
 	if t is TowTruck:
-		return Vector3(side * 1.162, 0.75, float(TowTruck.P.axles[0]) + 1.55)
+		return Vector3(side * 1.162, 0.75, -1.03)
 	if t is EngineTruck:
 		return Vector3(side * 1.24, 0.80, 3.5)
 	if t is CityBus:
 		return Vector3(side * 1.29, 1.05, (t as CityBus).half() - 1.4)      # under the windows, behind the rear wheel
 	if sort == "cruiser":
-		return Vector3(side * 0.94, 0.90, 1.50)
+		return Vector3(side * 0.960, 0.90, 1.50)
+	if t.kind == "parking":
+		return Vector3(side * 0.838, 0.80, 1.52)
 	if t.kind == "ambulance":
 		return Vector3(side * 1.21, 0.80, -0.35)
+	if t.kind == "crew":
+		return Vector3(side * 1.0, 0.95, 1.10)
 	if t.kind == "service":
 		return Vector3(side * 1.012, 0.74, -0.85)
 	return Vector3(side * 1.165, 0.83, -0.55)
@@ -139,6 +149,8 @@ static func doing(t: Truck) -> Array:
 	if t is TrashTruck:
 		var p := (t as TrashTruck).packer
 		return [p.pto, p.gross() / float((t as TrashTruck).p.kg)]
+	if t is SweeperTruck:
+		return [(t as SweeperTruck).fan or (t as SweeperTruck).tip, 1.0 + 0.25 * (t as SweeperTruck).load_ / (t as SweeperTruck).room]
 	if t is PlowTruck:
 		var w := t as PlowTruck
 		var down := w.blade != "up"
@@ -156,6 +168,10 @@ static func running(t: Truck) -> String:
 		return ""
 	if t is TrashTruck:
 		return "Switch the packer's pump off first."
+	if t is VacTruck:
+		return "Turn the blower off and lower the tank first."
+	if t is SweeperTruck:
+		return "Turn the fan off and lower the hopper first."
 	if t is PlowTruck:
 		return "Lift the blade and stop the spreader first."
 	if t is TowTruck:
@@ -176,7 +192,7 @@ func _process(delta: float) -> void:
 	if not live or game._moving or waiting:
 		return
 	fuel.setting = GameState.fuel
-	if game.truck != truck:
+	if game.truck != truck or _key.get_slice(":", 1) != truck.kind:
 		_take_over(game.truck)
 	_watch()
 
@@ -311,7 +327,7 @@ func nearest() -> Premises.Place:
 
 
 func home() -> Premises.Place:
-	return game.crew.base() if game.crew else game.main.premises.find("signals")
+	return game.crew.base() if game.crew else game.main.premises.find(Maps.at("signals"))
 
 
 ## The nearest station ringed on the map, with its price, and every other one as a dot.

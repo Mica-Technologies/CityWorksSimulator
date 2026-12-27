@@ -1,6 +1,6 @@
 class_name RadioWorld
 extends Node3D
-## The city's radio system as it stands in the city: the five sites with their towers, the gravel way up to
+## The city's radio system as it stands in the city: the sites with their towers, the gravel way up to
 ## each, the stairs to the one on a roof, and who is on the air. What the dispatcher says goes through the
 ## system's sites, so a site that is down leaves its part of the city without a voice.
 
@@ -52,8 +52,7 @@ func setup(g: Game) -> void:
 
 ## The city's own radios: one in every vehicle the dispatcher speaks to, and a portable for each crew.
 func _crews() -> void:
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(PhraseBank.DIR.path_join("phrases.json")))
-	var list: Dictionary = d.channels if d is Dictionary else {"Police": {"units": {"Unit 12": "", "Unit 14": ""}}, "Fire": {"units": {"Engine 1": "", "Engine 4": ""}}, "City works": {"units": {"Signal 1": "", "Line 5": ""}}}
+	var list: Dictionary = PhraseBank.read().get("channels", {})
 	var n := 0
 	for c: String in list:
 		var use: String = {"Police": "police", "Fire": "fire"}.get(c, "works")

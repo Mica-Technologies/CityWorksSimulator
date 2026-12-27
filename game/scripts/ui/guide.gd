@@ -15,7 +15,7 @@ const CREDITS := [
 ## The field guide of the life safety trade.
 const FIRE := [
 	["Stuck?", """Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone. {go_on} moves on from a step you only need to read.
-The guided lessons on the front page cover one kind of problem at a time."""],
+The guided lessons in the main menu cover one kind of problem at a time."""],
 	["Every call", """1. Read the panel in the electrical room. It names what is wrong and where.
 2. Before anything that could sound the alarm: call the monitoring station to go on test, then tell the front desk. Both are under Phone.
 3. Find it and fix it. Parts are on the van's shelves.
@@ -26,7 +26,7 @@ The guided lessons on the front page cover one kind of problem at a time."""],
 - SUPERVISORY, orange: the fire protection wouldn't work the way things are now. A sprinkler valve isn't open.
 - TROUBLE, yellow: the system itself has a fault. A loose wire, a missing device, no power, a worn battery, a zone turned off.
 ACK only stops the buzzer. SILENCE stops the horns, but the strobes keep going. RESET only works once nothing is in alarm."""],
-	["The monitoring station", """- In service, every alarm brings Engine 4 through the city with its lights on. The operator needs about half a minute before the call goes out. Until then you can still tell them it's a false alarm.
+	["The monitoring station", """- In service, every alarm brings {engine} through the city with its lights on. The operator needs about half a minute before the call goes out. Until then you can still tell them it's a false alarm.
 - On test they just log it and call nobody. That also proves the line to them works.
 - A drill from the panel isn't reported.
 - A false alarm costs you points. One that brings the engine costs a lot more, plus a bill."""],
@@ -74,9 +74,34 @@ In a big building three teams share the work. The card tracks your part."""],
 Do the quiet work first and save the noise for the end, all in one go. Then reset, key by key, and go back in service. Write down what you found, even if it's nothing."""],
 ]
 
+## What is the same in every trade. Fuel and food are only there while they are turned on.
+const FUEL := ["Fuel", """Fill up for free at your own yard. At a fuel station the company card pays: park with your filler toward the pump, turn off the engine, get out, and use the nozzle that fits. The label on the filler says which.
+The Fuel page on your phone ({phone}) shows how much is left and where the nearest station is. If you run dry, coast to the curb and have some brought out from there."""]
+const FOOD := ["Food, drink and breaks", """You get hungry, thirsty and tired. It slows you down, but it never stops you.
+- Pack your lunch and fill your thermos in the break room. A corner store or a fuel station sells more, out of your own pocket.
+- {snack} has what helps the most. You can carry two things, and the rest stays in the cooler in your truck.
+- Take a break in the truck or in a break room, from the You page on your phone ({phone})."""]
+const BICYCLE := ["The bicycle", """There's a work bicycle at your shop, for calls that fit in its bag. The call says whether it does.
+Pack the bag at the shop or beside your truck. {forward} pedals, {back} brakes, {left} and {right} steer, {run} pedals hard and {jump} brakes hard. {work} rings the bell and {use} gets off."""]
+const TOGETHER := ["Playing together", """Up to eight people on one home network can share the city. Choose Play together in the main menu, or press Esc during a game. The host's computer keeps the company.
+In one trade you share the calls. In different ones each has their own work in the same city, and somebody at the dispatch desk can send a job to your phone and tablet."""]
+
+
+## The pages every trade has at the end of its guide. A dispatcher has no truck.
+static func shared(game: Game) -> Array:
+	var out := []
+	if game.trade != "dispatch":
+		if game.fueling.on():
+			out.append(FUEL)
+		out.append(BICYCLE)
+	if game.upkeep.on():
+		out.append(FOOD)
+	return out + [TOGETHER]
+
+
 const PAGES := [
 	["Stuck?", """Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone. {go_on} moves on from a step you only need to read.
-The guided lessons on the front page start from the beginning: what's in the cabinet, then one kind of problem at a time.
+The guided lessons in the main menu start from the beginning: what's in the cabinet, then one kind of problem at a time.
 All flash isn't one single fault. It's what every serious fault looks like from the street. The monitor's screen says which one it is."""],
 	["Every call", """1. Look before you touch. Note what each approach shows.
 2. Park clear of the signal. Set out cones if you'll be in the road or in the bucket.
@@ -89,9 +114,12 @@ All flash isn't one single fault. It's what every serious fault looks like from 
 - Police panel or test switch on FLASH: put it back to AUTO.
 - Monitor says CONFLICT: two greens or walks that should never be on together had voltage. Look for a load switch stuck on, or two field wires touching.
 - Monitor says RED FAIL: a channel had no lamp voltage at all. Suspect its load switch. The channel number is on the screen.
+- RED FAIL on two channels at once: look for what they share. Each flash transfer relay carries two, such as 4 and 8.
+- To tell a controller from a load switch, meter the switch's input, on the three pins at its foot. Near 0 volts is a call, 24 is none.
 - Monitor says DUAL IND: two colors at once on one channel.
-- Monitor says CVM: the controller is dead, off or not ready. Check its switch, its breaker, its screen.
+- Monitor says CVM: the controller is dead, off or not ready. Check its switch, its breaker, its screen. The meter on the line at the foot of the monitor reads near 0 volts while the controller is healthy.
 - Monitor says 24V: the cabinet supply has failed. Meter its terminals.
+- It goes in and out of flash by itself: press HELP on the monitor for the last faults. A supply that sags when it's warm reads fine at first, so keep the meter on it for a minute.
 - Monitor says PROGRAM CARD: the card is missing or loose.
 - Monitor screen blank: it has no power, or it's dead."""],
 	["Dark", """- Is anything else on the street dark? If not, the problem is yours.
@@ -139,7 +167,7 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 	["The shop", """A working day starts and ends at the signal shop.
 - The computer on your desk has the day's calls, the inspections that are due and the parts on order.
 - The parts room has the shop's stock. Fill up the truck before you leave. Morning deliveries go on the shelf here; a courier finds you at the truck.
-- The keys to Truck 1 hang on the board by the door to the office.
+- The keys to Truck 1 hang on the board by the door to the office. Hold {work} there to change between the bucket truck and the pickup. The pickup has no bucket.
 - The test bench is a whole cabinet with no street behind it. Hold {work} on a socket to put a part you took out on test, and let it run for thirty seconds. The head on the wall shows what phase 2 is doing.
 - The console beside it changes the wiring, for the other controller or other detector cards. It also plays the cars, and tests LED modules.
 - Not every part that comes back is bad. A good one goes back on the shelf. A bad one goes back to its maker, for a quarter of its price.
@@ -174,7 +202,7 @@ The timing sheet in the door pouch has the approved values."""],
 - A light that never goes out: a stuck card, or a loop that's gone open. If the light stays on with a good card, the loop is at fault.
 - Until a new loop is cut in: set that detector to FAILED (shelf 6-1, rack 5-1), and give its phase MIN or SOFT recall (shelf 2-3, rack 1-2) so it still gets served.
 - A push button that's stuck brings the walk every cycle. A dead one never does."""],
-	["Bicycles", """- The path by the river has its own signals: a small face beside the stop line, a larger one across the street, and a sign that says who they're for. Their lights show a bicycle.
+	["Bicycles", """- A bike path can have its own signals where it crosses a street: a small face beside the stop line, a larger one across the street, and a sign that says who they're for. Their lights show a bicycle.
 - They have their own output channel, one of 13 to 16. The CHANNELS page says which. They are green with phases 2 and 6, and the monitor watches them like any other face.
 - Change a dead module like one in a car signal, but from the sidewalk: no bucket. Take a bicycle module, not a ball.
 - A rider needs longer than a car to get going and across. BIKE MN on the phase times page is the minimum green once a rider is detected. The database check tells you when it's too short.

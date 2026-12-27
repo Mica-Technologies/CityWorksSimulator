@@ -70,9 +70,24 @@ func _page(tab: String, name_: String) -> void:
 	game.windows.show_("tablet")
 	await t.frames(3)
 	t.ok(game.windows.visible, "%s: the %s page opens" % [name_, tab])
+	if name_ == "crash_report":
+		await _messages()
 	await pic("po_" + name_)
 	game.windows.close()
 	await t.frames(2)
+
+
+## Messages that come while a page fills the view stand below it, not over its last lines.
+func _messages() -> void:
+	for text: String in ["The tow truck has hauled everything away. Pick up your gear and open the road.", "Report written."]:
+		GameState.toast.emit(text, "good")
+	await t.frames(5)
+	var page := game.windows.page()
+	t.ok(page.has_area(), "the report is a page over the view")
+	for m: Control in game.hud._toasts.get_children():
+		if m.visible:
+			var box := m.get_global_rect()
+			t.ok(not page.intersects(box) and game.hud._root.get_global_rect().encloses(box), "\"%s\" is below the page: %s and %s" % [(m.get_child(0) as Label).text, page, box])
 
 
 func police_b() -> void:
@@ -91,8 +106,10 @@ func _one(k: String) -> void:
 
 
 func wait(seconds: float) -> void:
-	Engine.time_scale = SPEED
-	Engine.physics_ticks_per_second = int(60 * SPEED)
+	# Cars that another player's computer drives go no faster for it.
+	var speed := 1.0 if game.main.traffic.led else SPEED
+	Engine.time_scale = speed
+	Engine.physics_ticks_per_second = int(60 * speed)
 	Engine.max_physics_steps_per_frame = 32
 	for i in int(seconds * 60.0):
 		await t.get_tree().physics_frame
@@ -160,14 +177,24 @@ func job(k: String) -> void:
 		last = key
 		if same > (int(PoliceTrade.TOW_WAIT + PoliceTrade.TOW) + 10 if st.act[0] == "wait" else (90 if st.act[0] == "clock" else 12)):
 			t.ok(false, "%s: stuck at %s: %s (in hand %s, %s)" % [k, st.id, st.do, c.hands.held, c.checks()])
+			print("  the officer: directing %s, on post %s, looking at %s, %.1f m from the spot, at %s moving %s, window %s, frozen %s, in the car %s, on the ground %s" % [c.directing, c.in_post(), c.looking, p.global_position.distance_to(c.active.at), p.global_position, p.velocity, game.windows.open_ if game.windows.busy() else "none", p.frozen, p.truck != null, p.is_on_floor()])
+			if c.post is HandPost:
+				for m: Mate in Party.mates.values():
+					print("  a mate's truck: %s" % [c.post.ways.map(func(w: Dictionary) -> Array: return w.lanes.keys().map(func(id: int) -> Array: return [id, HandPost.along(game.main.traffic.lane(id), m.truck_at.origin), Vector2(m.truck_at.origin.x, m.truck_at.origin.z).distance_to(Vector2(Traffic.along(game.main.traffic.lane(id).pts, game.main.traffic.lane(id).cum, HandPost.along(game.main.traffic.lane(id), m.truck_at.origin))[0].x, Traffic.along(game.main.traffic.lane(id).pts, game.main.traffic.lane(id).cum, HandPost.along(game.main.traffic.lane(id), m.truck_at.origin))[0].z))]))])
+				print("  the lane: %s for %.0f s, staged %s, led %s, told %s, in it %s, waiting %s, %s" % [c._turn, c._turn_t, c._staged, game.main.traffic.led, c.post.says, [c.post.inside(0), c.post.inside(1)], c.post.queue, c.post.ways.map(func(w: Dictionary) -> Array: return w.lanes.keys().map(func(id: int) -> Array: return [id, w.lanes[id], w.clear[id], game.main.traffic.lane(id).cars.map(func(q: Traffic.Car) -> String: return "%.0f %.1f %s" % [q.s, q.v, q.trouble])]))])
 			await pic("po_stuck_%s" % k)
 			break
 		await obey(st)
+	if k == "gates":
+		print("  struck by a train at each crossing: %s, the officer is at %d" % [game.main.railway.crossings.map(func(x: Dictionary) -> int: return x.hits), c.active.x])
 	await wait(0.3)
 	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [k, c.checks()])
 	if not c.ready_to_close():
 		c.give_up()
 		return
+	if k == "crash":
+		t.ok(c.active.info.get("at_least", {}).size() > 0, "crash: the report has a speed from the skid marks")
+		await _page("Report", "crash_report")
 	var said: String = c.active.get("truth", "") if k == "crash" else ""
 	if k == "crash":
 		t.ok(said in c.choices(), "crash: the cause can be picked")

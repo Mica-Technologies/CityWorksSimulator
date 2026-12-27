@@ -11,12 +11,15 @@ extends Node
 const EVERY := 150.0                # seconds between saves when nothing else asks for one
 const SOON := 20.0                  # after something small has changed
 const OVER := "You were in the middle of a call: %s. It's back on your list, ready to start over."
+const CHANGED := "The city has changed since you last played, so your old calls are gone. There are new ones waiting, and the rest of your career is as you left it."
+const LOST := ["One of your calls doesn't work in this version of the game, so it's off your list. The rest of your career is as you left it.", "%d of your calls don't work in this version of the game, so they're off your list. The rest of your career is as you left it."]
 ## What a save holds that belongs to the map the player was on. The rest goes along: money, days, parts, trucks.
 const HERE := ["city", "calls", "where", "signals", "held", "half", "left", "plans", "study"]
-const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot"]
+const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot", "log", "board"]
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game
+var _last := -1                     # when it was last saved, in milliseconds since the game was opened
 var elsewhere := {}                 # what this career left on other maps: id -> what `turn` put aside
 var forced := false                 # a test has turned it on
 var _due := EVERY
@@ -28,6 +31,7 @@ var _resumed := ""                  # the call that was in hand
 var _held := {}                     # and itself, on top of the list
 var _half := {}                     # how far it had got, until all of that is back
 var _before := []                   # the parts as they are when it starts over
+var _gone := ""                     # what could not be kept, to be told once the player can see it
 
 
 func _ready() -> void:
@@ -62,6 +66,16 @@ func _process(delta: float) -> void:
 		GameState.toast.emit(why, "danger")
 
 
+## When the career was last saved, for the pause page. Nothing where nothing is kept.
+func ago() -> String:
+	if game.work.practice:
+		return "Practice isn't saved."
+	if _last < 0:
+		return ""
+	var m := (Time.get_ticks_msec() - _last) / 60000
+	return "Last saved %s." % ("just now" if m < 1 else "a minute ago" if m == 1 else "%d minutes ago" % m)
+
+
 ## True when it was saved: false when there is nothing to save, in practice and in tests.
 func save_now() -> bool:
 	_due = EVERY
@@ -74,6 +88,7 @@ func save_now() -> bool:
 	if _studies and game.crew == null:
 		_studies = false
 		game.projects.save()
+	_last = Time.get_ticks_msec()
 	Saves.cost = (Time.get_ticks_usec() - t) / 1000.0
 	return true
 
@@ -187,12 +202,21 @@ func bring_back(work: Node, d: Dictionary) -> void:
 	_resumed = ""
 	_held = {}
 	_half = {}
+	_gone = ""
 	elsewhere = d.get("maps", {})
+	var calls: Array = d.get("calls", [])
+	var had: bool = d.get("held") is Dictionary and not d.held.is_empty()
+	if _rebuilt(d):
+		_gone = CHANGED
 	# Another city, or this one built again: the same numbers are other streets now.
 	if d.get("city", "") != city():
 		return
+	# Somebody else is in this trade already: the call in it is the one that they are on, and the list is theirs.
+	if not _mine(work as Crew):
+		return
 	_where = d.get("where", {})
 	var held := unpack_job(work, d.get("held", {}))
+	var lost := int(had and held.is_empty())
 	if not held.is_empty():
 		_resumed = held.title
 		_held = held
@@ -202,10 +226,19 @@ func bring_back(work: Node, d: Dictionary) -> void:
 		work.put_left(_native(d.get("signals")))
 	if work is Crew and d.has("left"):
 		Unfinished.set_tables(work.shared(), _native(d.left))
-	for q: Variant in d.get("calls", []):
+	for q: Variant in calls:
 		var j := unpack_job(work, q)
-		if not j.is_empty():
+		if j.is_empty():
+			lost += 1
+		else:
 			work.open.append(j)
+	if lost > 0:
+		_gone = LOST[0] if lost == 1 else LOST[1] % lost
+
+
+## There were calls in this city, and it has been built anew since. One that was left on another map says no city.
+func _rebuilt(d: Dictionary) -> bool:
+	return d.has("city") and d.city != city() and (["held", "half", "calls"].any(func(k: String) -> bool: return d.has(k) and not d[k].is_empty()) or d.get("shop") is Dictionary and d.shop.has("board"))
 
 
 static func _native(v: Variant) -> Dictionary:
@@ -255,14 +288,43 @@ func _take_up() -> void:
 	if work.built():
 		_finish()
 	elif work.unpack_far(d.own):
+		# A building that is far off is put up now: the job may be done but for the report.
+		var p: Variant = work.active.get("place")
+		if p is Premises.Place and p.root == null:
+			game.main.premises._build(p)
 		_back()
 	else:
 		_over()
 
 
-## Alone in the city, or the host of a company who keeps this trade's books: the save is this player's own work then.
+## Alone in the city, or the one in the company who keeps this trade's books: the save is this player's own work then.
 func _mine(c: Crew = game.crew) -> bool:
-	return not Party.on or Party.host and Party._keeper(c.id if c else "signal") == Party.me()
+	return not Party.on or Party._keeper(c.id if c else "signal") == Party.me()
+
+
+## Whoever kept the books of this trade has left, and it is this player now. The call they were on goes back on the list.
+func take_over() -> void:
+	var work: Node = game.work
+	var file_ := file_of(game.crew)
+	var d := turn(Party.kept_open(file_) if Party.host else Saves.open(file_), GameState.map_id)
+	if d.get("city", "") == city():
+		back_on_list(unpack_job(work, d.get("held", {})))
+
+
+## A call that somebody else was on, and has left. What they broke or began there is put right, and it starts over.
+func back_on_list(j: Dictionary) -> void:
+	var work: Node = game.work
+	if j.is_empty() or work.practice or work.open.any(_same_call.bind(j)) or not work.active.is_empty() and _same_call(work.active, j):
+		return
+	if work is Jobs:
+		work.heal(j.site)
+	work.open.push_front(j)
+	GameState.toast.emit("Back on your list: %s at %s." % [str(j.title).to_lower(), game.spot(j).name], "info")
+	work.changed.emit()
+
+
+func _same_call(a: Dictionary, b: Dictionary) -> bool:
+	return a.kind == b.kind and game.spot(a).name == game.spot(b).name
 
 
 ## The scene stands: everything that was done at it is done again.
@@ -356,7 +418,7 @@ static func _take_out(from: Variant, into: Array[Dictionary], most: int) -> void
 static func pack_job(j: Dictionary, signals := false) -> Dictionary:
 	if signals:
 		# What is wrong at a signal is put in when the call is taken, so this is all there is to it.
-		return {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)} if Jobs.KINDS.has(j.kind) else {}
+		return {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)} if Jobs.kinds().has(j.kind) else {}
 	var d := j.duplicate()
 	for k: String in ["uid", "desk"]:
 		d.erase(k)
@@ -368,7 +430,7 @@ func unpack_job(work: Node, q: Variant) -> Dictionary:
 	if not q is Dictionary or not q.has("kind"):
 		return {}
 	if work is Jobs:
-		if not Jobs.KINDS.has(q.kind):
+		if not Jobs.kinds().has(q.kind):
 			return {}
 		for s in game.signals.sites:
 			if s.id == int(q.get("site", -1)):
@@ -389,6 +451,8 @@ func where() -> Dictionary:
 	if _resting or not game.started or game._moving or not game.truck.is_inside_tree():
 		return _where
 	_where = {"truck": _stand(game.truck), "cones": game.truck.get("cones") == true}
+	if game.truck.kind == "crew":
+		_where.pickup = true
 	var b := game.bikes.bike
 	if not b.stowed:
 		_where.bike = _stand(b)
@@ -418,11 +482,13 @@ func rest(yes: bool) -> void:
 func go_back() -> bool:
 	var w := _where
 	var t := _spot(w.get("truck"))
-	var p: Premises.Place = game.crew.base() if game.crew else game.main.premises.find(ShopDay.HOME)
+	var p: Premises.Place = game.crew.base() if game.crew else game.main.premises.find(Maps.at("signals"))
 	if not _mine() or p == null:
 		return false
 	var out := not t.is_empty() and p.gap(t[0]) >= OUT
 	if out:
+		if w.get("pickup", false) == true:
+			game.truck.be_pickup()
 		await game._travel("Back where you left off", t[0], false, func() -> Array: return t)
 	# Off on the bicycle, with the truck left standing where it was.
 	var b := _rode()
@@ -470,6 +536,7 @@ static func _spot(v: Variant) -> Array:
 func began(how: String) -> void:
 	_guest = Saves.away is Dictionary
 	_due = EVERY
+	_last = -1
 	if how == "practice":
 		return
 	if how == "new":
@@ -479,37 +546,66 @@ func began(how: String) -> void:
 	if Saves.fell.has(Saves.at(file())):
 		Saves.fell.erase(Saves.at(file()))
 		GameState.toast.emit("Your last save was damaged, so you're back at the one before it. You may have lost a few minutes.", "warn")
-	var halfway := Party.on and not _half.is_empty()
+	if _gone != "":
+		GameState.toast.emit(_gone, "warn")
+		_gone = ""
 	_take_up()
+	if game.crew is DispatchTrade and not game.dispatch.calls.is_empty():
+		var n: int = game.dispatch.calls.size()
+		GameState.toast.emit("You're back at the console, with %s still open." % ("one call" if n == 1 else "%d calls" % n), "info")
 	if _resumed != "":
-		GameState.toast.emit(OVER % _resumed.to_lower() + (" Calls aren't picked up halfway while you play together." if halfway else ""), "info")
+		GameState.toast.emit(OVER % _resumed.to_lower(), "info")
 		_resumed = ""
 
 
 ## What becomes of the call in hand when the player leaves now, or "" when there is none or nothing is kept.
 func promise() -> String:
 	var work: Node = game.work
+	if work is DispatchTrade and not work.practice and not work.calls.is_empty() and not work.link.follows():
+		return "If you leave now, your open calls will be here when you come back."
 	if work.active.is_empty() or work.practice:
 		return ""
 	var whole := not half(work).is_empty()
-	if work.as_taken.is_empty() and (not whole or not _mine()):
+	var own := _mine()
+	if work.as_taken.is_empty() and (not whole or not own) or not own and Party.host:
 		return "If you leave now, this call won't be kept."
+	if not own:
+		return "If you leave now, this call goes back on the list for %s, and starts over." % Party._name(Party._keeper(game.trade))
 	if not whole:
 		return "If you leave now, this call goes back on your list and starts over."
-	if not _mine():
-		return "If you leave now, this call starts over when you next play together. Only the host can pick one up halfway."
 	return "If you leave now, you can pick this call up right where you left it."
 
 
-## The same for a career that is about to be opened: the call it was left in, or "".
+## The same for a career that is about to be opened: where it was last, and the call it was left in, or "".
 func waiting(c: Crew) -> String:
-	var d := open(file_of(c))
-	if d.is_empty() or d.get("city", "") != city():
+	var d := Saves.open(file_of(c))
+	# With somebody else in the trade, the call in it is the one that they are on.
+	if d.is_empty() or not _mine(c):
 		return ""
+	var was := str(d.get("map", GameState.map_id))
+	if was != GameState.map_id:
+		var here := _in_hand(turn(d, GameState.map_id), c)
+		if not Maps.has(was):
+			return "You were last in %s, which isn't installed here. Your money, grade and parts come along, and your calls there wait until you install it again.%s" % [Maps.name_of(was), " " + here if here != "" else ""]
+		return "You were last in %s. Your money, grade and parts come along, and your calls there wait until you're back.%s" % [Maps.name_of(was), " " + here if here != "" else ""]
+	if _rebuilt(d):
+		return "The city has changed since you last played. Your career is all here, but you'll have new calls."
+	return _in_hand(d, c)
+
+
+func _in_hand(d: Dictionary, c: Crew) -> String:
+	if d.get("city", "") != city():
+		return ""
+	if c is DispatchTrade:
+		var shop: Variant = d.get("shop")
+		var b := _native(shop.get("board")) if shop is Dictionary else {}
+		var all: Variant = b.get("all")
+		var count: int = all.calls.size() if all is Dictionary and all.get("calls") is Array else 0
+		return "" if count == 0 else "You left with %s still open. You'll pick up right there." % ("one call" if count == 1 else "%d calls" % count)
 	var whole := not _native(d.get("half")).is_empty()
 	var j: Variant = d.get("held", {})
 	var kept: bool = j is Dictionary and not j.is_empty()
-	if not kept and (not whole or not _mine(c)):
+	if not kept and not whole:
 		return ""
 	if kept and j.has("all"):
 		j = _native(j.all)
@@ -519,9 +615,9 @@ func waiting(c: Crew) -> String:
 	var title: String = str(j.get("title", "")) if j is Dictionary else ""
 	if title == "":
 		return ""
-	if whole and _mine(c):
+	if whole:
 		return "You were in the middle of a call: %s. You'll pick it up right where you left it." % title.to_lower()
-	return "You were in the middle of a call: %s. It starts over%s." % [title.to_lower(), ", because only the host can pick up a call halfway while you play together" if whole else ""]
+	return "You were in the middle of a call: %s. It starts over." % title.to_lower()
 
 
 func file() -> String:
@@ -535,7 +631,8 @@ static func file_of(c: Crew) -> String:
 ## What the front page says about a career that cannot be opened, or "".
 static func about(path: String) -> String:
 	if Saves.newer(path):
-		return "This career was saved by a newer version of the game. Update the game to carry on. Nothing in it has been changed."
+		var by := Saves.writer(path)
+		return "This career was saved by a newer version of the game%s. Update the game to carry on. Nothing in it has been changed." % (", " + by if by != "" else "")
 	if Saves.lost(path):
 		return "We couldn't read this saved career, sorry. If you start a new one, the damaged file stays in the save folder."
 	return ""

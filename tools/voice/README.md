@@ -4,7 +4,9 @@ The police, fire and city works dispatchers, and the crews that answer, are reco
 text-to-speech program and shipped as recordings. The game needs none of what is listed here.
 
 ```
-node tools/voice/build.mjs <folder with piper and the voices> [map, merrimack] [--list] [--retake] [--again]
+node tools/voice/build.mjs <folder with piper and the voices> [map, merrimack] [--maps=<folder>] [--list] [--retake] [--again]
+node tools/voice/build.mjs --count [map] [--maps=<folder>]
+node tools/voice/build.mjs --check [map] [--maps=<folder>]
 ```
 
 It needs ffmpeg on the path, and the map built first. It writes to `game/sounds/dispatch/`:
@@ -13,15 +15,24 @@ It needs ffmpeg on the path, and the map built first. It writes to `game/sounds/
 |---|---|
 | `phrases.json` | Written by hand: the phrases, the units, and which voice each has. The game reads it too |
 | `general.bank`, `general.json` | The phrases every map shares |
-| `<map>.bank`, `<map>.json` | The places of one map: every signal by name, every street, crossing and building |
+| `<map>.bank`, `<map>.json` | One map's own: every signal by name, every street, crossing, building and bus stop, and units the first map has not |
 
 A bank holds many Ogg files. All begin with the same 4 kB, so that is kept once, at the front; the `.json`
 says where each clip is and how long. These are not resources to Godot: an export has to include
 `sounds/dispatch/*` by its filter.
 
+`--check` names every line that has no clip, and every phrase that the code asks for by name and `phrases.json` does not
+have. It needs only the map. It is the `voices` part of the tests, and fails when there is one.
+
 After a change to `phrases.json`, or to the street names, run it again: only what is new is recorded. On a computer
 that has never recorded, the clips already in the banks are kept as they are and only the missing ones are said.
 The ffmpeg must have the libvorbis encoder (on macOS, Homebrew's `ffmpeg-full`).
+
+Another map needs a bank of its own, and `--count` says how many clips it takes without recording any: `--maps=` is
+the folder its own folder is in, when that is not `game/maps`. If the map has units of its own (`units`, see
+`docs/maps.md`), what is said by them or about them goes in its bank too. Once it is recorded, take `voice: ''`
+out of the map. Until then its dispatcher leaves the places out, and says nothing of units nobody recorded.
+
 `--list` shows what would be said. The build measures every clip and names those whose length or loudness is
 not what their words should give, which is how a clip with lost or invented words shows. `--retake` says those
 again: no two takes are alike.

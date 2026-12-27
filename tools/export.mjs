@@ -14,7 +14,10 @@ const target = process.argv[2] || 'windows-x64', godot = findGodot(process.argv[
 if (!TARGETS[target]) { console.error(`No such target: ${target}. There are ${Object.keys(TARGETS).join(', ')}.`); process.exit(1); }
 const [preset, file] = TARGETS[target], root = path.resolve(import.meta.dirname, '..'), out = path.join(root, 'export', target), made = path.join(out, file);
 const maps = path.join(root, 'game', 'maps');
-if (!fs.existsSync(maps)) { console.error('No maps. Build one with: node tools/world/build.mjs'); process.exit(1); }
+const comes = (id) => { try { const m = JSON.parse(fs.readFileSync(path.join(maps, id, 'map.json'), 'utf8')); return m.playable !== false && !m.apart; } catch { return false; } };
+// Maps that are only there to test the tools with stay here, and those that are a download of their own: see tools/pack_map.mjs.
+const ship = fs.existsSync(maps) ? fs.readdirSync(maps).filter(comes) : [];
+if (!ship.length) { console.error('No maps. Build one with: node tools/world/build.mjs'); process.exit(1); }
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // A fresh checkout has no list of classes yet, and an export without it leaves scripts out.
@@ -40,9 +43,9 @@ if (!fs.existsSync(path.join(out, 'THIRD-PARTY.txt'))) { console.error('The lice
 // Only the app itself goes into the Mac installers, so it has to carry the licences inside.
 if (dir !== out) for (const f of ['LICENSE', 'THIRD-PARTY.txt']) fs.copyFileSync(path.join(out, f), path.join(dir, f));
 // The maps folder may be a link to one that is shared with another checkout.
-fs.cpSync(fs.realpathSync(maps), path.join(dir, 'maps'), { recursive: true });
+for (const id of ship) fs.cpSync(fs.realpathSync(path.join(maps, id)), path.join(dir, 'maps', id), { recursive: true });
 if (target.startsWith('macos') && process.platform === 'darwin') {
 	const s = spawnSync(process.execPath, [path.join(root, 'tools/package/sign.mjs'), out], { stdio: 'inherit' });
 	if (s.status !== 0) process.exit(1);
 }
-console.log(`${target}: ${(size / 1e6).toFixed(0)} MB, with ${fs.readdirSync(maps).length} map(s), in ${path.relative(root, out)}`);
+console.log(`${target}: ${(size / 1e6).toFixed(0)} MB, with ${ship.length} map(s), in ${path.relative(root, out)}`);

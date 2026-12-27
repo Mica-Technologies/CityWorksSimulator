@@ -21,6 +21,9 @@ var counted := Callable()            # told what came of this player's own words
 var me := func() -> int: return Party.me()
 var leads := func(id: int) -> bool: return Party.led == 0 and id in Party.followers
 var rows := {}                       # "2" -> {d: what they say, post, up, run, ...}
+var sirens := {}                     # "2" -> the vehicle of theirs whose siren is on
+var _ways := {}                      # "2" -> its RightOfWay, while their streets are run from here
+var where := func(id: int) -> Variant: return Party.mates[id].truck_at if Party.mates.has(id) and is_instance_valid(Party.mates[id]) else null
 var tallies := {}                    # "2" -> what came of it: see _tally
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -33,6 +36,7 @@ func _ready() -> void:
 func tables() -> Array:
 	return [["police.posts", _posts, hear, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or Fit.plain(v, 2000) and sound(v))],
 		["police.tally", func() -> Dictionary: return tallies, _hear_tally, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or tally(v))],
+		["sirens", _sounding, _hear_siren, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or siren(v))],
 		["police.details", details.words, details.hear, false, Callable(), details.fits]]
 
 
@@ -44,6 +48,51 @@ func _posts() -> Dictionary:
 	if not own.is_empty():
 		out[str(me.call())] = own
 	return out
+
+
+# ---------------------------------------------------------------- sirens
+
+## Drivers pull over for the siren of a player whose streets somebody else runs, too: it is told of here.
+func _sounding() -> Dictionary:
+	var out := sirens.duplicate()
+	if RightOfWay.sounding != "":
+		out[str(me.call())] = RightOfWay.sounding
+	return out
+
+
+static func siren(v: Variant) -> bool:
+	return v is String and v in ["police", "engine", "ambulance"]
+
+
+func _hear_siren(key: Variant, v: Variant) -> void:
+	if not key is String or key == str(me.call()):
+		return
+	if siren(v):
+		sirens[key] = v
+	else:
+		sirens.erase(key)
+		if _ways.has(key):
+			_ways[key].off(traffic)
+			_ways.erase(key)
+	_rest()
+
+
+func _make_way(delta: float) -> void:
+	for key: String in sirens:
+		var at: Variant = where.call(int(key)) if not traffic.led and leads.call(int(key)) else null
+		if at == null:
+			if _ways.has(key):
+				_ways[key].off(traffic)
+				_ways.erase(key)
+			continue
+		if not _ways.has(key):
+			_ways[key] = RightOfWay.new(sirens[key], {"engine": 9.9, "ambulance": 7.2}.get(sirens[key], 4.7))
+			_ways[key].own = false
+		_ways[key].step(delta, true, traffic, at, 0.0)
+
+
+func _rest() -> void:
+	set_process(not rows.is_empty() or not sirens.is_empty())
 
 
 # ---------------------------------------------------------------- what others say
@@ -61,9 +110,11 @@ func hear(key: Variant, v: Variant) -> void:
 			_end(rows[key])
 			rows.erase(key)
 		if not rows.has(key):
-			rows[key] = {"d": v, "post": _make(v.post), "up": false, "run": false, "waves": v.waves.duplicate(), "kids": v.kids, "train": v.train, "scene": [], "car": null, "gates": -1, "dark": {}, "pour": 0.0, "hits": rail.hits if rail else 0}
+			rows[key] = {"d": v, "post": _make(v.post), "up": false, "run": false, "waves": v.waves.duplicate(), "kids": v.kids, "train": v.train, "scene": [], "car": null, "gates": -1, "dark": {}, "pour": 0.0, "hits": 0}
+			if rows[key].post is HandPost:
+				rows[key].hits = rows[key].post.struck()
 		_say(rows[key], v)
-	set_process(not rows.is_empty())
+	_rest()
 
 
 ## Whether a row is made as they all are. It comes from another computer.
@@ -93,11 +144,16 @@ func site_at(node: int) -> SignalSite:
 	return null
 
 
+## From ["edge", which, where the one end is, the other, how far before them cars stop].
+static func hand_post(t: Traffic, p: Array) -> HandPost:
+	return HandPost.make(t, p[1], p[2], p[3], p[4])
+
+
 func _make(p: Array) -> RefCounted:
 	if p.is_empty():
 		return null
 	if p[0] == "edge":
-		return HandPost.make(traffic, p[1], p[2], p[3], p[4])
+		return hand_post(traffic, p)
 	var s := site_at(p[1])
 	if s == null:
 		return null
@@ -170,6 +226,8 @@ func _tow(q: Dictionary) -> void:
 # ---------------------------------------------------------------- where the streets are run from here
 
 func _process(delta: float) -> void:
+	if not sirens.is_empty():
+		_make_way(delta)
 	_t -= delta
 	var count := _t <= 0.0
 	if count:
@@ -202,6 +260,13 @@ func _run(q: Dictionary, delta: float) -> void:
 		q.scene = d.scene
 		if not d.scene.is_empty():
 			clear(traffic, d.scene[0], d.scene[1])
+	# The work zone comes by another table, before this or after it. Cars that are let past its line may not be stopped
+	# again in the middle of the work: nobody at either end could go on then.
+	if q.post is HandPost and not q.has("lined"):
+		for f: FlagZone in traffic.flags.values():
+			if q.post.line_up(f):
+				q.lined = true
+				break
 	if q.post and q.up != d.on:
 		q.up = d.on
 		if d.on:
@@ -234,15 +299,14 @@ func _run(q: Dictionary, delta: float) -> void:
 ## [who counted, cars through, seconds lost, close calls, those from waving on two streets, crashes, people across,
 ## seconds two streets went together, cars hit by a train, longest line, longest wait, waiting to cross, crossing, lines]
 func _tally(q: Dictionary) -> Array:
-	var struck: int = (rail.hits if rail else 0) - int(q.hits)
 	if q.post is HandPost:
 		# Its own computer sees all of the rest in the cars it is shown.
-		return [me.call(), 0, 0.0, 0, 0, 0, 0, 0.0, struck, 0, 0.0, 0, 0, []]
+		return [me.call(), 0, 0.0, 0, 0, 0, 0, 0.0, q.post.struck() - int(q.hits), 0, 0.0, 0, 0, []]
 	var o: Officer = q.post
 	var by := [0, 0]
 	if peds and not q.d.kids.is_empty() and q.d.kids[1] >= 0 and q.d.kids[1] < o.site.d.crosswalks.size():
 		by = on_foot(peds, o.site, o.site.d.crosswalks[q.d.kids[1]])
-	return [me.call(), o.passed, snappedf(o.delay, 0.1), o.near, o.scares, o.hits, o.walked, snappedf(o.clash, 0.1), struck, o.longest, snappedf(o.most_wait, 1.0), by[0], by[1], Array(o.queue)]
+	return [me.call(), o.passed, snappedf(o.delay, 0.1), o.near, o.scares, o.hits, o.walked, snappedf(o.clash, 0.1), 0, o.longest, snappedf(o.most_wait, 1.0), by[0], by[1], Array(o.queue)]
 
 
 static func tally(v: Variant) -> bool:

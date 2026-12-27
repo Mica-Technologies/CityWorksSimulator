@@ -58,6 +58,11 @@ const LIST := [
 	["plow_wide", "One lane or two", "Snow plow", KEY_N, 0],
 	["plow_sand", "Salt or sand mix", "Snow plow", KEY_J, 0],
 	["plow_brine", "Brine", "Snow plow", KEY_I, 0],
+	["sweep_brooms", "Brooms down, up", "Street sweeper", KEY_R, 0],
+	["sweep_head", "Pickup head down, up", "Street sweeper", KEY_T, 0],
+	["sweep_fan", "Fan", "Street sweeper", KEY_Y, 0],
+	["sweep_water", "Water", "Street sweeper", KEY_U, 0],
+	["sweep_tip", "Tip the hopper", "Street sweeper", KEY_O, 0],
 	["bus_front", "Front door", "Bus", KEY_O, 0],
 	["bus_rear", "Rear door", "Bus", KEY_I, 0],
 	["bus_kneel", "Kneel", "Bus", KEY_K, 0],
@@ -111,7 +116,7 @@ const LIST := [
 	["train_stand", "Stand up", "Metro train", KEY_C, 0],
 ]
 ## Groups that are only for one vehicle. The same key may do something else in another one.
-const VEHICLES := ["Ambulance", "Patrol car", "Fire engine", "Snow plow", "Bus", "Tow truck", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms", "Metro train"]
+const VEHICLES := ["Ambulance", "Patrol car", "Fire engine", "Snow plow", "Street sweeper", "Bus", "Tow truck", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms", "Metro train"]
 ## Those whose keys also work from beside the vehicle.
 const BESIDE := ["Ambulance", "Tow truck"]
 ## What does nothing at the wheel, so a key of the plow, the bus or the garbage truck may be the same.
@@ -137,7 +142,12 @@ const USES := {
 }
 
 ## Keys whose own names are long or odd.
-const SHORT := {KEY_COMMA: ",", KEY_PERIOD: ".", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn", KEY_KP_0: "Num 0", KEY_KP_1: "Num 1", KEY_KP_2: "Num 2", KEY_KP_3: "Num 3", KEY_KP_4: "Num 4", KEY_KP_5: "Num 5", KEY_KP_6: "Num 6", KEY_KP_7: "Num 7", KEY_KP_8: "Num 8", KEY_KP_9: "Num 9", KEY_KP_PERIOD: "Num ."}
+const SHORT := {KEY_COMMA: ",", KEY_PERIOD: ".", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn", KEY_KP_0: "Num 0", KEY_KP_1: "Num 1", KEY_KP_2: "Num 2", KEY_KP_3: "Num 3", KEY_KP_4: "Num 4", KEY_KP_5: "Num 5", KEY_KP_6: "Num 6", KEY_KP_7: "Num 7", KEY_KP_8: "Num 8", KEY_KP_9: "Num 9", KEY_KP_PERIOD: "Num .", KEY_F33: "Middle mouse", KEY_F34: "Mouse 4", KEY_F35: "Mouse 5"}
+## The buttons of a mouse that mean nothing by themselves. Each counts as a key no keyboard has, so that it can be chosen
+## like any other: `Pad` hands it on as that.
+const MICE := {MOUSE_BUTTON_MIDDLE: KEY_F33, MOUSE_BUTTON_XBUTTON1: KEY_F34, MOUSE_BUTTON_XBUTTON2: KEY_F35}
+
+const WAYS := ["move", "drive", "steer", "look_with", "left_mouse", "zoom", "click", "step_back", "wheel"]
 
 static var times := 0               # goes up when the keys change: what shows them looks at it
 
@@ -163,8 +173,30 @@ static func of(action: String) -> int:
 
 
 ## The name on the key, on this computer's keyboard.
+## While a controller is in hand it is the button that does it.
 static func title(action: String) -> String:
-	return name_of(of(action))
+	return Pad.title(action) if Pad.on else name_of(of(action))
+
+
+## Two keys that go together, or the one stick that does for both.
+static func both(a: String, b: String) -> String:
+	var one := title(a)
+	return one if title(b) == one else one + " " + title(b)
+
+
+## What is not a key of its own, by name in a sentence: {move} and so on.
+static func _way(word: String) -> String:
+	match word:
+		"move": return title("forward") if Pad.on else "%s %s %s %s" % [title("forward"), title("left"), title("back"), title("right")]
+		"drive": return "%s %s" % [Pad.trigger(true), Pad.trigger(false)] if Pad.on else both("forward", "back")
+		"steer": return both("left", "right")
+		"look_with": return "the right stick" if Pad.on else "the mouse"
+		"left_mouse": return Pad.trigger(true) if Pad.on else "the left mouse button"
+		"zoom": return Pad.trigger(false) if Pad.on else "Right mouse"
+		"click": return Pad.title("use") if Pad.on else "Click"
+		"step_back": return Pad.called(JOY_BUTTON_B) if Pad.on else "Right click"
+		"wheel": return "D-pad left, right" if Pad.on else "Wheel"
+	return ""
 
 
 static func name_of(code: int) -> String:
@@ -178,6 +210,10 @@ static func name_of(code: int) -> String:
 ## Puts the names of keys where a sentence has {their action}.
 static func fill(text: String) -> String:
 	if "{" in text:
+		text = text.replace("{engine}", Maps.yours("Engine"))
+		for word: String in WAYS:
+			if "{%s}" % word in text:
+				text = text.replace("{%s}" % word, _way(word))
 		for a: Array in LIST:
 			var at := "{%s}" % a[0]
 			if at in text:

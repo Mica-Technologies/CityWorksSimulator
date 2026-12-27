@@ -42,6 +42,8 @@ var work := false                    # the work lights at the back
 var stock := {}
 var levers := {}                     # lever -> way, while it is held
 var cargo: Array[Casualty] = []      # what is on the bed or in the wheel-lift
+var snag: Casualty                   # the car on the rope that something solid holds, until there is slack again
+var _why := ""                       # what is said about it
 var known: Array[Casualty] = []      # cars it may load
 var number := 27
 var hard := Vector3.ZERO             # how hard it speeds up and turns
@@ -52,6 +54,8 @@ var _bar := Node3D.new()
 var _arms: MeshInstance3D
 var _show := {}
 var _lamps := {}
+var _burns := {}                     # group of lamps -> its meshes
+var _lit := {}
 var _wheels: Array[Node3D] = []
 var _rim := Node3D.new()
 var _dash: Label3D
@@ -133,7 +137,11 @@ func _ready() -> void:
 		q[0].max_distance = 70.0
 		q[0].position = q[2]
 		add_child(q[0])
+	RoadTruck._near(self)
+	_mesh(self, TowModels.far(sort), 0.4).visibility_range_begin = RoadTruck.AWAY
+	_mesh(bed if sort == "flatbed" else _pivot, TowModels.far("bed" if sort == "flatbed" else "boom"), 0.4).visibility_range_begin = RoadTruck.AWAY
 	add_child(winch)
+	RoadTruck._near(winch)
 	winch.drum = drum
 	winch.roller = func() -> Array: return [bed.global_transform, TowModels.LONG - 0.02, 0.03] if sort == "flatbed" else []
 	_pose()
@@ -192,13 +200,7 @@ func _back() -> void:
 
 func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 	if not _lamps.has(group):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = TrashRig.LAMP[group][1]
-		m.roughness = 0.12
-		m.emission_enabled = true
-		m.emission = TrashRig.LAMP[group][0]
-		m.emission_energy_multiplier = 0.0
-		_lamps[group] = m
+		_lamps[group] = RoadModels.lamp_mat(group)
 	var s := Solid.new()
 	s.turned(Vector3.ZERO, out, [Vector2(r, 0.0), Vector2(r * 0.96, 0.012), Vector2(r * 0.6, 0.022), Vector2(0.0, 0.026)], "white", 20)
 	var mi := MeshInstance3D.new()
@@ -206,17 +208,30 @@ func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	_burns.get_or_add(group, []).append(mi)
+
+
+## Sets how bright a group of lamps is. As on the road trucks, only those that burn are drawn far away.
+func _glow(group: String, v: float) -> void:
+	if _lit.get(group, -1.0) == v:
+		return
+	_lit[group] = v
+	(_lamps[group] as StandardMaterial3D).emission_energy_multiplier = v
+	for mi: MeshInstance3D in _burns[group]:
+		mi.visibility_range_end = 0.0 if v > 0.0 else RoadTruck.AWAY + 3.0
 
 
 func _lights() -> void:
+	var lit := RoadModels.light_up(self, _lamps)
+	for g: String in lit:
+		_burns[g] = [lit[g]]
 	for e: float in [-1.0, 1.0]:
 		var side := "left" if e < 0.0 else "right"
-		_lamp("head", Vector3(e * 0.80, 1.02, -4.082), Vector3.FORWARD, 0.108)
 		for q: Array in [["brake", 1.02], [side, 0.88], ["back", 0.74], ["tail", 0.60]]:
 			_lamp(q[0], Vector3(e * float(q[1]), 0.67, 4.365), Vector3.BACK, 0.05)
 		_lamp("work", Vector3(e * 0.62, 2.50, -1.14), Vector3.BACK, 0.07)
 		var l := SpotLight3D.new()
-		l.position = Vector3(e * 0.8, 1.02, -4.3)
+		l.position = Vector3(e * 0.86, 0.92, -4.36)
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
@@ -251,6 +266,7 @@ func _lights() -> void:
 		mi.mesh = s.mesh(m)
 		mi.position = Vector3(0, 2.80, -1.55)
 		add_child(mi)
+		_burns["bar%d" % i] = [mi]
 		var l := OmniLight3D.new()
 		l.position = Vector3(e * 0.6, 3.0, -1.55)
 		l.omni_range = 16.0
@@ -432,6 +448,7 @@ func _fill(k: String) -> void:
 	else:
 		for i in int(stock.get(k, 1)):
 			_mesh(n, TowModels.tool(k), 0.3).position.z = i * 0.06
+	RoadTruck._near(n)
 
 
 func _name(k: String) -> String:
@@ -602,7 +619,9 @@ func _physics_process(delta: float) -> void:
 			_bang("clang")
 	var l := lifted()
 	if l:
-		l.tow(bar().origin, _ground, v.length() * delta)
+		if l.tow(bar().origin, _ground, v.length() * delta, global_basis.z) and speed < -0.2:
+			speed = move_toward(speed, 0.0, delta * 9.0)
+			_stop("The car behind you is folding up against the truck. Pull ahead to straighten it out.")
 
 
 func _ground(p: Vector3) -> float:
@@ -628,10 +647,25 @@ func _machines(delta: float) -> void:
 		if h.z < TowModels.LONG + 1.6 and h.z > 0.0:
 			winch.way = 0.0
 			_stop("It's right behind the bed. That's as close as it can come while the bed is up.")
+	if winch.way > 0.0 or winch.state != "on" or snag != winch.on:
+		snag = null
+	if winch.way < 0.0 and winch.state == "on":
+		# Once stopped it stays so until some rope is let out, or it would creep on in jerks.
+		if snag == null and _caught(winch.on):
+			snag = winch.on
+			_why = "The car is caught on something solid. Let some rope out, then move the truck so it comes out clear of it."
+		elif snag == null and beside(winch.on):
+			snag = winch.on
+			_why = "One wheel is on the bed and the other is beside it. Any farther and it tips over. Let some rope out, then line the truck up with the car."
+		if snag != null:
+			winch.way = 0.0
+			_stop(_why)
 	if levers.has("slide"):
 		var w: float = levers.slide
 		if sort == "flatbed" and tilt > 1.0 and w > 0.0 and down_():
 			_stop("The tail is on the road. Raise it before you slide it farther.")
+		elif sort == "flatbed" and w > 0.0 and _against() != null:
+			_stop("The bed would hit the car. Pull the truck ahead a little.")
 		else:
 			slide = clampf(slide + w * 0.36 * delta, 0.0, FAR if sort == "flatbed" else 2.0)
 			_nudge()
@@ -664,6 +698,47 @@ func _machines(delta: float) -> void:
 			careless.emit(10, "Drove with the bed out")
 		elif sort == "flatbed" and lifted() == null and reach_ > 0.1:
 			careless.emit(4, "Drove with the wheel-lift out")
+
+
+## Whether the rope pulls a car against a parked car, a pole or a wall. More pull would only bend something.
+func _caught(c: Casualty) -> bool:
+	if c.where != "road" or winch.tension < 14000.0 or c.car.linear_velocity.length() > 0.05:
+		return false
+	return c.car.get_colliding_bodies().any(func(b: Node) -> bool: return b is StaticBody3D and b.has_meta("boxes"))
+
+
+## Whether a car comes up with one front wheel on the bed and the other low beside it. A wheel that rides on the edge is fine.
+func beside(c: Casualty) -> bool:
+	if sort != "flatbed" or c.where != "road" or c.over():
+		return false
+	var up := -INF
+	var low := Vector3.INF
+	for w in c.wheels:
+		if not w.front:
+			continue
+		var p := bed.to_local(c.car.to_global(w.at))
+		if Casualty.decked(w):
+			up = maxf(up, p.y)
+		elif absf(p.x) > 1.0:
+			low = p
+	if not is_finite(up) or not low.is_finite():
+		return false
+	# Measured: one that gets up over the edge hangs 23 cm at most, and is up before it is a meter and a half in.
+	return up - low.y > 0.26 or up - low.y > 0.15 and low.z < TowModels.LONG - 1.7
+
+
+## The car right behind the tail that the bed would be pushed into, or null.
+func _against() -> Casualty:
+	var tail := bed.position.z + _pivot.position.z + TowModels.LONG
+	for c in known:
+		if not is_instance_valid(c) or not is_instance_valid(c.car) or c.where != "road" or winch.on == c or c.wheels.any(Casualty.decked):
+			continue
+		for e: float in [-1.0, 1.0]:
+			for x: float in [-0.9, 0.9]:
+				var p := to_local(c.car.to_global(Vector3(x, 0.5, e * c.half())))
+				if absf(p.x) < 1.2 and p.z > tail - 2.0 and p.z < tail + 0.12:
+					return c
+	return null
 
 
 ## A car that stands part way on the bed is moved by it.
@@ -771,6 +846,9 @@ func get_out() -> void:
 	if absf(speed) > 1.0:
 		GameState.toast.emit("Stop first.", "warn")
 		return
+	var at := foot_at(Vector3(-1.75, 0, float(TrashModels.places(P).front) + 0.6))
+	if at == Vector3.INF:
+		return
 	var pl := driver
 	driver = null
 	speed = 0.0
@@ -778,8 +856,6 @@ func get_out() -> void:
 	pl.truck = null
 	pl.collision_layer = 4
 	pl.collision_mask = 3
-	var at := to_global(Vector3(-1.75, 0, float(TrashModels.places(P).front) + 0.6))
-	at.y = _g(at, global_position.y + 3.0) + 0.05
 	pl.global_position = at
 	var look := -global_basis.z
 	pl.face(atan2(-look.x, -look.z))
@@ -859,21 +935,21 @@ func _process(delta: float) -> void:
 		l.visible = dark and driver != null
 	_blink = fmod(_blink + delta, 1.2)
 	var half := fmod(_blink, 0.6) < 0.3
-	var set_ := func(g: String, v: float) -> void: (_lamps[g] as StandardMaterial3D).emission_energy_multiplier = v
 	var live := driver != null or lights or not levers.is_empty()
-	set_.call("head", 5.0 if dark and driver else 0.0)
-	set_.call("tail", 1.6 if dark and live else 0.0)
-	set_.call("brake", 5.0 if driver and _braking else 0.0)
-	set_.call("back", 4.0 if _backing else 0.0)
-	set_.call("left", 4.5 if half and (_turning == 1 or lights) else 0.0)
-	set_.call("right", 4.5 if half and (_turning == 2 or lights) else 0.0)
-	set_.call("work", 6.0 if work else 0.0)
+	_glow("head", 5.0 if dark and driver else 0.0)
+	_glow("tail", 1.6 if dark and live else 0.0)
+	_glow("amber", 1.8 if dark and live else 0.0)
+	_glow("brake", 5.0 if driver and _braking else 0.0)
+	_glow("back", 4.0 if _backing else 0.0)
+	_glow("left", 4.5 if half and (_turning == 1 or lights) else 0.0)
+	_glow("right", 4.5 if half and (_turning == 2 or lights) else 0.0)
+	_glow("work", 6.0 if work else 0.0)
 	for l in _spots:
 		l.visible = work
 	var t := Time.get_ticks_msec() / 1000.0
 	for i in 2:
 		var on := lights and (fmod(t + i * 0.4, 0.8) < 0.34 if GameState.reduce_flashing else fmod(t + i * 0.4, 0.8) < 0.30 and fmod(t * 8.0, 1.0) < 0.6)
-		set_.call("bar%d" % i, 8.0 if on else 0.0)
+		_glow("bar%d" % i, 8.0 if on else 0.0)
 		_amber[i].visible = lights
 		_amber[i].light_energy = (6.0 if GameState.night > 0.2 else 2.0) if on else 0.0
 	if live and not _engine.playing:

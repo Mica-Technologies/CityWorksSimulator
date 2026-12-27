@@ -9,9 +9,9 @@ const SPEC := {
 	"rearhog": {"name": "Drumhollin RearHog 25", "chassis": "Hollenrook HR low cab", "type": "rear", "cab": "low", "l": 4.80, "w": 1.24, "top": 3.42, "body": [-2.22, 2.77], "floor": 1.18, "m3": 19.1, "hopper": 3.0,
 		"kg": 15400.0, "payload": 8000.0, "cycle": 17.0, "psi": 2500.0, "axles": [-3.50, 1.05, 2.38], "colour": "green", "price": 0, "note": "Twenty-five yards, loaded by hand and by a cart tipper at the back. Takes everything: bags, sofas, fridges."},
 	"sidekick": {"name": "Marrowby SideReach 28", "chassis": "Hollenrook HR low cab", "type": "side", "cab": "low", "l": 4.90, "w": 1.24, "top": 3.62, "body": [-0.75, 4.30], "floor": 1.18, "m3": 21.4, "hopper": 3.06,
-		"kg": 15900.0, "payload": 9000.0, "cycle": 13.0, "psi": 2500.0, "axles": [-3.60, 1.35, 2.68], "colour": "blue", "price": 0, "note": "One person and a joystick. The arm reaches 2.4 m to the curb and empties a cart in eight seconds."},
+		"kg": 15900.0, "payload": 9000.0, "cycle": 13.0, "psi": 2500.0, "axles": [-3.60, 1.35, 2.68], "colour": "blue", "price": 0, "note": "One person and a joystick. The arm reaches eight feet to the curb and empties a cart in eight seconds."},
 	"overlord": {"name": "Drumhollin Overlord 28", "chassis": "Hollenrook HR low cab", "type": "front", "cab": "low", "l": 5.10, "w": 1.24, "top": 3.72, "body": [-0.55, 4.65], "floor": 1.18, "m3": 21.4, "hopper": 8.4,
-		"kg": 17200.0, "payload": 9000.0, "cycle": 20.0, "psi": 2500.0, "axles": [-3.80, 1.60, 2.93], "colour": "tan", "price": 2600, "note": "Forks for the steel dumpsters behind the shops. The arms go up to 5.8 m, so watch the wires."},
+		"kg": 17200.0, "payload": 9000.0, "cycle": 20.0, "psi": 2500.0, "axles": [-3.80, 1.60, 2.93], "colour": "tan", "price": 2600, "note": "Forks for the steel dumpsters behind the shops. The arms lift one 25 feet up, so watch the wires."},
 	"packmule": {"name": "Drumhollin PackPony 16", "chassis": "Hollenrook HR conventional", "type": "rear", "cab": "long", "l": 4.10, "w": 1.16, "top": 3.02, "body": [-0.92, 2.22], "floor": 1.10, "m3": 12.2, "hopper": 2.2,
 		"kg": 10400.0, "payload": 5400.0, "cycle": 28.0, "psi": 2000.0, "axles": [-3.05, 1.55], "colour": "cream", "price": 700, "note": "An old sixteen-yard packer with levers. Slow, and it leaks, but it fits down streets the others can't."},
 }
@@ -227,7 +227,7 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 	_seat(i, -sx, fl + 0.40, f + 1.12)
 	for k: float in [-1.0, 1.0]:
 		i.box(Vector3(k * (w - 0.075), (fl + belt) / 2.0 + 0.02, (f + b) / 2.0), Vector3(0.022, (belt - fl) / 2.0 - 0.01, (b - f) / 2.0 - 0.07), "dash", 0.015)
-		i.box(Vector3(k * (w - 0.12), fl + 0.36, (f + b) / 2.0 - 0.40), Vector3(0.035, 0.03, 0.24), "seat", 0.02)
+		i.box(Vector3(k * (w - 0.12), fl + 0.36, (f + b) / 2.0 + (-0.40 if low else 0.08)), Vector3(0.035, 0.03, 0.24), "seat", 0.02)
 		i.tube([Vector3(k * (w - 0.075), belt + 0.02, f + 0.08), Vector3(k * (w - 0.14), roof - 0.14, f + 0.08 + lean)], 0.05, "liner", 8)
 		i.span(Vector3(k * (w - 0.12), belt, post - 0.02), Vector3(k * (w - 0.07), roof - 0.14, back), "liner", 0.01)
 	i.span(Vector3(-w + 0.10, roof - 0.15, f + lean), Vector3(w - 0.10, roof - 0.115, b - 0.05), "liner", 0.01)
@@ -241,6 +241,7 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 	i.box(Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(cx, belt - 0.22, f + 0.66)), Vector3(0.135, 0.075, 0.20), "trim", 0.03)
 	i.box(Vector3(cx, belt - 0.42, f + 0.70), Vector3(0.05, 0.16, 0.06), "trim", 0.02)
 	i.box(Transform3D(Basis(Vector3.UP, side * 0.25) * Basis(Vector3.RIGHT, -0.10), Vector3(sx - side * 0.40, belt + 0.10, f + 0.36)), Vector3(0.155, 0.105, 0.018), "trim", 0.014)
+	_dash_parts(i, p.type in ["rear", "side", "front"], Vector3(sx, fl, f), belt, w, cx)
 	if p.type in ["rear", "side", "front"]:
 		# What the packer says, by the pillar.
 		var on := readout(p)
@@ -248,6 +249,47 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 		i.box(on.translated_local(Vector3(0, 0, 0.0125)), Vector3(0.106, 0.066, 0.001), "screen", 0.0)
 		i.rod(on.origin + Vector3(0, -0.06, -0.01), on.origin + Vector3(0, -0.30, -0.04), 0.012, "trim", 8)
 	return [s.mesh(), g.mesh(Solid.glass()), i.mesh()]
+
+
+## What a dash has beside its gauges: vents, a line along it, the glove box, and the day's papers on the other seat. A
+## truck without a packer has the switches for its lamps and a microphone on the box in the middle. `o`: how far to the
+## side the driver sits, the floor, and where the glass stands.
+static func _dash_parts(i: Solid, packs: bool, o: Vector3, belt: float, w: float, cx: float) -> void:
+	var z := o.z + 0.46
+	var side := signf(o.x)
+	for x: float in [-w + 0.17, w - 0.17, cx - side * 0.215]:
+		i.span(Vector3(x - 0.057, belt - 0.255, z - 0.01), Vector3(x + 0.057, belt - 0.190, z + 0.004), "trim", 0.0)
+		i.span(Vector3(x - 0.049, belt - 0.248, z + 0.004), Vector3(x + 0.049, belt - 0.197, z + 0.005), "#08090a:0.9", 0.0)
+		for k in 3:
+			i.span(Vector3(x - 0.049, belt - 0.240 + k * 0.016, z + 0.005), Vector3(x + 0.049, belt - 0.236 + k * 0.016, z + 0.009), "grey", 0.0)
+	i.span(Vector3(-w + 0.10, belt - 0.277, z - 0.004), Vector3(w - 0.10, belt - 0.271, z + 0.002), "steel", 0.0)
+	i.span(Vector3(-o.x - 0.195, belt - 0.405, z - 0.004), Vector3(-o.x + 0.195, belt - 0.288, z + 0.002), "#0d0e10:0.9", 0.0)
+	i.box(Vector3(-o.x, belt - 0.3465, z + 0.002), Vector3(0.188, 0.0515, 0.008), "dash", 0.006)
+	i.span(Vector3(-o.x - 0.040, belt - 0.318, z + 0.010), Vector3(-o.x + 0.040, belt - 0.304, z + 0.015), "trim", 0.0)
+	var pad := Transform3D(Basis(Vector3.UP, 0.25), Vector3(-o.x, o.y + 0.480, o.z + 1.06))
+	i.box(pad, Vector3(0.112, 0.004, 0.155), "#6d4a2c:0.8", 0.003)
+	i.box(pad.translated_local(Vector3(0, 0.005, 0.008)), Vector3(0.102, 0.001, 0.140), "decal", 0.0)
+	i.box(pad.translated_local(Vector3(0, 0.008, -0.140)), Vector3(0.045, 0.004, 0.010), "steel", 0.0)
+	for k in 7:
+		i.box(pad.translated_local(Vector3(-0.012 if k % 3 else 0.0, 0.0062, -0.100 + k * 0.030)), Vector3(0.072 if k % 3 else 0.085, 0.0003, 0.002), "#7d8288:0.9", 0.0)
+	if packs:
+		return
+	var on := Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(cx, belt - 0.22, o.z + 0.66)).translated_local(Vector3(0, 0.075, 0))
+	for k in 6:
+		var at := on.translated_local(Vector3(-0.078 + (k % 3) * 0.078, 0.0, -0.075 + (k / 3) * 0.075))
+		i.box(at, Vector3(0.026, 0.004, 0.030), "#0a0b0c:0.5", 0.0)
+		i.box(at.translated_local(Vector3(0, 0.006, 0)) * Transform3D(Basis(Vector3.RIGHT, 0.2 if k % 2 else -0.2), Vector3.ZERO), Vector3(0.019, 0.005, 0.023), "grey", 0.004)
+		i.box(at.translated_local(Vector3(0, 0.0135 if k % 2 else 0.0085, -0.015)), Vector3(0.008, 0.001, 0.002), ["#e08a1e:0.4", "#e08a1e:0.4", "#d8dadb:0.4", "#d8dadb:0.4", "#58b36a:0.4", "#c8331f:0.4"][k], 0.0)
+	var mic := on.translated_local(Vector3(0.03, 0.014, 0.095))
+	i.box(mic, Vector3(0.028, 0.013, 0.040), "black", 0.010)
+	for k in 4:
+		i.box(mic.translated_local(Vector3(0, 0.0135, -0.018 + k * 0.009)), Vector3(0.016, 0.0008, 0.002), "grey", 0.0)
+	var cord := []
+	for k in 41:
+		var q := k / 40.0
+		var a := TAU * 7.0 * q
+		cord.append(mic * Vector3(-0.028 - q * 0.075 + cos(a) * 0.006, -0.004 + sin(a) * 0.006 + 0.004, -0.02 + sin(PI * q) * 0.05))
+	i.tube(cord, 0.0028, "black", 4, false)
 
 
 ## The small screen that says how the machine stands: a garbage truck has it by the pillar, for its camera has the

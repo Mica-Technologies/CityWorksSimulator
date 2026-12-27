@@ -10,6 +10,7 @@ var name_ := ""
 var trade := ""
 var body: Human
 var ride := MultiMeshInstance3D.new()
+var _strobes: MeshInstance3D
 var wheels: MateBike
 var voice := AudioStreamPlayer3D.new()
 var tag := Label3D.new()
@@ -27,6 +28,7 @@ var _aboard: Array = []             # in a train: see Metro.seat_of
 var _in := Vector2.ZERO             # where in it they are shown: across, and along from its head
 var _kind := ""
 var _block := AnimatableBody3D.new()
+var _box := CollisionShape3D.new()
 var _playback: AudioStreamGeneratorPlayback
 var _held := PackedFloat32Array()
 
@@ -44,15 +46,14 @@ func _ready() -> void:
 	ride.multimesh = mm
 	ride.top_level = true
 	add_child(ride)
-	var cs := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = Vector3(2.15, 1.7, 7.2)
-	cs.shape = b
-	cs.position.y = 1.35
+	_box.shape = b
+	_box.position.y = 1.35
 	_block.sync_to_physics = false
 	_block.collision_layer = 2
 	_block.collision_mask = 0
-	_block.add_child(cs)
+	_block.add_child(_box)
 	ride.add_child(_block)
 	tag.text = name_
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -85,7 +86,20 @@ func facing() -> Vector3:
 
 ## From the middle of what they drive to either end.
 func half() -> float:
-	return 6.1 if _kind == "city_bus" else 3.6
+	return long(_kind)
+
+
+static func long(kind: String) -> float:
+	return 6.1 if kind == "city_bus" else maxf(3.6, float(Vehicles.LENGTH.get(kind.get_slice(":", 0), 0.0)) / 2.0)
+
+
+## Whether a truck that is put `at`, facing `dir`, would stand in this one or in its way: it is about to pull out.
+static func wants_room(truck: Transform3D, kind: String, driven: bool, at: Vector3, dir: Vector3) -> bool:
+	var to := truck.affine_inverse() * at
+	# Side by side there is room, as in a yard.
+	if truck.origin.distance_to(at) < long(kind) + 4.9 and (absf(to.x) < 4.5 or absf(dir.dot(truck.basis.z)) < 0.95):
+		return true
+	return driven and to.z < 0.0 and to.z > -40.0 and absf(to.x) < 3.2 and absf(to.y) < 4.0 and dir.dot(-truck.basis.z) > 0.7
 
 
 func pose(p: Array) -> void:
@@ -103,16 +117,29 @@ func pose(p: Array) -> void:
 		_in = Vector2(_aboard[2], _aboard[1] * MetroTrain.CAR + _aboard[3])
 	if _kind != str(p[6]):
 		_kind = p[6]
+		(_box.shape as BoxShape3D).size.z = half() * 2.0
 		ride.multimesh.instance_count = 0
 		# A truck with moving parts of its own comes with their work: see Works.
-		if not Vehicles.LENGTH.has(_kind):
+		if Fleet.has(_kind):
+			_kind = Fleet.tidy(_kind)
+		if not Vehicles.LENGTH.has(_kind.get_slice(":", 0)):
 			_drive.jump(truck_at)
 			ride.global_transform = truck_at
 			return
 		ride.multimesh.mesh = Vehicles.mesh(_kind)
 		ride.multimesh.instance_count = 1
 		ride.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
-		ride.multimesh.set_instance_color(0, Color(0.84, 0.84, 0.82))
+		ride.multimesh.set_instance_color(0, Fleet.colour(_kind))
+		# Its lamps flash while its cones are out or its bucket is up.
+		var at_work := Fleet.flashes(_kind)
+		if _strobes == null and at_work:
+			_strobes = MeshInstance3D.new()
+			_strobes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ride.add_child(_strobes)
+		if _strobes:
+			_strobes.visible = at_work
+			Fleet.calm(GameState.reduce_flashing)
+			_strobes.mesh = Fleet.lamps(_kind.get_slice(":", 0)) if at_work else null
 		_drive.jump(truck_at)
 		ride.global_transform = truck_at
 	if _new or _to.distance_to(global_position) > 12.0:

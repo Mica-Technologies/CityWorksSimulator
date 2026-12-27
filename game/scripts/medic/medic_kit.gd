@@ -100,6 +100,9 @@ const TREAT := {
 	"stand": ["Help them up", "", "", "Bend your knees, on three. They are up, and steady on their feet.", 15, "Only when nothing hurts"],
 	"pads": ["Put the pads on", "pads", "monitor", "The pads are on the chest. The monitor looks at the rhythm.", 12, "One on the right, one on the left side"],
 }
+## What can't wait for questions and vital signs: severe bleeding, a throat that closes, somebody who hardly breathes.
+const AT_ONCE := {"worker": "dressing", "allergy": "epi", "overdose": "bvm"}
+const SOON := 75.0                   # seconds of checks and questions before it
 ## measurement: [what the button says, the name on the record, the part it uses, seconds]
 const MEASURE := {"rhythm": ["Put the leads on", "Heart rhythm", "", 12], "bp": ["Take the blood pressure", "Blood pressure", "", 15], "spo2": ["Clip on the finger probe", "Oxygen", "", 5], "breaths": ["Count the breathing", "Breathing", "", 10], "sugar": ["Check the blood sugar", "Blood sugar", "strip", 15], "temp": ["Take the temperature", "Temperature", "", 6]}
 const FIRST := ["rhythm", "bp", "spo2", "breaths"]      # the vital signs everybody gets
@@ -155,7 +158,7 @@ static func bag_name(g: String) -> String:
 static func guide() -> Array:
 	return [
 		["Standing orders: please read", "These orders are the game's own. They're kept simple so they can be played, and they aren't medical training. If somebody near you needs help, call your local emergency number."],
-		["Stuck?", "Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page takes you there. The bags are behind the doors of the ambulance, and what you use up is in the cupboards inside. {down} climbs out of the back.\nWith a patient, {keys} opens your bag and {meter} is the monitor. {hands} is your hands.\nThe hospital is on the job page, and under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the ambulance\"."],
+		["Stuck?", "Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the Jobs page takes you there. The bags are behind the doors of the ambulance, and what you use up is in the cupboards inside. {down} climbs out of the back.\nWith a patient, {keys} opens your bag and {meter} is the monitor. {hands} is your hands.\nThe hospital is on the Jobs page, and under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the ambulance\"."],
 		["Every call", "1. Is the scene safe? Look before you walk in, and put gloves on.\n2. Airway, breathing, pulse. Fix what's wrong there before anything else.\n3. Ask what happened. Three good questions find most of it.\n4. Vital signs: heart rhythm, blood pressure, oxygen, breathing. Measure them again after you treat.\n5. Decide what it is, treat it by the orders below, then decide: hospital or home."],
 		["Oxygen", "Give oxygen when it reads under 94%. At 94% or more it doesn't help anybody. If they're hardly breathing at all, a mask won't help: breathe for them with the bag."],
 		["Chest pain", "Sit them up. Aspirin to chew, 4 small tablets, once. Take a 12-lead: raised ST segments mean a heart attack. Tell %s to have the heart team ready, and go with lights and siren." % MedicTrade.hospital()],
@@ -168,6 +171,8 @@ static func guide() -> Array:
 		["Injuries", "Press on bleeding, then wrap it tight. Splint a break as you find it, with the joints above and below. After a crash or a hard fall with a sore neck, hold the head still and fit a collar before anybody moves."],
 		["Too hot, too cold", "Over 103 °F and confused is heat stroke: cool them now, cold packs and fluid. Under 95 °F: blanket, and gentle hands. Never mix those two up."],
 		["Lights and siren", "{siren} in the cab goes from off to lights, to lights and siren. The emitter on the roof asks for the green at signals that have a detector, as the fire engines' do. A dark signal can't help you. Use them when minutes matter, and only then: most patients ride better without."],
+		["The rig check", "Look through every cupboard, run the monitor's self-test and restock from the supply cart. Whatever is missing now is missing when somebody needs it."],
+		["Standing by at a fire", "Firefighters come out hot and worn out. Look the one they send you over like any patient, and cool them down. Confused, or over 103 °F, is heat stroke."],
 		["At the hospital", "Call ahead, so the right people are waiting. At the emergency entrance, roll the stretcher to the nurse and give your handover. Then clean the stretcher, put on a fresh sheet, restock from the cart, and file the patient care report."],
 	]
 
@@ -176,8 +181,8 @@ static func guide() -> Array:
 static func crew(seed_: int) -> Human:
 	var h := Human.make(seed_, "police")
 	h.look.hat = ""
-	h.look.top = Color.html("20404a")
-	h.look.bottom = Color.html("1d2328")
+	h.look.top = Color.html(Maps.livery("medic_clothes", ["20404a"])[0])
+	h.look.bottom = Color.html(Maps.livery("medic_clothes", ["", "1d2328"])[1])
 	return h
 
 

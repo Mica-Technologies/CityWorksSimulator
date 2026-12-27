@@ -17,6 +17,7 @@ var awake: Array[SignalSite] = []
 var clock := 0.0
 var focus := Vector3.ZERO
 var foci := Foci.new()               # others: the signals near them run as well, and are not drawn
+var voices := ButtonVoices.new()     # the push buttons within earshot
 var _acc := 0.0
 var _look := 0.0
 var _pending: Array[SignalSite] = []
@@ -25,11 +26,12 @@ var _round: Array[SignalSite] = []   # those that have their turn in this tenth 
 var _turn := 0                       # and how many of them have had it
 
 ## Running one forward is spread out too: no more microseconds than this in a frame.
-const AHEAD := 1000
+var ahead := 1000
 
 
 func setup(net: Dictionary, now: float) -> void:
 	clock = now
+	add_child(voices)
 	if net.get("rail"):
 		for i in net.rail.crossings.size():
 			_tie(net, i)
@@ -79,16 +81,26 @@ func _process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = 0.5
 		refresh()
+		voices.look(views, focus)
 	elif is_instance_valid(_rising) and _rising.more():
 		_rising = null
 		_look = minf(_look, 0.1)
 	if not _pending.is_empty():
+		# The nearest first: on a slow computer the ones behind the player must not keep the one ahead of them dark.
 		var s := _pending[0]
+		var least := _gap(s)
+		for q in _pending:
+			var gap := _gap(q)
+			if gap < least:
+				least = gap
+				s = q
 		var from := Time.get_ticks_usec()
-		while s.catch_up > 0 and Time.get_ticks_usec() - from < AHEAD:
+		while s.catch_up > 0:
 			run_ahead(s, 5)
+			if Time.get_ticks_usec() - from >= ahead:
+				break
 		if s.catch_up <= 0:
-			_pending.remove_at(0)
+			_pending.erase(s)
 	_acc = minf(_acc + delta, 0.5)
 	while _acc >= 0.1:
 		_acc -= 0.1
@@ -97,6 +109,8 @@ func _process(delta: float) -> void:
 			if not _round.has(s):
 				_run(s)              # woken since the round began
 		clock = fposmod(clock + 0.1, 86400.0)
+		if not voices.on.is_empty():
+			voices.follow()
 		_round.assign(awake)
 		_turn = 0
 	_take_turns(int(_round.size() * _acc / 0.1))
@@ -121,8 +135,9 @@ func step() -> void:
 
 func _run(s: SignalSite) -> void:
 	if s.catch_up > 0:
-		# It still has this tenth of a second to make up, or it would come out late and stay late.
-		s.catch_up += 1
+		# Only its clock goes on, so that it comes out on time. It has no more to make up for having waited: with many of
+		# them on a slow computer that would grow faster than it is worked off, and they would stay dark.
+		s.ctl.clock = fposmod(s.ctl.clock + 0.1, 86400.0)
 		return
 	s.tick()
 	for e: String in s.cab.events:
@@ -144,33 +159,47 @@ func set_clock(to: float) -> void:
 		s.ctl.clock = fposmod(to - s.catch_up * 0.1 + (0.1 if early.has(s) else 0.0), 86400.0)
 
 
-func run_ahead(s: SignalSite, ticks: int) -> void:
+## `luck` where another thread does it: the game's own dice are the main one's.
+func run_ahead(s: SignalSite, ticks: int, luck: RandomNumberGenerator = null) -> void:
 	for i in mini(ticks, s.catch_up):
 		# Cars that nobody sees: a call now and then on each detector.
 		if i % 7 == 0:
 			for q in s.ctl.detectors:
-				q.on = randf() < 0.25
+				q.on = (luck.randf() if luck else randf()) < 0.25
 				q.erase("seen")
 		s.tick()
 		s.catch_up -= 1
 	s.cab.events.clear()
 
 
-## Ready now, for a jump across the map.
+## Ready now, for a jump across the map. A signal has nothing in common with the next one, so they run forward side by
+## side, and this waits for them.
 func finish() -> void:
 	refresh(true)
+	var tasks: Array[int] = []
 	for s in _pending:
-		run_ahead(s, 5000)
+		var luck := RandomNumberGenerator.new()
+		luck.seed = randi()
+		tasks.append(WorkerThreadPool.add_task(First.of("ahead", run_ahead.bind(s, 5000, luck)), true))
+	for t in tasks:
+		WorkerThreadPool.wait_for_task_completion(t)
+	for s in _pending:
 		if views.has(s.id):
 			views[s.id].update()
 	_pending.clear()
 
 
+## How far a signal is from the nearest player.
+func _gap(s: SignalSite) -> float:
+	return Vector2(s.at.x - focus.x, s.at.z - focus.z).length() if foci.list.is_empty() else foci.gap(s.at, focus)
+
+
 func refresh(all := false) -> void:
 	var busy := false
+	var going_up: Array[SiteView] = []
 	for s in sites:
 		var far := Vector2(s.at.x - focus.x, s.at.z - focus.z).length()
-		var gap := far if foci.list.is_empty() else foci.gap(s.at, focus)
+		var gap := _gap(s)
 		if not s.awake and gap < WAKE:
 			s.awake = true
 			awake.append(s)
@@ -196,10 +225,12 @@ func refresh(all := false) -> void:
 				if is_instance_valid(_rising):
 					_rising.complete()
 				var slowly := not all and far > SOON
-				var v := SiteView.new(s, slowly)
+				var v := SiteView.new(s, slowly or all)
 				add_child(v)
 				views[s.id] = v
 				_rising = v if slowly else null
+				if all:
+					going_up.append(v)
 				if slowly:
 					continue   # its cabinet comes with the next look
 			elif views[s.id] == _rising:
@@ -216,11 +247,33 @@ func refresh(all := false) -> void:
 				cabs.erase(s.id)
 		if views.has(s.id) and not views[s.id].loose.is_empty():
 			views[s.id].set_down()
+	# All of them at once, each drawn on a thread of its own, and none left half done.
+	while not going_up.is_empty():
+		var before := going_up.size()
+		for i in range(before - 1, -1, -1):
+			if going_up[i].more():
+				going_up.remove_at(i)
+		if going_up.size() == before:
+			OS.delay_usec(200)
 
 
-## Draws a site again after something on it has been changed.
+var _anew := {}                          # sites to draw again when this frame is done
+
+
+## Draws a site again after something on it has been changed: once, however much was changed in this frame. The old one is
+## gone only at the end of the frame, and hundreds of them at a time are more bodies than the physics has room for.
 func rebuild(s: SignalSite) -> void:
-	if views.has(s.id):
+	if _anew.is_empty():
+		_rebuild.call_deferred()
+	_anew[s.id] = s
+
+
+func _rebuild() -> void:
+	var l := _anew.values()
+	_anew.clear()
+	for s: SignalSite in l:
+		if not views.has(s.id):
+			continue
 		views[s.id].queue_free()
 		var v := SiteView.new(s)
 		add_child(v)

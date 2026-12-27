@@ -9,7 +9,8 @@ extends RigidBody3D
 const KINDS := {
 	"bag": {"name": "Black bag", "size": Vector3(0.52, 0.56, 0.50), "kg": [5.0, 14.0], "kn": 1.0, "snap": 0.30, "left": 0.24, "how": "bag"},
 	"bag_white": {"name": "Kitchen bag", "size": Vector3(0.42, 0.46, 0.40), "kg": [3.0, 8.0], "kn": 0.8, "snap": 0.26, "left": 0.22, "how": "bag"},
-	"bag_leaf": {"name": "Leaf bag", "size": Vector3(0.40, 0.82, 0.34), "kg": [8.0, 18.0], "kn": 1.0, "snap": 0.30, "left": 0.40, "how": "card"},
+	"bag_leaf": {"name": "Leaf bag", "size": Vector3(0.40, 0.82, 0.34), "kg": [8.0, 18.0], "kn": 1.0, "snap": 0.30, "left": 0.40, "how": "card", "green": true},
+	"branches": {"name": "Bundle of branches", "size": Vector3(1.05, 0.30, 0.34), "kg": [5.0, 12.0], "m3": 0.06, "kn": 5.0, "snap": 0.30, "left": 0.30, "how": "wood", "green": true},
 	"carton": {"name": "Carton", "size": Vector3(0.50, 0.42, 0.40), "kg": [1.0, 4.0], "kn": 0.9, "snap": 0.22, "left": 0.14, "how": "card", "stream": "recycling"},
 	"flats": {"name": "Bundled cardboard", "size": Vector3(0.90, 0.16, 0.62), "kg": [4.0, 9.0], "kn": 1.5, "snap": 0.40, "left": 0.50, "how": "card", "stream": "recycling"},
 	"bottles": {"name": "Box of bottles", "size": Vector3(0.40, 0.34, 0.30), "kg": [6.0, 11.0], "kn": 2.0, "snap": 0.20, "left": 0.35, "how": "glass", "stream": "recycling"},
@@ -26,7 +27,7 @@ const KINDS := {
 	"pallet": {"name": "Pallet", "size": Vector3(1.20, 0.14, 1.00), "kg": [14.0, 22.0], "kn": 12.0, "snap": 0.30, "left": 0.40, "how": "wood"},
 	"bicycle": {"name": "Old bicycle", "size": Vector3(1.64, 1.00, 0.54), "kg": [11.0, 16.0], "m3": 0.24, "kn": 7.0, "snap": 0.28, "left": 0.16, "how": "metal"},
 	"bin": {"name": "Dented trash can", "size": Vector3(0.58, 0.74, 0.58), "kg": [4.0, 8.0], "kn": 5.0, "snap": 0.25, "left": 0.15, "how": "tin"},
-	"pumpkin": {"name": "Old pumpkin", "size": Vector3(0.38, 0.32, 0.38), "kg": [5.0, 10.0], "kn": 1.5, "snap": 0.22, "left": 0.40, "how": "wet"},
+	"pumpkin": {"name": "Old pumpkin", "size": Vector3(0.38, 0.32, 0.38), "kg": [5.0, 10.0], "kn": 1.5, "snap": 0.22, "left": 0.40, "how": "wet", "green": true},
 	"cans": {"name": "Bag of cans", "size": Vector3(0.44, 0.50, 0.42), "kg": [2.0, 5.0], "kn": 1.5, "snap": 0.28, "left": 0.14, "how": "tin", "stream": "recycling"},
 	"tyre": {"name": "Tire", "size": Vector3(0.64, 0.22, 0.64), "kg": [8.0, 11.0], "kn": 4.0, "snap": 0.60, "need": 2, "left": 0.55, "how": "soft"},
 	"tv": {"name": "Television", "size": Vector3(1.10, 0.68, 0.16), "kg": [11.0, 17.0], "kn": 4.0, "snap": 0.16, "left": 0.35, "how": "glass", "no": "Screens go to the city's electronics day."},
@@ -129,7 +130,7 @@ func words() -> String:
 func interaction_text() -> String:
 	if tagged:
 		return "%s, tagged: not taken" % words()
-	var w := "%s, %.0f kg" % [words(), kg]
+	var w := "%s, %.0f lb" % [words(), kg * TransferStation.LB]
 	if KINDS[kind].has("no"):
 		w += " (%s)" % ("not ours to take")
 	elif KINDS[kind].get("bulky", false):

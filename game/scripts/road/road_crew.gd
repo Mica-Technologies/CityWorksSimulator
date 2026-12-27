@@ -17,6 +17,7 @@ const KINDS := {
 }
 const PARTS := {"mix": ["Hot asphalt, for one hole", 38, 6], "tack": ["Can of tack coat", 18, 3], "sealant": ["Joint sealant", 31, 3], "white": ["White traffic paint", 44, 3], "yellow": ["Yellow traffic paint", 46, 2], "loop_wire": ["Loop wire", 27, 2], "post": ["Sign post", 38, 2], "stop_face": ["Stop sign face", 64, 2]}
 const NEEDS := {"tack": "tack", "sealer": "sealant", "wire": "loop_wire", "post": "post", "face": "stop_face", "gun": "white"}
+const PAINT := {"white": Color(0.73, 0.73, 0.71), "yellow": Color(0.86, 0.60, 0.07)}
 const SCOOP := 0.0036                # cubic metres of tight asphalt on a shovel
 const LONG := {"pothole": 1.5, "potholes": 9.0, "cracks": 13.0, "crosswalk": 3.0, "stencil": 2.4, "centre": 26.0, "lanes": 27.5, "loopcut": 2.2}
 const WET := 0.5
@@ -45,7 +46,7 @@ func _init() -> void:
 	company = "City Highway Division"
 	blurb = "Potholes, paint, saw cuts and signs, behind your own cones."
 	pitch = "You take care of the city's streets. Close a lane with signs and cones, then fill potholes with hot asphalt, seal cracks, push the line striper, spray crosswalks through a template, saw a loop into the road, or put a stop sign back up. Then open the lane again."
-	home = "dpw"
+	home = Maps.at("dpw")
 	levels = ["Laborer", "Equipment operator", "Skilled operator", "Working foreman", "Road superintendent"]
 	parts = PARTS
 	tools = ["Hands", "Keys", "Level"]
@@ -298,7 +299,7 @@ func raise_() -> void:
 		sign_.hide_old()
 		sign_.fallen.act = func() -> void:
 			if hands.held != "":
-				GameState.toast.emit("Your hands are full.", "warn")
+				GameState.toast.emit("Your hands are full. Put it back first.", "warn")
 				return
 			_begun(false)
 			hands.take("scrap")
@@ -370,7 +371,7 @@ func raise_() -> void:
 			var way := PackedVector3Array()
 			for i in int(long) + 1:
 				way.append(at_(i, line))
-			var strip := RoadStrip.make(_scene, way, [-0.1, 0.1] if not many else [0.0], Color(0.86, 0.60, 0.07) if not many else Color(0.73, 0.73, 0.71), 0.10, 3.05 if many else 0.0, 9.15 if many else 0.0)
+			var strip := RoadStrip.make(_scene, way, [-0.1, 0.1] if not many else [0.0], PAINT["white" if many else "yellow"], 0.10, 3.05 if many else 0.0, 9.15 if many else 0.0)
 			strip.wants = "yellow" if not many else "white"
 			if many:
 				strip.phase = _old_dash(strip)
@@ -544,7 +545,7 @@ func grab(what: String) -> void:
 		var used: Array = active.info.get_or_add("used", [])
 		if not part in used or what in ["post", "face"]:
 			if int(Kit.stock.get(part, 0)) <= 0:
-				say.call("No %s left. Order some at the yard." % str(PARTS[part][0]).to_lower())
+				say.call("No %s left. Order some at the yard." % Kit.low(part))
 				return
 			used.append(part)
 			_spend(part)
@@ -569,7 +570,7 @@ func _refund(part: String) -> void:
 func _reach(n: Node3D) -> void:
 	var k: String = n.get_meta("kind")
 	if hands.held != "" and hands.held != k:
-		GameState.toast.emit("Your hands are full.", "warn")
+		GameState.toast.emit("Your hands are full. Put it back first.", "warn")
 		return
 	if hands.held == k and hands.count >= hands.most(k):
 		GameState.toast.emit("That's as many as you can carry.", "warn")
@@ -668,7 +669,10 @@ func _worked(tool: String, at: Vector3, dir: Vector3, delta: float) -> void:
 				if absf(q[1]) < 0.7 and q[0] > -0.01:
 					if hands.paint != s.wants:
 						_poor("colour", 20, "The wrong color")
-						s.colour = Color(0.73, 0.73, 0.71) if hands.paint == "white" else Color(0.86, 0.60, 0.07)
+						s.colour = PAINT[hands.paint]
+					elif not right_paint(s):
+						s.over(PAINT[s.wants])
+						GameState.toast.emit("The wrong color is ground off. Paint this line again from the start.", "info")
 					s.spray(at, dir, delta)
 				else:
 					_spill += delta * 0.01
@@ -736,7 +740,7 @@ func _clicked(tool: String, at: Vector3) -> void:
 				sign_.stand_post()
 				hands.hit("heap")
 			elif _by_sign(2.4):
-				GameState.toast.emit("The old stub is still in the hole.", "warn")
+				GameState.toast.emit("The old stub is still in the hole. Pull it out first.", "warn")
 		"face":
 			if _by_sign(2.4) and sign_.driven() and sign_.plate == null:
 				hands.give()
@@ -744,7 +748,7 @@ func _clicked(tool: String, at: Vector3) -> void:
 				if sign_.turned > 0.0:
 					_poor("turned", 12, "The sign isn't facing the drivers")
 			elif _by_sign(2.4):
-				GameState.toast.emit("The post isn't down to its mark yet.", "warn")
+				GameState.toast.emit("The post isn't down to its mark yet. Drive it in further.", "warn")
 
 
 func _work(delta: float) -> void:
@@ -786,12 +790,17 @@ func _done_work() -> Array:
 			var n := panels.filter(func(p: RoadPanel) -> bool: return p.done()).size()
 			out.append(["%s painted: %d of %d" % ["Bars" if active.kind == "crosswalk" else "Letters", n, 3 if active.kind == "crosswalk" else 4], n > 0 and n == panels.size()])
 		"centre", "lanes":
-			out.append(["Line painted: %d%%" % int((strips[0].covered() if not strips.is_empty() else 0.0) * 100.0), not strips.is_empty() and strips[0].done()])
+			out.append(["Line painted: %d%%" % int((strips[0].covered() if not strips.is_empty() else 0.0) * 100.0), not strips.is_empty() and strips[0].done() and right_paint(strips[0])])
 		"signdown":
 			out.append(["Broken sign and post cleared away", sign_ != null and sign_.gone and sign_.stub == null])
 			out.append(["New post driven to its mark", sign_ != null and sign_.driven()])
 			out.append(["Sign up, two bolts tight", sign_ != null and sign_.bolts == 2])
 	return out
+
+
+## Yellow between the two directions and white between lanes that go the same way: the other one is not a finished line.
+static func right_paint(s: RoadStrip) -> bool:
+	return s.colour.is_equal_approx(PAINT[s.wants])
 
 
 func work_done() -> bool:
@@ -822,7 +831,7 @@ func card_line(_j: Dictionary) -> String:
 		return "To set out: %d signs, %d cones" % [zone.missing("sign").size(), zone.missing("cone").size()]
 	for p in patches:
 		if p.total() > 0.0 and not p.done():
-			return "Patch: %d F, %d%% pressed, %+d mm" % [int(p.heat * 1.8 + 32.0), int(p.pressed() * 100.0), roundi(p.level()[0])]
+			return "Patch: %d F, %d%% pressed, %+.1f in" % [int(p.heat * 1.8 + 32.0), int(p.pressed() * 100.0), p.level()[0] / 25.4]
 	return "Arrow board: %s" % truck.mode
 
 
@@ -864,14 +873,14 @@ func _craft(notes: Array) -> int:
 	for p in patches:
 		var l := p.level()
 		if l[0] > 9.0:
-			off.call(clampi(int((l[0] - 6.0) / 2.0), 2, 12), "A patch sticks up %d mm above the road" % int(l[0]))
+			off.call(clampi(int((l[0] - 6.0) / 2.0), 2, 12), "A patch sticks up %.1f in above the road" % (l[0] / 25.4))
 		elif l[0] < -5.0:
-			off.call(4, "A patch sits %d mm low" % int(-l[0]))
+			off.call(4, "A patch sits %.1f in low" % (-l[0] / 25.4))
 		if p.pressed() < 0.93:
 			off.call(8, "A patch isn't pressed tight")
 	for s in strips:
 		if s.wander() > 28.0:
-			off.call(clampi(int((s.wander() - 20.0) / 6.0), 2, 12), "The line wanders off by %d mm" % int(s.wander()))
+			off.call(clampi(int((s.wander() - 20.0) / 6.0), 2, 12), "The line wanders off by %.1f in" % (s.wander() / 25.4))
 		if s.uneven() > 0.2:
 			off.call(clampi(int(s.uneven() * 20.0), 3, 10), "Thin and thick paint: keep an even walk")
 		if s.stray > 1.5:
@@ -894,7 +903,7 @@ func _craft(notes: Array) -> int:
 			sum += int(q[0])
 	n = maxi(0, 40 + sum)
 	if strips.size() > 0:
-		notes.append([0, "%d m of line, %d mm off on average" % [int(strips[0].length), int(strips[0].wander())]])
+		notes.append([0, "%d ft of line, %.1f in off on average" % [int(strips[0].length * 3.281), strips[0].wander() / 25.4]])
 	return n
 
 

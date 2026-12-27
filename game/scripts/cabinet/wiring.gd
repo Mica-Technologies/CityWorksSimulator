@@ -162,6 +162,9 @@ static func conduit_x(l: Dictionary, i: int) -> float:
 
 static func build(cab: Cabinet3D) -> ArrayMesh:
 	var w := Wiring.new(cab._p)
+	if cab.kind == "rack_west":
+		w._rack(cab)
+		return w.mesh()
 	w._outputs(cab)
 	w._field(cab)
 	w._bars(cab)
@@ -180,24 +183,26 @@ func _outputs(cab: Cabinet3D) -> void:
 	var rows: Array = l.ls
 	var top: float = rows[-1][1] - 32.0
 	var foot: float = tm[1] + 44.0
-	var ch := 1
+	var order: Array = l.get("order", range(1, 17))
+	var slot := 0
 	for ri in rows.size():
 		var row: Array = rows[ri]
 		var z := 43.4 + 3.6 * ri
 		var list := []
 		for i in int(row[3]):
+			var ch: int = order[slot]
 			for c in 3:
 				if cab.site.cab.used[ch] and cab.site.cab.load_n[ch * 3 + c] > 0:
 					var x: float = row[0] + i * row[2] + 19.0 + (c - 1) * 4.0
 					var pts := [Vector3(x, row[1] - 20.0, z)]
 					if ri < rows.size() - 1:
 						# Down between the sockets of the row below.
-						var gap: float = row[0] + i * row[2] + 44.5 + (c - 1) * 3.0
+						var gap: float = row[0] + i * row[2] + minf(44.5, row[2] - 2.5) + (c - 1) * 3.0
 						var y: float = row[1] - 30.0 - (2 - c) * 3.4
 						pts.append_array([Vector3(x, y, z), Vector3(gap, y, z)])
 						x = gap
 					list.append({"x": x, "to": tm[0] + (ch - 1) * cw + (c + 0.5) * cw / 3.0, "c": c, "pts": pts})
-			ch += 1
+			slot += 1
 		var right := list.filter(func(q: Dictionary) -> bool: return q.to >= q.x)
 		var left := list.filter(func(q: Dictionary) -> bool: return q.to < q.x)
 		right.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.x > b.x)
@@ -349,6 +354,36 @@ func _power(cab: Cabinet3D) -> void:
 	for i in 2:
 		var x := right + 11.0 - i * 5.0
 		wire([Vector3(s[0] + 140.0, s[1] + 9.0 + i * 6.0, s[2] + 150.0), Vector3(x, s[1] + 9.0 + i * 6.0, s[2] + 150.0), Vector3(x, s[1] + 9.0 + i * 6.0, 28.0), Vector3(x, level + 12.0, 28.0)], 2.0, [RED, BLACK][i], 12.0)
+
+
+## In a rack the files plug into harnesses that run down both sides, behind the rails. Only the way from the output file to
+## the field terminals is on a panel, which stands well forward of the back wall.
+func _rack(cab: Cabinet3D) -> void:
+	var l := cab._l
+	var f: float = l.front
+	_at = func(x: float, y: float, z: float) -> Vector3: return cab._p(x, y, z + f)
+	_outputs(cab)
+	_field(cab)
+	_bars(cab)
+	_at = cab._p
+	# On the right: from the controller to the output file and the monitor. On the left: to the input file.
+	loom([Vector3(300, 1400, 280), Vector3(580, 1400, 280), Vector3(580, 1400, 440), Vector3(580, 660, 440), Vector3(545, 660, 440)], 19, 2.2, LOGIC, 20.0, 85.0, 40.0)
+	loom([Vector3(300, 1376, 280), Vector3(30, 1376, 280), Vector3(30, 1376, 440), Vector3(30, 1180, 440), Vector3(66, 1180, 440)], 12, 2.2, LOGIC, 20.0, 85.0, 40.0)
+	loom([Vector3(66, 850, 440), Vector3(30, 850, 440), Vector3(30, 560, 440), Vector3(66, 560, 440)], 7, 2.6, [RED, BLACK, WHITE], 18.0, 85.0, 30.0)
+	# The loops, and whatever else watches the street, come up on the left.
+	var cx := conduit_x(l, 0)
+	for i in cab.site.cards_n():
+		var x := 16.0 + (i % 4) * 7.6
+		var z := 380.0 + (i / 4) * 8.0
+		var y := 72.0 + (i % 4) * 7.4
+		wire([Vector3(cx - 27.0 + (i % 4) * 6.0, 56.0, 442.0 - (i / 4) * 8.0), Vector3(cx - 27.0 + (i % 4) * 6.0, y, 442.0 - (i / 4) * 8.0), Vector3(x, y, 442.0 - (i / 4) * 8.0), Vector3(x, y, z), Vector3(x, l.det[1] + 26.0, z), Vector3(l.det[0] + 20.0 + i * 40.0, l.det[1] + 26.0, z)], 3.3, GREY, 14.0)
+	# Service: up the right side to the block over the breakers.
+	var px: float = l.power[0]
+	var sx := conduit_x(l, 3)
+	for i in 3:
+		var x := 566.0 + i * 9.0
+		var y := 104.0 + i * 8.0
+		wire([Vector3(sx + 32.0 - i * 8.0, 56.0, 436.0), Vector3(sx + 32.0 - i * 8.0, y, 436.0), Vector3(x, y, 436.0), Vector3(x, y, 400.0), Vector3(x, 965.0 + i * 8.0, 400.0), Vector3(px + 30.0 + i * 15.0, 965.0 + i * 8.0, 400.0), Vector3(px + 30.0 + i * 15.0, 940.0, 400.0)], 3.3, [GREEN, WHITE, BLACK][i], 16.0, 8)
 
 
 ## The loom across the inside of the door, from the switches to the hinge and down it.

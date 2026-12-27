@@ -84,7 +84,7 @@ static func bed() -> ArrayMesh:
 	if _c.has("bed"):
 		return _c.bed
 	var s := Solid.new()
-	TrashModels._chassis(s, P, 3.05)
+	RoadModels.under(s, P.axles[1], 3.05)
 	for e: float in [-1.0, 1.0]:
 		var arc := []
 		for i in 11:
@@ -134,6 +134,38 @@ static func bed() -> ArrayMesh:
 	s.rod(Vector3(-0.62, 1.58, -4.24), Vector3(0.62, 1.58, -4.24), 0.022, "yellow", 8)
 	_c.bed = s.mesh()
 	return _c.bed
+
+
+## The truck from far away in a few plain shapes: all of it but the blade and the wing, or one of those, which move.
+static func far(what := "far") -> ArrayMesh:
+	if _c.has(what):
+		return _c[what]
+	var s := Solid.new()
+	match what:
+		"far_blade":
+			var w := SnowField.BLADE / 2.0
+			s.span(Vector3(-w, 0.0, -0.14), Vector3(w, 0.18, -0.08), "worn", 0.0)
+			s.sheet(_face(HIGH), -w, w, 0.05, "yellow")
+		"far_wing":
+			var b := wing().get_aabb()
+			s.span(b.position.lerp(b.end, 0.02), b.end, "yellow", 0.0)
+		_:
+			DutyCab.far(s, P.axles[1], 1.0)
+			var tub := PackedVector2Array([Vector2(-0.26, 1.14), Vector2(0.26, 1.14), Vector2(1.10, 2.02), Vector2(1.10, 2.12), Vector2(-1.10, 2.12), Vector2(-1.10, 2.02)])
+			s.wall(tub, -0.82, 2.72, "orange")
+			s.span(Vector3(-0.98, 2.121, -0.70), Vector3(0.98, 2.125, 2.60), "#5f6163:0.8", 0.0)
+			s.span(Vector3(-1.05, 1.02, -0.90), Vector3(1.05, 1.13, 2.95), "frame", 0.0)
+			s.span(Vector3(-1.16, 0.62, 3.02), Vector3(1.16, 0.86, 3.10), "black", 0.0)
+			s.span(Vector3(-0.30, 0.74, 2.72), Vector3(0.30, 1.30, 3.02), "worn", 0.0)
+			s.rod(Vector3(-0.86, 0.74, -1.12), Vector3(-0.86, 0.74, 0.03), 0.29, "worn", 8)
+			for e: float in [-1.0, 1.0]:
+				s.rod(Vector3(e * 0.86, 1.36, 0.05), Vector3(e * 0.86, 1.36, 1.75), 0.20, "decal", 8)
+				s.span(Vector3(minf(e * 0.62, e * 1.13), 1.0, 0.90), Vector3(maxf(e * 0.62, e * 1.13), 1.04, 2.0), "black", 0.0)
+				s.span(Vector3(e * 0.62 - 0.12, 1.61, -4.33), Vector3(e * 0.62 + 0.12, 1.79, -4.19), "black", 0.0)
+				s.span(Vector3(e * 0.62 - 0.03, 0.70, -4.27), Vector3(e * 0.62 + 0.03, 1.62, -4.21), "yellow", 0.0)
+			s.span(Vector3(-0.66, 0.30, -4.80), Vector3(0.66, 0.78, -4.18), "yellow", 0.0)
+	_c[what] = s.mesh()
+	return _c[what]
 
 
 static func spinner() -> ArrayMesh:

@@ -25,7 +25,8 @@ func _ready() -> void:
 	_draw_page()
 
 
-func _draw_page(at := 0) -> void:
+## Draws the page: from how far down, and with the keyboard on which row. -1 is the tab at the top.
+func _draw_page(at := 0, row := -1) -> void:
 	var room := get_viewport_rect().size
 	custom_minimum_size = Vector2(minf(1240, room.x - 40.0), minf(800, room.y - 40.0))
 	for c in get_children():
@@ -42,16 +43,20 @@ func _draw_page(at := 0) -> void:
 	top.add_child(_button("Back", _back))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
+	tabs.add_to_group("tabs")
 	v.add_child(tabs)
 	for p: Array in PAGES:
 		var b := _button(p[0], func() -> void:
 			page = p[0]
+			_wait = ""
 			_draw_page())
 		b.icon = UI.icon(p[1], 20)
 		b.expand_icon = false
 		if p[0] == page:
 			UI.lead(b, 10)
-			b.grab_focus.call_deferred()
+			b.set_meta("lead", true)
+			if row < 0:
+				b.grab_focus.call_deferred()
 		tabs.add_child(b)
 	var two := HBoxContainer.new()
 	two.add_theme_constant_override("separation", 28)
@@ -92,14 +97,34 @@ func _draw_page(at := 0) -> void:
 	var foot := HBoxContainer.new()
 	v.add_child(foot)
 	foot.add_child(_button("Reset this page", _reset))
+	if row >= 0:
+		var hot := _hot(row)
+		if hot:
+			hot.grab_focus.call_deferred()
 	if at > 0:
 		await get_tree().process_frame
 		s.scroll_vertical = at
 
 
+## The same page again after a change, with the keyboard where it was.
 func _again() -> void:
 	var s := _list.get_parent().get_parent() as ScrollContainer
-	_draw_page(s.scroll_vertical)
+	var on := get_viewport().gui_get_focus_owner()
+	var row := -1
+	for i in _list.get_child_count():
+		if on and _list.get_child(i).is_ancestor_of(on):
+			row = i
+	_draw_page(s.scroll_vertical, row)
+
+
+## What is worked in a row of the page.
+func _hot(row: int) -> Control:
+	if row >= _list.get_child_count():
+		return null
+	for c: Control in _list.get_child(row).find_children("*", "Control", true, false):
+		if c is BaseButton or c is Slider:
+			return c
+	return null
 
 
 # ---------------------------------------------------------------- the pages
@@ -176,26 +201,46 @@ func _game() -> void:
 	_pick("Crashes", "How often drivers make mistakes.", "crashes", ["None", "Rare", "Now and then", "Often"])
 	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. Running low slows you down but never stops you. Realistic wears you out twice as fast as Relaxed, and you notice it more.", "needs", ["Off", "Relaxed", "Realistic"])
 	_pick("Fuel", "Your truck uses fuel, and you fill it up at a station or in your own yard. If it runs out, you can have some brought to you. Realistic uses it twice as fast as Relaxed, and fuel costs the company more.", "fuel", ["Off", "Relaxed", "Realistic"])
+	_pick("Discord status", "If Discord is running, your friends there can see your trade and the job you're on, or just that you're playing. It never shows your name or anything you've typed.", "discord", ["Off", "Just the game", "What I'm doing"])
 
 
 func _controls() -> void:
 	_slide("Mouse speed", "How fast the view turns.", "mouse_sensitivity", 0.2, 3.0, 0.1, "x")
 	_tick("Mouse up looks down", "Inverts the view up and down.", "invert_y")
 	_pick("Longer tasks", "Taking a part out or putting one in takes a moment. Hold the key, or press it once and let go.", "press_once", ["Hold the key", "Press once"])
+	_head("Controller")
+	_slide("Stick speed", "How fast the sticks turn the view and move the pointer.", "pad_look", 0.3, 2.5, 0.1, "x")
+	_slide("Dead zone", "How far a stick has to move before it counts. Turn it up if the view drifts on its own.", "pad_dead", 0.05, 0.4, 0.01, "%")
+	_pick("Button names", "What the buttons are called on your controller, for the prompts on the screen.", "pad_names", ["A, B, X, Y", "Cross, Circle, Square, Triangle", "B, A, Y, X"], 0, _again)
+	_shown.append("pad_binds")
+	var can := Keys.LIST.filter(func(a: Array) -> bool: return a[2] in ["Moving", "Working", "Tablet and help", "Playing together"] and a[0] not in ["forward", "back", "left", "right", "tablet"] + Pad.TOOLS)
+	for q: Array in Pad.FREE:
+		var o := OptionButton.new()
+		for a: Array in can:
+			o.add_item(a[1])
+			if a[0] == Pad.bound(q[0]):
+				o.select(o.item_count - 1)
+		o.fit_to_longest_item = false
+		o.clip_text = true
+		o.item_selected.connect(func(i: int) -> void:
+			GameState.pad_binds[q[0]] = can[i][0]
+			GameState.save_settings())
+		_row(Pad.called(q[0]), "What this button does. Whatever has no button of its own is on a list: %s opens it." % Pad.called(Pad.MORE), o)
 	_shown.append("binds")
 	var group := ""
 	for a: Array in Keys.LIST:
 		if a[2] != group:
 			group = a[2]
 			_head(group)
-		var b := _button("Press a key" if _wait == a[0] else Keys.title(a[0]), func() -> void:
+		var b := _button("Press a key" if _wait == a[0] else Keys.name_of(Keys.of(a[0])), Callable())
+		b.pressed.connect(func() -> void:
 			_wait = a[0]
+			b.grab_focus()
 			_again())
 		if _wait == a[0]:
 			UI.lead(b, 10)
-			b.grab_focus.call_deferred()
 		var other := Keys.taken(Keys.of(a[0]), a[0])
-		_row(a[1], "Click, then press the new key. Esc cancels." + _by_trade(a[0]) + ("\n\nThis key is also used for: %s." % _what(other).to_lower() if other != "" else ""), b, other != "")
+		_row(a[1], "Click, then press the new key, the middle mouse button or one of the side ones. Esc cancels." + _by_trade(a[0]) + ("\n\nThis key is also used for: %s." % _what(other).to_lower() if other != "" else ""), b, other != "")
 
 
 ## What a key does in each trade, where that is not the same everywhere. Trades that agree share a line.
@@ -239,7 +284,7 @@ func _comfort() -> void:
 	_slide("Text and menu size", "Makes all text and menus larger or smaller.", "ui_scale", 0.8, 1.6, 0.05, "%", false, true)
 	_tick("Less flashing", "No lightning, and strobes and beacons glow instead of flashing. Turn this on if you're sensitive to flashing lights.", "reduce_flashing")
 	_tick("Hold the phone and tablet", "The phone, truck tablet and desk computer appear as real objects in your hands and on the desk. Turn this off to have their pages fill the screen, with larger text.", "held_devices")
-	_slide("Message time", "How long a message stays at the top of the screen.", "toast_time", 0.5, 4.0, 0.25, "x")
+	_slide("Message time", "How long messages stay on the screen, and radio captions after the voice.", "toast_time", 0.5, 4.0, 0.25, "x")
 	_tick("Hopper camera in the corner", "While you pack in a garbage truck's cab, shows the hopper on the right of the screen. The low graphics preset leaves it out.", "hopper_cam")
 	_pick("Pointer", "The dot in the middle of the screen.", "dot", ["Small", "Large", "Cross"])
 
@@ -249,7 +294,8 @@ func _comfort() -> void:
 func _button(text: String, act: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.pressed.connect(act)
+	if act.is_valid():
+		b.pressed.connect(act)
 	return b
 
 

@@ -113,6 +113,8 @@ func _do(c: PavingCoach, kind: String) -> void:
 					_look(kind, r)
 				return w.done(r.kind))
 			await _hold("back", func() -> bool: return absf(r.v) < 0.1, 2.0)
+			if r.kind == "paver":
+				t.ok(w._dump == null or not w._dump.up, "the truck has let its bed down and gone before the paver is at the end")
 			return
 		"roll":
 			for side: float in [-0.78, 0.78]:
@@ -185,3 +187,5 @@ func _look(kind: String, r: Rig) -> void:
 	await t.pic("paving_%s_side_%s" % [kind, r.kind])
 	g.player.cam.current = true
 	cam.queue_free()
+	if w.riding == r:
+		await t.pic("paving_%s_seat_%s" % [kind, r.kind])

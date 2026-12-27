@@ -16,6 +16,7 @@ const DRAG := 0.70                   # a locked tire on the road
 const ROLL := 0.014
 const SKATE := 0.045                 # a plastic skate under it
 const SAG := 0.07                    # how far the springs give under its weight
+const FOLD := 1.05                   # how far a car in the wheel-lift turns against the truck before it touches it
 const STRAP := [0.0, 2600.0, 9500.0] # what one strap holds: none, thrown over, tight
 
 var car: Wreck
@@ -107,6 +108,11 @@ func locked(w: Dictionary) -> bool:
 ## Wheels that will not roll by themselves and have nothing under them to slide on.
 func dragging() -> int:
 	return wheels.filter(func(w: Dictionary) -> bool: return locked(w) and not w.skate).size()
+
+
+## Its front wheels are locked: nobody can steer it into line, it comes the way the rope pulls.
+func stiff() -> bool:
+	return wheels.any(func(w: Dictionary) -> bool: return w.front and locked(w))
 
 
 func over() -> bool:
@@ -392,17 +398,25 @@ func _axle(end: float) -> Vector3:
 	return Vector3(0, 0, wheels[i].at.z)
 
 
-## Drawn along by the bar. `ground` gives the height of the road.
-func tow(bar: Vector3, ground: Callable, moved: float) -> void:
+## Drawn along by the bar. `ground` gives the height of the road, `back` is the way the truck's tail points. True when the
+## car has folded up against the truck as far as it goes, as it does behind one that backs up.
+func tow(bar: Vector3, ground: Callable, moved: float, back := Vector3.ZERO) -> bool:
 	if where != "lift":
-		return
+		return false
 	var a := _axle(low_end)
 	var z := _axle(-low_end)
 	var l := absf(a.z - z.z)
 	if _tail == Vector3.INF or Vector2(_tail.x - bar.x, _tail.z - bar.z).length() > l + 3.0:
-		return
+		return false
 	var d := _tail - bar
 	d.y = 0.0
+	var folded := false
+	if back != Vector3.ZERO:
+		var out := (back * Vector3(1, 0, 1)).normalized()
+		var off := out.signed_angle_to(d.normalized(), Vector3.UP)
+		if absf(off) > FOLD:
+			d = out.rotated(Vector3.UP, signf(off) * FOLD) * l
+			folded = true
 	_tail = bar + d.normalized() * l
 	_tail.y = ground.call(_tail) + (0.12 if dolly else 0.0)
 	var f := (bar - _tail).normalized() * low_end
@@ -410,6 +424,7 @@ func tow(bar: Vector3, ground: Callable, moved: float) -> void:
 	car.global_transform = Transform3D(b, _tail - b * z)
 	if not dolly and wheels.any(func(w: Dictionary) -> bool: return w.front != (low_end > 0.0) and locked(w)):
 		dragged += moved
+	return folded
 
 
 ## Stood straight out behind the truck, after a drive that was not seen.

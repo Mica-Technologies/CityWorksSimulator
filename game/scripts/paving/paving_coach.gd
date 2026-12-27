@@ -30,7 +30,7 @@ func how() -> String:
 			"second": return "Point at it, {work}"
 			"switch": return "{work}"
 			"off": return "{down}"
-			"go", "roll": return "Hold {forward}" if step.act[0] == "go" else "{forward} and {back} to drive, {left} and {right} to change sides"
+			"go", "roll": return "Hold {forward}" if step.act[0] == "go" else "{drive} to drive, {steer} to change sides"
 	return super()
 
 
@@ -56,13 +56,14 @@ func _make() -> void:
 			_cones()
 			var kettle: Vector3 = (t.things.kettle_use as Node3D).global_position
 			var n: int = i.cracks.filter(func(c: Dictionary) -> bool: return c.sealed).size()
+			_fetch("crack_seal", i.get("melted", false) or n == 5, "One block does all five cracks.")
+			_add("melt", i.get("melted", false) or n == 5, ["second"], "Put the block in the kettle.", "It has to melt before it can go in a crack.", "", kettle)
 			_add("light", i.lit or n == 5, ["hands"], "Light the burner of the sealer kettle.", "It takes a while to heat. Blow the cracks out while you wait.", "", kettle)
 			for k in 5:
 				_add("blow%d" % k, i.cracks[k].blown, ["hold"], "Blow the crack out.", "Sealer only sticks to clean, dry stone.", "", i.cracks[k].at + Vector3(0, 0.1, 0))
 			_add("hot", n == 5 or float(i.kettle) >= 370.0, ["wait", "Watch the kettle"], "Wait until it's at 380°F.", "", "", kettle)
 			for k in 5:
-				_fetch("crack_seal", i.cracks[k].sealed)
-				_add("fill%d" % k, i.cracks[k].sealed, ["hold"], "Fill the crack.", "", "", i.cracks[k].at + Vector3(0, 0.1, 0))
+				_add("fill%d" % k, i.cracks[k].sealed, ["hold"], "Fill the crack.", "The wand feeds the hot sealer from the kettle." if k == 0 else "", "", i.cracks[k].at + Vector3(0, 0.1, 0))
 			_add("off", not i.lit, ["hands"], "Shut the burner off.", "", "", kettle)
 		"manhole":
 			var s: Dictionary = i.step
@@ -141,6 +142,8 @@ func _paver(i: Dictionary, r: Rig, over: bool) -> void:
 	_add("burn", over or r != null and r.burner, ["hands"], "Light the screed's burners.", "A cold screed drags and tears the mat.", "", r.get_meta("screed") if r else null)
 	_add("call", fed or t._dump != null, ["second"], "Radio the plant for a load.", "It only holds its heat for an hour.", "", at + Vector3(0, 1.2, 0) if at != null else null)
 	var u: Variant = t._dump.get_meta("usable") if t._dump else null
+	if t._dump != null and not fed and not i.has("load_heat"):
+		_add("gone", false, ["wait", ""], "Let the truck pull away.", "Then radio the plant for another load.", "", u)
 	_add("come", fed or t._dump != null and absf(t._dump_s - t._dump_to) < 0.1, ["wait", ""], "Wait for the truck.", "", "", u)
 	_add("feel", fed or i.has("read_load"), ["look"], "Put the thermometer into the load.", "It should be 285 to 325°F.", "", u)
 	var cold: bool = float(i.get("load_heat", 300.0)) < 250.0

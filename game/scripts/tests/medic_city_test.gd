@@ -212,6 +212,9 @@ func _do(st: Dictionary) -> void:
 	elif id in ["cpr_wait", "wait"]:
 		w._spend(15.0)
 	elif id == "release":
+		if w.active.kind == "sugar":
+			# The stretcher was brought for nothing. It has to go back in, and the walk-through says so.
+			w.unload()
 		w.release()
 	elif id == "pack":
 		# At the rear doors it can be done as well as beside the patient.
@@ -224,7 +227,7 @@ func _do(st: Dictionary) -> void:
 	elif id.begins_with("go_"):
 		await w.transport(id == "go_hot")
 		await _frames(30)
-	elif id in ["cot_out", "cot_out2", "cot_load", "cot_load2"]:
+	elif id in ["cot_out", "cot_out2", "cot_load", "cot_load2", "cot_load3"]:
 		await _go(rear + game.truck.global_basis.z * 1.4)
 		w._rear()
 	elif id == "cot_there":
@@ -237,7 +240,7 @@ func _do(st: Dictionary) -> void:
 		await _go(w.nurse.global_position + to.normalized() * 3.2 + Vector3(0, 0.1, 0))
 		game.player.face(atan2(to.x, to.z))
 		await _frames(4)
-	elif id in ["cot_back", "cot_back2"]:
+	elif id in ["cot_back", "cot_back2", "cot_back3"]:
 		await _go(rear + game.truck.global_basis.z * 1.6)
 		game.player.face(game.truck.rotation.y)
 		await _frames(4)
@@ -250,6 +253,35 @@ func _do(st: Dictionary) -> void:
 	assert(i != null)
 
 
+## A call that another player made from where they stand: the patient is there, and no second crash is set up.
+func _asked() -> void:
+	var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return q.rail.is_empty())[6]
+	var at: Vector3 = s.at + Vector3(4, 0, 3)
+	var many := game.crashes.events.size()
+	check(w.called({"at": at, "nature": "crash", "place": "Elm Street", "scene": true}, [9, 7]) and w.open.size() == 1, "another player's call is on the list")
+	check(w.called({"at": at, "nature": "crash", "place": "Elm Street", "scene": true}, [9, 7]) and w.open.size() == 1, "once")
+	w.take(w.open[0])
+	check(w.active.info.get("told", "") == "coming", "they hear that the medic is coming")
+	await w.go_to(w.active)
+	var t := 0.0
+	while w.body == null and t < 40.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	check(w.body != null and w.body.global_position.distance_to(at) < 9.0, "the patient is where they called from")
+	check(game.crashes.events.size() == many, "and nothing else is set up there")
+	if w.body:
+		await _go(w.body.global_position + Vector3(3.0, 0.2, 0))
+		for i in 600:
+			await get_tree().process_frame
+			if w.active.info.told == "there":
+				break
+		check(w.active.info.told == "there", "they hear that the medic is there: %s" % w.active.info.told)
+	w.give_up()
+	var fire: Premises.Place = game.main.premises.places[3]
+	var j := w._job_at(fire.gate(-3.0), "fire", "", false)
+	check(j.kind == "standby" and j.place == fire, "to stand by at a fire is at that fire")
+
+
 ## Other ambulances, a call passed on by a dispatcher, and a crash that the traffic made.
 func _others() -> void:
 	var at: Vector3 = game.player.global_position
@@ -257,6 +289,7 @@ func _others() -> void:
 	check(w.request_ambulance(at + Vector3(300, 0, 0), "crash") and w.open.size() == 1 and w.open[0].kind == "crash", "the medic gets the call that is passed on")
 	check(not w.request_ambulance(at + Vector3(300, 0, 0), "crash"), "once")
 	w.open.clear()
+	await _asked()
 	var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return q.rail.is_empty())[4]
 	await game.reach(s.d.name, s.at, false)
 	var e := w._stage_crash(s, 3)

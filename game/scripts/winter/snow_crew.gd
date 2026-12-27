@@ -25,7 +25,7 @@ const TRUCK_AT := Vector3(17.7, 0, 9.2)      # in the yard: where the loader rea
 const TANK_AT := Vector3(11.2, 0, 14.6)
 const HEAP := Vector3(6.2, 0, 8.4)
 const GUIDE := [
-	["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page puts you at the start of the lane, and \"Back to the salt shed\" takes you back for more. The keys for the blade and the spreader are listed beside the wheel.\nThe shovel hangs on the right side of the truck. {map} shows your streets.\nIf you can't get out of a spot, press Esc and choose \"Put me back by the plow truck\"."],
+	["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the Jobs page puts you at the start of the lane, and \"Back to the salt shed\" takes you back for more. The keys for the blade and the spreader are listed beside the wheel.\nThe shovel hangs on the right side of the truck. {map} shows your streets.\nIf you can't get out of a spot, press Esc and choose \"Put me back by the plow truck\"."],
 	["What order", "Emergency routes first: the streets to the fire stations and the hospital. Then main streets, hills and school streets. Side streets last. When it keeps snowing, go back to the top of the sheet before you start on the side streets."],
 	["Plow, then salt", "A pound of salt melts very little loose snow, so push the snow away first. Salt is for what the blade leaves behind. You can do both in one pass: the spreader is behind the blade."],
 	["Which way to throw it", "Start at the middle of the street and work out to the curb, with the blade turned right. Turned left it throws snow in front of oncoming cars."],
@@ -70,7 +70,7 @@ func _init() -> void:
 	company = "City Highway Division"
 	blurb = "Plow, salt and brine, most important streets first."
 	pitch = "You keep the city moving in winter. Load salt at the yard, plow from the middle of the street out to the curb, and salt what the blade leaves. Lay brine before a storm, take the ice off a hill, dig out a hydrant, or work a whole storm from a route sheet."
-	home = "dpw"
+	home = Maps.at("dpw")
 	levels = ["Laborer", "Plow driver", "Senior plow driver", "Storm foreman", "Winter superintendent"]
 	parts = {}
 	tools = ["Hands", "Keys", "Thermometer"]
@@ -415,10 +415,10 @@ func _raise() -> void:
 	at_job = true
 	var e: Dictionary = game.winter.field.net.edges[int(active.edge)]
 	var on_: Array = TrashRoute.on(e, active.along)
-	var h: Vector3 = _drop(active.at)
+	var h: Vector3 = _lay(active.at)
 	var out := Vector3(on_[0].x - h.x, 0, on_[0].y - h.z).normalized()
 	for k in 2:
-		var at := _drop(h + out * (0.05 if k == 0 else 1.25))
+		var at := _lay(h + out * (0.05 if k == 0 else 1.25))
 		var n := MeshInstance3D.new()
 		n.mesh = PlowModels.mound(int(active.along) + k)
 		_stand("heap%d" % k, n, at)
@@ -426,6 +426,13 @@ func _raise() -> void:
 		var u := _use("dig%d" % k, at + Vector3(0, 0.35, 0), Vector3(1.5, 0.9, 1.5), "Snow over the hydrant" if k == 0 else "Bank between the hydrant and the street", Callable(), "", _dig.bind(k), func() -> String: return "Dig" if shovel else "You need the shovel from the truck", 0.7)
 		u.reach = 3.2
 		_show_heap(k)
+
+
+## The ground at a hydrant, looked for from just above its foot: what is solid of a hydrant is far taller than the hydrant,
+## and from higher up the snow would come to lie on top of that, or on something that hangs over the sidewalk.
+func _lay(at: Vector3) -> Vector3:
+	at.y = game.main.world.ground(at, at.y, at.y + 1.0)
+	return at
 
 
 func _dig(k: int) -> void:
@@ -772,7 +779,8 @@ func marks() -> Array:
 	return [[base().at(17.7, 0.0, 9.2), "Salt shed", Color("dfe6ee")]] if base() else []
 
 
-## The sheet on the map: [the line, its color]. White is still to plow, orange still to salt, green is done.
+## The sheet on the map: [the line, its color, how it is drawn]. White is still to plow, orange dashes are still to salt,
+## and a thin green line is done.
 func ribbons() -> Array:
 	var out := []
 	if route == null:
@@ -788,7 +796,7 @@ func ribbons() -> Array:
 		var p: Array = route.net.edges[s.e].pts
 		for i in p.size() / 2:
 			pts.append(Vector3(p[i * 2], 0, p[i * 2 + 1]))
-		out.append([pts, Color.WHITE if plow else (Color("ff7a1a") if treat else UI.GREEN)])
+		out.append([pts, Color.WHITE if plow else (Color("ff7a1a") if treat else UI.GREEN), "" if plow else ("dashes" if treat else "thin")])
 	return out
 
 

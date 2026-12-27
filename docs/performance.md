@@ -101,7 +101,59 @@ At Medium and High:
 | `work_zone` | 1,941 | 3.6 M | 1,192 | 2,091 | 4.3 M | 1,706 |
 | `yard` | 1,755 | 2.6 M | 1,063 | 2,093 | 3.6 M | 1,594 |
 
-Over the budget still, at Low: triangles inside the hospital, the mall and the school and in many places outdoors, shadow
+### What is drawn simpler farther off
+
+These came after the tables above, which were not taken again. On Low, thousands of triangles in thirteen views of the city, shadows
+with them, counted without a screen (`tools/low_views.json`):
+
+| View | Before | Now |
+|---|---:|---:|
+| `downtown` | 1,125 | 777 |
+| `over_downtown` | 1,339 | 937 |
+| `roofs` | 1,202 | 788 |
+| `triple_deckers` | 1,523 | 784 |
+| `suburb` | 496 | 482 |
+| `edge_of_town` | 1,222 | 1,031 |
+| `front_headquarters` | 2,044 | 1,052 |
+| `front_station_2` | 1,731 | 961 |
+| `front_station_4` | 2,470 | 1,410 |
+| `front_hospital` | 2,173 | 1,113 |
+| `front_mall` | 2,161 | 1,071 |
+| `front_restaurant` | 2,148 | 954 |
+| `front_fuel_1` | 1,641 | 901 |
+
+- **The road crew's and the traffic control truck** are one plain shape from 65 m on (`RoadModels.far`), with the lamps that
+  burn: an arrow board is seen from down the street. `_glow` lets go of the lamps that are off. Near by they take under 70 draws
+- **The snow plow and the two tow trucks** do the same with two or three shapes, because the blade, the wing, the bed and the boom
+  move (`PlowModels.far`, `TowModels.far`): 43, 67 and 68 draws near by, 3, 2 and 2 far away.
+- **Houses, poles, transformers and street light arms** have a second model in `prefabs.mjs`, called `name~far`, for the squares farther
+  off: 170, 230 or 300 metres from the middle of the square, by the setting for detail. Give one to what stands about in hundreds.
+  Below High the simple one also throws the shadow of the other.
+- **Parked cars** get theirs from `Vehicles.plain`.
+- **People** carry simpler versions of themselves, and the engine picks one by how large they are on the screen.
+- **The vehicles that stand in the bays and the yard of a base** carry simpler versions the same way (`Plain.lighter`), worked out on
+  another thread. The furniture gets its own a little after it has been put down (`Plain.lighten`), so that no building waits for them.
+- **On Low**, small things on the walls of a building are drawn to 21 or 35 metres instead of 30 or 50. With sun shadows on Low, nothing under a
+  roof throws one.
+
+The part `low-budget` of `tools/test.mjs` counts these views again, and fails where one is more than a tenth over the 1.5 million.
+
+Inside the largest buildings one can go into (`tools/inside_views.json`, the part `inside-budget`), counted the same way. What stands
+behind a wall is counted too: the count knows no walls.
+
+| View | Before | Now |
+|---|---:|---:|
+| `in_hospital` | 1,486 | 1,394 |
+| `in_mall` | 931 | 860 |
+| `in_school` | 2,051 | 1,559 |
+| `in_signals` | 1,208 | 1,149 |
+
+- **Trees** have a `name~far` as well, with half the leaf cards, each larger. A school at the edge of the woods has four thousand of them.
+  All of a kind in a square change at once, so the way is measured from the outermost of them: none that is nearer than 100, 230 or 300 metres
+  (by the setting for detail) loses its leaves.
+- **Chairs** at desks and tables are one MultiMesh to a room, no longer one to a building, and are drawn to 36 metres and half the room.
+
+Over the budget still, at Low, by the tables above: triangles in many places outdoors, shadow
 draws in the hospital, the game's own memory from `bus_cab` on in a run that has been everywhere, and video
 memory at the end of that run. The first sight of a new kind of
 material can stop the picture for a third of a second or more while its shader is made.
@@ -112,6 +164,10 @@ Pictures inside the picture cost their surroundings again each time they are dra
 |---|---|---:|
 | The platform cameras on the metro driver's desk | 5 a second, while the train stands in a station | 790 |
 | The camera at the back of a garbage truck | 15 to 24 a second, from the driver's seat | about 500 |
+
+The two places of the street sweeping trade were measured on their own, at Low, after the tables above were taken: `sweeper`
+1,045 draws, 2.2 M triangles and 1.7 ms of script, `flood` 938 draws and 1.5 M triangles. The truck in them is 23 draws from its
+seat and 68 from outside.
 
 What was looked at and costs little: the inside of a cab is three draws, only for the vehicle the player sits in. The signs
 and cones of a work zone share their shapes. A hopper being packed, with up to 50 torn pieces in it, adds about 100 draws for
@@ -161,6 +217,27 @@ itself, so that 3.2 to 3.6 GB on Low fits, with nothing else large open, is an e
 Coming back to a building that was taken down is no worse than going there the first time (`--only=back`): for the hotel at Low
 three frames over 33 ms the first time and one the second, the longest 49 and 52 ms.
 
+## Starting and arriving
+
+From the start of the program to the title it takes 11 to 15 seconds without a window on a computer with a load of about
+100, and 8 to 9 with a load of 10. The largest parts at the high load:
+
+- 5 to 7 seconds pass before the first line of ours runs. The engine reads every script in that time.
+- 2 seconds for the map, its streets, its traffic and its trains.
+- 2 seconds to add the game, nearly all of it for the radio and cell sites, which are built in full.
+- 2 seconds until the city stands ready around the player. This was 4 to 4.7 seconds. The signals now run forward side by
+  side and are drawn side by side, and all the squares go in at once while somebody stands waiting for them. A jump
+  across the map gains from it in the same way.
+
+The squares themselves are read in a few hundredths of a second, so there is nothing to gain by asking for them earlier.
+A large building goes up in pieces of 3.5 milliseconds, and each piece has to be small for that to help. The longest frame
+while the hospital goes up was 127 to 178 milliseconds and is now 54 to 94, without a window at a load of about 100. What
+hides in a long piece is mostly a search through all the walls or lamps of the building for each thing in it: look only
+at what is near. What is left is furniture and devices that are drawn for the first time, up to 90 milliseconds each at
+that load.
+
+Automated runs build a whole building in one frame; add `--patient` to measure what a player gets.
+
 ## Measuring
 
 ```
@@ -168,7 +245,7 @@ godot --path game -- --auto=perf --quality=0
 node tools/perf.mjs low
 ```
 
-It visits twenty-three places, each with its own hour, weather and seed, waits for everything to be there and watches for
+It visits twenty-five places, each with its own hour, weather and seed, waits for everything to be there and watches for
 ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `medium` and `high` are the labels unless
 `--label=` says otherwise. A run takes about eight minutes, longer on High. `--quick=1` does three places in about one.
 
@@ -182,6 +259,7 @@ ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `
 | `--only=visit` | twenty-two buildings in turn, and what is held after each; `--held=1` says whose shapes they are, `--places=hotel,street` picks some |
 | `--only=back` | the frames while a building goes up the first time and again; `--places=` says which |
 | `--only=pictures` | how much video memory each graphics setting takes, by turning it off |
+| `--only=trades` | goes to a job of each trade and watches there; `--places=tow,snow` picks trades, `--kinds=3` how many kinds of job each |
 | `--only=chunks` | how long the pieces of a map square and of a signal take |
 | `--pics=1` | a picture of each place in `.tmp/a/` |
 
@@ -199,6 +277,20 @@ pipelines were being made. Settings, Graphics has a readout of the same numbers 
 
 `--headless` works too, for script times and node counts alone.
 
+The cars, their drivers and the signals by themselves, without a window:
+
+```
+godot --headless --path game res://scenes/flow_bench.tscn -- --test --minutes=1
+```
+
+It plays the same five minutes of traffic every time and prints microseconds for a step of each part, with a number at
+the end of each line made of where every car went. Work that is only meant to be faster leaves that number as it was, so
+compare it before anything else. Compare with the commit that yours is really based on: one more kind of car on the
+road makes every number another one.
+
+Times mean little on a busy computer. Look at the load first, run before and after in turn more than once, and believe a
+difference only when it is larger than the one between two runs of the same code.
+
 ## Rules
 
 - Nothing that is out of sight or idle does anything each frame. Turn `_process` off until it is needed.
@@ -212,5 +304,7 @@ pipelines were being made. Settings, Graphics has a readout of the same numbers 
 - Lamps fade with distance and only the nearest few cast shadows.
 - Big things are built on a thread or a piece in each frame. Never ask a mesh for its arrays while playing, least of all
   from a thread: it waits for the renderer. Keep the arrays instead.
+- A thing that sleeps while nobody is near must still show what another player does to it. Put a new line of a signal
+  cabinet with the lamps, which are looked at four times a second; `smooth` checks this from across the street.
 - Free what you make. The benchmark counts nodes that belong to nobody.
 - Say what a feature costs when you propose it: run the benchmark before and after.

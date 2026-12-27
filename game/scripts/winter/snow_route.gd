@@ -6,13 +6,13 @@ extends RefCounted
 
 const WORD := ["", "Emergency route", "Main street or hill", "Side street"]
 const HILL := 0.035                  # steeper than this is a hill
-const NEEDS := ["station_2", "station_3", "station_4", "hospital", "headquarters"]
-const SCHOOLS := ["school", "city_school"]
 
 var field: SnowField
 var net: Dictionary
 var streets: Array = []              # {e, name, pri, why, miles}, in the order of the sheet
 var jobs: Array = []                 # {e, side, k, pri, lane, name}: one lane of one street
+var _runs := {}                      # lane -> how it runs
+var _long := {}                      # lane -> how long it is
 
 
 func _init(f: SnowField) -> void:
@@ -20,14 +20,19 @@ func _init(f: SnowField) -> void:
 	net = f.net
 
 
+## Whether a building's street has to be open at all hours.
+static func needs(p: Dictionary) -> bool:
+	return p.plan == "fire_station" or p.id in [Maps.at("hospital"), Maps.at("headquarters")]
+
+
 ## How soon a street is plowed: [1 to 3, why].
 static func priority(n: Dictionary, e: int, steep := 0.0) -> Array:
 	var d: Dictionary = n.edges[e]
 	for p: Dictionary in n.get("premises", []):
 		if int(p.e) == e:
-			if p.id in NEEDS:
+			if needs(p):
 				return [1, "%s is on it" % p.name]
-			if p.id in SCHOOLS:
+			if p.plan in ["school", "city_school"]:
 				return [2, "school zone"]
 	if d.cls in ["major", "main"]:
 		return [1, "arterial"]
@@ -157,7 +162,7 @@ func plan_street(home: Vector2, rng: RandomNumberGenerator, steep: bool, most :=
 func plan_storm(yard: int, home: Vector2, rng: RandomNumberGenerator, long := 1900.0) -> bool:
 	var near := []
 	for p: Dictionary in net.get("premises", []):
-		if p.id in NEEDS:
+		if needs(p):
 			near.append([Vector2(p.origin[0], p.origin[2]).distance_to(home), int(p.e), p.name])
 	near.sort()
 	if near.is_empty():
@@ -238,15 +243,22 @@ func next(at: Vector3, facing: Vector3, what: String) -> Dictionary:
 	return best
 
 
+## How a lane runs. The walk-through and the miles ask for all of the sheet in every frame, so it is looked up once.
+func _run(j: Dictionary) -> PackedVector3Array:
+	if not _runs.has(j.lane):
+		_runs[j.lane] = Streets.lane(net, j.lane)
+	return _runs[j.lane]
+
+
 ## Where a lane begins and the way it runs.
 func start(j: Dictionary) -> Array:
-	var p := Streets.lane(net, j.lane)
+	var p := _run(j)
 	return [p[0], (p[1] - p[0]).normalized()]
 
 
 ## The place on a lane nearest to a point: [how far along, how far off, the way it runs there].
 func nearest(j: Dictionary, at: Vector3) -> Array:
-	var p := Streets.lane(net, j.lane)
+	var p := _run(j)
 	var best := [0.0, 1e9, Vector3.FORWARD]
 	var s := 0.0
 	for i in p.size() - 1:
@@ -270,7 +282,7 @@ func run_up(j: Dictionary) -> Array:
 
 ## A place so far along a lane: [where, the way it runs].
 func along(j: Dictionary, s: float) -> Array:
-	var p := Streets.lane(net, j.lane)
+	var p := _run(j)
 	for i in p.size() - 1:
 		var a := p[i]
 		var b := p[i + 1]
@@ -282,11 +294,13 @@ func along(j: Dictionary, s: float) -> Array:
 
 
 func length(j: Dictionary) -> float:
-	var p := Streets.lane(net, j.lane)
-	var s := 0.0
-	for i in p.size() - 1:
-		s += Vector2(p[i].x - p[i + 1].x, p[i].z - p[i + 1].z).length()
-	return s
+	if not _long.has(j.lane):
+		var p := _run(j)
+		var s := 0.0
+		for i in p.size() - 1:
+			s += Vector2(p[i].x - p[i + 1].x, p[i].z - p[i + 1].z).length()
+		_long[j.lane] = s
+	return _long[j.lane]
 
 
 ## How far the sheet has come, for one priority or for all: {plowed, treated, bare, brined}, by length.

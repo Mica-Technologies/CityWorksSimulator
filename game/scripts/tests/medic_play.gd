@@ -30,11 +30,13 @@ func call_(part: String) -> void:
 		await follow(k)
 
 
+## Seconds of the game's own time: a busy machine gets through fewer of them than the clock on the wall says.
 func fast(seconds: float) -> void:
 	Engine.time_scale = 6.0
-	var end := Time.get_ticks_msec() + int(seconds / 6.0 * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var gone := 0.0
+	while gone < seconds:
 		await t.get_tree().process_frame
+		gone += t.get_process_delta_time()
 	Engine.time_scale = 1.0
 
 
@@ -69,9 +71,10 @@ func follow(kind: String) -> void:
 		if st.id in ["walk", "cot_move", "cpr", "cot_out2", "handover", "gloves"] and not _shot.has(kind + st.id):
 			_shot[kind + st.id] = true
 			await t.pic("md_%s_%s" % [kind, st.id])
-			if st.id == "walk":
+			# Whoever has just left the call and come back stands before it again.
+			if st.id == "walk" and is_instance_valid(w.body):
 				await view("md_%s_side" % kind, w.body.global_transform * Vector3(1.9, 1.6, -1.6), w.body.global_position + Vector3(0, 0.5, 0))
-			elif st.id == "cot_move":
+			elif st.id == "cot_move" and is_instance_valid(w.cot):
 				await view("md_%s_cot" % kind, w.cot.global_transform * Vector3(1.6, 1.3, -0.3), w.cot.global_transform * Vector3(0, 0.5, 0.2))
 		if st.id.begins_with("team_") and kind in ["chest", "crash"] and not _shot.has(kind + "in"):
 			_shot[kind + "in"] = true
@@ -187,7 +190,7 @@ func obey(st: Dictionary, kind: String) -> void:
 				p.perch.lower.call()
 				await t.frames(3)
 			if id.begins_with("cot_") and w.active.info.push:
-				w._cot_act() if id != "cot_load" and id != "cot_load2" else w.load_()
+				w._cot_act() if id not in ["cot_load", "cot_load2", "cot_load3"] else w.load_()
 				return
 			var u := await aim(st, st.at)
 			if u == null:
@@ -224,7 +227,7 @@ func stands(q: Vector3) -> bool:
 
 ## Walks with the stretcher in front until the step is done.
 func push_to(st: Dictionary) -> void:
-	var to: Vector3 = (st.at as Node3D).global_position if st.id != "cot_back" and st.id != "cot_back2" else game.truck.global_transform * Vector3(0, 0, 4.9)
+	var to: Vector3 = (st.at as Node3D).global_position if st.id not in ["cot_back", "cot_back2", "cot_back3"] else game.truck.global_transform * Vector3(0, 0, 4.9)
 	for i in 16:
 		var a := i * TAU / 16.0
 		var q := to + Vector3(cos(a), 0, sin(a)) * 3.1

@@ -4,7 +4,7 @@ extends CrewCoach
 ## What it says is worked out from the train itself, so it is right wherever the train is.
 
 const LESSONS := {
-	"metro_first": ["Your first train", "Check a train in the yard, take it out and run four stations to Canal Landing.", "first"],
+	"metro_first": ["Your first train", "Check a train in the yard, take it out and run {count} stations to {first}.", "first"],
 	"metro_stops": ["Stops, doors and time", "Take over a train downtown and bring it to the end of the line on time.", "relief"],
 	"metro_door": ["A door that won't close", "Find the door, lock it out of use and get going again.", "door"],
 	"metro_red": ["A signal stuck at red", "Wait, call control and pass it the safe way.", "held"],
@@ -28,8 +28,8 @@ func how() -> String:
 	match step.act[0]:
 		"notch": return "{train_power}  more power    {train_brake}  more brake"
 		"doors": return "Hold %s" % ("{train_left}" if step.act[1] == "left" else "{train_right}")
-		"walk": return "{forward} {left} {back} {right}  walk"
-		"ride": return "{forward} {left} {back} {right}  walk through the train"
+		"walk": return "{move}  walk"
+		"ride": return "{move}  walk through the train"
 		"stand": return "{train_stand}  stand up"
 		"wait": return ""
 	return super.how()
@@ -105,7 +105,7 @@ func _yard(c: MetroTrade, t: MetroTrain, j: Dictionary) -> void:
 
 func _relief(c: MetroTrade, t: MetroTrain, j: Dictionary) -> void:
 	var near: bool = c.game.player.global_position.distance_to(j.at) < 60.0 or c.aboard() or t != null
-	_add("drive", near, ["drive"], "Get to %s." % j.spot, "{map} shows the way. \"Skip the drive\" on the job page takes you there.", "", j.at)
+	_add("drive", near, ["drive"], "Get to %s." % j.spot, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there.", "", j.at)
 	_add("wait", t != null and (not t.ai or t.trip.get("hold", false)), ["wait"], "Wait for your train near the front of the platform.", "The operator hands it over to you when it stops.", "", j.at)
 	if t == null or not t.ai:
 		return

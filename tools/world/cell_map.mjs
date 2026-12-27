@@ -1,4 +1,4 @@
-// The phone carrier's sites on a finished map: towers of its own, a downtown roof, a place on the water tower, and
+// The phone carrier's sites on a finished map: towers of its own, a downtown roof, a place on the water tower (or a pole beside the tank), and
 // small cells on street lights. Writes cell.json beside world.json, after radio.json is there.
 //   node tools/world/cell_map.mjs [map]
 import fs from 'node:fs';
@@ -21,6 +21,9 @@ export function writeCell(dir, MAP, map = survey(dir)) {
 		const c = at(0, 0), top = Math.max(...[[2, 0], [6, 0], [2, 7], [6, 7], [4, 3]].map((q) => ground(...at(...q))));
 		sites.push({ id: 'water', name: 'Water Tower', kind: 'water', p: [c[0], top + 0.05, c[1]], ground: tower.p[1], height: 36, turn, foot: tower.p[1] });
 	}
+	// Where a wide tank on the ground stands in for the tower there is nothing high to hang antennas on: a pole of its own, by the tank.
+	const tank = !tower && W.water?.tower?.tank ? W.water.tower : null;
+	if (tank) sites.push(place({ id: 'water', name: 'Water Tank', kind: 'monopole', at: [tank.p[0], tank.p[2]], height: 24, not: radio.map((q) => [q.p[0], q.p[2]]) }));
 	// Small cells where people walk: near the middle first, and not on each other's heels.
 	const small = [];
 	for (const l of lamps.filter((q) => 'downtown mill office retail urban'.split(' ').includes(districtAt([q.p[0], q.p[2]]))).sort((a, b) => Math.hypot(a.p[0] - mid[0], a.p[2] - mid[1]) - Math.hypot(b.p[0] - mid[0], b.p[2] - mid[1]))) {
@@ -30,6 +33,7 @@ export function writeCell(dir, MAP, map = survey(dir)) {
 		for (const e of W.edges) if (e.name) for (let i = 0; i < e.pts.length; i += 2) { const d = Math.hypot(e.pts[i] - l.p[0], e.pts[i + 1] - l.p[2]); if (d < near) { near = d; street = e.name; } }
 		small.push({ id: `s${small.length + 1}`, street, p: l.p.map((v) => +v.toFixed(3)), f: l.f.map((v) => +v.toFixed(4)), pole: l.name });
 	}
+	if (small.length < 3) throw new Error(`${MAP.id}: ${small.length} small cells, and the cell trade needs three`);
 	fs.writeFileSync(path.join(dir, 'cell.json'), JSON.stringify({ format: 1, sites, small }));
 	return { sites, small };
 }

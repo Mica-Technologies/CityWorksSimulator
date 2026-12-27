@@ -26,6 +26,11 @@ const SURFACES := {
 	"brick": [4, Color(0.55, 0.27, 0.2), Color(0.72, 0.7, 0.66), 1.0, 0.9],
 	"brick_tan": [4, Color(0.74, 0.62, 0.47), Color(0.78, 0.76, 0.72), 1.0, 0.9],
 	"brick_brown": [4, Color(0.40, 0.23, 0.17), Color(0.56, 0.52, 0.47), 1.0, 0.9],
+	# Plaster over block, with a darker band at the foot of the wall: the alt color.
+	"stucco_sand": [10, Color(0.74, 0.62, 0.45), Color(0.47, 0.35, 0.24), 1.0, 0.95],
+	"stucco_cream": [10, Color(0.80, 0.74, 0.62), Color(0.58, 0.44, 0.31), 1.0, 0.95],
+	"stucco_clay": [10, Color(0.60, 0.41, 0.28), Color(0.40, 0.25, 0.17), 1.0, 0.95],
+	"stucco_trim": [0, Color(0.52, 0.36, 0.24), Color(0.5, 0.5, 0.5), 1.0, 0.95],
 	"precast": [5, Color(0.76, 0.73, 0.67), Color(0.5, 0.5, 0.5), 40.0, 0.9],
 	"concrete": [5, Color(0.62, 0.62, 0.6), Color(0.5, 0.5, 0.5), 1.5, 0.9],
 	"wood": [6, Color(0.55, 0.38, 0.22), Color(0.3, 0.2, 0.12), 1.0, 0.6],
@@ -234,18 +239,22 @@ func build(map_data: Dictionary) -> void:
 		await _floor(f)
 	for r in map.get("roofs", []):
 		_roof(r)
+		await _breathe()
 	if not shell:
 		for s in map.get("stairs", []):
 			_stairs(s)
+			await _breathe()
 		for s in map.get("switchbacks", []):
-			Stairwell.build(self, s)
+			await Stairwell.build(self, s)
+			await _breathe()
 	_place_occluder()
+	await _breathe()
 	for p in map.get("props", []):
 		if not shell or _open_air(p):
 			_prop(p)
 			await _breathe()
 	if in_town and not shell:
-		_gather_indoors()
+		await _gather_indoors()
 	await joined.finish()
 	pending_devices = map.get("devices", []).duplicate()
 
@@ -284,6 +293,7 @@ func _gather_indoors() -> void:
 		if c is Node3D and c != indoors and not (c is Door) and not (c is OccluderInstance3D) and _well_inside(c.position):
 			root.remove_child(c)
 			indoors.add_child(c)
+		await _breathe()
 
 
 ## Inside a room and clear of its walls, so the outside walls and what is in them stay.
@@ -334,7 +344,7 @@ func _box_mesh(size: Vector3) -> BoxMesh:
 static func fade_far(mi: MeshInstance3D) -> void:
 	var size := mi.get_aabb().size[mi.get_aabb().size.max_axis_index()]
 	if size < 1.6:
-		mi.visibility_range_end = 30.0 if size < 0.6 else 50.0
+		mi.visibility_range_end = (30.0 if size < 0.6 else 50.0) * (0.7 if GameState.g_detail == 0 else 1.0)
 		mi.visibility_range_end_margin = 3.0
 
 
@@ -404,7 +414,7 @@ func _floor(f: Dictionary) -> void:
 	if shell:
 		for w in _walls:
 			if w.get("exterior", false):
-				_wall(w, y, h)
+				await _wall(w, y, h)
 		return
 	for room in f.get("rooms", []):
 		var r: Array = room.rect
@@ -431,9 +441,9 @@ func _floor(f: Dictionary) -> void:
 		ceilings.wall_lights(room, y)
 		await _breathe()
 	for w in _walls:
-		_wall(w, y, h)
+		await _wall(w, y, h)
 		await _breathe()
-	_open_boundaries(f.get("walls", []), y)
+	await _open_boundaries(f.get("walls", []), y)
 
 
 ## Rooms that meet with no wall between them (a lobby opening onto a corridor) are one open
@@ -441,6 +451,7 @@ func _floor(f: Dictionary) -> void:
 func _open_boundaries(walls: Array, y: float) -> void:
 	var first := _all_rooms.size() - _rooms.size()
 	for i in range(first, _all_rooms.size()):
+		await _breathe()
 		for j in range(i + 1, _all_rooms.size()):
 			var ra: Array = _all_rooms[i].rect
 			var rb: Array = _all_rooms[j].rect
@@ -460,13 +471,16 @@ func _open_boundaries(walls: Array, y: float) -> void:
 						segs.append([Vector2(x0, pair[0]), Vector2(x1, pair[0])])
 			var top: float = minf(_all_rooms[i].ceil_y, _all_rooms[j].ceil_y) - y
 			for s in segs:
+				# Only the walls along this edge can cover it.
+				var edge := Rect2(s[0], Vector2.ZERO).expand(s[1]).grow(0.2)
+				var along := walls.filter(func(w: Dictionary) -> bool: return edge.intersects(Rect2(Vector2(w.a[0], w.a[1]), Vector2.ZERO).expand(Vector2(w.b[0], w.b[1])).grow(0.05)))
 				var length: float = s[0].distance_to(s[1])
 				var steps := int(ceil(length / 0.1))
 				var run_start := -1.0
 				for k in steps + 1:
 					var t := minf(k * 0.1, length)
 					var p: Vector2 = s[0].lerp(s[1], t / length)
-					var open := k < steps and not _wall_covers(walls, p)
+					var open := k < steps and not _wall_covers(along, p)
 					if open and run_start < 0.0:
 						run_start = t
 					elif not open and run_start >= 0.0:
@@ -652,6 +666,8 @@ func _wall(w: Dictionary, y: float, h: float) -> void:
 	var dir := (b - a) / length
 	var inside: String = w.get("surface", "paint")
 	var outside: String = w.get("outside", "brick" if ext else inside)
+	if ext and in_town:
+		outside = Scenery.look().outside.get(outside, outside)
 	var openings: Array = w.get("openings", []).duplicate()
 	openings.sort_custom(func(p, q): return p.at < q.at)
 	var cursor := 0.0
@@ -699,6 +715,8 @@ func _wall(w: Dictionary, y: float, h: float) -> void:
 				_door_frame(mid, dir, ow, y, top, t, "frame_paint")
 			_room_sign(w, mid, dir, ow, t, y, top, float(o.at), length, openings, o)
 		cursor = start + ow
+		# A corridor wall has a dozen doors in it.
+		await _breathe()
 	_wall_piece(a, dir, cursor, length, y, y + wh, t, inside, outside, ext, length)
 
 
@@ -911,6 +929,8 @@ func _roof(r: Dictionary) -> void:
 	var par: float = r.get("parapet", 0.6)
 	if par > 0.0:
 		var s: String = r.get("edge", "brick")
+		if in_town:
+			s = Scenery.look().edge.get(s, s)
 		# A little proud of the roof slab it stands on, so their faces never coincide.
 		var lo := Vector2(rect[0] - 0.212, rect[1] - 0.212)
 		var hi := Vector2(rect[2] + 0.212, rect[3] + 0.212)
@@ -1068,26 +1088,37 @@ func _table(lo: Vector3, hi: Vector3) -> void:
 
 
 ## A chair at every seat people use (Crowd's seats, beside tables and desks; booths have their
-## own benches), facing in. One MultiMesh for the lot; no collision, so the floor plan people
-## walk on is unchanged. The map's "chairs" picks the style: "dining" or the stacking kind.
+## own benches), facing in. One MultiMesh to a room, which is left out from far off like the rest of the furniture and
+## gets simpler by itself before that; no collision, so the floor plan people walk on is unchanged. The map's "chairs"
+## picks the style: "dining" or the stacking kind.
 func add_chairs(seats: Dictionary) -> void:
-	var xforms: Array[Transform3D] = []
+	var model: Mesh
 	for ri in seats:
+		var xforms: Array[Transform3D] = []
 		for s in seats[ri]:
 			if not s.get("bench", false) and not s.get("own", false):
 				xforms.append(Transform3D(Basis(Vector3.UP, float(s.yaw)), s.pos))
-	if xforms.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = Props.chair(map.get("chairs", ""), self)
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Chairs"
-	mmi.multimesh = mm
-	root.add_child(mmi)
+		if xforms.is_empty():
+			continue
+		if model == null:
+			model = Props.chair(map.get("chairs", ""), self)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = model
+		mm.instance_count = xforms.size()
+		var room := AABB(xforms[0].origin, Vector3.ZERO)
+		for i in xforms.size():
+			mm.set_instance_transform(i, xforms[i])
+			room = room.expand(xforms[i].origin)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Chairs"
+		mmi.multimesh = mm
+		mmi.visibility_range_end = CHAIRS_TO + room.size.length() / 2.0
+		mmi.visibility_range_end_margin = 3.0
+		(indoors if indoors and _well_inside(xforms[0].origin + Vector3.UP * 0.2) else root).add_child(mmi, true)
+
+
+const CHAIRS_TO := 36.0              # metres, as Premises has it for things of their size
 
 
 # ---------------------------------------------------------------- devices
@@ -1191,22 +1222,58 @@ func clear_of_lights(at: Vector3) -> Vector3:
 	return at if _clear_step(at) == at else from
 
 
+## The lamps on the ceilings, by squares: a hospital has more than a thousand, and each of its sprinklers asks.
+const OVER := 3.0
+var _over_at := {}                  # square: the numbers of the lamps that reach into it, in order
+var _over_n := 0
+
+
+## The lamps that a point may be under, by number. More than one storey may be among them.
+func lights_near(x: float, z: float) -> Array:
+	while _over_n < light_panels.size():
+		var lp := light_panels[_over_n]
+		var pad := Vector2.ONE * maxf(LIGHT_CLEARANCE, 0.25)
+		var a := Vector2i(((lp.lo - pad) / OVER).floor())
+		var b := Vector2i(((lp.hi + pad) / OVER).floor())
+		for i in range(a.x, b.x + 1):
+			for k in range(a.y, b.y + 1):
+				(_over_at.get_or_add(Vector2i(i, k), []) as Array).append(_over_n)
+		_over_n += 1
+	return _over_at.get(Vector2i(floori(x / OVER), floori(z / OVER)), [])
+
+
 func _clear_step(at: Vector3) -> Vector3:
-	for lp in light_panels + ceilings.beams:
-		if absf(lp.y - at.y) > 0.5:
-			continue
-		var pad: float = lp.get("pad", LIGHT_CLEARANCE)
-		var lo: Vector2 = lp.lo - Vector2.ONE * pad
-		var hi: Vector2 = lp.hi + Vector2.ONE * pad
-		if at.x <= lo.x or at.x >= hi.x or at.z <= lo.y or at.z >= hi.y:
-			continue
-		var c: Vector2 = (lp.lo + lp.hi) / 2.0
-		var size: Vector2 = lp.hi - lp.lo
-		if size.x < size.y:
-			# Narrow in x: step aside in x.
-			at.x = hi.x + 0.02 if at.x >= c.x else lo.x - 0.02
-		else:
-			at.z = hi.y + 0.02 if at.z >= c.y else lo.y - 0.02
+	var l := lights_near(at.x, at.z)
+	var n := 0
+	while n < l.size():
+		var now := _aside(at, light_panels[l[n]])
+		n += 1
+		if now != at:
+			at = now
+			# Aside, and perhaps into the next square: on with those there that come after this one.
+			var after: int = l[n - 1]
+			l = lights_near(at.x, at.z)
+			n = l.bsearch(after, false)
+	for lp in ceilings.beams:
+		at = _aside(at, lp)
+	return at
+
+
+func _aside(at: Vector3, lp: Dictionary) -> Vector3:
+	if absf(lp.y - at.y) > 0.5:
+		return at
+	var pad: float = lp.get("pad", LIGHT_CLEARANCE)
+	var lo: Vector2 = lp.lo - Vector2.ONE * pad
+	var hi: Vector2 = lp.hi + Vector2.ONE * pad
+	if at.x <= lo.x or at.x >= hi.x or at.z <= lo.y or at.z >= hi.y:
+		return at
+	var c: Vector2 = (lp.lo + lp.hi) / 2.0
+	var size: Vector2 = lp.hi - lp.lo
+	if size.x < size.y:
+		# Narrow in x: step aside in x.
+		at.x = hi.x + 0.02 if at.x >= c.x else lo.x - 0.02
+	else:
+		at.z = hi.y + 0.02 if at.z >= c.y else lo.y - 0.02
 	return at
 
 

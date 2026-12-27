@@ -752,7 +752,7 @@ func _walls_inside() -> void:
 	RadioArt.put(sw, sk, 12.0)
 	_use(_inside, "panel", on.call(1.5, -1.55, 0.09), Vector3(0.14, 0.72, 0.42), "Street power panel", "", "", "", "", "ac")
 	_use(_inside, "transfer", on.call(1.5, -0.95, 0.11), Vector3(0.18, 0.72, 0.52), func() -> String: return "Transfer switch: on %s" % {"utility": "street power", "generator": "the generator", "none": "nothing"}[site.rec.power.source])
-	_use(_inside, "lead", on.call(1.52, -0.42, 0.06), Vector3(0.10, 0.26, 0.20), func() -> String: return "Air conditioner %d leads. %.0f C in here" % [int(site.rec.air.lead), float(site.rec.air.temp)], "Switch the lead to the other one", "turn", "", "", "temp")
+	_use(_inside, "lead", on.call(1.52, -0.42, 0.06), Vector3(0.10, 0.26, 0.20), func() -> String: return "Air conditioner %d leads. %.0f °F in here" % [int(site.rec.air.lead), float(site.rec.air.temp) * 1.8 + 32.0], "Switch the lead to the other one", "turn", "", "", "temp")
 	_use(_inside, "lights", on.call(1.22, -2.28, 0.02), Vector3(0.05, 0.14, 0.10), "Lights", func() -> String: return "Turn them off" if lights_on else "Turn them on", "turn")
 	_use(_inside, "keypad", on.call(1.45, -2.05, 0.03), Vector3(0.06, 0.18, 0.14), func() -> String: return "Door alarm: " + ("armed" if site.rec.door.armed else "off"), func() -> String: return "Turn it off" if site.rec.door.armed else "Arm it", "turn", func() -> String: return "" if site.rec.door.wire else "Run a new wire", "wire", "door")
 	_use(_inside, "log", on.call(1.42, -0.12, 0.03), Vector3(0.06, 0.32, 0.24), "Site log")
@@ -1068,15 +1068,15 @@ func _antennas(side: Callable, h: float) -> void:
 	# Dishes toward the sites this one talks to.
 	var far: Array[RadioSite] = []
 	if site.rec.link.kind == "microwave":
-		far.append(net.site("central"))
-	elif site.kind == "roof":
+		far.append(net.prime())
+	elif site == net.prime():
 		for s in net.sites:
 			if s.rec.link.kind == "microwave":
 				far.append(s)
 	for i in far.size():
 		var to := (far[i].pos + Vector3(0, far[i].tower, 0)) - (site.pos + Vector3(0, h - 8.0, 0))
 		to = to.rotated(Vector3.UP, -site.turn).normalized()
-		var dy := h - 8.0 if site.kind != "roof" else 1.35 + i * 1.15
+		var dy := h - 8.0 - i * 1.15 if site.kind != "roof" else 1.35 + i * 1.15
 		_dish("dish" if i == 0 else "dish%d" % (i + 1), side.call(dy, atan2(to.z, to.x)), to)
 	# The red lamp.
 	if site.rec.light.fitted:
@@ -1386,7 +1386,7 @@ func read(probe: String) -> String:
 		"clock_ma": return "%.0f mA" % float(m.clock_ma)
 		"delay": return "%+.0f microseconds" % float(m.delay)
 		"link", "fibre": return "%.0f dBm%s" % [float(m.light), "" if float(m.break_m) <= 0.0 else ". The glass ends at %.0f m" % float(m.break_m)]
-		"temp": return "%.0f C" % float(m.temp)
+		"temp": return "%.0f °F" % (float(m.temp) * 1.8 + 32.0)
 		"sensitivity": return "%.0f dBm" % RadioTools.sensitivity(site, "antenna", net.hour)
 		"spectrum": return "Noise floor %.0f dBm" % site.noise_floor(net.hour)
 		"repeater": return "%.0f W out. Hears %.0f dBm" % [50.0 * float(net.repeaters[plain].amp) if net.repeaters[plain].on and site.powered() else 0.0, RadioTools.repeater_sensitivity(net, plain, false)]

@@ -36,6 +36,7 @@ func _ready() -> void:
 		await _radio()
 		for c: Crew in [game.water, game.power, game.cell, game.radio]:
 			_career(c)
+		_guides()
 	print("utilities: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -44,6 +45,20 @@ func _begin(c: Crew) -> void:
 	await game._begin_crew(c, "practice")
 	c.set_process(false)
 	c.open.clear()
+
+
+## The guide of every trade, with the pages they share: each key in it has a name, and no page comes twice.
+func _guides() -> void:
+	var was := game.trade
+	for c: Crew in game.crews.values():
+		game.trade = c.id
+		var pages: Array = c.guide + Guide.shared(game)
+		var titles := pages.map(func(p: Array) -> String: return p[0])
+		ok(Guide.TOGETHER[0] in titles and (Guide.BICYCLE[0] in titles) == (c.id != "dispatch"), "%s: the guide has the shared pages" % c.id)
+		ok(titles.all(func(t: String) -> bool: return titles.count(t) == 1), "%s: no page comes twice" % c.id)
+		for p: Array in pages + [Guide.FUEL, Guide.FOOD]:
+			ok("{" not in Keys.fill(p[1]), "%s, %s: every key has a name" % [c.id, p[0]])
+	game.trade = was
 
 
 ## A career is kept and comes back as it was. In memory: nothing is written where a player's careers are.
@@ -83,6 +98,8 @@ func _water() -> void:
 	var w := game.water
 	var net := w.net
 	await _begin(w)
+	for q: Array in [["clamp_6", "a 6-inch repair clamp"], ["clamp_8", "an 8-inch repair clamp"], ["chlorine", "a jug of chlorine and swabs"], ["patch", "a bag of cold patch"]]:
+		ok(Kit.a(q[0]) == q[1], "%s, not %s" % [q[1], Kit.a(q[0])])
 	# Against going once through every hydrant on this computer, however busy it is.
 	var scan := _cost(9, func() -> void:
 		for h in net.hydrants.size():
@@ -274,6 +291,7 @@ func _power() -> void:
 	await _begin(w)
 	for q: Array in [["LED driver", "an LED driver"], ["RF warning sign", "an RF warning sign"], ["relay", "a relay"], ["overhead camera", "an overhead camera"], ["25 kVA transformer", "a 25 kVA transformer"]]:
 		ok(Kit.an(q[0]) == q[1], "%s, not %s" % [q[1], Kit.an(q[0])])
+	ok(Kit.a("connector") == "a set of service connectors", "connectors come by the set: " + Kit.a("connector"))
 	for type: String in w.parts:
 		ok(not Kit.low(type).contains("led ") and not Kit.low(type).contains("kva"), "short names keep their capitals: " + Kit.low(type))
 	for k: String in w.kinds():

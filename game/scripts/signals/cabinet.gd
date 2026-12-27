@@ -13,6 +13,9 @@ const COLOURS := ["R", "Y", "G"]
 
 ## How the monitor names each fault, and whether only the RESET button clears it.
 const LATCHED := ["CONFLICT", "RED FAIL", "DUAL IND", "SHORT YELLOW", "PROGRAM CARD"]
+const SAG := 6.4                    # volts a tired supply loses when it is warm
+const WARMS := 120.0                # seconds from cold to warm with the signal running
+const COOLS := 60.0
 const TRIP := {"CONFLICT": 0.35, "RED FAIL": 0.85, "DUAL IND": 0.40, "CVM": 0.15, "24V-1": 0.15}
 
 var ctl: Controller
@@ -24,6 +27,9 @@ var bike_ch := 0                    # the channel its bicycle faces hang on, or 
 # --- power and switches
 var utility := true
 var battery := {}                   # empty where there is none: {cap, left} in seconds
+var bbs := {"in": true, "bad": {}}         # the batteries of it: bad = {"dead": true}
+var bypass := false                 # the backup is switched out, so that its batteries can be changed
+var bbs_open := false               # the door of its cabinet, where that is one to open
 var generator := false              # one stands beside the cabinet, plugged in and running
 var inlet := "LINE"                 # the transfer switch: "LINE" or "GEN", never both
 var breaker := {"main": true, "signal": true, "aux": true}
@@ -33,7 +39,8 @@ var sw := {"controller": true, "stop_time": "AUTO", "flash": false, "police_flas
 var ls: Array[Dictionary] = []      # load switches, 1-16: bad = {"R": "open"|"short"|"weak"}
 var ftr: Array[Dictionary] = []     # flash transfer relays, 1-6; relay n moves channels 2n-1 and 2n, or their equals
 var flasher := {"in": true, "bad": {}}      # bad = {"1": true, "2": true}
-var supply := {"in": true, "bad": {}}
+var supply := {"in": true, "bad": {}}       # bad = {"dead": true}, {"low": volts} or {"tired": true}, which sags as it warms up
+var warm := 0.0                     # how far a tired supply has warmed up, 0 to 1
 var unit_kind := "shelf"               # which controller it takes: a shelf unit, or one that slides in a rack
 var unit := {"in": true, "bad": {}}         # the controller: bad = {"dead": true} or {"screen": true}
 var contactor := {"in": true, "bad": {}}
@@ -129,6 +136,18 @@ func key(a: int, b: int) -> String:
 	return "%d-%d" % [mini(a, b), maxi(a, b)]
 
 
+## The same, for the monitor, which asks about every pair that runs ten times a second at every signal.
+static var _keys: Array[String] = []
+
+func _key(a: int, b: int) -> String:
+	if _keys.is_empty():
+		_keys.resize(17 * 17)
+		for x in 17:
+			for y in 17:
+				_keys[x * 17 + y] = key(x, y)
+	return _keys[a * 17 + b]
+
+
 func program_card() -> void:
 	permit.clear()
 	for a in range(1, 17):
@@ -147,7 +166,12 @@ func source() -> String:
 		return "utility"
 	if inlet == "GEN" and generator:
 		return "generator"
-	return "battery" if battery.get("left", 0.0) > 0.0 else ""
+	return "battery" if battery.get("left", 0.0) > 0.0 and bbs_good() else ""
+
+
+## Whether the batteries could carry the signal if they had to.
+func bbs_good() -> bool:
+	return bbs.in and bbs.bad.is_empty() and not bypass
 
 
 func weak_battery() -> bool:
@@ -155,7 +179,7 @@ func weak_battery() -> bool:
 
 
 func run_battery(secs: float) -> void:
-	if battery.is_empty():
+	if battery.is_empty() or not bbs_good():
 		return
 	battery.left = maxf(0.0, battery.left - secs) if source() == "battery" else minf(battery.cap, battery.left + secs * 0.3)
 
@@ -175,7 +199,7 @@ func filtered_v() -> float:
 func dc_v() -> float:
 	if filtered_v() < 80.0 or not supply.in or supply.bad.has("dead"):
 		return 0.0
-	return supply.bad.get("low", 24.6)
+	return 24.6 - SAG * warm if supply.bad.has("tired") else float(supply.bad.get("low", 24.6))
 
 
 func bus_v() -> float:
@@ -200,6 +224,8 @@ func read(name: String) -> float:
 		"filtered": return maxf(0.0, filtered_v() + n * 2.0) if filtered_v() > 0 else absf(n) * 0.4
 		"bus": return bus_v() + n * 2.0 if bus_v() > 0 else absf(n) * 0.4
 		"24v": return maxf(0.0, dc_v() + n * 0.2)
+		"service": return maxf(0.0, LINE + n * 2.0) if utility else absf(n) * 0.4
+		"string": return absf(n) * 0.1 if not bbs.in else ((31.2 if not bbs.bad.is_empty() else (54.2 if source() != "battery" else 46.0 + 5.0 * battery.left / battery.cap)) + n * 0.3)
 		"rail": return absf(n) * 0.2 if rail_call else 24.3 + n
 		"link": return dc_v() + n * 0.3 if link.in and not link.bad.has("open") and not rail_call and dc_v() > 5.0 else absf(n) * 0.2
 		"cvm": return 0.4 + absf(n) if controller_on() and ctl.cvm else 24.1 + n
@@ -224,7 +250,7 @@ func reading(name: String) -> String:
 	if name.begins_with("field:") and filtered_v() < 80.0:
 		var b := name.split(":")
 		return "0 V  %s" % ("0.4 \u03a9" if grounded.has(int(b[1]) * 3 + int(b[2])) else "OL")
-	return ("%.1f V DC" if name in ["24v", "cvm", "rail", "link"] or name.begins_with("in:") else "%.0f V AC") % read(name)
+	return ("%.1f V DC" if name in ["24v", "cvm", "rail", "link", "string"] or name.begins_with("in:") else "%.0f V AC") % read(name)
 
 
 # ---------------------------------------------------------------- one tenth of a second
@@ -232,6 +258,9 @@ func reading(name: String) -> String:
 func tick() -> void:
 	t += DT
 	_flash_t = fposmod(_flash_t + DT, 1.0)
+	if supply.bad.has("tired"):
+		# Running the street is what loads it. In flash it cools again.
+		warm = clampf(warm + (DT / WARMS if mode == NORMAL else -DT / COOLS), 0.0, 1.0)
 	var live := filtered_v() > 80.0
 	# The controller.
 	var on := controller_on()
@@ -263,7 +292,7 @@ func tick() -> void:
 		events.append("breaker")
 	if breaker.signal and main_v() > 0.0 and mode != DARK:
 		for i: int in grounded:
-			if ls_out[i] > 60.0 and not lifted.has(i / 3):
+			if volts[i] > 60.0 and not lifted.has(i / 3):
 				breaker.signal = false
 				events.append("breaker")
 				break
@@ -281,7 +310,11 @@ func _drive(on: bool) -> void:
 		if not used[ch]:
 			continue
 		var l := ls[ch]
-		if bus > 0.0 and l.in:
+		if bus > 0.0 and l.in and l.bad.is_empty():
+			var out: int = ctl.out[ch] if on and dc else 0
+			for c in 3:
+				ls_out[ch * 3 + c] = bus if out & (1 << c) else 1.5
+		elif bus > 0.0 and l.in:
 			for c in 3:
 				var bad: String = l.bad.get(COLOURS[c], "")
 				var called: bool = on and dc and (ctl.out[ch] & (1 << c)) != 0
@@ -297,11 +330,12 @@ func _drive(on: bool) -> void:
 		if mode == NORMAL:
 			for c in 3:
 				volts[ch * 3 + c] = ls_out[ch * 3 + c]
-			if r.bad.has("normal") and flash_prog[ch] > 0:
+			# What the load switch sends out goes through the relay, also when nothing flashes.
+			if (not r.in or r.bad.has("normal")) and flash_prog[ch] > 0:
 				volts[ch * 3 + flash_prog[ch] - 1] = 0.0
 		elif flash_prog[ch] > 0 and flasher.in and r.in and not r.bad.has("flash"):
 			# Two circuits that alternate: yellow with red, so half the lamps are always lit.
-			var side := "1" if flash_prog[ch] == 2 or ch in [4, 8] else "2"
+			var side := flash_side(ch)
 			var lit := _flash_t < 0.5 if side == "1" else _flash_t >= 0.5
 			if lit and not flasher.bad.has(side):
 				volts[ch * 3 + flash_prog[ch] - 1] = LINE
@@ -317,6 +351,29 @@ func _drive(on: bool) -> void:
 		lamp[i] = 1 if volts[i] > 60.0 and not open_wire.has(i) and not lifted.has(i / 3) else 0
 		if lamp[i]:
 			last_lit[i] = t
+
+
+## Which of the flasher's two circuits a channel is on.
+func flash_side(ch: int) -> String:
+	return "1" if flash_prog[ch] == 2 or ch in [4, 8] else "2"
+
+
+## Whether a channel's lamps get their turn in flash: its relay hands them over, and its side of the flasher works.
+func flashes(ch: int) -> bool:
+	var r := ftr[relay_of(ch)]
+	return flash_prog[ch] > 0 and flasher.in and r.in and not r.bad.has("flash") and not flasher.bad.has(flash_side(ch))
+
+
+## The channels that go over to the flasher with one relay.
+func on_relay(n: int) -> Array:
+	return range(1, 17).filter(func(ch: int) -> bool: return used[ch] and flash_prog[ch] > 0 and relay_of(ch) == n)
+
+
+## The relays with two channels that rest on red: losing one takes the red of both.
+func red_pairs() -> Array:
+	return range(1, 7).filter(func(n: int) -> bool:
+		var l := on_relay(n)
+		return l.size() == 2 and l.all(func(ch: int) -> bool: return ch <= 8 and flash_prog[ch] == 1))
 
 
 static func relay_of(ch: int) -> int:
@@ -345,7 +402,7 @@ func _monitor(live: bool, on: bool) -> void:
 			elif m_t >= 7.0 and cvm and dc:
 				_resume()
 		M_FAULT:
-			if fault not in LATCHED and m_t > 6.0 and cvm and dc:
+			if fault not in LATCHED and m_t > 6.0 and cvm and dc and (fault != "24V-1" or dc_v() > 22.0):
 				_resume()
 		M_MONITOR:
 			_watch(cvm, dc)
@@ -413,7 +470,7 @@ func _watch(cvm: bool, dc: bool) -> void:
 	var bad := []
 	for i in go.size():
 		for j in range(i + 1, go.size()):
-			if not permit.has(key(go[i], go[j])):
+			if not permit.has(_key(go[i], go[j])):
 				for c: int in [go[i], go[j]]:
 					if c not in bad:
 						bad.append(c)

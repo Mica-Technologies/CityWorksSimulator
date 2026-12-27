@@ -69,6 +69,29 @@ func join(at: Vector3) -> void:
 	_redraw(at)
 
 
+## How it lies, for a save. A nozzle in the hands is where the player stands.
+func kept() -> Dictionary:
+	return {"points": Array(points), "joined": joined if joined.is_finite() else null, "end": _foot(_player()) if nozzle_held else nozzle_at}
+
+
+## The same again, with the nozzle on the ground.
+func lay(d: Dictionary) -> void:
+	out = true
+	nozzle_held = false
+	points.assign(d.points)
+	joined = d.joined if d.joined is Vector3 else Vector3.INF
+	_last_foot = Vector3.INF
+	if joined.is_finite():
+		_redraw(joined)
+		return
+	nozzle_at = d.end
+	_pickup = NozzlePickup.new()
+	_pickup.line = self
+	get_parent().add_child(_pickup)
+	_pickup.global_position = nozzle_at
+	_redraw(nozzle_at)
+
+
 func charged() -> bool:
 	return out and truck.pump.could() > 20.0
 
@@ -84,7 +107,7 @@ func status_text() -> String:
 	var g := truck.pump.could()
 	var state := "Dry. Charge it at the pump panel"
 	if g > 20.0:
-		state = "%d gpm, %s. Hold the left mouse button" % [roundi(g / 5.0) * 5, "weak" if truck.pump.psi < EnginePump.RIGHT[0] else ("too much pressure to hold" if truck.pump.psi > EnginePump.RIGHT[1] + 20.0 else "good")]
+		state = "%d gpm, %s. Hold %s" % [roundi(g / 5.0) * 5, "weak" if truck.pump.psi < EnginePump.RIGHT[0] else ("too much pressure to hold" if truck.pump.psi > EnginePump.RIGHT[1] + 20.0 else "good"), Keys.fill("{left_mouse}")]
 	return "Nozzle, %s  %d of %d ft\n%s   %s %s   %s put down" % ["fog" if fog else "straight stream", roundi(laid_length() / 0.3048), roundi(length / 0.3048), state, Keys.title("mop"), "straight" if fog else "fog", Keys.title("next_key")]
 
 

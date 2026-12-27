@@ -79,6 +79,17 @@ func _pump(on_: bool, why := "") -> void:
 	_add("pump_on" if on_ else "pump_off", k.pto == on_, ["key", "pto"], "Switch the pump %s." % ("on" if on_ else "off"), why)
 
 
+## Nobody drives off with a cart up in the air. A tipper that was stopped halfway only comes down with the red button out
+## and the pump on.
+func _tipper_down() -> void:
+	var k := san().truck.packer
+	if k.type != "rear" or k.tip <= 0.05 or san().truck.driver != null:
+		return
+	_add("tip_stop", not k.stop, ["key", "stop"], "Pull the red button out.", "The tipper is still up, and nothing moves while the button is in.")
+	_add("tip_pump", k.pto, ["key", "pto"], "Switch the pump on.", "The tipper needs it to come down.")
+	_add("tip_down", false, ["wait", "It comes down by itself"], "Wait for the tipper to come down.", "", "", _at(san().truck.hopper_mid()))
+
+
 # ---------------------------------------------------------------- the round
 
 func _route() -> void:
@@ -94,9 +105,6 @@ func _route() -> void:
 		_repair("jam")
 		return
 	var h := TrashHands.of(game.player)
-	if k.full() > 0.96:
-		_add("full", false, ["read"], "The body is full. Tip it at the transfer station, then come back.", "", "", c.station.global_position if c.station else null)
-		return
 	if (k.hopper_full() > 0.55 or k.cycle == "pack") and h.item == null and h.cart == null and t.cart == null and t.p.type == "rear":
 		_pump(true, "It pumps the oil that moves the plates.")
 		_add("pack", k.cycle == "pack", ["key", "pack"], "Run the packer.", "The hopper is more than half full. Stand clear of the plates.", "", _at(t.hopper_mid()))
@@ -105,6 +113,7 @@ func _route() -> void:
 	var s := r.next()
 	var far := Vector2(t.global_position.x - s.at.x, t.global_position.z - s.at.z).length()
 	if t.driver == null and not h.busy() and far > 24.0:
+		_tipper_down()
 		_add("in", false, ["use"], "Get in and drive to %s." % s.address, "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
 		return
 	if t.p.type != "rear" and t.driver != null and h.item == null and h.cart == null and _full(k):
@@ -120,7 +129,8 @@ func _full(k: Packer) -> bool:
 	var t := san().truck
 	var box: Node3D = t.dumpster if t.dumpster else t.cart
 	var hangs: bool = is_instance_valid(box) and not box.things.is_empty()
-	if box and not hangs or (k.cycle != "pack" and not k.no_room(k.coming if hangs else 0.0)):
+	# The side loader sweeps by itself, and its driver goes on meanwhile.
+	if box and not hangs or not (k.cycle == "pack" and t.p.type == "front" or k.no_room(k.coming if hangs else 0.0)):
 		return false
 	_pump(true, "It pumps the oil that moves the plate.")
 	if t.dumpster:
@@ -135,7 +145,7 @@ func _by_hand(s: Dictionary, far: float, h: TrashHands) -> void:
 	var t := c.truck
 	var k := t.packer
 	if t.driver != null:
-		_add("near", far < 16.0 and absf(t.speed) < 0.4 and t.to_local(s.at).z > 1.0, ["drive_on", "W and S drive, A and D steer, Space brakes"], "Drive to %s and stop just past what's at the curb." % s.address, "The hopper is at the back. The shorter the walk, the sooner you're home.", "", s.at + Vector3(0, 1.2, 0))
+		_add("near", far < 16.0 and absf(t.speed) < 0.4 and t.to_local(s.at).z > 1.0, ["drive_on", "{drive} drive, {steer} steer, {jump} brakes"], "Drive to %s and stop just past what's at the curb." % s.address, "The hopper is at the back. The shorter the walk, the sooner you're home.", "", s.at + Vector3(0, 1.2, 0))
 		_add("out", false, ["press", "{use}  get out"], "Get out.")
 		return
 	if h.cart:
@@ -147,7 +157,7 @@ func _by_hand(s: Dictionary, far: float, h: TrashHands) -> void:
 		_add("hook", false, ["use"], "Roll the cart to the back of the truck and hook it on.", "It goes up, empties and comes back down on its own.", "", _at(Vector3(0, 0.9, float(t.rig.q.sill.x) + 0.2)))
 		return
 	if h.item:
-		_add("throw", false, ["use"], "Take it to the hopper and heave it in.", "Over 26 kg you drag it. It's easier on your back.", "", _at(t.hopper_mid()))
+		_add("throw", false, ["use"], "Take it to the hopper and heave it in.", "Over 57 lb you drag it. It's easier on your back.", "", _at(t.hopper_mid()))
 		return
 	if t.cart:
 		_add("tip", false, ["wait", "Stand clear"], "Wait for the cart.", "", "", _at(Vector3(0, 1.2, float(t.rig.q.sill.x) + 0.6)))
@@ -164,7 +174,7 @@ func _by_hand(s: Dictionary, far: float, h: TrashHands) -> void:
 			if e.what == "cart" and n.lid_at < 0.4:
 				_add("lid", false, ["press", "Point at it, {mop}"], "Look under the lid.", "Once it's in the hopper, it's too late.", "", n)
 			else:
-				var why: String = "There's a trash bag in with the recycling, and it spoils the load." if e.what == "cart" and n.stream == "recycling" and TrashItem.KINDS[n.wrong()].get("no", "") == "" else str(TrashItem.KINDS[n.wrong() if e.what == "cart" else e.what].get("no", "It has no sticker, and bulky items need one."))
+				var why: String = "There's a trash bag in with the %s, and it spoils the load." % ("recycling" if n.stream == "recycling" else "yard waste") if e.what == "cart" and n.stream != "trash" and TrashItem.KINDS[n.wrong()].get("no", "") == "" else str(TrashItem.KINDS[n.wrong() if e.what == "cart" else e.what].get("no", "It has no sticker, and bulky items need one."))
 				_add("tag", false, ["hold"], "Tie a tag on it and leave it.", why, "", n)
 			return
 		if e.want == "take" and e.got == "":
@@ -225,7 +235,7 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 			_add("return", false, ["use"], "The cart is in the road or on its side. Get out and set it by the curb.", "", "", e.node)
 			return
 	if next_.is_empty() and not c.route.waiting(s).is_empty():
-		_add("near", false, ["drive_on", "W and S drive, A and D steer, Space brakes"], "Drive to %s." % s.address, "", "", s.at)
+		_add("near", false, ["drive_on", "{drive} drive, {steer} steer, {jump} brakes"], "Drive to %s." % s.address, "", "", s.at)
 		return
 	var at: Vector3 = next_.node.global_position if not next_.is_empty() else s.at
 	var q := t.to_local(at)
@@ -234,7 +244,7 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 		return
 	if not next_.is_empty() and c.route.shut_in(s, next_.node):
 		if t.driver != null:
-			_add("near", Vector2(q.x, q.z).length() < 14.0 and absf(t.speed) < 0.2, ["drive_on", "W and S drive, A and D steer, Space brakes"], "Drive to %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
+			_add("near", Vector2(q.x, q.z).length() < 14.0 and absf(t.speed) < 0.2, ["drive_on", "{drive} drive, {steer} steer, {jump} brakes"], "Drive to %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
 			_add("out", false, ["press", "{use}  get out"], "Get out. A car is parked in front of the cart.")
 			return
 		if Vector2(q.x, q.z).length() < 24.0:
@@ -250,7 +260,7 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 	_pump(true, "The pump's oil drives the arm.")
 	var level := absf(q.z + 1.65) < 0.45
 	_add("arm_in", level or k.out < 0.06, ["key", "out", -1], "Bring the arm in before you move.", "The next cart is farther along.")
-	_add("line", (level and q.x > 1.6 and q.x < 4.2 and absf(t.speed) < 0.2), ["drive_on", "Stop with the cart level with the arm, about a meter away"], "Pull up beside the cart at %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
+	_add("line", (level and q.x > 1.6 and q.x < 4.2 and absf(t.speed) < 0.2), ["drive_on", "Stop with the cart level with the arm, about three feet away"], "Pull up beside the cart at %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
 	_add("belts", k.grip < 0.3 or k.out > 0.05, ["key", "grip", -1], "Open the belts.")
 	var need := clampf((q.x - 1.68) / 2.4, 0.13, 1.0)
 	_add("arm_out", k.out > need - 0.06, ["key", "out", 1], "Reach out until the belts are around the cart.", "Go too far and you'll knock it over.")
@@ -278,7 +288,7 @@ func _by_forks(s: Dictionary) -> void:
 			_add("down", false, ["key", "arms", -1], "Set it down where you found it.")
 		return
 	if e.got == "take":
-		_add("clear", false, ["press", "S  back away"], "Back away from it.")
+		_add("clear", false, ["press", "{back}  back away"], "Back away from it.")
 		return
 	_add("low", k.arms < 0.03, ["key", "arms", -1], "Arms down.")
 	_add("flat", absf(k.forks) < 0.06, ["key", "forks", 1 if k.forks < 0.0 else -1], "Forks level.")
@@ -296,14 +306,25 @@ func _station() -> void:
 	if st == null:
 		return
 	var in_ := t.driver != null
+	# One that still hangs there goes back to the curb first.
+	if is_instance_valid(t.dumpster):
+		_add("level", absf(k.forks) < 0.06 or k.arms > 0.5, ["key", "forks", -1], "Bring the forks level.")
+		_add("down", false, ["key", "arms", -1], "The body is full. Set the dumpster down where you found it.", "You can tip the rest when you come back.")
+		return
+	if is_instance_valid(t.cart) and t.p.type == "side":
+		_add("lower", k.up < 0.06, ["key", "up", -1], "The body is full. Lower the cart.")
+		_add("let", false, ["key", "grip", -1], "Open the belts.", "It should stand by the curb, not in the road.")
+		return
+	_add("arm_home", t.p.type != "side" or k.out < 0.06, ["key", "out", -1], "Bring the arm in.")
 	var q := st.to_local(t.global_position)
 	if st.gross == 0.0:
-		_add("in", in_, ["use"], "Get in. The load goes to the transfer station.", "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
+		_tipper_down()
+		_add("in", in_, ["use"], "Get in. The load goes to the transfer station.", "The body is full. The other stops can wait until it's empty." if c.route and not c.route.finished() else "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
 		_add("scale", st.on_scale(), ["drive_on", "All wheels on the plate, then stop"], "Drive onto the scale.", "The city pays by the difference between full and empty. Drive in between the yellow rails.", "", st.place("scale").origin + Vector3(0, 0.5, 0))
-		_add("weigh", false, ["wait", "Space holds the brake"], "Stand still until it beeps.")
+		_add("weigh", false, ["wait", "{jump} holds the brake"], "Stand still until it beeps.")
 		return
-	if k.load_kg() > 60.0:
-		_add("bay", q.z < TransferStation.FRONT + 5.0 and (st.global_basis.inverse() * -t.global_basis.z).z > 0.9 and absf(t.speed) < 0.3 or k.gate > 0.1, ["drive_on", "Go past the door, then back in straight. S backs up"], "Back in at a door.", "The spotter waves you in. Stop with the tail inside.", "", st.to_global(Vector3(TransferStation.DOORS[1], 0.5, TransferStation.FRONT)))
+	if k.load_kg() > Sanitation.EMPTY:
+		_add("bay", q.z < TransferStation.FRONT + 5.0 and (st.global_basis.inverse() * -t.global_basis.z).z > 0.9 and absf(t.speed) < 0.3 or k.gate > 0.1, ["drive_on", "Go past the door, then back in straight. {back} backs up"], "Back in at a door.", "The spotter waves you in. Stop with the tail inside.", "", st.to_global(Vector3(TransferStation.DOORS[1], 0.5, TransferStation.FRONT)))
 		_pump(true, "The pump's oil drives the tailgate and the blade.")
 		_add("key", k.key, ["key", "key"], "Turn the tailgate key.")
 		_add("gate", k.gate > 0.9, ["key", "gate", 1], "Raise the tailgate.", "Nobody stands behind it from here on.")
@@ -311,7 +332,7 @@ func _station() -> void:
 		return
 	_closing()
 	_add("leave", st.on_scale(), ["drive_on", "Over the plate, facing the street"], "Go back over the scale to weigh out.", "", "", st.place("scale").origin + Vector3(0, 0.5, 0))
-	_add("weigh2", false, ["wait", "Space holds the brake"], "Stand still until it beeps.")
+	_add("weigh2", false, ["wait", "{jump} holds the brake"], "Stand still until it beeps.")
 
 
 func _closing() -> void:
@@ -335,6 +356,7 @@ func _fire() -> void:
 	var i: Dictionary = _job.info
 	if not i.has("dump"):
 		_add("stop_pack", k.cycle == "", ["key", "stop"], "Stop the packer.", "Every stroke fans the fire.")
+		_tipper_down()
 		_add("in", t.driver != null, ["use"], "Get in.", "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
 		_add("open", c.clear_place(_at(Vector3(0, 0, float(t.p.l) + 1.5))) and absf(t.speed) < 0.3, ["drive_on", "No house, tree or wire within a few truck widths"], "Drive to an open place and stop.", "You're about to dump the fire on the ground.")
 		_pump(true)
@@ -342,10 +364,13 @@ func _fire() -> void:
 		_add("gate", k.gate > 0.88, ["key", "gate", 1], "Raise the tailgate.")
 		_add("eject", false, ["key", "eject", 1], "Push the load out.")
 		return
-	_add("rest", k.kg < 60.0, ["key", "eject", 1], "Push the rest out.", "Whatever stays in the body keeps burning in there.")
-	_add("call", i.has("called"), ["report"], "Call 911 from the job page.")
-	_add("away", t.global_position.distance_to(i.dump) > 16.0, ["drive_on", "W, and slowly: the tailgate is up"], "Pull the truck well away from the pile.")
-	_add("engine", i.has("fire_out"), ["wait", ""], "Wait for Engine 4 to put it out.", "", "", i.dump)
+	if k.kg >= Sanitation.EMPTY:
+		_add("in", t.driver != null, ["use"], "Get in.", "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
+		_pump(true)
+	_add("rest", k.kg < Sanitation.EMPTY, ["key", "eject", 1], "Push the rest out.", "Whatever stays in the body keeps burning in there.")
+	_add("call", i.has("called"), ["report"], "Call 911 from the Jobs page.")
+	_add("away", t.global_position.distance_to(i.dump) > 16.0, ["drive_on", "{forward}, and slowly: the tailgate is up"], "Pull the truck well away from the pile.")
+	_add("engine", i.has("fire_out"), ["wait", ""], "Wait for %s to put it out." % Maps.yours("Engine"), "", "", i.dump)
 
 
 func _repair(what: String) -> void:
@@ -376,7 +401,7 @@ func _repair(what: String) -> void:
 			if hurt:
 				_add("valve", r.shut, ["use"], "Shut the valve at the tank.", "Or the whole tank runs out on the ground.", "", r.valve)
 			_fetch("absorbent", r.soaked)
-			_add("soak", r.soaked, ["use"], "Spread the absorbent on the oil.", "Otherwise it runs to the next drain, and from there into the river.", "", r.pool)
+			_add("soak", r.soaked, ["use"], "Spread the absorbent on the oil.", "Otherwise it runs into the next storm drain, and nothing cleans it after that.", "", r.pool)
 			if hurt:
 				_fetch("hose")
 				_add("fit", false, ["use"], "Put on the new hose.", "", "", r.hose)

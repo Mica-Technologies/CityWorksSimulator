@@ -119,7 +119,7 @@ static func filter(s: SignalSite) -> void:
 		var d: Dictionary = s.ctl.detectors[i]
 		if d.has("seen"):
 			d.on = d.seen
-		if s.sees == "loop" and i >= 16:
+		if i >= s.carded():
 			continue
 		var card: Dictionary = s.cab.cards[s.card_of(i)]
 		if not card.in or card.bad.has("dead"):
@@ -158,12 +158,13 @@ static func save_zones(s: SignalSite, i: int) -> bool:
 ## Draws one on its pole. `f` has its nose along -Z, toward the traffic; `foot` is where it is held.
 static func draw(kit: Dictionary, q: Dictionary, make: int, f: Transform3D, foot: Vector3, key: String) -> void:
 	var pipe := "galv" if key == "galv" else "black"
-	match q.type:
+	var type: String = q.type
+	match type:
 		"bullet", "thermal", "hybrid":
 			_riser(kit, pipe, f.origin - Vector3(0, 0.10, 0), foot)
 			var c := f * Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3.ZERO)
-			var body := "white" if q.type != "thermal" else "alu"
-			if q.type == "bullet" and make != 1:
+			var body := "white" if type != "thermal" else "alu"
+			if type == "bullet" and make != 1:
 				Hardware.tube(kit, body, [c * Vector3(0, 0, 0.19), c * Vector3(0, 0, 0.17), c * Vector3(0, 0, -0.20)], [0.048, 0.056, 0.056], 14)
 				Hardware.box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0.063, -0.05)), Vector3(0.066, 0.004, 0.22))
 				for x: float in [-0.063, 0.063]:
@@ -173,12 +174,12 @@ static func draw(kit: Dictionary, q: Dictionary, make: int, f: Transform3D, foot
 				Hardware.box(kit, body, c, Vector3(0.062, 0.058, 0.20))
 				Hardware.box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0.068, -0.03)), Vector3(0.074, 0.004, 0.235))
 				Hardware.box(kit, "dark", c * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.202)), Vector3(0.046, 0.042, 0.003))
-				if q.type == "thermal":
+				if type == "thermal":
 					# A small lens of germanium, and fins that lose the heat of the electronics.
 					Hardware.tube(kit, "copper", [c * Vector3(0, 0, -0.203), c * Vector3(0, 0, -0.216)], [0.024, 0.022], 14)
 					for z: float in [0.02, 0.06, 0.10, 0.14]:
 						Hardware.box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, z)), Vector3(0.075, 0.050, 0.004))
-			if q.type == "hybrid":
+			if type == "hybrid":
 				# The radar is a flat box under the camera.
 				Hardware.box(kit, "white", c * Transform3D(Basis.IDENTITY, Vector3(0, -0.115, -0.08)), Vector3(0.085, 0.042, 0.075))
 				Hardware.box(kit, "charcoal", c * Transform3D(Basis.IDENTITY, Vector3(0, -0.115, -0.157)), Vector3(0.076, 0.034, 0.003))
@@ -186,8 +187,8 @@ static func draw(kit: Dictionary, q: Dictionary, make: int, f: Transform3D, foot
 			Hardware.tube(kit, "cable", [c * Vector3(0, -0.02, 0.19), c * Vector3(0.0, -0.05, 0.27), f * Vector3(0.02, -0.26, 0.20), f * Vector3(0.0, -0.24, 0.05), f * Vector3(0, -0.12, 0.01)], [0.007, 0.007, 0.007, 0.007, 0.007], 6)
 		"radar", "advance":
 			_riser(kit, pipe, f.origin - Vector3(0, 0.02, 0) - f.basis.z * -0.05, foot)
-			var c := f * Transform3D(Basis(Vector3.RIGHT, -0.10 if q.type == "radar" else -0.04), Vector3.ZERO)
-			var w := 0.17 if q.type == "radar" else 0.115
+			var c := f * Transform3D(Basis(Vector3.RIGHT, -0.10 if type == "radar" else -0.04), Vector3.ZERO)
+			var w := 0.17 if type == "radar" else 0.115
 			Hardware.box(kit, "white", c, Vector3(w, 0.135, 0.030))
 			Hardware.box(kit, "ivory" if make == 2 else "white", c * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.034)), Vector3(w - 0.014, 0.121, 0.005))
 			Hardware.box(kit, "alu", c * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.045)), Vector3(0.045, 0.07, 0.016))

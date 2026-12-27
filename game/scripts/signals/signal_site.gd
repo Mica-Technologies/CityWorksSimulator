@@ -25,10 +25,14 @@ var bad_splice := -1                # a pole whose handhole holds a splice gone 
 var evp := {}                       # through phase -> the pole whose arm carries its emergency vehicle detector
 var evp_seen := {}                  # through phase -> seconds a detector goes on seeing an emitter
 var tsp_seen := {}                  # through phase -> seconds a late bus goes on asking for priority
+var aps := {}                       # pedestrian head index -> true where a button that speaks has been put in since
+# By phase, when somebody last pressed while its walk was on. As long from the start as it ever gets: this is sent to the others.
+var _again: Array[float] = [-99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0]
 var evp_bad := {}                   # through phase -> "stuck" or "out"
 var sees := "loop"                  # how it sees traffic: see Sensors
 var sensors: Array[Dictionary] = [] # the devices that do it, where it is not wire in the road
 var rail := {}                      # the level crossing it is tied to: {call, down, ...}
+var by_phase: Array[int] = []       # loops brought in by phase, a card to each: the phases in the order of their cards
 var card_lights: Array = []         # the detectors behind each light of the detector rack
 var cars_waiting := 0
 var visited := false
@@ -49,10 +53,15 @@ func _init(design: Dictionary, now: float) -> void:
 	at = Vector3(d.p[0], d.p[1], d.p[2])
 	approaches = d.approaches
 	cab = Cabinet.new(ctl)
-	cab.family = "332" if d.cabinet.kind == "rack_332" else "nema"
+	cab.family = "332" if d.cabinet.kind in ["rack_332", "rack_west"] else "nema"
 	# Every rack cabinet takes the rack unit, and so do some large shelf cabinets that have been changed over.
 	cab.unit_kind = "rack" if cab.family == "332" or (d.cabinet.kind == "nema_p" and id % 5 == 2) else "shelf"
-	if id % 3 == 1:
+	if d.cabinet.has("bbs"):
+		if d.cabinet.bbs:
+			# Batteries that carry it for two hours at the least when they are good.
+			var cap := 60.0 * (120 + (id * 17) % 61)
+			cab.battery = {"cap": cap, "left": cap}
+	elif id % 3 == 1:
 		# One in three has a battery cabinet. The batteries are of every age.
 		var cap := 60.0 * (14 + (id * 13) % 32)
 		cab.battery = {"cap": cap, "left": cap}
@@ -166,9 +175,17 @@ func _sort_cards() -> void:
 	card_lights = []
 	for i in 16:
 		card_lights.append([])
+	by_phase.clear()
+	if sees == "loop" and d.cabinet.kind == "rack_west":
+		for q: Dictionary in ctl.detectors:
+			if q.phase not in by_phase:
+				by_phase.append(q.phase)
+		by_phase.sort()
 	for i in ctl.detectors.size():
 		var q: Dictionary = ctl.detectors[i]
-		if sees == "loop":
+		if not by_phase.is_empty():
+			card_lights[light_of(i) - 1].append(i)
+		elif sees == "loop":
 			if i < 16:
 				card_lights[i].append(i)
 		elif sees in ["fisheye", "puck"]:
@@ -177,13 +194,31 @@ func _sort_cards() -> void:
 			card_lights[(sensors[q.sensor].card - 1) * 2 + (0 if q.phase == sensors[q.sensor].phase else 1)].append(i)
 
 
+## How many of its detectors come in through the cards. A card has two lights: with sixteen loops they are all used, unless
+## the loops of a phase are tied together.
+func carded() -> int:
+	return ctl.detectors.size() if sees != "loop" or not by_phase.is_empty() else mini(16, ctl.detectors.size())
+
+
+## Which light of the input file a loop works, from 1. Tied together by phase, those at the stop line have the upper light
+## of its card and those up the road the lower.
+func light_of(i: int) -> int:
+	if by_phase.is_empty():
+		return i + 1
+	return by_phase.find(int(ctl.detectors[i].phase)) * 2 + (2 if ctl.detectors[i].mode == "pulse" else 1)
+
+
 ## The card a detector comes in through.
 func card_of(i: int) -> int:
 	var q: Dictionary = ctl.detectors[i]
+	if not by_phase.is_empty():
+		return by_phase.find(int(q.phase)) + 1
 	return mini(8, i / 2 + 1) if q.sensor < 0 else int(sensors[q.sensor].card)
 
 
 func cards_n() -> int:
+	if not by_phase.is_empty():
+		return by_phase.size()
 	return clampi(ceili(ctl.detectors.size() / 2.0), 0, 8) if sees == "loop" else mini(8, sensors.size())
 
 
@@ -319,6 +354,15 @@ func lit(i: int) -> bool:
 	return cab.lamp[l.circuit] == 1 and l.bad != "dead" and l.bad != "out"
 
 
+## The number beside the hand of a pedestrian head, or -1 while it is dark. The module counts on the hand's own wire: it
+## starts with the first flash, and is dark when nothing comes down that wire.
+func count_shown(pj: int) -> int:
+	var l: Dictionary = lamps[ped_lamps[pj][0]]
+	if cab.mode != Cabinet.NORMAL or l.bad in ["dead", "out"] or cab.t - cab.last_lit[l.circuit] > 0.75:
+		return -1
+	return ctl.countdown(int(d.peds[pj].phase))
+
+
 ## How many through lanes its widest approach has.
 func phases_main() -> int:
 	return approaches.reduce(func(n: int, a: Dictionary) -> int: return maxi(n, a.lanes.size()), 0)
@@ -336,8 +380,9 @@ func aspect(ap: Dictionary, left := false) -> String:
 	if cab.mode == Cabinet.DARK:
 		return ""
 	if cab.mode == Cabinet.FLASH or ctl.state == Controller.FLASHING:
-		var c := cab.flash_prog[lp if lp > 0 and ap.left != "doghouse" else ph]
-		if cab.flasher.bad.has("1") and cab.flasher.bad.has("2") or not cab.flasher.in:
+		var ch: int = lp if lp > 0 and ap.left != "doghouse" else ph
+		var c := cab.flash_prog[ch]
+		if cab.mode == Cabinet.FLASH and c > 0 and not cab.flashes(ch):
 			return ""
 		return "FYB" if c == 2 else "FR"
 	if ap.get("stem", "") == "arrows":
@@ -425,7 +470,32 @@ func evp_calls(q: int) -> bool:
 
 func press_button(pi: int) -> void:
 	if not stuck_button.has(pi):
-		ctl.ped_button[int(d.peds[pi].phase)] = 1
+		var p := int(d.peds[pi].phase)
+		ctl.ped_button[p] = 1
+		if ctl.ped[p] == Controller.WALK:
+			_again[p] = cab.t
+
+
+## Which button stands at a pedestrian head: see PushButtons.at. This is the one place that says so.
+func button(pj: int) -> Dictionary:
+	return PushButtons.at(id, d, pj, aps.has(pj))
+
+
+## The small lamp on a button: from the press until the walk. The oldest buttons have none, and a dead one stays dark.
+func button_lit(pj: int) -> bool:
+	return ctl.ped_call[int(d.peds[pj].phase)] == 1 and cab.mode == Cabinet.NORMAL and stuck_button.get(pj, "") != "dead"
+
+
+## What a button that speaks lets one hear: "walk" while the walk is on, "here" to find it by, or "" when it says nothing,
+## because it is dead or the signal flashes or is dark. Where a walk goes on because nobody wants the green, it is only
+## heard for its first seven seconds, and for seven more when somebody presses. MUTCD 4K.03 and 4K.04.
+func button_says(pj: int) -> String:
+	if cab.mode != Cabinet.NORMAL or ctl.state != Controller.RUN or catch_up > 0 or stuck_button.get(pj, "") == "dead" or fallen.has(int(d.peds[pj].pole)):
+		return ""
+	var p := int(d.peds[pj].phase)
+	if may_walk(p) and (ctl.ped_t[p] < maxf(7.0, ctl.prog.walk[p]) or cab.t - _again[p] < 7.0):
+		return "walk"
+	return "here"
 
 
 ## True while there is something wrong a caller would notice or a technician should find.
@@ -513,3 +583,30 @@ func dead_lamps() -> Array[int]:
 		if lamps[i].bad in ["dead", "out", "dim"]:
 			out.append(i)
 	return out
+
+
+## How old the heads are: 0 bulbs behind ribbed glass, with a plain black backplate or none; 1 the first LEDs, their
+## points showing, plain black plates; 2 even LEDs and plates with the yellow reflective border. A signal with a
+## damper was built or rebuilt lately, so it is always the last.
+static func generation(id: int, d: Dictionary) -> int:
+	for p: Dictionary in d.poles:
+		for a: Dictionary in p.get("arms", []):
+			if damped(id, d, a):
+				return 2
+	var h := hash("%d heads" % id) % 100
+	match d.style:
+		"west": return 2
+		"span": return 0 if h < 70 else 1
+		"post": return 0 if h < 60 else 1
+		"galvanized":
+			if d.era < 0.25:
+				return 0 if h < 55 else 1
+		"ornamental": return 1 if h < 60 else 2
+	return 1 if h < 45 else 2
+
+
+## Whether an arm was given a damper: about one in fourteen, always long ones, which are those that gallop.
+static func damped(id: int, d: Dictionary, a: Dictionary) -> bool:
+	if d.style in ["ornamental", "span", "post", "west"] or float(a.len) < 9.5:
+		return false
+	return hash("%d %.2f %.2f %.1f" % [id, a.dir[0], a.dir[1], a.len]) % 100 < 15

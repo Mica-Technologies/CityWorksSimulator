@@ -38,7 +38,7 @@ func _init() -> void:
 	company = "City Dispatch"
 	blurb = "Take the city's calls and send the right crew, from police to paving."
 	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what happened and where, and get the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
-	home = "headquarters"
+	home = Maps.at("headquarters")
 	levels = ["Trainee", "Dispatcher I", "Dispatcher II", "Senior dispatcher", "Shift supervisor"]
 	steps = [0, 10, 25, 50, 90]
 	tools = ["Hands", "Keys", "Flashlight"]
@@ -117,10 +117,25 @@ func begin(how: String) -> void:
 	game.air.manned = true
 
 
-## How the day has gone and what was closed. The calls that were ringing are not kept: they are half told and half
-## answered, with crews on the way, and a new day at the console begins quiet.
+## How the day has gone and what was closed, and the board: every open call with what has been said and who is on it.
 func _more() -> Dictionary:
-	return {"shift": shift, "shift_day": day(), "log": log_}
+	var d := {"shift": shift, "shift_day": day(), "log": log_}
+	if not calls.is_empty() and not link.follows():
+		var b := board.pack(Party._wrap)
+		for c: Dictionary in b.calls:
+			# Of a job that holds more than can be written down, the call itself stays, and its crew does the rest.
+			c.jobs = _plain_jobs(c.jobs)
+		if Share.plain(b):
+			d.board = JSON.from_native({"city": game.keeper.city(), "all": b, "chosen": int(chosen.get("n", 0)), "next": _next})
+	return d
+
+
+static func _plain_jobs(jobs: Dictionary) -> Dictionary:
+	var out := {}
+	for k: String in jobs:
+		if Share.plain(jobs[k]):
+			out[k] = jobs[k]
+	return out
 
 
 func _bring_back(d: Dictionary) -> void:
@@ -128,6 +143,20 @@ func _bring_back(d: Dictionary) -> void:
 	if d.has("shift") and int(d.get("shift_day", -1)) == day() and not turned_in:
 		for k: String in shift:
 			shift[k] = int(d.shift.get(k, 0))
+	var b := Keeper._native(d.get("board"))
+	if turned_in or b.get("city", "") != game.keeper.city() or not Fit.board(b.get("all")):
+		return
+	board.resume(b.all, Party._unwrap)
+	chosen = board.find(int(b.get("chosen", 0)))
+	_next = maxf(float(b.get("next", 12.0)), 12.0)
+	for c: Dictionary in calls:
+		# A pole that really came down stands again in a street that has been set up anew: the job knocks it over itself.
+		var j: Dictionary = c.jobs.get("Signal", {})
+		if j.erase("live"):
+			j.info = {}
+		# Somebody directs traffic there again until the signal works.
+		if c.units.any(func(u: Unit) -> bool: return u.kind == "Police" and u.state == "there") and c.kind in ["dark", "dark_feeder", "crash_pole"]:
+			game.police.details.send_to(c.at)
 
 
 ## Every unit the radio knows and every crew that is only on the screen, each at its own station.
@@ -135,7 +164,6 @@ func _muster() -> void:
 	var at := func(id_: String) -> Vector3:
 		var p: Premises.Place = game.main.premises.find(id_)
 		return p.at(p.d.size[0] / 2.0, 0, p.d.size[1]) if p else Vector3.ZERO
-	var homes := {"Engine 1": "headquarters", "Ladder 2": "headquarters", "Engine 2": "station_2", "Ladder 3": "station_3", "Engine 4": "station_4", "Engine 6": "station_3", "Signal": "signals", "Line": "power"}
 	var beat := 0
 	for c: String in Air.CHANNELS:
 		for n: String in game.air.desk.units(c):
@@ -146,11 +174,11 @@ func _muster() -> void:
 				beat += 1
 				board.add_unit(n, kind, c, s.at)
 			elif Incidents.serves(kind):
-				board.add_unit(n, kind, c, at.call(homes.get(n, homes.get(kind, "headquarters"))))
-	for n: String in Incidents.CREWS:
-		if not Incidents.serves(Incidents.CREWS[n][0]):
-			continue
-		board.add_unit(n, Incidents.CREWS[n][0], "", at.call(Incidents.CREWS[n][1]))
+				board.add_unit(n, kind, c, at.call(Maps.home_of(n)))
+	for n: String in Incidents.crews():
+		var kind := n.get_slice(" ", 0)
+		if Incidents.serves(kind):
+			board.add_unit(n, kind, "", at.call(Maps.home_of(n)))
 
 
 # ---------------------------------------------------------------- calls come in
@@ -187,13 +215,14 @@ func _follow(delta: float) -> void:
 ## Kinds of call that may come in now: one group of trades is as likely as another.
 func _pick() -> String:
 	if not game.storms.active.is_empty() and _rng.randf() < 0.5:
-		var l: Array = ["wires", "feeder", "dark", "dark_feeder"].filter(Incidents.fits)
+		var l: Array = ["wires", "feeder", "dark", "dark_feeder", "flooded", "drain"].filter(Incidents.fits)
 		return l[_rng.randi() % l.size()]
 	if _rng.randf() < 0.07:
 		return "none"
+	var wet: bool = game.main.sky.weather >= SkyDome.RAIN or game.main.sky.wetness > 0.6
 	var groups := {}
 	for g: String in Incidents.GROUPS:
-		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return Incidents.fits(k) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
+		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return Incidents.fits(k) and (wet or k not in ["flooded", "drain"]) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
 		if not can.is_empty():
 			groups[g] = can
 	var l: Array = groups.values()[_rng.randi() % groups.size()]
@@ -236,13 +265,13 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 	var want: Dictionary = KINDS[kind].jobs
 	var kinds_ := want.keys()
 	var first: String = kinds_[0]
-	var j := job(want[first][0], want[first][1])
+	var j := job(want[first][0], Incidents.work(kind, first))
 	if j.is_empty():
 		return ring_in("flash") if kind != "flash" else {}
 	var at := place_of(want[first][0], j)
 	var jobs := {first: j}
 	for u: String in kinds_.slice(1):
-		var o := job(want[u][0], want[u][1], at.at)
+		var o := job(want[u][0], Incidents.work(kind, u), at.at)
 		if not o.is_empty():
 			jobs[u] = o
 	if kind in ["dark_feeder", "crash_pole"]:
@@ -264,7 +293,7 @@ func _address(p: Premises.Place) -> String:
 func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null) -> Dictionary:
 	if not Maps.offers(trade):
 		return {}
-	var table: Dictionary = Jobs.KINDS if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
+	var table: Dictionary = Jobs.kinds() if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
 	of = of.filter(func(k: String) -> bool: return table.has(k))
 	of.shuffle()
 	for kind: String in of:
@@ -453,7 +482,10 @@ func send(c: Dictionary, type: String, who: Array, prio := 0) -> void:
 		if u.channel == "":
 			_write("City works", "Dispatch", "%s, %s, %s." % [u.name, c.jobs.get(u.kind, {}).get("title", c.title if type == "assist" else Incidents.title(type)).to_lower(), c.place.trim_suffix(".")])
 	# An ambulance is seen in the street too: on its own calls, and wherever somebody is hurt or there is a fire.
-	if type == "fire" or c.facts.has("hurt") or gone.any(func(u: Unit) -> bool: return u.kind == "Medic"):
+	# A player who is the medic has the call from the board already when they are one of those who go.
+	if gone.any(func(u: Unit) -> bool: return u.kind == "Medic" and u.player != 0):
+		pass
+	elif type == "fire" or c.facts.has("hurt") or gone.any(func(u: Unit) -> bool: return u.kind == "Medic"):
 		game.medic.request_ambulance(c.at, "fire" if type == "fire" else "crash")
 	helper.saw("send")
 

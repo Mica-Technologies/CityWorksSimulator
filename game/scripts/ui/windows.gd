@@ -3,6 +3,8 @@ extends CanvasLayer
 ## Everything that opens over the view: the tablet, the parts bins, the door papers, the report, the
 ## pause menu, settings and the front page. One at a time.
 
+const MARGIN := 42.0
+
 var game: Game
 var open_ := ""
 var _root := Control.new()
@@ -20,7 +22,9 @@ var _tab := "Jobs"
 var _paper_tab := "Signal plan"
 var _was := ""
 var _panel_of: FireSystem       # the fire alarm panel that is open
+var adder := MapAdder.new(self)
 var _asked := ""              # the trade whose page is open at the front
+var _asking := false          # whether a new career is meant to take the place of the old one is being asked
 
 
 func _ready() -> void:
@@ -34,6 +38,10 @@ func _ready() -> void:
 	_hold.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_hold)
 	visible = false
+	add_child(adder)
+	adder.changed.connect(func() -> void:
+		if open_ == "title" and not _asking:
+			show_("title"))
 	GameState.paper.connect(func(s: SignalSite) -> void:
 		_site = s
 		show_("paper"))
@@ -98,6 +106,9 @@ func _unhandled_input(e: InputEvent) -> void:
 				show_("pause")
 		elif e.is_action("coach") and not game.work.active.is_empty():
 			game.helper.turn(not game.helper.on)
+		elif e.is_action("go_on") and game.first.leads():
+			game.first.skip()
+			game.hud._t = 0.0
 		elif e.is_action("go_on") and game.helper.on:
 			game.helper.go_on()
 		else:
@@ -109,9 +120,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			return
 		game.together.back()
 	elif open_ == "title":
-		if not esc or _asked == "":
+		if not esc or _asked == "" and not _asking:
 			return
-		_asked = ""
+		if not _asking:
+			_asked = ""
 		show_("title")
 	elif open_ == "wait" or (open_ == "lessons" and not game.started):
 		if not esc or open_ == "wait":
@@ -141,6 +153,8 @@ func close() -> void:
 
 func show_(what: String) -> void:
 	open_ = what
+	_asking = false
+	game.first.opened(what)
 	_clear()
 	_onto(game.devices.big() if what in ["tablet", "day", "result"] else null)
 	visible = into == null
@@ -235,7 +249,8 @@ func _clear() -> void:
 func _panel(title: String, w: float, h: float) -> VBoxContainer:
 	var p := PanelContainer.new()
 	var room := get_viewport().get_visible_rect().size
-	p.custom_minimum_size = Vector2(minf(w, room.x - 40.0), minf(h, room.y - 40.0))
+	# Below it there is a margin that takes one line, for messages: see Hud._place_toasts.
+	p.custom_minimum_size = Vector2(minf(w, room.x - 40.0), minf(h, room.y - 2.0 * MARGIN))
 	if into:
 		# On a device the page is the screen, edge to edge; a short one stands in the middle.
 		p.custom_minimum_size = Vector2(into.logical) if h > 0.0 else Vector2(w, 0)
@@ -270,6 +285,7 @@ func _button(text: String, act: Callable, main := false, icon := "") -> Button:
 func _tabs(list: Array, now: String, pick: Callable, icons := {}) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
+	row.add_to_group("tabs")
 	for t: String in list:
 		row.add_child(_button(t, pick.bind(t), t == now, icons.get(t, "")))
 	return row
@@ -299,6 +315,21 @@ func _scroll(v: VBoxContainer) -> VBoxContainer:
 	var b := VBoxContainer.new()
 	b.add_theme_constant_override("separation", 10)
 	m.add_child(b)
+	return b
+
+
+## A list as tall as what is in it, which scrolls once the page would not fit the view any more. What is added to the
+## page itself afterwards, such as its button, stays below it.
+func _scroll_if_long(v: VBoxContainer) -> VBoxContainer:
+	var b := _scroll(v)
+	var s := b.get_parent().get_parent() as ScrollContainer
+	var fit := func() -> void:
+		var room := _hold.size.y - 40.0 if into else get_viewport().get_visible_rect().size.y - 2.0 * MARGIN
+		var rest := (v.get_parent() as Control).get_combined_minimum_size().y - s.custom_minimum_size.y
+		s.custom_minimum_size.y = clampf(b.get_combined_minimum_size().y, 0.0, maxf(80.0, room - rest))
+	b.minimum_size_changed.connect(fit)
+	v.child_entered_tree.connect(func(_c: Node) -> void: fit.call_deferred())
+	fit.call_deferred()
 	return b
 
 
@@ -353,7 +384,7 @@ func _tablet() -> void:
 		"Map": _map_page(v)
 		"Guide":
 			var b := _scroll(v)
-			for p: Array in game.crew.guide if game.crew else GuideDetectors.with(Guide.PAGES):
+			for p: Array in (game.crew.guide if game.crew else SignalGear.pages(GuideDetectors.with(Guide.PAGES))) + Guide.shared(game):
 				b.add_child(UI.label(p[0], 24, UI.TEXT, true))
 				b.add_child(_words(Keys.fill(p[1])))
 
@@ -475,7 +506,7 @@ func _order(row: HBoxContainer, k: String, from := "bins") -> void:
 		return
 	var take := _button("Take", func() -> void:
 		if not Kit.load_up(k):
-			GameState.toast.emit("Your hands are full.", "warn")
+			GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 		show_("bins"))
 	take.disabled = Kit.stock[k] <= 0
 	row.add_child(take)
@@ -496,6 +527,8 @@ func _day_done(r: Dictionary) -> void:
 	show_("day")
 	var v := _panel("", 700, 0)
 	v.add_child(UI.label("End of %s" % r.day, 34, UI.TEXT, true))
+	var foot := v
+	v = _scroll_if_long(v)
 	_facts(v, [
 		["Calls closed", "%d%s" % [r.calls, ", %.1f stars on average" % (float(r.stars) / r.calls) if r.calls > 0 else ""]],
 		["Inspections", "%d%s" % [r.inspections, ", %d faults found early" % r.found if r.found > 0 else ""]],
@@ -516,7 +549,7 @@ func _day_done(r: Dictionary) -> void:
 	game.fueling.day_done(v)
 	if r.on_call:
 		v.add_child(_words("You're on call tonight. Keep the phone by the bed.", 17, UI.AMBER))
-	v.add_child(_button("Go home", func() -> void: game.go_home(), true))
+	foot.add_child(_button("Go home", func() -> void: game.go_home(), true))
 
 
 func phone(j: Dictionary) -> void:
@@ -594,10 +627,12 @@ func weathered(r: Dictionary) -> void:
 	v.add_child(UI.label("The storm is over", 34, UI.TEXT, true))
 	v.add_child(UI.label("%d signals, %d minutes" % [r.count, r.minutes], 17, UI.MUTED))
 	v.add_child(UI.stars(r.stars, r.total))
+	var foot := v
+	v = _scroll_if_long(v)
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else UI.MUTED))
 	v.add_child(UI.label("Overtime $%s" % Hud.money(r.pay), 18))
-	v.add_child(_button("Continue", close, true))
+	foot.add_child(_button("Continue", close, true))
 
 
 ## A study has moved on: draw its page again where it was scrolled to, or show how it went.
@@ -622,11 +657,13 @@ func _studied(r: Dictionary) -> void:
 	v.add_child(UI.label("Study filed", 34, UI.TEXT, true))
 	v.add_child(UI.label(r.street.title(), 17, UI.MUTED))
 	v.add_child(UI.stars(r.stars, r.total))
+	var foot := v
+	v = _scroll_if_long(v)
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else UI.MUTED))
 	v.add_child(_words("Drivers now stop %.1f times instead of %.1f, and lose %d seconds instead of %d." % [r.after.stops, r.before.stops, roundi(r.after.street), roundi(r.before.street)], 17))
 	v.add_child(UI.label("Invoice $%s" % Hud.money(r.pay), 18))
-	v.add_child(_button("Continue", func() -> void:
+	foot.add_child(_button("Continue", func() -> void:
 		_tab = "Jobs"
 		show_("tablet"), true))
 
@@ -650,7 +687,7 @@ func _calls(v: VBoxContainer) -> void:
 				close()
 				game.arrive(j.site, true)))
 		elif game.truck.too_high.distance_to(j.site.at) < 90.0 and not game.truck.can_reach(game.truck.too_high) and not game.bikes.by_bike():
-			row.add_child(_button("Move the truck there", func() -> void:
+			row.add_child(_button("Move the truck there" if game.truck.kind != "crew" else "Have the bucket truck brought", func() -> void:
 				close()
 				game.bring_bucket(j.site.d.name, game.truck.too_high)))
 		row.add_child(_button("Stop the walk-through" if game.coach.on else "Walk me through it", func() -> void:
@@ -745,8 +782,8 @@ func _calls(v: VBoxContainer) -> void:
 		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(learn)
 		var grid := HFlowContainer.new()
-		for k: String in Jobs.KINDS:
-			grid.add_child(_button(Jobs.CAUSES[k], func() -> void:
+		for k: String in Jobs.kinds():
+			grid.add_child(_button(Jobs.cause(k), func() -> void:
 				game.practise(k)
 				show_("tablet")))
 		b.add_child(grid)
@@ -795,10 +832,12 @@ func _result(r: Dictionary) -> void:
 	v.add_child(UI.label("Report filed", 34, UI.TEXT, true))
 	v.add_child(UI.label("%s, %s" % [r.title, r.site.d.name], 17, UI.MUTED))
 	v.add_child(UI.stars(r.stars, r.total))
+	var foot := v
+	v = _scroll_if_long(v)
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
-	if Coach.TELLS.has(r.kind):
-		v.add_child(_words("What gave it away: " + Coach.TELLS[r.kind], 17))
+	if SignalGear.tell(r.kind) != "":
+		v.add_child(_words("What gave it away: " + SignalGear.tell(r.kind), 17))
 	v.add_child(UI.label("Invoice $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % Jobs.LEVELS[r.level], 19, UI.GREEN))
@@ -806,8 +845,8 @@ func _result(r: Dictionary) -> void:
 		if r.lesson not in GameState.learned:
 			GameState.learned.append(r.lesson)
 			GameState.save_settings()
-		v.add_child(_button("On to the next lesson", func() -> void: show_("lessons"), true))
-	v.add_child(_button("Continue" if r.lesson == "" else "Practice on my own", func() -> void:
+		foot.add_child(_button("On to the next lesson", func() -> void: show_("lessons"), true))
+	foot.add_child(_button("Continue" if r.lesson == "" else "Practice on my own", func() -> void:
 		game.jobs.fill(game.player.global_position)
 		_tab = "Jobs"
 		show_("tablet"), r.lesson == ""))
@@ -868,7 +907,7 @@ func _map_page(v: VBoxContainer) -> void:
 	go.visible = s != null
 	row.add_child(go)
 	_map.picked.connect(func(q: SignalSite) -> void:
-		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"]
+		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"]
 		go.visible = true)
 
 
@@ -903,7 +942,7 @@ func _bins() -> void:
 		var take := _button("Take" if Kit.stock[k] > 0 else "Order", func() -> void:
 			if Kit.stock[k] > 0:
 				if not Kit.load_up(k):
-					GameState.toast.emit("Your hands are full.", "warn")
+					GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 			else:
 				Kit.stock[k] += Kit.PARTS[k][2]
 				game.pass_time(45.0)
@@ -1021,16 +1060,14 @@ func _pause() -> void:
 	a.add_child(_button("Put me back by the " + (game.crew.vehicle if game.crew else "truck"), func() -> void:
 		close()
 		game.unstick(), false, "undo"))
-	a.add_child(_button("Save and exit to main menu", func() -> void:
-		game.save_now()
-		get_tree().paused = false
-		Party.leave()
-		get_tree().reload_current_scene(), false, "save"))
-	a.add_child(_button("Save and quit", func() -> void:
-		game.save_now()
-		get_tree().quit(), false, "quit"))
+	var kept: bool = not game.work.practice
+	a.add_child(_button("Save and exit to main menu" if kept else "Exit to main menu", _leave.bind(false), false, "save" if kept else "undo"))
+	a.add_child(_button("Save and quit" if kept else "Quit", _leave.bind(true), false, "quit"))
 	for b: Button in a.get_children():
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var ago := game.keeper.ago()
+	if ago != "":
+		a.add_child(_words(ago, 17, UI.MUTED))
 	# What was I doing?
 	var c := VBoxContainer.new()
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1053,6 +1090,54 @@ func _pause() -> void:
 	c.add_child(_words(Keys.fill("{use}  use     {work}  longer work     {tablet}  tablet     {torch}  flashlight"), 17, UI.MUTED))
 
 
+## Out of the game, or back to the front page. Whoever would be cut off is thought of first, and nobody leaves believing
+## that something was saved when it was not.
+func _leave(out: bool, sure := false) -> void:
+	var others := Party.who.size() - 1 if Party.on and Party.host else 0
+	if others > 0 and not sure:
+		_question("Leave the others?", "%s playing in your company. When you leave, it closes for everyone, and each of them goes back to their own game." % ("Somebody else is" if others == 1 else "%d other people are" % others), [["Stay", show_.bind("pause")], ["Leave", _leave.bind(out, true)]])
+		return
+	game.save_now()
+	Saves.finish()
+	var why := Saves.trouble()
+	if why != "":
+		_question("It wasn't saved", why, [["Try again", _leave.bind(out, true)], ["Go back to the game", show_.bind("pause")], ["Leave without saving", _go.bind(out)]])
+		return
+	_go(out)
+
+
+func _go(out: bool) -> void:
+	if out:
+		get_tree().quit()
+		return
+	get_tree().paused = false
+	Party.leave()
+	get_tree().reload_current_scene()
+
+
+## A question over the page that is open. The first answer is the safe one, and the keyboard starts there.
+func _question(title: String, text: String, answers: Array) -> void:
+	_clear()
+	var v := _panel("", 520, 0)
+	v.add_child(UI.label(title, 26, UI.TEXT, true))
+	v.add_child(_words(text, 18, UI.MUTED))
+	for a: Array in answers:
+		v.add_child(_button(a[0], a[1], a == answers[0]))
+	_focus.call_deferred()
+
+
+## The page that is open, drawn again because something on it changed. The keyboard stays on the button it was on.
+func again() -> void:
+	var on := _hold.get_viewport().gui_get_focus_owner() as Button
+	var text := on.text if on else ""
+	show_(open_)
+	if text != "":
+		for b: Button in _root.find_children("*", "Button", true, false):
+			if b.text == text and not b.disabled:
+				b.grab_focus()
+				return
+
+
 # ---------------------------------------------------------------- the front page
 
 var _about: Label                   # what the trade in question is, below the cards
@@ -1073,7 +1158,7 @@ func _trades() -> Dictionary:
 
 
 func _lessons_of(t: String) -> Dictionary:
-	return game.crews[t].lessons() if game.crews.has(t) else Coach.LESSONS
+	return game.crews[t].lessons() if game.crews.has(t) else Coach.here(game.signals.sites)
 
 
 func _title() -> void:
@@ -1169,6 +1254,8 @@ func _front(v: VBoxContainer) -> void:
 	else:
 		v.add_child(_words("Choose your trade. They all work in the same city, and each has its own career.", 20))
 	_map_picker(v)
+	if not Party.on:
+		adder.show_on(v)
 	var trades := _trades()
 	if Party.on:
 		v.add_child(_words(game.together.line(), 18, UI.GREEN))
@@ -1226,7 +1313,7 @@ func _cards(list: VBoxContainer, view: ScrollContainer, title: Label, of: Array,
 		text.visible = not small
 		c.add_child(text)
 		var story := _story(t)
-		c.add_child(UI.label(story[0] if not story.is_empty() else "Not started", 18))
+		c.add_child(UI.label(story[0] if not story.is_empty() else ("Not started" if Keeper.about(Keeper.file_of(game.crews.get(t))) == "" else "Can't be opened"), 18))
 		var open := _button("Open", func() -> void:
 			_asked = t
 			show_("title"), fresh and t == "signal")
@@ -1254,9 +1341,17 @@ func _blurb(t: String) -> String:
 
 
 ## Where to play, when there is more than one map here. False when there is nothing to choose, and while others are in the
-## same company, who are all on the one map.
+## same company, who are all on the one map. A map that is here and cannot be opened is named, with the reason.
 func _map_picker(v: VBoxContainer) -> bool:
 	var maps := Maps.all()
+	var lost: String = game.main.missed
+	for q: Array in Maps.shut():
+		v.add_child(_words("%s %s.%s" % [q[0], q[1], _instead() if q[2] == lost else ""], 18, UI.AMBER))
+		if q[2] == lost:
+			lost = ""
+	if lost != "" and not Maps.has(lost):
+		var name_ := Maps.name_of(lost)
+		v.add_child(_words((name_ if name_ != "another city" else "The map you last played on") + " isn't installed on this computer any more." + _instead(), 18, UI.AMBER))
 	if maps.size() < 2 or Party.on:
 		return false
 	var row := HBoxContainer.new()
@@ -1266,7 +1361,7 @@ func _map_picker(v: VBoxContainer) -> bool:
 	var o := OptionButton.new()
 	o.name = "Maps"
 	for i in maps.size():
-		o.add_item("%s, %s" % [maps[i].name, maps[i].region])
+		o.add_item(Maps.titled(maps[i]))
 		if maps[i].id == game.main.map.id:
 			o.select(i)
 	o.item_selected.connect(func(i: int) -> void:
@@ -1274,7 +1369,13 @@ func _map_picker(v: VBoxContainer) -> bool:
 		GameState.save_settings()
 		get_tree().reload_current_scene())
 	row.add_child(o)
+	if game.main.map.get("about", "") != "":
+		v.add_child(_words(game.main.map.about, 18, UI.MUTED))
 	return true
+
+
+func _instead() -> String:
+	return " You're in %s for now, and what you left there is safe." % game.main.map.name
 
 
 func _trade_page(v: VBoxContainer, t: String) -> void:
@@ -1293,7 +1394,7 @@ func _trade_page(v: VBoxContainer, t: String) -> void:
 	if t in ["fire", "engine"]:
 		v.add_child(_flashing())
 	if not _map_picker(v):
-		v.add_child(_words("%s, %s" % [game.main.map.name, game.main.map.region], 18, UI.MUTED))
+		v.add_child(_words(Maps.titled(game.main.map), 18, UI.MUTED))
 	var story := _story(t)
 	var fresh := story.is_empty() and not GameState.learned.any(func(id: String) -> bool: return _lessons_of(t).has(id))
 	var go := func(how: String) -> void:
@@ -1372,9 +1473,11 @@ func _credits() -> void:
 
 func _confirm_new() -> void:
 	_clear()
+	_asking = true
+	_focus.call_deferred()
 	var v := _panel("", 460, 0)
 	v.add_child(UI.label("Start a new career?", 26, UI.TEXT, true))
-	v.add_child(_words("Your money, your grade and your record so far will be replaced.", 17, UI.MUTED))
+	v.add_child(_words("Your money, your grade and your record so far will be replaced." + (" So will the calls you left in other cities." if not Saves.open(Keeper.file_of(game.crews.get(_asked if _asked != "" else GameState.trade))).get("maps", {}).is_empty() else ""), 17, UI.MUTED))
 	v.add_child(_button("Start over", func() -> void:
 		GameState.trade = _asked if _asked != "" else GameState.trade
 		GameState.save_settings()

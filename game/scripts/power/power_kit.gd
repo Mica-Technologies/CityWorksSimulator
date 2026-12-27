@@ -70,7 +70,7 @@ const TELLS := {
 	"tx_over": "145 amps on a can rated for 104, and 105 volts at the houses.",
 	"light_down": "it was lying right there on the sidewalk.",
 	"recloser": "the panel read 9.1 volts on a 24 volt battery: there was nothing left to close it with.",
-	"station_fan": "one fan had stopped while the winding was at 108 degrees.",
+	"station_fan": "one fan had stopped while the winding was at 226 °F.",
 	"wire_down": "a burned end on both halves, where the splice had been.",
 	"pole_hit": "the car was still there.",
 	"cable": "the fault indicator at the first cabinet had tripped and the one at the second hadn't: the fault was between them.",
@@ -78,15 +78,15 @@ const TELLS := {
 }
 const GUIDE := [
 	["Stuck?", """Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone. {go_on} moves on from a step you only need to read.
-The guided lessons on the front page cover one kind of problem at a time."""],
+The guided lessons in the main menu cover one kind of problem at a time."""],
 	["Every call", """1. Cones out behind the truck. Gloves, sleeves, hard hat and suit from the gear locker.
 2. Figure out how much is dark before you look for why.
 3. If you have to touch a line: open it, tag it, test it, ground it. In that order.
 4. Fix it. Parts are in the truck's bins.
 5. Grounds off, tag off, close, and measure at the customer's end.
 6. Tell operations. File the report."""],
-	["The bucket", """Point at anything up on a pole and press {use}: the bucket takes you there. {forward} {left} {back} {right} move it by hand, {jump} goes up and {crouch} goes down. {down} brings it down.
-It reaches 13 meters from the truck. If it stops short, bring the truck closer.
+	["The bucket", """Point at anything up on a pole and press {use}: the bucket takes you there. {move} move it by hand, {jump} goes up and {crouch} goes down. {down} brings it down.
+It reaches 40 feet from the truck. If it stops short, bring the truck closer.
 The last arm is fiberglass and doesn't carry current to the ground. Your own body does, if you touch a line and the pole at the same time."""],
 	["How much is dark?", """- One house: the service to it.
 - Six to ten houses: their transformer or its fuse.
@@ -100,7 +100,7 @@ Look at the map before you look at the pole."""],
 - GROUND: the clamp to the neutral or the ground rod goes on first, then the one on the line, with the stick.
 - Take the grounds off in the opposite order: the line first, the ground end last."""],
 	["Wire on the ground", """It's live. It stays live until you've opened it, tested it and grounded it yourself. A recloser can switch a downed line back on two or three times.
-Keep everybody 10 meters back. The ground around it is live too, less with every step. That's why you shuffle away from one and don't run.
+Keep everybody 30 feet back. The ground around it is live too, less with every step. That's why you shuffle away from one and don't run.
 Someone in a car under a wire stays in the car."""],
 	["Reclosers", """Most faults on a line are gone in a second: a branch, a bird, lightning. A recloser opens, waits, and tries again: twice fast, twice slow. If the fault is still there it stays open. That's LOCKOUT, and it means go and look.
 Its panel shows how often it opened and how many amps it saw. It needs its own battery to close."""],

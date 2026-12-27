@@ -29,7 +29,7 @@ static func fill(w: Windows, v: VBoxContainer) -> void:
 		row.add_child(w._words(Kit.title(BikeBag.items[i])))
 		row.add_child(w._button("Take", func() -> void:
 			if not BikeBag.take(i):
-				GameState.toast.emit("Your hands are full.", "warn")
+				GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 			again.call()))
 		if stock:
 			row.add_child(w._button("Put back" if BikeBag.items[i].new else "Scrap", func() -> void:
@@ -79,7 +79,7 @@ static func _side(two: HBoxContainer, share: float) -> VBoxContainer:
 
 static func _may(b: Button, type: String) -> void:
 	b.disabled = not BikeBag.fits(type)
-	b.tooltip_text = "Too big for the bag." if BikeBag.size(type) == 0 else ("There's no room left." if b.disabled else "")
+	b.tooltip_text = "Too big for the bag." if BikeBag.size(type) == 0 else ("The bag is full. Take something out first." if b.disabled else "")
 
 
 ## The line on a call that says whether the bicycle will do.

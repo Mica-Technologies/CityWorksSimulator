@@ -3,6 +3,7 @@
 // into the side streets, a transformer every few poles, padmounts and vaults where the lines are buried,
 // and every street light with the circuit that feeds it. The game reads it from grid.json; grid.png holds
 // which transformer feeds each spot, for the shaders.
+import { HOME_KVA } from './ugrid.mjs';
 import { Path, add, sub, mul, dist, right, hash2, clamp, lerp, smooth } from './util.mjs';
 
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
@@ -11,19 +12,19 @@ export const ROLE = { tx: 1, light: 2, fuse: 4, recloser: 8, tie: 16, riser: 32,
 export const YARD = [23, 31];
 
 /** Finds a level lot beside a street for each substation, near where it was asked for. Before the kerbs are laid. */
-export function findYards({ net, want, lot, width, roadY, HT, HR, NG, STEP, HALF, log }) {
+export function findYards({ net, want, lot, width, roadY, HT, HR, NG, STEP, HALF, log, apart = 900 }) {
 	const yards = [];
 	for (const w of want) {
 		let best = null;
 		for (const e of net.edges) {
-			if (e.cls === 'ramp' || e.rail || e.len < 70 || ['downtown', 'mill'].includes(e.district)) continue;
+			if (e.cls === 'ramp' || e.cls === 'alley' || e.rail || e.len < 70 || ['downtown', 'mill'].includes(e.district)) continue;
 			for (const side of [1, -1]) for (let s = (e.ends[0].cut || 0) + 26; s < e.len - (e.ends[1].cut || 0) - 26; s += 5) {
 				const p = e.path.at(s), far = dist(p, w.near) / 260;
 				if (far > 9 || (best && far > best.cost)) continue;
 				const out = mul(right(e.path.dir(s)), side), back = width(e, s, side) + e.sec.verge + e.sec.walk, m = add(p, mul(out, back + 5 + YARD[1])), f = mul(out, -1);
 				const h = [[-1, -1], [1, 1], [1, -1], [-1, 1], [0, 1]].map(([a, b]) => roadY(add(add(m, mul(right(f), a * YARD[0])), mul(f, b * YARD[1]))));
 				const fall = Math.max(...h, roadY(p)) - Math.min(...h, roadY(p)), cost = far + fall * 1.3 + (e.district === 'suburb' ? 1.5 : 0);
-				if (fall > 3.4 || (best && cost > best.cost) || yards.some((y) => dist(y.m, m) < 900) || !lot(m, f, YARD[0] + 1, YARD[1] + 1)) continue;
+				if (fall > 3.4 || (best && cost > best.cost) || yards.some((y) => dist(y.m, m) < apart) || !lot(m, f, YARD[0] + 1, YARD[1] + 1)) continue;
 				best = { ...w, cost, e, s, side, m, f, back, y: (Math.min(...h) + Math.max(...h)) / 2 };
 			}
 		}
@@ -40,7 +41,7 @@ export function findYards({ net, want, lot, width, roadY, HT, HR, NG, STEP, HALF
 	return yards;
 }
 
-export function buildGrid({ net, yards, chains, lamps, houses, buildings, premises, signals, put, spot, HALF, log }) {
+export function buildGrid({ net, yards, chains, lamps, houses, buildings, premises, signals, put, spot, HALF, log, buried = { tx: [], loops: [] } }) {
 	const E = net.edges, N = net.nodes;
 	// ------------------------------------------------ transformers
 	const poles = [], tx = [], byEdge = new Map();
@@ -58,6 +59,8 @@ export function buildGrid({ net, yards, chains, lamps, houses, buildings, premis
 		const q = spot(e, e.len / 2, 1, 1.75);
 		if (q) tx.push({ ...q, kind: 2, e: e.id, pole: -1, n: 0, load: 0 });
 	}
+	const homes = tx.length;
+	tx.push(...buried.tx);
 	const G = 100, cells = new Map(), key = (p) => Math.floor(p[0] / G) + ',' + Math.floor(p[1] / G);
 	const file = (t, i) => { const k = key(t.p); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); };
 	tx.forEach(file);
@@ -67,13 +70,13 @@ export function buildGrid({ net, yards, chains, lamps, houses, buildings, premis
 		for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const k of cells.get((cx + i) + ',' + (cz + j)) || []) { const d = dist(tx[k].p, p); if (d < bd && ok(tx[k])) { bd = d; b = k; } }
 		return b;
 	};
-	for (const h of houses) { h.tx = nearest(h.p, 130, (t) => t.kind === 0); if (h.tx < 0) h.tx = nearest(h.p, 700); if (h.tx >= 0) { tx[h.tx].n++; tx[h.tx].load += 7; } }
+	for (const h of houses) { h.tx = nearest(h.p, 130, (t) => t.kind === 0 || t.home); if (h.tx < 0) h.tx = nearest(h.p, 700); if (h.tx >= 0) { tx[h.tx].n++; tx[h.tx].load += 7; } }
 	// A big building has a green cabinet of its own beside it, or shares its neighbour's.
 	const edgeAt = (p) => { let b = 0, bd = 1e9; for (const e of E) if (e.cls !== 'ramp') { const q = e.path.at(e.len / 2); if (Math.abs(q[0] - p[0]) > 420 || Math.abs(q[1] - p[1]) > 420) continue; for (let s = 0; s <= e.len; s += 15) { const d = dist(e.path.at(s), p); if (d < bd) { bd = d; b = e.id; } } } return b; };
 	for (const b of [...premises, ...buildings]) {
 		const kva = clamp(b.hw * b.hd * 4 * Math.max(1, b.h / 4) * 0.045, 15, 900), town = ['downtown', 'mill'].includes(b.d);
-		let t = town ? nearest(b.p, 160, (t) => t.kind === 2) : nearest(b.p, 85, (t) => t.kind === 1 && t.load + kva < 750);
-		if (t < 0 && !town && kva < 45) t = nearest(b.p, 70, (t) => t.kind === 0);
+		let t = town ? nearest(b.p, 160, (t) => t.kind === 2) : nearest(b.p, 85, (t) => t.kind === 1 && !t.home && t.load + kva < 750);
+		if (t < 0 && !town && kva < 45) t = nearest(b.p, 70, (t) => t.kind === 0 || (t.home && t.load < 60));
 		if (t < 0) for (const [a, c] of [[1, 0.2], [-1, 0.2], [1, -0.5], [-1, -0.5], [0.6, -1], [-0.6, -1]]) {
 			const o = 1.9, p = add(add(b.p, mul(right(b.f), a * (Math.abs(c) === 1 ? b.hw : b.hw + o))), mul(b.f, Math.abs(c) === 1 ? -b.hd - o : c * b.hd));
 			const q = spot(null, p, b.f);
@@ -87,7 +90,8 @@ export function buildGrid({ net, yards, chains, lamps, houses, buildings, premis
 		b.tx = t;
 		if (t >= 0) { tx[t].n++; tx[t].load += kva; }
 	}
-	for (const t of tx) t.kva = (t.kind === 0 ? [25, 50, 75, 100, 167] : t.kind === 1 ? [75, 150, 300, 500, 750, 1000] : [500, 1000, 1500, 2500]).find((k) => k * 0.8 >= t.load) || 2500;
+	for (const t of tx) if (t.street) t.load = Math.max(t.load, 160);
+	for (const t of tx) t.kva = t.home ? HOME_KVA.find((k) => k * 0.8 >= t.load) || 100 : (t.kind === 0 ? [25, 50, 75, 100, 167] : t.kind === 1 ? [75, 150, 300, 500, 750, 1000] : [500, 1000, 1500, 2500]).find((k) => k * 0.8 >= t.load) || 2500;
 
 	// ------------------------------------------------ which way the power goes: outwards along the streets
 	const load = new Float64Array(E.length);
@@ -235,6 +239,7 @@ export function buildGrid({ net, yards, chains, lamps, houses, buildings, premis
 			tx: flat(tx, (t) => [r2(t.p[0]), r2(t.y), r2(t.p[1]), r3(t.f[0]), r3(t.f[1]), t.kind, t.kva, t.sec, t.n, t.e, t.pole]),
 			lights: flat(lights, (l) => [r2(l.p[0]), r2(l.y), r2(l.p[1]), r3(l.f[0]), r3(l.f[1]), l.t, l.head, l.tx, l.e, r2(l.foot)]),
 			signals: sig, spans, drops,
+			...(buried.loops.length ? { loops: buried.loops.map((l) => ({ name: l.name, tx: l.tx.map((i) => homes + i), open: l.open, gear: l.gear.map((q) => [r2(q.p[0]), r2(q.y), r2(q.p[1]), r3(q.f[0]), r3(q.f[1])]) })) } : {}),
 		},
 	};
 }

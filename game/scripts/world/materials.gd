@@ -28,9 +28,11 @@ static func setup() -> void:
 	_m.paint_green = _shader("paint")
 	_m.paint_green.set_shader_parameter("color", Color("469655"))
 	_m.paint_green.render_priority = -1
+	_m.paint_blue = _shader("paint")
+	_m.paint_blue.set_shader_parameter("color", Color(0.02, 0.17, 0.46))
 	_m.sealant = _shader("paint")
 	_m.sealant.set_shader_parameter("color", Color(0.022, 0.022, 0.024))
-	for k in ["facade", "water", "metro", "lamp", "canopy", "flat", "leaf", "bark"]:
+	for k in ["facade", "water", "metro", "lamp", "canopy", "flat", "leaf", "bark", "mountain"]:
 		_m[k] = _shader(k)
 	_m.house = _shader("flat")
 	_m.house.set_shader_parameter("siding", true)
@@ -42,6 +44,28 @@ static func setup() -> void:
 	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	s.roughness = 0.45
 	_m.sign = s
+	# Its picture comes with the map: see parking_signs.
+	var p := StandardMaterial3D.new()
+	p.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	p.roughness = 0.5
+	_m.parking = p
+
+
+## The faces of a map's parking signs, one picture for all of them. A map without parking has none.
+static func parking_signs(dir: String) -> void:
+	var file := dir.path_join("parking.png")
+	var im := Image.load_from_file(file) if FileAccess.file_exists(file) else null
+	if im:
+		im.generate_mipmaps()
+	(_m.parking as StandardMaterial3D).albedo_texture = ImageTexture.create_from_image(im) if im else null
+
+
+## The ground and the houses as they are where the map is. For every map that is opened: the materials are the same ones.
+static func dress() -> void:
+	var dry: float = Scenery.look().dry
+	for k in ["asphalt", "concrete", "kerb", "grass", "ground", "lot_asphalt", "lot_concrete", "lot_grass", "canopy", "leaf"]:
+		_m[k].set_shader_parameter("dry", dry)
+	_m.house.set_shader_parameter("plaster", dry > 0.0)
 
 
 static func of(name: String) -> Material:

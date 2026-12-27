@@ -11,9 +11,13 @@ const NEAR := 7.5                   # metres from which a horn can be told from 
 
 var visits := {}                    # "place kind": the day of the last round of that kind there
 var _base: Node3D                   # the empty base of a detector that is gone
-var _breaker: Usable
-var _six: Usable                    # breaker 6, exit and emergency lights
-var _switch: Usable                 # the switch for the rooms' lights
+## The handles at the panel of the building the call is in. Every building that is put up gets its own.
+var _breaker: Usable:
+	get: return _handle("breaker")
+var _six: Usable:                   # breaker 6, exit and emergency lights
+	get: return _handle("six")
+var _switch: Usable:                # the switch for the rooms' lights
+	get: return _handle("switch")
 var _cover: Usable
 var _pole: Node3D                   # the detector tester: a pole with a cup on its end
 var _cup_mat: StandardMaterial3D
@@ -29,8 +33,8 @@ func _init() -> void:
 	group = "Emergency services"
 	company = Maps.agency("fire", "Life Safety Service")
 	blurb = "Fire alarms, sprinklers and emergency lights in the city's buildings."
-	pitch = "You're a life safety technician at %s. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 rolls for nothing." % company
-	home = "life"
+	pitch = "You're a life safety technician at %s. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or %s rolls for nothing." % [company, Maps.yours("Engine")]
+	home = Maps.at("life")
 	levels = LEVELS
 	steps = STEPS
 	parts = FireKit.PARTS
@@ -85,7 +89,7 @@ func card_line(j: Dictionary) -> String:
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], [Keys.fill("{zoom}"), "look closely"]]
 
 
 func marks() -> Array:
@@ -168,13 +172,19 @@ func make(kind: String, p: Premises.Place = null) -> Dictionary:
 
 
 func inspection(p: Premises.Place = null, kind := "inspect") -> Dictionary:
-	var r: Array = ["Yearly inspection", "Our certificate runs out this month. The insurance company wants the whole fire alarm tested, in writing.", 75, 640.0, FireFaults.FOUND.keys()] if kind == "inspect" else EgressWork.ROUNDS[kind]
+	var r: Array = ["Yearly inspection", "Our certificate runs out this month. The insurance company wants the whole fire alarm tested, in writing.", 75, 640.0] if kind == "inspect" else EgressWork.ROUNDS[kind]
 	var j := {"kind": kind, "place": p if p else _where(kind), "title": r[0], "text": r[1], "limit": r[2], "pay": r[3], "deeds": [], "info": {}, "tried": {}, "proved": {}}
-	var flaws: Array = r[4].filter(func(k: String) -> bool: return not Egress.KINDS.has(k) or FireFaults.can(j.place, k))
+	var l := flaws(j.place, kind)
 	if FireFaults.big(j.place):
 		j.text += " It's a big building, so three teams share it. You're doing a dozen of each."
-	j.info.flaw = flaws[_rng.randi() % flaws.size()]
+	j.info.flaw = l[_rng.randi() % l.size()]
 	return j
+
+
+## What a round of this kind can turn up in that building.
+static func flaws(p: Premises.Place, kind: String) -> Array:
+	var all: Array = FireFaults.FOUND.keys() if kind == "inspect" else EgressWork.ROUNDS[kind][4]
+	return all.filter(func(k: String) -> bool: return not Egress.KINDS.has(k) or FireFaults.can(p, k))
 
 
 ## The building has been put up: what is wrong with it goes in, and the breaker gets its handle.
@@ -190,6 +200,13 @@ func _opened(p: Premises.Place) -> void:
 		_plant()
 
 
+func _handle(which: String) -> Usable:
+	var p: Premises.Place = active.get("place")
+	if p == null or not is_instance_valid(p.root):
+		return null
+	return p.root.get_meta("handles", {}).get(which)
+
+
 ## The breakers on the front of an electrical panel, and the switch for all the lights beside them.
 func _handles(p: Premises.Place, q: Dictionary) -> void:
 	var out: Vector3 = MapBuilder.FACES[q.face]
@@ -200,26 +217,27 @@ func _handles(p: Premises.Place, q: Dictionary) -> void:
 	var e := p.fire.egress
 	var hands := func(says: String) -> Callable: return func() -> String: return says if mine() else ""
 	mid.y = lo.y + 1.60
-	_six = Usable.make(p.root, mid, wide, "Breaker 6, EXIT AND EMERGENCY LIGHTS", func() -> void:
+	var six := Usable.make(p.root, mid, wide, "Breaker 6, EXIT AND EMERGENCY LIGHTS", func() -> void:
 		if mine():
 			e.breaker = not e.breaker
 			deed("six", e.breaker)
 			e._run(0.0, 0.0)
 			GameState.toast.emit("Feeding 120 volts to every exit sign and emergency light." if e.breaker else "Every exit sign and emergency light is on its battery.", "good" if e.breaker else "warn"), func() -> String: return "" if not mine() else ("Turn it off" if e.breaker else "It's off. Turn it on"))
-	_six.second = func() -> void:
+	six.second = func() -> void:
 		if mine() and not e.breaker and not e.own().any(func(u: Egress.Unit) -> bool: return u.ran >= 89.0):
 			game.pass_time(90.0)
 			_look()
 			GameState.toast.emit("Ninety minutes later.", "info")
-	_six.second_hint = func() -> String: return "Wait ninety minutes" if mine() and not e.breaker and not e.own().any(func(u: Egress.Unit) -> bool: return u.ran >= 89.0) else ""
-	_six.hold = 1.0
+	six.second_hint = func() -> String: return "Wait ninety minutes" if mine() and not e.breaker and not e.own().any(func(u: Egress.Unit) -> bool: return u.ran >= 89.0) else ""
+	six.hold = 1.0
 	mid.y = lo.y + 1.34
-	_breaker = Usable.make(p.root, mid, wide, "Breaker 14, FIRE ALARM", func() -> void: _throw(p), func() -> String: return _breaker_says(p))
+	var breaker := Usable.make(p.root, mid, wide, "Breaker 14, FIRE ALARM", func() -> void: _throw(p), func() -> String: return _breaker_says(p))
 	mid.y = lo.y + 1.08
-	_switch = Usable.make(p.root, mid, wide, "Lights, whole building", func() -> void:
+	var lights := Usable.make(p.root, mid, wide, "Lights, whole building", func() -> void:
 		if mine():
 			e.switch_lights(not e.lights)
 			deed("lights", e.lights), func() -> String: return "" if not mine() else ("Turn them off" if e.lights else "Turn them on"))
+	p.root.set_meta("handles", {"six": six, "breaker": breaker, "switch": lights})
 
 
 ## Where an exit sign was: a plate, two screws and a pair of capped wires.

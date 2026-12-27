@@ -46,6 +46,7 @@ func _ready() -> void:
 	h.add_child(_bar)
 	_words = UI.label("", 17, UI.DARK.TEXT)
 	h.add_child(_words)
+	_gauge.add_to_group("hud_low")
 	_root.add_child(_gauge)
 	_count.add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.SURFACE, 0.92), 8, 14, UI.DARK.LINE, 1))
 	_count.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -68,8 +69,17 @@ func wait(what: String, left: int) -> void:
 
 func _process(_delta: float) -> void:
 	var seen := of._live and of.game.hud.visible
-	_gauge.visible = seen and of.game.player.truck != null and of.truck != null
+	var gauge := seen and of.game.player.truck != null and of.truck != null
+	if gauge != _gauge.visible:
+		_gauge.visible = gauge
+		of.game.hud._t = minf(of.game.hud._t, 0.03)      # what stands beside it makes room at once
 	if _gauge.visible:
+		var hud := of.game.hud
+		if _gauge.offset_bottom != -70.0 - hud.lift or _gauge.offset_right != hud.aside - 96.0:
+			_gauge.offset_bottom = -70.0 - hud.lift
+			_gauge.offset_top = _gauge.offset_bottom
+			_gauge.offset_right = hud.aside - 96.0
+			_gauge.offset_left = _gauge.offset_right
 		var f := of.fuel
 		var now := [roundi(f.level * 100.0), f.state(), f.sort]
 		if now != _shown:

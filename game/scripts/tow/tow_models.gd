@@ -11,9 +11,7 @@ static var _c := {}
 
 
 static func cab() -> Array[ArrayMesh]:
-	if not _c.has("cab"):
-		_c.cab = TrashModels.cab(P)
-	return _c.cab
+	return RoadModels.cab()
 
 
 ## What another player's game asks for by its name, or null.
@@ -24,6 +22,7 @@ static func named(k: String) -> ArrayMesh:
 		"hook": return hook()
 		"boomtrue", "boomfalse": return boom(k == "boomtrue")
 		"bartrue", "barfalse": return bar(k == "bartrue")
+		"far_flatbed", "far_wrecker", "far_bed", "far_boom": return far(k.trim_prefix("far_"))
 	return tool(k.trim_prefix("t_")) if k.begins_with("t_") and k.trim_prefix("t_") in TOOLS else null
 
 
@@ -39,7 +38,7 @@ static func frame(kind: String) -> ArrayMesh:
 	if _c.has(kind):
 		return _c[kind]
 	var s := Solid.new()
-	TrashModels._chassis(s, P, 4.35)
+	RoadModels.under(s, P.axles[1], 4.35, -0.75)
 	for e: float in [-1.0, 1.0]:
 		var arc := []
 		for i in 11:
@@ -77,6 +76,45 @@ static func frame(kind: String) -> ArrayMesh:
 		s.rod(Vector3(-0.26, 1.80, 0.15), Vector3(0.26, 1.80, 0.15), 0.12, "worn", 20)
 	_c[kind] = s.mesh()
 	return _c[kind]
+
+
+## From far away, a few plain shapes: either truck, and what moves on it, "bed" or "boom".
+static func far(what: String) -> ArrayMesh:
+	var k := "far_" + what
+	if _c.has(k):
+		return _c[k]
+	var s := Solid.new()
+	match what:
+		"bed":
+			s.span(Vector3(-1.23, -0.12, 0.0), Vector3(1.23, 0.0, LONG), "red", 0.0)
+			s.span(Vector3(-1.16, 0.0, 0.05), Vector3(1.16, 0.006, LONG - 0.02), "worn", 0.0)
+			s.span(Vector3(-1.17, 0.0, 0.0), Vector3(1.17, 0.26, 0.05), "red", 0.0)
+			for x: float in [-1.10, -0.40, 0.40, 1.10]:
+				s.span(Vector3(x - 0.03, 0.26, 0.0), Vector3(x + 0.03, 1.08, 0.05), "red", 0.0)
+			for y: float in [0.62, 1.08]:
+				s.span(Vector3(-1.13, y, 0.0), Vector3(1.13, y + 0.05, 0.05), "red", 0.0)
+			s.span(Vector3(-0.27, 0.02, 0.10), Vector3(0.52, 0.32, 0.38), "frame", 0.0)
+		"boom":
+			s.span(Vector3(-0.12, -0.13, -0.15), Vector3(0.12, 0.13, 2.95), "red", 0.0)
+			s.span(Vector3(-0.09, -0.10, 2.95), Vector3(0.09, 0.10, 3.36), "white", 0.0)
+		_:
+			DutyCab.far(s, P.axles[1], 0.0)
+			s.span(Vector3(-0.47, 0.80, -1.2), Vector3(0.47, 1.04, 4.30), "frame", 0.0)
+			s.span(Vector3(-1.10, 0.60, 4.28), Vector3(1.10, 0.82, 4.36), "black", 0.0)
+			s.span(Vector3(-0.72, 2.66, -1.68), Vector3(0.72, 2.84, -1.42), "#7a3204:0.4", 0.0)
+			s.span(Vector3(-1.0, 0.36, 4.36), Vector3(1.0, 0.47, 4.50), "frame", 0.0)
+			for e: float in [-1.0, 1.0]:
+				var z := Vector2(-0.72, 1.63) if e > 0.0 else Vector2(0.10, 1.69)
+				s.span(Vector3(minf(e * 0.60, e * 1.14), 0.42, z.x), Vector3(maxf(e * 0.60, e * 1.14), 0.99, z.y), "red", 0.0)
+				s.span(Vector3(minf(e * 0.60, e * 1.12), 0.66, 2.98), Vector3(maxf(e * 0.60, e * 1.12), 0.98, 3.74), "trim", 0.0)
+				s.span(Vector3(minf(e * 0.62, e * 1.13), 0.99, 1.80), Vector3(maxf(e * 0.62, e * 1.13), 1.02, 2.90), "black", 0.0)
+				if what == "wrecker":
+					s.span(Vector3(minf(e * 0.70, e * 1.16), 1.09, -0.92), Vector3(maxf(e * 0.70, e * 1.16), 1.78, 3.70), "red", 0.0)
+			if what == "wrecker":
+				s.span(Vector3(-1.16, 1.02, -0.95), Vector3(1.16, 1.09, 4.30), "worn", 0.0)
+				s.span(Vector3(-0.34, 1.09, -0.1), Vector3(0.34, 1.65, 0.9), "frame", 0.0)
+	_c[k] = s.mesh()
+	return _c[k]
 
 
 ## The sliding bed: a steel deck with rails, stake pockets, a headboard and the winch at its head.

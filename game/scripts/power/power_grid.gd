@@ -7,7 +7,7 @@ extends RefCounted
 const POLE := 10                    # x, y, z, front x, front z, street, part, role, transformer, next pole
 const TX := 11                      # x, y, z, front x, front z, kind, kVA, part, customers, street, pole
 const LIGHT := 10                   # x, y, z of the arm's end, front x, front z, mount, head, transformer, street, foot
-enum {R_TX = 1, R_LIGHT = 2, R_FUSE = 4, R_RECLOSER = 8, R_TIE = 16, R_RISER = 32, R_CAP = 64}
+enum {R_TX = 1, R_LIGHT = 2, R_FUSE = 4, R_RECLOSER = 8, R_TIE = 16, R_RISER = 32, R_CAP = 64, R_HIGH = 128}
 enum {OK, DEAD, CYCLING, DAY, DIM, VIOLET, GONE}
 const WIDE := 128                   # transformers to a row of the state picture
 
@@ -27,6 +27,8 @@ var subs: Array
 var feeders: Array
 var secs: Array
 var ties: Array
+var loops: Array = []               # of buried lines, where a map has them: {name, tx: its cabinets in a row, open: which is left open, gear: a place at either end}
+var high := {}                      # the line to the substations, where a map has one: {kv, at: places of 6 numbers, of: their streets, spans: two and two}
 var poles := PackedFloat32Array()
 var tx := PackedFloat32Array()
 var lights := PackedFloat32Array()
@@ -46,6 +48,7 @@ var _poles_in := {}
 var _lights_in := {}
 var _spans_in := {}
 var _drops_in := {}
+var _high_in := {}
 var _lock := Mutex.new()            # held for whatever the main thread changes and the loading of a square reads
 var _image: Image
 var _state: ImageTexture
@@ -66,6 +69,11 @@ static func open(dir: String, w: World) -> PowerGrid:
 	g.feeders = d.feeders
 	g.secs = d.secs
 	g.ties = d.ties
+	g.loops = d.get("loops", [])
+	g.high = d.get("high", {})
+	for i in g.high.get("spans", []).size() / 2:
+		var q := g.high_at(int(g.high.spans[i * 2])).origin
+		g._file(g._high_in, q.x, q.z, i)
 	g.poles = PackedFloat32Array(d.poles)
 	g.tx = PackedFloat32Array(d.tx)
 	g.lights = PackedFloat32Array(d.lights)
@@ -133,10 +141,29 @@ func pole_parts(i: int) -> Array:
 	var out := ["pole_utility" if three(i) else "pole_single"]
 	if r & R_TX:
 		out.append(can_prefab(tx_of_pole(i)))
-	for q: Array in [[R_LIGHT, "line_arm"], [R_FUSE, "line_fuse"], [R_RECLOSER, "line_recloser"], [R_TIE, "line_tie"], [R_RISER, "line_riser"], [R_CAP, "line_cap"]]:
+	for q: Array in [[R_LIGHT, "line_arm"], [R_FUSE, "line_fuse"], [R_RECLOSER, "line_recloser"], [R_TIE, "line_tie"], [R_RISER, "line_riser"], [R_CAP, "line_cap"], [R_HIGH, "pole_high"]]:
 		if r & int(q[0]):
 			out.append(q[1])
 	return out
+
+
+## Where the high line is held up, by its number: 0 a wooden pole, 1 a steel one, 2 the frame of a substation.
+func high_at(i: int) -> Transform3D:
+	var a: Array = high.at.slice(i * 6, i * 6 + 6)
+	return Transform3D(Basis.looking_at(Vector3(a[3], 0, a[4]), Vector3.UP), Vector3(a[0], a[1], a[2]))
+
+
+## Its three wires there, the lowest first.
+func high_hooks(i: int) -> Array:
+	var t := high_at(i)
+	if int(high.at[i * 6 + 5]) == 2:
+		return [t * Vector3(-0.4, 13.3, 0), t * Vector3(0.4, 15.5, 0), t * Vector3(-0.4, 17.7, 0)]
+	return [t * Vector3(0, 14.3, -1.5), t * Vector3(0, 16.1, 1.5), t * Vector3(0, 17.9, -1.5)]
+
+
+## The wire on top of all, which takes the lightning.
+func high_peak(i: int) -> Vector3:
+	return high_at(i) * [Vector3(0, 19.7, 0), Vector3(0, 20.3, 0), Vector3(0, 20.95, 1.7)][int(high.at[i * 6 + 5])]
 
 
 func tx_of_pole(i: int) -> int:
@@ -187,7 +214,8 @@ func role(i: int) -> int:
 
 
 func three(i: int) -> bool:
-	return secs[pole_sec(i)].kind != "tap"
+	var kind: String = secs[pole_sec(i)].kind
+	return kind != "tap"
 
 
 func pole_name(i: int) -> String:
@@ -209,6 +237,11 @@ func tx_kind(i: int) -> int:
 
 func tx_kva(i: int) -> float:
 	return tx[i * TX + 6]
+
+
+## Whether a cabinet is one of a loop of houses.
+func in_loop(i: int) -> bool:
+	return loops.any(func(l: Dictionary) -> bool: return i >= int(l.tx[0]) and i <= int(l.tx[-1]))
 
 
 func tx_sec(i: int) -> int:
@@ -504,8 +537,10 @@ func _lamp(i: int, at: Transform3D, q: Array) -> OmniLight3D:
 	l.omni_range = h[4]
 	l.omni_attenuation = 1.1
 	var full: Color = h[6]
-	l.light_energy = h[5] * (0.22 if q[3] == DIM else 1.0)
-	l.light_color = Color(0.45, 0.30, 1.0) if q[3] == VIOLET else Color(full.r, full.g * 1.07, full.b * 1.25).clamp()
+	var power: float = h[5]
+	var wrong: int = q[3]
+	l.light_energy = power * (0.22 if wrong == DIM else 1.0)
+	l.light_color = Color(0.45, 0.30, 1.0) if wrong == VIOLET else Color(full.r, full.g * 1.07, full.b * 1.25).clamp()
 	l.light_specular = 0.6
 	# A lamp does not stand in its own light.
 	l.shadow_caster_mask = 0xFFFFF & ~World.LAMP_LAYER
@@ -544,6 +579,12 @@ func wires(k: Vector2i) -> ArrayMesh:
 		var a := spans[s * 2]
 		var b := spans[s * 2 + 1]
 		_span(v, uv, a, b, three(a) and three(b), down)
+	for s: int in _high_in.get(k, PackedInt32Array()):
+		var p := high_hooks(int(high.spans[s * 2]))
+		var q := high_hooks(int(high.spans[s * 2 + 1]))
+		for n in 3:
+			_wire(v, uv, p[n], q[n], 0.018, 0.028, 8)
+		_wire(v, uv, high_peak(int(high.spans[s * 2])), high_peak(int(high.spans[s * 2 + 1])), 0.012, 0.009, 6)
 	for d: int in _drops_in.get(k, PackedInt32Array()):
 		var i := int(drops[d * 4])
 		if not down.has("drop%d" % d):
@@ -578,7 +619,8 @@ func hooks(i: int, all_three: bool) -> Array:
 
 
 func _span(v: PackedVector3Array, uv: PackedVector2Array, a: int, b: int, all_three: bool, cuts: Dictionary) -> void:
-	var down: Variant = cuts.get("%d-%d" % [a, b])
+	# Which wire is down: "" is none, "all" is every one.
+	var down := str(cuts.get("%d-%d" % [a, b], ""))
 	if down != "all":
 		var p := hooks(a, all_three)
 		var q := hooks(b, all_three)
@@ -586,12 +628,49 @@ func _span(v: PackedVector3Array, uv: PackedVector2Array, a: int, b: int, all_th
 		if all_three and pole_front(a).dot(pole_front(b)) < -0.3:
 			q.reverse()
 		for n in p.size():
-			if down == null or n != int(down):
+			if down == "" or n != int(down):
 				_wire(v, uv, p[n], q[n], 0.02, 0.011, 6)
 		var f := pole_at(a) + pole_front(a) * 0.2
 		var g := pole_at(b) + pole_front(b) * 0.2
 		for w: Array in [[9.45, 0.02, 0.009], [8.7, 0.02, 0.022], [7.2, 0.022, 0.03], [6.8, 0.021, 0.018]]:
 			_wire(v, uv, f + Vector3(0, w[0], 0), g + Vector3(0, w[0], 0), w[1], w[2], 6)
+
+
+## How high the lowest wire hangs within `reach` of a place, above the sea; INF where there is none. Wires that are down
+## for a while count as well.
+func low_wire(at: Vector3, reach: float) -> float:
+	var low := INF
+	var k := key(at)
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			var c := k + Vector2i(x, z)
+			for i: int in _poles_in.get(c, PackedInt32Array()):
+				if int(poles[i * POLE + 9]) >= 0:
+					low = minf(low, _over(at, reach, pole_at(i) + Vector3(0, 6.8, 0), pole_at(int(poles[i * POLE + 9])) + Vector3(0, 6.8, 0), 0.021))
+			for s: int in _spans_in.get(c, PackedInt32Array()):
+				low = minf(low, _over(at, reach, pole_at(spans[s * 2]) + Vector3(0, 6.8, 0), pole_at(spans[s * 2 + 1]) + Vector3(0, 6.8, 0), 0.021))
+			for d: int in _drops_in.get(c, PackedInt32Array()):
+				low = minf(low, _over(at, reach, pole_at(int(drops[d * 4])) + Vector3(0, 8.7, 0), Vector3(drops[d * 4 + 1], drops[d * 4 + 2], drops[d * 4 + 3]), 0.035))
+	return low
+
+
+## The same for one wire from a to b.
+static func _over(at: Vector3, reach: float, a: Vector3, b: Vector3, sag: float) -> float:
+	var way := Vector2(b.x - a.x, b.z - a.z)
+	var long := way.length()
+	if long < 0.1:
+		return INF
+	var from := Vector2(at.x - a.x, at.z - a.z)
+	var along := from.dot(way) / long
+	var off := absf(from.cross(way)) / long
+	if off > reach or along < -reach or along > long + reach:
+		return INF
+	var half_ := sqrt(reach * reach - off * off)
+	var low := INF
+	for s: float in [along - half_, along, along + half_]:
+		var t := clampf(s / long, 0.0, 1.0)
+		low = minf(low, lerpf(a.y, b.y, t) - 4.0 * sag * a.distance_to(b) * t * (1.0 - t))
+	return low
 
 
 static func _wire(v: PackedVector3Array, uv: PackedVector2Array, a: Vector3, b: Vector3, sag: float, w: float, n: int) -> void:

@@ -45,19 +45,21 @@ func _shapes() -> void:
 	var who := {1: {"name": "Alma", "trade": "road"}}
 	var books := {"open": [{"uid": 5, "title": "Pothole"}], "money": 12.5, "done_count": 2, "stars_sum": 9, "standing": 50.0}
 	var good := {
-		"hello": {"version": "1", "map": "m", "name": "Bo", "trade": ""}, "no": "Full", "chat": "Hi", "trade": "road", "who": who,
+		"hello": {"version": "1", "map": "m", "name": "Bo", "trade": ""}, "no": "Full", "chat": "Hi", "trade": "road", "loading": true, "who": who,
 		"welcome": {"who": who, "saves": {}, "sites": Party._pack({}), "clock": [10.0, -1.0, 0, []]},
 		"pose": [Vector3.ONE, 0.1, 0.2, false, true, at, "service", 0.0, false, [at, true, 3.0, 0.1, 0.0]],
 		"doing": ["", ""], "clock": [10.0, 600.0, 1, [Vector4(10, 20, 300, 1)]], "folk": [[7, 3, Vector3.ONE, 0.2, false]],
 		"wrecks": [[7, "sedan", 4.7, Color.RED, at]], "train": [0, "freight", 40.0, 1, 77], "site": [3, Party._pack({}), null],
 		"place": ["p1", Party._pack({})], "books": books, "add": ["road", 7, {"money": 10.0, "done_count": 1}], "took": 5,
 		"save": ["road_career.json", "{}"], "task": ["Help", "Elm Street", Vector3.ONE], "desk": ["at", 4, "there"],
-		"facts": Party._pack([]), "scene": Party._pack({"all": []}), "want": ["a"], "way": [[Vector3.ONE, 1.2, true]], "engine": ["to", Vector3.ONE]}
+		"facts": Party._pack([]), "scene": Party._pack({"all": []}), "want": ["a"], "way": [[Vector3.ONE, 1.2, true]], "engine": ["to", Vector3.ONE],
+		"ems": ["call", 7, {"at": Vector3.ONE, "nature": "crash", "place": "Elm Street", "scene": true}]}
 	for k: String in good:
 		ok(Wire.sane(k, good[k]), "a real %s passes" % k)
 		for junk: Variant in [null, 5.5, {}, [], [null], [[]], Vector3.INF]:
 			var nobody: bool = k in ["folk", "wrecks", "way"] and junk is Array and junk.is_empty() or k == "who" and junk is Dictionary or k == "want" and junk is Array
 			ok(nobody or not Wire.sane(k, junk), "%s made of %s is dropped" % [k, junk])
+	ok(Wire.sane("ems", ["off", 7]) and Wire.sane("ems", ["say", 7, "there"]) and not Wire.sane("ems", ["say", 7, "maybe"]) and not Wire.sane("ems", ["call", 7]), "what is said about an ambulance is one of the things there are")
 	ok(Wire.sane("something new", 1), "a kind it does not know is left to its reader")
 	var pose: Array = good.pose.duplicate()
 	pose[0] = Vector3(NAN, 0, 0)

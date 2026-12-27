@@ -87,8 +87,8 @@ func _init() -> void:
 	group = "Utilities"
 	company = Maps.agency("radio", "City Radio Shop")
 	blurb = "Towers, repeaters and radios: how the police, the fire department and the works crews talk."
-	pitch = "You keep the city's radio system on the air, from a shop beside the dispatch floor. Five sites send every call at once. When one goes deaf, somebody out there calls for help and nobody hears. Measure first, tell dispatch before a site goes off, climb only with the transmitters down, and leave a reading that proves it's fixed."
-	home = "headquarters"
+	pitch = "You keep the city's radio system on the air, from a shop beside the dispatch floor. {Sites} sites send every call at once. When one goes deaf, somebody out there calls for help and nobody hears. Measure first, tell dispatch before a site goes off, climb only with the transmitters down, and leave a reading that proves it's fixed."
+	home = Maps.at("headquarters")
 	levels = ["Trainee", "Radio technician I", "Radio technician II", "Senior technician", "System specialist"]
 	parts = RadioKit.PARTS
 	tools = RadioKit.TOOLS
@@ -103,6 +103,14 @@ func _init() -> void:
 
 func _wire() -> void:
 	_open_sites()
+	if world.ready_ and not world.net.repeaters.is_empty():      # a map can do without radio sites
+		var l: Array = world.net.repeaters.keys().map(func(k: String) -> String: return RadioNet.SERVES[k])
+		var w := {"Sites": RadioNet.count(world.net.sites.size()).capitalize(), "sites": RadioNet.count(world.net.sites.size()), "others": RadioNet.count(world.net.sites.size() - 1),
+			"Repeaters": RadioNet.count(l.size()).capitalize(), "served": ", ".join(l.slice(0, -1)) + " and " + l[-1]}
+		pitch = pitch.format(w)
+		guide = GUIDE.duplicate(true)
+		guide[1][1] = guide[1][1].format(w)
+		(helper as RadioCoach).count(w)
 	for k: String in world.sites:
 		var a: SiteArt = world.sites[k]
 		a.allow = _allow.bind(k)
@@ -522,12 +530,12 @@ func close(said: String) -> Dictionary:
 
 const GUIDE := [
 	["Stuck?", """Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone."""],
-	["The system", """Five sites send every call at the same moment on the same channel, so a radio hears whichever is best. One channel, the control channel, only hands out the other five: you press the key, the radio asks, and three short beeps say you have one.
+	["The system", """{Sites} sites send every call at the same moment on the same channel, so a radio hears whichever is best. One channel, the control channel, only hands out the other five: you press the key, the radio asks, and three short beeps say you have one.
 - WIDE AREA: everything's fine.
 - SITE TRUNKING: this site has lost its link to the others. Radios near it reach only each other.
 - FAILSOFT: its controller is dead. Every group sits on a fixed channel, and strangers end up sharing.
 - NO SYSTEM: the radio finds no control channel it knows.
-Four plain repeaters serve the works crews, the parks, the water department and the schools. A radio has to send the right tone, or the repeater ignores it."""],
+{Repeaters} plain repeaters serve {served}. A radio has to send the right tone, or the repeater ignores it."""],
 	["At a site", """1. Call dispatch before you open the door: the alarm goes to them. Phone is on the tablet.
 2. Open up, turn the door alarm off at its keypad, and read the alarm unit in the first rack.
 3. Measure before you change anything. {meter} is the meter, {keys} is the test set.
@@ -541,6 +549,7 @@ Four plain repeaters serve the works crews, the parks, the water department and 
 - A battery block: 13 V. One at 10 V drags down the string, and you replace the whole string.
 - Light in the fiber: -8 to -20 dBm. A dish: -42 dBm when it's aimed.
 - Ground: under 5 ohms."""],
+	["A generator that failed its test", """Meter its starting battery first. A good one reads 12.7 V. Around 8 V it needs a new one. If the battery is good, look at the fuel valve: somebody may have left it shut. Then start it, meter its output, 240 V, and stop it again so it goes back to standby."""],
 	["Up the tower", """The antennas send 500 watts. Nobody climbs past them while they do: turn the site off at its breaker first. Take the part with you; it's a long way back for a clamp. {down} brings you down.
 Aiming a dish: loosen the bolts, swing it a little at a time and watch the level. There's a small false peak on each side of the true one. Go past it."""],
 	["Radios on the bench", """The laptop reads what's in the radio and marks anything that doesn't match the standard file. Fix it, write it back, and leave the cable alone until the bar is full: a radio that gets cut off in the middle of a write is dead until you recover it.

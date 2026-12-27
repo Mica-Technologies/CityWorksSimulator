@@ -21,7 +21,7 @@ const CLEAN := 0.35                 # loose snow left that still counts as plowe
 const DENSE := 2.4                  # how much tighter snow lies in a bank than where it fell
 const BURIED := 0.55                # a bank this high hides a hydrant, metres
 ## Lanes each way, their width, half the middle lane, the shoulder: as the builder of the map lays them.
-const SECTION := {"main": [2, 3.3, 1.65, 2.4], "major": [2, 3.5, 1.8, 0.6], "minor": [1, 3.4, 0.0, 1.5], "collector": [1, 3.3, 0.0, 1.2], "core": [1, 3.3, 0.0, 2.4], "side": [1, 3.1, 0.0, 2.2], "industrial": [1, 3.7, 0.0, 1.0], "local": [1, 3.0, 0.0, 1.2], "ramp": [1, 4.2, 0.0, 2.0]}
+const SECTION := {"main": [2, 3.3, 1.65, 2.4], "major": [2, 3.5, 1.8, 0.6], "minor": [1, 3.4, 0.0, 1.5], "collector": [1, 3.3, 0.0, 1.2], "core": [1, 3.3, 0.0, 2.4], "side": [1, 3.1, 0.0, 2.2], "industrial": [1, 3.7, 0.0, 1.0], "local": [1, 3.0, 0.0, 1.2], "ramp": [1, 4.2, 0.0, 2.0], "alley": [1, 2.7, 0.0, 0.3]}
 ## Pounds of ice that a pound of salt melts, by the degree Fahrenheit.
 const MELTS := [[32.0, 60.0], [30.0, 46.0], [25.0, 14.4], [20.0, 8.6], [15.0, 6.3], [10.0, 4.9], [5.0, 4.1], [0.0, 3.7]]
 const LB_ICE := 3000.0              # to clear a mile of lane of a full glaze

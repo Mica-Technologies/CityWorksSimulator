@@ -26,6 +26,9 @@ var _t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _box := PanelContainer.new()
 var _who := Label.new()
+var _away: Tween = null              # the words are going
+var _measured := []                 # what the height was last worked out for
+var _height := 0.0
 var _text := Label.new()
 
 
@@ -35,7 +38,7 @@ func _ready() -> void:
 	desk.setup(str(Maps.here().get("voice", GameState.map_id)), facts)
 	radio.listen(desk)
 	radio.heard.connect(_caption)
-	radio.finished.connect(func() -> void: create_tween().tween_property(_box, "modulate:a", 0.0, 0.8))
+	radio.finished.connect(_fade)
 	desk.said.connect(func(c: String, who: String, text: String) -> void:
 		log.push_front({"t": game.signals.clock, "talkgroup": c, "who": who, "text": text})
 		if log.size() > 40:
@@ -115,8 +118,44 @@ func _caption(c: String, who: String, text: String, quality: float) -> void:
 	_who.text = "%s   %s" % [c.to_upper(), who]
 	_who.add_theme_color_override("font_color", COLOURS.get(c, UI.DARK.ACCENT))
 	_text.text = text
+	if _away:
+		_away.kill()                  # or the last words would take these with them
+		_away = null
 	_box.reset_size()
 	_box.modulate.a = 1.0
+
+
+## The words stay a little after the voice, longer for whoever has messages stay longer.
+func _fade() -> void:
+	if _away:
+		_away.kill()
+	_away = create_tween()
+	_away.tween_interval(1.2 * GameState.toast_time)
+	_away.tween_property(_box, "modulate:a", 0.0, 0.8)
+
+
+## The words stand with their lower left corner at a place in the view, and are no wider than that.
+func stand(at: Vector2, wide: float) -> void:
+	var view := _box.get_viewport_rect().size
+	_box.offset_left = at.x
+	_box.offset_bottom = at.y - view.y
+	_box.offset_right = _box.offset_left
+	_box.offset_top = _box.offset_bottom
+	_text.custom_minimum_size.x = wide - 24.0
+
+
+## How much room the words take when they are this wide, with the space over them. Measured only when either changed.
+func tall(wide: float) -> float:
+	if _box.modulate.a < 0.01:
+		return 0.0
+	var now := [_text.text, wide, UI.body_font()]
+	if now != _measured:
+		_measured = now
+		var font := _text.get_theme_font("font")
+		var size_ := _text.get_theme_font_size("font_size")
+		var words := font.get_multiline_string_size(_text.text, HORIZONTAL_ALIGNMENT_LEFT, wide - 24.0, size_).y
+		_height = _who.get_minimum_size().y + 28.0 + words * (1.0 + _text.get_theme_constant("line_spacing") / font.get_height(size_))
+	return _height
 
 
 func _why(p: Premises.Place) -> String:
@@ -138,7 +177,7 @@ func _new_calls() -> void:
 		var key := "%s %d" % [j.kind, j.site.id]
 		now[key] = true
 		if not _calls.has(key) and game.started and j.kind != "inspect" and _calls.size() > 0:
-			desk.signal_call(j.kind, j.site.d.name, "Signal 1")
+			desk.signal_call(j.kind, j.site.d.name, Maps.yours("Signal"))
 	var a: Dictionary = game.jobs.active
 	if not a.is_empty():
 		now["%s %d" % [a.kind, a.site.id]] = true

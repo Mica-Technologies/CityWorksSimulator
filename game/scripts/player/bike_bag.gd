@@ -27,7 +27,7 @@ const SIZES := {
 }
 ## The calls that need nothing but tools and small parts, by trade. A trade that is not here says nothing about it.
 const LIGHT := {
-	"signal": ["stop_time", "police_flash", "controller_off", "card", "ls_open", "ls_short", "button_dead", "button_stuck", "police_off", "clock", "yellow", "ped",
+	"signal": ["flasher", "relay_flash", "relay_open", "supply_weak", "walk_led", "stop_time", "police_flash", "controller_off", "card", "ls_open", "ls_short", "button_dead", "button_stuck", "police_off", "clock", "yellow", "ped",
 		"det_card", "loop", "zones", "split", "surge", "supply", "contactor", "monitor", "splice", "ground", "evp_dead", "rail_stuck", "rail_short", "bike_min", "inspect"],
 	"fire": ["pull_latched", "ac_power", "elight_battery", "valve_closed", "device_missing", "zone_disabled", "head_fused", "nac_dead", "nac_open", "detector_dusty",
 		"ground", "el_breaker", "ex_blocked", "el_lamp", "ex_dark", "ex_missing", "el_charger", "el_aim", "ex_arrow", "el_90", "el_switched"],
@@ -36,7 +36,7 @@ const LIGHT := {
 	"radio": ["plug_order", "plug_scan", "plug_alias", "plug_controls", "wrong_tone", "plug_group", "plug_nac", "plug_id", "plug_key", "bricked", "plug_emergency",
 		"car_coax", "car_whip", "car_fuse", "gps", "door_wire", "door_lock", "air", "fibre_cut"],
 	"cell": ["small_breaker", "small_modem", "breaker", "filter", "gps", "fibre_dirty", "fibre_cut", "audit"],
-	"power": [], "road": [], "sanitation": [], "snow": [], "zone": [],
+	"power": [], "road": [], "sanitation": [], "snow": [], "sweep": [], "zone": [],
 }
 ## What most people of a trade put in it in the morning.
 const USUAL := {

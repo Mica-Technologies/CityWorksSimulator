@@ -6,9 +6,9 @@ extends Node3D
 const SPEC := {
 	# name, top speed working, top speed travelling, length, width of the work, where the tool is, the seat, what F does
 	"mill": ["Milling machine", 1.0, 2.2, 7.4, 3.4, 0.3, Vector3(0.7, 1.55, 0.6), ["Lower the drum", "Raise the drum"]],
-	"broom": ["Sweeper", 2.4, 3.6, 4.4, 3.5, -2.2, Vector3(0, 0.55, 0.3), ["Start the broom", "Stop the broom"]],
-	"tack": ["Tack truck", 2.6, 4.0, 7.0, 3.5, 3.4, Vector3(-0.45, 0.62, -2.3), ["Open the spray bar", "Close the spray bar"]],
-	"paver": ["Paver", 1.0, 1.8, 6.4, 3.4, 2.7, Vector3(0.75, 1.30, 0.9), ["Set the screed down and start the augers", "Stop the augers"]],
+	"broom": ["Sweeper", 2.4, 3.6, 4.4, 3.5, -2.2, Vector3(0, 0.25, 0.3), ["Start the broom", "Stop the broom"]],
+	"tack": ["Tack truck", 2.6, 4.0, 7.0, 3.5, 3.4, Vector3(-0.5, 0.47, -0.93), ["Open the spray bar", "Close the spray bar"]],
+	"paver": ["Paver", 1.0, 1.8, 6.4, 3.4, 2.7, Vector3(1.10, 1.45, 0.9), ["Set the screed down and start the augers", "Stop the augers"]],
 	"roller": ["Roller", 3.0, 3.0, 4.6, 1.75, -1.7, Vector3(0, 0.95, 0.35), ["Turn the drum water on", "Turn the drum water off"]],
 }
 
@@ -26,6 +26,12 @@ var mix := 0.0                       # tons in the hopper
 var mix_heat := 0.0
 var _tool := 0.0
 var _drums: Array[Node3D] = []
+var _brush: Node3D = null             # turns while it works, not as it rolls
+var _heap: MeshInstance3D = null      # what is in the hopper
+var _round := 0.62                   # how large they are
+var _screen := Label3D.new()
+var _said := ""
+var _pace := 0.0
 var _noise := AudioStreamPlayer3D.new()
 var _dust := GPUParticles3D.new()
 var usable: Usable
@@ -39,13 +45,27 @@ func setup(k: String, l: Lay, t: Node, at: float, off := 0.0) -> void:
 	x = off
 	var mi := MeshInstance3D.new()
 	mi.mesh = RigModels.mesh(k)
+	mi.set_instance_shader_parameter("dirt", 0.4)
 	add_child(mi)
 	for q: Array in RigModels.rolls(k):
 		var d := MeshInstance3D.new()
 		d.mesh = q[0]
 		d.position = q[1]
+		d.set_instance_shader_parameter("dirt", 0.4)
 		add_child(d)
-		_drums.append(d)
+		if q[2]:
+			_brush = d
+		else:
+			_drums.append(d)
+	if k == "broom":
+		_round = 0.44
+	if k == "paver":
+		_heap = MeshInstance3D.new()
+		_heap.mesh = RigModels.mesh("heap")
+		_heap.position = Vector3(0, 0.70, -2.06)
+		_heap.visible = false
+		add_child(_heap)
+	_station()
 	_noise.stream = Sounds.motor()
 	_noise.pitch_scale = {"mill": 0.55, "broom": 1.0, "tack": 0.7, "paver": 0.6, "roller": 0.85}[k]
 	_noise.unit_size = 7.0
@@ -99,6 +119,73 @@ func setup(k: String, l: Lay, t: Node, at: float, off := 0.0) -> void:
 	_tool = s
 
 
+## Where its driver sits: a desk and a seat, or the cab of a truck.
+func _station() -> void:
+	var at := MeshInstance3D.new()
+	at.mesh = RigModels.mesh("at_" + kind)
+	at.set_instance_shader_parameter("dirt", 0.3)
+	add_child(at)
+	_screen.font = UI.mono_font()
+	_screen.font_size = 40
+	_screen.pixel_size = 0.00060
+	_screen.outline_size = 0
+	_screen.modulate = Color(0.55, 0.92, 1.0)
+	_screen.visibility_range_end = 4.0
+	_screen.set_meta("unseen", true)     # by other players: it is for whoever drives
+	if kind != "tack":
+		add_child(_screen)
+		_screen.transform = RigStation.screen(kind)
+		return
+	var on_ := cab(self)
+	on_.position = RigStation.TACK
+	_round = TrashModels.TYRE
+	_drums = wheels(self, [-2.45, 1.90])
+	on_.add_child(_screen)
+	_screen.pixel_size = 0.00092
+	_screen.transform = TrashModels.readout(RoadModels.P).translated_local(Vector3(0, 0, 0.020))
+
+
+## The cab of the city's trucks, put on something.
+static func cab(on_: Node3D) -> Node3D:
+	var c := Node3D.new()
+	on_.add_child(c)
+	var pl := TrashModels.places(RoadModels.P)
+	var rim := Node3D.new()
+	rim.position = pl.rim
+	rim.rotation.x = -0.75
+	c.add_child(rim)
+	var parts: Array = [[c, RoadModels.cab()[0], 0.4], [c, RoadModels.cab()[1], -1.0], [c, RoadModels.cab()[2], 0.12], [rim, TrashModels.steering(), 0.1]]
+	for i in parts.size():
+		var mi := MeshInstance3D.new()
+		mi.mesh = parts[i][1]
+		if parts[i][2] >= 0.0:
+			mi.set_instance_shader_parameter("dirt", parts[i][2])
+		if i > 0:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i == 2:
+			mi.set_instance_shader_parameter("indoors", 1.0)
+		(parts[i][0] as Node3D).add_child(mi)
+	RoadModels.light_up(c, {})
+	return c
+
+
+## And their wheels: the first axle steers, the rest have two each side.
+static func wheels(under: Node3D, zs: Array) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for z: float in zs:
+		for e: float in [-1.0, 1.0]:
+			var w := Node3D.new()
+			w.position = Vector3(e * 1.005, TrashModels.TYRE, z)
+			under.add_child(w)
+			var mi := MeshInstance3D.new()
+			mi.mesh = TrashModels.wheel(z > 0.0)
+			mi.rotation.y = PI if e < 0.0 else 0.0
+			mi.set_instance_shader_parameter("dirt", 0.6)
+			w.add_child(mi)
+			out.append(w)
+	return out
+
+
 func spec(i: int) -> Variant:
 	return SPEC[kind][i]
 
@@ -148,7 +235,24 @@ func _process(delta: float) -> void:
 		screed = move_toward(screed, 290.0, delta * 22.0)
 	_place()
 	for d in _drums:
-		d.rotate_x(-v * delta / 0.62)
+		d.rotate_x(-v * delta / _round)
+	if _brush and on:
+		_brush.rotate_x(delta * 9.0)
+	if _heap:
+		var full := 0.15 + 0.85 * clampf(mix / 15.0, 0.0, 1.0)
+		if _heap.visible != (mix > 0.0):
+			_heap.visible = mix > 0.0
+		if absf(_heap.scale.y - full) > 0.01:
+			_heap.scale.y = move_toward(_heap.scale.y, full, delta * 0.2)
+	if ridden:
+		# Read four times a second, like a real one.
+		_pace -= delta
+		if _pace <= 0.0:
+			_pace = 0.25
+			var says := RigStation.words(self)
+			if says != _said:
+				_said = says
+				_screen.text = says
 	if ridden != _noise.playing:
 		if ridden:
 			_noise.play()

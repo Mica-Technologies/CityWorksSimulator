@@ -1,8 +1,9 @@
 # City Works Simulator
 
-Pick a trade and keep a New England city working. Merrimack is 10 km across, with 255 traffic signals, two metro lines and
-39 buildings you can walk into, and somebody has to look after all of it. There are eighteen trades to choose from. Each has
-its own truck, tools and career, and they all share one city: when the power company has a line down, the signals are dark.
+Pick a trade and keep a New England city working. Merrimack is about six miles across, with 255 traffic signals, two metro
+lines and 39 buildings you can walk into, and somebody has to look after all of it. There are nineteen trades to choose from.
+Each has its own truck, tools and career, and they all share one city: when the power company has a line down, the signals are
+dark.
 
 Nothing is a quick-time event. A signal cabinet is a circuit you can put a meter on, a fire spreads through real rooms, and a
 patient gets better or worse by what you do. New to a trade, or stuck? Press H on any job and you'll be walked through it:
@@ -30,6 +31,10 @@ pave it and roll it while the mat is still hot.
 **Road crew.** Close a lane, fill a pothole and press it flat, seal cracks, push the line striper, spray crosswalks through a
 template, saw a loop into the road, or put a stop sign back up. The lane opens again when the paint is dry.
 
+**Parking enforcement.** Walk your blocks, read the signs and look up the plates. Mark tires and come back when the time is up. Get
+cars away from hydrants, bus stops and driveways, and stay ahead of the street sweeper. A ticket on the wrong car costs you more
+than one you missed.
+
 **Work zone crew.** Set out the signs, the taper and the cones, and measure them against the speed limit. Find what the night
 crew left wrong, take a zone down in the right order, or shield a moving crew. Or take the STOP/SLOW paddle and send two
 directions through one lane. Cars do what your paddle says.
@@ -51,7 +56,14 @@ lights. Lock the sector, put on the harness, climb, and fix what the storm turne
 ### Public works
 
 **Sanitation.** Four garbage trucks: a rear loader, a small old one for tight streets, one with an arm and one with forks.
-Drive a round of real houses, throw bags and sofas into the hopper and work the levers while it crushes them.
+Drive a round of real houses, throw bags and sofas into the hopper and work the levers while it crushes them. Then weigh in,
+tip the load at the transfer station, and mend the truck when it breaks down.
+
+**Sweeping and storm work.** Sweep a posted street with the brooms, the head, the fan and the water on, go round the cars that never moved,
+and tip the hopper out in the yard. In the fall, do it with leaves up to
+the curb. When the water runs out, have a water crew open a hydrant for you, or go back to the yard. In a storm, rake out the
+drains, close a street that is under water, and clean up the mud it leaves. Nobody sweeps in the rain, so that's also the day to
+wash out the hopper and put new brooms on.
 
 **Snow and ice.** Load salt at the yard, then plow a street from the middle out. Lay brine before a storm, take the ice off a
 hill, dig out a hydrant, or work a whole storm from a route sheet. Cars slide until you've been there.
@@ -71,7 +83,8 @@ put the fire out before your air runs low. Most calls aren't fires, and you have
 goes to the hospital and who can stay home.
 
 **Police traffic detail.** When a signal goes dark, stand in the middle and run it with your hands and a whistle. Cover crash
-scenes, measure the skids, share one lane past road work, and see the kids across. No chases, no arrests, no force.
+scenes, measure the skids, clock cars for the traffic engineer, share one lane past road work, and see the kids across. No
+chases, no arrests, no force.
 
 **Dispatcher.** Sit at the console and take the city's calls. Find out what happened and how bad it is, then send the right
 crew. You choose, and the desk does the talking.
@@ -79,9 +92,9 @@ crew. You choose, and the desk does the talking.
 ### Transit
 
 **City bus driver.** Check your bus over and take it out on one of five routes. Roll in close to the curb, put the ramp down for
-a wheelchair, and leave each timepoint on time and never early.
+a wheelchair, and leave each timepoint on time and never early. Some days a street is closed and you follow the detour.
 
-**Metro train operator.** Two lines run under the city, about ten kilometers each, with 23 stations. Watch the signals, stop at
+**Metro train operator.** Two lines run under the city, about six miles each, with 23 stations. Watch the signals, stop at
 the mark, open the right doors and leave on time. In any other trade you can walk down the stairs and ride.
 
 ## Also in the city
@@ -193,13 +206,21 @@ You begin with these. Settings, Controls has all of them, with those of each tru
 
 On the bicycle the walking keys pedal, brake and steer, Shift pedals hard, Space brakes hard, F rings the bell and E gets off.
 
+A game controller works too, in the menus as well. The left stick walks and steers, the right one looks. A uses things, X does
+the longer job, B puts down or goes back, Y jumps or brakes hard, and the shoulder buttons change tools. The triggers are the
+mouse buttons on foot and the pedals at the wheel. View opens the tablet and Menu pauses. D-pad down opens a list of everything
+else you can do in your trade. Settings, Controls changes what the buttons do and what they're called. In a field for
+words, A brings up keys on the screen.
+
+The middle mouse button and the two side ones can be set to any of the keys, on the same page.
+
 Up close to a signal controller, the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR, Home for MAIN, End
 for BACK and Page Down for PAGE. On the rack unit A to F, Y and N work too.
 
 ## Play together
 
-Up to eight people on one home network can share a city, in one trade or each in their own: choose **Play together** on the
-front page. The host's computer keeps the company, and nothing ever leaves the local network.
+Up to eight people on one home network can share a city, in one trade or each in their own: choose **Play together** in the
+main menu. The host's computer keeps the company, and nothing ever leaves the local network.
 
 If others can't find the host, let the game through the host's firewall on private networks (UDP ports 24850 and 24851).
 
@@ -222,11 +243,9 @@ If others can't find the host, let the game through the host's firewall on priva
 - There are only pre-releases to download, and they have rough edges.
 - Nobody has tried it on an Intel Mac.
 - Some of the newest work has only been tested without a window, and playing together hasn't been tried on two real computers.
-- A call you leave half done starts over for the firefighter, and for anybody who joins somebody else's game. The dispatcher's
-  open calls are gone when you come back. In the other trades you pick up where you left off, and your career is always kept.
+- A call you leave half done starts over when you help out in a trade that somebody else in your game was in first. Otherwise
+  you pick up where you left off, and your career is always kept.
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car.
-- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
-  and block the corner. Backing up a little should let the car go on.
 - Once in a while the game crashes while the city is loading. If it does, start it again.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
 
@@ -240,8 +259,9 @@ If others can't find the host, let the game through the host's firewall on priva
 | `game/scripts/signals`, `cabinet`, `jobs` | the signal trade: controller, cabinet, monitor and detectors; the cabinet you open; the faults, calls and marking |
 | `game/scripts/trades` | what all the other trades share |
 | `game/scripts/paving`, `road`, `zone` | paving, the road crew and the work zone crew |
+| `game/scripts/parking` | parking enforcement: the rules at the curb, the parked cars, the job |
 | `game/scripts/power`, `water`, `radio_net`, `cell` | the utilities |
-| `game/scripts/dpw`, `winter`, `tow` | sanitation, snow and ice, and recovery |
+| `game/scripts/dpw`, `winter`, `sweep`, `tow` | sanitation, snow and ice, street sweeping, and recovery |
 | `game/scripts/fire`, `life` | life safety, and the buildings with their fire alarm systems |
 | `game/scripts/engine`, `medic`, `police`, `dispatch` | the firefighter, paramedic, police detail and dispatcher |
 | `game/scripts/transit`, `metro` | the bus and the metro |
@@ -249,7 +269,7 @@ If others can't find the host, let the game through the host's firewall on priva
 | `game/scripts/radio` | the spoken dispatcher |
 | `game/scripts/net` | playing together |
 | `game/scripts/player`, `vehicles`, `world` | walking, tools and the bucket truck; traffic; the map as it loads around you |
-| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [performance](docs/performance.md), [releasing](docs/releasing.md), [where things stand](docs/roadmap.md) |
+| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [performance](docs/performance.md), [releasing](docs/releasing.md), [Discord status](docs/discord.md), [where things stand](docs/roadmap.md) |
 
 [CHANGELOG.md](CHANGELOG.md) says what's new.
 

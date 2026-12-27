@@ -8,8 +8,8 @@ extends Node
 ## What the vehicles measured before they got their present bodies, and the most triangles they may have.
 const SIZES := {
 	"sedan": [Vector3(2.13, 1.49, 4.78), 6000], "suv": [Vector3(2.17, 1.77, 4.73), 6000], "pickup": [Vector3(2.23, 1.88, 5.63), 6000], "van": [Vector3(2.25, 2.16, 5.63), 6000],
-	"service": [Vector3(2.30, 2.74, 6.12), 6000], "police": [Vector3(2.13, 1.59, 4.88), 6000],
-	"bucket": [Vector3(2.36, 2.30, 7.67), 15000], "bus": [Vector3(2.76, 3.02, 11.83), 12000], "truck": [Vector3(2.44, 3.35, 8.43), 10000], "ambulance": [Vector3(2.45, 3.08, 7.35), 12000]}
+	"service": [Vector3(2.30, 2.74, 6.12), 6000], "police": [Vector3(2.23, 2.26, 5.10), 13000],
+	"bucket": [Vector3(2.42, 3.30, 8.10), 15000], "crew": [Vector3(2.32, 2.18, 6.36), 11000], "parking": [Vector3(1.99, 1.70, 4.16), 11000], "bus": [Vector3(2.76, 3.02, 11.83), 12000], "truck": [Vector3(2.44, 3.35, 8.43), 10000], "ambulance": [Vector3(2.47, 3.08, 7.50), 14000]}
 
 var fails := 0
 var checks := 0
@@ -29,11 +29,17 @@ func _ready() -> void:
 	else:
 		Mats.setup()
 		_vehicles()
+		_fleet()
+		_duty_cab()
+		_floors()
+		_desks()
 		_lights()
+		_walk_heads()
 		_limb()
 		await _walls()
 		_title()
 		await _people()
+		await _lighter()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -80,6 +86,31 @@ func _people() -> void:
 	check(log_.size() == 24 and log_[0][0] == log_[1][0] and not log_[1][1], "the first of a kind is through before another begins: %s" % [log_.slice(0, 4)])
 
 
+## Furniture gets simpler versions of itself while it is in use already: the same to look at, with fewer faces far off.
+func _lighter() -> void:
+	var root := Node3D.new()
+	var b := MapBuilder.new(root, FireSystem.new())
+	var small := 0
+	for model: String in ["hospital_bed", "gurney", "gondola", "treadmill"]:
+		var m := Props.build(model, Vector3(2.0, 1.2, 0.7), {}, b)
+		var was := [m.get_surface_count(), m.get_aabb(), m.get_faces().size(), range(m.get_surface_count()).map(func(i: int) -> Material: return m.surface_get_material(i))]
+		if was[2] / 3 < Plain.FEW:
+			small += 1
+			continue
+		var by := Time.get_ticks_msec() + 30000
+		while not m.has_meta("lods") and Time.get_ticks_msec() < by:
+			await get_tree().process_frame
+		check(m.has_meta("lods"), "%s: simpler versions came" % model)
+		check(was[0] == m.get_surface_count() and was[1].is_equal_approx(m.get_aabb()) and was[2] == m.get_faces().size(), "%s: near by it is what it was: %s" % [model, was.slice(0, 3)])
+		check(was[3] == range(m.get_surface_count()).map(func(i: int) -> Material: return m.surface_get_material(i)), "%s: with its own materials" % model)
+		if m.has_meta("lods"):
+			check(m.get_meta("lods").any(func(l: Array) -> bool: return not l.is_empty() and l[-1][1] * 2 < was[2] / 3), "%s: far off it has less than half of its %d faces" % [model, was[2] / 3])
+	check(small < 3, "most of them have faces enough for it")
+	Plain.settle()
+	b.let_go()
+	root.free()
+
+
 ## Faces of a mesh: finite, with unit normals that agree with their winding, and more out than in. Returns how many.
 ## `both`: cloth, leaves and the like are drawn on both sides and may look any way.
 func sound(name_: String, m: Mesh, both := false) -> int:
@@ -123,7 +154,70 @@ func sound(name_: String, m: Mesh, both := false) -> int:
 	return tris
 
 
+## The city's own trucks: every way they can look, what is drawn by itself, and somebody else's without the lettering.
+func _fleet() -> void:
+	for kind: String in Fleet.KINDS:
+		for say: String in ["", ":plain", ":lit"] if kind == "parking" else ["", ":up", ":bare", ":left", ":right", ":plain", ":up,bare,left,right"]:
+			var before := Time.get_ticks_usec()
+			var m := Vehicles.mesh(kind + say)
+			var ms := (Time.get_ticks_usec() - before) / 1000.0
+			var n := sound(kind + say, m)
+			print("%-26s %6d triangles, %d draws, %.1f ms" % [kind + say, n, m.get_surface_count(), ms])
+			check(n < 17000, "%s%s: %d triangles" % [kind, say, n])
+		for s: float in [-1.0, 1.0]:
+			for i in Fleet.DOORS[kind].size():
+				sound("a door", Fleet.leaf(kind, i, s))
+			var flat := Fleet.badge(s, 0.9)
+			sound("a badge", flat, true)
+			check(Array(flat.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]).all(func(n: Vector3) -> bool: return n.x * s > 0.9), "a badge looks out from its side of the truck")
+		sound("lamps", Fleet.lamps(kind))
+		for say: String in ["", ":up,bare", ":left,right", ":plain"]:
+			var few := sound(kind + say + " far off", Vehicles.plain(kind + say), true)
+			print("%s%s: %d triangles far off" % [kind, say, few])
+			check(few < 1000, "%s%s: %d triangles far off" % [kind, say, few])
+	for i in Fleet.PIECES:
+		sound("boom %d" % i, Fleet.boom(i))
+	check(Fleet.tidy("bucket:right,up,nonsense,up") == "bucket:up,right" and Vehicles.mesh("parking:lit") == Vehicles.mesh("parking"), "what is not known of a truck is left out")
+	check(Fleet.flashes("bucket:up") and Fleet.flashes("crew:bare,left") and Fleet.flashes("parking:lit") and not Fleet.flashes("bucket:left,plain") and not Fleet.flashes("police"), "whose lamps flash")
+	_parking()
+	# The arms are as long as they have to be, and the knuckle lies between them.
+	for d: float in [1.5, 4.0, 8.0, 12.0, 14.0]:
+		var hand := Fleet.FOOT + Vector3(0, 0.6, -0.8).normalized() * d
+		var k := Fleet.knuckle(Fleet.FOOT, hand, Vector3.RIGHT)
+		var l := Fleet.arms(d)
+		check(absf(k.distance_to(Fleet.FOOT) - l.x) < 0.02 and absf(k.distance_to(hand) - l.y) < 0.02, "at %.1f m the arms meet: %.2f and %.2f for %s" % [d, k.distance_to(Fleet.FOOT), k.distance_to(hand), l])
+
+
+## Parking enforcement's car: its lamps, what others are told of them, and what is behind its hatch.
+func _parking() -> void:
+	var v := ParkingCar.make()
+	add_child(v)
+	var u := Usable.make(v.tray, ParkingCar.PLACES.boot[0], ParkingCar.PLACES.boot[1], "Wheel boot", func() -> void: pass, "Take one")
+	v.set_open(false)
+	check(v.shown() == "parking" and not v.tray.visible and u.collision_layer == 0, "it stands closed and dark")
+	v.bins[0].act.call()
+	check(v.tray.visible and u.collision_layer == Usable.LAYER, "the hatch goes up, and what is behind it is within reach")
+	v.bins[0].act.call()
+	check(not v.open_ and u.collision_layer == 0, "and comes down again")
+	v._cab_doors[0].second.call()
+	check(v.shown() == "parking:lit" and Fleet.flashes(v.shown()) and v._strobes.visible, "its amber lamps flash, and others are told")
+	GameState.reduce_flashing = true
+	v._process(0.0)
+	check(Fleet.strobe().get_shader_parameter("calm") == true, "with less flashing they glow")
+	GameState.reduce_flashing = false
+	v._process(0.0)
+	check(Fleet.strobe().get_shader_parameter("calm") == false, "and flash again")
+	v.switch_lights()
+	check(v.shown() == "parking" and not v._strobes.visible and Fleet.tidy("parking:up,left") == "parking", "dark again")
+	check(Fueling.sort_of(v, "signal") == "parking" and not v.can_reach(Vector3.ZERO), "it has a tank of its own, and no bucket")
+	GameState.truck = null
+	v.free()
+
+
 func _vehicles() -> void:
+	for kind: String in Vehicles.LENGTH:
+		var few := sound(kind + " far off", Vehicles.plain(kind), true)
+		check(few < 1000, "%s: %d triangles far off" % [kind, few])
 	for kind: String in SIZES:
 		var m := Vehicles.mesh(kind)
 		var n := sound(kind, m)
@@ -133,7 +227,7 @@ func _vehicles() -> void:
 		check(b.position.y > -0.03 and b.position.y < 0.05, "%s stands on the road, not at %.2f" % [kind, b.position.y])
 		var d: Vector3 = b.size - SIZES[kind][0]
 		check(absf(d.x) < 0.30 and absf(d.y) < 0.20 and absf(d.z) < 0.25, "%s is as large as it was, not %s more" % [kind, d])
-		check(absf(b.get_center().x) < 0.02 and absf(b.get_center().z) < 0.12, "%s stands on its middle, not at %s" % [kind, b.get_center()])
+		check(absf(b.get_center().x) < 0.02 and absf(b.get_center().z) < (0.20 if Fleet.has(kind) else 0.12), "%s stands on its middle, not at %s" % [kind, b.get_center()])
 
 
 func _lights() -> void:
@@ -146,6 +240,31 @@ func _lights() -> void:
 		check(b.size.x < 0.62 and b.size.y < 1.1 and b.size.z < 0.95, "light %d is not larger than a light: %s" % [h, b.size])
 	for i in 2:
 		sound("clamp %d" % i, LightCloseup.clamps(i))
+
+
+## A pedestrian head in every style: whole faces, few of them, one face for all that lights, and no draw beyond what the
+## signal beside it has. Most signals have nothing or a hood before theirs, and the same one always has the same.
+func _walk_heads() -> void:
+	for body: String in ["black", "yellow"]:
+		for style: String in ["bare", "hood", "crate"]:
+			var kit := {}
+			var lens := SurfaceTool.new()
+			lens.begin(Mesh.PRIMITIVE_TRIANGLES)
+			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+			Hardware.ped_head(kit, lens, Transform3D.IDENTITY, body, 0, style)
+			check(kit.keys().all(func(k: String) -> bool: return k in [body, "dull"]), "%s %s: only what a signal has already: %s" % [body, style, kit.keys()])
+			check(lens.commit().get_faces().size() == 6, "%s: one plain face for all that lights" % style)
+			var n := 0
+			for key: String in kit.keys():
+				n += sound("%s %s head, %s" % [body, style, key], Hardware.commit({key: kit[key]}), true)
+			print("pedestrian head, %s %s: %d triangles" % [body, style, n])
+			check(n < 280, "%s %s head: %d triangles" % [body, style, n])
+	var of := {}
+	for id in 1000:
+		var style := SiteView.walk_style(id)
+		of[style] = of.get(style, 0) + 1
+		check(style == SiteView.walk_style(id), "signal %d keeps its style" % id)
+	check(of.size() == 3 and of.crate > 80 and of.crate < 250 and of.bare > 300 and of.hood > 300, "a lattice on the fewest: %s" % of)
 
 
 func _limb() -> void:
@@ -266,6 +385,7 @@ func _city() -> void:
 		print("%-34s score %6.2f, truck %.1f m off at %.2f, %.2f above the eye" % [s.d.name, v.score, c.length(), c.x / -c.z, c.y / -c.z])
 		clear += 1 if v.score < 30.0 else 0
 	check(clear >= 4, "the front page has a clear view at most signals: %d of 6" % clear)
+	_far_trees(main.world)
 	var space := game.truck.get_world_3d().direct_space_state
 	check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye_at, eye_at + Vector3.DOWN * 30.0, 3)).is_empty(), "what is in the way can be felt: the road is")
 	# The lights round the last of them. (What a MultiMesh holds cannot be read back without a window.)
@@ -290,3 +410,167 @@ func _city() -> void:
 		check(close._on.is_empty(), "nothing is left in detail far away")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## The trees of a square take their simpler look all at once, and never while one of them is close by. The engine measures to the
+## middle of them all.
+func _far_trees(world: World) -> void:
+	var row := PackedFloat32Array()
+	for x: float in [-90.0, -80.0, 90.0]:
+		var one := PackedFloat32Array()
+		one.resize(16)
+		one[3] = x
+		row.append_array(one)
+	check(is_equal_approx(World.spread(row), 90.0) and World.spread(PackedFloat32Array()) == 0.0, "how far a square's trees reach from their middle")
+	var least: float = World.TREES_PLAINER[clampi(GameState.g_detail, 0, 2)]
+	var seen := 0
+	var wide := 0
+	var early := 0
+	var gaps := 0
+	for m: MultiMeshInstance3D in world.find_children("*", "MultiMeshInstance3D", true, false):
+		var name_: Variant = world._prefabs.find_key(m.multimesh.mesh)
+		if not (name_ is String and name_.begins_with("tree_") and m.has_meta("far")):
+			continue
+		seen += 1
+		early += int(m.visibility_range_end < least)
+		wide += int(m.visibility_range_end > least + 40.0)
+		var off: MultiMeshInstance3D = null
+		for o: MultiMeshInstance3D in m.get_parent().find_children("*", "MultiMeshInstance3D", false, false):
+			if o != m and o.multimesh == m.get_meta("far") and o.visibility_range_begin > 0.0:
+				off = o
+		gaps += int(off == null or off.visibility_range_begin >= m.visibility_range_end)
+	check(seen > 20 and early == 0 and wide > seen / 2 and gaps == 0, "no tree near by loses its leaves: %d groups, %d too early, %d reach out, %d with a gap" % [seen, early, wide, gaps])
+
+
+## The medium-duty cab that several of the city's trucks can stand on: its size, its cost, and that a road truck takes it.
+func _duty_cab() -> void:
+	var c := DutyCab.cab()
+	var n := func(m: Mesh) -> int: return m.get_faces().size() / 3
+	var all := c[0].get_aabb().merge(c[1].get_aabb())
+	check(c.size() == 3 and n.call(c[0]) > 500 and n.call(c[1]) > 10 and n.call(c[2]) > 50, "duty cab: a skin, its glass and a room inside")
+	check(absf(all.position.z - DutyCab.NOSE) < 0.25 and all.end.y > DutyCab.ROOF - 0.05 and all.end.y < DutyCab.ROOF + 0.6 and all.size.x > 2.0 and all.size.x < 3.1, "duty cab: a real size: %s" % all)
+	check(n.call(c[0]) + n.call(c[1]) + n.call(c[2]) < 30000, "duty cab: %d triangles near by" % (n.call(c[0]) + n.call(c[1]) + n.call(c[2])))
+	check(DutyCab.cab()[0] == c[0], "duty cab: made once for all trucks")
+	check(DutyCab.lamps().size() >= 3, "duty cab: lamps by their kind: %s" % [DutyCab.lamps().keys()])
+	# The trucks that stand on it share the one cab, and another player's game makes the parts of it for itself.
+	check(RoadModels.cab()[0] == TowModels.cab()[0] and RoadModels.cab()[0] != c[0], "duty cab: one for all that bring their own paint")
+	var show := Show.new()
+	for m: Mesh in RoadModels.names():
+		var name_ := show.key(m)
+		check(name_.begins_with("@duty:") and Show.by_name(name_) == m, "duty cab: %s goes by its name, and is not sent" % name_)
+	var s := Solid.new()
+	DutyCab.far(s, 3.4)
+	var far: Mesh = s.mesh()
+	check(n.call(far) < 1000, "duty cab: %d triangles far away" % n.call(far))
+	var f := Solid.new()
+	DutyCab.frame(f, 3.4, 2.75)
+	check(n.call(f.mesh()) > 50, "duty cab: a frame to put a body on")
+	print("  duty cab: %d triangles near, %d far, %s" % [n.call(c[0]) + n.call(c[1]) + n.call(c[2]), n.call(far), all.size])
+	# The trucks with the most on them: what they cost by the eye and down the street, and that a lit board is seen there.
+	var had := GameState.truck
+	for t: RoadTruck in [RoadTruck.make(), ZoneTruck.make()]:
+		add_child(t)
+		t.set_process(false)
+		t._process(0.0)
+		check(n.call(RoadModels.far(t.kind)) < 1000, "%s truck: %d triangles in its plain shape" % [t.kind, n.call(RoadModels.far(t.kind))])
+		var close := _drawn(t, 5.0)
+		var away := _drawn(t, 80.0)
+		check(close <= 70, "%s truck: %d draws near by" % [t.kind, close])
+		check(away <= 3, "%s truck: %d draws far away" % [t.kind, away])
+		t.mode = "left"
+		t._blink = 0.0
+		t._process(0.0)
+		var lit := _drawn(t, 80.0)
+		check(lit > away, "%s truck: its arrow is seen from far away: %d draws" % [t.kind, lit])
+		t.mode = "off"
+		t._process(0.0)
+		check(_drawn(t, 80.0) == away, "%s truck: and is not drawn there when it is off" % t.kind)
+		for k: String in t.holds():
+			t.out(k, true, 1)
+		check(_drawn(t, 80.0) == away, "%s truck: nor what is put back in its racks" % t.kind)
+		print("  %s truck: %d draws near, %d far, %d with its arrow lit" % [t.kind, close, away, lit])
+		t.free()
+	# The plow and the two tow trucks have parts that move, so a few shapes each.
+	for t: Truck in [PlowTruck.make(), TowTruck.make("flatbed"), TowTruck.make("wrecker")]:
+		add_child(t)
+		t.set_process(false)
+		t._process(0.0)
+		var what: String = t.sort if t is TowTruck else t.kind
+		var plain: Array = [PlowModels.far(), PlowModels.far("far_blade"), PlowModels.far("far_wing")] if t is PlowTruck else [TowModels.far(what), TowModels.far("bed" if what == "flatbed" else "boom")]
+		var sum := 0
+		for m: Mesh in plain:
+			sum += n.call(m)
+		check(sum < 1000, "%s truck: %d triangles in its plain shapes" % [what, sum])
+		var close := _drawn(t, 5.0)
+		var away := _drawn(t, 80.0)
+		check(close <= 80 and away <= plain.size(), "%s truck: %d draws near by, %d far away" % [what, close, away])
+		t._glow("left", 4.5)
+		check(_drawn(t, 80.0) == away + t._burns.left.size(), "%s truck: a lamp that burns is seen from far away" % what)
+		t._glow("left", 0.0)
+		check(_drawn(t, 80.0) == away, "%s truck: and one that is off is not" % what)
+		print("  %s truck: %d draws near, %d far, %d triangles there" % [what, close, away, sum])
+		t.free()
+	GameState.truck = had
+
+
+## Nothing of a vehicle's outside may lie over the floor and the console inside it.
+func _floors() -> void:
+	for kind: String in CabKit.KINDS:
+		var q: Dictionary = CabKit.KINDS[kind]
+		if not q.has("floor"):
+			continue
+		var e: Vector3 = q.eye
+		var over := PackedStringArray()
+		for part: Array in Vehicles.surfaces(kind):
+			var v: PackedVector3Array = part[1][Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = part[1][Mesh.ARRAY_INDEX] if part[1][Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+			for i in range(0, ix.size(), 3):
+				for x: float in [e.x, 0.05, -e.x]:
+					var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(x, e.y - 0.35, e.z - 0.37), Vector3.DOWN, v[ix[i]], v[ix[i + 1]], v[ix[i + 2]])
+					if hit != null and (hit as Vector3).y > float(q.floor):
+						over.append("%s at %.2f" % [part[0], hit.y])
+		check(over.is_empty(), "%s: nothing of its outside covers the floor of its cab: %s" % [kind, over])
+
+
+## On the machines with a steering wheel its rim must not hide the screen from whoever sits there, and from the paver's
+## seat there must be road to see beside the truck that feeds it.
+func _desks() -> void:
+	for kind: String in ["broom", "roller", "mill", "paver"]:
+		var eye: Vector3 = (Rig.SPEC[kind][6] as Vector3) + Vector3(0, 1.66, 0)
+		var on := RigStation.screen(kind)
+		var hid := 0
+		if RigStation.AT[kind][4]:
+			for x: float in [-0.09, 0.0, 0.09]:
+				for y: float in [-0.06, 0.0, 0.06]:
+					var to := on * Vector3(x, y, 0)
+					for k in 48:
+						var p := RigStation.rim(kind) * Vector3(cos(TAU * k / 48.0) * 0.19, sin(TAU * k / 48.0) * 0.19, 0)
+						if Geometry3D.get_closest_point_to_segment(p, eye, to).distance_to(p) < 0.016:
+							hid += 1
+		var see := (eye - on.origin).normalized().dot(on.basis.z)
+		check(hid == 0 and see > 0.7, "%s: its screen is in plain view from the seat (%d in the way, %.2f)" % [kind, hid, see])
+	# The crack sealer's kettle stays within what somebody points at, but for its tongue and its flue.
+	var k := RigModels.mesh("kettle").get_aabb()
+	check(k.end.z < 1.4 and k.size.x < 2.0 and k.position.y > -0.03 and k.position.y < 0.03, "the kettle stands on its wheels: %s" % k)
+	check(RigBodies.hand(70.0) > RigBodies.hand(388.0) and absf(RigBodies.hand(900.0) - RigBodies.hand(500.0)) < 0.001, "and its thermometer goes round with the heat")
+	var side := RigModels.mesh("dump_bed").get_aabb().end.x
+	var at: Vector3 = Rig.SPEC.paver[6]
+	check(at.x > side - 0.3 and at.y + 1.66 > 3.0, "the paver's driver looks along the side of the truck: %.2f of %.2f" % [at.x, side])
+
+
+## How many draws a thing takes for an eye this far from it.
+static func _drawn(on: Node, away: float) -> int:
+	var sum := 0
+	for c in on.get_children():
+		if c is Node3D and not c.visible:
+			continue
+		sum += _drawn(c, away)
+		if not c is GeometryInstance3D or c is GPUParticles3D or away < c.visibility_range_begin or c.visibility_range_end > 0.0 and away > c.visibility_range_end:
+			continue
+		if c is MeshInstance3D and c.mesh:
+			sum += c.mesh.get_surface_count()
+		elif c is MultiMeshInstance3D:
+			sum += c.multimesh.mesh.get_surface_count()
+		elif c is Label3D:
+			sum += 1
+	return sum

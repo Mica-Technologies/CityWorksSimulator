@@ -381,7 +381,7 @@ func _jobs(v: VBoxContainer) -> void:
 				_picked = k[0])
 	var send := _button(b, "File the report", func() -> void:
 		if _picked == "":
-			GameState.toast.emit("Say what the cause was first.", "warn")
+			GameState.toast.emit("Pick the cause first.", "warn")
 			return
 		var said := _picked
 		_picked = ""
@@ -389,7 +389,7 @@ func _jobs(v: VBoxContainer) -> void:
 		a.file.call(said), true)
 	send.disabled = not a.get("ready", false)
 	if send.disabled:
-		_say(b, "You can file it once the list above is done.", 16, UI.MUTED)
+		_say(b, "You can file the report once everything above is done.", 16, UI.MUTED)
 
 
 func _map(v: VBoxContainer) -> void:
@@ -441,7 +441,7 @@ func _weather(v: VBoxContainer) -> void:
 	_title(v, "Weather")
 	var sky: SkyDome = game.main.sky
 	var c := _card(v)
-	c.add_child(UI.label("Snow" if sky.snowing > 0.0 else ["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
+	c.add_child(UI.label("Snow" if sky.snowing > 0.0 else "Drizzle" if sky.drizzling() else ["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
 	_say(c, "%s, now" % game.main.map.name, 17, UI.MUTED)
 	_say(v, "Sunrise and sunset change what drivers see. Low sun blinds cameras that face it.", 16, UI.MUTED)
 

@@ -82,7 +82,7 @@ func _make() -> void:
 	var car := c.car
 	var near := 60.0 if car.driver == null else 40.0
 	if crew.far(_job) > near or not c._staged and c.active.kind in ["crash", "flagger", "disabled"]:
-		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you well.", "", crew.spot(_job).at)
+		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you well.", "", crew.spot(_job).at)
 		return
 	if car.driver:
 		_add("out", false, ["press", "{use}  get out"], "Park and get out." if c.active.kind != "crash" else "Leave the car between the crash and the traffic, and get out.")
@@ -294,7 +294,7 @@ func _behind(n: int) -> Vector3:
 func _scene() -> void:
 	var c := police()
 	var i: Dictionary = c.active.info
-	if not i.protected:
+	if not i.protected and not i.hauled:
 		_wait("cover", "Move the car to within a few car lengths of the scene, with the light bar on.")
 		return
 	if not i.hauled and c._most_out() < PoliceTrade.FLARES:
@@ -311,6 +311,12 @@ func _scene() -> void:
 		_add("towing", i.hauled, ["wait", "Wait"], "Wait for the tow truck.")
 		return
 	if c.event.is_empty() and not i.hauled:
+		return
+	if i.hauled and i.hurt >= 0 and i.talked.has(i.hurt):
+		_add("ambulance", i.ambulance >= 0.0, ["press", "{tablet}  or your phone"], "Ask for an ambulance.", "Neck pain after a crash is for the ambulance crew to judge.")
+		_add("treated", i.ambulance >= PoliceTrade.AMBULANCE, ["wait", "Wait"], "Wait for the ambulance crew.")
+	if not i.hauled and i.has("why"):
+		_wait("towing", "Wait for the tow truck.", "The cars are on their way up.")
 		return
 	if not i.hauled:
 		for k in 2:

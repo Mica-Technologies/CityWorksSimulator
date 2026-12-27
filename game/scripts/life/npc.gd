@@ -3,15 +3,20 @@ extends Node3D
 
 ## One person drawn from their Crowd record: someone who walks, sits at a desk, stands
 ## about, hurries out and lies where smoke overcame them. It follows the model smoothly between
-## the fire model's quarter-second steps. The player walks through it, and the look ray skips it.
+## the fire model's quarter-second steps. It has no body to bump into: the player walks through it, and nobody who goes by
+## pushes them off their spot or comes between a tool and what it is held on. Where there is room they step round the
+## player. Only the figure does: the record goes where it would have gone, so a seed gives the same day all the same.
 
-## Collision layer of the figures (the player's body and look ray leave it out).
-const LAYER := 2
+const BERTH := 0.75                 # metres kept from the middle of the player
+const AHEAD := 1.9                  # and how far before the player somebody begins to step aside
 
 var person: Dictionary
 var _figure: Node3D
 var _who: Human
 var _last := Vector3.INF
+var _at := Vector3.INF              # where the record has them, smoothed
+var _aside := Vector3.ZERO
+var _side := 0.0                    # the side they have chosen: 1 right, -1 left, 0 not yet
 var _speed := 0.0
 var _carry: Node3D
 var _jet: MeshInstance3D
@@ -32,18 +37,6 @@ func _ready() -> void:
 	_who = Human.make(person.look.seed, person.look.role)
 	_who.rotation.y = PI      # this class faces +Z
 	_figure.add_child(_who)
-	var body := AnimatableBody3D.new()
-	body.sync_to_physics = false
-	body.collision_layer = LAYER
-	body.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.24
-	cap.height = 1.7
-	cs.shape = cap
-	cs.position.y = 0.85
-	body.add_child(cs)
-	add_child(body)
 	global_position = person.pos
 	rotation.y = person.yaw
 
@@ -85,18 +78,68 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
 
 ## Moves and poses the figure toward its record: smoothly over short distances, at once when
 ## it has been carried off (a rescue, a fast-forward).
-func sync(delta: float) -> void:
+## `eye` is the player's, or INF when they are nowhere near.
+func sync(delta: float, eye := Vector3.INF) -> void:
 	var target: Vector3 = person.pos
-	if global_position.distance_to(target) > 2.5:
-		global_position = target
+	if _at == Vector3.INF:
+		_at = global_position
+	if _at.distance_to(target) > 2.5:
+		_at = target
+		_aside = Vector3.ZERO
 	else:
-		global_position = global_position.lerp(target, 1.0 - exp(-delta * 10.0))
+		_at = _at.lerp(target, 1.0 - exp(-delta * 10.0))
+	if eye != Vector3.INF or _aside != Vector3.ZERO:
+		_step_aside(delta, eye, target)
+	global_position = _at + _aside
 	rotation.y = lerp_angle(rotation.y, person.yaw, 1.0 - exp(-delta * 8.0))
 	if _last != Vector3.INF and delta > 0.0:
 		var v := Vector2(global_position.x - _last.x, global_position.z - _last.z).length() / delta
 		_speed = lerpf(_speed, v, 1.0 - exp(-delta * 6.0))
 	_last = global_position
 	_pose(delta)
+
+
+func _step_aside(delta: float, eye: Vector3, target: Vector3) -> void:
+	var want := Vector3.ZERO
+	var d := (_at - eye) * Vector3(1, 0, 1)
+	var up := eye.y - _at.y
+	if eye != Vector3.INF and d.length() < AHEAD and up > 0.5 and up < 2.2 and person.act != Crowd.Act.OVERCOME and not person.sitting:
+		var way := (target - _at) * Vector3(1, 0, 1)
+		if way.length() < 0.01:
+			# Somebody who stands there makes room when the player comes right up to them.
+			if d.length() < BERTH and d.length() > 0.01:
+				want = _as_far(d.normalized() * (BERTH - d.length()))
+		else:
+			way = way.normalized()
+			var right := way.cross(Vector3.UP)
+			var off := d.dot(right)
+			if absf(off) < BERTH or _side != 0.0:
+				if _side == 0.0:
+					# Whichever side has more room right beside the player, where they will pass.
+					_side = 1.0 if off >= 0.0 else -1.0
+					var by := way * -d.dot(way)
+					var full := right * (_side * BERTH - off)
+					var there := _as_far(full, by).length()
+					if there < full.length() - 0.05 and _as_far(right * (-_side * BERTH - off), by).length() > there:
+						_side = -_side
+				# With too little room they go as far aside as they can, and the rest of the way right through.
+				want = _as_far(right * (_side * maxf(BERTH, off * _side) - off) * smoothstep(AHEAD, BERTH, absf(d.dot(way))))
+	else:
+		_side = 0.0
+	_aside = _aside.lerp(want, 1.0 - exp(-delta * 9.0))
+	if want == Vector3.ZERO and _aside.length() < 0.01:
+		_aside = Vector3.ZERO
+
+
+## As much of a step aside as there is room for before a wall or a shelf.
+func _as_far(step: Vector3, along := Vector3.ZERO) -> Vector3:
+	var far := step.length()
+	if far < 0.05:
+		return step
+	var way := step / far
+	var from := _at + along + Vector3(0, 0.9, 0)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * (far + 0.25), 1))
+	return step if hit.is_empty() else way * clampf(from.distance_to(hit.position) - 0.25, 0.0, far)
 
 
 func _pose(delta: float) -> void:

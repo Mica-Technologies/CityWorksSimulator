@@ -6,8 +6,9 @@ extends RefCounted
 ##   --auto=cabs             all of them
 ##   --only=van,bike         some
 ##   --quick=1               by day only, and only the view ahead
+##   --eye=0                 the camera does not adjust to the dark: how bright the street is by its own lamps
 
-const ALL := ["bucket", "line", "van", "police", "ambulance", "engine", "road", "zone", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
+const ALL := ["bucket", "crew", "line", "van", "police", "parking", "ambulance", "engine", "road", "zone", "plow", "sweeper", "vacuum", "compact", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
 ## Name, turn of the head, and how far up or down. The driver sits on the left, or on the right in a side loader.
 const LOOKS := [["ahead", 0.0, -0.06], ["left", 1.15, -0.12], ["right", -1.15, -0.12], ["dash", 0.0, -0.48]]
 const CLOSE := 0.14                  # metres round the eyes that stay empty
@@ -27,10 +28,14 @@ func _init(test: Node) -> void:
 static func make(name_: String) -> Truck:
 	match name_:
 		"police": return PoliceCar.make()
+		"parking": return ParkingCar.make()
 		"engine": return EngineTruck.make(4)
 		"road": return RoadTruck.make()
 		"zone": return ZoneTruck.new()
 		"plow": return PlowTruck.make()
+		"sweeper": return SweeperTruck.make()
+		"vacuum": return VacTruck.make()
+		"compact": return CompactTruck.make()
 		"flatbed", "wrecker": return TowTruck.make(name_)
 		"rearhog", "sidekick", "overlord", "packmule": return TrashTruck.make(name_)
 		"forty", "thirty": return CityBus.make(name_)
@@ -47,6 +52,8 @@ func call_() -> void:
 	await game._travel("the signal", line, false, func() -> Array: return [line - h * 16.0, h])
 	await t.frames(30)
 	game.crashes.by_chance = false
+	if str(GameState.args.get("eye", "1")) == "0":
+		game.main.sky.lens.auto_exposure_enabled = false
 	var own: Truck = game.truck
 	own.global_position += Vector3(0, -40, 0)
 	own.set_physics_process(false)
@@ -93,13 +100,15 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	t.add_child(v)
 	if name_ == "line":
 		v.be_line_truck()
+	elif name_ == "crew":
+		v.be_pickup()
 	elif name_ == "van":
 		v.be_van()
 	elif name_ == "ambulance":
 		AmbulanceRig.fit(v)
 	game.truck = v
 	GameState.truck = v
-	var nose: float = {"police": 2.6, "van": 3.1, "engine": 5.6, "forty": 6.6, "plow": 5.8}.get(name_, 4.6)
+	var nose: float = {"police": 2.6, "parking": 2.2, "van": 3.1, "crew": 3.4, "engine": 5.6, "forty": 6.6, "plow": 5.8}.get(name_, 4.6)
 	v.put(line - h * (nose + 1.0), h)
 	await t.frames(4)
 	var before := Time.get_ticks_usec()
@@ -116,6 +125,8 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	var to := v.global_basis.inverse() * (best - eye)
 	p.face(atan2(-to.x, -to.z), clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.2, 0.5))
 	await t.pic("%s_signal" % tag)
+	if v is PoliceCar or v is ParkingCar:
+		await _own(name_, v, tag)
 	if not dark:
 		_check(name_, v, took)
 	if not dark:
@@ -128,9 +139,13 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 			v.speed = 13.4
 			v.steer = 0.25
 			await t.frames(1)
-		await t.pic("%s_turning" % tag)
+		# Before the picture: while that is taken, nobody holds the wheel or the pedal, and both go back.
 		t.ok(not rim.basis.is_equal_approx(was), "%s: the wheel turns" % name_)
 		t.ok(v.dials.mph > 20.0 and absf(v.dials.fuel - 0.3) < 0.01, "%s: the gauges show the speed and the fuel" % name_)
+		await t.pic("%s_turning" % tag)
+		# Back to the line: it has shot out into the junction, where no driver was ready for it.
+		v.steer = 0.0
+		v.put(line - h * (nose + 1.0), h)
 	if v is TrashTruck and (v as TrashTruck).rig.p.type in ["side", "front"]:
 		var rig := (v as TrashTruck).rig
 		for n: Node3D in [rig.ram, rig.cover]:
@@ -146,16 +161,66 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	v.speed = 0.0
 	v.get_out()
 	t.ok(v.cab == null or not v.cab.is_visible_in_tree(), "%s: from outside its inside is not drawn" % name_)
-	p.global_position = v.global_transform * Vector3(-4.0, 0.3, -5.0 if name_ != "police" else -3.5)
+	p.global_position = v.global_transform * Vector3(-4.0, 0.3, -5.0 if name_ not in ["police", "parking"] else -3.5)
 	var see := v.global_transform * Vector3(0, 1.8, -2.0) - p.global_position
 	p.face(atan2(-see.x, -see.z), 0.0)
 	await t.frames(12)
+	alone(name_, v, nose)
+	await t.frames(2)
+	empty()
 	await t.pic("%s_outside" % tag)
 	t.ok(p.truck == null, "%s: out again" % name_)
 	game.truck = own
 	GameState.truck = own
 	v.queue_free()
 	await t.frames(3)
+
+
+## No car in the traffic is in the same place as `v`, side by side counted by their real widths. Those that wait in the
+## next lane are then taken off the street: in a picture they look as if they touched it.
+func alone(name_: String, v: Truck, nose: float) -> void:
+	var wide := 2.0 if name_.get_slice(" ", 0) in ["police", "parking", "crew", "van"] else 2.25
+	var near := INF
+	var said := "nobody near"
+	for c: Traffic.Car in v.traffic.cars.duplicate():
+		var d := v.global_basis.inverse() * (c.pos - v.global_position)
+		if absf(d.z) > nose + c.length / 2.0 + 9.0 or absf(d.x) > 9.0 or absf(d.y) > 3.0:
+			continue
+		var gap := maxf(absf(d.x) - wide - (0.35 if c.length > 7.0 else 0.0), absf(d.z) - nose - c.length / 2.0)
+		if gap < near:
+			near = gap
+			said = "a %s, %.1f m to the side and %.1f m along" % [c.kind, d.x, d.z]
+		v.traffic.pull(c)
+	t.ok(near > 0.0, "%s: nobody in the traffic stands in the same place (%s)" % [name_, said])
+	print("    beside %s: %s, %.2f m clear" % [name_, said, near])
+	empty()
+
+
+## Nobody on foot or on a bicycle comes through a picture.
+func empty() -> void:
+	game.peds.clear()
+	game.main.traffic.riders.clear()
+
+
+## What a patrol car and the parking car have on the dash for their own work goes with the truck.
+func _own(name_: String, v: Truck, tag: String) -> void:
+	var c := v.cab
+	var knob := c._knob.position if c._knob else Vector3.ZERO
+	var dark_: Color = c._lamps[-1].albedo_color
+	if v is PoliceCar:
+		(v as PoliceCar).set_lights("run")
+	else:
+		(v as ParkingCar).set_lights(true)
+	await t.frames(3)
+	t.ok(c._lamps[-1].albedo_color.v > dark_.v + 0.4 and (c._knob == null or c._knob.position.distance_to(knob) > 0.05), "%s: the panel shows that its lamps are on" % name_)
+	p.face(-0.45, -0.42)
+	await t.pic("%s_panel" % tag)
+	if v is PoliceCar:
+		(v as PoliceCar).set_lights("off")
+	else:
+		(v as ParkingCar).set_lights(false)
+	await t.frames(3)
+	t.ok(c._lamps[-1].albedo_color.is_equal_approx(dark_) and c._say.text != "", "%s: and that they are off, and it says %s" % [name_, c._say.text.strip_edges()])
 
 
 static func _rim(v: Truck) -> Node3D:

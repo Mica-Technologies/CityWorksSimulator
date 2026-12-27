@@ -38,6 +38,7 @@ var works := Works.new()             # what the trades do to the city
 var rates := Rates.new()             # how much each of the others may send
 var till := Till.new()               # the careers, on the host's computer
 var refused := 0                     # messages that were not as they should be
+var turned_away: Array = []            # what the latest of them were, and why: for the tests
 var _out := {}                       # those who are being put out: nothing more is heard from them
 var _going: Array = []               # connections that are being closed: [the peer, until when]
 var earned := Earned.new()             # what I have earned while somebody else keeps the books
@@ -62,6 +63,10 @@ var _walkers := {}
 var _hulks := {}
 var _wreck_box: Node3D
 var _books := {}                     # what the trade's numbers were when last agreed
+var _trucks := {}                    # who -> [where their truck is, its kind, whether they drive it], heard also while my city is still being built
+var _lent := {}                      # who -> the call off my list that they are on
+var _loads := true                   # my own computer builds what is round me
+var _loading := {}                   # who -> whether theirs does. Until they say otherwise, it does.
 var _day := -1
 var _finder: PacketPeerUDP
 var _door: PacketPeerUDP
@@ -84,11 +89,13 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_came)
 	multiplayer.peer_disconnected.connect(_went)
 	multiplayer.connected_to_server.connect(_in)
-	multiplayer.connection_failed.connect(func() -> void: leave("Nobody answered at that address."))
+	multiplayer.connection_failed.connect(func() -> void: leave("Nobody answered at that address. Check it, and that the host's company is open."))
 	multiplayer.server_disconnected.connect(func() -> void: leave("The host closed the company."))
 	GameState.remake.connect(func(s: SignalSite) -> void:
 		if _applying != Engine.get_process_frames():
 			touch(s))
+	# What has been done there stands, however it was done. The host's copy would put the old part back.
+	GameState.deed.connect(func(_what: String, s: SignalSite, _info: Variant) -> void: touch(s))
 
 
 func now() -> float:
@@ -166,7 +173,7 @@ func join(address: String, port := PORT) -> bool:
 		return false
 	var p := ENetMultiplayerPeer.new()
 	if p.create_client(address, port, 4) != OK:
-		trouble = "That address didn't work."
+		trouble = "That address didn't work. Check it and try again."
 		changed.emit()
 		return false
 	multiplayer.multiplayer_peer = p
@@ -190,7 +197,7 @@ func leave(why := "") -> void:
 	_no_mates()
 	talk.open(false)
 	talk.on = false
-	for d: Dictionary in [_mine, _sent, _utility, _late, _parts, _t, _out]:
+	for d: Dictionary in [_mine, _lent, _loading, _trucks, _sent, _utility, _late, _parts, _t, _out]:
 		d.clear()
 	rates.clear()
 	till = Till.new()
@@ -337,10 +344,37 @@ func _came(id: int) -> void:
 		var p := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
 		if not home_only(p.get_remote_address()):
 			multiplayer.multiplayer_peer.disconnect_peer(id)
+			return
+		_patient(id)
+		_tell(id, "loading", _loads)
+
+
+## A computer that builds a street can stand still longer than the five seconds after which the network takes it for one
+## that has gone. It says so before, and is waited for. Whoever goes silent in the middle of the game is gone as soon as ever.
+func _patient(id: int) -> void:
+	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var p := net.get_peer(id) if net and id in multiplayer.get_peers() else null
+	if p:
+		var more: bool = _loads or _loading.get(id, true)
+		p.set_timeout(32, 30000 if more else 5000, 45000 if more else 30000)
+
+
+## Tells those I am connected to when I begin to build something, and when it stands.
+func _say_loading() -> void:
+	var now_ := not ready_() or game._moving
+	if not joined or now_ == _loads and _t.has("loads"):
+		return
+	_loads = now_
+	_t.loads = 0.0
+	_tell(0 if host else 1, "loading", _loads)
+	for id: int in (who.keys() if host else [1]):
+		if id != me():
+			_patient(id)
 
 
 func _in() -> void:
-	_tell(1, "hello", {"version": _version(), "map": _map_mark(), "city": _map_name(), "name": name_, "trade": ""})
+	_patient(1)
+	_tell(1, "hello", {"version": _version(), "map": _map_mark(), "city": _map_name(), "maps": Maps.all().map(func(m: Dictionary) -> String: return m.id), "name": name_, "trade": ""})
 
 
 func _went(id: int) -> void:
@@ -348,8 +382,11 @@ func _went(id: int) -> void:
 		said.emit("", "%s left." % who[id].name, "info")
 	if host and who.has(id):
 		till.write()             # what they kept is safe
+	_give_back(id)
 	who.erase(id)
 	doing.erase(id)
+	_loading.erase(id)
+	_trucks.erase(id)
 	_radio_held.erase(id)
 	rates.forget(id)
 	_out.erase(id)
@@ -361,6 +398,14 @@ func _went(id: int) -> void:
 	if host:
 		_tell(0, "who", who)
 	changed.emit()
+
+
+## They were on a call off my list, and have left it.
+func _give_back(id: int) -> void:
+	var j: Dictionary = _lent.get(id, {})
+	_lent.erase(id)
+	if not j.is_empty() and ready_() and not helps():
+		game.keeper.back_on_list(j)
 
 
 func turn_out(id: int, why := "The host removed you from the company.") -> void:
@@ -423,7 +468,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 	if host and not who.has(from) and kind != "hello":
 		return
 	if not Wire.sane(kind, data):
-		refused += 1
+		_refuse(kind)
 		return
 	match kind:
 		"hello": _hello(from, data)
@@ -441,14 +486,22 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			var t: String = data if data is String else data[0]
 			# The name goes into that of a file: only trades that there are.
 			if who.has(from) and (t in ["", "signal"] or game.crews.has(t)):
+				if t != who[from].trade:
+					_give_back(from)
 				_takes_up(from, t, data is Array and data[1])
 				works.again(from)
 				if host:
 					_tell(0, "who", who)
 				changed.emit()
 		"pose": _pose(from, data)
+		"loading":
+			if host or from == 1:
+				_loading[from] = data
+				_patient(from)
 		"doing":
 			doing[from] = data
+			if data[0] == "":
+				_lent.erase(from)    # finished, or given up
 			changed.emit()
 		"chat": said.emit(_name(from), str(data).left(240), "chat")
 		"clock":
@@ -483,11 +536,16 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			for j: Dictionary in game.work.open.duplicate() if who.has(from) and who[from].trade == game.trade else []:
 				if j.get("uid", 0) == data:
 					game.work.open.erase(j)
+					# They say what they are on before they say this. A call that only fell off their list is not on that.
+					if doing.get(from, [""])[0] == j.title:
+						_lent[from] = j
 					game.work.changed.emit()
 		"save":
 			_see_save(from, data[0], data[1])
 		"task": game.sent_task(_name(from), data)
 		"desk": game.dispatch.link.heard(from, data)
+		"tow": game.tow_service.heard(from, data)
+		"ems": game.medic.calls.heard(from, data)
 		_: works.take(from, kind, data)
 
 
@@ -504,16 +562,33 @@ func _may(from: int, kind: String) -> bool:
 	return false
 
 
+func _refuse(what: String) -> void:
+	refused += 1
+	turned_away.append("%s: %s" % [what, Fit.why])
+	if turned_away.size() > 8:
+		turned_away.pop_front()
+
+
 func _name(id: int) -> String:
 	return str(who.get(id, {"name": "Somebody"}).name)
 
 
 ## Why somebody on another map cannot come in, for them to read.
 func _other_map(d: Dictionary) -> String:
-	if str(d.map).get_slice(" ", 0) == game.main.map.id:
+	var id: String = game.main.map.id
+	var apart := MapPacks.known().any(func(m: Dictionary) -> bool: return m.id == id)
+	if str(d.map).get_slice(" ", 0) == id and apart:
+		return "You're both in %s, but your copies of it are different. Both of you need the same download of it. Whoever has the older one can add the newer file in the main menu, and then you can join again." % _map_name()
+	if str(d.map).get_slice(" ", 0) == id:
 		return "You're both in %s, but your copies of it are different. Get the same version of the game, and try again." % _map_name()
 	var there := str(d.get("city", "")).strip_edges().left(40)
-	return "The host is playing in %s, and you're in %s. Choose %s on the title page, then join again. If it isn't on your list, you don't have that map yet." % [_map_name(), there if there != "" else "another city", _map_name()]
+	var are := "The host is playing in %s, and you're in %s." % [_map_name(), there if there != "" else "another city"]
+	var theirs: Variant = d.get("maps")
+	if theirs is Array and id in theirs:
+		return "%s Choose %s in the main menu, then join again." % [are, _map_name()]
+	if apart:
+		return "%s You don't have %s yet: it's a separate download. The main menu shows where to get it and how to add it. Then choose it there, and join again." % [are, _map_name()]
+	return "%s Choose %s in the main menu, then join again. If it isn't on your list, you don't have that map yet." % [are, _map_name()]
 
 
 func _hello(from: int, d: Dictionary) -> void:
@@ -576,6 +651,9 @@ func _welcome(d: Dictionary) -> void:
 			Saves.away[f] = d.saves[f]
 	Saves.sent = func(f: String, text: String) -> void:
 		if _keeper(game.trade) == me():
+			# A new career is written before anybody has heard that I am in the trade, and the host takes it from no one else.
+			if who.has(me()) and who[me()].trade != game.trade:
+				_say_trade()
 			_tell(1, "save", [f, text])
 		else:
 			_say_books()
@@ -625,6 +703,8 @@ func _every(what: String, secs: float) -> bool:
 func _process(delta: float) -> void:
 	_answers()
 	_radio_feed(delta)
+	if on:
+		_say_loading()
 	if not _going.is_empty():
 		_see_off()
 	if not ready_():
@@ -750,11 +830,14 @@ func _let_go() -> void:
 func _say_pose() -> void:
 	var p := game.player
 	var t := game.truck
-	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
+	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.shown() if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
 
 
 func _pose(from: int, d: Array) -> void:
-	if not who.has(from) or not game.started:
+	if not who.has(from):
+		return
+	_trucks[from] = [d[5], str(d[6]), d[4]]
+	if not game.started:
 		return
 	if not mates.has(from) or not is_instance_valid(mates[from]):
 		var m := Mate.new()
@@ -765,6 +848,11 @@ func _pose(from: int, d: Array) -> void:
 		game.add_child(m)
 		mates[from] = m
 	mates[from].pose(d)
+
+
+## Whether a truck that is put there, facing `dir`, would stand in that of somebody else, or in its way.
+func taken(at: Vector3, dir: Vector3) -> bool:
+	return _trucks.values().any(func(t: Array) -> bool: return Mate.wants_room(t[0], t[1], t[2], at, dir))
 
 
 func _say_doing() -> void:
@@ -779,6 +867,7 @@ func _say_doing() -> void:
 
 
 func began() -> void:
+	_lent.clear()
 	if on:
 		_say_trade()
 		_books = {}
@@ -807,13 +896,15 @@ func say(text: String) -> void:
 
 func _clock_now() -> Array:
 	var days: float = game.desk.now if game.started and not game.work.practice else -1.0
-	return [game.signals.clock, days, game.main.sky.weather, GameState.outages, game.winter.wire()]
+	return [game.signals.clock, days, game.main.sky.weather, GameState.outages, game.winter.wire(), game.main.sky.drizzle]
 
 
 func _clock(d: Array) -> void:
 	game.main.sky.weather = int(d[2])
 	if d.size() > 4:
 		game.winter.hear(d[4])
+	if d.size() > 5:
+		game.main.sky.drizzle = d[5]
 	if GameState.outages != d[3]:
 		GameState.outages = d[3]
 		game.storms.dark()
@@ -939,8 +1030,9 @@ func _see_site(d: Array) -> void:
 	if s == null:
 		return
 	var st: Variant = _unpack(d[1]) if d[1] is PackedByteArray else d[1]
+	Fit.why = ""
 	if not Fit.site(s, st):
-		refused += 1
+		_refuse("site")
 		return
 	_applying = Engine.get_process_frames()
 	s.visited = true
@@ -985,8 +1077,9 @@ func _see_place(d: Array) -> void:
 	if p == null:
 		return
 	var st: Variant = _unpack(d[1]) if d[1] is PackedByteArray else d[1]
+	Fit.why = ""
 	if not Fit.building(p if p.ready else null, st):
-		refused += 1
+		_refuse("place")
 		return
 	if not p.ready:
 		_late[p.id] = st
@@ -1290,6 +1383,7 @@ func _say_books() -> void:
 			# The keeper has gone, and it is me now: what I earned is in the numbers I have.
 			_books = {}
 			earned.start()
+			game.keeper.take_over()
 		var open := []
 		for j: Dictionary in game.work.open:
 			if j.has("desk"):
@@ -1367,7 +1461,7 @@ func _see_books(from: int, b: Dictionary) -> void:
 		elif game.work.active.get("uid", 0) != w.uid:
 			var j: Dictionary = _unwrap(w)
 			if not Fit.job(j, game.trade, game):
-				refused += 1
+				_refuse("call %s" % w.get("kind", ""))
 				continue
 			open.append(j)
 			news.append(j)
@@ -1428,8 +1522,9 @@ func _host_saves(file: String, text: String) -> bool:
 ## A career has come: to the host from whoever keeps the books, or from the host to everybody.
 func _see_save(from: int, file: String, text: String) -> void:
 	var trade: String = who[from].trade if who.has(from) else ""
+	Fit.why = ""
 	if host and (trade == "" or who[from].get("practice", false) or trade != Till.trade_of(file) or file not in [Till.file_of(trade), "studies.json"] or _keeper(trade) != from) or not host and from != 1 or not Fit.career(file, text):
-		refused += 1
+		_refuse("career %s of \"%s\", which %d keeps" % [file, trade, _keeper(trade)])
 		return
 	if host:
 		till.saved(file, text)

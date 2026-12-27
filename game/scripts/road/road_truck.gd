@@ -8,6 +8,7 @@ signal wanted(what: String)          # somebody reaches for a tool, or puts one 
 const P := RoadModels.P
 const MODES := ["off", "caution", "left", "right"]
 const HOT_AT := 150.0
+const AWAY := 65.0                   # from here on it is one plain shape, and the lamps that burn
 ## What hangs where: [place, turn, size to point at, name].
 const RACK := {
 	"striper": [Vector3(-0.16, 1.09, -0.50), -PI / 2.0, Vector3(1.1, 0.9, 0.78), "Line striper"],
@@ -53,7 +54,9 @@ var spin := 0.0
 var number := 412
 var _show := {}
 var _lamps := {}
-var _bulbs := []
+var _bulbs := []                     # of the arrow board: [group of lamps, the signs they burn in, whether at a corner]
+var _burns := {}                     # group of lamps -> its meshes
+var _lit := {}                       # and how bright it is
 var _wheels: Array[Node3D] = []
 var _rim := Node3D.new()
 var _dash: Label3D
@@ -66,6 +69,13 @@ var _turning := 0
 var _braking := true
 var _backing := false
 var _wheelbase := 4.5
+## What another chassis has otherwise.
+var axles: Array = P.axles
+var tyre := TrashModels.TYRE
+var wheel_x := 1.16 - 0.155
+var track := 0.95                    # half of it, where it feels for the ground
+var top_speed := 24.0
+var beside := Vector3(-1.75, 0, float(TrashModels.places(P).front) + 0.6)      # where the driver steps down
 
 
 static func make() -> RoadTruck:
@@ -81,6 +91,19 @@ func holds() -> Dictionary:
 	return HOLDS
 
 
+## Where the driver's eyes, the wheel and the dials are, and the screen beside them.
+func seat() -> Dictionary:
+	return TrashModels.places(P)
+
+
+func readout() -> Transform3D:
+	return TrashModels.readout(P)
+
+
+func _wheel(back: bool) -> Mesh:
+	return TrashModels.wheel(back)
+
+
 func _bed() -> Mesh:
 	return RoadModels.bed()
 
@@ -93,16 +116,16 @@ func _ready() -> void:
 	process_priority = 10
 	if kind == "bucket":
 		kind = "road"
-	_wheelbase = float(P.axles[1]) - float(P.axles[0])
+	_wheelbase = float(axles[1]) - float(axles[0])
 	stock = holds().duplicate()
-	var c := RoadModels.cab()
+	var c := _cab()
 	_mesh(self, c[0], 0.35)
 	_mesh(self, c[1], -1.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var room := _mesh(self, c[2], 0.12)
 	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	room.set_instance_shader_parameter("indoors", 1.0)
 	_mesh(self, _bed(), 0.5)
-	var pl := TrashModels.places(P)
+	var pl := seat()
 	_rim.position = pl.rim
 	_rim.basis = Basis(Vector3.RIGHT, -0.75)
 	add_child(_rim)
@@ -110,10 +133,10 @@ func _ready() -> void:
 	for i in 2:
 		for e: float in [-1.0, 1.0]:
 			var w := Node3D.new()
-			w.position = Vector3(e * (1.16 - 0.155), TrashModels.TYRE, P.axles[i])
+			w.position = Vector3(e * wheel_x, tyre, axles[i])
 			w.set_meta("front", i == 0)
 			add_child(w)
-			var mi := _mesh(w, TrashModels.wheel(i == 1), 0.6)
+			var mi := _mesh(w, _wheel(i == 1), 0.6)
 			if e < 0.0:
 				mi.rotation.y = PI
 			_wheels.append(w)
@@ -136,6 +159,12 @@ func _ready() -> void:
 	_steam = TrashFx.stream(self, Vector3(0, 1.35, 3.30), "steam", Vector3(0.3, 0.05, 0.1))
 	_steam.amount_ratio = 0.25
 	_steam.emitting = false
+	_far()
+
+
+## The paint, the glass and the room of its cab.
+func _cab() -> Array[ArrayMesh]:
+	return RoadModels.cab()
 
 
 func _mesh(parent: Node3D, m: Mesh, dirt: float) -> MeshInstance3D:
@@ -160,13 +189,7 @@ func _solids() -> void:
 
 func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 	if not _lamps.has(group):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = TrashRig.LAMP[group][1]
-		m.roughness = 0.12
-		m.emission_enabled = true
-		m.emission = TrashRig.LAMP[group][0]
-		m.emission_energy_multiplier = 0.0
-		_lamps[group] = m
+		_lamps[group] = RoadModels.lamp_mat(group)
 	var s := Solid.new()
 	s.turned(Vector3.ZERO, out, [Vector2(r, 0.0), Vector2(r * 0.96, 0.012), Vector2(r * 0.6, 0.022), Vector2(0.0, 0.026)], "white", 20)
 	var mi := MeshInstance3D.new()
@@ -174,20 +197,83 @@ func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	_burns.get_or_add(group, []).append(mi)
+
+
+static func _beacon_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.62, 0.24, 0.02)
+	m.roughness = 0.1
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.45, 0.03)
+	m.emission_energy_multiplier = 0.0
+	return m
+
+
+func _burning(group: String, m: Mesh, mat: Material, at: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = mat
+	mi.position = at
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	_burns.get_or_add(group, []).append(mi)
+
+
+## Sets how bright a group of lamps is. Those that burn are seen from far away too, the others are not drawn there.
+func _glow(group: String, v: float) -> void:
+	if _lit.get(group, -1.0) == v:
+		return
+	_lit[group] = v
+	(_lamps[group] as StandardMaterial3D).emission_energy_multiplier = v
+	for mi: MeshInstance3D in _burns[group]:
+		mi.visibility_range_end = 0.0 if v > 0.0 else AWAY + 3.0
+
+
+## All that hangs on `on` is for near by. The parts have their middles in different places, so they stay a little
+## longer than the plain shape needs.
+static func _near(on: Node) -> void:
+	for c in on.get_children():
+		if c is GeometryInstance3D and not c is GPUParticles3D and (c.visibility_range_end <= 0.0 or c.visibility_range_end > AWAY + 3.0):
+			c.visibility_range_end = AWAY + 3.0
+		_near(c)
+
+
+## The truck in one piece, for whoever is far from it.
+func _far() -> void:
+	_near(self)
+	var mi := _mesh(self, RoadModels.far(kind), 0.4)
+	mi.visibility_range_begin = AWAY
+
+
+## Several of the same thing, drawn at once.
+func _many(parent: Node3D, m: Mesh, at: Array[Transform3D], dirt: float) -> void:
+	if at.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = m
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, at[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.set_instance_shader_parameter("dirt", dirt)
+	mi.visibility_range_end = AWAY + 3.0
+	parent.add_child(mi)
 
 
 func _lights() -> void:
+	var on := RoadModels.light_up(self, _lamps)
+	for g: String in on:
+		_burns[g] = [on[g]]
+	for g: String in RoadModels.body_lamps():
+		if not _lamps.has(g):
+			_lamps[g] = _beacon_mat() if g == "beacon" else RoadModels.lamp_mat(g)
+		_burning(g, RoadModels.body_lamps()[g], _lamps[g], Vector3.ZERO)
 	for e: float in [-1.0, 1.0]:
-		var side := "left" if e < 0.0 else "right"
-		_lamp("head", Vector3(e * 0.80, 1.02, -4.082), Vector3.FORWARD, 0.108)
-		_lamp("brake", Vector3(e * 1.02, 0.72, 3.10), Vector3.BACK, 0.055)
-		_lamp(side, Vector3(e * 0.88, 0.72, 3.10), Vector3.BACK, 0.055)
-		_lamp("back", Vector3(e * 0.74, 0.72, 3.10), Vector3.BACK, 0.055)
-		_lamp("tail", Vector3(e * 0.60, 0.72, 3.10), Vector3.BACK, 0.055)
-		_lamp("amber", Vector3(e * 1.165, 1.02, -0.8), Vector3.RIGHT * e, 0.03)
-		_lamp("tail", Vector3(e * 1.165, 1.02, 2.8), Vector3.RIGHT * e, 0.03)
 		var l := SpotLight3D.new()
-		l.position = Vector3(e * 0.8, 1.02, -4.3)
+		l.position = Vector3(e * 0.86, 0.92, -4.36)
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
@@ -196,20 +282,6 @@ func _lights() -> void:
 		l.visible = false
 		add_child(l)
 		_heads.append(l)
-	# Two beacons on the headboard.
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.62, 0.24, 0.02)
-	m.roughness = 0.1
-	m.emission_enabled = true
-	m.emission = Color(1.0, 0.45, 0.03)
-	_lamps.beacon = m
-	for e: float in [-1.0, 1.0]:
-		var s := Solid.new()
-		s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.075, 0.0), Vector2(0.075, 0.02), Vector2(0.068, 0.025), Vector2(0.066, 0.12), Vector2(0.045, 0.145), Vector2(0.0, 0.15)], "white", 22)
-		var mi := MeshInstance3D.new()
-		mi.mesh = s.mesh(m)
-		mi.position = Vector3(e * 0.95, 2.42, -0.99)
-		add_child(mi)
 	_beacon.position = Vector3(0, 2.75, -0.99)
 	_beacon.omni_range = 16.0
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
@@ -218,21 +290,17 @@ func _lights() -> void:
 	# The arrow board.
 	var b := _mesh(self, RoadModels.board(), 0.3)
 	b.position = Vector3(0, 2.32, 3.0)
-	for q: Array in RoadModels.lamps():
+	for q: Array in RoadModels.bulbs():
+		var g := "bulb%d" % _bulbs.size()
 		var bulb := StandardMaterial3D.new()
 		bulb.albedo_color = Color(0.20, 0.12, 0.03)
 		bulb.roughness = 0.25
 		bulb.emission_enabled = true
 		bulb.emission = Color(1.0, 0.60, 0.10)
 		bulb.emission_energy_multiplier = 0.0
-		var s := Solid.new()
-		s.turned(Vector3.ZERO, Vector3.BACK, [Vector2(0.062, 0.0), Vector2(0.058, 0.018), Vector2(0.035, 0.030), Vector2(0.0, 0.034)], "white", 18)
-		var mi := MeshInstance3D.new()
-		mi.mesh = s.mesh(bulb)
-		mi.position = Vector3(q[0].x, 2.32 + float(q[0].y), 3.0)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-		_bulbs.append([bulb, q[1], absf(q[0].y - 0.53) > 0.3])
+		_lamps[g] = bulb
+		_burning(g, q[0], bulb, Vector3(0, 2.32, 3.0))
+		_bulbs.append([g, q[1], q[2]])
 	var pl := TrashModels.places(P)
 	_cab_light.position = Vector3(0, 2.55, float(pl.front) + 0.9)
 	_cab_light.omni_range = 2.4
@@ -290,20 +358,17 @@ func _fill(k: String) -> void:
 		c.free()
 	match k:
 		"cone":
+			var at: Array[Transform3D] = []
 			for i in mini(9, ceili(int(stock.cone) / 2.0)):
-				var c := WorkZone.cone()
-				c.position = Vector3(0, i * 0.055, 0)
-				n.add_child(c)
+				at.append(Transform3D(Basis.IDENTITY, Vector3(0, i * 0.055, 0)))
+			_many(n, WorkZone.cone_mesh(), at, 0.4)
 		"ahead", "right", "onelane", "flagger", "merge":
-			for i in int(stock[k]):
-				var s := Solid.new()
-				s.tube([Vector3(-0.09 + i * 0.17, -0.42, 0), Vector3(-0.09 + i * 0.17, 0.42, 0)], 0.055, "#ef6a0c:0.5", 12)
-				s.rod(Vector3(-0.09 + i * 0.17, -0.46, 0.03), Vector3(-0.09 + i * 0.17, 0.46, 0.03), 0.012, "steel", 6)
-				s.node(n, 0.3)
+			_rolls(n, "roll", int(stock[k]))
 		"post":
+			var at: Array[Transform3D] = []
 			for i in 5:
-				var mi := _mesh(n, RoadModels.tool("post"), 0.3)
-				mi.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(-0.14 + i * 0.07, 0.02, 0))
+				at.append(Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(-0.14 + i * 0.07, 0.02, 0)))
+			_many(n, RoadModels.tool("post"), at, 0.3)
 		"face":
 			for i in 2:
 				var f := RoadSign.face()
@@ -312,10 +377,21 @@ func _fill(k: String) -> void:
 		"wire":
 			_mesh(n, RoadModels.tool("wire"), 0.3)
 		"template":
+			var at: Array[Transform3D] = []
 			for i in 3:
-				_mesh(n, RoadModels.tool("template"), 0.3).transform = Transform3D(Basis(Vector3.UP, PI / 2.0).scaled(Vector3(0.95, 1, 0.8)), Vector3(0, -0.04 + i * 0.03, 0))
+				at.append(Transform3D(Basis(Vector3.UP, PI / 2.0).scaled(Vector3(0.95, 1, 0.8)), Vector3(0, -0.04 + i * 0.03, 0)))
+			_many(n, RoadModels.tool("template"), at, 0.3)
 		_:
 			_mesh(n, RoadModels.tool(k), 0.35)
+	_near(n)
+
+
+## Signs that are rolled up, side by side.
+func _rolls(n: Node3D, what: String, count: int) -> void:
+	var at: Array[Transform3D] = []
+	for i in count:
+		at.append(Transform3D(Basis.IDENTITY, Vector3(-0.09 + i * 0.17, 0, 0)))
+	_many(n, ZoneModels.mesh(what), at, 0.3)
 
 
 func _name(k: String) -> String:
@@ -389,10 +465,10 @@ func _word(text: String, at: Vector3, turn: float, high: float, col := Color(0.9
 func _words() -> void:
 	var pl := TrashModels.places(P)
 	var ink := Color(0.10, 0.12, 0.14)
+	Fleet.wear(self, 1.027, 1.0, float(pl.front) + 0.56, 0.92, -0.20)
 	for e: float in [-1.0, 1.0]:
-		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
-		_word("HIGHWAY DIVISION", Vector3(e * 1.028, 1.30, float(pl.front) + 0.56), PI / 2.0 * e, 0.048, ink)
-		_word(str(number), Vector3(e * 1.028, 1.10, float(pl.front) + 0.56), PI / 2.0 * e, 0.12, ink)
+		_word(str(number), Vector3(e * 1.028, 1.32, float(pl.front) + 0.82), PI / 2.0 * e, 0.12, ink, 1)
+		_word("STREETS", Vector3(e * 1.028, 1.20, float(pl.front) + 0.82), PI / 2.0 * e, 0.036, ink, 1)
 	_word("DRUMHOLLIN  RoadHand", Vector3(0.94, 1.62, 2.45), PI / 2.0, 0.075, Color(0.96, 0.95, 0.92), 2)
 	_word("KEEP BACK 200 FEET", Vector3(0, 0.735, 3.104), 0.0, 0.055)
 
@@ -422,6 +498,9 @@ func get_out() -> void:
 	if absf(speed) > 1.0:
 		GameState.toast.emit("Stop first.", "warn")
 		return
+	var at := foot_at(beside)
+	if at == Vector3.INF:
+		return
 	var pl := driver
 	driver = null
 	speed = 0.0
@@ -429,8 +508,6 @@ func get_out() -> void:
 	pl.truck = null
 	pl.collision_layer = 4
 	pl.collision_mask = 3
-	var at := to_global(Vector3(-1.75, 0, float(TrashModels.places(P).front) + 0.6))
-	at.y = _g(at, global_position.y + 3.0) + 0.05
 	pl.global_position = at
 	var look := -global_basis.z
 	pl.face(atan2(-look.x, -look.z))
@@ -448,13 +525,13 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	elif gas != 0.0 and signf(gas) != signf(speed) and absf(speed) > 0.4:
 		speed = move_toward(speed, 0.0, delta * 6.0)
 	elif gas != 0.0:
-		var top := 24.0 if gas > 0.0 else 3.6
+		var top := top_speed if gas > 0.0 else 3.6
 		speed = move_toward(speed, gas * top, delta * 2.7 * (1.0 - 0.80 * clampf(absf(speed) / top, 0.0, 1.0)))
 	else:
 		speed = move_toward(speed, 0.0, delta * 0.9)
 	steer = move_toward(steer, turn * lerpf(0.66, 0.06, clampf(absf(speed) / 22.0, 0.0, 1.0)), delta * (0.9 if turn != 0.0 else 1.7))
 	_basis_y += speed / _wheelbase * tan(steer) * delta
-	var slip := speed / _wheelbase * tan(steer) * float(P.axles[1])
+	var slip := speed / _wheelbase * tan(steer) * float(axles[1])
 	_settle(minf(1.0, delta * 9.0))
 	velocity = -global_basis.z * speed - global_basis.x * slip
 	velocity.y = 0.0
@@ -468,7 +545,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			GameState.toast.emit("You hit something.", "warn")
 			GameState.deed.emit("bump", null, speed)
 		speed *= 0.2
-	spin -= speed * delta / TrashModels.TYRE
+	spin -= speed * delta / tyre
 	for w in _wheels:
 		w.rotation = Vector3(spin, steer if w.get_meta("front") else 0.0, 0)
 	_turning = 1 if turn > 0.1 else (2 if turn < -0.1 else 0)
@@ -478,18 +555,18 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 func _settle(k: float) -> void:
 	var yaw := Basis(Vector3.UP, _basis_y)
 	var o := global_position
-	var f0: float = P.axles[0]
-	var f1: float = P.axles[1]
+	var f0: float = axles[0]
+	var f1: float = axles[1]
 	var y0 := o.y + 1.4
-	var a := _g(o + yaw * Vector3(0.95, 0, f0), y0)
-	var b := _g(o + yaw * Vector3(-0.95, 0, f0), y0)
-	var c := _g(o + yaw * Vector3(0.95, 0, f1), y0)
-	var d := _g(o + yaw * Vector3(-0.95, 0, f1), y0)
+	var a := _g(o + yaw * Vector3(track, 0, f0), y0)
+	var b := _g(o + yaw * Vector3(-track, 0, f0), y0)
+	var c := _g(o + yaw * Vector3(track, 0, f1), y0)
+	var d := _g(o + yaw * Vector3(-track, 0, f1), y0)
 	var front := (a + b) / 2.0
 	var back := (c + d) / 2.0
 	_y = lerpf(o.y, lerpf(front, back, -f0 / (f1 - f0)), k)
 	var ahead := yaw * Vector3(0, 0, f0 - f1) + Vector3(0, front - back, 0)
-	var side := yaw * Vector3(1.9, 0, 0) + Vector3(0, (a - b + c - d) / 2.0, 0)
+	var side := yaw * Vector3(track * 2.0, 0, 0) + Vector3(0, (a - b + c - d) / 2.0, 0)
 	_tilt = Basis.looking_at(ahead.normalized(), side.cross(ahead).normalized())
 	global_basis = global_basis.orthonormalized().slerp(_tilt, k) if k < 1.0 else _tilt
 	global_position.y = _y
@@ -501,19 +578,18 @@ func _process(delta: float) -> void:
 		l.visible = dark and driver != null
 	_blink = fmod(_blink + delta, 1.2)
 	var on := fmod(_blink, 0.6) < 0.3
-	var set_ := func(g: String, v: float) -> void: (_lamps[g] as StandardMaterial3D).emission_energy_multiplier = v
 	var live := driver != null or mode != "off"
-	set_.call("head", 5.0 if dark and driver else 0.0)
-	set_.call("tail", 1.6 if dark and live else 0.0)
-	set_.call("amber", 1.8 if dark and live else 0.0)
-	set_.call("brake", 5.0 if driver and _braking else 0.0)
-	set_.call("back", 4.0 if _backing else 0.0)
-	set_.call("left", 4.5 if on and (_turning == 1 or mode != "off") else 0.0)
-	set_.call("right", 4.5 if on and (_turning == 2 or mode != "off") else 0.0)
+	_glow("head", 5.0 if dark and driver else 0.0)
+	_glow("tail", 1.6 if dark and live else 0.0)
+	_glow("amber", 1.8 if dark and live else 0.0)
+	_glow("brake", 5.0 if driver and _braking else 0.0)
+	_glow("back", 4.0 if _backing else 0.0)
+	_glow("left", 4.5 if on and (_turning == 1 or mode != "off") else 0.0)
+	_glow("right", 4.5 if on and (_turning == 2 or mode != "off") else 0.0)
 	var flash := mode != "off" and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.18
 	_beacon.visible = mode != "off"
 	_beacon.light_energy = 7.0 if flash else 0.0
-	set_.call("beacon", 8.0 if flash else 0.0)
+	_glow("beacon", 8.0 if flash else 0.0)
 	# Caution is the bar's two ends and the four corners; an arrow is a bar with a head.
 	for i in _bulbs.size():
 		var u: Array = _bulbs[i][1]
@@ -522,7 +598,7 @@ func _process(delta: float) -> void:
 			"left": lit = "left" in u
 			"right": lit = "right" in u
 			"caution": lit = _bulbs[i][2]
-		(_bulbs[i][0] as StandardMaterial3D).emission_energy_multiplier = (7.0 if dark else 11.0) if lit and _blink < 0.6 else 0.0
+		_glow(_bulbs[i][0], (7.0 if dark else 11.0) if lit and _blink < 0.6 else 0.0)
 	if live and not _engine.playing:
 		_engine.play()
 	elif not live and _engine.playing:
@@ -546,7 +622,7 @@ func _sit() -> void:
 	# The eyes last: they go along when the player is moved.
 	pl.global_position = global_position
 	var b := global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
-	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(TrashModels.places(P).eye) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
+	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(seat().eye) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
 	pl.target = null
 	_rim.rotation = Vector3(-0.75, 0, 0)
 	_rim.rotate_object_local(Vector3.BACK, smooth.steer * 6.5)

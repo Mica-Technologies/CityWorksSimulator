@@ -156,6 +156,8 @@ func _file() -> void:
 	v.add_child(UI.label("Report filed", 34, UI.TEXT, true))
 	v.add_child(UI.label("%s, %s" % [r.title, r.place.d.name], 17, UI.MUTED))
 	v.add_child(UI.stars(r.stars, r.total))
+	var foot := v
+	v = w._scroll_if_long(v)
 	for n: Array in r.notes:
 		v.add_child(w._words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
 	var tell: String = FireCoach.TELLS.get(r.kind, EgressWork.TELLS.get(r.kind, ""))
@@ -168,8 +170,8 @@ func _file() -> void:
 		if lesson not in GameState.learned:
 			GameState.learned.append(lesson)
 			GameState.save_settings()
-		v.add_child(w._button("On to the next lesson", func() -> void: w.show_("lessons"), true))
-	v.add_child(w._button("Continue" if lesson == "" else "Practice on my own", func() -> void:
+		foot.add_child(w._button("On to the next lesson", func() -> void: w.show_("lessons"), true))
+	foot.add_child(w._button("Continue" if lesson == "" else "Practice on my own", func() -> void:
 		game.alarm.fill()
 		go("Jobs"), lesson == ""))
 	w._focus.call_deferred()
@@ -191,7 +193,7 @@ func _phone(v: VBoxContainer) -> void:
 		var on := watch.on_test(p.id)
 		var st := watch.state(p.id)
 		b.add_child(w._words("%s, %s" % [p.d.name, p.d.address], 18))
-		b.add_child(w._words({"calling": "An alarm just came in. The operator is about to call the fire department.", "coming": "Engine 4 is on its way.", "there": "Engine 4 is at the building."}.get(st, "On test until %s. Alarms are logged and nobody is called." % Hud.clock(watch.until(p.id)) if on else "In service. An alarm here sends Engine 4."), 18, UI.RED if st in ["calling", "coming", "there"] else (UI.AMBER if on else UI.GREEN)))
+		b.add_child(w._words({"calling": "An alarm just came in. The operator is about to call the fire department.", "coming": Maps.yours("Engine") + " is on its way.", "there": Maps.yours("Engine") + " is at the building."}.get(st, "On test until %s. Alarms are logged and nobody is called." % Hud.clock(watch.until(p.id)) if on else "In service. An alarm here sends %s." % Maps.yours("Engine")), 18, UI.RED if st in ["calling", "coming", "there"] else (UI.AMBER if on else UI.GREEN)))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		b.add_child(row)

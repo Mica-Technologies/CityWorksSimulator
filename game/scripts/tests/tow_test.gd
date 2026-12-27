@@ -36,7 +36,7 @@ func _ready() -> void:
 		get_tree().quit(1 if fails > 0 else 0)
 		return
 	var only: String = GameState.args.get("only", "")
-	for q: Array in [["load", _loading], ["drag", _dragging], ["slide", _sliding], ["lift", _lifting], ["roll", _rolling], ["mud", _mud], ["tables", _tables]]:
+	for q: Array in [["load", _loading], ["askew", _askew], ["close", _too_close], ["beside", _beside], ["drag", _dragging], ["slide", _sliding], ["lift", _lifting], ["roll", _rolling], ["mud", _mud], ["spill", _spill], ["tables", _tables]]:
 		if only in ["", q[0]]:
 			await q[1].call()
 	print("%d checks, %d failed" % [checks, fails])
@@ -125,6 +125,88 @@ func _loading() -> void:
 		ok = await hold(t, "winch", -1.0, func() -> bool: return c.where == "road" and c.wheels.all(func(w: Dictionary) -> bool: return w.on == ground), 90.0)
 		check(ok, "%s: let down the bed on the rope (%s, %s, %.1f)" % [kind, c.where, c.car.global_position, t.winch.out])
 		await done(t, [c])
+
+
+## Nobody parks to the inch: the truck stands off to one side, or at an angle, and the car still comes up onto the bed.
+func _askew() -> void:
+	for kind: String in ["sedan"]:
+		for q: Array in [[1.2, 0.0], [0.0, 22.0], [-0.8, 10.0], [1.0, -12.0]]:
+			for skates: bool in [false, true]:
+				var t := truck()
+				var c := car(kind, Vector3(q[0], 0.05, 13.0), deg_to_rad(q[1]))
+				t.know(c)
+				c.park = skates
+				if skates:
+					for w in c.wheels:
+						w.skate = c.locked(w)
+				await steps(40)
+				await hold(t, "slide", 1.0, func() -> bool: return t.slide >= TowTruck.FAR - 0.01)
+				await hold(t, "tilt", 1.0, t.down_)
+				t.winch.attach(c, "front")
+				var lost := [""]
+				c.slid.connect(func(how: String, _v: float) -> void: lost[0] += how + " ")
+				var ok := await hold(t, "winch", 1.0, func() -> bool: return c.where == "bed" and c.u - c.half() < 0.82, 70.0)
+				check(ok and lost[0] == "", "%s, %.1f m to the side and %d degrees off, skates %s: up on the bed (%s, u %.2f, x %.2f, yaw %.0f, rope %.1f) %s" % [kind, q[0], q[1], skates, c.where, c.u - c.half(), c.x, rad_to_deg(c.yaw), t.winch.out, lost[0]])
+				await done(t, [c])
+
+
+## Far off to the side and with wheels that nobody can steer: it stops before it tips over.
+func _beside() -> void:
+	var t := truck()
+	var c := car("sedan", Vector3(2.3, 0.05, 20.0))
+	t.know(c)
+	for w in c.wheels:
+		w.skate = c.locked(w)
+	await steps(40)
+	await hold(t, "slide", 1.0, func() -> bool: return t.slide >= TowTruck.FAR - 0.01)
+	await hold(t, "tilt", 1.0, t.down_)
+	t.winch.attach(c, "front")
+	var low := [1.0]
+	await hold(t, "winch", 1.0, func() -> bool:
+		low[0] = minf(low[0], c.car.global_basis.y.y)
+		return c.where == "bed" or c.over(), 70.0)
+	check(low[0] > 0.93, "a car that comes up beside the bed does not tip over, %.2f at the worst, %s" % [low[0], c.where])
+	await done(t, [c])
+
+
+## A spill that is still spreading, right after the crash, is soaked up and swept like any other.
+func _spill() -> void:
+	var k := Crashes.new()
+	k.traffic = Traffic.new()
+	k.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(k)
+	var e := {"bits": []}
+	k._puddle(e, Vector3(0, 0.02, 0))
+	(e.bits[0] as Node).process_mode = Node.PROCESS_MODE_ALWAYS
+	await steps(60)
+	var m := TowMess.new()
+	add_child(m)
+	m.gather(e.bits)
+	for i in 240:
+		m.soak(Vector3.ZERO, 1.0 / 60.0)
+		await get_tree().physics_frame
+	for i in 240:
+		m.sweep(Vector3.ZERO, 1.0 / 60.0)
+		await get_tree().physics_frame
+	check(m.dry(), "a fresh spill can be cleaned up while it would still spread")
+	m.queue_free()
+	k.traffic.free()
+	k.queue_free()
+	await steps(2)
+
+
+## The bed does not go through a car that stands too close behind it.
+func _too_close() -> void:
+	var t := truck()
+	var c := car("sedan", Vector3(0.1, 0.05, 9.0))
+	t.know(c)
+	await steps(40)
+	var said := [""]
+	t.held_up.connect(func(text: String) -> void: said[0] = text)
+	await hold(t, "slide", 1.0, func() -> bool: return t.slide >= TowTruck.FAR - 0.01, 14.0)
+	var tail := t.to_local(t.bed.to_global(Vector3(0, 0, TowModels.LONG))).z
+	check(tail < 9.0 - c.half() + 0.05 and said[0] != "", "the bed stops short of the car behind it: %.2f, its nose at %.2f, %s" % [tail, 9.0 - c.half(), said[0]])
+	await done(t, [c])
 
 
 func _pulled(bad: int, skates: bool, flat := false) -> float:
@@ -245,6 +327,17 @@ func _lifting() -> void:
 	var a := c.car.to_global(Vector3(0, 0, c.wheels[0].at.z))
 	check(Vector2(a.x - t.bar().origin.x, a.z - t.bar().origin.z).length() < 0.25, "it follows, %.2f m off" % Vector2(a.x - t.bar().origin.x, a.z - t.bar().origin.z).length())
 	check((-c.car.global_basis.z).dot(-t.global_basis.z) > 0.9, "in line behind the truck")
+	# Backed up a little crooked: it folds up against the truck, and no farther than that.
+	var most := 0.0
+	for i in 600:
+		t.global_transform = t.global_transform * Transform3D(Basis(Vector3.UP, 0.0008), Vector3(0, 0, 0.03))
+		await get_tree().physics_frame
+		most = maxf(most, rad_to_deg((c.car.global_basis.z * Vector3(1, 0, 1)).angle_to(t.global_basis.z * Vector3(1, 0, 1))))
+	check(most > 45.0 and most < 64.0, "backing up, the car folds up against the truck and does not go through it, %.0f degrees" % most)
+	for i in 600:
+		t.global_transform = t.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.05))
+		await get_tree().physics_frame
+	check((-c.car.global_basis.z).dot(-t.global_basis.z) > 0.9, "pulling ahead straightens it out")
 	await hold(t, "lift", -1.0, func() -> bool: return c.where == "road")
 	await steps(90)
 	check(c.where == "road" and c.car.global_basis.y.y > 0.999, "let down, it stands on its wheels")
@@ -323,6 +416,12 @@ func _tables() -> void:
 			t.release(q, not fine)
 			check(t.standing < was or was == 0.0, "the wrong one does")
 			t.standing = 60.0
+	# A full lot: the oldest car that nobody has a claim to goes.
+	t.lot = []
+	for i in TowTrade.LOT:
+		t.lot.append({"plate": str(i), "colour": "red", "kind": "sedan", "open": i == 0, "hold": i == 7, "visit": {"name": "x"} if i == 6 else {}})
+	t._make_a_stall()
+	check(t.lot.map(func(q: Dictionary) -> String: return q.plate) == ["0", "1", "2", "3", "4", "6", "7"], "a full lot keeps what the police hold and what somebody waits for: %s" % [t.lot.map(func(q: Dictionary) -> String: return q.plate)])
 	check(right > 60 and right < 160, "most who come may have it, and many may not (%d)" % right)
 	t.free()
 
@@ -358,6 +457,14 @@ func _city(which: String) -> void:
 		return
 	if which in ["all", "service"]:
 		await _service(game)
+	if which in ["all", "called"]:
+		await _called(game)
+	if which == "ticketed":
+		await _ticketed(game)
+	if which in ["all", "parked"]:
+		await _parked(game)
+	if which in ["all", "hand"]:
+		await _handed(game)
 	for k: String in TowTrade.KINDS:
 		if which not in ["all", k]:
 			continue
@@ -372,8 +479,12 @@ func _city(which: String) -> void:
 			continue
 		c.take(j)
 		c.helper.turn(true)
+		if GameState.args.has("sort"):
+			c._take_truck(GameState.args.sort)
 		await c.go_to(j)
 		await steps(60)
+		if GameState.args.has("stop") and c.ready_():
+			await _stopped(c, GameState.args.stop)
 		check(c.ready_(), "%s: it is set up at %s" % [k, c.spot(j).name])
 		if not c.ready_():
 			c.give_up()
@@ -387,12 +498,13 @@ func _city(which: String) -> void:
 			check(absf(at.y - g) < (0.3 if k != "rollover" else 1.4), "%s: a %s stands on the ground, %.2f off, tilt %.2f" % [k, q.car.kind, at.y - g, q.car.global_basis.y.y])
 			check(q.over() == (k == "rollover"), "%s: the right way up" % k)
 			check(c.place_of(at).y < c.zone.kerb + 3.0, "%s: %s from the middle, curb at %.1f" % [k, c.place_of(at), c.zone.kerb])
+		_stands_free(c, k)
 		if k == "pole":
 			await _driven_over(game)
 		var tr := c.truck
 		var f: Casualty = c.first()
 		print("  %s: truck %s, cars %s" % [k, c.place_of(tr.global_position), c.cases.map(func(q: Casualty) -> Vector2: return c.place_of(q.car.global_position))])
-		if k not in ["flat", "lockout"]:
+		if k not in ["flat", "lockout"] and GameState.args.get("stop", "edge") == "edge":
 			var d := f.car.global_position.distance_to(tr.global_position)
 			var rel := tr.to_local(f.car.global_position)
 			check(rel.z > 9.0 and rel.z < 27.0 and absf(rel.x) < 5.0, "%s: the car is behind the tail, %s, %.1f m" % [k, rel, d])
@@ -409,6 +521,125 @@ func _city(which: String) -> void:
 		check(c.cases.is_empty() and c.zone == null and game.crashes.events.is_empty(), "%s: given up, and it is gone" % k)
 
 
+
+
+## A parked car that is taken away is gone near by and from 200 m, picture and body. One that is somebody's job stays.
+func _parked(game: Game) -> void:
+	var w: World = game.main.world
+	var got := []
+	for k: Vector2i in w._near:
+		if not w._near[k] is Node3D or not got.is_empty():
+			continue
+		for kind: String in World.PARKED:
+			var mmi: MultiMeshInstance3D = w._near[k].get_node_or_null("car_" + kind)
+			if mmi and mmi.has_meta("far") and (mmi.get_meta("data") as PackedFloat32Array).size() >= 16:
+				got = [k, mmi]
+				break
+	check(not got.is_empty(), "parked: there is a parked car with a simple version")
+	if got.is_empty():
+		return
+	var mmi: MultiMeshInstance3D = got[1]
+	var data: PackedFloat32Array = mmi.get_meta("data")
+	var at := World._placed(data, 0).origin
+	var solid := func() -> bool:
+		var q := PhysicsPointQueryParameters3D.new()
+		q.position = at + Vector3(0, 0.78, 0)
+		q.collision_mask = 1
+		return game.get_world_3d().direct_space_state.intersect_point(q).any(func(h: Dictionary) -> bool: return h.collider.has_meta("boxes"))
+	# Without a window nothing is drawn, and where the many are cannot be read back: only a run in a window sees that.
+	var drawn := DisplayServer.get_name() != "headless"
+	print("  parked: what is drawn is %s" % ("looked at too" if drawn else "NOT looked at, that takes a window"))
+	var seen := func() -> bool:
+		if not drawn:
+			return CarView.parked.any(func(q: Array) -> bool: return q[1].origin.distance_to(at) < 0.5)
+		return mmi.multimesh.get_instance_transform(0).basis.get_scale().x > 0.01 or (mmi.get_meta("far") as MultiMesh).get_instance_transform(0).basis.get_scale().x > 0.01 or CarView.parked.any(func(q: Array) -> bool: return q[1].origin.distance_to(at) < 0.5)
+	game.player.global_position = at + Vector3(2.5, 0.5, 0)
+	# The world looks who is close by a few times a second.
+	for i in 300:
+		await get_tree().process_frame
+		if solid.call() and seen.call():
+			break
+	check(solid.call() and seen.call(), "parked: it is there to begin with, solid %s, seen %s" % [solid.call(), seen.call()])
+	var mine := func(p: Vector3) -> bool: return p.distance_to(at) < 0.5
+	w.keeps.append(mine)
+	check(w.clear_parked(Transform3D(Basis.IDENTITY, at), Vector2(1.0, 1.0)) == 0 and seen.call(), "parked: one that is somebody's job stays")
+	w.keeps.erase(mine)
+	check(w.clear_parked(Transform3D(Basis.IDENTITY, at), Vector2(1.0, 1.0)) == 1, "parked: another is taken away")
+	await steps(5)
+	check(not solid.call(), "parked: nothing solid is left of it")
+	check(not seen.call(), "parked: gone from close by")
+	for far_: float in [30.0, 200.0, 3.0]:
+		game.player.global_position = at + Vector3(far_, 0.5, 0)
+		await steps(30)
+		if is_instance_valid(mmi):
+			check(not seen.call(), "parked: gone from %.0f m" % far_)
+
+
+## Nothing solid of the city, such as a parked car, stands where the truck is put.
+func _stands_free(c: TowTrade, what: String) -> void:
+	if GameState.args.get("stop", "edge") != "edge":
+		return
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.2, 0.8, 8.6)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = 1
+	q.exclude = [c.truck.get_rid()]
+	q.transform = c.truck.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.3, 0.6))
+	var hits := c.game.get_world_3d().direct_space_state.intersect_shape(q, 4).filter(func(h: Dictionary) -> bool: return h.collider.has_meta("boxes"))
+	check(hits.is_empty(), "%s: the truck stands in %d things of the city" % [what, hits.size()])
+
+
+## A car that has tipped over at the tail of the truck, or that the winch cannot move: the job is finished all the same.
+func _handed(game: Game) -> void:
+	var c := game.tow
+	for how: String in ["over", "stalled", "caught"]:
+		c._rng.seed = 5
+		var j := c.make("bike")
+		c.take(j)
+		c.helper.turn(true)
+		await c.go_to(j)
+		await steps(60)
+		check(c.ready_(), "a hand: it is set up")
+		if not c.ready_():
+			c.give_up()
+			continue
+		var f: Casualty = c.first()
+		if how == "over":
+			f.car.freeze = true
+			f.car.global_transform = Transform3D(f.car.global_basis * Basis(Vector3.BACK, PI / 2.0), f.car.global_position + Vector3(0, 1.0, 0))
+			f.wake()
+			await steps(180)
+			check(f.over(), "a hand: the car lies on its side")
+		elif how == "stalled":
+			c.truck.winch.attach(f, "front")
+			c.truck.winch.stalled.emit()
+			c.truck.winch.stalled.emit()
+		else:
+			# The player left the truck where a parked car is in the way.
+			var wall := StaticBody3D.new()
+			wall.set_meta("boxes", true)
+			var cs := CollisionShape3D.new()
+			cs.shape = BoxShape3D.new()
+			(cs.shape as BoxShape3D).size = Vector3(1.9, 3.0, 1.0)
+			wall.add_child(cs)
+			c._scene.add_child(wall)
+			wall.global_transform = Transform3D(f.car.global_basis, f.car.to_global(Vector3(0, 0.8, -f.half() - 1.4)))
+			for w in f.wheels:
+				w.skate = f.locked(w)
+			c.truck.winch.attach(f, "front")
+			var most := [0.0]
+			var said := [""]
+			var hear := func(text: String) -> void: said[0] = text
+			c.truck.held_up.connect(hear)
+			await hold(c.truck, "winch", 1.0, func() -> bool:
+				most[0] = maxf(most[0], c.truck.winch.tension)
+				return c.truck.snag != null, 20.0)
+			c.truck.held_up.disconnect(hear)
+			check(most[0] < 25000.0 and said[0].contains("caught on something"), "a hand: the winch stops at something solid and says so, %.0f N at most, %s" % [most[0], said[0]])
+			wall.free()
+		check(c.hopeless() == f, "a hand: the yard can be called, %s" % how)
+		await _by_steps(game, "bike")
 
 
 ## Whether a person finds room to stand and a clear line to all that the walk-through asks them to point at, in many
@@ -433,6 +664,7 @@ func _layouts(game: Game, which: String) -> void:
 				c.give_up()
 				continue
 			await steps(30)
+			_stands_free(c, "%s, seed %d" % [k, seed_])
 			for m in c.zone.marks:
 				c.zone.put(m.kind, m.at, m.face)
 			game.main.traffic.clear()
@@ -621,6 +853,10 @@ func _by_steps(game: Game, k: String) -> void:
 	var c := game.tow
 	var last := ""
 	var same := 0
+	if k in ["crash", "fuel"]:
+		# Nothing left on the truck: that costs more, and the job is finished all the same.
+		Kit.stock.absorb = 0
+		Kit.stock.gas = 0
 	for n in 400:
 		c.helper.refresh()
 		var st: Dictionary = c.helper.step
@@ -633,6 +869,8 @@ func _by_steps(game: Game, k: String) -> void:
 		last = key
 		if same > (90 if st.id.begins_with("mess") else 12):
 			check(false, "%s: stuck at %s: %s. %s, in hand %s" % [k, st.id, st.do, c.card_line(c.active), c.hands.held])
+			if c.mess and is_instance_valid(c.mess):
+				print("      road: %d of %d pieces left, %d wet spots" % [c.mess.left, c.mess.total, c.mess.spots.size()])
 			for q in c.cases:
 				if is_instance_valid(q) and is_instance_valid(q.car):
 					print("      car %s %s tilt %.2f bog %.2f u %.2f drag %d" % [q.where, c.place_of(q.car.global_position), q.car.global_basis.y.y, q.bog, q.u, q.dragging()])
@@ -643,10 +881,28 @@ func _by_steps(game: Game, k: String) -> void:
 	if not c.ready_to_close():
 		c.give_up()
 		return
+	check(not c.active.info.has("used_absorb") and not c.active.info.has("used_gas") or Kit.spent > 0.0, "%s: what was used is on the bill" % k)
+	check(k not in TowTrade.BILL or c.active.info.has("settled"), "%s: the driver got the bill" % k)
 	var r := c.close(k)
 	print("  %s: %d of 100, %.1f minutes %s" % [k, r.total, r.minutes, r.notes])
 	check(r.total >= 80, "%s: by the walk-through it is good work" % k)
 	check(c.active.is_empty() and c.zone == null and c.cases.is_empty() and game.crashes.events.all(func(e: Dictionary) -> bool: return not e.kept), "%s: filed, and nothing is left" % k)
+
+
+## The truck stands the way somebody left it who does not know better: --stop=behind, close, askew or far.
+func _stopped(c: TowTrade, how: String) -> void:
+	var f := c.first()
+	var tr := c.truck
+	var q := c.place_of(f.car.global_position)
+	var to := tr.global_transform
+	match how:
+		"behind": to = Transform3D(Basis.looking_at(c.ahead_()), c.at_(q.x - f.half() - 9.0, minf(q.y, c.zone.kerb - 1.45)))
+		"close": to.origin -= (-to.basis.z) * 3.2
+		"askew": to = to.translated_local(Vector3(0.7, 0, -1.5)) * Transform3D(Basis(Vector3.UP, deg_to_rad(9.0)), Vector3.ZERO)
+		"far": to = to.translated_local(Vector3(-0.8, 0, -7.0))
+	to.origin.y = c.game.main.world.ground(to.origin, to.origin.y - 1.0, to.origin.y + 2.0)
+	tr.put(to.origin, -to.basis.z)
+	await steps(20)
 
 
 func _step(game: Game, st: Dictionary) -> void:
@@ -668,6 +924,38 @@ func _step(game: Game, st: Dictionary) -> void:
 		await steps(2)
 	if id == "yard":
 		await c.to_yard()
+		if GameState.args.get("stop", "") == "edge":
+			# In at the gate, and no farther: the tail is still over the street.
+			var in_ := c.base().at(33.0, 0.0, 61.0)
+			in_.y = game.main.world.ground(in_, in_.y - 1.0, in_.y + 2.0)
+			c.truck.put(in_, Vector3.FORWARD)
+			await steps(30)
+	elif id == "drive":
+		await c.go_to(c.active)
+		await steps(30)
+	elif id == "hand":
+		c.lend_a_hand()
+		await steps(120)
+	elif id == "fetch":
+		await c.to_yard()
+	elif id == "flatbed":
+		c.swap()
+	elif id == "beside":
+		var way := c.parking()
+		way[0].y = game.main.world.ground(way[0], way[0].y - 1.0, way[0].y + 2.0)
+		c.truck.put(way[0], way[1])
+		await steps(30)
+	elif id in ["ahead", "line_up", "crooked"]:
+		# What somebody at the wheel makes of it: past the car, its tail toward the nose.
+		var q: Casualty = st.at
+		var f := -q.car.global_basis.z
+		var to: Vector3 = q.car.to_global(Vector3(0, 0, -q.half())) + f * 11.0
+		if q.over() or q.bog > 0.0:
+			await c.game._travel("", c.spot(c.active).at, true, func() -> Array: return c.parking())
+			return
+		to.y = game.main.world.ground(to, to.y - 1.0, to.y + 2.0)
+		c.truck.put(to, f)
+		await steps(30)
 	elif id == "out":
 		c.truck.get_out()
 	elif id == "ring":
@@ -693,7 +981,7 @@ func _step(game: Game, st: Dictionary) -> void:
 		c.grab("arms")
 	elif id == "form":
 		c.check_in()
-	elif id == "ask":
+	elif id in ["ask", "settle"]:
 		(c.person.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Usable)[0] as Usable).act.call()
 	elif id.begins_with("mess_"):
 		for i in 40:
@@ -777,6 +1065,247 @@ func _service(game: Game) -> void:
 	await _officers(game, site, WorkZone.spot(game.main.world, e, j.s, float(j.side) * float(j.lane_x)), f)
 
 
+## Another trade sends for a car. With nobody to answer, the truck that comes by itself takes it; a player with a tow truck
+## finds the very same car where it stood, whichever way it points.
+func _called(game: Game) -> void:
+	var c := game.tow
+	var s := game.tow_service
+	c._rng.seed = 11
+	var place := c.make("bike")
+	await game.reach(c.spot(place).name, c.spot(place).at, true)
+	await steps(30)
+	var e: Dictionary = game.main.world.net.edges[place.edge]
+	var f: Vector3 = WorkZone.heading(e, place.s) * float(place.side)
+	var x := WorkZone.find_kerb(game.main.world, e, place.s, place.side) - 1.2
+	var at := WorkZone.spot(game.main.world, e, place.s, float(place.side) * x)
+	var gone := [0]
+	var what := {"kind": "pickup", "paint": Vehicles.PAINT[12], "plate": "KT 4471", "why": "Blocking the street sweeper", "gone": func() -> void: gone[0] += 1}
+	var q := s.request_car(at, f, what)
+	check(q.state == "called" and gone[0] == 0, "a car is called in")
+	Engine.time_scale = 4.0
+	var states := {}
+	for i in 60 * 120:
+		await get_tree().physics_frame
+		states[q.state] = true
+		if q.state == "done":
+			break
+	Engine.time_scale = 1.0
+	check(states.has("coming") and q.state == "done" and gone[0] == 1, "a truck comes and takes it, and says so once: %s, %d" % [states.keys(), gone[0]])
+	for i in 1200:
+		await get_tree().physics_frame
+		if s._runs.is_empty():
+			break
+	check(s._runs.values().all(func(r: Dictionary) -> bool: return r.done) and s.calls.is_empty(), "and nothing of it is left to do")
+	q = s.request_car(at, f, what)
+	s.cancel_car(q)
+	check(s.calls.is_empty() and s._runs.values().all(func(r: Dictionary) -> bool: return r.done) and gone[0] == 1, "a call can be taken back")
+	# From another player, as it comes over the wire.
+	var told := TowService._told(q)
+	# Called off and sent for again in one breath, as a slow connection delivers it.
+	for m: Array in [["truck", 7, told], ["off", 7], ["truck", 7, told]]:
+		s.heard(9, m)
+	check(s._runs.has("9 car 7") and not s._runs["9 car 7"].done, "a truck that is sent for again does come")
+	s.heard(9, ["off", 7])
+	for m: Array in [["call", 7, told], ["truck", 7, told], ["off", 7], ["say", 7, "hooked"]]:
+		check(Wire.sane("tow", m), "%s is a message there is" % [m[0]])
+	for m: Array in [["call", 7], ["call", 7, {}], ["say", 7, "maybe"], ["call", "7", told], ["call", 7, told.merged({"kind": "tank"}, true)], ["call", 7, told.merged({"way": Vector3(0, 0, NAN)}, true)]]:
+		check(not Wire.sane("tow", m), "%s is not" % [m])
+	_many(game, told)
+	for way: Vector3 in [f, -f]:
+		var name_ := "with the traffic" if way == f else "against the traffic"
+		c.open.clear()
+		c.called(told.merged({"way": way}, true), [9, 7])
+		c.called(told.merged({"way": way}, true), [9, 7])
+		check(c.open.size() == 1, "%s: it is on the list, once" % name_)
+		if c.open.is_empty():
+			continue
+		var j: Dictionary = c.open[0]
+		check(Fit.job(j, "tow", game) and int(j.edge) == int(place.edge) and float(j.side) == float(place.side), "%s: a job on the right side of the right street" % name_)
+		c.called_off([9, 7])
+		check(c.open.is_empty(), "%s: called off, it is gone" % name_)
+		c.called(told.merged({"way": way}, true), [9, 7])
+		j = c.open[0]
+		c.take(j)
+		c.helper.turn(true)
+		await c.go_to(j)
+		await steps(60)
+		check(c.ready_() and c.cases.size() == 1, "%s: it is set up" % name_)
+		if not c.ready_():
+			c.give_up()
+			continue
+		var car_ := c.cases[0]
+		check(car_.car.kind == "pickup" and c.papers[car_].plate == "KT 4471" and car_.car.global_position.distance_to(at) < 0.4 and (-car_.car.global_basis.z).dot(way) > 0.99, "%s: the same car in the same place, %.2f m off" % [name_, car_.car.global_position.distance_to(at)])
+		check(j.info.get("told", "") == "hooked", "%s: whoever called takes theirs away" % name_)
+		await _by_steps(game, "blocking")
+		check(not c.lot.is_empty() and c.lot[0].plate == "KT 4471" and c.lot[0].why == "Blocking the street sweeper", "%s: and it is in the lot, with the reason" % name_)
+
+
+## A car with a ticket on it, sent for by another player who is a parking officer. It stands between that officer's cars,
+## which nobody asks to move: they have their own plates and tickets, and are where they are for everybody.
+func _ticketed(game: Game) -> void:
+	var c := game.tow
+	var s := game.tow_service
+	var street := game.enforcement.street
+	var dice := RandomNumberGenerator.new()
+	for kind: String in (["double", "hydrant", "bus", "clean"] if not GameState.args.has("kind") else [str(GameState.args.kind)]):
+		dice.seed = int(GameState.args.get("seed", "5"))
+		var deal := CurbDeal.make(game.main.world, dice)
+		var t := 10.0 * 60.0
+		var blocks: Array = deal.places(kind, t)
+		check(not blocks.is_empty(), "ticketed, %s: there is a block for it" % kind)
+		if blocks.is_empty():
+			continue
+		# One with somebody close ahead of the car.
+		var of := {}
+		var room := 0.0
+		for i in 60:
+			deal = CurbDeal.make(game.main.world, dice)
+			var k: Vector2i = blocks[dice.randi() % blocks.size()]
+			of = deal.deal(kind, k, t)
+			if of.is_empty():
+				of = deal.cars[deal.cars.size() / 2]
+			var ahead := deal.cars.filter(func(q: Dictionary) -> bool: return not is_same(q, of) and (q.s - of.s) * (1.0 if k.y == 0 else -1.0) > 0.0).map(func(q: Dictionary) -> float: return absf(q.s - of.s))
+			room = ahead.min() if not ahead.is_empty() else 99.0
+			if room < 9.0:
+				break
+		var e: Dictionary = game.main.world.net.edges[deal.key.x]
+		var at := CurbRules.stands(e, of)
+		var rows := func(without: String) -> Array:
+			var l := []
+			for q: Dictionary in deal.cars:
+				if q.id != without:
+					var w := CurbRules.stands(e, q)
+					l.append([q.id, q.kind, int(q.paint), w.origin, w.basis.get_euler().y, CurbStreet.TICKET if is_same(q, of) else 0, q.plate])
+			return l
+		var beat := {"curbs": [deal.key], "cars": rows.call(""), "bags": []}
+		check(CurbStreet.fits(beat, game.main.world), "ticketed, %s: a block that can be shown" % kind)
+		street.put("9", beat)
+		var gone := [0]
+		var told: Array = []
+		s.said = func(_to: int, _nr_: int, state: String) -> void:
+			told.append(state)
+			if state == "hooked":
+				gone[0] += 1
+				# The officer hears of it, and we hear of that, a little later.
+				await get_tree().create_timer(0.4).timeout
+				street.put("9", {"curbs": [deal.key], "cars": rows.call(of.id), "bags": []})
+		c.open.clear()
+		c.called({"at": at.origin, "way": -at.basis.z, "kind": of.kind, "paint": Vehicles.PAINT[int(of.paint)], "plate": of.plate, "why": "Blocking the street sweeper"}, [9, 7])
+		check(c.open.size() == 1, "ticketed, %s: it is on the list" % kind)
+		if c.open.is_empty():
+			street.drop("9")
+			continue
+		var j: Dictionary = c.open[0]
+		c.take(j)
+		c.helper.turn(true)
+		await c.go_to(j)
+		await steps(60)
+		check(c.ready_() and c.cases.size() == 1, "ticketed, %s: it is set up, %.1f m to the next car ahead" % [kind, room])
+		if not c.ready_():
+			c.give_up()
+			street.drop("9")
+			continue
+		var car_ := c.cases[0].car
+		check(car_.global_position.distance_to(at.origin) < 0.5 and car_.global_basis.y.y > 0.98, "ticketed, %s: it stands where it stood, %.2f m off, tilt %.2f" % [kind, car_.global_position.distance_to(at.origin), car_.global_basis.y.y])
+		check(gone[0] == 1 and not street.bodies.keys().any(func(q: Array) -> bool: return q[1] == of.id), "ticketed, %s: the officer's own is gone, once" % kind)
+		check(_curbed(c).is_empty(), "ticketed, %s: the truck stands in no other car: %s" % [kind, _curbed(c)])
+		await _by_steps(game, "blocking")
+		check(told[-1] == "done" and gone[0] == 1, "ticketed, %s: the officer hears how it went: %s" % [kind, told])
+		check(street.beats["9"].cars.size() == deal.cars.size() - 1, "ticketed, %s: the others are still there" % kind)
+		street.drop("9")
+		if kind != "clean":
+			continue
+		# The city's own officer makes room: they are only there to be seen.
+		s.said = func(_to: int, _nr_: int, _state: String) -> void: pass
+		var plan := [[20.0, 1.5, 0.0, ""], [float(e.len) - 20.0, 1.5, 0.0, ""]]
+		street.put(CurbWarden.KEY, {"curbs": [deal.key], "cars": rows.call(of.id), "bags": [], "man": {"from": game.signals.clock, "who": 5, "plan": plan}})
+		c.called({"at": at.origin, "way": -at.basis.z, "kind": of.kind, "paint": Vehicles.PAINT[int(of.paint)], "plate": of.plate, "why": ""}, [9, 8])
+		j = c.open[0]
+		c.take(j)
+		await c.go_to(j)
+		await steps(60)
+		check(c.ready_() and street.beats.is_empty() and not game.enforcement.warden.set_out(deal.key), "the city's officer has left the block, and keeps off it: set up %s, blocks %s" % [c.ready_(), street.beats.keys()])
+		check(c.ready_() and not c.boxed_in(c.cases[0]) and c.truck.global_basis.y.y > 0.97, "and the truck stands in line with the car as ever: %s" % [[c._officers_in(c.cases[0].car.global_transform, 0.0, 20.0, 2.1).size(), c.truck.global_basis.y.y] if c.ready_() else "no scene"])
+		c.give_up()
+	s.said = Callable()
+
+
+## The cars of an officer's block that the truck stands in.
+func _curbed(c: TowTrade) -> Array:
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.2, 0.8, 8.6)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = 1
+	q.exclude = [c.truck.get_rid()]
+	q.transform = c.truck.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.3, 0.6))
+	return c.game.get_world_3d().direct_space_state.intersect_shape(q, 8).filter(func(h: Dictionary) -> bool: return h.collider.has_meta("row")).map(func(h: Dictionary) -> String: return h.collider.get_meta("row")[0])
+
+
+## The city's truck in the streets that another player runs: what it says when it cannot come, and what whoever asked makes
+## of that. Nobody waits for ever, and nobody is told that a car is gone that nobody has fetched.
+func _many(game: Game, told: Dictionary) -> void:
+	var s := game.tow_service
+	s.set_process(false)
+	s._runs.clear()
+	s.calls.clear()
+	check(Wire.sane("tow", ["say", 7, "wait"]), "held up is a message there is")
+	var heard: Array = []
+	s.said = func(to: int, nr: int, state: String) -> void: heard.append([to, nr, state])
+	for i in 13:
+		s.heard(9, ["truck", 100 + i, told])
+	check(s._runs.size() == 12 and heard == [[9, 112, "wait"]], "the thirteenth car at a time is told to wait: %d, %s" % [s._runs.size(), heard])
+	s.heard(9, ["off", 100])
+	s.heard(9, ["truck", 112, told])
+	check(s._runs.has("9 car 112") and heard.size() == 1, "and has its place as soon as one is off the list")
+	# Somebody else begins to run these streets in the middle of it.
+	heard.clear()
+	game.main.traffic.led = true
+	s._process(0.1)
+	game.main.traffic.led = false
+	check(s._runs.is_empty() and heard.size() == 12 and heard.all(func(q: Array) -> bool: return q[2] == "wait"), "when somebody else runs the streets, all that wait hear of it: %d left, %s" % [s._runs.size(), heard])
+	s.said = Callable()
+	# The other side of it, with a truck that somebody else has sent.
+	var gone := [0]
+	var c := {"nr": 5, "at": told.at, "way": told.way, "kind": "sedan", "paint": Color.WHITE, "plate": "KT 4471", "why": "", "gone": func() -> void: gone[0] += 1, "state": "called", "to": 9, "t": 90.0, "ours": true}
+	var ask := func() -> void:
+		s._runs.clear()
+		s.calls[5] = c
+		c.state = "called"
+		c.to = 9
+	ask.call()
+	s.news(5, "wait")
+	s._wait(1.0)
+	check(c.state == "called" and s._runs.is_empty() and gone[0] == 0, "held up: it is not asked for again at once")
+	s._wait(TowService.AGAIN)
+	check(s._runs.has("0 car 5"), "but in a while")
+	var was := Party.who
+	var on := Party.on
+	Party.on = true
+	Party.who = {1: {}, 9: {}}
+	ask.call()
+	s.news(5, "coming")
+	check(c.state == "coming" and c.t == 0.0, "a truck has set out")
+	s._wait(TowService.LOST - 1.0)
+	check(c.state == "coming" and s._runs.is_empty(), "it has its time")
+	s._wait(2.0)
+	check(c.state == "called" and s._runs.has("0 car 5") and gone[0] == 0, "one that never arrives is asked for again: %s" % c.state)
+	ask.call()
+	c.ours = false
+	s.news(5, "coming")
+	s._wait(TowService.LOST * 3.0)
+	check(c.state == "coming" and s._runs.is_empty(), "a player who has taken it is not hurried")
+	Party.who = was
+	Party.on = on
+	c.ours = true
+	ask.call()
+	for i in TowService.HELD_UP + 1:
+		s.news(5, "wait")
+	check(gone[0] == 1 and s.calls.is_empty(), "and nobody waits for ever: %d" % gone[0])
+	s._runs.clear()
+	s.set_process(true)
+
+
 ## A crash an officer has in hand is left alone until the officer asks, and then the same truck comes.
 func _officers(game: Game, site: SignalSite, at: Vector3, f: Vector3) -> void:
 	var ev := game.crashes.stage(site, "too_close", 2, {"at": at, "way": f, "kinds": ["sedan", "sedan"]})
@@ -788,15 +1317,45 @@ func _officers(game: Game, site: SignalSite, at: Vector3, f: Vector3) -> void:
 			break
 	await steps(60)
 	check(not game.tow_service.coming(ev), "nobody is sent to a crash that an officer has in hand")
-	check(game.tow_service.request_tow(at) and game.tow_service.coming(ev), "until the officer asks")
+	# One of them has ended up far away. The other still lies here.
+	ev.wrecks[0].global_position += f * 138.0
+	check(game.crashes.middle(ev).distance_to(at) < 20.0, "a car that was thrown far off does not take the scene with it, %.0f m" % game.crashes.middle(ev).distance_to(at))
+	check(game.tow_service.request_tow(at) and game.tow_service.coming(ev), "until the officer asks (%d cars, %s m away)" % [ev.wrecks.size(), ev.wrecks.map(func(w: Wreck) -> float: return snappedf(w.global_position.distance_to(at), 0.1))])
 	for i in 60 * 90:
 		await get_tree().physics_frame
 		if ev.wrecks.is_empty():
 			break
 	Engine.time_scale = 1.0
-	check(ev.wrecks.is_empty() and ev.lifted and ev in game.crashes.events, "the cars are gone, and the officer closes the scene")
+	check(ev.wrecks.is_empty() and ev.lifted and ev in game.crashes.events, "the cars are gone, and the officer closes the scene (%s)" % _tow_state(game, ev, at))
 	game.crashes.haul(ev)
 	check(ev not in game.crashes.events and game.main.traffic.closed.is_empty(), "then the street is as it was")
+	# Where no truck can get into the street, the officer does not wait for ever.
+	ev = game.crashes.stage(site, "too_close", 3, {"at": at, "way": f, "kinds": ["sedan", "sedan"]})
+	Engine.time_scale = 4.0
+	for i in 900:
+		await get_tree().physics_frame
+		if ev.settled:
+			break
+	check(game.tow_service.request_tow(at), "one more is asked for")
+	for w: Wreck in ev.wrecks:
+		w.global_position += Vector3(0, 0, 3000)         # no street here that is open now
+	for i in 60 * 60:
+		await get_tree().physics_frame
+		if ev.wrecks.is_empty():
+			break
+	Engine.time_scale = 1.0
+	check(ev.wrecks.is_empty() and ev in game.crashes.events, "with no way there for a truck, the officer can still close the scene (%s)" % _tow_state(game, ev, at))
+	game.crashes.haul(ev)
+
+
+## How far the city's truck has got with a crash, for when a check fails.
+func _tow_state(game: Game, ev: Dictionary, at: Vector3) -> String:
+	var r: Dictionary = game.tow_service._runs.get(ev.nr, {})
+	var left: Array = ev.wrecks.map(func(w: Wreck) -> float: return snappedf(w.global_position.distance_to(at), 0.1))
+	if r.is_empty():
+		return "cars left at %s m, no truck on the list, over %s" % [left, ev.get("over", false)]
+	var c: Traffic.Car = r.truck
+	return "cars left at %s m, %d tries, %d aboard, done %s, %s" % [left, r.tries, r.cargo.size(), r.done, "no truck on the street" if c == null else "the truck %.0f m off at %.1f m/s, stood %.0f s" % [c.pos.distance_to(at), c.v, c.stopped]]
 
 
 ## The levers have keys, for whoever stands beside them.

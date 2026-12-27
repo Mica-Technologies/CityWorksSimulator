@@ -12,7 +12,7 @@ const LESSONS := {
 	"ra_can": ["One weak channel", "Read the channels one by one, and tune a can.", "cavity"],
 	"ra_climb": ["Up the tower", "Water in a jumper: prove it, turn the site off, climb, prove it again.", "wet_jumper"],
 	"ra_dish": ["Aiming a dish", "The first peak is never the right one.", "dish"],
-	"ra_clock": ["Strong and garbled", "Five sites, one moment: when a clock slips.", "clock_slip"],
+	"ra_clock": ["Strong and garbled", "{Sites} sites, one moment: when a clock slips.", "clock_slip"],
 }
 const TELLS := {
 	"plug_order": "Every group was in the radio, but not where the crews expect them. The laptop marks what's different.",
@@ -56,6 +56,16 @@ const TELLS := {
 
 var trade: RadioTrade:
 	get: return crew as RadioTrade
+
+
+var _words := {"sites": "five", "others": "four"}
+
+
+## How many sites this map has, in words.
+func count(w: Dictionary) -> void:
+	_words = w
+	lessons = LESSONS.duplicate(true)
+	lessons.ra_clock[1] = lessons.ra_clock[1].format(w)
 
 
 func _init() -> void:
@@ -142,7 +152,7 @@ func _make() -> void:
 
 
 func _shop() -> void:
-	_add("drive", is_instance_valid(trade.shop) and crew.far(_job) < 60.0, ["drive"], "Go to %s, at the back of headquarters." % trade.company, "{map} shows the way. \"Skip the drive\" on the job page takes you straight there.", "", crew.base().at(14.0, 1.0, 6.0))
+	_add("drive", is_instance_valid(trade.shop) and crew.far(_job) < 60.0, ["drive"], "Go to %s, at the back of headquarters." % trade.company, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you straight there.", "", crew.base().at(14.0, 1.0, 6.0))
 	if not is_instance_valid(trade.shop):
 		_add("wait", false, ["wait"], "Wait a moment for the shop.")
 		return
@@ -249,7 +259,7 @@ func _site() -> void:
 			_need("r_clock_antenna", ok)
 			_at("yard", "fit", ok, "use", "gps", "Put on the new clock antenna.", "", "New antenna on")
 		"clock_slip":
-			_measure("in", "clock", "Meter the clock.", "All five sites send at the same moment. A late one sounds like an echo.", "61 microseconds late, but it says LOCK")
+			_measure("in", "clock", "Meter the clock.", "All %s sites send at the same moment. A late one sounds like an echo." % _words.sites, "61 microseconds late, but it says LOCK")
 			_at("in", "fit", ok, "use", "clock", "Set the launch delay back to zero.", "", "The clock is right")
 		"fibre_cut":
 			_measure("in", "link", "Meter the link.", "-8 to -20 dBm of light is good.", "No light: the glass ends at 12 m")
@@ -260,7 +270,7 @@ func _site() -> void:
 			_at("up:dish", "aim", absf(float(r.link.aim)) <= 0.5, "use", "dish", "Swing the dish a little at a time, and go past the first peak.", "A dish picks up a little to each side of where it's aimed. The true peak is much higher: near -42.", "On the true peak")
 			_at("up:dish", "bolts", r.link.bolts, "hold", "dish", "Tighten the bolts.", "", "Bolts tight")
 		"air":
-			_measure("in", "lead", "Meter the temperature.", "Above 35 degrees the drawers start turning themselves off.", "Near 40 degrees in here")
+			_measure("in", "lead", "Meter the temperature.", "Above 95 °F the drawers start turning themselves off.", "Over 100 °F in here")
 			_at("in", "lead", ok or int(r.air.lead) == 2, "use", "lead", "Switch the lead to the other air conditioner.", "Cool the place down first, then find out why it got hot.", "Number 2 cools the shelter")
 			_measure("yard", "air1", "Meter the capacitor in number 1, outside.", "The fan runs but the compressor doesn't. That's almost always the capacitor.", "4 microfarads of 40")
 			_need("r_capacitor", ok)
@@ -332,7 +342,7 @@ func _site() -> void:
 
 ## The site off the air, for work near the antennas.
 func _off(ok: bool) -> void:
-	_at("in", "off", ok or not trade.art().site.rec.power.breaker, "use", "breaker", "Turn the whole site off at its breaker.", "The antennas up there send 500 watts. Dispatch knows, and the other four sites are covering for this one.", "The site is off the air")
+	_at("in", "off", ok or not trade.art().site.rec.power.breaker, "use", "breaker", "Turn the whole site off at its breaker.", "The antennas up there send 500 watts. Dispatch knows, and the other %s sites are covering for this one." % _words.others, "The site is off the air")
 
 
 func _on_roof() -> bool:

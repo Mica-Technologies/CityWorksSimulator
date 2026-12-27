@@ -2,13 +2,15 @@
 // Each is modelled about its foot with its front to -Z. A colour of null takes the instance's own.
 import { Kit } from './mesh.mjs';
 import { rng } from './util.mjs';
-import { LINE } from './line_prefabs.mjs';
+import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
 const WOOD = [0.235, 0.185, 0.14], GALV = [0.56, 0.58, 0.59], BLACK = [0.022, 0.022, 0.024];
 
-class P extends Kit {
+export class P extends Kit {
+	/** For a model that is only seen from far off: windows, doors and railings are then flat or left out. */
+	simple = false;
 	b(x0, y0, z0, x1, y1, z1, c, rough = 0.8, skip = 'u') { this.box([x0, y0, z0], [x1, y1, z1], c || [1, 1, 1], c ? rough : 2 + rough, skip); }
 	/** A wall face with lap siding lines comes from the shader; here just its window. */
 	window(x, y, z, w, h, side = 'f', shutters = null) {
@@ -19,6 +21,18 @@ class P extends Kit {
 			else if (side === 'l') this.b(z - f, y + b, x + a, z - c, y + e, x + d, col, r);
 			else this.b(z + c, y + b, x + a, z + f, y + e, x + d, col, r);
 		};
+		if (this.simple) {
+			const rest = 'fblrtu'.replace(side, ''), flat = (a, b, d, e, f, col, r) => {
+				if (side === 'f') this.b(x + a, y + b, z - f, x + d, y + e, z, col, r, rest);
+				else if (side === 'b') this.b(x - d, y + b, z, x - a, y + e, z + f, col, r, rest);
+				else if (side === 'l') this.b(z - f, y + b, x + a, z, y + e, x + d, col, r, rest);
+				else this.b(z, y + b, x + a, z + f, y + e, x + d, col, r, rest);
+			};
+			flat(-w / 2 - 0.1, -0.1, w / 2 + 0.1, h + 0.12, 0.05, WHITE, 0.6);
+			flat(-w / 2, 0, w / 2, h, 0.12, GLASS, 0.06);
+			if (shutters) for (const s of [-1, 1]) flat(s * (w / 2 + 0.29) - 0.17, -0.06, s * (w / 2 + 0.29) + 0.17, h + 0.06, 0.05, shutters, 0.7);
+			return;
+		}
 		put(-w / 2 - 0.1, -0.1, 0, w / 2 + 0.1, h + 0.12, t, WHITE, 0.6);
 		put(-w / 2, 0, t, w / 2, h, t + 0.012, GLASS, 0.06);
 		put(-w / 2, h / 2 - 0.025, t, w / 2, h / 2 + 0.025, t + 0.03, WHITE, 0.6);
@@ -51,6 +65,7 @@ class P extends Kit {
 		}
 	}
 	door(x, y, z, c, w = 0.95) {
+		if (this.simple) { this.b(x - w / 2, y, z - 0.12, x + w / 2, y + 2.08, z, c, 0.5, 'blrtu'); return; }
 		this.b(x - w / 2 - 0.12, y, z - 0.05, x + w / 2 + 0.12, y + 2.2, z, WHITE, 0.6);
 		this.b(x - w / 2, y, z - 0.09, x + w / 2, y + 2.08, z - 0.05, c, 0.5);
 	}
@@ -119,7 +134,7 @@ function triple(kit, k) {
 		kit.b(-w + 0.1, Y - 0.22, -d - 2, w - 0.1, Y, -d, WHITE, 0.7, '');
 		for (const x of [-w + 0.25, 0.2, w - 0.25]) kit.b(x - 0.08, Y, -d - 1.92, x + 0.08, Y + f - 0.22, -d - 1.76, WHITE, 0.6);
 		kit.b(-w + 0.2, Y + 0.85, -d - 1.9, w - 0.2, Y + 0.95, -d - 1.8, WHITE, 0.6, '');
-		for (let x = -w + 0.45; x < w - 0.3; x += 0.32) kit.b(x, Y, -d - 1.87, x + 0.045, Y + 0.86, -d - 1.83, WHITE, 0.6);
+		if (!kit.simple) for (let x = -w + 0.45; x < w - 0.3; x += 0.32) kit.b(x, Y, -d - 1.87, x + 0.045, Y + 0.86, -d - 1.83, WHITE, 0.6);
 		kit.door(-1.9, Y, -d, DOORS[(k + i) % 5]);
 		kit.window(1.4, Y + 0.7, -d, 1.6, 1.5);
 		for (const s of ['l', 'r']) for (const z of [-5.2, -1.8, 1.6, 5]) kit.window(z, Y + 0.8, s === 'l' ? -w : w, 0.85, 1.45, s);
@@ -131,18 +146,19 @@ function triple(kit, k) {
 
 const LEAF = { maple: [0.13, 0.235, 0.055], oak: [0.115, 0.195, 0.05], birch: [0.2, 0.29, 0.085], bush: [0.075, 0.15, 0.045] };
 /** A broadleaf tree: a forked trunk under a cloud of leaf cards whose light falls as on a ball. */
-function tree(kit, kind, seed) {
+/** `far` is the same one for somebody far off: fewer leaves, each larger, on thinner wood. */
+export function tree(kit, kind, seed, far = false) {
 	const r = rng(seed), bark = kind === 'birch' ? [0.62, 0.6, 0.56] : [0.16, 0.125, 0.095];
 	const H = { maple: 10.5, oak: 13, birch: 9.5 }[kind], R = { maple: 3.6, oak: 5, birch: 2.5 }[kind], t = { maple: 0.2, oak: 0.3, birch: 0.12 }[kind];
 	const fork = H * 0.3;
-	kit.tube([[0, -0.4, 0], [0.05, fork * 0.5, 0], [0, fork, 0.05]], [t * 1.35, t, t * 0.85], bark, 0.95, 10, false, 'bark');
+	kit.tube([[0, -0.4, 0], [0.05, fork * 0.5, 0], [0, fork, 0.05]], [t * 1.35, t, t * 0.85], bark, 0.95, far ? 4 : 10, false, 'bark');
 	for (let i = 0; i < 5; i++) {
 		const a = (i / 5) * Math.PI * 2 + r(), l = R * r.range(0.45, 0.7);
-		kit.tube([[0, fork - 0.1, 0.05], [Math.cos(a) * l * 0.45, fork + H * 0.18, Math.sin(a) * l * 0.45], [Math.cos(a) * l, H * r.range(0.62, 0.8), Math.sin(a) * l]], [t * 0.62, t * 0.36, 0.03], bark, 0.95, 6, false, 'bark');
+		kit.tube([[0, fork - 0.1, 0.05], [Math.cos(a) * l * 0.45, fork + H * 0.18, Math.sin(a) * l * 0.45], [Math.cos(a) * l, H * r.range(0.62, 0.8), Math.sin(a) * l]], [t * 0.62, t * 0.36, 0.03], bark, 0.95, far ? 3 : 6, false, 'bark');
 	}
-	leaves(kit, r, [0, H * 0.66, 0], [R, H * 0.37, R], kind === 'oak' ? 62 : 48, R * 0.52, LEAF[kind]);
+	leaves(kit, r, [0, H * 0.66, 0], [R, H * 0.37, R], (kind === 'oak' ? 62 : 48) * (far ? 0.5 : 1), R * (far ? 0.72 : 0.52), LEAF[kind]);
 }
-function leaves(kit, r, c, e, n, size, col) {
+export function leaves(kit, r, c, e, n, size, col) {
 	const s = kit.get('leaf');
 	for (let i = 0; i < n; i++) {
 		// Even points on a ball, pulled in at random so the crown has depth and gaps.
@@ -159,14 +175,14 @@ function leaves(kit, r, c, e, n, size, col) {
 		s.tri(ks[0], ks[2], ks[3]);
 	}
 }
-function pine(kit, seed) {
+function pine(kit, seed, far = false) {
 	const r = rng(seed), H = 13.5;
-	kit.tube([[0, -0.4, 0], [0, H * 0.96, 0]], [0.24, 0.03], [0.17, 0.12, 0.09], 0.95, 9, false, 'bark');
+	kit.tube([[0, -0.4, 0], [0, H * 0.96, 0]], [0.24, 0.03], [0.17, 0.12, 0.09], 0.95, far ? 4 : 9, false, 'bark');
 	const s = kit.get('leaf');
-	for (let y = 2; y < H - 0.3; y += 0.72) {
-		const R = 3.1 * Math.pow(1 - (y - 1.4) / H, 0.85) + 0.15, n = 5;
+	for (let y = 2; y < H - 0.3; y += far ? 1.08 : 0.72) {
+		const R = 3.1 * Math.pow(1 - (y - 1.4) / H, 0.85) + 0.15, n = far ? 4 : 5;
 		for (let i = 0; i < n; i++) {
-			const a = (i / n) * Math.PI * 2 + y * 2.1 + r() * 0.5, d = [Math.cos(a), Math.sin(a)], w = R * 0.62, sh = r.range(0.75, 1.0);
+			const a = (i / n) * Math.PI * 2 + y * 2.1 + r() * 0.5, d = [Math.cos(a), Math.sin(a)], w = R * (far ? 0.80 : 0.62), sh = r.range(0.75, 1.0);
 			const q = [[0.08 * d[0] - d[1] * 0.2, y + 0.25, 0.08 * d[1] + d[0] * 0.2], [R * d[0] - d[1] * w, y - R * 0.32, R * d[1] + d[0] * w], [R * d[0] + d[1] * w, y - R * 0.32, R * d[1] - d[0] * w], [0.08 * d[0] + d[1] * 0.2, y + 0.25, 0.08 * d[1] - d[0] * 0.2]];
 			const uv = [[0.35, 0.05], [0, 1], [1, 1], [0.65, 0.05]];
 			const ks = q.map((p, k) => s.vert(p, [d[0] * 0.55, 0.83, d[1] * 0.55], uv[k], [sh, -0.13]));
@@ -185,14 +201,105 @@ function stopSign(k, R, up) {
 	for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
 	k.tube([[0, up, -0.008], [0, up, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
 }
-const G = {
+/** Water stands right up to the outlets, and each has a valve of its own on the far side of the barrel. */
+function wetHydrant(k) {
+	const c = [0.78, 0.58, 0.05], cap = [0.75, 0.74, 0.7], stem = [0.35, 0.33, 0.3];
+	// The flange with the bolts that are made to break, the barrel, and a low round top with nothing to turn on it.
+	k.tube([[0, 0, 0], [0, 0.05, 0]], 0.17, stem, 0.6, 12);
+	for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; k.tube([[Math.cos(a) * 0.145, 0.05, Math.sin(a) * 0.145], [Math.cos(a) * 0.145, 0.085, Math.sin(a) * 0.145]], 0.016, GALV, 0.4, 6); }
+	k.tube([[0, 0.05, 0], [0, 0.09, 0], [0, 0.10, 0], [0, 0.72, 0], [0, 0.79, 0], [0, 0.82, 0]], [0.16, 0.16, 0.105, 0.105, 0.085, 0.03], c, 0.5, 14);
+	// A 4 inch outlet toward the street and a 2 1/2 inch one above it, each with its stem behind.
+	for (const [y, r] of [[0.42, 0.072], [0.62, 0.05]]) {
+		k.tube([[0, y, 0], [0, y, -0.17]], r, c, 0.5, 12);
+		k.tube([[0, y, -0.17], [0, y, -0.225]], r * 1.12, cap, 0.5, 12);
+		k.tube([[0, y, 0], [0, y, 0.15]], r * 0.8, c, 0.5, 10);
+		k.b(-0.017, y - 0.017, 0.15, 0.017, y + 0.017, 0.20, stem, 0.5);
+	}
+}
+/** A wide steel tank on the ground, 22 m across, with a ladder in its cage and a vent on top. */
+function waterTank(k) {
+	const c = [0.62, 0.52, 0.39], rim = [0.5, 0.42, 0.31];
+	k.tube([[0, -1.2, 0], [0, 0.15, 0]], 11.5, CONC, 0.9, 40);
+	k.tube([[0, 0.15, 0], [0, 9.6, 0]], 11, c, 0.55, 40);
+	k.tube([[0, 9.6, 0], [0, 9.8, 0], [0, 11.2, 0]], [11.1, 11.1, 0.4], c, 0.6, 40);
+	for (const y of [2.5, 4.9, 7.3]) k.tube([[0, y, 0], [0, y + 0.05, 0]], 11.03, rim, 0.6, 40);
+	k.tube([[0, 11.1, 0], [0, 11.7, 0], [0, 11.75, 0]], [0.35, 0.35, 0.6], rim, 0.5, 12);
+	for (const x of [-0.22, 0.22]) k.tube([[x, 0.4, -11.2], [x, 10.6, -11.2]], 0.025, GALV, 0.4, 5);
+	for (let y = 0.6; y < 10.4; y += 0.6) k.b(-0.22, y, -11.22, 0.22, y + 0.03, -11.18, GALV, 0.4, '');
+	// The way in, and the pipe that fills it.
+	k.tube([[2.6, 1.1, -10.9], [2.6, 1.1, -11.25]], 0.42, rim, 0.5, 16);
+	k.tube([[-2.6, -0.2, -12.3], [-2.6, 0.9, -12.3], [-2.6, 1.1, -12.1], [-2.6, 1.1, -10.9]], 0.2, [0.13, 0.27, 0.45], 0.5, 10);
+}
+/** The lid of a valve vault: a slab with two steel leaves, and the pipe it breathes through. */
+function prvVault(k) {
+	k.b(-1.3, -0.3, -1.0, 1.3, 0.06, 1.0, CONC, 0.9);
+	for (const s of [-1, 1]) { k.b(Math.min(s * 0.02, s * 0.86), 0.06, -0.58, Math.max(s * 0.02, s * 0.86), 0.075, 0.58, [0.42, 0.43, 0.43], 0.5); k.b(s * 0.3 - 0.06, 0.075, -0.5, s * 0.3 + 0.06, 0.085, -0.47, [0.2, 0.2, 0.2], 0.5); }
+	k.tube([[1.12, 0.05, 0.8], [1.12, 0.95, 0.8], [1.12, 1.08, 0.72], [1.12, 1.08, 0.58], [1.12, 0.98, 0.5]], 0.055, [0.13, 0.27, 0.45], 0.5, 10);
+}
+/** Pumps that lift water to a higher zone: a low steel housing with louvers and its panel, and the pipe going in and out. */
+function pumpStation(k) {
+	const c = [0.52, 0.47, 0.38], dark = [0.3, 0.27, 0.22], blue = [0.13, 0.27, 0.45];
+	k.b(-2.2, -0.3, -1.0, 2.2, 0.08, 1.0, CONC, 0.9);
+	k.b(-1.5, 0.08, -0.65, 1.5, 1.62, 0.65, c, 0.55); k.b(-1.58, 1.62, -0.73, 1.58, 1.7, 0.73, dark, 0.6);
+	for (const x of [-1.05, 0.15]) for (let y = 0.45; y < 1.4; y += 0.12) k.b(x, y, -0.668, x + 0.85, y + 0.05, -0.65, dark, 0.6);
+	k.b(-0.02, 0.12, -0.66, 0.02, 1.58, -0.65, dark, 0.6); k.b(0.06, 0.8, -0.69, 0.1, 1.0, -0.65, GALV, 0.4);
+	// The panel at one end, with a lamp that says they run.
+	k.b(1.5, 0.45, -0.42, 1.78, 1.5, 0.42, [0.55, 0.56, 0.56], 0.45); k.tube([[1.64, 1.5, 0], [1.64, 1.6, 0]], 0.04, [0.1, 0.45, 0.15], 0.4, 8);
+	for (const x of [-1.85, 1.98]) k.tube([[x, -0.2, 0.35], [x, 0.42, 0.35], [x + (x < 0 ? 0.12 : -0.12), 0.55, 0.35], [x < 0 ? -1.5 : 1.5, 0.55, 0.35]], 0.12, blue, 0.5, 10);
+}
+const PURPLE = [0.11, 0.022, 0.19], BLUE = [0.02, 0.085, 0.33];
+function purpleBox(k) {
+	k.b(-0.13, -0.05, -0.13, 0.13, 0.014, 0.13, PURPLE, 0.6);
+	k.b(-0.05, 0.014, -0.008, 0.05, 0.024, 0.008, [0.12, 0.05, 0.16], 0.6, '');
+}
+/** Planting with both kinds of water, each in its own color: purple boxes with a sign that says not to drink it, a plain gray lid, and
+ *  a blue box and a drinking fountain, with a sign that says it may be drunk; left to right. */
+function purpleStrip(k) {
+	const lid = (x, c) => { k.b(x - 0.21, -0.1, -0.16, x + 0.21, 0.025, 0.16, c, 0.6); k.b(x - 0.05, 0.025, -0.12, x + 0.05, 0.033, -0.09, [0.05, 0.05, 0.05], 0.6); };
+	k.b(-2.1, -0.2, -0.32, 2.1, 0.012, 1.0, [0.52, 0.43, 0.32], 1);
+	lid(-1.5, PURPLE); lid(-0.75, PURPLE); lid(0.35, [0.2, 0.2, 0.19]); lid(0.95, BLUE);
+	// The sign: a glass with a bar across it, white on purple.
+	k.b(-0.22, -0.3, 0.35, -0.18, 1.5, 0.39, GALV, 0.5);
+	k.b(-0.38, 1.02, 0.325, -0.02, 1.5, 0.35, PURPLE, 0.5);
+	const W = [0.8, 0.8, 0.8];
+	k.b(-0.28, 1.16, 0.319, -0.12, 1.18, 0.326, W, 0.5); k.b(-0.29, 1.16, 0.319, -0.27, 1.38, 0.326, W, 0.5); k.b(-0.13, 1.16, 0.319, -0.11, 1.38, 0.326, W, 0.5);
+	k.tube([[-0.34, 1.12, 0.316], [-0.06, 1.44, 0.316]], 0.012, [0.7, 0.05, 0.04], 0.5, 5);
+	k.b(0.93, -0.3, 0.35, 0.97, 1.5, 0.39, GALV, 0.5); k.b(0.77, 1.02, 0.325, 1.13, 1.5, 0.35, BLUE, 0.5);
+	k.b(0.87, 1.16, 0.319, 1.03, 1.18, 0.326, W, 0.5); k.b(0.86, 1.16, 0.319, 0.88, 1.38, 0.326, W, 0.5); k.b(1.02, 1.16, 0.319, 1.04, 1.38, 0.326, W, 0.5); k.b(0.88, 1.18, 0.321, 1.02, 1.3, 0.326, [0.25, 0.5, 0.8], 0.5);
+	// The fountain.
+	k.tube([[1.6, 0, 0], [1.6, 0.78, 0]], 0.13, [0.5, 0.49, 0.47], 0.8, 14);
+	k.tube([[1.6, 0.74, 0], [1.6, 0.8, 0], [1.6, 0.9, 0], [1.6, 0.87, 0]], [0.14, 0.2, 0.23, 0.1], [0.6, 0.61, 0.62], 0.3, 16);
+	k.tube([[1.6, 0.86, 0.12], [1.6, 0.95, 0.12], [1.6, 0.97, 0.08]], 0.014, GALV, 0.3, 6);
+	// Plants that need little.
+	for (const [x, z, r] of [[-1.7, 0.7, 0.24], [-1.1, 0.62, 0.17], [-0.55, 0.78, 0.2], [0.3, 0.7, 0.26], [0.9, 0.8, 0.18]]) k.tube([[x, 0, z], [x, r * 0.5, z], [x, r * 1.2, z], [x, r * 1.6, z]], [r * 0.5, r, r * 0.8, r * 0.1], [0.2, 0.25, 0.15], 1, 9);
+}
+/** What belongs to New England: the houses, the trees and the bush beside the door. */
+export const NEWENGLAND = {
 	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
 	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
 	house_ranch_a: (k) => ranch(k, 0), house_ranch_b: (k) => ranch(k, 1),
 	house_triple_a: (k) => triple(k, 0), house_triple_b: (k) => triple(k, 2),
 	tree_maple_a: (k) => tree(k, 'maple', 3), tree_maple_b: (k) => tree(k, 'maple', 8), tree_oak: (k) => tree(k, 'oak', 5), tree_birch: (k) => tree(k, 'birch', 9), tree_pine: (k) => pine(k, 4),
+	'tree_maple_a~far': (k) => tree(k, 'maple', 3, true), 'tree_maple_b~far': (k) => tree(k, 'maple', 8, true), 'tree_oak~far': (k) => tree(k, 'oak', 5, true), 'tree_birch~far': (k) => tree(k, 'birch', 9, true), 'tree_pine~far': (k) => pine(k, 4, true),
 	bush: (k) => leaves(k, rng(12), [0, 0.55, 0], [0.75, 0.62, 0.75], 14, 0.55, LEAF.bush),
-	...LINE,
+};
+/** The houses once more for squares farther off: `name~far` is drawn there in place of `name` (world.gd). */
+Object.assign(NEWENGLAND, Object.fromEntries(Object.entries(NEWENGLAND).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [`${k}~far`, (kit) => { kit.simple = true; make(kit); }])));
+/** Draws what it is asked to for somebody far off: four sides to a pole, no bolts, no wires as thin as a finger. */
+class Rough extends Kit {
+	box(lo, hi, ...how) { if (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 0.25) super.box(lo, hi, ...how); }
+	tube(pts, radii, c, rough, sides, cap, mat) {
+		const r = pts.map((_, i) => Array.isArray(radii) ? radii[i] : radii), most = Math.max(...r), end = pts.length - 1;
+		if (most < 0.02) return;
+		// Rings in one line become a plain post as wide as they are on average; a bend keeps every third.
+		const line = pts.every((p) => Math.hypot(p[0] - pts[0][0], p[2] - pts[0][2]) < 0.01), keep = line && end > 2 ? [0, end] : pts.map((_, i) => i).filter((i) => i === end || end < 4 || i % 3 === 0), mean = r.reduce((a, b) => a + b) / r.length;
+		super.tube(keep.map((i) => pts[i]), keep.map((i) => line && end > 2 ? mean : r[i]), c, rough, most > 0.2 ? 6 : 4, most > 0.1, mat);
+	}
+}
+const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, (kit) => { const t = new Rough(); from[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
+/** What stands in any region, unless a style has its own by the same name. */
+const COMMON = {
+	...LINE, ...rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']),
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
 		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 10);
@@ -215,6 +322,20 @@ const G = {
 	sign_stop: (k) => stopSign(k, 0.4125, 2.56),
 	sign_stop_wide: (k) => stopSign(k, 0.495, 2.62),
 	sign_post: (k) => k.b(-0.03, -0.3, -0.015, 0.03, 3.0, 0.015, GALV, 0.5),
+	/** Under parking signs, tall enough for two. */
+	park_post: (k) => k.b(-0.025, -0.3, -0.02, 0.025, 3.24, 0.02, GALV, 0.5),
+	/** A meter for one stall: its pipe, its head with a window, and the slot. The front looks at the street. */
+	park_meter: (k) => {
+		k.tube([[0, -0.2, 0], [0, 1.05, 0]], 0.032, GALV, 0.45, 8);
+		k.tube([[0, 1.05, 0], [0, 1.1, 0], [0, 1.3, 0], [0, 1.4, 0], [0, 1.43, 0]], [0.045, 0.085, 0.095, 0.075, 0.02], [0.13, 0.145, 0.16], 0.45, 12);
+		k.b(-0.05, 1.24, -0.1, 0.05, 1.35, -0.07, GLASS, 0.1, ''); k.b(-0.012, 1.15, -0.1, 0.012, 1.19, -0.07, [0.6, 0.6, 0.58], 0.4, '');
+		k.b(-0.05, 1.24, 0.07, 0.05, 1.35, 0.1, GLASS, 0.1, '');
+	},
+	/** A pay station for a row of stalls. */
+	park_station: (k) => {
+		k.b(-0.2, 0, -0.16, 0.2, 0.06, 0.16, CONC, 0.9); k.b(-0.16, 0.06, -0.12, 0.16, 1.45, 0.12, [0.07, 0.12, 0.17], 0.45); k.b(-0.18, 1.45, -0.15, 0.18, 1.5, 0.14, [0.03, 0.035, 0.04], 0.4, '');
+		k.b(-0.11, 1.16, -0.128, 0.11, 1.34, -0.12, GLASS, 0.08, ''); k.b(-0.1, 1.0, -0.126, 0.02, 1.1, -0.12, [0.5, 0.51, 0.52], 0.4, ''); k.b(0.05, 1.03, -0.13, 0.11, 1.08, -0.12, [0.02, 0.25, 0.12], 0.4, ''); k.b(-0.08, 0.78, -0.128, 0.08, 0.88, -0.12, [0.02, 0.022, 0.025], 0.3, '');
+	},
 	/** A flexible post between bicycles and cars. */
 	bike_post: (k) => { k.tube([[0, 0, 0], [0, 0.03, 0]], 0.11, [0.03, 0.03, 0.03], 0.8, 8); k.tube([[0, 0.03, 0], [0, 0.88, 0], [0, 0.91, 0]], [0.042, 0.042, 0.028], [0.78, 0.79, 0.77], 0.45, 8); for (const y of [0.6, 0.74]) k.tube([[0, y, 0], [0, y + 0.08, 0]], 0.045, [0.95, 0.95, 0.96], 0.2, 8, false); },
 	basin: (k) => { k.b(-0.55, -0.05, -0.32, 0.55, 0.018, 0.32, [0.1, 0.095, 0.09], 0.7); for (let i = 0; i < 9; i++) k.b(-0.47 + i * 0.105, 0, -0.26, -0.41 + i * 0.105, 0.026, 0.26, [0.17, 0.16, 0.15], 0.5); },
@@ -231,9 +352,19 @@ const G = {
 	},
 };
 
-export function prefabs() {
+/** What only some maps have, by their settings. A wet-barrel hydrant goes by the name of the other kind: a map has one or the other. */
+const only = (MAP) => ({
+	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
+	...(MAP?.power?.underground ? BURIED : {}),
+	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, ['pole_high', 'pole_steel']) } : {}),
+	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault, pump_station: pumpStation } : {}),
+	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
+});
+
+/** All that a map of a style may put up. `own` is the style's (styles.mjs); its settings may ask for more. */
+export function prefabs(own, MAP) {
 	const out = {};
-	for (const [name, f] of Object.entries(G)) { const k = new P(); f(k); out[name] = k.s; }
+	for (const [name, f] of Object.entries({ ...own, ...COMMON, ...own, ...only(MAP) })) { const k = new P(); f(k); out[name] = k.s; }
 	return out;
 }
 /** Footprints of the houses, for placing them: half width and half depth in metres, and centre shift. */

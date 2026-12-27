@@ -114,7 +114,50 @@ func _paving_zones() -> void:
 
 func _paving() -> void:
 	var c := game.paving
+	for q: Array in [["hot_mix", "a load of hot mix"], ["tack_can", "a can of tack coat"], ["crack_seal", "a block of crack sealer"], ["riser_20", "a 2-inch manhole riser"], ["riser_15", "a 1 1/2-inch manhole riser"], ["screed_fuse", "a 30-amp fuse"], ["igniter", "a screed burner igniter"]]:
+		ok(Kit.a(q[0]) == q[1], "%s, not %s" % [q[1], Kit.a(q[0])])
 	await _paving_zones()
+	# One block of sealer, melted in the kettle, fills every crack.
+	c.take(c.make("crack"))
+	await c.go_to(c.active)
+	await wait(0.5)
+	game.truck.set_cones(true)
+	var i: Dictionary = c.active.info
+	Kit.reset()
+	c.things.kettle_use.act.call()
+	ok(not i.lit, "the burner stays off under an empty kettle")
+	Kit.load_up("crack_seal")
+	c.things.kettle_use.second.call()
+	ok(i.get("melted", false) and not Kit.has("crack_seal"), "the block goes in the kettle")
+	c.things.kettle_use.act.call()
+	ok(i.lit, "and the burner lights")
+	i.kettle = 380.0
+	for turn in 2:
+		for k in 5:
+			c.things["crack%d" % k].second.call()
+	ok(i.cracks.all(func(q: Dictionary) -> bool: return q.sealed) and int(Kit.used.get("crack_seal", 0)) == 1, "five cracks are filled from one block: %s" % [Kit.used])
+	c.give_up()
+	await wait(0.2)
+	# A load that is sent back is not waited for.
+	c.take(c.make("overlay"))
+	await c.go_to(c.active)
+	await wait(0.5)
+	c.lay.fill(c.lay.dust, 0.0)
+	c.lay.fill(c.lay.tack, 1.0)
+	await wait(0.3)
+	game.truck.set_cones(true)
+	c.helper.on = true
+	if c.rigs.has("paver"):
+		c.rigs.paver.burner = true
+		c.call_load()
+		c._send_back()
+		c.helper.refresh()
+		ok(c.helper.step.get("id", "") == "gone", "it is told to pull away, not waited for: %s" % c.helper.step.get("do", ""))
+	else:
+		ok(false, "the paver is there: %s" % [c.rigs.keys()])
+	c.helper.on = false
+	c.give_up()
+	await wait(0.2)
 	c.take(c.make("overlay"))
 	await c.go_to(c.active)
 	await wait(0.5)
@@ -174,10 +217,53 @@ func _zones(kind: String, times: int) -> void:
 	ok(found == times and streets.size() > 3, "%s: %d of %d places found, on %d streets, as %s" % [kind, found, times, streets.size(), apps])
 
 
+## The tow truck asked for before anything else is done. Nobody is asked to leave people unheard, and what cannot be done
+## any more once the cars are gone costs marks, but the report can still be written.
+func _early_tow(k: String) -> void:
+	var c := game.police
+	var j := c.make(k)
+	ok(j.has("spot"), "%s has a place" % k)
+	if not j.has("spot"):
+		return
+	c.take(j)
+	await c.go_to(j)
+	var people := ["talk"] if k == "disabled" else ["who0", "who1"]
+	for i in 200:
+		if people.all(func(q: String) -> bool: return c.things.has(q)):
+			break
+		await wait(0.1)
+	ok(people.all(func(q: String) -> bool: return c.things.has(q)), "%s: the people are out of their cars" % k)
+	c.request_tow(c.scene_at())
+	ok(c.active.info.tow < 0.0, "%s: no tow before anybody has been asked if they are all right" % k)
+	for q: String in people:
+		(c.things[q] as Usable).act.call()
+	c.request_tow(c.scene_at())
+	ok(c.active.info.tow >= 0.0, "%s: then it comes" % k)
+	c.active.info.towing = PoliceTrade.TOW_WAIT
+	Engine.time_scale = 6.0
+	for i in 100:
+		if c.active.info.hauled:
+			break
+		await wait(0.5)
+	Engine.time_scale = 1.0
+	ok(c.active.info.hauled, "%s: towed" % k)
+	if c.active.info.hurt >= 0 and k == "crash":
+		c.request_ambulance(c.active.at, "neck pain after a crash")
+		c.active.info.ambulance = PoliceTrade.AMBULANCE
+	ok(c.can_write(), "%s: the report can still be written: %s" % [k, c.checks()])
+	c.write_up()
+	ok(c.ready_to_close(), "%s: and filed" % k)
+	var r := c.close(j.get("truth", ""))
+	ok(r.total <= 90 and r.notes.any(func(q: Array) -> bool: return int(q[0]) < 0 and "flares" in q[1]), "%s: what was left out costs marks: %d %s" % [k, r.total, r.notes])
+	await wait(0.1)
+
+
 ## The road work detail of the police, with cars from both ends for minutes: first with nobody at the near end yet, then
 ## with somebody who turns the paddle, and once at the wrong moment.
 func _police() -> void:
 	var c := game.police
+	for k: String in ["disabled", "crash"]:
+		await _early_tow(k)
 	for n_ in int(GameState.args.get("times", 1)):
 		var j := c.make("flagger")
 		ok(j.has("edge"), "there is a street for a road work detail")
@@ -193,6 +279,11 @@ func _police() -> void:
 			continue
 		var f := c._zone.flags
 		ok(c._zone.judged().ok, "%s: as the manual has it %s" % [name_, c._zone.judged().notes])
+		# With the streets run on another computer the cars stop at the same lines there. Farther in, they would be in the lane.
+		var there := PoliceShare.hand_post(game.main.traffic, c._told_of().post)
+		for i in 2:
+			var here_: float = c.post.ways[i].lanes.values()[0]
+			ok(absf(float(there.ways[i].lanes.values()[0]) - here_) < 1.0, "%s: they stop at the same line for the others in the company, end %d: %.1f and %.1f" % [name_, i, there.ways[i].lanes.values()[0], here_])
 		for i in 2:
 			ok(is_equal_approx(c.post.ways[i].lanes.values()[0], f.rules[i].hold), "%s: they stop where the paddle is, end %d" % [name_, i])
 			f.rules[i].rate = 7.0
@@ -239,6 +330,29 @@ func _road() -> void:
 	c.give_up()
 	await wait(0.1)
 	ok(game.main.traffic.closed.is_empty(), "and open again")
+	# The wrong paint in the striper is noticed before it is on the road, and what is on the road can be put right.
+	c.take(c.make("centre"))
+	await c.go_to(c.active)
+	c.truck.mode = "caution"
+	c.active.info.out = true
+	c.helper.on = true
+	c.hands.paint = "white"
+	c.hands.take("striper")
+	c.helper.refresh()
+	ok(c.helper.step.get("id", "") == "put_striper", "white in the striper for a yellow line: it goes back first: %s" % c.helper.step.get("do", ""))
+	c.helper.on = false
+	var line := c.strips[0]
+	for k in 30:
+		c._worked("striper", line.at(k * 0.1)[0], line.at(k * 0.1)[1], 0.1)
+	ok(line.colour == RoadCrew.PAINT.white and line.covered() > 0.05, "white paint where yellow belongs is white")
+	line.thick.fill(1.0)
+	ok(line.done() and not c._done_work()[0][1], "a yellow line painted white is not finished work")
+	c.hands.paint = "yellow"
+	c._worked("striper", line.at(0.0)[0], line.at(0.0)[1], 0.1)
+	ok(line.colour == RoadCrew.PAINT.yellow and line.covered() < 0.05, "and with yellow the line starts again")
+	c.hands.give()
+	c.give_up()
+	await wait(0.1)
 	# Wire that lies in the slot has been used.
 	c.take(c.make("loopcut"))
 	await c.go_to(c.active)
@@ -336,9 +450,61 @@ func _carts() -> void:
 	ok(c.route == null, "the round is over")
 
 
+## What is put out stands on the ground beside the street, and somebody on foot can get at it: `--rounds=` of every kind.
+func _curbs() -> void:
+	var c := game.sanitation
+	var p := game.player
+	var hands := TrashHands.of(p)
+	for go in int(GameState.args.get("rounds", 1)):
+		for kind: String in ["trash", "recycling", "bulky", "dumpsters"]:
+			var type: String = {"recycling": "side", "dumpsters": "front"}.get(kind, "rear")
+			var r := TrashRoute.new()
+			game.main.add_child(r)
+			r.set_process(false)
+			r.truck = c.truck
+			ok(r.plan(game.main.world, c.base().at(27.0, 0.0, 60.0), kind, Sanitation.SHAPE[kind][1], 900 + go * 17 + int(GameState.args.get("seed", 1)), type), "%s: a round" % kind)
+			for s in r.stops:
+				p.global_position = s.at + s.r * 3.0 + Vector3(0, 60.0, 0)
+				p.frozen = true
+				for i in 900:
+					await get_tree().process_frame
+					game.main.world.focus = s.at
+					if i > 4 and game.main.world.settled(1):
+						break
+				r._raise(s)
+				await get_tree().physics_frame
+				await get_tree().physics_frame
+				if kind == "dumpsters" and game.main.world.grid:
+					var under: float = game.main.world.grid.low_wire(s.elems[0].node.global_position - s.t * 3.0, 1.2) - s.at.y
+					ok(under > 8.0, "nothing hangs over the dumpster at %s: a wire at %.1f m" % [s.address, under])
+				var road: float = game.main.world.ground(s.at - s.r * 2.5, -99.0)
+				for e: Dictionary in s.elems:
+					var n: Node3D = e.node
+					ok(absf(n.global_position.y - road) < 1.3, "%s at %s stands on the ground: %.1f m over the street" % [e.what, s.address, n.global_position.y - road])
+					if e.want == "leave":
+						continue
+					var from: Vector3 = n.global_position + (s.r * 0.95 if e.what != "dumpster" else -s.t * 2.4)
+					from.y = game.main.world.ground(from, -99.0) + 1.62
+					ok(absf(from.y - 1.62 - road) < 1.5, "there is ground to stand on at %s" % s.address)
+					p.global_position = from - Vector3(0, 1.62, 0)
+					p.target = null
+					var at: Vector3 = n.global_position + Vector3(0, 0.0 if n is TrashItem else 0.8, 0)
+					p.aim(from, (at - from).normalized())
+					ok(p._target() == n, "%s at %s can be pointed at" % [e.what, s.address])
+				r._lower(s)
+			r.queue_free()
+	p.frozen = false
+	if c.truck.driver:
+		c.truck.get_out()
+	p.global_position = c.truck.global_position + c.truck.global_basis.x * 3.0
+	await wait(0.5)
+	ok(hands != null and not hands.busy(), "with empty hands again")
+
+
 func _sanitation() -> void:
 	await _levers()
 	await _carts()
+	await _curbs()
 	var c := game.sanitation
 	var s := c.station
 	ok(s != null, "the transfer station stands")

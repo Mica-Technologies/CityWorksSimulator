@@ -46,6 +46,8 @@ func _calls(v: VBoxContainer) -> void:
 		return
 	if not crew.practice:
 		b.add_child(w._words("%s. %d jobs done%s." % [crew.levels[crew.level()], crew.done_count, ", %.1f stars on average" % (float(crew.stars_sum) / crew.done_count) if crew.done_count else ""], 17, UI.MUTED))
+	if crew.notice() != "":
+		b.add_child(w._words(crew.notice(), 18, UI.AMBER))
 	if crew.open.is_empty():
 		b.add_child(w._words("No calls. The phone will ring."))
 	for j: Dictionary in crew.open.duplicate():
@@ -81,7 +83,7 @@ func _calls(v: VBoxContainer) -> void:
 		grid.add_child(w._button(crew.kinds()[k][5] if crew.kinds()[k].size() > 5 else crew.kinds()[k][0], func() -> void:
 			var j := crew.make(k)
 			if crew.spot(j).name == "":
-				GameState.toast.emit("There's nowhere to do that right now.", "warn")
+				GameState.toast.emit("There's nowhere to do that right now. Pick another job.", "warn")
 				return
 			crew.take(j)
 			again()))
@@ -153,19 +155,21 @@ func file(said: String) -> void:
 	v.add_child(UI.label("Report filed", 34, UI.TEXT, true))
 	v.add_child(UI.label("%s, %s" % [r.title, r.spot], 17, UI.MUTED))
 	v.add_child(UI.stars(r.stars, r.total))
+	var foot := v
+	v = w._scroll_if_long(v)
 	for n: Array in r.notes:
 		v.add_child(w._words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
 	if crew.helper.tells.has(r.kind):
 		v.add_child(w._words("What gave it away: " + str(crew.helper.tells[r.kind]), 17))
-	v.add_child(UI.label("Pay $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
+	v.add_child(UI.label("Pay $%s    Parts $%s%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), "    Bill $%s" % Hud.money(r.bill) if r.bill > 0.0 else "", int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % crew.levels[r.level], 19, UI.GREEN))
 	if lesson != "":
 		if lesson not in GameState.learned:
 			GameState.learned.append(lesson)
 			GameState.save_settings()
-		v.add_child(w._button("On to the next lesson", func() -> void: w.show_("lessons"), true))
-	v.add_child(w._button("Continue" if lesson == "" else "Practice on my own", func() -> void:
+		foot.add_child(w._button("On to the next lesson", func() -> void: w.show_("lessons"), true))
+	foot.add_child(w._button("Continue" if lesson == "" else "Practice on my own", func() -> void:
 		crew.fill(game.player.global_position)
 		go("Jobs"), lesson == ""))
 	w._focus.call_deferred()

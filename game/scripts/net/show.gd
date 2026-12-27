@@ -49,6 +49,9 @@ static func _name_all() -> void:
 	for k: String in TowModels._c:
 		if TowModels._c[k] is Mesh:
 			_names[TowModels._c[k]] = "@tow:%s" % k
+	var duty := RoadModels.names() if not DutyCab._c.is_empty() else {}
+	for m: Mesh in duty:
+		_names[m] = "@duty:" + duty[m]
 	_names[Solid.material()] = "@solid:"
 	# In a hopper it knows where the plates are, and there is one of it for the player's own truck. Others get the other.
 	_names[TrashCrush.material()] = "@pile:"
@@ -65,9 +68,10 @@ static func by_name(n: String) -> Resource:
 		"@vehicles": return Vehicles.mat(k)
 		"@hardware": return Hardware.mat(k)
 		"@radio": return RadioArt.mat(k)
-		"@rig": return RigModels.mesh(k) if k in ["mill", "broom", "tack", "paver", "roller", "dump", "dump_up", "kettle", "plate"] else null
+		"@rig": return RigModels.mesh(k) if k in RigModels.KINDS else null
 		"@trash": return TrashRig.parts(k.get_slice(":", 0)).get(k.get_slice(":", 1)) if TrashModels.SPEC.has(k.get_slice(":", 0)) else null
 		"@tow": return TowModels.named(k)
+		"@duty": return RoadModels.named(k)
 		"@solid": return Solid.material()
 		"@pile": return TrashPile.material()
 		"@glass": return Solid.glass()
@@ -159,7 +163,7 @@ func _state(n: Node3D) -> Array:
 				var v: Variant = n.get_instance_shader_parameter(p)
 				if v is Vector4 and v != Vector4.ZERO or v is float:
 					paint[p] = v.snappedf(0.01) if v is Vector4 else v
-		return ["mesh", key(n.mesh), key(n.material_override), over, paint, n.cast_shadow, n.visibility_range_end]
+		return ["mesh", key(n.mesh), key(n.material_override), over, paint, n.cast_shadow, n.visibility_range_end, n.visibility_range_begin]
 	if n is MultiMeshInstance3D:
 		var m: MultiMesh = n.multimesh
 		if m == null or m.mesh == null or m.instance_count == 0:

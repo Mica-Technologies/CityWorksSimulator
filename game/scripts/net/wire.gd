@@ -18,12 +18,13 @@ static func sane(kind: String, d: Variant) -> bool:
 	match kind:
 		"hello": return d is Dictionary and _keys(d, {"version": TYPE_STRING, "map": TYPE_STRING, "name": TYPE_STRING})
 		"no", "chat": return d is String and d.length() < 2000
+		"loading": return d is bool
 		"trade": return d is String and d.length() < 40 or _list(d, 2, 3) and d[0] is String and d[0].length() < 40 and d[1] is bool
 		"welcome": return d is Dictionary and _keys(d, {"who": TYPE_DICTIONARY, "saves": TYPE_DICTIONARY, "sites": TYPE_PACKED_BYTE_ARRAY}) and (not d.has("places") or packed(d.places)) and sane("who", d.who) and sane("clock", d.get("clock"))
 		"who": return d is Dictionary and d.size() <= 64 and d.keys().all(func(id: Variant) -> bool: return id is int and d[id] is Dictionary and _keys(d[id], {"name": TYPE_STRING, "trade": TYPE_STRING}))
 		"pose": return _pose(d)
 		"doing": return _list(d, 2, 4) and d[0] is String and d[1] is String and d[0].length() < 300 and d[1].length() < 300
-		"clock": return _list(d, 4, 12) and Fit.num(d[0], 0.0, 86400.0) and Fit.num(d[1], -1.0, 1e8) and Fit.whole(d[2], 0, 3) and _outages(d[3]) and (d.size() < 5 or Winter.fits(d[4]))
+		"clock": return _list(d, 4, 12) and Fit.num(d[0], 0.0, 86400.0) and Fit.num(d[1], -1.0, 1e8) and Fit.whole(d[2], 0, 3) and _outages(d[3]) and (d.size() < 5 or Winter.fits(d[4])) and (d.size() < 6 or d[5] is bool)
 		"cars": return d is PackedByteArray and d.size() >= 6 and d.size() <= PACKET and d[3] > 0 and d[2] < d[3]
 		"folk": return _list(d, 0, WALKERS) and d.all(_walker)
 		"riders": return _riders(d)
@@ -41,6 +42,8 @@ static func sane(kind: String, d: Variant) -> bool:
 		"way": return _list(d, 0, 400) and d.all(func(q: Variant) -> bool: return q is Array and q.size() in [2, 3] and spot(q[0]) and Fit.num(q[1], 0.0, 40.0) and (q.size() < 3 or q[2] is bool))
 		"station": return _list(d, 0, 12) and (d.is_empty() or d.size() >= 6 and d[0] is String and d[1] is int and d[2] in ["muster", "out", "away"] and stand(d[3]) and d[4] is bool and d[5] is bool)
 		"engine": return _list(d, 2, 4) and d[0] is String and (d[0] in ["to", "leave"] and spot(d[1]) or d[0] == "pass" and d.size() > 2 and d[1] is int and num(d[2]))
+		"tow": return _list(d, 2, 3) and d[0] is String and Fit.whole(d[1], 0, 1 << 30) and (d[0] == "off" or d.size() == 3 and (d[0] == "say" and d[2] is String and d[2] in ["coming", "hooked", "done", "no", "wait"] or d[0] in ["call", "truck"] and Fit.car(d[2])))
+		"ems": return _list(d, 2, 3) and d[0] is String and Fit.whole(d[1], 0, 1 << 30) and (d[0] == "off" or d.size() == 3 and (d[0] == "say" and d[2] is String and d[2] in MedicCalls.STATES or d[0] == "call" and Fit.aid(d[2])))
 		"desk": return _list(d, 1, 12) and d[0] is String and _desk(d)
 	return true
 

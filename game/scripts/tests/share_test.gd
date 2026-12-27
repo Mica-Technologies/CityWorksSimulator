@@ -138,6 +138,7 @@ func _ready() -> void:
 	_leaves()
 	_chance()
 	_spoiled(dir)
+	_faults_shared(dir)
 	_signals(dir)
 	for s: City in sides:
 		s.free_all()
@@ -437,6 +438,50 @@ func _spoiled(dir: String) -> void:
 	OS.remove_logger(watch)
 
 
+## A fault that one player has on their call, seen and mended by the other: the signal does the same on both computers,
+## and what the second one puts right is right for the first.
+func _faults_shared(dir: String) -> void:
+	var world: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("world.json")))
+	var signals := Signals.new()
+	signals.setup(world, 36000.0)
+	var jobs := Jobs.new()
+	jobs.setup(signals)
+	for kind: String in ["flasher", "walk_led", "ground", "relay_flash", "relay_open", "supply_weak"]:
+		var a: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))[3]
+		var b := SignalSite.new(a.d, 36000.0)
+		var j := jobs.make(kind, a)
+		jobs.inject(j)
+		a.cab.sw.flash = kind in Jobs.IN_FLASH
+		for k in 400:
+			a.tick()
+		Share.into_site(b, _wire(Share.site(a)))
+		var apart := 0
+		for k in 1500:
+			a.tick()
+			b.tick()
+			apart += int(a.cab.mode != b.cab.mode or a.cab.fault != b.cab.fault or a.cab.lamp != b.cab.lamp or absf(a.cab.dc_v() - b.cab.dc_v()) > 0.05)
+		ok(apart == 0, "%s looks the same to both: %d ticks differ" % [kind, apart])
+		ok(a.dead_lamps() == b.dead_lamps() and not (jobs.mended(j) and a.dead_lamps().is_empty()), "%s is still broken" % kind)
+		# The other one changes the part.
+		b.cab.flasher.bad = {}
+		b.cab.supply.bad = {}
+		for q: Dictionary in b.cab.ftr:
+			q.bad = {}
+		for i in b.dead_lamps():
+			b.lamps[i].bad = ""
+		if b.bad_splice >= 0:
+			b.splice()
+		b.cab.sw.flash = false
+		b.cab.breaker.signal = true
+		b.cab.reset()
+		Share.into_site(a, _wire(Share.site(b)))
+		for k in 600:
+			a.tick()
+		ok(jobs.mended(j) and a.cab.healthy() and a.dead_lamps().is_empty(), "%s mended by one is mended for the other: %s" % [kind, a.cab.fault])
+	jobs.free()
+	signals.free()
+
+
 ## A signal as somebody else says it stands.
 func _signals(dir: String) -> void:
 	var world: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("world.json")))
@@ -454,6 +499,11 @@ func _signals(dir: String) -> void:
 		a.cab.shorts.append([3, 5])
 		a.cab.lifted[2] = true
 		a.stuck_button[0] = "dead"
+		a.aps[1] = true
+		# Somebody has asked for every button, and pressed one, before this is sent.
+		for pj in a.d.peds.size():
+			a.button(pj)
+			a.press_button(pj)
 		a.fallen[0] = {"way": 1.0, "stage": 1}
 		a.leds[4] = true
 		a.notes.append("Changed a lamp.")
@@ -473,7 +523,31 @@ func _signals(dir: String) -> void:
 					b.tick()
 			if k % 25 == 0:
 				Share.into_site(b, good)
+	var old := SignalSite.new(world.signals[0], 36000.0)
+	var other := SignalSite.new(world.signals[0], 36000.0)
+	old.aps[1] = true
+	var fitted: Dictionary = _wire(Share.site(old))
+	ok(Fit.site(other, fitted) and Share.into_site(other, fitted) and other.aps.has(1), "a button that speaks and was put in later is there for the others, and drawn")
 	ok(whole == 12, "every signal as it really is is let in: %d of 12" % whole)
+	# What is there only at times: a car over a loop, a loop that is broken, a late bus. It comes, and it goes again.
+	var busy := SignalSite.new(world.signals[0], 36000.0)
+	var calm := SignalSite.new(world.signals[0], 36000.0)
+	for k in 300:
+		busy.tick()
+		calm.tick()
+	busy.ctl.detectors[0].seen = true
+	busy.ctl.detectors[1].flat = true
+	busy.ctl.detectors[2].open_loop = true
+	busy.tsp_seen[2] = 1.5
+	var calm_: Dictionary = _wire(Share.site(calm))
+	Fit.why = ""
+	ok(Fit.site(calm, _wire(Share.site(busy))), "a signal with cars over its loops and a late bus is let in: %s" % Fit.why)
+	ok(Fit.site(busy, calm_), "and so is one without, where there were some: %s" % Fit.why)
+	busy.filed[1] = {"cycle": 90.0, "splits": [0.0, 10.0, 20.0, 15.0, 10.0, 10.0, 20.0, 15.0, 10.0], "offset": 0.0}
+	var half_ := JSON.stringify({"money": 10.0, "half": JSON.from_native({"own": Share.site(busy)})})
+	ok(Fit.career("career.json", half_), "the save of a signal technician with a job half done is let in")
+	Share.into_site(busy, calm_)
+	ok(["seen", "flat", "open_loop"].all(func(k: String) -> bool: return not busy.ctl.detectors.any(func(q: Dictionary) -> bool: return q.has(k))) and busy.tsp_seen.is_empty(), "which are gone then")
 	_calm(watch, "three thousand spoiled ones do no harm, %d of them let in" % let)
 	print("  looking through a signal takes %.2f ms, of %.1f KB packed" % [us / 12000.0, bytes / 12288.0])
 	OS.remove_logger(watch)
@@ -602,7 +676,7 @@ func _same(from: Show, to: Shown) -> bool:
 
 ## The vehicles that are not in the traffic, whole.
 func _trucks() -> void:
-	for kind: String in TrashModels.KINDS + ["paver", "roller"]:
+	for kind: String in TrashModels.KINDS + ["paver", "roller", "at_paver", "at_tack", "dump_bed", "roll_brush"]:
 		var n: Node3D
 		if kind in TrashModels.KINDS:
 			n = TrashRig.make(kind)
@@ -759,7 +833,7 @@ func _spoiled_scenes() -> void:
 	to.move([[1, Transform3D.IDENTITY], [2, Transform3D(Basis(Vector3.ZERO, Vector3.UP, Vector3.BACK), Vector3.ONE)]])
 	await get_tree().process_frame
 	# Materials that are made of each other.
-	to.put([[50, 0, Transform3D.IDENTITY, ["mesh", "a", "b", {}, {}, 1, 0.0]]])
+	to.put([[50, 0, Transform3D.IDENTITY, ["mesh", "a", "b", {}, {}, 1, 0.0, 0.0]]])
 	to.ask()
 	to.got("a", {"class": "BoxMesh", "props": {"material": ["@k", "b"]}})
 	to.got("b", {"class": "StandardMaterial3D", "props": {"albedo_texture": ["@k", "a"], "next_pass": ["@k", "b"]}})

@@ -96,18 +96,19 @@ func _fill(k: String) -> void:
 	var left: int = stock.get(k, 1)
 	match k:
 		"cone":
+			var at: Array[Transform3D] = []
 			for i in mini(12, ceili(left / 2.5)):
-				var c := WorkZone.cone()
-				c.position = Vector3(0, (i / 2) * 0.055, -0.28 if i % 2 else 0.28)
-				n.add_child(c)
+				at.append(Transform3D(Basis.IDENTITY, Vector3(0, (i / 2) * 0.055, -0.28 if i % 2 else 0.28)))
+			_many(n, WorkZone.cone_mesh(), at, 0.4)
 		"drum":
+			var at: Array[Transform3D] = []
 			for i in mini(4, ceili(left / 3.0)):
-				var c := ZoneModels.thing("drum")
-				c.position = Vector3(0, (i / 2) * 0.22, -0.33 if i % 2 else 0.33)
-				n.add_child(c)
+				at.append(Transform3D(Basis.IDENTITY, Vector3(0, (i / 2) * 0.22, -0.33 if i % 2 else 0.33)))
+			_many(n, ZoneModels.mesh("drum"), at, 0.4)
 		"walk":
 			for i in left:
-				var c := ZoneModels.thing("walk")
+				# The words are on the outer one; those behind it show their rails.
+				var c: Node3D = ZoneModels.thing("walk") if i == 0 else ZoneModels._node("gate", 0.35)
 				c.position = Vector3(0, 0, -0.14 + i * 0.24)
 				c.scale = Vector3(0.62, 0.9, 0.35)
 				n.add_child(c)
@@ -117,9 +118,8 @@ func _fill(k: String) -> void:
 			c.scale = Vector3(1, 1, 1)
 			n.add_child(c)
 		_:
-			for i in left:
-				var mi := _mesh(n, ZoneModels.mesh("roll_white" if k == "cross" else "roll"), 0.3)
-				mi.position = Vector3(-0.09 + i * 0.17, 0, 0)
+			_rolls(n, "roll_white" if k == "cross" else "roll", left)
+	_near(n)
 
 
 func out(k: String, gone: bool, n := 1) -> void:
@@ -169,7 +169,7 @@ func _process(delta: float) -> void:
 func _words() -> void:
 	var pl := TrashModels.places(P)
 	var ink := Color(0.10, 0.12, 0.14)
+	Fleet.wear(self, 1.027, 1.0, float(pl.front) + 0.56, 0.92, -0.20)
 	for e: float in [-1.0, 1.0]:
-		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
-		_word("TRAFFIC CONTROL", Vector3(e * 1.028, 1.30, float(pl.front) + 0.56), PI / 2.0 * e, 0.048, ink)
-		_word(str(number), Vector3(e * 1.028, 1.10, float(pl.front) + 0.56), PI / 2.0 * e, 0.12, ink)
+		_word(str(number), Vector3(e * 1.028, 1.32, float(pl.front) + 0.82), PI / 2.0 * e, 0.12, ink, 1)
+		_word("TRAFFIC CONTROL", Vector3(e * 1.028, 1.20, float(pl.front) + 0.82), PI / 2.0 * e, 0.036, ink, 1)

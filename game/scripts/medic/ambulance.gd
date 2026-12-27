@@ -9,8 +9,7 @@ const W := 1.2                      # half the width of the box
 const FRONT := -0.62                # the box begins here
 const FLOOR := 0.80
 const TOP := 2.96
-const TEAL := "col:0f6f78"
-const LIME := "col:b7cf1c"
+const COLORS := ["#0f6f78", "#b7cf1c"]     # band and line, unless the map says otherwise
 const INSIDE := "col:d7dcd8"
 const PAD := "col:27434c"
 const COT := Vector3(-0.12, 0.84, 1.95)      # where the stretcher stands inside
@@ -25,12 +24,16 @@ static func build(kit: Dictionary, shut := true) -> void:
 	kit[Vehicles.SHIFT] = Vector3(0, 0, -L + 1.45)
 	Vehicles.body(kit, Vehicles.shape("truck_cab"))
 	kit.erase(Vehicles.SHIFT)
-	Vehicles.block(kit, "steel", Vector3(-1.02, 0.44, -L - 0.05), Vector3(1.02, 0.70, -L + 0.14), 0.08, 0.0, 0.03)
-	Vehicles.block(kit, "white", Vector3(-0.152, 0.50, -L - 0.058), Vector3(0.152, 0.652, -L - 0.048))
+	Fleet._nose(kit, L, 1.02, 0.74, 1.095, 0.62, true)
+	Vehicles.block(kit, "glass", Vector3(-0.60, 1.46, FRONT - 0.082), Vector3(0.60, 1.88, FRONT - 0.075))
 	for s: float in [-1.0, 1.0]:
 		Coachwork.truck_mirror(kit, s, 1.02, 1.66, -L + 1.34)
 		Vehicles.block(kit, "trim", Vector3(s * 0.42 - 0.05, 0.50, -L + 0.4), Vector3(s * 0.42 + 0.05, FLOOR - 0.12, L - 0.1))
-		Vehicles.block(kit, "steel", Vector3(s * 1.0 - 0.10, 0.40, -L + 1.66), Vector3(s * 1.0 + 0.10, 0.47, FRONT))
+		Coachwork.pillow(kit, "steel", Vector3(s * 1.0 - 0.12, 0.40, -L + 1.66), Vector3(s * 1.0 + 0.12, 0.47, FRONT - 0.02), 0.03, 0.015, 2)
+		for i in 5:
+			Vehicles.block(kit, "trim", Vector3(s * 1.0 - 0.09, 0.47, -L + 1.76 + i * 0.24), Vector3(s * 1.0 + 0.09, 0.476, -L + 1.88 + i * 0.24))
+		Coachwork._flare(kit, s * 1.046, 0.42, ax[0], 0.475)
+		_arch(kit, s, ax[1])
 	# The box, hollow: floor, roof, two sides, and the wall behind the cab.
 	Vehicles.block(kit, "steel", Vector3(-W, FLOOR - 0.12, FRONT), Vector3(W, FLOOR, L - 0.05))
 	Vehicles.block(kit, "white", Vector3(-W, TOP - 0.06, FRONT), Vector3(W, TOP, L - 0.05), 0.05, 0.0, 0.05)
@@ -40,8 +43,8 @@ static func build(kit: Dictionary, shut := true) -> void:
 		var x := s * W
 		Vehicles.block(kit, "white", Vector3(minf(x, x - s * 0.05), 0.62, FRONT), Vector3(maxf(x, x - s * 0.05), TOP - 0.06, L - 0.05))
 		var e := func(key: String, z0: float, z1: float, y0: float, y1: float, out := 0.004) -> void: Vehicles.block(kit, key, Vector3(x - (out if s < 0.0 else 0.0), y0, z0), Vector3(x + (out if s > 0.0 else 0.0), y1, z1))
-		e.call(TEAL, FRONT + 0.01, L - 0.06, 1.18, 1.52)
-		e.call(LIME, FRONT + 0.01, L - 0.06, 1.10, 1.17)
+		e.call(_col(0), FRONT + 0.01, L - 0.06, 1.18, 1.52)
+		e.call(_col(1), FRONT + 0.01, L - 0.06, 1.10, 1.17)
 		# Lockers low down, a window high up, and handles.
 		for z: float in [-0.5, 2.62]:
 			e.call("trim", z, z + 0.80, 0.86, 0.875, 0.006)
@@ -59,17 +62,57 @@ static func build(kit: Dictionary, shut := true) -> void:
 				Vehicles.quad(kit, "white", a - up, b - up, b + up, a + up)
 			else:
 				Vehicles.quad(kit, "white", b + up, a + up, a - up, b - up)
-		Vehicles.block(kit, "steel", Vector3(minf(s * 0.5, s * W), 0.40, L - 0.06), Vector3(maxf(s * 0.5, s * W), 0.52, L + 0.16))
-		Vehicles.block(kit, "tail", Vector3(s * 1.02 - 0.10, 0.62, L - 0.06), Vector3(s * 1.02 + 0.10, 0.76, L + 0.01))
-	Vehicles.block(kit, "steel", Vector3(-0.5, 0.40, L - 0.06), Vector3(0.5, 0.52, L + 0.16))
+		# Behind: the bumper on its brackets, a step in its middle, round lamps over it, and the row up on the roof's edge.
+		Coachwork.pillow(kit, "steel", Vector3(minf(s * 0.52, s * W), 0.42, L - 0.04), Vector3(maxf(s * 0.52, s * W), 0.56, L + 0.17), 0.03, 0.02)
+		Vehicles.block(kit, "trim", Vector3(s * 0.78 - 0.05, 0.46, L - 0.45), Vector3(s * 0.78 + 0.05, 0.54, L))
+		for q: Array in [[1.08, "tail"], [0.92, "amber"], [0.77, "white"]]:
+			Coachwork.lathe(kit, q[1], Vector3(s * float(q[0]), 0.645, L - 0.048), Vector3.BACK, [[0.064, 0.0], [0.060, 0.016], [0.0, 0.022]], 14)
+		for o: float in [0.14, 0.42, 0.70]:
+			Coachwork.pillow(kit, "tail", Vector3(s * o - 0.04, 2.885, L - 0.035), Vector3(s * o + 0.04, 2.915, L - 0.012), 0.01, 0.006, 2)
+			Coachwork.pillow(kit, "amber", Vector3(s * o - 0.04, 2.70, FRONT - 0.225), Vector3(s * o + 0.04, 2.73, FRONT - 0.195), 0.01, 0.006, 2)
+		# The gutter over the doors, a rub rail along the foot, a lamp that lights the curb, a mud flap.
+		Hardware.tube(kit, "steel", [Vector3(s * (W + 0.008), 2.70, FRONT + 0.04), Vector3(s * (W + 0.008), 2.70, L - 0.12)], [0.012, 0.012], 6)
+		for q: Array in [[FRONT + 0.02, ax[1] - 0.50], [ax[1] + 0.50, L - 0.07]]:
+			Coachwork.pillow(kit, "steel", Vector3(s * (W + 0.010) - 0.014, 0.615, q[0]), Vector3(s * (W + 0.010) + 0.014, 0.700, q[1]), 0.010, 0.008, 2)
+		Coachwork.pillow(kit, "col:c9ced2", Vector3(s * (W + 0.02) - 0.03, 2.56, 1.75), Vector3(s * (W + 0.02) + 0.03, 2.66, 2.05), 0.02, 0.012, 2)
+		Vehicles.block(kit, "rubber", Vector3(s * 0.96 - 0.17, 0.20, ax[1] + 0.52), Vector3(s * 0.96 + 0.17, 0.66, ax[1] + 0.535))
+		var teal := Color.html(_col(0).substr(4)).srgb_to_linear()
+		Fleet._text(kit, "AMBULANCE", 0.16, Fleet.out(s, W + 0.0045, 2.30, 2.16), teal, 0.84)
+		Fleet._text(kit, str(Maps.livery("medical", "CITY MEDICAL")), 0.13, Fleet.out(s, W + 0.0045, 1.66, 1.2), teal, 1.30)
+	Coachwork.pillow(kit, "trim", Vector3(-0.50, 0.38, L - 0.04), Vector3(0.50, 0.50, L + 0.20), 0.03, 0.015, 2)
+	Vehicles.block(kit, "steel", Vector3(-0.47, 0.50, L), Vector3(0.47, 0.506, L + 0.17))
+	Fleet._text(kit, "AMBULANCE", 0.19, Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.33), Vector3(0, 2.50, FRONT - 0.268)), Color.html(_col(0).substr(4)).srgb_to_linear(), 1.5)
 	Vehicles.block(kit, "white", Vector3(-W, 2.72, L - 0.10), Vector3(W, TOP, L - 0.03))
 	# The bar on the cab and the emitter on the box.
 	Vehicles.block(kit, "trim", Vector3(-0.62, 2.10, -L + 1.86), Vector3(0.62, 2.18, -L + 2.16))
 	Vehicles.block(kit, "trim", Vector3(-0.12, TOP, FRONT - 0.2), Vector3(0.12, TOP + 0.12, FRONT - 0.02))
-	Vehicles._wheels(kit, 0.93, 0.42, ax, 0.28)
+	for z: float in ax:
+		for s: float in [-1.0, 1.0]:
+			Coachwork.truck_wheel(kit, Vector3(s * (1.10 if z > 0.0 else 0.92), 0.42, z), 0.42, 0.24, z > 0.0)
 	if shut:
 		for s: float in [-1.0, 1.0]:
 			door(kit, s, Vector3(s * W, 0, L - 0.05))
+
+
+static func _col(i: int) -> String:
+	return "col:" + str(Maps.livery("ambulance", COLORS)[i]).trim_prefix("#")
+
+
+## The opening in the skirt of the box for a rear wheel: dark behind the tire, a bright rim round it.
+static func _arch(kit: Dictionary, s: float, z: float) -> void:
+	var line := [Vector2(-0.50, 0.615)]
+	for i in 11:
+		var a := PI * (1.0 - i / 10.0)
+		line.append(Vector2(cos(a) * 0.50, 0.50 + maxf(0.115, sin(a) * 0.46)))
+	line.append(Vector2(0.50, 0.615))
+	Fleet._flat(kit, Color(0.012, 0.012, 0.013), Fleet.out(s, W + 0.0052, 0, z), line)
+	var pts := []
+	var rs := []
+	for i in 13:
+		var a := PI * i / 12.0
+		pts.append(Vector3(s * (W + 0.012), 0.50 + maxf(0.115, sin(a) * 0.47), z + cos(a) * 0.51))
+		rs.append(0.018)
+	Hardware.tube(kit, "steel", pts, rs, 6)
 
 
 ## One rear door, hinged at `at`; it reaches to the middle.
@@ -79,7 +122,7 @@ static func door(kit: Dictionary, s: float, at: Vector3) -> void:
 	b.call("glass", 0.22, W - 0.20, 1.78, 2.42, 0.045, 0.052)
 	b.call("steel", W - 0.12, W - 0.06, 1.35, 1.55, 0.045, 0.085)
 	for i in 5:
-		b.call(LIME if i % 2 == 0 else "engine_red", 0.03, W - 0.03, FLOOR - 0.06 + i * 0.16, FLOOR + 0.10 + i * 0.16, 0.045, 0.050)
+		b.call(_col(1) if i % 2 == 0 else "engine_red", 0.03, W - 0.03, FLOOR - 0.06 + i * 0.16, FLOOR + 0.10 + i * 0.16, 0.045, 0.050)
 
 
 static func inside(kit: Dictionary) -> void:
@@ -105,7 +148,7 @@ static func inside(kit: Dictionary) -> void:
 static func lamps() -> Array:
 	var out := [[Vector3(-0.42, 2.24, -L + 2.01), 0], [Vector3(0.42, 2.24, -L + 2.01), 1], [Vector3(0, 2.24, -L + 2.01), 2]]
 	for s: float in [-1.0, 1.0]:
-		out += [[Vector3(s * 0.95, 2.86, L + 0.0), int(s > 0.0)], [Vector3(s * 0.95, 2.80, FRONT - 0.33), int(s < 0.0)], [Vector3(s * 0.45, 0.80, -L - 0.02), int(s < 0.0)]]
+		out += [[Vector3(s * 0.95, 2.86, L + 0.0), int(s > 0.0)], [Vector3(s * 0.95, 2.80, FRONT - 0.33), int(s < 0.0)], [Vector3(s * 0.40, 0.92, -L - 0.10), int(s < 0.0)]]
 	return out
 
 

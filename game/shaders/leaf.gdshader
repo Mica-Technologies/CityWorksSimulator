@@ -4,6 +4,7 @@ render_mode cull_disabled, depth_prepass_alpha;
 #include "common.gdshaderinc"
 uniform sampler2D leaf_tex : source_color, filter_linear_mipmap;
 uniform sampler2D pine_tex : source_color, filter_linear_mipmap;
+uniform float dry = 0.0;      // plants of the desert are gray and yellow green
 varying vec4 tint;
 varying flat float for_shadow;
 void vertex() {
@@ -18,10 +19,11 @@ void fragment() {
 	vec4 t = pine ? texture(pine_tex, UV) : texture(leaf_tex, UV);
 	float g = abs(UV2.y) / 3.0;
 	vec3 col = pine ? vec3(0.030, 0.062, 0.028) : vec3(g * 0.55, g, g * 0.24);
+	if (dry > 0.0 && !pine) col = vec3(g * 0.62, g * 0.68, g * 0.30);
 	col *= UV2.x * tint.rgb * (0.55 + 0.9 * t.r);
 	col *= 0.62;
 	// Some leaves turn their pale side; the whole crown is not one green.
-	col = mix(col, col.grb * vec3(0.95, 1.05, 0.9), pine ? 0.0 : 0.10);
+	if (dry < 0.5) col = mix(col, col.grb * vec3(0.95, 1.05, 0.9), pine ? 0.0 : 0.10);
 	if (snow > 0.0) col = mix(col, vec3(0.72, 0.75, 0.80), snow * smoothstep(0.35, 0.75, t.g) * 0.75);
 	ALBEDO = clamp(col, 0.0, 1.0);
 	ALPHA = t.a;
