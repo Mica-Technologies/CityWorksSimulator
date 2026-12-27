@@ -4,7 +4,7 @@ extends ResumePlay
 ## a trade from beginning to end by its own walk-through. On the way, and when it is done, both have to have the same city.
 ##   godot --headless --path game -- --auto=together --trade=water --only=leak
 ## `--host=tow` says which trade the host is in, and `--same` puts them in one. `--late` turns it round: the host works, and the other comes half way.
-## `--leave` has the other go half way and come back to the call.
+## `--leave` has the other go half way and come back to the call. Not with `--late`: the host would close the company behind it.
 
 var folder := ""
 var port := 0
@@ -66,6 +66,9 @@ func _host() -> void:
 	var trade: String = GameState.args.get("trade", "water")
 	kind = GameState.args.get("only", KINDS[trade][0])
 	var late := GameState.args.has("late")
+	if late and leave_at > 0:
+		t.ok(false, "--late has the host do the work, and it cannot leave its own company: take --late or --leave")
+		return
 	while not Party.open(port):
 		port += 1
 	GameState.trade = trade if late else _own_trade(trade)
