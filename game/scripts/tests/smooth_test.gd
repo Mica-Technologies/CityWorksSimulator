@@ -233,3 +233,36 @@ func _signals() -> void:
 	check(absf(fposmod(s.clock - 36000.0, 86400.0) - 10.0) < 0.15, "and so has the clock (%.2f)" % (s.clock - 36000.0))
 	check(most <= 4, "never more than a few in one picture (%d of %d)" % [most, s.awake.size()])
 	s.queue_free()
+	_slowly(net)
+
+
+## A slow computer runs only a few steps of them forward in a picture. The signal ahead still comes on in seconds, though
+## many others came awake with it, and all of them do in the end and keep the city's time.
+func _slowly(net: Dictionary) -> void:
+	var s := Signals.new()
+	s.set_process(false)
+	add_child(s)
+	s.setup(net, 36000.0)
+	s.ahead = 0
+	s._look = 1e9
+	var many := s.sites.slice(0, 30)
+	var last: SignalSite = many[-1]
+	s.focus = last.at
+	for q: SignalSite in many:
+		q.awake = true
+		q.visited = true
+		q.ctl.power_up()
+		q.catch_up = 900
+		q.ctl.clock = 36000.0 - 90.0
+		s.awake.append(q)
+		s._pending.append(q)
+	for i in 300:
+		s._process(1.0 / 30.0)
+	check(last.catch_up == 0 and last.ctl.state == Controller.RUN, "the signal ahead is on after ten seconds (%d steps to go)" % last.catch_up)
+	for i in 6000:
+		s._process(1.0 / 30.0)
+	var left := many.filter(func(q: SignalSite) -> bool: return q.catch_up > 0).size()
+	check(left == 0, "and all the others after a while (%d are not)" % left)
+	var off := many.map(func(q: SignalSite) -> float: return absf(q.ctl.clock - s.clock))
+	check(off.max() < 0.15, "and they keep the city's time (%.2f s off)" % off.max())
+	s.queue_free()
