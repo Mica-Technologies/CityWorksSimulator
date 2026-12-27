@@ -1,10 +1,8 @@
 class_name BusVoice
 extends AudioStreamPlayer3D
 ## The bus calls out its stops, as buses do for those who cannot see the board: a chime, and the name of the stop from the
-## recordings of the map's streets. Where there is none it only chimes, and the words are on the display all the same.
-
-const VOICE := "works"
-const LONG := {"St": "Street", "Ave": "Avenue", "Rd": "Road", "Dr": "Drive", "Ln": "Lane", "Ct": "Court", "Pl": "Place", "Blvd": "Boulevard"}
+## recordings of the map. The words are under "bus" in phrases.json. Where a stop has no recording the bus only chimes, and the
+## words are on the display all the same.
 
 var bank: PhraseBank
 
@@ -15,30 +13,22 @@ func _init() -> void:
 	volume_db = -4.0
 
 
-## "Elm St" as it is said.
-static func whole(street: String) -> String:
+## "Elm St" as it is said. tools/voice/build.mjs does the same.
+static func whole(street: String, long: Dictionary) -> String:
 	var at := street.rfind(" ")
-	return street.left(at + 1) + str(LONG.get(street.substr(at + 1), street.substr(at + 1)))
+	return street.left(at + 1) + str(long.get(street.substr(at + 1), street.substr(at + 1)))
 
 
-## The recordings that say a stop: the corner in one piece, or one street and then the other. [] when there are none.
+## The recordings that say a stop, or [] when it has none.
 func parts(stop: String, last := false) -> Array[String]:
 	var out: Array[String] = []
-	if bank == null:
+	if bank == null or not bank.phrases.has("bus"):
 		return out
-	var names := Array(stop.split(" at ")).map(whole)
-	var both := " at ".join(names) + "."
-	if bank.has(VOICE, both):
-		out.append(both)
-	elif names.all(func(n: String) -> bool: return bank.has(VOICE, n + ",")):
-		for n: String in names:
-			out.append(n + ",")
-	if out.is_empty():
+	var b: Dictionary = bank.phrases.bus
+	var name_ := str(b.stop).format({"stop": " at ".join(Array(stop.split(" at ")).map(whole.bind(b.long)))})
+	if not bank.has(b.voice, name_):
 		return out
-	if bank.has(VOICE, "Next stop,"):
-		out.push_front("Next stop,")
-	if last and bank.has(VOICE, "This is the last stop. Thank you for riding."):
-		out.append("This is the last stop. Thank you for riding.")
+	out.assign([b.next, name_] + ([b.last] if last else []))
 	return out
 
 
@@ -46,7 +36,7 @@ func parts(stop: String, last := false) -> Array[String]:
 func call_out(stop: String, last := false) -> String:
 	var list: Array[AudioStream] = [CityBus.gong()]
 	for p in parts(stop, last):
-		list.append(bank.stream(VOICE, p))
+		list.append(bank.stream(bank.phrases.bus.voice, p))
 	var all := AudioStreamPlaylist.new()
 	all.loop = false
 	all.shuffle = false

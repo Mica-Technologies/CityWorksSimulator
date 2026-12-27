@@ -7,7 +7,6 @@ enum { CLEAR, CLOUDY, RAIN, STORM }
 const NAMES := ["Clear", "Cloudy", "Rain", "Storm"]
 const SUN := [1.0, 0.16, 0.03, 0.0]
 const SKY := [1.0, 0.86, 0.58, 0.36]
-const COVER := [0.42, 0.80, 1.0, 1.15]
 ## How far off things still throw a shadow in the sun, by the setting.
 const SHADED := [90.0, 160.0, 220.0, 320.0]
 
@@ -197,6 +196,7 @@ func settle() -> void:
 func refresh() -> void:
 	_shown = Vector2(hour, weather)
 	_snow_shown = snowing
+	var air := Scenery.look()
 	var up := sun_height(hour)
 	var day := smoothstep(-6.0, 14.0, up)
 	var dusk: float = (1.0 - smoothstep(3.0, 16.0, absf(up))) * [1.0, 0.4, 0.06, 0.0][weather]
@@ -205,7 +205,7 @@ func refresh() -> void:
 	_sun.rotation_degrees = Vector3(-maxf(absf(up), 4.0) if sunny else -48.0, 90.0 - (hour - 6.0) * 13.6 if sunny else 75.0, 0)
 	if sunny:
 		_sun.light_color = Color(1.0, 0.52, 0.27).lerp(Color(1.0, 0.95, 0.86), smoothstep(2.0, 26.0, up))
-		_sun.light_energy = 3.1 * smoothstep(-1.0, 12.0, up) * SUN[weather]
+		_sun.light_energy = 3.1 * smoothstep(-1.0, 12.0, up) * SUN[weather] * air.sun
 	else:
 		_sun.light_color = Color(0.55, 0.68, 1.0)
 		_sun.light_energy = 0.16 * SUN[weather] * smoothstep(1.0, 8.0, -up)
@@ -213,15 +213,19 @@ func refresh() -> void:
 	_mat.set_shader_parameter("sun_dir", _sun.basis.z if sunny else Vector3(0, -1, 0))
 	_mat.set_shader_parameter("day", day)
 	_mat.set_shader_parameter("dusk", dusk)
-	_mat.set_shader_parameter("cover", COVER[weather])
+	_mat.set_shader_parameter("cover", air.cover[weather])
+	_mat.set_shader_parameter("dry", air.dry)
 	_mat.set_shader_parameter("gloom", [0.0, 0.12, 0.45, 0.85][weather])
 	_mat.set_shader_parameter("drift", hour * 6.0)
 	env.ambient_light_sky_contribution = lerpf(0.25, 0.55, day)
 	env.ambient_light_color = Color(0.30, 0.33, 0.44).lerp(Color(0.88, 0.89, 0.92), day)
 	env.ambient_light_energy = 0.40 + 0.32 * daylight
-	env.fog_density = [0.00030, 0.00040, 0.0011, 0.0019][weather] + 0.0062 * snowing
+	env.fog_density = air.haze[weather] + 0.0062 * snowing
 	env.fog_light_color = Color(0.030, 0.034, 0.048).lerp(Color(0.50, 0.62, 0.78), day).lerp(Color(0.95, 0.62, 0.44), dusk * 0.45) * (0.4 + 0.6 * SKY[weather])
 	env.fog_light_energy = 0.9
+	if air.dust != null and weather == CLOUDY:
+		env.fog_light_color = env.fog_light_color.lerp(air.dust, 0.7 * day)
+	_mat.set_shader_parameter("dust", day if air.dust != null and weather == CLOUDY else 0.0)
 	env.volumetric_fog_density = [0.0010, 0.0014, 0.0030, 0.0045][weather] * (1.0 + 1.5 * dusk)
 	env.volumetric_fog_albedo = Color(0.86, 0.90, 0.96)
 	GameState.night = night()

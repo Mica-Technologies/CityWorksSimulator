@@ -36,6 +36,7 @@ func _ready() -> void:
 		await _walls()
 		_title()
 		await _people()
+		await _lighter()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -80,6 +81,31 @@ func _people() -> void:
 	for id: int in ids:
 		WorkerThreadPool.wait_for_task_completion(id)
 	check(log_.size() == 24 and log_[0][0] == log_[1][0] and not log_[1][1], "the first of a kind is through before another begins: %s" % [log_.slice(0, 4)])
+
+
+## Furniture gets simpler versions of itself while it is in use already: the same to look at, with fewer faces far off.
+func _lighter() -> void:
+	var root := Node3D.new()
+	var b := MapBuilder.new(root, FireSystem.new())
+	var small := 0
+	for model: String in ["hospital_bed", "gurney", "gondola", "treadmill"]:
+		var m := Props.build(model, Vector3(2.0, 1.2, 0.7), {}, b)
+		var was := [m.get_surface_count(), m.get_aabb(), m.get_faces().size(), range(m.get_surface_count()).map(func(i: int) -> Material: return m.surface_get_material(i))]
+		if was[2] / 3 < Plain.FEW:
+			small += 1
+			continue
+		var by := Time.get_ticks_msec() + 30000
+		while not m.has_meta("lods") and Time.get_ticks_msec() < by:
+			await get_tree().process_frame
+		check(m.has_meta("lods"), "%s: simpler versions came" % model)
+		check(was[0] == m.get_surface_count() and was[1].is_equal_approx(m.get_aabb()) and was[2] == m.get_faces().size(), "%s: near by it is what it was: %s" % [model, was.slice(0, 3)])
+		check(was[3] == range(m.get_surface_count()).map(func(i: int) -> Material: return m.surface_get_material(i)), "%s: with its own materials" % model)
+		if m.has_meta("lods"):
+			check(m.get_meta("lods").any(func(l: Array) -> bool: return not l.is_empty() and l[-1][1] * 2 < was[2] / 3), "%s: far off it has less than half of its %d faces" % [model, was[2] / 3])
+	check(small < 3, "most of them have faces enough for it")
+	Plain.settle()
+	b.let_go()
+	root.free()
 
 
 ## Faces of a mesh: finite, with unit normals that agree with their winding, and more out than in. Returns how many.
@@ -367,6 +393,12 @@ func _duty_cab() -> void:
 	check(n.call(c[0]) + n.call(c[1]) + n.call(c[2]) < 30000, "duty cab: %d triangles near by" % (n.call(c[0]) + n.call(c[1]) + n.call(c[2])))
 	check(DutyCab.cab()[0] == c[0], "duty cab: made once for all trucks")
 	check(DutyCab.lamps().size() >= 3, "duty cab: lamps by their kind: %s" % [DutyCab.lamps().keys()])
+	# The trucks that stand on it share the one cab, and another player's game makes the parts of it for itself.
+	check(RoadModels.cab()[0] == TowModels.cab()[0] and RoadModels.cab()[0] != c[0], "duty cab: one for all that bring their own paint")
+	var show := Show.new()
+	for m: Mesh in RoadModels.names():
+		var name_ := show.key(m)
+		check(name_.begins_with("@duty:") and Show.by_name(name_) == m, "duty cab: %s goes by its name, and is not sent" % name_)
 	var s := Solid.new()
 	DutyCab.far(s, 3.4)
 	var far: Mesh = s.mesh()
@@ -375,3 +407,46 @@ func _duty_cab() -> void:
 	DutyCab.frame(f, 3.4, 2.75)
 	check(n.call(f.mesh()) > 50, "duty cab: a frame to put a body on")
 	print("  duty cab: %d triangles near, %d far, %s" % [n.call(c[0]) + n.call(c[1]) + n.call(c[2]), n.call(far), all.size])
+	# The trucks with the most on them: what they cost by the eye and down the street, and that a lit board is seen there.
+	var had := GameState.truck
+	for t: RoadTruck in [RoadTruck.make(), ZoneTruck.make()]:
+		add_child(t)
+		t.set_process(false)
+		t._process(0.0)
+		check(n.call(RoadModels.far(t.kind)) < 1000, "%s truck: %d triangles in its plain shape" % [t.kind, n.call(RoadModels.far(t.kind))])
+		var close := _drawn(t, 5.0)
+		var away := _drawn(t, 80.0)
+		check(close <= 70, "%s truck: %d draws near by" % [t.kind, close])
+		check(away <= 3, "%s truck: %d draws far away" % [t.kind, away])
+		t.mode = "left"
+		t._blink = 0.0
+		t._process(0.0)
+		var lit := _drawn(t, 80.0)
+		check(lit > away, "%s truck: its arrow is seen from far away: %d draws" % [t.kind, lit])
+		t.mode = "off"
+		t._process(0.0)
+		check(_drawn(t, 80.0) == away, "%s truck: and is not drawn there when it is off" % t.kind)
+		for k: String in t.holds():
+			t.out(k, true, 1)
+		check(_drawn(t, 80.0) == away, "%s truck: nor what is put back in its racks" % t.kind)
+		print("  %s truck: %d draws near, %d far, %d with its arrow lit" % [t.kind, close, away, lit])
+		t.free()
+	GameState.truck = had
+
+
+## How many draws a thing takes for an eye this far from it.
+static func _drawn(on: Node, away: float) -> int:
+	var sum := 0
+	for c in on.get_children():
+		if c is Node3D and not c.visible:
+			continue
+		sum += _drawn(c, away)
+		if not c is GeometryInstance3D or c is GPUParticles3D or away < c.visibility_range_begin or c.visibility_range_end > 0.0 and away > c.visibility_range_end:
+			continue
+		if c is MeshInstance3D and c.mesh:
+			sum += c.mesh.get_surface_count()
+		elif c is MultiMeshInstance3D:
+			sum += c.multimesh.mesh.get_surface_count()
+		elif c is Label3D:
+			sum += 1
+	return sum
