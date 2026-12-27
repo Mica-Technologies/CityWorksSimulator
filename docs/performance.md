@@ -108,19 +108,19 @@ with them, counted without a screen (`tools/low_views.json`):
 
 | View | Before | Now |
 |---|---:|---:|
-| `downtown` | 1,125 | 723 |
-| `over_downtown` | 1,339 | 945 |
+| `downtown` | 1,125 | 777 |
+| `over_downtown` | 1,339 | 937 |
 | `roofs` | 1,202 | 788 |
-| `triple_deckers` | 1,523 | 833 |
+| `triple_deckers` | 1,523 | 784 |
 | `suburb` | 496 | 482 |
-| `edge_of_town` | 1,222 | 1,018 |
-| `front_headquarters` | 2,044 | 1,253 |
-| `front_station_2` | 1,731 | 1,011 |
-| `front_station_4` | 2,470 | 1,496 |
-| `front_hospital` | 2,173 | 1,359 |
-| `front_mall` | 2,161 | 1,267 |
-| `front_restaurant` | 2,148 | 1,001 |
-| `front_fuel_1` | 1,641 | 870 |
+| `edge_of_town` | 1,222 | 1,031 |
+| `front_headquarters` | 2,044 | 1,052 |
+| `front_station_2` | 1,731 | 961 |
+| `front_station_4` | 2,470 | 1,410 |
+| `front_hospital` | 2,173 | 1,113 |
+| `front_mall` | 2,161 | 1,071 |
+| `front_restaurant` | 2,148 | 954 |
+| `front_fuel_1` | 1,641 | 901 |
 
 - **The road crew's and the traffic control truck** are one plain shape from 65 m on (`RoadModels.far`), with the lamps that
   burn: an arrow board is seen from down the street. `_glow` lets go of the lamps that are off. Near by they take under 70 draws
@@ -129,6 +129,8 @@ with them, counted without a screen (`tools/low_views.json`):
   Below High the simple one also throws the shadow of the other.
 - **Parked cars** get theirs from `Vehicles.plain`.
 - **People** carry simpler versions of themselves, and the engine picks one by how large they are on the screen.
+- **The vehicles that stand in the bays and the yard of a base** carry simpler versions the same way (`Plain.lighter`), worked out on
+  another thread. The furniture gets its own a little after it has been put down (`Plain.lighten`), so that no building waits for them.
 - **On Low**, small things on the walls of a building are drawn to 21 or 35 metres instead of 30 or 50. With sun shadows on Low, nothing under a
   roof throws one.
 

@@ -170,7 +170,11 @@ func finish() -> void:
 			kit.at = Transform3D.IDENTITY
 			kit.stamp(made, q[2])
 		elif is_instance_valid(q[1]):
-			(q[1] as MeshInstance3D).mesh = made.whole()
+			var it := await _light(q[0], made)
+			if not is_instance_valid(root):
+				return
+			if is_instance_valid(q[1]):
+				(q[1] as MeshInstance3D).mesh = it
 			points += made.v.size()
 		_note(from, q[0])
 		if not await breathe():
@@ -183,6 +187,8 @@ func finish() -> void:
 		points += kit.v.size()
 		var from := Time.get_ticks_usec()
 		var made := add(kit.whole(), z[2], z[3], z[0])
+		# From across the street all of a shop is one piece: it gets simpler versions as well, when there is time.
+		Plain.lighten(made.mesh, [kit.arrays()])
 		if z[0] == HighWalls.ZONE:
 			made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_note(from, z[0])
@@ -191,6 +197,21 @@ func finish() -> void:
 			return
 	if not _fence.is_empty():
 		_wire()
+
+
+static var _lit := {}               # piece: its mesh with simpler versions for a distance, one for all who have it
+
+## Worked out beside the game: a fire engine takes longer than a picture may.
+func _light(name: String, made: StockKit) -> ArrayMesh:
+	if not _lit.has(name):
+		var got := []
+		var from := made.arrays()
+		var task := WorkerThreadPool.add_task(func() -> void: got.append(Plain.lighter([[from, null, ""]])))
+		while place.builder.patient and not WorkerThreadPool.is_task_completed(task) and is_instance_valid(root):
+			await (Engine.get_main_loop() as SceneTree).process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
+		_lit[name] = got[0]
+	return _lit[name]
 
 
 func add(m: Mesh, indoors: bool, reach: float, name := "Stock", with: Material = null) -> MeshInstance3D:
