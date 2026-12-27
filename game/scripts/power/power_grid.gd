@@ -7,7 +7,7 @@ extends RefCounted
 const POLE := 10                    # x, y, z, front x, front z, street, part, role, transformer, next pole
 const TX := 11                      # x, y, z, front x, front z, kind, kVA, part, customers, street, pole
 const LIGHT := 10                   # x, y, z of the arm's end, front x, front z, mount, head, transformer, street, foot
-enum {R_TX = 1, R_LIGHT = 2, R_FUSE = 4, R_RECLOSER = 8, R_TIE = 16, R_RISER = 32, R_CAP = 64}
+enum {R_TX = 1, R_LIGHT = 2, R_FUSE = 4, R_RECLOSER = 8, R_TIE = 16, R_RISER = 32, R_CAP = 64, R_HIGH = 128}
 enum {OK, DEAD, CYCLING, DAY, DIM, VIOLET, GONE}
 const WIDE := 128                   # transformers to a row of the state picture
 
@@ -27,6 +27,8 @@ var subs: Array
 var feeders: Array
 var secs: Array
 var ties: Array
+var loops: Array = []               # of buried lines, where a map has them: {name, tx: its cabinets in a row, open: which is left open, gear: a place at either end}
+var high := {}                      # the line to the substations, where a map has one: {kv, at: places of 6 numbers, spans: two and two}
 var poles := PackedFloat32Array()
 var tx := PackedFloat32Array()
 var lights := PackedFloat32Array()
@@ -46,6 +48,7 @@ var _poles_in := {}
 var _lights_in := {}
 var _spans_in := {}
 var _drops_in := {}
+var _high_in := {}
 var _lock := Mutex.new()            # held for whatever the main thread changes and the loading of a square reads
 var _image: Image
 var _state: ImageTexture
@@ -66,6 +69,11 @@ static func open(dir: String, w: World) -> PowerGrid:
 	g.feeders = d.feeders
 	g.secs = d.secs
 	g.ties = d.ties
+	g.loops = d.get("loops", [])
+	g.high = d.get("high", {})
+	for i in g.high.get("spans", []).size() / 2:
+		var q := g.high_at(int(g.high.spans[i * 2])).origin
+		g._file(g._high_in, q.x, q.z, i)
 	g.poles = PackedFloat32Array(d.poles)
 	g.tx = PackedFloat32Array(d.tx)
 	g.lights = PackedFloat32Array(d.lights)
@@ -133,10 +141,24 @@ func pole_parts(i: int) -> Array:
 	var out := ["pole_utility" if three(i) else "pole_single"]
 	if r & R_TX:
 		out.append(can_prefab(tx_of_pole(i)))
-	for q: Array in [[R_LIGHT, "line_arm"], [R_FUSE, "line_fuse"], [R_RECLOSER, "line_recloser"], [R_TIE, "line_tie"], [R_RISER, "line_riser"], [R_CAP, "line_cap"]]:
+	for q: Array in [[R_LIGHT, "line_arm"], [R_FUSE, "line_fuse"], [R_RECLOSER, "line_recloser"], [R_TIE, "line_tie"], [R_RISER, "line_riser"], [R_CAP, "line_cap"], [R_HIGH, "pole_high"]]:
 		if r & int(q[0]):
 			out.append(q[1])
 	return out
+
+
+## Where the high line is held up, by its number: 0 a wooden pole, 1 a steel one, 2 the frame of a substation.
+func high_at(i: int) -> Transform3D:
+	var a: Array = high.at.slice(i * 6, i * 6 + 6)
+	return Transform3D(Basis.looking_at(Vector3(a[3], 0, a[4]), Vector3.UP), Vector3(a[0], a[1], a[2]))
+
+
+## Its three wires there, the lowest first.
+func high_hooks(i: int) -> Array:
+	var t := high_at(i)
+	if int(high.at[i * 6 + 5]) == 2:
+		return [t * Vector3(-0.4, 13.3, 0), t * Vector3(0.4, 15.5, 0), t * Vector3(-0.4, 17.7, 0)]
+	return [t * Vector3(0, 14.3, -0.86), t * Vector3(0, 16.1, 0.86), t * Vector3(0, 17.9, -0.86)]
 
 
 func tx_of_pole(i: int) -> int:
@@ -210,6 +232,11 @@ func tx_kind(i: int) -> int:
 
 func tx_kva(i: int) -> float:
 	return tx[i * TX + 6]
+
+
+## Whether a cabinet is one of a loop of houses.
+func in_loop(i: int) -> bool:
+	return loops.any(func(l: Dictionary) -> bool: return i >= int(l.tx[0]) and i <= int(l.tx[-1]))
 
 
 func tx_sec(i: int) -> int:
@@ -547,6 +574,11 @@ func wires(k: Vector2i) -> ArrayMesh:
 		var a := spans[s * 2]
 		var b := spans[s * 2 + 1]
 		_span(v, uv, a, b, three(a) and three(b), down)
+	for s: int in _high_in.get(k, PackedInt32Array()):
+		var p := high_hooks(int(high.spans[s * 2]))
+		var q := high_hooks(int(high.spans[s * 2 + 1]))
+		for n in 3:
+			_wire(v, uv, p[n], q[n], 0.018, 0.015, 8)
 	for d: int in _drops_in.get(k, PackedInt32Array()):
 		var i := int(drops[d * 4])
 		if not down.has("drop%d" % d):
