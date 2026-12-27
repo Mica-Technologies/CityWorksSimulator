@@ -340,8 +340,8 @@ static func frame(s: Solid, rear: float, back: float) -> void:
 		s.turned(Vector3(x, 0.60, rear + 0.24), Vector3.BACK, [Vector2(0.0, -0.09), Vector2(0.085, -0.08), Vector2(0.09, 0.07), Vector2(0.03, 0.09), Vector2(0.0, 0.10)], "frame", 14)
 
 
-## The cab and the wheels as they look from far away.
-static func far(s: Solid, rear: float) -> void:
+## The cab and the wheels as they look from far away. `low`: where the stripe on the door begins.
+static func far(s: Solid, rear: float, low := 1.255) -> void:
 	var mid := func(p: Vector3) -> Vector3: return Vector3(p.x * 0.55, 0.55, clampf(p.z, -3.5, -3.0))
 	for k: float in [-1.0, 1.0]:
 		grid(s, "white", 6, 8, func(u: float, v: float) -> Vector3: return _skin(k, u, v), mid)
@@ -350,13 +350,13 @@ static func far(s: Solid, rear: float) -> void:
 			return _face(q.x * k, lerpf(q.y, 0.66, u), q.y), func(p: Vector3) -> Vector3: return Vector3(p.x * 0.8, 1.0, p.z + 0.6))
 		s.span(Vector3(minf(k * 0.72, k * 1.06), 0.82, NOSE + 0.02), Vector3(maxf(k * 0.72, k * 1.06), 0.94, NOSE + 0.12), "lens", 0.0)
 	s.span(Vector3(-0.56, 0.74, NOSE - 0.09), Vector3(0.56, 1.34, NOSE - 0.05), "#4a4d50:0.6", 0.0)
-	s.span(Vector3(-1.15, 0.40, NOSE - 0.18), Vector3(1.15, 0.67, NOSE + 0.1), GREY, 0.0)
+	s.span(Vector3(-1.09, 0.42, NOSE - 0.12), Vector3(1.09, 0.67, NOSE + 0.1), GREY, 0.0)
 	s.span(Vector3(-WIDE, SILL - 0.13, GLASS), Vector3(WIDE, BELT, BACK), "white", 0.0)
 	s.span(Vector3(-WIDE + 0.05, BELT, GLASS + 0.12), Vector3(WIDE - 0.05, ROOF - 0.13, GLASS + 1.12), "#14181c:0.2", 0.0)
 	s.span(Vector3(-WIDE + 0.05, BELT, GLASS + 1.12), Vector3(WIDE - 0.05, ROOF - 0.13, BACK), "white", 0.0)
 	s.span(Vector3(-WIDE + 0.07, ROOF - 0.13, GLASS + 0.2), Vector3(WIDE - 0.07, ROOF, BACK), "white", 0.0)
 	for k: float in [-1.0, 1.0]:
-		s.span(Vector3(minf(k * WIDE, k * (WIDE + 0.01)), 1.255, GLASS), Vector3(maxf(k * WIDE, k * (WIDE + 0.01)), 1.385, BACK), "#e2580a:0.35", 0.0)
+		s.span(Vector3(minf(k * WIDE, k * (WIDE + 0.01)), low, GLASS), Vector3(maxf(k * WIDE, k * (WIDE + 0.01)), low + 0.13, BACK), "#e2580a:0.35", 0.0)
 		s.span(Vector3(minf(k * 1.19, k * 1.39), BELT, GLASS + 0.05), Vector3(maxf(k * 1.19, k * 1.39), BELT + 0.66, GLASS + 0.15), "trim", 0.0)
 		for z: float in [AXLE, rear]:
 			var w := 0.28 if z == AXLE else 0.60

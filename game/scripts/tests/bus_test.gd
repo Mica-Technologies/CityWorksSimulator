@@ -1009,8 +1009,9 @@ func _signs() -> void:
 	v.bank = PhraseBank.new()
 	if v.bank.open(map_id):
 		var dumb := net.stops.filter(func(x: Dictionary) -> bool: return v.parts(x.name).is_empty()).map(func(x: Dictionary) -> String: return x.name)
-		print("  %d of %d stops are called out by voice; not: %s" % [net.stops.size() - dumb.size(), net.stops.size(), dumb])
-		check(dumb.size() * 5 < net.stops.size(), "nearly every stop can be said")
+		check(dumb.is_empty(), "every stop can be said: %s" % [dumb])
+		var said := v.parts(net.stops[0].name, true)
+		check(said.size() == 3 and said[0] == "Next stop," and said[2].begins_with("This is the last stop") and said.all(func(t: String) -> bool: return v.bank.stream("works", t) != null), "and the last one with its goodbye: %s" % [said])
 	v.free()
 	# Each turn of a detour has its sign.
 	for r: Dictionary in net.routes:

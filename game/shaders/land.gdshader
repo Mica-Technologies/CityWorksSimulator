@@ -6,6 +6,9 @@ uniform int kind = 0;
 // On a slab of its own rather than in the ground of the map: where it is, and how old.
 uniform bool placed = false;
 uniform float age_of = 0.35;
+// Of a desert. The ground is soil, gravel and packed earth: uv2 = how wild (or which gravel), how bare; below
+// nothing it is watered lawn.
+uniform float dry = 0.0;
 varying vec3 wp;
 
 void vertex() { wp = placed ? (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz : VERTEX; }
@@ -20,6 +23,8 @@ void fragment() {
 	float dist = -VERTEX.z;
 	// At the very edge of a triangle these can run past what was put in.
 	vec2 mixed = placed ? vec2(age_of, 0.0) : clamp(UV2, 0.0, 1.0);
+	float lush = 1.0;
+	if (dry > 0.0) lush = placed ? 0.0 : smoothstep(-0.25, -0.65, UV2.x);
 	float near = 1.0 - smoothstep(12.0, 60.0, dist);
 	vec3 col = vec3(0.5);
 	float rough = 0.9;
@@ -31,6 +36,8 @@ void fragment() {
 		col = mix(vec3(0.030, 0.031, 0.033), vec3(0.118, 0.115, 0.110), age);
 		col *= 0.90 + 0.16 * mid + 0.22 * (broad - 0.5);
 		col *= mix(1.0, 0.45 + 1.1 * grain, 0.25 + 0.75 * near);
+		// Bleached by the sun, with sand blown over it.
+		if (dry > 0.0) col = mix(col * 1.05, vec3(0.15, 0.118, 0.082), 0.05 + 0.16 * smoothstep(0.55, 0.80, mid));
 		// Cracks, sealed with black tar on the older streets.
 		float crack = texture(noise_tex, p * 0.035 + vec2(mid * 0.05)).b;
 		float c = smoothstep(0.022, 0.006, crack) * smoothstep(0.50, 0.95, age + (broad - 0.5) * 1.1);
@@ -74,7 +81,29 @@ void fragment() {
 		col = lawn(p, broad, mid);
 		col *= 0.58 + 0.80 * mix(0.5, blade, 0.3 + 0.7 * near);
 		if (up_close > 0.0) slope = (stones(p, 0.55) * 0.35 + lumps(p, 1.3) * 0.16);
-		if (kind == 4) {
+		if (dry > 0.0) {
+			float stone = texture(noise_tex, p * 0.63).g;
+			vec3 soil = mix(vec3(0.200, 0.136, 0.078), vec3(0.268, 0.196, 0.122), mid);
+			soil = mix(soil, vec3(0.180, 0.106, 0.058), smoothstep(0.45, 0.75, broad) * 0.65);
+			soil *= mix(1.0, 0.66 + 0.68 * mix(stone, grain, 0.5), 0.25 + 0.75 * near);
+			if (kind == 4) {
+				// Scrub too far off to be planted: dark spots, thicker where it is wild.
+				float spot = texture(noise_tex, p * 0.0043).g * 0.7 + texture(noise_tex, p * 0.0117 + 0.37).g * 0.3;
+				float far_ = smoothstep(130.0, 260.0, dist);
+				soil = mix(soil, vec3(0.070, 0.066, 0.034), smoothstep(0.58 - 0.10 * mixed.x, 0.66 - 0.08 * mixed.x, spot) * 0.8 * far_ * smoothstep(0.1, 0.4, mixed.x));
+				vec3 bare = mix(vec3(0.195, 0.165, 0.128), vec3(0.240, 0.205, 0.158), broad) * (0.78 + 0.44 * grain);
+				soil = mix(soil, bare, mixed.y);
+				float steep = 1.0 - smoothstep(0.72, 0.88, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz).y);
+				soil = mix(soil, vec3(0.20, 0.15, 0.105) * (0.6 + 0.7 * grain), steep * 0.8);
+			} else {
+				// Gravel, a color to a lot: tan, gray, rose, brown.
+				float t = placed ? 0.1 : mixed.x;
+				vec3 rock = t < 0.3 ? vec3(0.275, 0.205, 0.130) : (t < 0.55 ? vec3(0.215, 0.195, 0.168) : (t < 0.8 ? vec3(0.265, 0.155, 0.105) : vec3(0.170, 0.120, 0.080)));
+				soil = rock * (0.82 + 0.30 * mid) * mix(1.0, 0.45 + 1.10 * stone, 0.35 + 0.65 * near);
+			}
+			col = mix(soil, col * vec3(0.92, 0.88, 0.78), lush);
+			if (up_close > 0.0) slope = mix(stones(p, kind == 3 ? 0.42 : 0.75) * (kind == 3 ? 0.42 : 0.22) + lumps(p, 2.1) * 0.12, slope, lush);
+		} else if (kind == 4) {
 			vec3 litter = mix(vec3(0.072, 0.052, 0.030), vec3(0.040, 0.047, 0.020), mid) * (0.6 + 0.8 * blade);
 			vec3 yard = mix(vec3(0.115, 0.112, 0.107), vec3(0.17, 0.163, 0.15), smoothstep(0.35, 0.7, broad)) * (0.75 + 0.5 * grain);
 			col = mix(col, litter, mixed.x);
