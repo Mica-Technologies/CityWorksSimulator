@@ -13,6 +13,9 @@ static func plan(kind: String, from: Dictionary) -> Dictionary:
 		d.detection.kind = SEES[kind]
 	elif kind.begins_with("rail"):
 		d.rail = {"x": 0, "phase": int(d.approaches[0].phase), "omit": [], "room": 20.0, "green": 16.0}
+		# One tied to a railroad always has batteries, so it has a cabinet for them.
+		if d.cabinet.has("bbs"):
+			d.cabinet.bbs = true
 	elif kind == "bike_min":
 		# A path beside the street of phase 2, with a face of its own.
 		var a: Dictionary = d.approaches.filter(func(q: Dictionary) -> bool: return int(q.phase) == 2)[0]
