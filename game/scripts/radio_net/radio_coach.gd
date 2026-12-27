@@ -152,7 +152,7 @@ func _make() -> void:
 
 
 func _shop() -> void:
-	_add("drive", is_instance_valid(trade.shop) and crew.far(_job) < 60.0, ["drive"], "Go to %s, at the back of headquarters." % trade.company, "{map} shows the way. \"Skip the drive\" on the job page takes you straight there.", "", crew.base().at(14.0, 1.0, 6.0))
+	_add("drive", is_instance_valid(trade.shop) and crew.far(_job) < 60.0, ["drive"], "Go to %s, at the back of headquarters." % trade.company, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you straight there.", "", crew.base().at(14.0, 1.0, 6.0))
 	if not is_instance_valid(trade.shop):
 		_add("wait", false, ["wait"], "Wait a moment for the shop.")
 		return
@@ -270,7 +270,7 @@ func _site() -> void:
 			_at("up:dish", "aim", absf(float(r.link.aim)) <= 0.5, "use", "dish", "Swing the dish a little at a time, and go past the first peak.", "A dish picks up a little to each side of where it's aimed. The true peak is much higher: near -42.", "On the true peak")
 			_at("up:dish", "bolts", r.link.bolts, "hold", "dish", "Tighten the bolts.", "", "Bolts tight")
 		"air":
-			_measure("in", "lead", "Meter the temperature.", "Above 35 degrees the drawers start turning themselves off.", "Near 40 degrees in here")
+			_measure("in", "lead", "Meter the temperature.", "Above 95 °F the drawers start turning themselves off.", "Over 100 °F in here")
 			_at("in", "lead", ok or int(r.air.lead) == 2, "use", "lead", "Switch the lead to the other air conditioner.", "Cool the place down first, then find out why it got hot.", "Number 2 cools the shelter")
 			_measure("yard", "air1", "Meter the capacitor in number 1, outside.", "The fan runs but the compressor doesn't. That's almost always the capacitor.", "4 microfarads of 40")
 			_need("r_capacitor", ok)
