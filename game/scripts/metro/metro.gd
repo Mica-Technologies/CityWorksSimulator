@@ -399,7 +399,7 @@ func stand_up() -> void:
 
 ## Help at the foot of the view for somebody riding along.
 func hints() -> Array:
-	return [["%s %s" % [Keys.title("forward"), Keys.title("back")], "walk about"], [Keys.title("run"), "walk faster"], [Keys.title("phone"), "phone"]]
+	return [[Keys.both("forward", "back"), "walk about"], [Keys.title("run"), "walk faster"], [Keys.title("phone"), "phone"]]
 
 
 # ---------------------------------------------------------------- on the tracks

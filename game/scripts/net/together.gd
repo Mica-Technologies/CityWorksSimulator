@@ -12,6 +12,7 @@ var _box := VBoxContainer.new()
 var _rows: Array = []                # [row, when it came]
 var _found: VBoxContainer
 var _look := 0.0
+var _tall := INF                     # the room there is for the messages
 
 
 func _ready() -> void:
@@ -45,6 +46,24 @@ func _ready() -> void:
 	Party.found.connect(_list)
 
 
+## The messages and the line to write one, with their lower left corner at a place in the view. The oldest ones make way
+## when there is no more room than this.
+func stand(at: Vector2, wide: float, tall: float) -> void:
+	_tall = tall
+	_box.offset_left = at.x
+	_box.offset_right = at.x
+	_box.offset_bottom = at.y - _box.get_viewport_rect().size.y
+	_box.offset_top = _box.offset_bottom
+	if not is_equal_approx(_box.custom_minimum_size.x, wide):
+		_box.custom_minimum_size.x = wide
+		for r: Array in _rows:
+			r[0].custom_minimum_size.x = wide
+	var left := tall - (28.0 if _talk.visible else 0.0) - (44.0 if _line.visible else 0.0)
+	for i in range(_rows.size() - 1, -1, -1):
+		left -= _rows[i][0].get_combined_minimum_size().y + 4.0
+		_rows[i][0].visible = left >= 0.0
+
+
 func _outline(l: Label) -> void:
 	l.add_theme_constant_override("outline_size", 6)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
@@ -55,9 +74,12 @@ func _said(from: String, text: String, kind: String) -> void:
 		if game.started:
 			GameState.toast.emit(text, kind)
 		return
+	if _tall < 64.0:
+		GameState.toast.emit("%s: %s" % [from, text], "info")
+		return
 	var l := UI.label("%s: %s" % [from, text], 18, UI.DARK.TEXT)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = 460
+	l.custom_minimum_size.x = _box.custom_minimum_size.x
 	_outline(l)
 	_log.add_child(l)
 	_rows.append([l, Party.now()])
@@ -133,9 +155,9 @@ func _changed() -> void:
 			_found = null
 			game.windows.show_("title")
 		else:
-			game.windows.show_("together")
+			game.windows.again()
 	elif game.windows.open_ == "title":
-		game.windows.show_("title")
+		game.windows.again()
 
 
 func page() -> void:
@@ -148,6 +170,8 @@ func page() -> void:
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(l)
 	head.add_child(w._button("Back", back))
+	var foot := v
+	v = w._scroll_if_long(v)
 	if Party.trouble != "":
 		var t := w._words(Party.trouble, 18, UI.AMBER)
 		v.add_child(t)
@@ -215,7 +239,7 @@ func page() -> void:
 			row.add_child(w._button("Remove", func() -> void: Party.turn_out(id)))
 	DispatchPages.board(v, game)
 	v.add_child(w._words("%s messages everyone. Hold %s to talk to people near you, or %s for the radio." % [Keys.title("chat"), Keys.title("talk"), Keys.title("talk_radio")], 17, UI.MUTED))
-	v.add_child(w._button("Close it to the network" if Party.host else "Leave this company", func() -> void:
+	foot.add_child(w._button("Close it to the network" if Party.host else "Leave this company", func() -> void:
 		if not Party.host and game.started:
 			game.work.save()
 		Party.leave(), false, "quit"))
@@ -224,7 +248,11 @@ func page() -> void:
 func _list() -> void:
 	if _found == null or not is_instance_valid(_found):
 		return
+	# The list is drawn again every other second: the keyboard stays on the company it was on.
+	var on := _found.get_viewport().gui_get_focus_owner()
+	var at := str(on.get_meta("at", "")) if on and _found.is_ancestor_of(on) else ""
 	for c in _found.get_children():
+		_found.remove_child(c)
 		c.queue_free()
 	if Party.list.is_empty():
 		_found.add_child(UI.label("Looking…", 18, UI.MUTED))
@@ -234,4 +262,7 @@ func _list() -> void:
 		var b := game.windows._button("%s    %s    %d here%s" % [q.name, q.map, q.people, "" if same else "    version %s" % q.version], func() -> void: Party.join(a), false, "briefcase")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = not same
+		b.set_meta("at", a)
 		_found.add_child(b)
+		if a == at and same:
+			b.grab_focus()

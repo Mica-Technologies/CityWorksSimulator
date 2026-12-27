@@ -120,7 +120,7 @@ func _do(c: WaterCoach) -> void:
 		g.truck.set_cones(true)
 		return
 	var at: Vector3 = c.where()
-	Kit.tool = {"turn": "keys", "gauge": "meter", "mark": "meter"}.get(s.act[0], "hands")
+	Kit.tool = {"turn": "keys", "hook": "keys", "gauge": "meter", "mark": "meter"}.get(s.act[0], "hands")
 	# Step up to it from whichever side is free.
 	for k in 8:
 		var a := k * TAU / 8.0
