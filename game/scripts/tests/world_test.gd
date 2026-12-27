@@ -61,6 +61,8 @@ func _ready() -> void:
 	_flow()
 	_closed_block()
 	await _set_down()
+	await _level()
+	await _off_walk()
 	if small:
 		print("  a small map: two and four players far apart are left out, as no four places are far enough from each other")
 	else:
@@ -114,6 +116,136 @@ func _set_down() -> void:
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	GameState.truck = null
 	t.free()
+
+
+## Cars and riders go through a junction on the pavement: neither over it nor under it, on a slope too. The steepest
+## junctions of the map are looked at, and the steepest that riders have a lane or a path of their own to.
+func _level() -> void:
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	var steep: Array = []
+	for i in world.net.nodes.size():
+		var n: Dictionary = world.net.nodes[i]
+		if n.ctl in ["gate", "bulb"] or n.legs.size() < 3:
+			continue
+		var lo := 1e9
+		var hi := -1e9
+		for l: Dictionary in n.legs:
+			var e: Dictionary = world.net.edges[int(l.e)]
+			var up: float = (world.net.nodes[int(e.b if int(l.end) == 0 else e.a)].p[1] - n.p[1]) / float(e.len)
+			lo = minf(lo, up)
+			hi = maxf(hi, up)
+		var bikes: bool = n.legs.any(func(l: Dictionary) -> bool: return world.net.edges[int(l.e)].get("bike") != null)
+		if hi > lo:
+			steep.append([hi - lo, i, bikes])
+	steep.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var list: Array = steep.slice(0, 4)
+	list.append_array(steep.filter(func(q: Array) -> bool: return q[2] and not list.has(q)).slice(0, 4))
+	var off := {"cars": [0, 0, 0.0, ""], "riders": [0, 0, 0.0, ""]}
+	var look := func(kind: String, pts: PackedVector3Array, node: int) -> void:
+		var o: Array = off[kind]
+		for i in pts.size() - 1:
+			for k in 3:
+				var p := pts[i].lerp(pts[i + 1], k / 3.0)
+				var d := p.y - world.ground(p, -99.0, p.y + 2.5)
+				o[0] += 1
+				o[1] += int(absf(d) > 0.06)
+				if absf(d) > absf(o[2]):
+					o[2] = d
+					o[3] = "%s near %s" % [" at ".join(world.net.nodes[node].legs.map(func(l: Dictionary) -> String: return world.net.edges[int(l.e)].name)), p.round()]
+	for q: Array in list:
+		var n: Dictionary = world.net.nodes[q[1]]
+		world.focus = Vector3(n.p[0], n.p[1], n.p[2])
+		await _settle()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for id: int in traffic._into[q[1]]:
+			for w: Dictionary in traffic.lane(id).next:
+				look.call("cars", w.pts, q[1])
+		for l: Dictionary in n.legs:
+			var t := traffic.riders.track(int(l.e) * 2 + 1 - int(l.end))
+			if t == null:
+				continue
+			for w: Dictionary in traffic.riders._ways(t):
+				look.call("riders", w.pts, q[1])
+	for kind: String in off:
+		var o: Array = off[kind]
+		print("  %s through %d junctions, %d places: %d off the pavement, the worst %.2f m, %s" % [kind, list.size(), o[0], o[1], o[2], o[3]])
+		check(o[0] > 100 and o[1] == 0, "%s keep to the pavement in a junction: %d of %d places are off it by more than 6 cm" % [kind, o[1], o[0]])
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## A truck whose rear wheels are off the back of a corner's sidewalk drives out by itself. Behind a walk the lawn once lay
+## half a meter lower: the wheels went in, and the edge of the walk was a wall before the truck.
+func _off_walk() -> void:
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	var t := Truck.new()
+	t.world = world
+	add_child(t)
+	t.set_physics_process(false)
+	GameState.truck = t
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.3, 1.2, 14.0)
+	var tried := 0
+	var held: Array = []
+	var nodes: Array = range(world.net.nodes.size()).filter(func(i: int) -> bool: return world.net.nodes[i].ctl == "stop" and world.net.nodes[i].legs.size() > 2)
+	# In a map with a yard for the line crew, the corners nearest to it: that is where they drove off the walk.
+	var yard: Array = (world.net.get("premises", []) as Array).filter(func(p: Dictionary) -> bool: return p.id == "power")
+	if not yard.is_empty():
+		var o := Vector2(yard[0].origin[0], yard[0].origin[2])
+		nodes.sort_custom(func(a: int, b: int) -> bool: return Vector2(world.net.nodes[a].p[0], world.net.nodes[a].p[2]).distance_squared_to(o) < Vector2(world.net.nodes[b].p[0], world.net.nodes[b].p[2]).distance_squared_to(o))
+	for i: int in nodes.slice(0, 14):
+		var n: Dictionary = world.net.nodes[i]
+		var mid := Vector3(n.p[0], n.p[1], n.p[2])
+		world.focus = mid
+		await _settle()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for k in n.legs.size():
+			var a := Vector2(n.legs[k].d[0], n.legs[k].d[1])
+			for l: Dictionary in n.legs:
+				var b := Vector2(l.d[0], l.d[1])
+				if absf(a.dot(b)) > 0.5 or a.cross(b) < 0.0:
+					continue
+				# Out from the middle through the corner, to where the pavement ends.
+				var way := (a + b).normalized()
+				var out := Vector3(way.x, 0, way.y)
+				var kerb := 0.0
+				var last := world.ground(mid, mid.y, mid.y + 2.0)
+				for q in range(4, 120):
+					var y := world.ground(mid + out * q * 0.2, mid.y, mid.y + 2.5)
+					if y - last > 0.09:
+						kerb = q * 0.2
+						last = y
+						break
+					last = y
+				if kerb == 0.0:
+					continue
+				var from := mid + out * (kerb + 2.2)
+				from.y = last
+				var look := PhysicsShapeQueryParameters3D.new()
+				look.shape = box
+				look.transform = Transform3D(Basis.looking_at(-out, Vector3.UP), Vector3(from.x, last + 1.5, from.z))
+				look.collision_mask = 3
+				look.exclude = [t.get_rid()]
+				if not get_world_3d().direct_space_state.intersect_shape(look, 1).is_empty():
+					continue                 # a pole or a tree is in the way
+				tried += 1
+				t.put(from, -out)
+				var low := last - world.ground(from + out * 2.2, mid.y, last + 1.5)
+				await get_tree().physics_frame       # a step takes the time of one of the engine's
+				for step in 240:
+					t.speed = maxf(t.speed, 0.02)
+					t.drive(1.0 / 60.0, 1.0, 0.0, false)
+					if t.global_position.distance_to(from) > 7.0:
+						break
+				var went := Vector2(t.global_position.x - from.x, t.global_position.z - from.z).length()
+				if went < 4.0:
+					held.append("%s: %.1f m, the lawn is %.2f m down" % [" at ".join(n.legs.map(func(q: Dictionary) -> String: return world.net.edges[int(q.e)].name)), went, low])
+	print("  off the back of a corner's sidewalk: %d of %d trucks are held there" % [held.size(), tried])
+	check(tried > (3 if small else 10) and held.is_empty(), "a truck with its rear wheels off a corner's sidewalk drives out: %d of %d do not: %s" % [held.size(), tried, held.slice(0, 5)])
+	GameState.truck = null
+	t.free()
+	world.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## What is on the pavement of a signal: its name, the height it is at, and the height of what is under it.

@@ -41,6 +41,17 @@ func _ready() -> void:
 	rotation.y = person.yaw
 
 
+## Whether there is a body to see: it is made on another thread.
+func there() -> bool:
+	return _who != null and _who.ready_
+
+
+## Across a building nobody makes out a shadow on its floor, and a school has a hundred and fifty of them to draw.
+func throw_shadow(on: bool) -> void:
+	if _who and _who.shade != on:
+		_who.shade = on
+
+
 ## Few people ever hold one, so it is made when it is first wanted.
 func _take_up() -> void:
 	# An extinguisher in the right hand, and its discharge while they squeeze.

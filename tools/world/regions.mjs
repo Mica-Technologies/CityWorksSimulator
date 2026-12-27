@@ -12,12 +12,13 @@ const SIZE = 1000;
 function sort(world) {
 	const by = new Map(), at = (p) => {
 		const k = `${Math.floor((p[0] + world.half) / SIZE)}_${Math.floor((p[2] + world.half) / SIZE)}`;
-		if (!by.has(k)) by.set(k, { lanes: [], on: [], bikes: [] });
+		if (!by.has(k)) by.set(k, { lanes: [], on: [], bikes: [], roads: [] });
 		return by.get(k);
 	};
 	world.lanes.forEach((l, id) => at(world.nodes[world.edges[l.e].a].p).lanes.push([id, l]));
 	world.signals.forEach((s, id) => { if (s.crosswalks.length) at(s.p).on.push([id, s]); });
 	world.edges.forEach((e, id) => { if (e.bike) at(world.nodes[e.a].p).bikes.push([id, e]); });
+	world.nodes.forEach((n, id) => { if (n.road) at(n.p).roads.push([id, n]); });
 	return by;
 }
 
@@ -32,6 +33,8 @@ export function writeRegions(dir, world) {
 			// Of each lane its number, then how many points it has and each way on from it.
 			lanes: q.lanes.map(([id, l]) => [id, put(l.p), ...l.next.map((w) => put(w.p))]),
 			bikes: q.bikes.map(([id, e]) => [id, ...e.bike.t.map(put)]),
+			// The pavement of a junction: its middle, and then its edge all the way round.
+			roads: q.roads.map(([id, n]) => [id, put(n.road)]),
 			on: q.on.map(([id, s]) => [id, s.crosswalks.map((c) => c.on)]),
 		};
 		let json = Buffer.from(JSON.stringify(head));
@@ -54,6 +57,7 @@ export function writeRegions(dir, world) {
 		for (const w of l.next) delete w.p;
 	}
 	for (const e of world.edges) if (e.bike) delete e.bike.t;
+	for (const n of world.nodes) delete n.road;
 	for (const s of world.signals) for (const c of s.crosswalks) delete c.on;
 	world.regions = { size: SIZE, at };
 	return off;
@@ -71,6 +75,7 @@ export function readWorld(dir) {
 		const take = (points) => Array.from({ length: points * 3 }, () => { const v = Math.round(raw.readFloatLE(at) * 100) / 100; at += 4; return v; });
 		for (const [id, p, ...ways] of head.lanes) { const l = world.lanes[id]; l.p = take(p); ways.forEach((m, i) => { l.next[i].p = take(m); }); }
 		for (const [id, ...both] of head.bikes) world.edges[id].bike.t = both.map(take);
+		for (const [id, n] of head.roads || []) world.nodes[id].road = take(n);
 		for (const [id, on] of head.on) on.forEach((q, i) => { world.signals[id].crosswalks[i].on = q; });
 	}
 	return world;
