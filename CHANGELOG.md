@@ -42,6 +42,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
+  report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
   or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
   truck

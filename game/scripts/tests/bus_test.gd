@@ -837,6 +837,19 @@ func _mixed() -> void:
 				near = minf(near, a.position.distance_to(c.position))
 	check(near > 0.35, "and stand beside each other, not in each other: %.2f m" % near)
 	_done_with(q)
+	# A signal stays on while the bus waits for a gap, whatever the wheel does, and goes out after a turn.
+	for v: float in [0.0, 5.0]:
+		var b := _bus("forty")
+		b.speed = v
+		b.sys.turn = -1
+		for turn: float in [1.0, 0.0]:
+			for i in 180:
+				b.speed = v
+				b.drive(STEP, 0.0, turn, false)
+		check(b.sys.turn == (-1 if v == 0.0 else 0), "the left signal at %.0f m/s after the wheel came back: %d" % [v, b.sys.turn])
+		b.driver.free()
+		b.driver = null
+		b.queue_free()
 	# The key for what somebody asks for.
 	var h := BusHelp.new()
 	add_child(h)
