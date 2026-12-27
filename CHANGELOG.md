@@ -42,6 +42,7 @@ What has landed since the second pre-release.
 - **Paving:** the machines have a real seat, a desk with switches and levers, and a screen that says how fast you go and
   whether the drum, broom, spray bar, augers or water are on. The tack truck has a proper cab
 - **Parking enforcement:** the floor of the car no longer covers the cup and the papers beside you
+- **City bus:** a school class gets on in one go, each on the heels of the one before, so the bus doesn't stand there as long
 - The road work and traffic control trucks take less out of the computer, near by and down the street
 - The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood
 - The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
@@ -64,6 +65,8 @@ What has landed since the second pre-release.
 
 - About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
 - Drivers no longer go on at a yellow light when they would reach the line after it turns red
+- **City bus:** a driver who stopped close before railroad tracks could still lose points for not stopping. How far along its
+  street the bus is was up to 6 meters off
 - **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
   report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
@@ -74,6 +77,8 @@ What has landed since the second pre-release.
 - **Recovery operator:** the winch stops and tells you when the car is caught on something or about to tip over beside the bed.
   If you can't get it any farther, call the yard for a hand from the Jobs page. That costs you a few points
 - **Recovery operator:** skipping the drive no longer puts your truck on top of a parked car
+- The city's tow truck comes to a crash even when one of the cars was thrown far down the street, and fetches that one too
+- A crash you called a tow truck for can always be closed, even where no truck finds a way into the street
 - **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
   auction
 - **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
