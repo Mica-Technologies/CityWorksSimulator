@@ -866,7 +866,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		// and two in three have batteries in a cabinet at the side.
 		const away = right(cab.face), out = dot(away, sub([cab.p[0], cab.p[2]], n.p)) > 0 ? 1 : -1;
 		cab.kind = 'rack_west';
-		cab.service = P3(add([cab.p[0], cab.p[2]], mul(away, out * 2.6)), 0.1);
+		cab.service = P3(aside(add([cab.p[0], cab.p[2]], mul(away, out * 2.6))), 0.1);
 		cab.bbs = hash2(n.id, 23, 41) < 0.67;
 	}
 	const names = [legs[first].e.name, n.crossing || (legs[rest[0]] || legs[second]).e.name];
