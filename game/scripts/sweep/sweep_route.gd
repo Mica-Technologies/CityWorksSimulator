@@ -29,7 +29,7 @@ static func plan(index: SnowField, home: Vector2, rng: RandomNumberGenerator, cl
 	for e: int in r.stretch(list[rng.randi() % list.size()], most):
 		var d: Dictionary = index.net.edges[e]
 		# The next block of the street may be a very long one.
-		if int(d.n) == 1 and not _posts(d) and (out.is_empty() or long + float(d.len) < most * 1.5):
+		if int(d.n) == 1 and not _posts(d) and index.hill(e) < SnowRoute.HILL and (out.is_empty() or long + float(d.len) < most * 1.5):
 			out.append(e)
 			long += float(d.len)
 	return out
