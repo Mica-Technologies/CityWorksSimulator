@@ -284,3 +284,52 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 **A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.
+
+## Sources for buried lines, desert faults, wet hydrants, pressure zones and purple pipe
+
+Facts and sizes only; no text or drawing was taken over.
+
+- Wet-barrel hydrants: AWWA C503. Full of water at all times, a valve of its own at each outlet, for places without frost.
+  That they break at a flange and have a gate valve of their own in the street is in
+  [San Diego's specification 15118](https://www.sandiego.gov/sites/default/files/legacy/mwwd/business/cwpspecs/pdf/15118.pdf).
+- Pad-mounted cabinets: utilities ask for about 10 ft clear in front of the doors and 3 ft at the sides and back, as in
+  [PG&E's document 051122](https://www.pge.com/content/dam/pge/docs/account/service-requests/051122-r-22-clearances-and-location-requirements-for-enclosures-pads-and-underground-equipment.pdf).
+  Ours have their doors to the street.
+- Loops: the [Underground Distribution System Design Guide](https://www.cooperative.com/programs-services/bts/Documents/Reports/03-08UnderDistSystemDesignGuide.pdf)
+  of the rural electric cooperatives (2008). The loop is open at one place; the bad stretch is taken off at both ends and
+  the open place closed, so that everybody has power before the repair (section 1). Both ends have to hang on the same
+  feeder and the same phase. The bad stretch lies between the last indicator that tripped and the first that did not
+  (section 3). Its example has 13 transformers for 75 lots, about six customers each, and a cabinet takes eight house
+  cables at most. Our cabinets have up to seven customers. It gives no distance in feet: our 60 m follow from three
+  lots or so on each side of the street.
+- The order for the clearance: OSHA [29 CFR 1910.269](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.269)
+  (m)(3) and (n)(5) and (6). Ask, open and tag, test, ground with the ground's own end first. Afterwards the grounds come
+  off, line end first, then the crew reports that everybody is clear, and only then does the power go back on.
+- Pressure zones: the [Uniform Design and Construction Standards](https://www.lvvwd.com/assets/pdf/udacs-2025.pdf) of the
+  water agencies around Las Vegas (2025), 2.01: 45 to 100 psi at rest, and at least 20 psi on the day of a fire. The build
+  gives the highest ground of a zone 45 psi.
+- Reducing valves: [Singer's troubleshooting charts](https://www.singervalve.com/hubfs/Whitepapers/Singer-Valve-Troubleshooting-Charts.pdf)
+  and the [AWWA Pacific Northwest section's slides](https://pnws-awwa.org/wp-content/uploads/2024/06/Hands-On-With-Hydraulic-Control-Valves-Part-3-Troubleshooting.pdf).
+  A torn diaphragm or a clogged strainer keeps the valve from closing; a pilot that can't let water out of the cover keeps it
+  from opening. Turning the screw in raises the pressure, and the two gauges are read while it is set.
+- Reclaimed water: the two halves of the check, with at least an hour each, are in
+  [San Luis Obispo County's procedure](https://www.slocounty.ca.gov/departments/health-agency/public-health/environmental-health-services/forms-documents/reference-materials/drinking-water-protection-reference-documents/cross-connection-reference-materials/cross-connection-test-procedures).
+  Every four years, and "do not drink" signs: [San Diego County's manual](https://www.sandiegocounty.gov/content/dam/sdc/deh/lwqd/recycled%20water%20manual-all.pdf).
+  Purple pipe: California Health and Safety Code 116815. The 10 ft between the mains: [San Jose's notes](https://sanjoseca.gov/home/showpublisheddocument/107573/638373665858100000).
+  In the game one person does the check; there it takes a certified specialist. The pressures and the flushing afterwards are ours.
+- Pole-top fires: [Western Power](https://www.westernpower.com.au/safety/pole-top-fires/). Dust on the insulators, wet from
+  mist or drizzle, carries current that lights the pole; a heavy rain washes it off. That the line is still live while
+  it burns is our choice; there the fire can put it out as well.
+- Foil balloons: [SDG&E](https://sdgetoday.com/news/mylar-balloons-cause-another-power-outage). The skin conducts, and one
+  in the wires can black out a neighborhood. Only the utility takes it down.
+- A car in a cabinet: [Duke Energy's sheet for first responders](https://safety.duke-energy.com/firstresponders/wp-content/uploads/2025/01/14974_duke_fr_email).
+  People in the car stay in it unless they can drive off, and nobody goes near until the utility gives the all clear.
+  The sheet asks for 100 ft; our barrier stands closer, so that it fits on the sidewalk. The order of the switching is ours.
+- The high line: [Great River Energy](https://greatriverenergy.com/?p=3106) gives 50 to 70 ft for single poles at 69 kV. Ours
+  are 61 ft. The length of the spans, the three posts over the wires that were there and the way through the streets are ours.
+- Not from a source, but from general knowledge of the trade: working a seized valve back and forth, counting its turns, and
+  looking for spiders before reaching into a meter box. The three places where the valve stops are ours.
+- Not from a source: how far the pressure of a zone falls with one of its stations shut (`WaterNet.LOST_FEED`), the turns of
+  the valves in a vault, and backing the pilot off before the water comes back.
+- Not from a source, but from general knowledge of the trade: looking into the middle cabinet first, pulling the far
+  elbow of a bad cable before the near one, and four to seven cabinets to a loop.
