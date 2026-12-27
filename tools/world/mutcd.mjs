@@ -153,6 +153,14 @@ export function check(sig, pack = packOf()) {
 		// 4I.05: the button within 5 ft of the outside of the crosswalk and 1.5 to 10 ft from the kerb.
 		for (const q of mine) if (q.button) { const [s, o] = buttonAt(sig.poles[q.pole].p, c, q); if (!buttonOk(s, o, c)) one('should', '4I.05', `button ${(o / FT).toFixed(0)} ft from the middle of the crosswalk and ${(s / FT).toFixed(0)} ft from the curb`); }
 	}
+	// 4I.05: two buttons at a corner 10 ft apart, so that nobody takes one for the other, which those with a tone need
+	// all the more (4K.02). Where one stands has to show whose it is: beside its crosswalk, with room to face it from there.
+	const buttons = sig.peds.filter((q) => q.button);
+	buttons.forEach((q, i) => {
+		const c = sig.crosswalks.find((c) => c.leg === q.leg), p = sig.poles[q.pole].p;
+		if (c && buttonAt(p, c, q)[1] < 0.25) one('must', '4I.05', `the button for ${q.phase} stands in line with its crosswalk, and neither side of it shows whose it is`);
+		for (const r of buttons.slice(i + 1)) { const g = Math.hypot(p[0] - sig.poles[r.pole].p[0], p[2] - sig.poles[r.pole].p[2]) / FT; if (g < 10) one('should', '4I.05', `buttons for ${q.phase} and ${r.phase} ${g.toFixed(1)} ft apart`); }
+	});
 	// 4A.07: posts stand outside the lines of the crosswalk, not in the way of those who use it.
 	for (const c of sig.crosswalks) for (const [e, o] of [[c.a, c.b], [c.b, c.a]]) for (const q of sig.poles) {
 		const L = Math.hypot(e[0] - o[0], e[2] - o[2]), f = [(e[0] - o[0]) / L, (e[2] - o[2]) / L], x = q.p[0] - e[0], z = q.p[2] - e[2];
