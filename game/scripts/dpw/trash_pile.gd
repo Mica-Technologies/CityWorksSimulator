@@ -19,7 +19,7 @@ const BITS := {
 	"armchair": [[Vector3(0, -0.45, 0), Vector3(1, 0.55, 1)], [Vector3(0, 0.55, 0.66), Vector3(1, 0.45, 0.34)], [Vector3(-0.78, 0.25, 0), Vector3(0.22, 0.20, 1)], [Vector3(0.78, 0.25, 0), Vector3(0.22, 0.20, 1)]],
 }
 const G := 9.0
-const ROLLS := 3.0                   # seconds a thing may roll about on top of a heap
+const ROLLS := 2.0                   # seconds a thing may roll about on top of a heap
 
 var bodies: Array[Body] = []
 var side := 1.0                      # half the width
@@ -351,10 +351,10 @@ func step(dt: float) -> void:
 			var calm := 1.0 - 0.85 * clampf((q.age - 0.7) / 1.5, 0.0, 1.0)
 			if calm < 1.0:
 				q.p = was[i] + (q.p - was[i]) * calm
-			if (q.soft or q.tube) and lip > -INF and rim.is_empty() and q.lean != Vector3.ZERO and not q.held and q.rolls < ROLLS and (q.age > 0.4 or q.rolls > 0.0) and q.tight < 0.024 and q.load_ < 1.0 and q.p.y + q.reach(Vector3.UP) > lip + 0.05:
+			if not q.card and lip > -INF and rim.is_empty() and q.lean != Vector3.ZERO and not q.held and q.rolls < ROLLS and (q.age > 0.4 or q.rolls > 0.0) and q.tight < 0.024 and q.load_ < 1.0 and q.p.y + q.reach(Vector3.UP) > lip + 0.05:
 				_roll(q, dt)
 			# What the plate has too little room for turns upright, and does not lie down again meanwhile.
-			if not _walls(q):
+			if not _walls(q) and not _topple(q, dt):
 				_turn(q, dt * calm)
 			_inside_walls(q)
 		var went := q.p - was[i]
@@ -639,17 +639,38 @@ func _walls(q: Body) -> bool:
 	return turns
 
 
-## A bag or a can that comes to lie on top of the heap, higher than the edge of an open hopper, rolls down to where there
-## is still room beside it. When the heap is as high all round, it stays.
+## A bookcase that stands on end on top of a full hopper falls over, across the truck, where there is room for its length.
+func _topple(q: Body, dt: float) -> bool:
+	if q.soft or q.card or q.tube or q.held or lip == -INF or not rim.is_empty() or q.lean == Vector3.ZERO or q.rolls >= ROLLS or q.load_ >= 1.0 or q.p.y + q.reach(Vector3.UP) < lip + 0.20:
+		return false
+	var l := q.half.max_axis_index()
+	var along: Vector3 = q.b[l]
+	if absf(along.y) < 0.35 or q.half[l] > side * 0.95:
+		return false
+	if along.y < 0.0:
+		along = -along
+	# To the side it leans to already, or else to the middle.
+	var to := Vector3(signf(along.x) if absf(along.x) > 0.05 else (-1.0 if q.p.x > 0.0 else 1.0), 0, 0)
+	q.b = (Basis(along.cross(to).normalized(), dt * 1.8) * q.b).orthonormalized()
+	q.turned = true
+	q.rolls += dt
+	q.age = 0.0
+	q.still = 0
+	return true
+
+
+## What comes to lie on top of the heap, higher than the edge of an open hopper, slides off to where there is still room
+## beside it: a bag rolls down, and a dresser does not balance on a chair on a washing machine. When the heap is as high
+## all round, it stays.
 func _roll(q: Body, dt: float) -> void:
 	var under := q.p.y - q.reach(Vector3.UP)
 	var ex := q.reach(Vector3.RIGHT) * 0.9
 	var ez := q.reach(Vector3.BACK) * 0.9
 	var least := under - 0.12
 	var way := Vector3.ZERO
-	for t in 8:
+	for t in 16:
 		var d := Vector3(cos(t * PI / 4.0), 0, sin(t * PI / 4.0))
-		var at := q.p + d * 0.45
+		var at := q.p + d * (0.45 if t < 8 else 0.90)
 		if absf(at.x) > side - ex or at.z < _near(q) + ez or at.z > minf(edge(q.p.y), far) - ez:
 			continue
 		var h := low(at.z)
@@ -663,7 +684,7 @@ func _roll(q: Body, dt: float) -> void:
 		q.rolls += dt
 		q.age = 0.0
 		q.still = 0
-		q.v += way * 7.0 * dt
+		q.p += way * minf(0.8, 0.2 + q.rolls * 1.5) * dt
 
 
 ## Turning over must not put a corner through a wall.
