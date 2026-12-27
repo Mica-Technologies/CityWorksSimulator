@@ -351,10 +351,11 @@ func step(dt: float) -> void:
 			var calm := 1.0 - 0.85 * clampf((q.age - 0.7) / 1.5, 0.0, 1.0)
 			if calm < 1.0:
 				q.p = was[i] + (q.p - was[i]) * calm
-			if lip > -INF and rim.is_empty() and q.lean != Vector3.ZERO and not q.held and q.rolls < ROLLS and (q.age > 0.4 or q.rolls > 0.0) and q.tight < 0.024 and q.load_ < 1.0 and q.p.y + q.reach(Vector3.UP) > lip + 0.05:
+			if (q.soft or q.tube) and lip > -INF and rim.is_empty() and q.lean != Vector3.ZERO and not q.held and q.rolls < ROLLS and (q.age > 0.4 or q.rolls > 0.0) and q.tight < 0.024 and q.load_ < 1.0 and q.p.y + q.reach(Vector3.UP) > lip + 0.05:
 				_roll(q, dt)
-			_walls(q)
-			_turn(q, dt * calm)
+			# What the plate has too little room for turns upright, and does not lie down again meanwhile.
+			if not _walls(q):
+				_turn(q, dt * calm)
 			_inside_walls(q)
 		var went := q.p - was[i]
 		var v := went / dt
@@ -604,10 +605,10 @@ func _flat(q: Body, n: Vector3, d: float, over: float) -> void:
 		q.flats[i] = Vector4(l.x, l.y, l.z, d - q.p.dot(n))
 
 
-func _walls(q: Body) -> void:
+func _walls(q: Body) -> bool:
 	var a := _near(q)
 	var c := minf(edge(q.p.y + q.reach(Vector3.UP) * 0.8), far)
-	_fit(q, side, (c - a) / 2.0)
+	var turns := _fit(q, side, (c - a) / 2.0)
 	var ex := q.reach(Vector3.RIGHT)
 	var ez := q.reach(Vector3.BACK)
 	var give := 0.90 if q.soft else 1.0
@@ -635,10 +636,11 @@ func _walls(q: Body) -> void:
 		q.hi = Vector2(1, 1)
 		if not q.held:
 			q.p.z -= slope * 0.0022
+	return turns
 
 
-## What comes to lie on top of the heap, higher than the edge of an open hopper, rolls down to where there is still
-## room beside it. When the heap is as high all round, it stays.
+## A bag or a can that comes to lie on top of the heap, higher than the edge of an open hopper, rolls down to where there
+## is still room beside it. When the heap is as high all round, it stays.
 func _roll(q: Body, dt: float) -> void:
 	var under := q.p.y - q.reach(Vector3.UP)
 	var ex := q.reach(Vector3.RIGHT) * 0.9
@@ -692,19 +694,28 @@ func edge(y: float) -> float:
 
 
 ## What is too long for where it is turns, a little every step, until it goes between the walls.
-func _fit(q: Body, x: float, z: float) -> void:
+## Says whether it is to go on with that and not lie down.
+func _fit(q: Body, x: float, z: float) -> bool:
 	var out := _too_wide(q, q.b, x, z)
 	if out <= 0.0:
-		return
-	var best := q.b
-	for t in 6:
-		var turn := Basis([Vector3.UP, Vector3.RIGHT, Vector3.BACK][t >> 1], 0.09 if t & 1 else -0.09) * q.b
-		var o := _too_wide(q, turn, x, z)
-		if o < out:
-			out = o
-			best = turn
-	q.b = best.orthonormalized()
-	q.turned = true
+		return false
+	# One that lies flat along the truck is a little longer at first when it begins to turn, so it looks ahead. That is
+	# for the plate of the side and front loaders, which presses straight against the waste.
+	var plate := rim.is_empty() and far < INF
+	for ahead: float in ([0.6, 0.09] if plate else [0.09]):
+		var least := out
+		var best := Vector3.ZERO
+		for t in 6:
+			var axis: Vector3 = [Vector3.UP, Vector3.RIGHT, Vector3.BACK][t >> 1] * (1.0 if t & 1 else -1.0)
+			var o := _too_wide(q, Basis(axis, ahead) * q.b, x, z)
+			if o < least - 0.0001:
+				least = o
+				best = axis
+		if best != Vector3.ZERO:
+			q.b = (Basis(best, 0.09) * q.b).orthonormalized()
+			q.turned = true
+			return plate
+	return false
 
 
 static func _too_wide(q: Body, b: Basis, x: float, z: float) -> float:

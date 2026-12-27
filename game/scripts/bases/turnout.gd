@@ -33,7 +33,7 @@ func house(door: Vector3) -> Stage:
 	var best: Premises.Place = null
 	var least := INF
 	for p in dress.game.main.premises.places:
-		if p.d.plan == "fire_station" or p.id == "headquarters":
+		if p.d.plan == "fire_station" or p.id == Maps.at("headquarters"):
 			var d: float = p.gap(door)
 			if d < least:
 				least = d
