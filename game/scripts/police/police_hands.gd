@@ -76,8 +76,13 @@ func _ready() -> void:
 	show_speed("--")
 
 
+## The trade that is at work, not the one the front page remembers: in free roam the two differ.
+func _police() -> bool:
+	return player.life != null and player.life.id == "police"
+
+
 func gun_shown() -> bool:
-	return GameState.trade == "police" and held == "" and not directing and player.truck == null and player.bike == null
+	return _police() and held == "" and not directing and player.truck == null and player.bike == null
 
 
 func show_speed(text: String) -> void:
@@ -191,7 +196,7 @@ func aim(far := 4.0) -> Vector3:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if GameState.trade != "police" or player.frozen or player.truck or player.close_up or _since < 0.12:
+	if not _police() or player.frozen or player.truck or player.close_up or _since < 0.12:
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.is_action("police_whistle"):

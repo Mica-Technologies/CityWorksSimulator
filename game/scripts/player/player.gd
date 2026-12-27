@@ -33,6 +33,9 @@ var _feet := AudioStreamPlayer.new()
 var _torch := SpotLight3D.new()
 var pushed := false                 # something has just been used, for those who play along
 var low := false                    # crouching
+var _stay_low := false              # crouch was tapped twice: stays down until it is tapped again, or you jump
+var _low_tap := -1.0                # when crouch was last pressed, seconds
+const TWICE := 0.35                 # two presses of crouch within this are a double tap
 var _eye := EYE
 ## The building the player is in or beside, when it has a life of its own, and what they carry there.
 var map_builder: MapBuilder
@@ -255,23 +258,33 @@ func step_back() -> void:
 # ---------------------------------------------------------------- every frame
 
 func _physics_process(delta: float) -> void:
+	if truck or bike:
+		_stay_low = false
 	if truck or bike or not perch.is_empty() or close_up or frozen or _stun > 0.0:
 		if not perch.is_empty():
 			global_position = perch.at
 		velocity = Vector3.ZERO
 		return
+	var rose := false
 	var w := Vector2.ZERO
 	if not GameState.automated or GameState.args.has("auto"):
 		w = Vector2(Input.get_axis("left", "right"), Input.get_axis("forward", "back"))
 	if not GameState.automated:
-		low = Input.is_action_pressed("crouch")
+		if Input.is_action_just_pressed("crouch"):
+			var now := Time.get_ticks_msec() / 1000.0
+			_stay_low = not _stay_low and now - _low_tap < TWICE
+			_low_tap = now
+		if Input.is_action_just_pressed("jump") and _stay_low:
+			_stay_low = false
+			rose = true   # this press only stands you up
+		low = _stay_low or Input.is_action_pressed("crouch")
 	var fast := Input.is_action_pressed("run") and not low
 	var want := (basis * Vector3(w.x, 0, w.y)).normalized() * (RUN * pep if fast else (WALK * 0.5 if low else WALK)) * minf(1.0, w.length())
 	var k := minf(1.0, delta * (11.0 if is_on_floor() else 1.5))
 	velocity.x = lerpf(velocity.x, want.x, k)
 	velocity.z = lerpf(velocity.z, want.z, k)
 	if is_on_floor():
-		if Input.is_action_just_pressed("jump"):
+		if Input.is_action_just_pressed("jump") and not rose:
 			velocity.y = 3.6
 	else:
 		velocity.y -= 9.8 * delta

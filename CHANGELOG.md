@@ -8,6 +8,8 @@ What has landed since the third pre-release.
 
 ### New
 
+- **Free roam:** a new button in the main menu. Explore the city on foot, by bike or in a pickup, with no calls, no bills and
+  nothing to save. Pick any spot on the map to go there at once, and choose the time of day and the weather
 - **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
   the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
 - **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
@@ -15,6 +17,7 @@ What has landed since the third pre-release.
 
 ### Better
 
+- Tap crouch twice and you stay down, so you can work in a cabinet without holding the key. Tap it again or jump to stand up
 - Furniture, shop goods and trucks take less of the computer's time when they first appear
 
 ### Fixed
@@ -34,6 +37,9 @@ What has landed since the third pre-release.
 - On a slow computer, a wrecked car no longer shoots down the street when another car runs into it
 - **Police:** the two chalk rings where the cars began to skid no longer lie on top of each other when a third car is in the
   crash. You couldn't start the measuring wheel at one of them
+- Sirens are a good deal quieter when they go by, and quieter still when you sit at the wheel. You no longer hear one from
+  many streets off
+- A siren no longer keeps wailing after its patrol car or fire engine is gone, or while it's stuck in traffic
 
 ## Third pre-release, on the way to 0.1.0
 

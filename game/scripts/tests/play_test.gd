@@ -29,6 +29,8 @@ func _go() -> void:
 		await _menus()
 	elif part == "hour":
 		await HourPlay.new(self).call_()
+	elif part == "free-roam":
+		await RoamPlay.new(self).call_()
 	elif part == "title":
 		await game.title()
 		await pic("title")
