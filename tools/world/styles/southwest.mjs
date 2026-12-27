@@ -431,6 +431,8 @@ function inside(H, edges, HALF) {
 /** A quay crane as a few beams: its boom over the water is what one sees of a port from anywhere. */
 function quayFar(k) { const c = [0.36, 0.40, 0.42]; for (const x of [-8, 8]) for (const z of [-9, 9]) k.b(x - 0.7, 0, z - 0.7, x + 0.7, 36, z + 0.7, c, 0.6, ''); k.b(-1.6, 35, -56, 1.6, 38, 24, c, 0.6, ''); k.b(-0.7, 38, -8, 0.7, 58, -6, c, 0.6, ''); }
 const UP = [0, 1, 0];
+/** The ground of the hotels, and as far past their district as one of them can reach. */
+const byHotels = (H, [x, z], L) => L === 'resort' || (L !== 'rural' && [[-90, 0], [90, 0], [0, -90], [0, 90]].some(([a, b]) => H.land([x + a, z + b]) === 'resort'));
 function farBox(kit, m, f, hw, hd, y, h, c, roof = c, open = false) {
 	const S = kit.get('flat'), r = right(f), q = (a, b, u) => { const p = add(add(m, mul(r, a * hw)), mul(f, b * hd)); return [p[0], y + u, p[1]]; }, uv = (k) => Array(4).fill([k[0], k[1]]);
 	S.quad(q(1, 1, h), q(-1, 1, h), q(-1, 1, -1), q(1, 1, -1), uv(c), [c[2], 0.9], [f[0], 0, f[1]]);
@@ -473,7 +475,7 @@ export default {
 	/** One spot of ten meters where nothing was built. Low plants come several to a piece, and stop where they are too small to see. */
 	wild(H, [x, z], i, j, L) {
 		// The ground of the hotels is lawn, all that is not paved.
-		if (L === 'resort') return;
+		if (byHotels(H, [x, z], L)) return;
 		const { R } = H, k = hash2(i, j, 3), t = hash2(i, j, 9), open = L === 'rural', damp = H.damp([x, z]), y = H.landY(x, z), turn = [Math.cos(t * 6.28), Math.sin(t * 6.28)], free = (r) => H.lot([x, z], [1, 0], r, r);
 		const low = (name, tint, r = 1.6, size = R.range(0.8, 1.25)) => { if (free(r)) H.put(name, [x, z], y, turn, size, tint); };
 		if (damp > 0.3 && k < damp * 0.5) { if (free(2.5)) H.tree([x, z], t < 0.6 && damp > 0.6 ? ['tree_cottonwood'] : ['tree_mesquite']); return; }
@@ -492,7 +494,7 @@ export default {
 	 * First how wild the ground is, or -1 where it is watered lawn; then how much of it is packed bare. The old city is packed gray
 	 * earth, a town in the high desert stands on the desert's own sand.
 	 */
-	soil: ([x, z], D, L, H) => L === 'rural' ? [lerp(0.55 + 0.45 * smooth(0.3, 0.6, noise(x / 130, z / 130, 41)), -1, smooth(0.65, 0.9, H.damp([x, z]))), 0] : ['port', 'industrial', 'downtown'].includes(L) ? [0, 0.85] : L === 'resort' ? [-1, 0] : L === 'urban' ? [0, 0.6] : [0.1, 0.15],
+	soil: ([x, z], D, L, H) => L === 'rural' ? [lerp(0.55 + 0.45 * smooth(0.3, 0.6, noise(x / 130, z / 130, 41)), -1, smooth(0.65, 0.9, H.damp([x, z]))), 0] : ['port', 'industrial', 'downtown'].includes(L) ? [0, 0.85] : byHotels(H, [x, z], L) ? [-1, 0] : L === 'urban' ? [0, 0.6] : [0.1, 0.15],
 	/** The strip beside a street is one kind of gravel along its whole length; at the hotels it is lawn. */
 	verge: (e, L) => L === 'resort' || L === 'office' ? [-1, 0] : L === 'rural' ? [0.05, 0] : [hash2(e.name.length, e.name.charCodeAt(0), 8), 0],
 	/** A palm is a line with a tuft on it, and the desert's own trees are wide and low. */
