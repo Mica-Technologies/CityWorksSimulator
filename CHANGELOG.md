@@ -93,6 +93,7 @@ What has landed since the second pre-release.
 - **Road crew:** with the wrong color in the striper, the walk-through sends you back to change it. A line painted in the wrong
   color no longer counts as finished, and you can paint it again
 - Parts are named the way people say them: a can of tack coat, an 8-inch repair clamp, a 30-amp fuse
+- **Paving:** one block of crack sealer, melted in the kettle, fills all five cracks. You no longer fetch a new one for each
 - **Paving:** after you send a cold load back, the walk-through no longer tells you to wait for that truck
 - A signal call isn't finished either while a detector is marked FAILED and nothing gives its street a green.
   The walk-through leads you to that mark, and key by key to a MODE that was left off TOD
