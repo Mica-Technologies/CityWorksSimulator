@@ -2,6 +2,17 @@
 
 What changed for players, newest first.
 
+## Next, on the way to 0.1.0
+
+What has landed since the third pre-release.
+
+### New
+
+- **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
+  the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
+- **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
+  zero while the hand still flashes
+
 ## Third pre-release, on the way to 0.1.0
 
 Two new trades, new crosswalk signals, and a long list of fixes since the second pre-release.
@@ -34,10 +45,6 @@ Two new trades, new crosswalk signals, and a long list of fixes since the second
   doesn't count, it says why
 - **Traffic signals:** three more calls. Two streets go dark at once, a pair stays dark in flash, or the signal goes in and out
   of flash all day with nobody touching it
-- **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
-  the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
-- **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
-  zero while the hand still flashes
 - **Traffic signals:** the meter reads what the controller asks a load switch for, on the three pins at its foot, and whether the
   controller reports healthy, at the foot of the monitor
 - HELP on the signal monitor also lists the last faults it stored
