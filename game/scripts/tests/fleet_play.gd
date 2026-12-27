@@ -3,9 +3,10 @@ extends RefCounted
 ## The city's own trucks at a signal, from outside: all round by day, the doors of their lockers open, the bucket up at
 ## a signal head, and after dark with everything flashing. Then the same paint on the city's other trucks.
 ##   --auto=fleet            all of it
-##   --only=bucket,crew      some: bucket, crew, others
+##   --only=bucket,crew      some: bucket, crew, others, or one of the others by its name
 
-const OTHERS := ["road", "zone", "plow", "rearhog", "sidekick", "overlord", "packmule"]
+const OTHERS := ["parking", "police", "ambulance", "engine", "road", "zone", "plow", "rearhog", "sidekick", "overlord", "packmule"]
+const EMERGENCY := ["parking", "police", "ambulance", "engine"]       # and these behind, in the dark, with their lamps on
 ## Name, where the camera is from the middle of the truck, and what it looks at.
 const ROUND := [["front_left", Vector3(-5.2, 2.0, -7.6), Vector3(0, 1.3, -0.8)], ["left", Vector3(-8.8, 1.7, 0.1), Vector3(0, 1.35, 0.1)], ["back_right", Vector3(4.8, 2.4, 7.8), Vector3(0, 1.3, 0.6)], ["right", Vector3(8.8, 1.7, 0.1), Vector3(0, 1.35, 0.1)],
 	["nose", Vector3(-1.6, 1.5, -6.6), Vector3(0, 1.0, -3.2)], ["door", Vector3(-3.4, 1.4, -2.6), Vector3(-1.0, 1.05, -1.5)], ["tail", Vector3(-1.8, 1.9, 7.4), Vector3(0, 1.2, 3.0)], ["above", Vector3(-4.6, 6.4, 5.2), Vector3(0, 1.6, 0)]]
@@ -37,15 +38,16 @@ func call_() -> void:
 	game.hud.visible = false
 	var v := game.truck
 	_clock(13.0)
-	for kind: String in Fleet.KINDS:
+	for kind: String in ["bucket", "crew"]:
 		if CabsPlay._wanted(kind):
 			await _truck(v, kind, line, h)
 	v.be_bucket()
-	if CabsPlay._wanted("others"):
+	if OTHERS.any(CabsPlay._wanted) or CabsPlay._wanted("others"):
 		v.global_position += Vector3(0, -40, 0)
 		v.set_physics_process(false)
 		for name_: String in OTHERS:
-			await _other(name_, line, h)
+			if CabsPlay._wanted(name_) or CabsPlay._wanted("others"):
+				await _other(name_, line, h)
 	game.hud.visible = true
 	cam.queue_free()
 	game.player.cam.current = true
@@ -69,6 +71,8 @@ func _truck(v: Truck, kind: String, line: Vector3, h: Vector3) -> void:
 	v.put(line - h * 5.5, h)
 	game.player.global_position = v.to_global(Vector3(-3.2, 0.3, 9.0))
 	await t.frames(20)
+	_cabs.alone(kind, v, 4.2 if kind == "bucket" else 3.1)
+	await t.frames(2)
 	t.ok(v.kind == kind and v.shown() == kind, "%s: stands closed, with its cones on it: %s" % [kind, v.shown()])
 	for q: Array in ROUND:
 		await _shot(v, "fleet_%s_%s" % [kind, q[0]], q[1], q[2])
@@ -122,9 +126,43 @@ func _other(name_: String, line: Vector3, h: Vector3) -> void:
 	v.traffic = game.main.traffic
 	v.world = game.main.world
 	t.add_child(v)
+	if name_ == "ambulance":
+		AmbulanceRig.fit(v)
+	# The game has to know of it, or the traffic would drive through it.
+	var own := game.truck
+	game.truck = v
+	GameState.truck = v
 	v.put(line - h * 7.0, h)
 	await t.frames(20)
+	var nose: float = {"parking": 2.0, "police": 2.6, "engine": 5.1}.get(name_, 4.6)
+	_cabs.alone(name_, v, nose)
 	await _shot(v, "fleet_%s" % name_, Vector3(-7.4, 2.2, -8.0), Vector3(0, 1.5, -0.5))
 	await _shot(v, "fleet_%s_door" % name_, Vector3(-4.2, 1.6, -3.4), Vector3(-1.0, 1.25, -2.6))
+	if name_ in EMERGENCY:
+		var far := 1.0 if name_ in ["parking", "police"] else 1.7
+		await _shot(v, "fleet_%s_side" % name_, Vector3(-7.0 * far, 1.6, 0.0), Vector3(0, 1.0 * far, 0))
+		await _shot(v, "fleet_%s_back" % name_, Vector3(3.0, 1.9, 5.6) * far, Vector3(0, 0.9 * far, 0.4))
+		if name_ == "parking":
+			(v as ParkingCar).set_open(true)
+			t.ok((v as ParkingCar)._gate.visible, "parking: its hatch is up")
+			await _shot(v, "fleet_parking_open", Vector3(1.5, 1.8, 4.6), Vector3(0, 0.95, 1.9))
+			(v as ParkingCar).set_open(false)
+		_clock(22.5)
+		match name_:
+			"parking": (v as ParkingCar).set_lights(true)
+			"police": (v as PoliceCar).set_lights("scene")
+			"engine": (v as EngineTruck).set_lights(true)
+		for c in v.get_children():
+			if c is AmbulanceRig:
+				(c as AmbulanceRig).set_mode(1)
+		await t.frames(40)
+		if name_ == "parking":
+			t.ok(v.working() and v.shown() == "parking:lit", "parking: its bar is on: %s" % v.shown())
+		_cabs.alone(name_ + " after dark", v, nose)
+		await t.frames(2)
+		await _shot(v, "fleet_%s_night" % name_, Vector3(-4.0, 1.8, -5.6) * far, Vector3(0, 0.9 * far, -0.4))
+		_clock(13.0)
+	game.truck = own
+	GameState.truck = own
 	v.queue_free()
 	await t.frames(3)
