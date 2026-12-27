@@ -100,6 +100,7 @@ jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=al
 jobs.push(['tow-called', ['res://scenes/tow_test.tscn', '--', '--test', '--city=called']]);
 for (const [how, k] of [['behind', 'illegal'], ['askew', 'crash2'], ['edge', 'illegal']]) jobs.push(['tow-stop-' + how, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work', `--stop=${how}`]]);
 jobs.push(['tow-wrecker', ['res://scenes/tow_test.tscn', '--', '--test', '--city=illegal', '--work', '--sort=wrecker']]);
+jobs.push(['tow-wrecker-crash', ['res://scenes/tow_test.tscn', '--', '--test', '--city=crash', '--work', '--sort=wrecker']]);
 jobs.push(['tow-wrecker-two', ['res://scenes/tow_test.tscn', '--', '--test', '--city=crash2', '--work', '--sort=wrecker']]);
 jobs.push(['tow-layout', ['--fixed-fps', '30', 'res://scenes/tow_test.tscn', '--', '--test', '--city=all', '--layout', '--seeds=3']]);
 for (const k of some(listed('tow/tow_trade.gd', 'const KINDS := {'), 'the kinds of tow call')) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);

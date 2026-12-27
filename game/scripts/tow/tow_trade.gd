@@ -1813,5 +1813,6 @@ Jump pack: red clamp first, then black. Start it, take the clamps off, close the
 	["Stuck in the mud", """Keep the truck on solid ground and hook the car from there. Pull slowly and keep the rope tight: mud lets go all at once."""],
 	["Against a signal pole", """Call the signal shop before you touch anything. The pole is cracked and its wires may be live. Stay away from it until they say the power is off, then load the car like any other."""],
 	["On its side", """Hook the high edge of the frame, on the side the wheels are on, and pull slowly. It comes over onto its wheels. Then let rope out, move the hook to the front and load it."""],
+	["The bill", """When the work is done, talk to the driver once more. For a jump start, gas, a flat, a lockout or a pull out of the mud they pay on the spot, and tip you if you were quick. If the car comes with you, tell them where to find it: they pay at the impound window."""],
 	["The impound lot", """People come for their cars with papers. The name, the plate and the insurance all have to be right, and the police must not have a hold on it. Then you can let it go."""],
 ]

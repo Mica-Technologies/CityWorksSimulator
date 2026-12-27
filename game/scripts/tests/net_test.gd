@@ -282,29 +282,37 @@ func _works_join() -> void:
 const TOW_PORT := 24871
 
 
+## Two halves in two logs: with the time, they can be laid side by side.
+func _ok(good: bool, what: String) -> void:
+	print("  %s %s %s" % [Time.get_time_string_from_system(), "ok  " if good else "bad ", what])
+	t.ok(good, what)
+
+
 func tow_host() -> void:
 	SavePlay.aside()
 	Party.name_ = "Alma"
-	t.ok(Party.open(TOW_PORT), "a company opens on the network")
+	_ok(Party.open(TOW_PORT), "a company opens on the network")
 	GameState.trade = "tow"
 	await g.begin("new")
-	t.ok(await until(func() -> bool: return Party.who.size() == 2, 150.0), "somebody joins")
+	_ok(await until(func() -> bool: return Party.who.size() == 2, 150.0), "somebody joins")
 	var c := g.tow
 	var mine := func() -> Array: return c.open.filter(func(j: Dictionary) -> bool: return j.has("caller"))
-	t.ok(await until(func() -> bool: return not mine.call().is_empty(), 120.0), "their call is on the list")
+	_ok(await until(func() -> bool: return not mine.call().is_empty(), 120.0), "their call is on the list")
 	if mine.call().is_empty():
 		return
 	var j: Dictionary = mine.call()[0]
-	t.ok(j.car.plate == "KT 4471" and j.text.begins_with("Blocking the sweeper"), "with the plate and the reason: %s, %s" % [j.car.plate, j.text])
+	_ok(j.car.plate == "KT 4471" and j.text.begins_with("Blocking the sweeper"), "with the plate and the reason: %s, %s" % [j.car.plate, j.text])
 	c.take(j)
 	await c.go_to(j)
-	t.ok(await until(func() -> bool: return c.ready_(), 30.0) and c.papers[c.cases[0]].plate == "KT 4471", "the car stands there")
-	t.ok(await told("gone here", 60.0), "and it is gone from the caller's street")
+	_ok(await until(func() -> bool: return c.ready_(), 30.0) and c.papers[c.cases[0]].plate == "KT 4471", "the car stands there")
+	_ok(await told("gone here", 60.0), "and it is gone from the caller's street")
 	c.give_up()
 	Party.say("gave up")
-	t.ok(await until(func() -> bool: return not mine.call().is_empty(), 90.0), "another call comes")
-	t.ok(await until(func() -> bool: return mine.call().is_empty(), 40.0), "and goes when it has not been taken")
-	t.ok(await told("towed", 180.0), "somebody else has fetched it")
+	_ok(await until(func() -> bool: return not mine.call().is_empty(), 90.0), "another call comes")
+	_ok(await until(func() -> bool: return mine.call().is_empty(), 40.0), "and goes when it has not been taken")
+	_ok(await told("towed", 180.0), "somebody else has fetched it")
+	# They would start over too if the company closed before their game does.
+	await until(func() -> bool: return Party.who.size() == 1, 90.0)
 	SavePlay.done()
 
 
@@ -312,13 +320,13 @@ func tow_join() -> void:
 	SavePlay.aside()
 	Party.name_ = "Bo"
 	# On a port of its own, so that it does not meet another test on the same computer. The host may not be up yet.
-	t.ok(await until(func() -> bool:
+	_ok(await until(func() -> bool:
 		if not Party.on and Engine.get_process_frames() % 60 == 0:
 			Party.join("127.0.0.1", TOW_PORT)
 		return Party.joined, 170.0), "is let in: %s" % Party.trouble)
 	GameState.trade = "sanitation"
 	await g.begin("continue")
-	t.ok(await until(func() -> bool: return Party.first("tow", true) == 1, 30.0), "somebody here drives a tow truck")
+	_ok(await until(func() -> bool: return Party.first("tow", true) == 1, 30.0), "somebody here drives a tow truck")
 	g.tow._rng.seed = 11
 	var p := g.tow.make("bike")
 	await g.reach(g.tow.spot(p).name, g.tow.spot(p).at, true)
@@ -327,18 +335,18 @@ func tow_join() -> void:
 	var gone := [0]
 	var what := {"kind": "suv", "paint": Vehicles.PAINT[3], "plate": "KT 4471", "why": "Blocking the sweeper", "gone": func() -> void: gone[0] += 1}
 	var call_ := g.tow_service.request_car(at, WorkZone.heading(e, p.s) * float(p.side), what)
-	t.ok(call_.to == 1, "the call goes to them")
-	t.ok(await until(func() -> bool: return call_.state != "called", 90.0), "they are coming: %s" % call_.state)
-	t.ok(await until(func() -> bool: return gone[0] == 1, 90.0), "they have the car: %s" % call_.state)
+	_ok(call_.to == 1, "the call goes to them")
+	_ok(await until(func() -> bool: return call_.state != "called", 90.0), "they are coming: %s" % call_.state)
+	_ok(await until(func() -> bool: return gone[0] == 1, 90.0), "they have the car: %s" % call_.state)
 	Party.say("gone here")
-	t.ok(await told("gave up", 60.0), "they give it up")
-	t.ok(await until(func() -> bool: return call_.state == "done", 20.0) and gone[0] == 1, "and nothing of it is left here: %s, %d" % [call_.state, gone[0]])
+	_ok(await told("gave up", 60.0), "they give it up")
+	_ok(await until(func() -> bool: return call_.state == "done", 20.0) and gone[0] == 1, "and nothing of it is left here: %s, %d" % [call_.state, gone[0]])
 	call_ = g.tow_service.request_car(at, WorkZone.heading(e, p.s) * float(p.side), what)
 	await t.get_tree().create_timer(8.0).timeout
-	t.ok(call_.state == "called", "nobody takes the next one")
+	_ok(call_.state == "called", "nobody takes the next one")
 	call_.t = TowService.ANSWER
-	t.ok(await until(func() -> bool: return call_.state == "done", 170.0) and gone[0] == 2, "so the truck that comes by itself does: %s, %d" % [call_.state, gone[0]])
+	_ok(await until(func() -> bool: return call_.state == "done", 170.0) and gone[0] == 2, "so the truck that comes by itself does: %s, %d" % [call_.state, gone[0]])
 	Party.say("towed")
+	# Long enough for it to get there. Whoever leaves a company starts over at the title, and this test with it.
 	await t.get_tree().create_timer(0.5).timeout
-	Party.leave()
 	SavePlay.done()

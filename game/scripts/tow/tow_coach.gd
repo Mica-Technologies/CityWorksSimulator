@@ -350,10 +350,11 @@ func _yard() -> void:
 	if t.papers.values().any(func(p: Dictionary) -> bool: return not p.stored):
 		_add("rolls", false, ["wait", "Wait"], "Wait while the yard hand takes it.")
 		return
-	if tr.tilt > 0.0:
+	# The wrecker's boom may stay where it is.
+	if tr.sort == "flatbed" and tr.tilt > 0.0:
 		_lever("tilt", -1.0, "Lower the bed level.")
 		return
-	if tr.slide > 0.0:
+	if tr.sort == "flatbed" and tr.slide > 0.0:
 		_lever("slide", -1.0, "Slide the bed forward.")
 		return
 	_add("form", t.papers.values().all(func(p: Dictionary) -> bool: return p.get("filed", false)), ["use"], "Hand in the form at the impound window.", "It's in the front of the office.", "", t._window_at() + Vector3(0, 0, 0.1))

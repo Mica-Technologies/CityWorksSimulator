@@ -12,9 +12,17 @@ What has landed since the second pre-release.
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+- **Recovery operator:** the driver at the roadside gets the bill from you, and tips you if you were quick
 
 ### Fixed
 
+- **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
+  or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
+  truck
+- **Recovery operator:** the bed no longer goes through a car that's too close, and a towed car no longer swings through the
+  truck when you back up
+- **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
+  auction
 - **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't

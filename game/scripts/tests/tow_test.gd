@@ -36,7 +36,7 @@ func _ready() -> void:
 		get_tree().quit(1 if fails > 0 else 0)
 		return
 	var only: String = GameState.args.get("only", "")
-	for q: Array in [["load", _loading], ["askew", _askew], ["close", _too_close], ["drag", _dragging], ["slide", _sliding], ["lift", _lifting], ["roll", _rolling], ["mud", _mud], ["tables", _tables]]:
+	for q: Array in [["load", _loading], ["askew", _askew], ["close", _too_close], ["drag", _dragging], ["slide", _sliding], ["lift", _lifting], ["roll", _rolling], ["mud", _mud], ["spill", _spill], ["tables", _tables]]:
 		if only in ["", q[0]]:
 			await q[1].call()
 	print("%d checks, %d failed" % [checks, fails])
@@ -148,6 +148,30 @@ func _askew() -> void:
 				var ok := await hold(t, "winch", 1.0, func() -> bool: return c.where == "bed" and c.u - c.half() < 0.82, 70.0)
 				check(ok and lost[0] == "", "%s, %.1f m to the side and %d degrees off, skates %s: up on the bed (%s, u %.2f, x %.2f, yaw %.0f, rope %.1f) %s" % [kind, q[0], q[1], skates, c.where, c.u - c.half(), c.x, rad_to_deg(c.yaw), t.winch.out, lost[0]])
 				await done(t, [c])
+
+
+## A spill that is still spreading, right after the crash, is soaked up and swept like any other.
+func _spill() -> void:
+	var k := Crashes.new()
+	k.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(k)
+	var e := {"bits": []}
+	k._puddle(e, Vector3(0, 0.02, 0))
+	(e.bits[0] as Node).process_mode = Node.PROCESS_MODE_ALWAYS
+	await steps(60)
+	var m := TowMess.new()
+	add_child(m)
+	m.gather(e.bits)
+	for i in 240:
+		m.soak(Vector3.ZERO, 1.0 / 60.0)
+		await get_tree().physics_frame
+	for i in 240:
+		m.sweep(Vector3.ZERO, 1.0 / 60.0)
+		await get_tree().physics_frame
+	check(m.dry(), "a fresh spill can be cleaned up while it would still spread")
+	m.queue_free()
+	k.queue_free()
+	await steps(2)
 
 
 ## The bed does not go through a car that stands too close behind it.
@@ -697,6 +721,8 @@ func _by_steps(game: Game, k: String) -> void:
 		last = key
 		if same > (90 if st.id.begins_with("mess") else 12):
 			check(false, "%s: stuck at %s: %s. %s, in hand %s" % [k, st.id, st.do, c.card_line(c.active), c.hands.held])
+			if c.mess and is_instance_valid(c.mess):
+				print("      road: %d of %d pieces left, %d wet spots" % [c.mess.left, c.mess.total, c.mess.spots.size()])
 			for q in c.cases:
 				if is_instance_valid(q) and is_instance_valid(q.car):
 					print("      car %s %s tilt %.2f bog %.2f u %.2f drag %d" % [q.where, c.place_of(q.car.global_position), q.car.global_basis.y.y, q.bog, q.u, q.dragging()])
@@ -756,6 +782,9 @@ func _step(game: Game, st: Dictionary) -> void:
 			in_.y = game.main.world.ground(in_, in_.y - 1.0, in_.y + 2.0)
 			c.truck.put(in_, Vector3.FORWARD)
 			await steps(30)
+	elif id == "drive":
+		await c.go_to(c.active)
+		await steps(30)
 	elif id == "fetch":
 		await c.to_yard()
 	elif id == "swap":
