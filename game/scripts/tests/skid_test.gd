@@ -54,6 +54,12 @@ func _go() -> void:
 			await _until(func() -> bool: return (c.things.start1 as Usable).collision_layer != 0, 5.0)
 			for k in 2:
 				_look(g, c, k, "%s, car %d" % [name_, k])
+			# With a third car in it both places can come to lie behind that one.
+			var begin: Dictionary = c.active.info.begin
+			begin[0] = begin[1]
+			begin.erase(1)
+			var apart: float = ((c._begins(1) - begin[0]) * Vector3(1, 0, 1)).length()
+			ok(apart > 1.0, "%s: one ring does not lie on the other: %.1f m apart" % [name_, apart])
 			c.hands.held = ""
 		c.give_up()
 		for n in 20:
@@ -72,7 +78,8 @@ func _look(g: Game, c: PoliceTrade, k: int, name_: String) -> void:
 	var went := ((w.global_position - w.began) * Vector3(1, 0, 1)).length()
 	ok(went < 2.0 or not w.marks[0].is_empty() or not w.marks[1].is_empty(), "%s: its tires have left marks over %.1f m" % [name_, went])
 	var first := c._first_mark(k)
-	var off := ((at - first) * Vector3(1, 0, 1)).slide(w.came).length()
+	# On a hill it came down the street as well as along it, which is not to the side.
+	var off := ((at - first) * Vector3(1, 0, 1)).slide((w.came * Vector3(1, 0, 1)).normalized()).length()
 	ok(off < 0.3, "%s: the ring lies down the lane it came by, %.2f m to the side" % [name_, off])
 	# Somebody who stands beside it looks at it, from all round.
 	var sees := 0

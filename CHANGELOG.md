@@ -27,6 +27,9 @@ What has landed since the third pre-release.
   finish the run
 - **Sweeping and storm work:** after a flood, a full hopper is still full when you come back to the yard
 - **Sweeping and storm work:** the guide points at the fill hose as soon as you're back at the hydrant
+- On a slow computer, a wrecked car no longer shoots down the street when another car runs into it
+- **Police:** the two chalk rings where the cars began to skid no longer lie on top of each other when a third car is in the
+  crash. You couldn't start the measuring wheel at one of them
 
 ## Third pre-release, on the way to 0.1.0
 
