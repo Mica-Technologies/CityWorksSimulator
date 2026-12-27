@@ -134,7 +134,7 @@ func _do(c: WaterCoach) -> void:
 		await t.frames(3)
 		if s.act[0] == "mark" or g.player.target != null and g.player.target.global_position.distance_to(at) < 0.6:
 			break
-	if s.act[0] != "mark" and g.player.target == null:
+	if s.act[0] != "mark" and (g.player.target == null or s.act[0] == "turn" and not g.player.target.info.has("turn")):
 		# A car that waits for whoever is in the road may stand on it: step aside and let it go.
 		g.player.global_position += Vector3(0, 0, 30)
 		await t.get_tree().create_timer(3.0).timeout
@@ -153,8 +153,14 @@ func _do(c: WaterCoach) -> void:
 		var stop := Time.get_ticks_msec() + 14000
 		var began := Time.get_ticks_msec()
 		var u: Usable = g.player.target
+		var lost := 0.0
 		while Time.get_ticks_msec() < stop and c.step.get("id", "") == id and not w._held_at_end:
 			await t.get_tree().process_frame
+			# A car has stopped on the lid meanwhile, and it stays for as long as somebody stands in front of it. Holding on
+			# would only make the line behind it longer: the next try steps aside.
+			lost = 0.0 if g.player.target == u else lost + t.get_process_delta_time()
+			if s.act[0] == "turn" and lost > 0.6:
+				break
 			# A test holds no keys for the player, so the end of the hold is called here.
 			if is_instance_valid(u) and u.hold < 100.0 and Time.get_ticks_msec() - began > u.hold * 300.0:
 				u.second.call()

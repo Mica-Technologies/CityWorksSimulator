@@ -230,6 +230,13 @@ func _marks() -> void:
 	less.call("No vital signs", "chest", "records", func(t: MedicTrade) -> void: t.active.info.got = {})
 	less.call("No questions", "chest", "records", func(t: MedicTrade) -> void: t.active.info.asked = {})
 	less.call("Nobody told", "chest", "records", func(t: MedicTrade) -> void: t.active.info.told = "")
+	less.call("Questions before the bleeding", "worker", "care", func(t: MedicTrade) -> void: t.active.info.first_aid = 120.0)
+	less.call("No second look after the treatment", "asthma", "records", func(t: MedicTrade) -> void: t.active.info.t_treat = 16.0)
+	var dark := _call("chest", func(t: MedicTrade) -> void:
+		t.active.info.t_there = 13.0
+		t.active.info.slow_there = 5.0
+		t.active.info.t_left = 25.0)
+	check(dark.total == 100, "Dark signals on the way cost no marks: %s" % dark)
 	var worst := _call("chest", func(t: MedicTrade) -> void:
 		t.blame(35, "Gave a shock while somebody was touching the patient")
 		t.patient.given.clear()

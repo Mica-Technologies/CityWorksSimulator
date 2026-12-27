@@ -91,6 +91,9 @@ func place(j: Dictionary) -> void:
 	if PowerLoops.KINDS.has(j.kind):
 		loops.place(j)
 		return
+	if HighLine.KINDS.has(j.kind):
+		HighLine.place(self, j)
+		return
 	var i := -1
 	match j.kind:
 		"light_lamp", "light_day", "light_cycle", "light_ballast": i = _light(func(q: int) -> bool: return g.amber(q) and g.mount(q) < 2)
@@ -339,6 +342,9 @@ func begin(j: Dictionary) -> void:
 	if DesertFaults.KINDS.has(j.kind):
 		DesertFaults.begin(self, j)
 		return
+	if j.has("high"):
+		HighLine.begin(self, j)
+		return
 	call("_begin_" + str(j.kind), j)
 
 
@@ -351,6 +357,9 @@ func build(j: Dictionary) -> void:
 		return
 	if DesertFaults.KINDS.has(j.kind):
 		DesertFaults.build(self, j)
+		return
+	if j.has("high"):
+		HighLine.build(self, j)
 		return
 	call("_build_" + str(j.kind), j)
 
@@ -1143,13 +1152,13 @@ func _begin_station_fan(j: Dictionary) -> void:
 		j.where[q[0]] = f * q[1]
 	j.acts = [GEAR,
 		_call("gate", "Call operations: I'm in the yard", "Tell operations you're going in.", "Operations: logged in at the station. Arms down, and nothing long over your head.", {"why": "The bus over you is bare and carries %s volts. It can jump three feet." % PowerLoops.bus(), "check": "Operations knows you're in the yard"}),
-		_a("temp", "gauge", "hands", "Read the gauges", "Read the gauges on the side of transformer 2.", {"say": "Winding 108 degrees, oil 91. It trips at 115.", "know": "The winding is at 108 degrees; it trips at 115", "why": "Two needles: the oil and the winding. The red ones mark the highest reading."}),
-		_a("look", "fan", "look", "Look at the fans", "Look at the fans under the fins.", {"needs": ["temp"], "say": "One fan isn't turning. Its blades are brown.", "know": "One fan isn't turning", "why": "They come on at 80 degrees. All of them should turn now."}),
+		_a("temp", "gauge", "hands", "Read the gauges", "Read the gauges on the side of transformer 2.", {"say": "Winding 226 °F, oil 196. It trips at 240.", "know": "The winding is at 226 °F; it trips at 240", "why": "Two needles: the oil and the winding. The red ones mark the highest reading."}),
+		_a("look", "fan", "look", "Look at the fans", "Look at the fans under the fins.", {"needs": ["temp"], "say": "One fan isn't turning. Its blades are brown.", "know": "One fan isn't turning", "why": "They come on at 175 °F. All of them should turn now."}),
 		_a("amps", "fan_breaker", "meter", "Measure the fan circuits", "Measure the fan circuits in the box.", {"needs": ["look"], "read": "Circuit 1: 6.1 A. Circuit 2: 0 A, and 240 V waiting. The motor is open", "know": "240 volts reach the motor but no current flows"}),
 		_a("off", "fan_breaker", "hands", "Open the breaker and lock it", "Open that fan's breaker and put your padlock and tag on it.", {"needs": ["amps"], "check": "The fan was locked out", "why": "They start on their own when it gets warm, and it's warm.", "fx": func() -> void: t.piece("tag", PowerModels.tag, _by(f, Vector3(11.2, 1.45, 6.28)) * Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3.ZERO))}),
 		_a("fix", "fan", "hold", "Change the fan", "Unbolt the fan and bolt on the new one.", {"needs": ["look"], "safe": ["off"], "harm": [30, "Put hands in a fan that could start by itself"], "part": "fan", "check": "New fan in", "fx": func() -> void: t.piece("fan", PowerModels.fan.bind(true), _by(f, Vector3(9, 1.5, 4.03)))}),
 		_a("on", "fan_breaker", "hands", "Lock off, breaker on", "Take your lock off and close the breaker.", {"needs": ["fix"], "check": "The lock is off", "fx": func() -> void: t.gone("tag"), "say": "The fan starts right away."}),
-		_a("cool", "gauge", "hands", "Read the gauges again", "Wait, and read the gauges again.", {"needs": ["on"], "say": "Winding 96, and going down.", "check": "The temperature is going down"}),
+		_a("cool", "gauge", "hands", "Read the gauges again", "Wait, and read the gauges again.", {"needs": ["on"], "say": "Winding 205 °F, and going down.", "check": "The temperature is going down"}),
 		_call("tell", "Call operations: it's cooling", "Tell operations it's cooling, and that you're leaving the yard.", "Operations: we see it. Close the gate behind you.", {"needs": ["cool"], "check": "Operations knows you left"})]
 
 

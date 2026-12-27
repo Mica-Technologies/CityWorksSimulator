@@ -22,7 +22,7 @@ var lights := "off"
 var board := ""
 var open_ := false
 var stock := {}
-var _half := 2.35
+var _half := 2.425
 var _bar: Array = []                 # [material, lamp, which half of the beat]
 var _text: Label3D
 var _tray := Node3D.new()
@@ -30,6 +30,7 @@ var _gate := Node3D.new()
 var _show := {}
 var _gear: Array[Usable] = []
 var _siren := AudioStreamPlayer3D.new()
+var _clear_way := RightOfWay.new()
 
 
 static func make() -> PoliceCar:
@@ -44,13 +45,13 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 3
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
-	_half = float(Vehicles.LENGTH.suv) / 2.0
+	_half = float(Vehicles.LENGTH.police) / 2.0
 	var mi := MultiMeshInstance3D.new()
 	_view = MultiMesh.new()
 	_view.transform_format = MultiMesh.TRANSFORM_3D
 	_view.use_colors = true
 	_view.use_custom_data = true
-	_view.mesh = Vehicles.mesh("suv")
+	_view.mesh = Vehicles.mesh("police")
 	_view.instance_count = 1
 	_view.set_instance_transform(0, Transform3D.IDENTITY)
 	_view.set_instance_color(0, Color(0.88, 0.88, 0.87))
@@ -58,7 +59,7 @@ func _ready() -> void:
 	add_child(mi)
 	var cs := CollisionShape3D.new()
 	_shape = BoxShape3D.new()
-	_shape.size = Vector3(1.86, 1.3, _half * 2.0)
+	_shape.size = Vector3(1.92, 1.3, _half * 2.0)
 	cs.shape = _shape
 	cs.position.y = 1.0
 	add_child(cs)
@@ -101,24 +102,14 @@ func _solid(parent: Node3D, make_: Callable) -> void:
 
 func _marks() -> void:
 	_solid(self, func(s: Solid) -> void:
-		for e: float in [-1.0, 1.0]:
-			s.box(Vector3(e * 0.937, 0.74, 0.10), Vector3(0.006, 0.055, 1.45), "#15306b:0.4", 0.002)
-			s.box(Vector3(e * 0.937, 0.66, 0.10), Vector3(0.006, 0.012, 1.45), "#d9a010:0.4", 0.002)
-		# The push bar.
-		for x: float in [-0.34, 0.34]:
-			s.box(Vector3(x, 0.62, -_half - 0.07), Vector3(0.03, 0.24, 0.03), "black", 0.01)
-		for y: float in [0.46, 0.66, 0.84]:
-			s.rod(Vector3(-0.52, y, -_half - 0.09), Vector3(0.52, y, -_half - 0.09), 0.018, "black", 8)
-		# The light bar and the board's case.
-		s.box(Vector3(0, 1.755, 0.10), Vector3(0.60, 0.018, 0.13), "black", 0.01)
-		s.box(Vector3(0, 1.93, 1.55), Vector3(0.58, 0.20, 0.035), "black", 0.012)
+		# The case of the message board, on two posts from the roof.
+		s.box(Vector3(0, 1.99, 1.55), Vector3(0.58, 0.20, 0.035), "black", 0.012)
 		for x: float in [-0.40, 0.40]:
-			s.rod(Vector3(x, 1.66, 1.55), Vector3(x, 1.76, 1.55), 0.016, "steel", 8))
+			s.rod(Vector3(x, 1.73, 1.55), Vector3(x, 1.81, 1.55), 0.016, "steel", 8)
+			s.rod(Vector3(x, 1.75, 1.20), Vector3(x, 1.96, 1.52), 0.010, "steel", 6))
 	for e: float in [-1.0, 1.0]:
-		_word("POLICE", Vector3(e * 0.945, 0.90, 0.35), PI / 2.0 * e, 0.17, Color(0.08, 0.19, 0.42))
-		_word("TRAFFIC UNIT", Vector3(e * 0.945, 0.58, 0.35), PI / 2.0 * e, 0.055, Color(0.08, 0.19, 0.42))
-		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 0.945, 0.51, 0.35), PI / 2.0 * e, 0.036, Color(0.12, 0.12, 0.14))
-		_word("T4", Vector3(e * 0.945, 0.92, -1.60), PI / 2.0 * e, 0.085, Color(0.12, 0.12, 0.14))
+		_word("TRAFFIC UNIT", Vector3(e * 0.975, 1.005, 0.42), PI / 2.0 * e, 0.042, Color(0.08, 0.19, 0.42))
+		_word("T4", Vector3(e * 0.972, 0.965, -1.50), PI / 2.0 * e, 0.085, Color(0.90, 0.90, 0.87))
 	_text = Label3D.new()
 	_text.font = UI.mono_font()
 	_text.font_size = 96
@@ -126,7 +117,7 @@ func _marks() -> void:
 	_text.line_spacing = -14.0
 	_text.outline_size = 0
 	_text.modulate = Color(1.0, 0.62, 0.10)
-	_text.position = Vector3(0, 1.93, 1.592)
+	_text.position = Vector3(0, 1.99, 1.592)
 	_text.double_sided = false
 	add_child(_text)
 
@@ -159,16 +150,16 @@ func _lamps() -> void:
 		m.emission = col
 		m.emission_energy_multiplier = 0.0
 		var b := BoxMesh.new()
-		b.size = Vector3(0.27, 0.085, 0.22)
+		b.size = Vector3(0.262, 0.060, 0.266)
 		b.material = m
 		var mi := MeshInstance3D.new()
 		mi.mesh = b
-		mi.position = Vector3(-0.43 + i * 0.287, 1.815, 0.10)
+		mi.position = Cruiser.BAR + Vector3(-0.4305 + i * 0.287, 0.068, 0.0)
 		add_child(mi)
 		var lamp: OmniLight3D = null
 		if i % 3 == 0:
 			lamp = OmniLight3D.new()
-			lamp.position = Vector3(-0.5 if red else 0.5, 2.05, 0.10)
+			lamp.position = Vector3(-0.5 if red else 0.5, 2.15, 0.10)
 			lamp.omni_range = 16.0
 			lamp.light_color = col
 			lamp.light_energy = 0.0
@@ -309,7 +300,12 @@ func get_out() -> void:
 		set_lights("scene")
 
 
-func _process(_delta: float) -> void:
+func _exit_tree() -> void:
+	_clear_way.off(traffic)
+
+
+func _process(delta: float) -> void:
+	_clear_way.step(delta, lights == "run" and driver != null, traffic, global_transform, speed)
 	var dark := GameState.night > 0.1
 	for l in _heads:
 		l.visible = dark and driver != null

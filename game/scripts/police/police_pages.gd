@@ -38,6 +38,9 @@ func _report(v: VBoxContainer) -> void:
 		for k in 2:
 			if i.measured.has(k):
 				b.add_child(w._words("Skid %d: %s from the first mark to where it stands." % [k + 1, PoliceTrade.feet(i.measured[k])], 17))
+				if i.get("at_least", {}).has(k):
+					var q: Array = i.at_least[k]
+					b.add_child(w._words("On a %s road that takes at least %d mph%s." % [q[1], q[0], ". The limit is %d" % q[2] if q[2] > 0 else ""], 17, UI.MUTED))
 		b.add_child(w._words("The signal had %s when you got there." % ("no power" if c.active.truth == "dark" else "power, and it was running normally"), 17))
 	for q: Array in i.said:
 		b.add_child(w._words("%s: \"%s\"" % q, 17))

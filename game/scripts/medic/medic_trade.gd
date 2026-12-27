@@ -417,8 +417,16 @@ func go_to(j: Dictionary) -> void:
 	else:
 		await super(j)
 	if slow > 0:
-		pass_(slow * 1.4)
-		GameState.toast.emit("%d signal%s on the way %s dark. That cost you time." % [slow, "" if slow == 1 else "s", "was" if slow == 1 else "were"], "warn")
+		_crawl(slow, "slow_there")
+		GameState.toast.emit("%d signal%s on the way %s dark, so it took a little longer." % [slow, "" if slow == 1 else "s", "was" if slow == 1 else "were"], "warn")
+
+
+## Signals that are dark on the way take time, and the patient feels it. It is nobody's fault, so the marks leave it out.
+func _crawl(slow: int, on_way: String) -> void:
+	var before := minutes
+	pass_(slow * 1.4)
+	if not active.is_empty():
+		active.info[on_way] = float(active.info.get(on_way, 0.0)) + minutes - before
 
 
 func pass_(m: float) -> void:
@@ -840,6 +848,7 @@ func near_gear(g: String) -> bool:
 
 
 func _spend(seconds: float) -> void:
+	active.info.spent = float(active.info.get("spent", 0.0)) + seconds
 	minutes += seconds / 60.0
 	patient.step(seconds)
 
@@ -1065,7 +1074,11 @@ func treat(what: String) -> bool:
 		patient.s = minf(1.0, patient.s + 0.1)
 		return false
 	patient.give(what)
+	if what == MedicKit.AT_ONCE.get(patient.kind, "") and not active.info.has("first_aid"):
+		active.info.first_aid = float(active.info.get("spent", 0.0))
 	_spend(float(t[4]))
+	if not active.info.has("t_treat") and wants().any(func(g: Array) -> bool: return what in g):
+		active.info.t_treat = minutes
 	if active.info.stage == "scene" and not active.info.on:
 		match what:
 			"flat": body.set_pose("lie")
@@ -1320,7 +1333,7 @@ func transport(hot: bool) -> void:
 	if hot and minutes > before:
 		minutes -= (minutes - before) * 0.3
 	if slow > 0:
-		pass_(slow * 1.4)
+		_crawl(slow, "slow_in")
 		GameState.toast.emit("%d dark signal%s slowed you down." % [slow, "" if slow == 1 else "s"], "warn")
 	_arrived()
 
@@ -1442,6 +1455,13 @@ func vitals() -> int:
 	return n
 
 
+## Whether every vital sign was taken again once the treatment was given, which shows whether it works.
+func again() -> bool:
+	return MedicKit.FIRST.all(func(k: String) -> bool:
+		var l: Array = active.info.got.get(k, [])
+		return l.size() > 1 and float(l[-1][0]) >= float(active.info.get("t_treat", 0.0)))
+
+
 func close(said: String) -> Dictionary:
 	return _close_rig() if active.kind == "rig" else _close_call(said)
 
@@ -1501,6 +1521,10 @@ func score(said: String, notes: Array) -> Dictionary:
 		if not g.any(patient.has):
 			care -= 10
 			take_off.call(10, "Never did this: %s" % (str(MedicKit.TREAT[g[0]][0]).to_lower() if MedicKit.TREAT.has(g[0]) else "compressions"))
+	# What kills first is seen to first. Counted in the time that checks take, not in how long the player reads.
+	if float(i.get("first_aid", 0.0)) > MedicKit.SOON:
+		care -= 3
+		take_off.call(3, "This should have come sooner: %s" % str(MedicKit.TREAT[MedicKit.AT_ONCE[patient.kind]][0]).to_lower())
 	for k: String in unneeded():
 		var bad: bool = c.get("harm", {}).has(k)
 		care -= 10 if bad else 5
@@ -1528,13 +1552,13 @@ func score(said: String, notes: Array) -> Dictionary:
 		if n > 0:
 			take_off.call(n, text % [int(took), int(target)])
 		return n
-	time -= late.call(float(i.get("t_there", minutes)), RESPONSE[c.pri], "%d minutes to get there; the target was %d")
+	time -= late.call(float(i.get("t_there", minutes)) - float(i.get("slow_there", 0.0)), RESPONSE[c.pri], "%d minutes to get there; the target was %d")
 	time -= late.call(float(i.get("t_left", minutes)) - float(i.get("t_there", 0.0)), ON_SCENE[c.pri], "%d minutes with the patient before leaving; the target was %d")
 	if sent:
-		time -= late.call(float(i.get("t_in", minutes)) - float(i.get("t_left", minutes)), 12.0, "%d minutes to the hospital; the target was %d")
+		time -= late.call(float(i.get("t_in", minutes)) - float(i.get("t_left", minutes)) - float(i.get("slow_in", 0.0)), 12.0, "%d minutes to the hospital; the target was %d")
 	# The patient care report.
 	var records := 10
-	for q: Array in [[vitals() < 1, 4, "The report has no full set of vital signs"], [vitals() == 1 and patient.kind != "lift", 2, "Vital signs were taken only once"], [i.asked.size() < 3, 2, "Asked fewer than three questions"], [sent and i.get("told", "") == "", 2, "The hospital didn't know you were coming"]]:
+	for q: Array in [[vitals() < 1, 4, "The report has no full set of vital signs"], [vitals() == 1 and patient.kind != "lift", 2, "Vital signs were taken only once"], [vitals() > 1 and patient.kind != "lift" and not again(), 2, "Vital signs weren't taken again after the treatment"], [i.asked.size() < 3, 2, "Asked fewer than three questions"], [sent and i.get("told", "") == "", 2, "The hospital didn't know you were coming"]]:
 		if q[0]:
 			records -= q[1]
 			take_off.call(q[1], q[2])
