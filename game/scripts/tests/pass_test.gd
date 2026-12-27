@@ -39,6 +39,8 @@ func _ready() -> void:
 		_blocked()
 	if only == "tow":
 		_past_the_tow()
+	if only in ["", "corner", "boxes"]:
+		await _boxes_wait()
 	if only in ["", "corner"]:
 		_corner()
 		_nose_to_nose(3, 5.6, 0.28)
@@ -473,6 +475,60 @@ func _past_the_tow() -> void:
 	check(by == n and n > 40, "a long truck and a bus get by a tow truck near a corner: %d of %d" % [by, n])
 	check(hit.is_empty(), "and their tails are by before they come back: %d times: %s" % [hit.size(), hit.slice(0, 3)])
 	check(met.is_empty(), "nor do they meet whoever waits there: %d times: %s" % [met.size(), met.slice(0, 3)])
+
+
+## The solid boxes go from car to car. One that has just been given to another car must not be swept there, however many
+## pictures there are to a step of the physics, or it throws whatever stands close to the car it comes from.
+func _boxes_wait() -> void:
+	traffic.clear()
+	traffic.obstacles = []
+	var l: Traffic.Lane = _corners(1, 110.0)[0][0]
+	var a := traffic.add_car(l.id, 90.0, -1, 0.0)
+	var b := traffic.add_car(l.id, 40.0, -1, 0.0)
+	# Of one length: a box that also gets a new size is not swept every time.
+	a.length = 4.6
+	b.length = 4.6
+	var way := (b.pos - a.pos).normalized()
+	var thrown := 0
+	var tried := 0
+	var solid := true
+	var here := false
+	for pictures: int in [1, 2, 5]:
+		for gap: float in [0.1, 0.01, -0.1]:
+			for i in 4:
+				var wreck := RigidBody3D.new()
+				wreck.mass = 1500.0
+				wreck.gravity_scale = 0.0
+				wreck.collision_layer = 1
+				wreck.collision_mask = 2
+				var shape := CollisionShape3D.new()
+				shape.shape = BoxShape3D.new()
+				(shape.shape as BoxShape3D).size = Vector3(1.8, 1.4, 1.8)
+				wreck.add_child(shape)
+				add_child(wreck)
+				var stood := a.pos + way * (a.length / 2.0 + 0.9 + gap) + Vector3(0, 0.95, 0)
+				wreck.global_position = stood
+				here = not here
+				traffic.focus = (a if here else b).pos
+				for k in pictures:
+					traffic._draw(1.0)
+				for k in 3:
+					await get_tree().physics_frame
+				tried += 1
+				thrown += int(wreck.global_position.distance_to(stood) > 1.0)
+				traffic._draw(1.0)
+				solid = solid and _solid() == 2
+				wreck.free()
+	print("  the solid boxes of two cars that change places: %d of %d wrecks at a bumper thrown" % [thrown, tried])
+	check(tried == 36 and thrown == 0, "a box that goes to another car throws no wreck down the street: %d of %d" % [thrown, tried])
+	check(solid, "and each of the two cars is solid again a moment later")
+	traffic._remove(traffic.cars.find(a))
+	check(_solid() == 1, "a car that leaves the traffic is not solid any more, before the next picture")
+	traffic.clear()
+
+
+func _solid() -> int:
+	return traffic._boxes.filter(func(x: AnimatableBody3D) -> bool: return x.collision_layer == 2).size()
 
 
 ## Nobody pulls out over the middle in front of a player who comes the other way.

@@ -741,6 +741,7 @@ func _remove(i: int) -> void:
 		_on_node[c.link.node].erase(c)
 	cars.remove_at(i)
 	beacons.erase(c)
+	_unbox(c)
 	for p in passes:
 		p.cars.erase(c)
 
@@ -748,10 +749,14 @@ func _remove(i: int) -> void:
 ## Takes a car out of the traffic, to become something else.
 func pull(c: Car) -> void:
 	_remove(cars.find(c))
-	for i in _boxes.size():
-		if _boxes[i].has_meta("car") and _boxes[i].get_meta("car") == c:
-			# Off at once: a box moved away is swept there, and would take the wreck with it.
-			_boxes[i].collision_layer = 0
+
+
+## Its box is off at once: a box moved away is swept there, and would take whatever stands there now with it.
+func _unbox(c: Car) -> void:
+	for b in _boxes:
+		if b.has_meta("car") and b.get_meta("car") == c:
+			b.collision_layer = 0
+			b.set_meta("car", null)
 
 
 ## Nobody who drives by pushes this body.
@@ -2596,8 +2601,11 @@ func _draw(f: float) -> void:
 				box.size = size
 			bx.transform = Transform3D(at.basis, at.origin + Vector3(0, 0.95, 0))
 			# One that has just come from another car waits a moment, for the same reason.
-			bx.collision_layer = 2 if bx.has_meta("car") and bx.get_meta("car") == c else 0
-			bx.set_meta("car", c)
+			# There may be several pictures to one step of the physics: it waits for a step, not for a picture.
+			if not bx.has_meta("car") or bx.get_meta("car") != c:
+				bx.set_meta("car", c)
+				bx.set_meta("since", Engine.get_physics_frames())
+			bx.collision_layer = 2 if Engine.get_physics_frames() > int(bx.get_meta("since", 0)) else 0
 		else:
 			if bx.collision_layer != 0 or bx.has_meta("car"):
 				bx.collision_layer = 0
