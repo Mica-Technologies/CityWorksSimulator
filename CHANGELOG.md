@@ -11,6 +11,12 @@ What has landed since the second pre-release.
 - **Traffic signals:** the bucket truck is redrawn, and there's a pickup with a work cap beside it. Pick one at the key board
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
+- **Parking enforcement**, a new trade: walk your blocks, read signs and plates, mark tires and come back when the time is up,
+  and write the ticket that will stand. Dispatch sends you to cars at hydrants, bus stops and driveways, and you can call a tow
+  truck. Stay ahead of the street sweeper on cleaning days. In rain and snow there is no sweeping, and no cleaning tickets.
+  When nobody plays the role, the city's own officer walks a block near you now and then
+- Parking has its signs now: time limits, meters and pay stations, street cleaning, loading zones, accessible spaces and bus
+  stops, with yellow curbs at hydrants and corners
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
 - **Sweeping and storm work:** a new trade. Sweep posted streets, leaves, bike lanes, alleys and plazas, open blocked drains
   with the vacuum truck, and close a street that floods
@@ -72,6 +78,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Playing together:** when no player took a tow call, the city's own tow truck could be called off on its way, again and
+  again, so whoever had sent for it kept waiting
 - About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
 - Drivers no longer go on at a yellow light when they would reach the line after it turns red
 - **City bus:** a driver who stopped close before railroad tracks could still lose points for not stopping. How far along its
