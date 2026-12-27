@@ -141,7 +141,22 @@ has views of its own, for whoever has built that map:
 `godot --headless --path game -- --auto=shots --shot=<repo>/tools/low_views_mesa.json --map=mesaquieta --quality=0 --tally=1 --most=1650`.
 The heaviest are the front of its headquarters (1,565) and of its hospital (1,537).
 
-Over the budget still, at Low: triangles inside the hospital, the mall and the school and in many places outdoors, shadow
+Inside the largest buildings one can go into (`tools/inside_views.json`, the part `inside-budget`), counted the same way. What stands
+behind a wall is counted too: the count knows no walls.
+
+| View | Before | Now |
+|---|---:|---:|
+| `in_hospital` | 1,486 | 1,394 |
+| `in_mall` | 931 | 860 |
+| `in_school` | 2,051 | 1,559 |
+| `in_signals` | 1,208 | 1,149 |
+
+- **Trees** have a `name~far` as well, with half the leaf cards, each larger. A school at the edge of the woods has four thousand of them.
+  All of a kind in a square change at once, so the way is measured from the outermost of them: none that is nearer than 100, 230 or 300 metres
+  (by the setting for detail) loses its leaves.
+- **Chairs** at desks and tables are one MultiMesh to a room, no longer one to a building, and are drawn to 36 metres and half the room.
+
+Over the budget still, at Low, by the tables above: triangles in many places outdoors, shadow
 draws in the hospital, the game's own memory from `bus_cab` on in a run that has been everywhere, and video
 memory at the end of that run. The first sight of a new kind of
 material can stop the picture for a third of a second or more while its shader is made.

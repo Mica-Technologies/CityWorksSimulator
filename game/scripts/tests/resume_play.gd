@@ -281,6 +281,8 @@ static func _counts(c: Node) -> Array:
 		return [c.post.passed, roundi(c.post.delay), c.post.longest, float(c.active.info.run), c.placed.size(), c.vest]
 	if c is PoliceTrade and not c.active.is_empty():
 		return [c.placed.size(), c.vest]
+	if c is ParkingTrade and not c.active.is_empty():
+		return [c.chosen, c.active.info.read.size(), c.active.info.pics.size(), c.active.info.tickets.size(), c.active.info.towed.size()]
 	if c is BusTrade and c.sheet:
 		return [c.sheet.kept(), c.riders.kept().people.size(), c.active.deeds.size()]
 	if c is EngineCompany and not c.active.is_empty():
@@ -376,7 +378,7 @@ func leave(id: String) -> void:
 	Engine.time_scale = 1.0
 	await t.frames(3)
 	game.started = false
-	game.shop_day.from_shop = c is Jobs
+	game.shop_day.from_shop = c is Jobs and game.shop_day.place() != null
 	await _comes()
 	await game.begin("continue")
 	game.shop_day.from_shop = false

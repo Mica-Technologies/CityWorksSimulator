@@ -788,7 +788,7 @@ func close(said: String) -> Dictionary:
 # ---------------------------------------------------------------- the save, and the others
 
 func pack_job() -> Dictionary:
-	return _as_it_stands()
+	return _as_it_stands().merged({"chosen": chosen})
 
 
 func unpack_job(d: Dictionary) -> bool:
@@ -801,6 +801,8 @@ func unpack_job(d: Dictionary) -> bool:
 	street.drop(CurbWarden.KEY)
 	_off = active.info.off
 	_beat = {}
+	# The reader still shows the car it showed, and with it the button for the tow truck.
+	chosen = d.get("chosen", "")
 	_show()
 	return ok
 

@@ -11,12 +11,14 @@ var head_at: Array[Vector3] = []        # the middle of each head, for reaching 
 var sensor_at := {}                     # by device that watches the traffic: {at, out}
 var puck_at := {}                       # by detector: the lid in the road
 var button_at: Array[Vector3] = []
+var speaking: Array[int] = []           # the push buttons that make themselves heard
+var _pilots: Array = []                 # the lamp of each push button: [what is drawn near by, phase, head, lit]
 var uses := {}                          # the things to point at, by name, for the walk-through
 var _mat := ShaderMaterial.new()
 var _lit := PackedFloat32Array()
 var _bulb := PackedFloat32Array()      # which lamps are bulbs still
 var _digits := PackedFloat32Array()
-var _count_of := []                     # [lamp slot, phase]
+var _count_of: Array[int] = []          # the pedestrian heads that are up
 var _key := "galv"
 var _look := {}
 var _rng := RandomNumberGenerator.new()
@@ -57,24 +59,30 @@ func build() -> void:
 	head_at.clear()
 	button_at.clear()
 	_count_of.clear()
+	speaking.clear()
+	_pilots.clear()
 	_sway.clear()
 	_boards.clear()
 	head_at.resize(site.d.heads.size())
 	button_at.resize(site.d.peds.size())
 	var d := site.d
-	var made := generation(site.id, d)
+	var made := SignalSite.generation(site.id, d)
 	var old := made == 0
 	_rng.seed = site.id * 77 + 5
 	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv", "west": "galv"}[d.style]
 	_look = {
 		"body": "black" if d.style in ["black", "ornamental", "west"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
 		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
-		"visor": "cut" if old or d.style == "post" else "tunnel"}
+		"visor": "cut" if old or d.style == "post" else "tunnel",
+		"walk": walk_style(site.id)}
 	_dots = 1.0 if made < 2 else 0.25
 	for i in site.lamps.size():
 		var rides: bool = site.lamps[i].head >= 0 and SignalSite.is_bike(d.heads[site.lamps[i].head])
 		_bulb[i] = 1.0 if old and not rides and not site.leds.has(i) else 0.0
 	_mat.set_shader_parameter("bulb", _bulb)
+	# Dark until something says otherwise: a list that was never sent is full of noughts, and they would be shown.
+	_mat.set_shader_parameter("lit", _lit)
+	_mat.set_shader_parameter("digits", _digits)
 	_todo = d.poles.size()
 
 
@@ -280,27 +288,23 @@ func _pole(pi: int, dots: float) -> void:
 		await _breath()
 		var fwd := Vector3(q.face[0], 0, q.face[1])
 		var frame := Transform3D(Basis.looking_at(fwd, Vector3.UP), Vector3(0, 2.72, 0) + fwd * (r + 0.24))
-		var slot: int = site.lamps.size() + pj
-		plan.append(Hardware.ped_head.bind(lens, frame, _look.body, site.ped_lamps[pj][0], slot))
-		_count_of.append([slot, int(q.phase), pj])
+		plan.append(Hardware.ped_head.bind(lens, frame, _look.body, site.ped_lamps[pj][0], _look.walk))
+		_count_of.append(pj)
 		for y: float in [0.16, -0.16]:
-			plan.append(Hardware.tube.bind(_look.body, [Vector3(0, 2.72 + y, 0), Vector3(0, 2.72 + y, 0) + fwd * (r + 0.08)], [0.02, 0.02], 8))
+			plan.append(Hardware.tube.bind(_look.body, [Vector3(0, 2.72 + y, 0), Vector3(0, 2.72 + y, 0) + fwd * (r + 0.13)], [0.02, 0.02], 8))
 		lenses += 1
 		_ped_use(root, pj, frame)
 		if q.get("button", false):
-			# The button faces back along the crosswalk, to someone standing at the kerb.
-			var b := Transform3D(Basis.looking_at(fwd.rotated(Vector3.UP, 0.5), Vector3.UP), Vector3(0, 1.07 if d.style != "west" else 1.02, 0) + fwd.rotated(Vector3.UP, 0.5) * r)
-			plan.append((Hardware.button if d.style != "west" else Hardware.accessible_button).bind(b))
-			var plate := Node3D.new()
-			plate.transform = b * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.28, -0.015))
-			SignArt.plate(plate, 0.23, 0.38, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
-			SignArt.text(plate, "PUSH", 0.036, Color(0.03, 0.03, 0.03), Vector3(0, 0.11, 0.004))
-			SignArt.text(plate, "BUTTON", 0.036, Color(0.03, 0.03, 0.03), Vector3(0, 0.055, 0.004))
-			SignArt.text(plate, "TO CROSS", 0.030, Color(0.03, 0.03, 0.03), Vector3(0, 0.0, 0.004))
-			SignArt.text(plate, "\u2192", 0.085, Color(0.03, 0.03, 0.03), Vector3(0, -0.10, 0.004))
-			root.add_child(plate)
+			# It stands square to the crosswalk, for whoever waits there, and its arrow points across.
+			var out := PushButtons.looks(d, pj)
+			var kind := site.button(pj)
+			var mesh := ButtonArt.hang(root, kind, PushButtons.rightward(d, pj), out, r)
+			_pilots.append([mesh, int(q.phase), pj, false])
+			var b := Transform3D(Basis.looking_at(out, Vector3.UP), Vector3(0, kind.up, 0) + out * r)
 			button_at[pj] = root.position + b.origin
-			_button_use(root, pj, b)
+			if kind.kind in PushButtons.SPEAKS and not site.fallen.has(pi):
+				speaking.append(pj)
+			_button_use(root, pj, b, kind)
 	await _breath()
 	var mi := MeshInstance3D.new()
 	mi.mesh = await _drawn(plan)
@@ -413,31 +417,10 @@ func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
 	root.add_child(holder)
 
 
-## How old the heads are: 0 bulbs behind ribbed glass, with a plain black backplate or none; 1 the first LEDs, their
-## points showing, plain black plates; 2 even LEDs and plates with the yellow reflective border. A signal with a
-## damper was built or rebuilt lately, so it is always the last.
-static func generation(id: int, d: Dictionary) -> int:
-	for p: Dictionary in d.poles:
-		for a: Dictionary in p.get("arms", []):
-			if damped(id, d, a):
-				return 2
-	var h := hash("%d heads" % id) % 100
-	match d.style:
-		"west": return 2
-		"span": return 0 if h < 70 else 1
-		"post": return 0 if h < 60 else 1
-		"galvanized":
-			if d.era < 0.25:
-				return 0 if h < 55 else 1
-		"ornamental": return 1 if h < 60 else 2
-	return 1 if h < 45 else 2
-
-
-## Whether an arm was given a damper: about one in fourteen, always long ones, which are those that gallop.
-static func damped(id: int, d: Dictionary, a: Dictionary) -> bool:
-	if d.style in ["ornamental", "span", "post", "west"] or float(a.len) < 9.5:
-		return false
-	return hash("%d %.2f %.2f %.1f" % [id, a.dir[0], a.dir[1], a.len]) % 100 < 15
+## What is in front of the pedestrian heads of a signal: nothing on most, a short hood on nearly as many, and on one in
+## six a lattice of slats. All the heads of one signal were bought together. A map may have other shares.
+static func walk_style(id: int) -> String:
+	return PushButtons.pick("heads", "%d walk" % id)
 
 
 func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: float) -> void:
@@ -457,7 +440,7 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 	var top := func(u: float) -> Transform3D:
 		var y: float = Hardware.swept_y(u, a.len, a.y) if d.style == "ornamental" else a.y
 		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), dir * u + Vector3(0, y + 0.07, 0))
-	if damped(site.id, d, a):
+	if SignalSite.damped(site.id, d, a):
 		# At the very tip on some, over the last head on others.
 		var u: float = a.len - (0.12 if site.id % 2 else 0.75)
 		plan.append(Hardware.damper.bind(dir * u + Vector3(0, a.y, 0), dir, 0.058))
@@ -637,19 +620,23 @@ func update() -> void:
 		if _lit[i] != v:
 			_lit[i] = v
 			changed = true
-	for c: Array in _count_of:
-		var v := -1.0
-		if site.cab.mode == Cabinet.NORMAL:
-			v = float(site.ctl.countdown(c[1]))
-			# The numbers are in the same module as the hand.
-			if site.lamps[site.ped_lamps[c[2]][0]].bad in ["dead", "out"]:
-				v = -1.0
-		if c[0] < MAX and _digits[c[0]] != v:
-			_digits[c[0]] = v
-			changed = true
 	if changed:
 		_mat.set_shader_parameter("lit", _lit)
+	changed = false
+	for pj in _count_of:
+		# The numbers are in the same module as the hand, and have its place.
+		var i: int = site.ped_lamps[pj][0]
+		var v := float(site.count_shown(pj))
+		if i < MAX and _digits[i] != v:
+			_digits[i] = v
+			changed = true
+	if changed:
 		_mat.set_shader_parameter("digits", _digits)
+	for q: Array in _pilots:
+		var called := site.button_lit(q[2])
+		if called != q[3]:
+			q[3] = called
+			(q[0] as MeshInstance3D).set_instance_shader_parameter("lamp", 1.0 if called else 0.0)
 
 
 # ---------------------------------------------------------------- what the technician can do out here
@@ -932,11 +919,15 @@ func _ped_use(root: Node3D, pj: int, frame: Transform3D) -> void:
 	_module(m, site.ped_lamps[pj][0])
 
 
-func _button_use(root: Node3D, pj: int, b: Transform3D) -> void:
-	var u := Usable.make(root, b * Vector3(0, 0, -0.03), Vector3(0.15, 0.26, 0.10), "Pedestrian push button" if site.d.style != "west" else "Accessible push button", func() -> void:
+func _button_use(root: Node3D, pj: int, b: Transform3D, kind: Dictionary) -> void:
+	var speaks: bool = kind.kind in PushButtons.SPEAKS
+	var u := Usable.make(root, b * Vector3(0, 0, -0.03), Vector3(0.15, 0.26, 0.10), func() -> String:
+		if not speaks:
+			return "Pedestrian push button"
+		return "Accessible push button" + (", buzzing for the walk" if site.button_says(pj) == "walk" else ""), func() -> void:
 		site.press_button(pj)
 		GameState.deed.emit("pressed", site, pj)
-		_noise("click", button_at[pj]), "Press")
+		_noise("click", button_at[pj]), "Wave your hand" if kind.touchless else "Press")
 	uses["button:%d" % pj] = u
 	u.basis = b.basis
 	u.reach = 1.9

@@ -123,6 +123,19 @@ func _rules() -> void:
 		walked = walked or c.out[10] == 4
 	check(walked and n >= 219, "5 green covers walk and clearance: %.1f" % (n / 10.0))
 
+	# The countdown: only while the hand flashes, from the whole time down to zero, a second at a time.
+	c = unit([2, 4, 6, 8], [4])
+	run(c, 20.0)
+	c.ped_button[4] = 1
+	var counted := []
+	for i in 900:
+		c.tick()
+		var left := c.countdown(4)
+		check((left >= 0) == (c.ped[4] == Controller.CLEAR), "5 a number of %d beside state %d" % [left, c.ped[4]])
+		if left >= 0 and (counted.is_empty() or counted[-1] != left):
+			counted.append(left)
+	check(counted == range(15, -1, -1), "5 the countdown runs from 15 to 0: %s" % [counted])
+
 	# A rider who has been seen gets the longer green, once; a car alone does not.
 	for rider: bool in [false, true]:
 		c = unit([2, 4, 6, 8])
