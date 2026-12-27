@@ -25,7 +25,7 @@ func _init() -> void:
 	group = "Utilities"
 	company = "City Water Works"
 	home = "water"
-	blurb = "Water mains, hydrants, meters and sewers under %d km of streets."
+	blurb = "Water mains, hydrants, meters and sewers under %d miles of streets."
 	pitch = "Everything you take care of is under the street. Shut the right valves with a key as tall as you are, dig, clamp the pipe, bring the water back slowly, and flush it clear. Find leaks by ear, test hydrants, and clear sewers."
 	channel = "City works"
 	levels = ["Helper", "Operator, grade 1", "Operator, grade 2", "Foreman", "Superintendent"]
@@ -37,7 +37,7 @@ func _init() -> void:
 		"chlorine": ["Chlorine and swabs", 18, 6], "patch": ["Cold patch", 24, 6], "flange_kit": ["Hydrant breakaway kit", 210, 2], "hydrant_valve": ["Hydrant main valve", 165, 2], "water_meter": ["Water meter", 135, 3],
 	}
 	guide = [
-		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page takes you there. Parts are in the bins on the truck. {hands} is your hands, {keys} the valve key and {meter} the gauge, which is also what you listen for leaks with.\n811 marks the lines before you dig. Call them from the job page, or from Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the truck\"."],
+		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the Jobs page takes you there. Parts are in the bins on the truck. {hands} is your hands, {keys} the valve key and {meter} the gauge, which is also what you listen for leaks with.\n811 marks the lines before you dig. Call them from the Jobs page, or from Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the truck\"."],
 		["Shutting off a main", "A main has a gate valve near each end of its block. Close those two and nobody else loses water. A valve takes three turns for each inch of pipe, plus two or three more. Turn slowly, especially at the end: water that stops all at once hits the pipe like a hammer, and old mains break somewhere else."],
 		["Before you dig", "Call 811 first. They mark the spot you give them, so find it before you call. Gas, power and telephone lines run in the same street. In an emergency they come right away, and you can start once they've marked the lines."],
 		["Fixing a break", "Shut it off, pump the hole dry, clean the pipe and swab the clamp with chlorine. Tighten the clamp from the middle out. Open one valve a little and let the air out at a hydrant, then open both fully and flush until the water runs clear."],
@@ -55,7 +55,7 @@ func _init() -> void:
 
 func _wire() -> void:
 	net.setup(game.main.world.net)
-	blurb = blurb % int(net.pipes.reduce(func(sum: float, p: Dictionary) -> float: return sum + float(net.edges[int(p.e)].len), 0.0) / 1000.0)
+	blurb = blurb % int(net.pipes.reduce(func(sum: float, p: Dictionary) -> float: return sum + float(net.edges[int(p.e)].len), 0.0) / 1609.0)
 	_ear.stream = Sounds.hose()
 	_ear.volume_db = -80.0
 	add_child(_ear)

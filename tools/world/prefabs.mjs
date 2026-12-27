@@ -9,6 +9,8 @@ const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 
 const WOOD = [0.235, 0.185, 0.14], GALV = [0.56, 0.58, 0.59], BLACK = [0.022, 0.022, 0.024];
 
 class P extends Kit {
+	/** For a model that is only seen from far off: windows, doors and railings are then flat or left out. */
+	simple = false;
 	b(x0, y0, z0, x1, y1, z1, c, rough = 0.8, skip = 'u') { this.box([x0, y0, z0], [x1, y1, z1], c || [1, 1, 1], c ? rough : 2 + rough, skip); }
 	/** A wall face with lap siding lines comes from the shader; here just its window. */
 	window(x, y, z, w, h, side = 'f', shutters = null) {
@@ -19,6 +21,18 @@ class P extends Kit {
 			else if (side === 'l') this.b(z - f, y + b, x + a, z - c, y + e, x + d, col, r);
 			else this.b(z + c, y + b, x + a, z + f, y + e, x + d, col, r);
 		};
+		if (this.simple) {
+			const rest = 'fblrtu'.replace(side, ''), flat = (a, b, d, e, f, col, r) => {
+				if (side === 'f') this.b(x + a, y + b, z - f, x + d, y + e, z, col, r, rest);
+				else if (side === 'b') this.b(x - d, y + b, z, x - a, y + e, z + f, col, r, rest);
+				else if (side === 'l') this.b(z - f, y + b, x + a, z, y + e, x + d, col, r, rest);
+				else this.b(z, y + b, x + a, z + f, y + e, x + d, col, r, rest);
+			};
+			flat(-w / 2 - 0.1, -0.1, w / 2 + 0.1, h + 0.12, 0.05, WHITE, 0.6);
+			flat(-w / 2, 0, w / 2, h, 0.12, GLASS, 0.06);
+			if (shutters) for (const s of [-1, 1]) flat(s * (w / 2 + 0.29) - 0.17, -0.06, s * (w / 2 + 0.29) + 0.17, h + 0.06, 0.05, shutters, 0.7);
+			return;
+		}
 		put(-w / 2 - 0.1, -0.1, 0, w / 2 + 0.1, h + 0.12, t, WHITE, 0.6);
 		put(-w / 2, 0, t, w / 2, h, t + 0.012, GLASS, 0.06);
 		put(-w / 2, h / 2 - 0.025, t, w / 2, h / 2 + 0.025, t + 0.03, WHITE, 0.6);
@@ -51,6 +65,7 @@ class P extends Kit {
 		}
 	}
 	door(x, y, z, c, w = 0.95) {
+		if (this.simple) { this.b(x - w / 2, y, z - 0.12, x + w / 2, y + 2.08, z, c, 0.5, 'blrtu'); return; }
 		this.b(x - w / 2 - 0.12, y, z - 0.05, x + w / 2 + 0.12, y + 2.2, z, WHITE, 0.6);
 		this.b(x - w / 2, y, z - 0.09, x + w / 2, y + 2.08, z - 0.05, c, 0.5);
 	}
@@ -119,7 +134,7 @@ function triple(kit, k) {
 		kit.b(-w + 0.1, Y - 0.22, -d - 2, w - 0.1, Y, -d, WHITE, 0.7, '');
 		for (const x of [-w + 0.25, 0.2, w - 0.25]) kit.b(x - 0.08, Y, -d - 1.92, x + 0.08, Y + f - 0.22, -d - 1.76, WHITE, 0.6);
 		kit.b(-w + 0.2, Y + 0.85, -d - 1.9, w - 0.2, Y + 0.95, -d - 1.8, WHITE, 0.6, '');
-		for (let x = -w + 0.45; x < w - 0.3; x += 0.32) kit.b(x, Y, -d - 1.87, x + 0.045, Y + 0.86, -d - 1.83, WHITE, 0.6);
+		if (!kit.simple) for (let x = -w + 0.45; x < w - 0.3; x += 0.32) kit.b(x, Y, -d - 1.87, x + 0.045, Y + 0.86, -d - 1.83, WHITE, 0.6);
 		kit.door(-1.9, Y, -d, DOORS[(k + i) % 5]);
 		kit.window(1.4, Y + 0.7, -d, 1.6, 1.5);
 		for (const s of ['l', 'r']) for (const z of [-5.2, -1.8, 1.6, 5]) kit.window(z, Y + 0.8, s === 'l' ? -w : w, 0.85, 1.45, s);
@@ -230,6 +245,20 @@ const G = {
 		k.b(-1.76, 0.25, 0.59, 1.76, 2.3, 0.61, [0.2, 0.25, 0.27], 0.08, '');
 	},
 };
+/** The houses once more for squares farther off: `name~far` is drawn there in place of `name` (world.gd). */
+Object.assign(G, Object.fromEntries(Object.entries(G).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [`${k}~far`, (kit) => { kit.simple = true; make(kit); }])));
+/** Draws what it is asked to for somebody far off: four sides to a pole, no bolts, no wires as thin as a finger. */
+class Rough extends Kit {
+	box(lo, hi, ...how) { if (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 0.25) super.box(lo, hi, ...how); }
+	tube(pts, radii, c, rough, sides, cap, mat) {
+		const r = pts.map((_, i) => Array.isArray(radii) ? radii[i] : radii), most = Math.max(...r), end = pts.length - 1;
+		if (most < 0.02) return;
+		// Rings in one line become a plain post as wide as they are on average; a bend keeps every third.
+		const line = pts.every((p) => Math.hypot(p[0] - pts[0][0], p[2] - pts[0][2]) < 0.01), keep = line && end > 2 ? [0, end] : pts.map((_, i) => i).filter((i) => i === end || end < 4 || i % 3 === 0), mean = r.reduce((a, b) => a + b) / r.length;
+		super.tube(keep.map((i) => pts[i]), keep.map((i) => line && end > 2 ? mean : r[i]), c, rough, most > 0.2 ? 6 : 4, most > 0.1, mat);
+	}
+}
+Object.assign(G, Object.fromEntries(['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm'].map((k) => [`${k}~far`, (kit) => { const t = new Rough(); LINE[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }])));
 
 export function prefabs() {
 	const out = {};

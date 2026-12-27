@@ -82,7 +82,7 @@ func _make() -> void:
 	var car := c.car
 	var near := 60.0 if car.driver == null else 40.0
 	if crew.far(_job) > near or not c._staged and c.active.kind in ["crash", "flagger", "disabled"]:
-		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you well.", "", crew.spot(_job).at)
+		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you well.", "", crew.spot(_job).at)
 		return
 	if car.driver:
 		_add("out", false, ["press", "{use}  get out"], "Park and get out." if c.active.kind != "crash" else "Leave the car between the crash and the traffic, and get out.")

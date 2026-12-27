@@ -1,0 +1,15 @@
+[
+	{"name": "downtown", "at": [0, 1.7, 60], "look": [100, 5, 60], "hour": 14},
+	{"name": "over_downtown", "at": [0, 160, 900], "look": [0, 0, 0], "hour": 14},
+	{"name": "roofs", "at": [-300, 40, -100], "look": [0, 5, -300], "hour": 14},
+	{"name": "triple_deckers", "at": [900, 1.7, 900], "look": [1000, 3, 850], "hour": 14},
+	{"name": "suburb", "at": [2200, 1.7, 2200], "look": [2300, 3, 2150], "hour": 14},
+	{"name": "edge_of_town", "at": [-3000, 1.7, 2500], "look": [-2900, 3, 2450], "hour": 14},
+	{"name": "front_headquarters", "at": [651, 3, 14], "look": [651, 3, -43], "hour": 14},
+	{"name": "front_station_2", "at": [-1984, 3, -1132], "look": [-1984, 3, -1181], "hour": 14},
+	{"name": "front_station_4", "at": [900, 3, 1105], "look": [900, 3, 1056], "hour": 14},
+	{"name": "front_hospital", "at": [2225, 6, 160], "look": [2225, 4, 222], "hour": 14},
+	{"name": "front_mall", "at": [3203, 6, 1528], "look": [3203, 4, 1598], "hour": 14},
+	{"name": "front_restaurant", "at": [1211, 3, -918], "look": [1211, 3, -968], "hour": 14},
+	{"name": "front_fuel_1", "at": [-1552, 3, 746], "look": [-1552, 2, 696], "hour": 14}
+]
