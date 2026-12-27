@@ -84,12 +84,13 @@ function wall(H, a, b, h, c) {
 }
 /** A large street past a suburb: the houses turn their backs to it, behind a wall and a planted strip. */
 function barrier(q) {
-	const { H, at, f, side, e, s } = q, step = 12, m = at(5, step / 2);
+	// Farther back where the street begins to widen for a lane that turns.
+	const { H, f, side, e, s } = q, step = 12, more = Math.max(0, H.width(e, Math.min(s + step, e.len), side) - H.width(e, s, side)), at = (o, along) => q.at(o + more, along), m = at(5, step / 2);
 	// The first meters behind the sidewalk are the street's already.
 	if (s + step > q.stop + 4 || !H.lot(m, f, step / 2 - 0.4, 0.9)) return 4;
 	H.lot(m, f, step / 2, 1, true);
 	wall(H, at(4.6, 0), at(4.6, step), 2.7, BLOCK[Math.floor(hash2(e.name.length, side, 3) * 3)]);
-	for (let k = 0; k < 5; k++) planting(H, q, H.R.range(0.9, 4.0), H.R.range(0.5, step - 0.5));
+	for (let k = 0; k < 5; k++) planting(H, q, more + H.R.range(0.9, 4.0), H.R.range(0.5, step - 0.5));
 	if (H.R() < 0.45) H.tree(at(2.4, H.R.range(2, step - 2)), SHADE);
 	return step;
 }
@@ -134,7 +135,11 @@ function home(q, kinds, set, walled) {
 	for (let k = 0; k < n; k++) planting(H, q, R.range(0.8, set - 0.8), W + (R() < 0.5 ? -1 : 1) * R.range(0.3, 1) * W - (x > 0 ? side * 2 : -side * 2));
 	if (R() < 0.45) { const t = at(R.range(2, set - 1.5), W - side * Math.sign(x) * R.range(2.5, W - 1.5)); if (lot(t, f, 1.1, 1.1)) H.tree(t, ['tree_palm_small', 'tree_paloverde', 'tree_palm_small', 'tree_mesquite', 'tree_palm_date']); }
 	if (R() < 0.5) { const t = add(c, add(mul(right(f), (hw - 0.1) * (x > 0 ? -1 : 1)), mul(f, hd - 3.4))); put('cart', t, y, f, 1, R.pick([[0.05, 0.10, 0.17], [0.07, 0.15, 0.08], [0.09, 0.09, 0.10]])); }
-	if (R() < 0.3 && set < 12) put('mailbox', at(-e.sec.walk - 0.55, W * 2 - 0.3), H.roadY(at(0, W * 2)) + H.KERB, f);
+	if (R() < 0.3 && set < 12) {
+		// Behind the kerb, also where there is no verge, by the street as it runs at that end of the lot.
+		const ms = clamp(Math.min(s + W * 2 - 0.3, stop), 0, e.len);
+		put('mailbox', e.path.offset(ms, side * (H.width(e, ms, side) + Math.max(0.35, e.sec.verge - 0.55))), H.roadY(at(0, W * 2)) + H.KERB, f);
+	}
 	return W * 2 + 0.1 + (walled ? 0 : set > 12 ? 14 : R.range(0, 2));
 }
 /** A swimming pool with its edge of pale stone. */
@@ -155,7 +160,11 @@ function strip(q, wide) {
 	// It begins where the ground has come down to the level of the lots.
 	if (H.carPark(at((front + 3.6) / 2, hw), f, hw + 2, (front - 6) / 2)) H.driveway(e, s + hw, side, 3.8, walk + 5.2, 'asphalt');
 	yard(q, at(1.15, hw), hw, 1.05, 0, 0.2);
-	for (let x = 4; x < hw * 2 - 2; x += R.range(7, 11)) if (Math.abs(x - hw) > 6) { if (R() < 0.55) H.tree(at(1.2, x), PALMS); else planting(H, q, 1.1, x); }
+	for (let x = 4; x < hw * 2 - 2; x += R.range(7, 11)) if (Math.abs(x - hw) > 6) {
+		// The street may be wider at this end of the lot than where the lot begins.
+		const more = Math.max(0, H.width(e, clamp(s + x, 0, e.len), side) - H.width(e, s, side));
+		if (R() < 0.55) H.tree(at(1.2 + more, x), PALMS); else planting(H, q, 1.1 + more, x);
+	}
 	if (H.backLot(q, hw * 2 + 5.4, front + hd * 2, shop)) return hw * 2 + 9 + R.range(6, 14);
 	if (R() < 0.5) H.put('dumpster', at(front + hd * 2 + 1.1, hw * 1.6), H.roadY(at(front + hd * 2 + 1.1, hw * 1.6)), mul(f, -1), 1, [0.10, 0.16, 0.12]);
 	return hw * 2 + R.range(6, 14);
@@ -285,6 +294,7 @@ const FILL = {
 	industrial: [[36, 22, 0.7, plainShed], [30, 30, 0.35, tanks], [24, 16, 0.75, plainShed], [24, 15, 0.7, parked], [16, 9, 0.6, parked]],
 	retail: [[44, 30, 0.6, store], [44, 28, 0.9, parked], [24, 15, 0.8, parked]],
 	office: [[24, 11, 0.7, tallOffice], [40, 21, 0.8, parked], [24, 15, 0.8, parked], [12, 12, 0.7, grove]],
+	urban: [[17, 13, 0.5, courts], [10, 9, 0.85, backyard]],
 	downtown: [[24, 11, 0.4, decks], [24, 15, 0.8, parked], [14, 9, 0.8, parked]],
 };
 const around = (H, m, f) => ({ H, f, at: (a, b) => add(add(m, mul(right(f), a)), mul(f, b)) });
@@ -320,6 +330,19 @@ function parked(H, m, f, hw, hd) {
 function grove(H, m, f, hw, hd) {
 	H.patch(m, f, hw, hd, 'grass', 0.045, -1, H.roadY, 0);
 	for (const [a, b] of [[-0.6, -0.6], [0.6, -0.5], [-0.5, 0.6], [0.55, 0.6], [0, 0]]) H.tree(add(add(m, mul(right(f), a * hw)), mul(f, b * hd)), PALMS, undefined, 0.15);
+}
+/** Flats of two floors on both sides of a watered court. */
+function courts(H, m, f, hw, hd) {
+	const { R } = H, q = around(H, m, f);
+	H.patch(m, f, hw, 6, 'grass', 0.045, -1, H.roadY, 0);
+	for (const s of [-1, 1]) { const g = mul(f, s), c = q.at(0, -s * (hd - 4)); H.dress(c, g, H.building(c, g, hw - 1.5, 4, 6.6, 14, {}), (k) => { gallery(k, hw - 1.5, 4, 6.6); coping(k, hw - 1.5, 4, 6.6, TILE); }, true); }
+	for (const a of [-0.7, 0, 0.7]) H.tree(q.at(a * hw, R.range(-1.5, 1.5)), a ? SHADE : ['tree_palm_date'], undefined, 0.15);
+}
+/** What lies behind the old houses: grass that somebody waters, or packed earth, under a tree or two. */
+function backyard(H, m, f, hw, hd) {
+	const { R } = H, q = around(H, m, f);
+	if (R() < 0.6) H.patch(m, f, hw * R.range(0.6, 1), hd * R.range(0.6, 1), 'grass', 0.04, -1, H.roadY, 0);
+	for (const a of [-0.55, 0.55]) if (R() < 0.8) H.tree(q.at(a * hw, R.range(-0.6, 0.6) * hd), R() < 0.75 ? SHADE : ['tree_palm_small', 'tree_palm_date'], undefined, 0.2);
 }
 /** A field of shipping boxes under cranes: what a port mostly is. */
 function field(H, m, f, hw, hd) {
@@ -393,7 +416,7 @@ function inside(H, edges, HALF) {
 	// What is left between them is one paved yard, or at the hotels lawns and squares that run into each other, with palms in groups.
 	for (const [spot, L] of spots) for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) {
 		const p = add(spot, [a, b]);
-		if (L === 'downtown' || !H.lot(p, [0, 1], 1.5, 1.5)) continue;
+		if (L === 'downtown' || L === 'urban' || !H.lot(p, [0, 1], 1.5, 1.5)) continue;
 		const w = street(p);
 		if (!w || w.d < 30 || H.water(p) < 12) continue;
 		const green = L === 'resort' && noise(p[0] / 75, p[1] / 75, 14) > 0.56, half = STEP / 4 + 0.02;
@@ -441,12 +464,16 @@ export default {
 		for (const side of [1, -1]) for (let s = a + 6; s < b - 4; s += step || R.range(18, 40)) {
 			const o = e.sec.verge > 0.9 ? e.sec.verge / 2 + 0.15 : 0.85;
 			if (!free(s, side, 2) || R() < (palms ? 0.12 : 0.5)) continue;
+			// Not where the pavement grows wider or narrower.
+			if ([-5, 5].some((d) => Math.abs(H.width(e, clamp(s + d, 0, e.len), side) - H.width(e, s, side)) > 0.3)) continue;
 			const p = spot(s, side, o);
 			if (clear(p, 5) && !(H.chunkAt(p).poles || []).some((q) => dist(q, p) < 4)) H.tree(p, palms || SHADE, topY(p), 0.1);
 		}
 	},
 	/** One spot of ten meters where nothing was built. Low plants come several to a piece, and stop where they are too small to see. */
 	wild(H, [x, z], i, j, L) {
+		// The ground of the hotels is lawn, all that is not paved.
+		if (L === 'resort') return;
 		const { R } = H, k = hash2(i, j, 3), t = hash2(i, j, 9), open = L === 'rural', damp = H.damp([x, z]), y = H.landY(x, z), turn = [Math.cos(t * 6.28), Math.sin(t * 6.28)], free = (r) => H.lot([x, z], [1, 0], r, r);
 		const low = (name, tint, r = 1.6, size = R.range(0.8, 1.25)) => { if (free(r)) H.put(name, [x, z], y, turn, size, tint); };
 		if (damp > 0.3 && k < damp * 0.5) { if (free(2.5)) H.tree([x, z], t < 0.6 && damp > 0.6 ? ['tree_cottonwood'] : ['tree_mesquite']); return; }
@@ -461,8 +488,11 @@ export default {
 		else if (t < 0.95) low('scrub_pads', [1, 1, 1]);
 		else if (t < 0.95 + 0.045 * high) { if (free(1.6)) H.tree([x, z], ['tree_yucca_a', 'tree_yucca_b']); } else if (t > 0.99 && free(2)) H.tree([x, z], SHADE);
 	},
-	/** First how wild the ground is, or -1 where it is watered lawn; then how much of it is packed bare. */
-	soil: ([x, z], D, L, H) => L === 'rural' ? [lerp(0.55 + 0.45 * smooth(0.3, 0.6, noise(x / 130, z / 130, 41)), -1, smooth(0.65, 0.9, H.damp([x, z]))), 0] : ['port', 'industrial', 'downtown'].includes(L) ? [0, 0.85] : [0.1, L === 'highway' ? 0.45 : 0.15],
+	/**
+	 * First how wild the ground is, or -1 where it is watered lawn; then how much of it is packed bare. The old city is packed gray
+	 * earth, a town in the high desert stands on the desert's own sand.
+	 */
+	soil: ([x, z], D, L, H) => L === 'rural' ? [lerp(0.55 + 0.45 * smooth(0.3, 0.6, noise(x / 130, z / 130, 41)), -1, smooth(0.65, 0.9, H.damp([x, z]))), 0] : ['port', 'industrial', 'downtown'].includes(L) ? [0, 0.85] : L === 'resort' ? [-1, 0] : L === 'urban' ? [0, 0.6] : [0.1, 0.15],
 	/** The strip beside a street is one kind of gravel along its whole length; at the hotels it is lawn. */
 	verge: (e, L) => L === 'resort' || L === 'office' ? [-1, 0] : L === 'rural' ? [0.05, 0] : [hash2(e.name.length, e.name.charCodeAt(0), 8), 0],
 	/** A palm is a line with a tuft on it, and the desert's own trees are wide and low. */
