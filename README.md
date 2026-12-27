@@ -31,6 +31,10 @@ pave it and roll it while the mat is still hot.
 **Road crew.** Close a lane, fill a pothole and press it flat, seal cracks, push the line striper, spray crosswalks through a
 template, saw a loop into the road, or put a stop sign back up. The lane opens again when the paint is dry.
 
+**Parking enforcement.** Walk your blocks, read the signs and look up the plates. Mark tires and come back when the time is up. Get
+cars away from hydrants, bus stops and driveways, and stay ahead of the street sweeper. A ticket on the wrong car costs you more
+than one you missed.
+
 **Work zone crew.** Set out the signs, the taper and the cones, and measure them against the speed limit. Find what the night
 crew left wrong, take a zone down in the right order, or shield a moving crew. Or take the STOP/SLOW paddle and send two
 directions through one lane. Cars do what your paddle says.
@@ -255,6 +259,7 @@ If others can't find the host, let the game through the host's firewall on priva
 | `game/scripts/signals`, `cabinet`, `jobs` | the signal trade: controller, cabinet, monitor and detectors; the cabinet you open; the faults, calls and marking |
 | `game/scripts/trades` | what all the other trades share |
 | `game/scripts/paving`, `road`, `zone` | paving, the road crew and the work zone crew |
+| `game/scripts/parking` | parking enforcement: the rules at the curb, the parked cars, the job |
 | `game/scripts/power`, `water`, `radio_net`, `cell` | the utilities |
 | `game/scripts/dpw`, `winter`, `sweep`, `tow` | sanitation, snow and ice, street sweeping, and recovery |
 | `game/scripts/fire`, `life` | life safety, and the buildings with their fire alarm systems |

@@ -691,6 +691,7 @@ func suits(kind: String) -> bool:
 
 
 func notice() -> String:
+	game.hud.unsay("Sweeping is ")          # the list says it better, and nothing has to lie over it
 	if SweepDays.off(game) != "" and storm._was_sky < 0:
 		return SweepDays.why(game)
 	return "It's only drizzling, so you can sweep. The street is wet enough that you won't need your water." if game.main.sky.drizzling() else ""
@@ -723,9 +724,12 @@ func _watch_sky(delta: float) -> void:
 				open.resize(mini(open.size(), 3))
 		if n != open.size() or open.size() < 3:
 			fill()
+	if was != "" and off != "":
+		return          # rain that turns into a storm, or into snow: it was said that nobody sweeps
 	if can_call_off():
 		GameState.toast.emit("%s You can call off the rest of this street on the job page." % ("The snow is too much for the brooms." if off == "snow" else "It's raining too hard to sweep."), "warn")
-	elif active.is_empty():
+	elif active.is_empty() and game.windows.open_ == "":
+		# An open list says it at the top.
 		if off != "":
 			GameState.toast.emit("Sweeping is off because of the %s. There's other work on the list." % ("snow" if off == "snow" else "rain"), "info")
 		elif was != "":

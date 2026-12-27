@@ -371,6 +371,14 @@ func toast(text: String, kind := "info") -> void:
 	tw.tween_callback(p.queue_free)
 
 
+## Takes messages back that begin like this, once a page says the same.
+func unsay(begins: String) -> void:
+	for p in _toasts.get_children():
+		if (p.get_child(0) as Label).text.begins_with(begins):
+			_toasts.remove_child(p)
+			p.queue_free()
+
+
 func _fit(l: Label) -> void:
 	var most := _wide if _wide > 0.0 else _strip.size.x
 	l.custom_minimum_size.x = l.get_meta("wide") if most <= 0.0 else minf(l.get_meta("wide"), most - 28.0)

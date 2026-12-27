@@ -477,16 +477,19 @@ func _stand_right() -> void:
 
 ## Builds it as the job says it is, as soon as there is ground to stand on.
 func build() -> bool:
-	if _up or not on():
-		return _up
+	if not on():
+		return false
 	var a := crew.active
 	var world: World = game.main.world
-	if world.ground(a.at, -99.0) < -90.0:
+	# The drains of a job can be blocks apart. Each of them stands once its own street is there.
+	var next := 0 if a.kind == "flood" else (at_drain() if a.has("drains") else -1)
+	if _up:
+		return next < 0 or _n.has("drain%d" % next) or _more_drains(next)
+	if next >= 0:
+		if not _drain(next):
+			return _undo()
+	elif not a.has("drains") and world.ground(a.at, -99.0) < -90.0:
 		return false
-	if a.has("drains"):
-		for i in a.drains.size():
-			if not _drain(i):
-				return _undo()
 	if a.kind == "spill":
 		var f := way(a.edge, a.side, a.s)
 		var r := Vector3(-f.z, 0, f.x)
@@ -518,6 +521,14 @@ func build() -> bool:
 	for i in info().get("drains", []).size():
 		_show(i)
 	_paint()
+	return true
+
+
+## The next one of the drains, on another street.
+func _more_drains(i: int) -> bool:
+	if not _drain(i):
+		return false
+	_show(i)
 	return true
 
 
@@ -739,7 +750,7 @@ func _reaches(at: Vector3) -> bool:
 
 
 func _show(i: int) -> void:
-	if not _up:
+	if not _up or not _n.has("heap%d" % i):
 		return
 	var d: Dictionary = info().drains[i]
 	var left := float(d.rake) / RAKES

@@ -57,6 +57,10 @@ func _go() -> void:
 		GameState.trade = "cell"
 		await game.begin("practice")
 		await CellPlay.new(self).call_part(part)
+	elif part.begins_with("look_"):
+		GameState.trade = {"look_siren": "police", "look_flush": "engine"}.get(part, "fire")
+		await game.begin("practice")
+		await ResponderLooks.new(self).call(part)
 	elif part.begins_with("alarm"):
 		GameState.trade = "fire"
 		await game.begin("practice")
@@ -79,6 +83,10 @@ func _go() -> void:
 		GameState.trade = "road"
 		await game.begin("practice")
 		await RoadPlay.new(self).call(part)
+	elif part.begins_with("tickets"):
+		GameState.trade = "parking"
+		await game.begin("practice")
+		await ParkingPlay.new(self).call(part)
 	elif part.begins_with("zone"):
 		GameState.trade = "zone"
 		await game.begin("practice")
@@ -159,6 +167,12 @@ func _go() -> void:
 	elif part == "fleet":
 		await game.begin("practice")
 		await FleetPlay.new(self).call_()
+	elif part == "parking_look":
+		await game.begin("practice")
+		await ParkingLook.new(self).call_()
+	elif part == "warden":
+		await game.begin("practice")
+		await WardenPlay.new(self).call_()
 	elif part == "cabs":
 		await game.begin("practice")
 		await CabsPlay.new(self).call_()
