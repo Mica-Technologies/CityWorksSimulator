@@ -156,7 +156,7 @@ const LOOSE := {
 	"rail_omit": [null, 0], "bike": [null, 0], "day_plan": [null, [0, 0]], "events": [null, ""],
 	"patterns": [null, {"cycle": 0.0, "splits": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "offset": 0.0}],
 	"filed": [0, {"cycle": 0.0, "splits": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "offset": 0.0}],
-	"bad": ["", null], "fallen": [0, {"way": 0.0, "stage": 1}], "turned": [0, 0.0], "stuck_button": [0, ""], "evp_seen": [0, 0.0], "tsp_seen": [0, 0.0], "evp_bad": [0, ""], "leds": [0, true],
+	"bad": ["", null], "fallen": [0, {"way": 0.0, "stage": 1}], "turned": [0, 0.0], "stuck_button": [0, ""], "aps": [0, true], "evp_seen": [0, 0.0], "tsp_seen": [0, 0.0], "evp_bad": [0, ""], "leds": [0, true],
 	"open_wire": [0, true], "lifted": [0, true], "grounded": [0, true], "permit": ["", true], "_timer": ["", 0.0],
 	"controls": [null, 0.0], "groups": [null, {"id": 0, "name": "", "scan": true}], "keys": ["", ""],
 	"plain": [null, {"name": "", "receive": 0.0, "send": 0.0, "code": null, "width": 0.0, "power": 0.0, "time_out": 0}],
@@ -170,7 +170,7 @@ const RANGE := {
 	"phase": [0, 8], "next": [0, 8], "prev": [0, 8], "preempt": [0, 8], "evp_in": [0, 8], "stage": [0, 5], "pre": [0, 8], "_pre_was": [0, 8], "rail_phase": [0, 8], "rail_omit": [0, 8], "bike": [0, 8], "coordinated": [0, 8],
 	"iv": [0, 4], "ended": [0, 6], "group": [0, 1], "pending": [-1, 1], "coord": [0, 3], "rail_st": [0, 2], "state": [0, 4], "ped": [0, 2], "mode": [0, 2], "m_state": [0, 3], "bike_show": [0, 7],
 	"pattern": [0, 255], "manual_pattern": [0, 255], "day_plan": [0, 1440], "bike_ch": [0, 16], "flash_color": [0, 2], "fault_ch": [0, 16], "shorts": [0, 50], "voice_evac_index": [0, 50], "lead": [1, 2],
-	"fallen": [0, 200], "turned": [0, 200], "stuck_button": [0, 200], "evp_seen": [0, 8], "tsp_seen": [0, 8], "evp_bad": [0, 8], "leds": [0, 1000], "filed": [0, 255], "open_wire": [0, 50], "lifted": [0, 16], "grounded": [0, 50],
+	"fallen": [0, 200], "turned": [0, 200], "stuck_button": [0, 200], "aps": [0, 200], "evp_seen": [0, 8], "tsp_seen": [0, 8], "evp_bad": [0, 8], "leds": [0, 1000], "filed": [0, 255], "open_wire": [0, 50], "lifted": [0, 16], "grounded": [0, 50],
 }
 ## What the map gives and nobody changes.
 const SAME := ["lamps.head", "lamps.section", "lamps.circuit", "head_lamps", "ped_lamps", "card_lights", "sensors.type", "sensors.approach", "sensors.phase", "sensors.pole", "sensors.arm", "sensors.card",

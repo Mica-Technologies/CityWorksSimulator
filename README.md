@@ -269,7 +269,7 @@ If others can't find the host, let the game through the host's firewall on priva
 | `game/scripts/radio` | the spoken dispatcher |
 | `game/scripts/net` | playing together |
 | `game/scripts/player`, `vehicles`, `world` | walking, tools and the bucket truck; traffic; the map as it loads around you |
-| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [performance](docs/performance.md), [releasing](docs/releasing.md), [where things stand](docs/roadmap.md) |
+| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [performance](docs/performance.md), [releasing](docs/releasing.md), [Discord status](docs/discord.md), [where things stand](docs/roadmap.md) |
 
 [CHANGELOG.md](CHANGELOG.md) says what's new.
 

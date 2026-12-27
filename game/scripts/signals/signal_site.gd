@@ -25,6 +25,9 @@ var bad_splice := -1                # a pole whose handhole holds a splice gone 
 var evp := {}                       # through phase -> the pole whose arm carries its emergency vehicle detector
 var evp_seen := {}                  # through phase -> seconds a detector goes on seeing an emitter
 var tsp_seen := {}                  # through phase -> seconds a late bus goes on asking for priority
+var aps := {}                       # pedestrian head index -> true where a button that speaks has been put in since
+# By phase, when somebody last pressed while its walk was on. As long from the start as it ever gets: this is sent to the others.
+var _again: Array[float] = [-99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0]
 var evp_bad := {}                   # through phase -> "stuck" or "out"
 var sees := "loop"                  # how it sees traffic: see Sensors
 var sensors: Array[Dictionary] = [] # the devices that do it, where it is not wire in the road
@@ -351,6 +354,15 @@ func lit(i: int) -> bool:
 	return cab.lamp[l.circuit] == 1 and l.bad != "dead" and l.bad != "out"
 
 
+## The number beside the hand of a pedestrian head, or -1 while it is dark. The module counts on the hand's own wire: it
+## starts with the first flash, and is dark when nothing comes down that wire.
+func count_shown(pj: int) -> int:
+	var l: Dictionary = lamps[ped_lamps[pj][0]]
+	if cab.mode != Cabinet.NORMAL or l.bad in ["dead", "out"] or cab.t - cab.last_lit[l.circuit] > 0.75:
+		return -1
+	return ctl.countdown(int(d.peds[pj].phase))
+
+
 ## How many through lanes its widest approach has.
 func phases_main() -> int:
 	return approaches.reduce(func(n: int, a: Dictionary) -> int: return maxi(n, a.lanes.size()), 0)
@@ -458,7 +470,32 @@ func evp_calls(q: int) -> bool:
 
 func press_button(pi: int) -> void:
 	if not stuck_button.has(pi):
-		ctl.ped_button[int(d.peds[pi].phase)] = 1
+		var p := int(d.peds[pi].phase)
+		ctl.ped_button[p] = 1
+		if ctl.ped[p] == Controller.WALK:
+			_again[p] = cab.t
+
+
+## Which button stands at a pedestrian head: see PushButtons.at. This is the one place that says so.
+func button(pj: int) -> Dictionary:
+	return PushButtons.at(id, d, pj, aps.has(pj))
+
+
+## The small lamp on a button: from the press until the walk. The oldest buttons have none, and a dead one stays dark.
+func button_lit(pj: int) -> bool:
+	return ctl.ped_call[int(d.peds[pj].phase)] == 1 and cab.mode == Cabinet.NORMAL and stuck_button.get(pj, "") != "dead"
+
+
+## What a button that speaks lets one hear: "walk" while the walk is on, "here" to find it by, or "" when it says nothing,
+## because it is dead or the signal flashes or is dark. Where a walk goes on because nobody wants the green, it is only
+## heard for its first seven seconds, and for seven more when somebody presses. MUTCD 4K.03 and 4K.04.
+func button_says(pj: int) -> String:
+	if cab.mode != Cabinet.NORMAL or ctl.state != Controller.RUN or catch_up > 0 or stuck_button.get(pj, "") == "dead" or fallen.has(int(d.peds[pj].pole)):
+		return ""
+	var p := int(d.peds[pj].phase)
+	if may_walk(p) and (ctl.ped_t[p] < maxf(7.0, ctl.prog.walk[p]) or cab.t - _again[p] < 7.0):
+		return "walk"
+	return "here"
 
 
 ## True while there is something wrong a caller would notice or a technician should find.
@@ -546,3 +583,30 @@ func dead_lamps() -> Array[int]:
 		if lamps[i].bad in ["dead", "out", "dim"]:
 			out.append(i)
 	return out
+
+
+## How old the heads are: 0 bulbs behind ribbed glass, with a plain black backplate or none; 1 the first LEDs, their
+## points showing, plain black plates; 2 even LEDs and plates with the yellow reflective border. A signal with a
+## damper was built or rebuilt lately, so it is always the last.
+static func generation(id: int, d: Dictionary) -> int:
+	for p: Dictionary in d.poles:
+		for a: Dictionary in p.get("arms", []):
+			if damped(id, d, a):
+				return 2
+	var h := hash("%d heads" % id) % 100
+	match d.style:
+		"west": return 2
+		"span": return 0 if h < 70 else 1
+		"post": return 0 if h < 60 else 1
+		"galvanized":
+			if d.era < 0.25:
+				return 0 if h < 55 else 1
+		"ornamental": return 1 if h < 60 else 2
+	return 1 if h < 45 else 2
+
+
+## Whether an arm was given a damper: about one in fourteen, always long ones, which are those that gallop.
+static func damped(id: int, d: Dictionary, a: Dictionary) -> bool:
+	if d.style in ["ornamental", "span", "post", "west"] or float(a.len) < 9.5:
+		return false
+	return hash("%d %.2f %.2f %.1f" % [id, a.dir[0], a.dir[1], a.len]) % 100 < 15

@@ -146,16 +146,17 @@ function triple(kit, k) {
 
 const LEAF = { maple: [0.13, 0.235, 0.055], oak: [0.115, 0.195, 0.05], birch: [0.2, 0.29, 0.085], bush: [0.075, 0.15, 0.045] };
 /** A broadleaf tree: a forked trunk under a cloud of leaf cards whose light falls as on a ball. */
-export function tree(kit, kind, seed) {
+/** `far` is the same one for somebody far off: fewer leaves, each larger, on thinner wood. */
+export function tree(kit, kind, seed, far = false) {
 	const r = rng(seed), bark = kind === 'birch' ? [0.62, 0.6, 0.56] : [0.16, 0.125, 0.095];
 	const H = { maple: 10.5, oak: 13, birch: 9.5 }[kind], R = { maple: 3.6, oak: 5, birch: 2.5 }[kind], t = { maple: 0.2, oak: 0.3, birch: 0.12 }[kind];
 	const fork = H * 0.3;
-	kit.tube([[0, -0.4, 0], [0.05, fork * 0.5, 0], [0, fork, 0.05]], [t * 1.35, t, t * 0.85], bark, 0.95, 10, false, 'bark');
+	kit.tube([[0, -0.4, 0], [0.05, fork * 0.5, 0], [0, fork, 0.05]], [t * 1.35, t, t * 0.85], bark, 0.95, far ? 4 : 10, false, 'bark');
 	for (let i = 0; i < 5; i++) {
 		const a = (i / 5) * Math.PI * 2 + r(), l = R * r.range(0.45, 0.7);
-		kit.tube([[0, fork - 0.1, 0.05], [Math.cos(a) * l * 0.45, fork + H * 0.18, Math.sin(a) * l * 0.45], [Math.cos(a) * l, H * r.range(0.62, 0.8), Math.sin(a) * l]], [t * 0.62, t * 0.36, 0.03], bark, 0.95, 6, false, 'bark');
+		kit.tube([[0, fork - 0.1, 0.05], [Math.cos(a) * l * 0.45, fork + H * 0.18, Math.sin(a) * l * 0.45], [Math.cos(a) * l, H * r.range(0.62, 0.8), Math.sin(a) * l]], [t * 0.62, t * 0.36, 0.03], bark, 0.95, far ? 3 : 6, false, 'bark');
 	}
-	leaves(kit, r, [0, H * 0.66, 0], [R, H * 0.37, R], kind === 'oak' ? 62 : 48, R * 0.52, LEAF[kind]);
+	leaves(kit, r, [0, H * 0.66, 0], [R, H * 0.37, R], (kind === 'oak' ? 62 : 48) * (far ? 0.5 : 1), R * (far ? 0.72 : 0.52), LEAF[kind]);
 }
 export function leaves(kit, r, c, e, n, size, col) {
 	const s = kit.get('leaf');
@@ -174,14 +175,14 @@ export function leaves(kit, r, c, e, n, size, col) {
 		s.tri(ks[0], ks[2], ks[3]);
 	}
 }
-function pine(kit, seed) {
+function pine(kit, seed, far = false) {
 	const r = rng(seed), H = 13.5;
-	kit.tube([[0, -0.4, 0], [0, H * 0.96, 0]], [0.24, 0.03], [0.17, 0.12, 0.09], 0.95, 9, false, 'bark');
+	kit.tube([[0, -0.4, 0], [0, H * 0.96, 0]], [0.24, 0.03], [0.17, 0.12, 0.09], 0.95, far ? 4 : 9, false, 'bark');
 	const s = kit.get('leaf');
-	for (let y = 2; y < H - 0.3; y += 0.72) {
-		const R = 3.1 * Math.pow(1 - (y - 1.4) / H, 0.85) + 0.15, n = 5;
+	for (let y = 2; y < H - 0.3; y += far ? 1.08 : 0.72) {
+		const R = 3.1 * Math.pow(1 - (y - 1.4) / H, 0.85) + 0.15, n = far ? 4 : 5;
 		for (let i = 0; i < n; i++) {
-			const a = (i / n) * Math.PI * 2 + y * 2.1 + r() * 0.5, d = [Math.cos(a), Math.sin(a)], w = R * 0.62, sh = r.range(0.75, 1.0);
+			const a = (i / n) * Math.PI * 2 + y * 2.1 + r() * 0.5, d = [Math.cos(a), Math.sin(a)], w = R * (far ? 0.80 : 0.62), sh = r.range(0.75, 1.0);
 			const q = [[0.08 * d[0] - d[1] * 0.2, y + 0.25, 0.08 * d[1] + d[0] * 0.2], [R * d[0] - d[1] * w, y - R * 0.32, R * d[1] + d[0] * w], [R * d[0] + d[1] * w, y - R * 0.32, R * d[1] - d[0] * w], [0.08 * d[0] + d[1] * 0.2, y + 0.25, 0.08 * d[1] - d[0] * 0.2]];
 			const uv = [[0.35, 0.05], [0, 1], [1, 1], [0.65, 0.05]];
 			const ks = q.map((p, k) => s.vert(p, [d[0] * 0.55, 0.83, d[1] * 0.55], uv[k], [sh, -0.13]));
@@ -279,6 +280,7 @@ export const NEWENGLAND = {
 	house_ranch_a: (k) => ranch(k, 0), house_ranch_b: (k) => ranch(k, 1),
 	house_triple_a: (k) => triple(k, 0), house_triple_b: (k) => triple(k, 2),
 	tree_maple_a: (k) => tree(k, 'maple', 3), tree_maple_b: (k) => tree(k, 'maple', 8), tree_oak: (k) => tree(k, 'oak', 5), tree_birch: (k) => tree(k, 'birch', 9), tree_pine: (k) => pine(k, 4),
+	'tree_maple_a~far': (k) => tree(k, 'maple', 3, true), 'tree_maple_b~far': (k) => tree(k, 'maple', 8, true), 'tree_oak~far': (k) => tree(k, 'oak', 5, true), 'tree_birch~far': (k) => tree(k, 'birch', 9, true), 'tree_pine~far': (k) => pine(k, 4, true),
 	bush: (k) => leaves(k, rng(12), [0, 0.55, 0], [0.75, 0.62, 0.75], 14, 0.55, LEAF.bush),
 };
 /** The houses once more for squares farther off: `name~far` is drawn there in place of `name` (world.gd). */
