@@ -33,8 +33,8 @@ func _init() -> void:
 	group = "Emergency services"
 	company = Maps.agency("fire", "Life Safety Service")
 	blurb = "Fire alarms, sprinklers and emergency lights in the city's buildings."
-	pitch = "You're a life safety technician at %s. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 rolls for nothing." % company
-	home = "life"
+	pitch = "You're a life safety technician at %s. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or %s rolls for nothing." % [company, Maps.yours("Engine")]
+	home = Maps.at("life")
 	levels = LEVELS
 	steps = STEPS
 	parts = FireKit.PARTS

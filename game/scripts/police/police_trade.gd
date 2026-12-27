@@ -78,7 +78,7 @@ func _init() -> void:
 	blurb = "Dark signals, crash scenes and road details, run by hand."
 	pitch = "You're the traffic unit of the city police. When a signal goes dark, you stand in the middle and run it with your hands and a whistle, and drivers do what you tell them. Keep crash scenes safe, find out what happened, share one lane past road work, and stop traffic for trains when the gates are out. Safety and courtesy are the whole job."
 	channel = "Police"
-	home = "headquarters"
+	home = Maps.at("headquarters")
 	levels = ["Traffic officer", "Senior traffic officer", "Crash investigator", "Traffic sergeant", "Traffic lieutenant"]
 	tools = TOOLS
 	vehicle = "patrol car"

@@ -4,7 +4,6 @@ extends Node
 ## and what the shop has on its shelves; it ends when the truck is back in. Practice, lessons and tests start at a
 ## signal and know nothing of this.
 
-const HOME := "signals"
 const CREDIT := 0.25                # of a new one's price, for a bad part that goes back to its maker
 
 var game: Game
@@ -23,7 +22,7 @@ func setup(g: Game) -> void:
 
 
 func place() -> Premises.Place:
-	return game.main.premises.find(HOME)
+	return game.main.premises.find(Maps.at("signals"))
 
 
 ## A working day of the signal trade, run from the shop.
@@ -215,7 +214,7 @@ func hand_in(i: int) -> void:
 # ---------------------------------------------------------------- what can be used here
 
 func _fit(p: Premises.Place) -> void:
-	if p.id != HOME or not p.map.has("base"):
+	if p.id != Maps.at("signals") or not p.map.has("base"):
 		return
 	_rack = Node3D.new()
 	_rack.name = "ShopDay"

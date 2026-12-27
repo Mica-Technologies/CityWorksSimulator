@@ -15,13 +15,6 @@ const UNITS := {
 	"Water": ["water", "a water crew"], "Road": ["road", "a road crew"], "Paving": ["paving", "a paving crew"], "Sanitation": ["sanitation", "a sanitation crew"], "Tow": ["tow", "a tow truck"],
 	"Radio": ["radio", "a radio technician"], "Cell": ["cell", "a cell technician"], "Safety": ["fire", "a life safety technician"], "Medic": ["medic", "an ambulance"],
 }
-## The crews that have no voice on the radio: their jobs go to the screen in the truck. name: [kind, premises]
-const CREWS := {
-	"Water 1": ["Water", "water"], "Water 2": ["Water", "water"], "Road 1": ["Road", "dpw"], "Road 2": ["Road", "dpw"], "Paving 1": ["Paving", "paving"],
-	"Sanitation 1": ["Sanitation", "dpw"], "Sanitation 2": ["Sanitation", "dpw"], "Radio 1": ["Radio", "headquarters"], "Cell 1": ["Cell", "cell"], "Cell 2": ["Cell", "cell"],
-	"Tow 1": ["Tow", "tow"], "Tow 2": ["Tow", "tow"],
-	"Safety 1": ["Safety", "life"], "Safety 2": ["Safety", "life"], "Medic 1": ["Medic", "station_4"], "Medic 2": ["Medic", "hospital"],
-}
 const PRIORITY := {1: "Emergency", 2: "Urgent", 3: "Routine"}
 const TARGET := {1: 60.0, 2: 90.0, 3: 150.0}     # seconds from the call to a unit on the road
 const ANSWER := 12.0                # seconds a call may ring
@@ -58,11 +51,14 @@ const CALLS := {
 	"lift": {"title": "Lift assist", "says": ["My coworker slid off a chair and can't get up. He says he isn't hurt."], "steps": [{"Engine": 1}], "minutes": [12.0], "urgent": 2, "level": 0, "jobs": {"Engine": ["engine", ["medical"]]}},
 
 	"dark": {"title": "Signal dark", "says": ["The traffic light is completely out. People are flying through.", "No lights at all at this corner. Somebody is going to get killed."], "steps": [{"Signal": 1, "Police": 1}], "minutes": [20.0], "urgent": 2, "level": 1, "jobs": {"Signal": ["signal", ["police_off", "surge", "ground"]]}},
-	"flash": {"title": "Signal in flash", "says": ["The lights here are just flashing red. Nobody knows whose turn it is.", "Your traffic light has been blinking all morning."], "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 0,
-		"jobs": {"Signal": ["signal", ["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "monitor", "contactor", "splice"]]}},
+	"flash": {"title": "Signal in flash", "says": {
+		"*": ["The lights here are just flashing red. Nobody knows whose turn it is.", "Your traffic light has been blinking all morning."],
+		"relay_open": ["Our light went dark for a second, and now it's flashing red on every side.", "It's flashing red. It tries to start up again, and it goes right back to flashing."],
+		"supply_weak": ["The traffic light keeps changing its mind. It works, then it flashes red, then it works again.", "It's flashing red again. That's the third time today, and nobody has touched it."]}, "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 0,
+		"jobs": {"Signal": ["signal", ["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "supply_weak", "relay_open", "monitor", "contactor", "splice"]]}},
 	"button": {"title": "Walk button trouble", "says": ["I've pushed the walk button ten times. It does nothing.", "The button at the crosswalk is dead. I'm in a wheelchair and I can't get across."], "steps": [{"Signal": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["button_dead", "button_stuck"]]}},
 	"timing": {"title": "Signal timing or a light out", "steps": [{"Signal": 1}], "minutes": [16.0], "urgent": 3, "level": 0,
-		"jobs": {"Signal": ["signal", ["stop_time", "led", "clock", "yellow", "ped", "turned", "det_card", "loop", "cam_dirty", "cam_dead", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub", "split", "evp_dead", "evp_stuck", "bike_min"]]}},
+		"jobs": {"Signal": ["signal", ["stop_time", "led", "walk_led", "flasher", "relay_flash", "clock", "yellow", "ped", "turned", "det_card", "loop", "cam_dirty", "cam_dead", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub", "split", "evp_dead", "evp_stuck", "bike_min"]]}},
 	"rail": {"title": "Signal at a railroad crossing", "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 2, "jobs": {"Signal": ["signal", ["rail_stuck", "rail_short"]]}},
 	"dark_feeder": {"title": "Signal and street both dark", "says": ["The traffic light is out, and every shop on the street with it.", "Everything is dark here. The houses, the street lights, the traffic light, all of it."], "steps": [{"Line": 1, "Police": 1}, {"Signal": 1}], "minutes": [22.0, 10.0], "urgent": 2, "level": 1, "jobs": {"Line": ["power", ["recloser", "tree"]], "Signal": ["signal", ["surge"]]}},
 
@@ -137,6 +133,11 @@ const ASKS := {
 	"smoke": ["Do you see smoke or flames?", {"alarm": ["I can smell something burning on the second floor.", "No. Just the noise."], "fire": ["Yes! Black smoke, a lot of it!"], "wires": ["Just sparks."], "crash": ["No, just steam."], "false_alarm": ["No. The firefighters already looked."], "panel": ["No, it just beeps."]}],
 	"power": ["Are the houses and street lights dark too?", {"dark_feeder": ["Yes. The whole street is dark."], "dark": ["No. Everything else has power."], "flash": ["No, they're fine."], "feeder": ["Yes, everything."], "voltage": ["No, just my house."], "street_light": ["The houses are fine."], "false_alarm": ["No, we have power."], "exits": ["No. The other lights work."]}],
 }
+
+
+## The crews that have no voice on the radio: their jobs go to the screen in the truck.
+static func crews() -> Array:
+	return Maps.units().keys().filter(func(n: String) -> bool: return n.get_slice(" ", 0) not in ["Unit", "Engine", "Ladder", "Signal", "Line"])
 
 
 static func title(kind: String) -> String:

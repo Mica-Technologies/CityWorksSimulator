@@ -15,7 +15,8 @@ const CAUSES := {
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
 	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "walk_led": "A walk signal's module had failed", "turned": "A signal head had been knocked out of line",
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
-	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "surge": "Lightning had burned out the surge protector",
+	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "relay_flash": "A flash transfer relay made no contact in flash", "relay_open": "A flash transfer relay had burned contacts",
+	"supply_weak": "The 24 volt supply sagged as it warmed up", "surge": "Lightning had burned out the surge protector",
 	"evp_dead": "The preemption card had failed", "evp_stuck": "A preemption detector was calling with no engine there",
 	"cam_dead": "A detection camera had failed", "cam_dirty": "A detection camera's glass was dirty", "cam_aim": "A detection camera had been knocked out of aim", "zones": "The camera's zones were not on the lanes",
 	"fish_dead": "The overhead camera had failed", "radar_aim": "A radar had been knocked out of aim", "radar_dead": "A radar had failed", "puck_flat": "A wireless road sensor had a dead battery", "puck_hub": "The radio hub had failed",
@@ -53,7 +54,7 @@ const KINDS := {
 	"puck_hub": ["Every street gets a full green", ["Everybody gets a long green, whether they need it or not. It started all at once."], 60, 2200, 2],
 	"split": ["Left arrow too short", ["Three cars get through on the arrow, then it's red. The queue is out into the road."], 45, 320, 2],
 	"surge": ["Signals dark", ["Lightning hit close by. The street has power again, but the signal doesn't.", "The lights came back on after the storm. The traffic signal didn't."], 45, 520, 1],
-	"evp_dead": ["Engine 4 got no green", ["Fire department: we came through there last night with everything on and sat at a red. It used to change for us.", "Our driver says that signal doesn't see us anymore."], 40, 780, 1],
+	"evp_dead": ["{engine} got no green", ["Fire department: we came through there last night with everything on and sat at a red. It used to change for us.", "Our driver says that signal doesn't see us anymore."], 40, 780, 1],
 	"evp_stuck": ["One street gets all the green", ["It goes green for one street and stays there for two minutes, over and over, with nobody on it."], 50, 620, 2],
 	"rail_stuck": ["Side street never gets a green", ["No green on the street that crosses the track. Not once. And there's no train.", "We're stuck behind the crossing. The main road just goes and goes."], 45, 420, 2],
 	"rail_short": ["Cars left on the track", ["The gates came down behind a car and in front of another. It was sitting on the rails with nowhere to go.", "The railroad reports a near miss: a car stopped on the crossing at a red light with a train due."], 40, 520, 2],
@@ -65,15 +66,20 @@ const KINDS := {
 	"pole": ["Pole down", ["Police dispatch: a car has taken down a signal pole. The road is open but there are wires on the ground."], 120, 9200, 3],
 	"flasher": ["One street dark in flash", ["When it went to flash last night, one street had nothing at all. People drove straight through.", "Our officer put it in flash for a crash. Some of the lights flashed and the rest were dark. It looks fine now."], 45, 340, 1],
 	"walk_led": ["Walk signal dark", ["One of the walk signals is dark. You wait for the walk and can't tell when to go.", "The hand never lights up across from the bus stop. Half the people guess."], 40, 300, 0],
+	"relay_flash": ["One street dark in flash", ["It was in flash this morning, and one street had no lights at all. The other one was flashing.", "We put it in flash to work a crash. Two of the signals never lit up. It's running fine again now."], 45, 320, 2],
+	"relay_open": ["All flash", ["It went dark for our street for a second, and now it's flashing all around.", "Flashing red. It tries to start, and it's right back in flash."], 50, 340, 2],
+	"supply_weak": ["In and out of flash", ["It runs, then it flashes, then it runs again. All day long, all by itself.", "Your other tech came by and it was working. He left, and ten minutes later it was flashing."], 60, 880, 2],
 }
+## Faults that show only in flash: it has to be seen flashing again before the call is done.
+const IN_FLASH := ["flasher", "relay_flash"]
 ## Causes that look alike from the street. The report offers these beside the true one.
 const ALIKE := [
-	["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "monitor", "contactor", "splice"],
+	["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "supply_weak", "relay_open", "monitor", "contactor", "splice"],
 	["police_off", "ground", "surge", "contactor"],
 	["button_stuck", "loop", "cam_dirty", "cam_dead", "radar_dead", "fish_dead", "puck_hub", "evp_stuck"],
 	["det_card", "cam_aim", "zones", "radar_aim", "puck_flat", "button_dead", "split", "rail_stuck", "stop_time"],
 	["clock", "yellow", "ped", "split", "bike_min", "rail_short"],
-	["led", "walk_led", "turned", "flasher"],
+	["led", "walk_led", "turned", "flasher", "relay_flash"],
 	["evp_dead", "evp_stuck"], ["rail_stuck", "rail_short"],
 ]
 ## What an inspection may turn up.
@@ -173,6 +179,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"button_dead", "button_stuck": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
 		"ped": return s.d.crosswalks.any(func(c: Dictionary) -> bool: return c.len > 14.0)
 		"walk_led": return s.lamps.any(func(q: Dictionary) -> bool: return q.head < 0)
+		"relay_open": return not s.cab.red_pairs().is_empty()
 		"turned": return s.d.heads.any(func(q: Dictionary) -> bool: return q.mount == "arm")
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
@@ -194,7 +201,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 
 func make(kind: String, s: SignalSite) -> Dictionary:
 	var k: Array = KINDS[kind]
-	return {"kind": kind, "site": s, "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
+	return {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
 
 
 ## Something has really happened at a signal, and there is a call about it. The damage is already done.
@@ -382,6 +389,22 @@ func inject(j: Dictionary) -> void:
 		"flasher":
 			var sides := range(1, 17).filter(func(ch: int) -> bool: return c.used[ch] and c.flash_prog[ch] > 0).map(c.flash_side)
 			c.flasher.bad = {sides[_rng.randi() % sides.size()]: true}
+		"relay_flash":
+			j.info.relay = Cabinet.relay_of(ph)
+			c.ftr[j.info.relay].bad = {"flash": true}
+		"relay_open":
+			var pairs := c.red_pairs()
+			j.info.relay = pairs[_rng.randi() % pairs.size()]
+			j.info.phase = c.on_relay(j.info.relay)[1]
+			if s.awake:
+				_to_red(s, c.on_relay(j.info.relay))
+			c.ftr[j.info.relay].bad = {"normal": true}
+		"supply_weak":
+			c.supply.bad = {"tired": true}
+			c.warm = 0.5
+			# It has been at this all day.
+			for ago: float in [2900.0, 1700.0, 640.0]:
+				c.m_log.append([fposmod(s.ctl.clock - ago, 86400.0), "24V-1", []])
 		"supply": c.supply.bad = {"dead": true}
 		"contactor": c.contactor.bad = {"open": true}
 		"monitor": c.mmu.bad = {"dead": true}
@@ -493,6 +516,19 @@ func inject(j: Dictionary) -> void:
 	GameState.remake.emit(s)
 
 
+## Runs a signal on to where another street has just got its green and these channels are all at red. A relay that goes
+## then is told by all of them: a moment earlier, one of them can still have green and the monitor misses only the other.
+static func _to_red(s: SignalSite, chs: Array) -> void:
+	var was := true
+	for i in 3000:
+		var others := range(1, 9).any(func(ch: int) -> bool: return not ch in chs and s.ctl.out[ch] & 4 != 0)
+		var now: bool = s.cab.mode == Cabinet.NORMAL and others and chs.all(func(ch: int) -> bool: return s.ctl.out[ch] & 1 != 0)
+		if now and not was:
+			return
+		was = now
+		s.tick()
+
+
 static func Controller_need(p: Dictionary, q: int) -> float:
 	return maxf(6.0, ceilf(p.crossing_ft[q] / 3.5))
 
@@ -556,7 +592,7 @@ func checks() -> Array:
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	if active.kind.begins_with("evp") or active.kind.begins_with("rail"):
 		list.append(["Preemption tested or seen working", active.info.has("tested")])
-	if active.kind == "flasher":
+	if active.kind in IN_FLASH:
 		list.append(["Flash tried again, and all of it flashes", active.info.has("flashed")])
 	# Only once the fault itself is mended, or the list would name a timing fault before it's found.
 	for left: String in left_wrong(s) if mended(active) else []:
@@ -643,7 +679,7 @@ func _process(delta: float) -> void:
 		_look()
 	elif mended(active):
 		# Long enough in flash to see both halves of it.
-		if active.kind == "flasher" and not active.info.has("flashed"):
+		if active.kind in IN_FLASH and not active.info.has("flashed"):
 			if s.cab.mode != Cabinet.FLASH or float(active.info.get("flash_from", 0.0)) > s.cab.t:
 				active.info.erase("flash_from")
 			elif s.cab.t - float(active.info.get_or_add("flash_from", s.cab.t)) >= 3.0:

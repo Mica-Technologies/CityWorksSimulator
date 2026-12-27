@@ -42,9 +42,9 @@ func _init() -> void:
 	group = "Emergency services"
 	company = "City Ambulance"
 	blurb = "Lights, siren and a steady hand: from the call to the hospital door."
-	pitch = "You ride the city's ambulance out of Fire Station 4. Find out what's wrong, measure it, treat it by the standing orders, and take people to %s. It's a game, not medical training." % hospital()
+	pitch = "You ride the city's ambulance out of {station}. Find out what's wrong, measure it, treat it by the standing orders, and take people to %s. It's a game, not medical training." % hospital()
 	channel = "Fire"
-	home = "station_4"
+	home = Maps.home_of(Maps.yours("Medic"))
 	levels = ["Trainee", "EMT", "Paramedic", "Senior paramedic", "Field supervisor"]
 	steps = [0, 4, 10, 20, 34]
 	parts = MedicKit.PARTS
@@ -61,6 +61,7 @@ func _init() -> void:
 
 func _wire() -> void:
 	calls.trade = self
+	pitch = pitch.format({"station": base().d.name if base() else "the fire station"})
 	ems.trade = self
 	ems.game = game
 	add_child(ems)
@@ -352,8 +353,8 @@ func _place_in(j: Dictionary, how: String) -> bool:
 			j.spot = s.d.name
 			return true
 		"inside", "yard", "lot":
-			var shops := ["signals", "dpw", "power", "water", "paving", "cell"]
-			var l: Array = places.filter(func(p: Premises.Place) -> bool: return p.id in shops if how == "yard" else p.id not in shops and p.id not in ["hospital", "headquarters", "life"] and p.d.plan != "fire_station")
+			var shops := ["signals", "dpw", "power", "water", "paving", "cell"].map(Maps.at)
+			var l: Array = places.filter(func(p: Premises.Place) -> bool: return p.id in shops if how == "yard" else p.id not in shops and p.id not in ["hospital", "headquarters", "life"].map(Maps.at) and p.d.plan != "fire_station")
 			if l.is_empty():
 				return false
 			var p: Premises.Place = l[_rng.randi() % l.size()]
@@ -370,7 +371,7 @@ static func hospital() -> String:
 
 ## The emergency entrance of the hospital: where the ambulance backs in, the nurse waits, and the cart stands.
 func er() -> Dictionary:
-	var p: Premises.Place = game.main.premises.find("hospital")
+	var p: Premises.Place = game.main.premises.find(Maps.at("hospital"))
 	if p == null:
 		var b := base()
 		var g: Vector3 = b.gate(6.0) if b else Vector3.ZERO
