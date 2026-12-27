@@ -38,7 +38,7 @@ func run(part: String) -> void:
 			GameState.trade = "power"
 			await g.begin("practice")
 			var w := PowerTest.new(t)
-			for k: String in PowerLoops.KINDS.keys() + DesertFaults.KINDS.keys():
+			for k: String in PowerLoops.KINDS.keys() + DesertFaults.KINDS.keys() + HighLine.KINDS.keys():
 				if GameState.args.get("only", k) == k:
 					await w.follow(k)
 
@@ -115,6 +115,16 @@ func _poles() -> void:
 		var u: Usable = w.things[q[1]]
 		var out: Vector3 = u.info.out
 		await _see("dry_%s_street" % q[0], u.global_position - Vector3(0, 11.0, 0), out * 9.0, 9.0)
+		if q[0] == "pole_fire":
+			var along := out.cross(Vector3.UP)
+			var hour: float = g.signals.clock
+			await _see("dry_pole_fire_block", u.global_position - Vector3(0, 11.0, 0), out * 5.0 + along * 80.0, 11.0)
+			g.pass_time(fposmod(22.0 * 3600.0 - hour, 86400.0) / 60.0)
+			await t.frames(60)
+			await _see("dry_pole_fire_block_night", u.global_position - Vector3(0, 11.0, 0), out * 5.0 + along * 80.0, 11.0)
+			await _see("dry_pole_fire_street_night", u.global_position - Vector3(0, 11.0, 0), out * 9.0, 9.0)
+			g.pass_time(fposmod(hour - 22.0 * 3600.0, 86400.0) / 60.0)
+			await t.frames(60)
 		var p := g.player
 		p.frozen = true
 		p.global_position = u.global_position + out * 2.6 - Vector3(0, 1.6, 0)
@@ -211,6 +221,37 @@ func _high() -> void:
 		var f := -at.basis.z
 		var r := at.basis.x
 		await _see("dry_high_%s%d" % [["wood", "steel", "yard"][kind], seen[kind]], at.origin, f * (16.0 if kind < 2 else 62.0) + r * 20.0, 10.0)
+	# The string that was shot at, from the street and from the bucket, and the new one.
+	GameState.trade = "power"
+	await g.begin("practice")
+	var w := g.power
+	var j := w.make("high_line")
+	w.take(j)
+	await w.go_to(j)
+	await t.frames(20)
+	w.helper.turn(false)
+	var u: Usable = w.things.string
+	var out: Vector3 = u.info.out
+	await _see("dry_high_line_street", j.at, out * 9.0, 14.0)
+	for q: Array in [["broken", ""], ["grounded", "ground"], ["new", "hang"]]:
+		while q[1] != "" and not w.did_act(q[1]) and not w.next().is_empty():
+			var a := w.next()
+			if a.get("part", "") != "":
+				Kit.reset()
+				Kit.load_up(a.part)
+			w.do(a)
+			if not w.did_act(a.id):
+				break
+		g.player.frozen = true
+		g.player.global_position = u.global_position + out * 2.6 + out.cross(Vector3.UP) * 0.8 - Vector3(0, 1.7, 0)
+		await t.frames(4)
+		var d := u.global_position - g.player.cam.global_position
+		g.player.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+		await t.frames(20)
+		await t.pic("dry_high_line_%s" % q[0])
+		g.player.frozen = false
+	w.give_up()
+	await t.frames(10)
 	for i in grid.n_tx:
 		if grid.tx_kind(i) == 1 and not grid.in_loop(i) and grid.customers(i) > 1 and g.main.world.net.edges[int(grid.tx[i * PowerGrid.TX + 9])].d == "industrial":
 			await _see("dry_works_cabinet", grid.tx_at(i), grid.tx_front(i) * 6.0 + grid.tx_front(i).cross(Vector3.UP) * 3.0, 0.8)
