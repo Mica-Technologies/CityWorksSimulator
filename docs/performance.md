@@ -134,7 +134,10 @@ with them, counted without a screen (`tools/low_views.json`):
 - **On Low**, small things on the walls of a building are drawn to 21 or 35 metres instead of 30 or 50. With sun shadows on Low, nothing under a
   roof throws one.
 
-The part `low-budget` of `tools/test.mjs` counts these views again, and fails where one is more than a tenth over the 1.5 million.
+The part `low-budget` of `tools/test.mjs` counts these views again, and fails where one is more than a tenth over the 1.5 million. Mesa Quieta
+has views of its own, for whoever has built that map:
+`godot --headless --path game -- --auto=shots --shot=<repo>/tools/low_views_mesa.json --map=mesaquieta --quality=0 --tally=1 --most=1650`.
+The heaviest are the front of its headquarters (1,565) and of its hospital (1,537).
 
 Over the budget still, at Low: triangles inside the hospital, the mall and the school and in many places outdoors, shadow
 draws in the hospital, the game's own memory from `bus_cab` on in a run that has been everywhere, and video

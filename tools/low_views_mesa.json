@@ -1,0 +1,21 @@
+[
+	{"name": "harbor_street", "at": [-2300, 1.7, 4966], "look": [-2380, 3, 4985], "hour": 9},
+	{"name": "harbor_from_a_roof", "at": [-2100, 45, 4850], "look": [-2900, 5, 5250], "hour": 16},
+	{"name": "downtown", "at": [-2435, 1.7, 2010], "look": [-2452, 6, 1900], "hour": 10},
+	{"name": "old_city", "at": [-3900, 1.7, 1335], "look": [-3850, 3, 1345], "hour": 11},
+	{"name": "hotels", "at": [2700, 1.7, 1300], "look": [2720, 20, 1150], "hour": 15},
+	{"name": "between_hotels", "at": [2950, 2, 1400], "look": [3000, 8, 1250], "hour": 14},
+	{"name": "over_hotels", "at": [2300, 140, 1500], "look": [2700, 0, 1000], "hour": 13},
+	{"name": "suburb", "at": [4200, 1.7, 955], "look": [4250, 2.5, 964], "hour": 16},
+	{"name": "over_suburb", "at": [4500, 35, 1300], "look": [4100, 0, 900], "hour": 10},
+	{"name": "highway_town", "at": [-697, 1.7, -4560], "look": [-700, 4, -4700], "hour": 17},
+	{"name": "front_headquarters", "place": "headquarters", "at": [22.5, 3, 90], "look": [22.5, 3, 30.0], "hour": 14},
+	{"name": "front_station_2", "place": "station_2", "at": [30.0, 3, 76], "look": [30.0, 3, 23.0], "hour": 14},
+	{"name": "front_station_3", "place": "station_3", "at": [30.0, 3, 76], "look": [30.0, 3, 23.0], "hour": 14},
+	{"name": "front_station_4", "place": "station_4", "at": [30.0, 3, 76], "look": [30.0, 3, 23.0], "hour": 14},
+	{"name": "front_hospital", "place": "hospital", "at": [46.0, 3, -30], "look": [46.0, 3, 31.0], "hour": 14},
+	{"name": "front_mall", "place": "mall", "at": [72.0, 3, 107], "look": [72.0, 3, 38.5], "hour": 14},
+	{"name": "front_school", "place": "school", "at": [82.0, 3, -30], "look": [82.0, 3, 56.0], "hour": 14},
+	{"name": "front_restaurant", "place": "restaurant", "at": [22.0, 3, 72], "look": [22.0, 3, 21.0], "hour": 14},
+	{"name": "front_fuel_1", "place": "fuel_1", "at": [23.0, 3, 74], "look": [23.0, 3, 22.0], "hour": 14}
+]
