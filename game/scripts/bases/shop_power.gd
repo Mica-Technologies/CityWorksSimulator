@@ -56,7 +56,7 @@ func fit(s: Stage) -> void:
 	for q: Array in [["reel:0.95:1.0:0.8:jacket", 29.0], ["reel:0.95:1.0:0.4:worn", 30.7], ["reel:0.75:0.8:0.8:worn", 32.3], ["reel:0.75:0.8:0.6:jacket", 33.7], ["reel:0.75:0.8:0.0:jacket", 35.0], ["reel:0.6:0.7:0.9:cone", 36.2]]:
 		s.stand(q[0], q[1], 1.95, sin(q[1] * 7.0) * 8.0, Vector3(1.1, 1.7, 1.7))
 	s.stand("reel_trailer:yard_yellow", 40.5, 3.6, 0.0, Vector3(2.3, 2.0, 4.4))
-	s.stand("bucket_truck", 13.0, 13.8, -90.0, Vector3(2.35, 2.5, 7.7))
+	s.stand("bucket_truck:power", 13.0, 13.8, -90.0, Vector3(2.35, 2.5, 7.7))
 	s.stand("vehicle:pickup:#d9d9d4", 13.0, 18.6, -90.0, Vector3(2.0, 1.7, 5.6))
 	s.stand("container:yard_grey", 23.8, 7.4, 90.0, Vector3(2.44, 2.6, 6.06))
 	s.stand("jersey:3.0", 31.0, 6.4, 0.0, Vector3(3.0, 0.8, 0.6))
