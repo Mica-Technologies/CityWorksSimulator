@@ -22,6 +22,21 @@ const COMPANIES = ['power', 'paving', 'tow', 'cell', 'fire', 'radio', 'bus', 'me
 /** What a map can paint its own way, and how many colors each takes: see Maps.livery. 0 is for words, numbers and names. */
 const LIVERY = { bus: 3, police: 3, ambulance: 2, engine: 1, police_clothes: 2, fire_clothes: 2, medic_clothes: 2, medical: 0, fleet: 0, works: 4, works_words: 0, works_seal: 0 };
 
+/** The shares a map may give of what stands at its crosswalks: see PushButtons.SHARES and docs/maps.md. */
+const CROSSWALKS = { heads: ['bare', 'hood', 'crate'], old: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], middle: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], new: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'] };
+function crosswalks(MAP) {
+	for (const [k, v] of Object.entries(MAP.crosswalks || {})) {
+		if (['rebuilt', 'yellow', 'touchless'].includes(k)) {
+			if (!(v >= 0 && v <= 100)) throw new Error(`${MAP.id}: crosswalks ${k} is out of a hundred, and not ${v}`);
+			continue;
+		}
+		if (!CROSSWALKS[k]) throw new Error(`${MAP.id}: crosswalks has nothing called ${k}`);
+		const odd = Object.keys(v).find((n) => !CROSSWALKS[k].includes(n)), sum = Object.values(v).reduce((a, b) => a + b, 0);
+		if (odd) throw new Error(`${MAP.id}: crosswalks ${k} knows no ${odd}`);
+		if (!(sum > 0) || Object.values(v).some((n) => !(n >= 0))) throw new Error(`${MAP.id}: the shares of crosswalks ${k} come to nothing`);
+	}
+}
+
 export function settings(MAP, { seed, chunk, signals }) {
 	const trades = (MAP.trades || TRADES).filter((t) => !NEEDS[t] || MAP[NEEDS[t]]), agency = MAP.agency || {};
 	const odd = trades.filter((t) => !TRADES.includes(t));
@@ -57,10 +72,11 @@ export function settings(MAP, { seed, chunk, signals }) {
 		if (n === undefined) throw new Error(`${MAP.id}: there is no livery called ${k}`);
 		if (n && ([v].flat().length !== n || [v].flat().some((c) => !/^#[0-9a-f]{6}$/i.test(c)))) throw new Error(`${MAP.id}: the livery ${k} takes ${n} color${n > 1 ? 's' : ''} such as #15306b`);
 	}
+	crosswalks(MAP);
 	const signs = Object.fromEntries((MAP.premises || []).filter((p) => p.signs).map((p) => [p.id, p.signs]));
 	return {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
-		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
+		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, crosswalks: MAP.crosswalks, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
 		...(units ? { units, yours } : {}), ...(MAP.bases ? { bases } : {}), ...(MAP.livery ? { livery: MAP.livery } : {}),
 		...(MAP.playable === false && { playable: false }), ...(MAP.apart && { apart: true }),
 		// Only where a map gives them: how its power and its water are laid.

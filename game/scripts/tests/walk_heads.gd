@@ -1,7 +1,8 @@
 class_name WalkHeads
 extends RefCounted
 ## The pedestrian heads: each style close up in its three states, one from across the street by day and by night, and one
-## from a driver's seat. Run with --auto=walk_heads. The checks need no window; the pictures p_heads_* do.
+## from a driver's seat: --auto=walk_heads. The push buttons, each kind close up, a corner with one that speaks, and one
+## from across the street: --auto=walk_buttons. The checks need no window; the pictures p_heads_* and p_buttons_* do.
 
 const STATES := [[Controller.WALK, "walk"], [Controller.CLEAR, "clear"], [Controller.DONT_WALK, "hand"]]
 
@@ -15,7 +16,7 @@ func _init(play: Node) -> void:
 	game = play.game
 
 
-func call_() -> void:
+func walk_heads() -> void:
 	game.main.add_child(eye)
 	var sky: SkyDome = game.main.sky
 	eye.attributes = sky.lens
@@ -212,3 +213,163 @@ func _across(s: SignalSite) -> void:
 			t.ok(until(s, pj, Controller.CLEAR), "%s: clear" % say)
 			game.signals.views[s.id].update()
 			_shot("driver_%s" % say)
+
+
+# ---------------------------------------------------------------- the push buttons
+
+func walk_buttons() -> void:
+	game.main.add_child(eye)
+	eye.attributes = (game.main.sky as SkyDome).lens
+	eye.near = 0.05
+	_rules()
+	var speaking := {}
+	for want: Array in [["cast", ""], ["dome", ""], ["flat", ""], ["large", ""], ["drop", "black"], ["drop", "yellow"], ["slab", "yellow"], ["slab", "wave"]]:
+		var got := _find(want[0], want[1])
+		t.ok(not got.is_empty(), "a button of the kind %s %s stands somewhere" % want)
+		if got.is_empty():
+			continue
+		await _button(got[0], got[1], ("%s_%s" % want).trim_suffix("_"))
+		if speaking.is_empty() and want[0] in PushButtons.SPEAKS:
+			speaking = {"s": got[0], "pj": got[1]}
+	if not speaking.is_empty():
+		await _heard(speaking.s, speaking.pj)
+	eye.queue_free()
+
+
+func _find(kind: String, colour: String) -> Array:
+	for s in game.signals.sites:
+		for pj in s.d.peds.size():
+			if not s.d.peds[pj].get("button", false) or not s.ctl.prog.ped_use[int(s.d.peds[pj].phase)] or s.fallen.has(int(s.d.peds[pj].pole)):
+				continue
+			var b := s.button(pj)
+			if b.kind == kind and (colour == "" or (b.touchless if colour == "wave" else b.colour == colour and not b.touchless)):
+				return [s, pj]
+	return []
+
+
+## Every button of the map: square to its crossing, toward the crosswalk, its arrow across the street, and the ones that
+## speak on the fewer corners and never two so close that nobody could tell them apart.
+func _rules() -> void:
+	var n := 0
+	var speak := 0
+	var wrong := []
+	for s in game.signals.sites:
+		for pj in s.d.peds.size():
+			if not s.d.peds[pj].get("button", false):
+				continue
+			n += 1
+			var b := s.button(pj)
+			var f := _way(s, pj).normalized()
+			var out := PushButtons.looks(s.d, pj)
+			var right := Basis.looking_at(-out, Vector3.UP).x      # of whoever faces it
+			if absf(out.dot(f)) > 0.01 or absf(right.dot(f)) < 0.99 or (right.dot(f) > 0.0) != PushButtons.rightward(s.d, pj):
+				wrong.append("%s %d points the wrong way" % [s.d.name, pj])
+			if b != PushButtons.at(s.id, s.d, pj):
+				wrong.append("%s %d changes" % [s.d.name, pj])
+			if b.kind in PushButtons.SPEAKS:
+				speak += 1
+				if PushButtons.crowded(s.d, pj):
+					wrong.append("%s %d speaks beside another" % [s.d.name, pj])
+	t.ok(wrong.is_empty(), "every button is right: %d are not, %s" % [wrong.size(), wrong.slice(0, 4)])
+	print("push buttons: %d, of which %d speak" % [n, speak])
+	t.ok(n > 0 and speak > n / 20 and speak < n * 2 / 5, "the ones that speak are the fewer: %d of %d" % [speak, n])
+
+
+func _button(s: SignalSite, pj: int, name_: String) -> void:
+	await _at(s, 13.0)
+	var v: SiteView = game.signals.views[s.id]
+	var at := v.button_at[pj]
+	var out := PushButtons.looks(s.d, pj)
+	eye.fov = 34.0
+	eye.look_at_from_position(at + out * 1.05 + out.cross(Vector3.UP) * 0.22 + Vector3(0, 0.34, 0), at + Vector3(0, 0.16, 0))
+	await t.frames(20)
+	_pic("buttons_" + name_)
+	t.ok(absf(at.y - (s.d.poles[int(s.d.peds[pj].pole)].p[1] + PushButtons.UP)) < 0.01, "%s: 42 in up" % name_)
+	var u: Usable = v.uses["button:%d" % pj]
+	t.ok(u.act.is_valid() and u.global_position.distance_to(at) < 0.06, "%s: there to be pressed" % name_)
+	# Pressed: the lamp is on until the walk, and the walk comes.
+	var ph := int(s.d.peds[pj].phase)
+	for i in 4000:
+		if s.ctl.ped[ph] == Controller.DONT_WALK and s.ctl.ped_call[ph] == 0:
+			break
+		for q in range(1, 9):
+			if q != ph and s.ctl.prog.in_use[q] and i % 50 == 0:
+				s.ctl.place_call(q)
+		game.signals.step()
+	v.update()
+	t.ok(not s.button_lit(pj), "%s: no lamp before a press" % name_)
+	u.act.call()
+	game.signals.step()
+	game.signals.step()
+	v.update()
+	if s.ctl.ped[ph] == Controller.DONT_WALK:
+		t.ok(s.button_lit(pj) and _lamp(v, pj), "%s: its lamp says the press was taken" % name_)
+		_pic("buttons_%s_pressed" % name_)
+	var walked := false
+	for i in 4000:
+		if s.ctl.ped[ph] == Controller.WALK:
+			walked = true
+			break
+		if not s.button_lit(pj):
+			t.ok(false, "%s: the lamp went out before the walk" % name_)
+			break
+		game.signals.step()
+	v.update()
+	t.ok(walked and not s.button_lit(pj) and not _lamp(v, pj), "%s: the walk came, and the lamp is out" % name_)
+
+
+static func _lamp(v: SiteView, pj: int) -> bool:
+	return v._pilots.any(func(q: Array) -> bool: return q[2] == pj and q[3])
+
+
+func _pic(name_: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for i in 2:
+		RenderingServer.force_draw()
+	t.get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s.jpg" % name_, 0.92)
+
+
+## One that speaks: silent from afar and in flash, a slow tick near by, a rapid one for the walk, and the slow one again.
+func _heard(s: SignalSite, pj: int) -> void:
+	await _at(s, 13.0)
+	var v: SiteView = game.signals.views[s.id]
+	var at := v.button_at[pj]
+	var out := PushButtons.looks(s.d, pj)
+	var ph := int(s.d.peds[pj].phase)
+	var voices: ButtonVoices = game.signals.voices
+	var key := "%d:%d" % [s.id, pj]
+	voices.look(game.signals.views, at + Vector3(40, 0, 0))
+	t.ok(not voices.on.has(key), "nothing is heard from across the street")
+	voices.look(game.signals.views, at + out)
+	t.ok(voices.on.has(key), "it is heard from beside it")
+	t.ok(until(s, pj, Controller.DONT_WALK), "a steady hand")
+	voices.follow()
+	t.ok(voices.on[key][3] == "here", "a tick to find it by: %s" % voices.on[key][3])
+	t.ok(until(s, pj, Controller.WALK), "the walk")
+	voices.follow()
+	t.ok(voices.on[key][3] == "walk" and voices.on[key][0].stream == Sounds.crossing("walk"), "it ticks fast for the walk")
+	t.ok(until(s, pj, Controller.CLEAR), "the hand flashes")
+	voices.follow()
+	t.ok(voices.on[key][3] == "here", "and slowly while they finish")
+	s.stuck_button[pj] = "dead"
+	voices.follow()
+	t.ok(voices.on[key][3] == "", "a dead one says nothing")
+	s.stuck_button.erase(pj)
+	s.cab.sw.flash = true
+	game.signals.step()
+	voices.follow()
+	t.ok(voices.on[key][3] == "", "nor does one at a signal that flashes")
+	s.cab.sw.flash = false
+	voices.look(game.signals.views, at + Vector3(40, 0, 0))
+	t.ok(voices.on.is_empty(), "and nothing is left when the player has gone")
+	# The corner as somebody walking up to it sees it, and from the other side of the street.
+	var f := _way(s, pj)
+	eye.fov = 50.0
+	eye.look_at_from_position(at + out * 3.2 - f * 1.6 + Vector3(0, 0.75, 0), at + Vector3(0, 0.45, 0))
+	await t.frames(30)
+	_pic("buttons_corner")
+	eye.fov = 40.0
+	eye.look_at_from_position(at + f * 15.0 + out * 3.0 + Vector3(0, 0.6, 0), at + Vector3(0, 0.7, 0))
+	await t.frames(30)
+	_pic("buttons_across")

@@ -72,6 +72,45 @@ to leave for the phase grows with it, and an engine or a train ends it at once. 
 least 3 seconds for one. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
 reached the stop line. It holds a green and never calls for one, as NTCIP 1202 has it.
 
+**Pedestrian heads.** `Hardware.ped_head` builds the box and one plain face; `lens.gdshader` draws all that is on the face,
+the lattice before some of them included. The number has the hand's place in `digits` and comes from
+`SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module.
+
+**Push buttons.** `PushButtons.at` says which button stands at a head, by the age of the signal, and `SignalSite.button` is
+the one place that asks. Each kind is one shared mesh with its sign, one draw, and a plain one past 13 m. Two kinds speak:
+they tick once a second to be found and fast during the walk, and the player reads "buzzing" where the arrow shakes.
+`ButtonVoices` plays the three nearest within 6 m, and the ticks are in the loop itself. For a job that fits one,
+set `site.aps[head] = true` and emit `GameState.remake`: it is saved and shared like other changes at a signal.
+
+What they go by. MUTCD is the 11th edition, whose chapters 4I and 4K and section 2B.58 were read in a copy that is not the
+government's own; PROWAG is the Access Board's text of 2023.
+
+| | Figure | From |
+| --- | --- | --- |
+| Pressed at | 42 in up; no more than 48 in | MUTCD 4I.05, PROWAG R406.2, ADA 308.2.1 |
+| Stands | within 5 ft of the crosswalk, 1.5 to 6 ft from the curb, 10 at most | MUTCD 4I.05, PROWAG R307.4 |
+| Two on a corner | 10 ft apart; nearer, each needs words | MUTCD 4I.05, 4K.02, PROWAG R307.4.1 |
+| Face and arrow | parallel to the crosswalk, along the way across, on the button itself | MUTCD 4I.05, 4K.04, PROWAG R307.5, R307.9 |
+| Force | 5 lb at most, one hand, no grasping | MUTCD 4I.05, PROWAG R403.4, ADA 309.4 |
+| Tick to find it by | 0.15 s at most, every second, heard 6 to 12 ft off | MUTCD 4K.04, PROWAG R307.8 |
+| Walk | 8 to 10 ticks a second, mostly 880 Hz, and a shaking arrow, during the walk only | MUTCD 4K.03, PROWAG R308 |
+| A walk that rests | heard for 7 s, and again after a press | MUTCD 4K.03 |
+| Loudness | up to 5 dBA over the street | MUTCD 4K.03, PROWAG R308.4 |
+| Lamp | from the press until the walk | MUTCD 4I.05 |
+| Sign | R10-3, 9 by 12 in, or R10-3e, 9 by 15 in, which explains a head with a countdown | MUTCD 2B.58 |
+
+Where the game departs from them:
+
+- **No words yet.** A lamp on a button that speaks should come with a spoken "Wait" (MUTCD 4K.03, PROWAG R308.3.2.4). The
+  lamp lights without it until the project's voice tools have recorded one. A corner whose buttons are too close together
+  gets no button that speaks, for the same reason.
+- **In flash they are silent**, as MUTCD 4K.04 has it. PROWAG R307.8.4 wants the tick to go on and a spoken message instead.
+- **Loudness** follows day and night and does not listen to the street.
+- **No long press.** There is no extra time to cross and no beacon from the far side (MUTCD 4K.05), so there is no R10-32P sign.
+- **A wave** works like a press. Its sign is the plain R10-3e, because the manual has none for a wave.
+- **Not everywhere.** PROWAG asks for one that speaks wherever a signal is new or rebuilt. Here some new ones still have a
+  plain button, so that there is something left to put in.
+
 **What fails in flash.** Flash goes round the load switches: the flasher feeds red or yellow over the same field wires. So a
 green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
 a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of

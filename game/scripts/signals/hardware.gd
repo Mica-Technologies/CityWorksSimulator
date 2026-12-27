@@ -360,7 +360,8 @@ static func pedestal(kit: Dictionary, key: String, h: float) -> void:
 	Vehicles.block(st, key, Vector3(-0.185, 0.01, -0.185), Vector3(0.185, 0.36, 0.185), 0.10, 0.10, 0.10)
 	Vehicles._move(kit, st, Vector3.ZERO)
 	box(kit, key, Transform3D(Basis.IDENTITY.rotated(Vector3.RIGHT, 0.0), Vector3(0, 0.15, -0.148)), Vector3(0.085, 0.09, 0.02))
-	tube(kit, key, [Vector3(0, 0.3, 0), Vector3(0, h, 0), Vector3(0, h + 0.03, 0)], [0.057, 0.057, 0.03], 14)
+	# In a bare base it is a zinc one. Bright aluminium flared in the sun like a lamp over the head.
+	tube(kit, "galv" if key == "alu" else key, [Vector3(0, 0.3, 0), Vector3(0, h, 0), Vector3(0, h + 0.03, 0)], [0.057, 0.057, 0.03], 14)
 
 
 ## A straight arm with its clamp. Returns nothing: points on it come from `arm_y`.
@@ -436,7 +437,7 @@ static func evp(kit: Dictionary, at: Transform3D) -> void:
 	tube(kit, "dark", [c * Vector3(0, 0, 0.06), c * Vector3(0, 0, -0.09)], [0.045, 0.04], 10)
 
 
-## A push button: housing, big round button and the sign over it.
+## A loose push button on the bench in the shop. Those in the street are in PushButtons.
 static func button(kit: Dictionary, at: Transform3D) -> void:
 	box(kit, "yellow", at * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.03)), Vector3(0.062, 0.115, 0.03))
 	tube(kit, "alu", [at * Vector3(0, -0.02, -0.055), at * Vector3(0, -0.02, -0.075)], [0.028, 0.026], 14)

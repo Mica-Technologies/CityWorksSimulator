@@ -62,7 +62,9 @@ on('no time from the button', 'should', '4I.06', (s) => { const p = s.phases[4];
 on('a crossing at 3.8 ft/s', 'house', '4I.06', (s) => { s.crosswalks[0].len = 3.8 * FT * (10 + s.phases[4].yellow + s.phases[4].red); });
 on('a pedestrian head 6 ft up', 'must', '4I.03', (s) => { s.peds[0].y = 6 * FT + 0.24; });
 on('a button out of reach', 'should', '4I.05', (s) => { s.poles[1].p[2] = 13; });
-on('a pole in front of the ramp', 'should', '4A.07', (s) => { s.poles[1].p[2] = 8.5; });
+on('two buttons on one pole', 'should', '4I.05', (s) => { s.peds[1].pole = 1; });
+on('a button in line with its crosswalk', 'must', '4I.05', (s) => { s.poles[1].p[2] = 8.5; });
+on('a pole in front of the ramp', 'should', '4A.07', (s) => { s.poles[1].p[2] = 8.2; });
 on('a stop line 2 ft from the crosswalk', 'should', '3B.19', (s) => { s.legs[0].e.ends[0].stop = 10.6; });
 on('a crosswalk 5 ft wide', 'must', '3C.03', (s) => { s.legs[0].e.ends[0].xw = [8.5, 10]; });
 

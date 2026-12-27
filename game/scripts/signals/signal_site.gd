@@ -25,6 +25,9 @@ var bad_splice := -1                # a pole whose handhole holds a splice gone 
 var evp := {}                       # through phase -> the pole whose arm carries its emergency vehicle detector
 var evp_seen := {}                  # through phase -> seconds a detector goes on seeing an emitter
 var tsp_seen := {}                  # through phase -> seconds a late bus goes on asking for priority
+var aps := {}                       # pedestrian head index -> true where a button that speaks has been put in since
+var _buttons := {}                  # which button stands where, once somebody has asked
+var _again := {}                    # phase -> when somebody last pressed while its walk was on
 var evp_bad := {}                   # through phase -> "stuck" or "out"
 var sees := "loop"                  # how it sees traffic: see Sensors
 var sensors: Array[Dictionary] = [] # the devices that do it, where it is not wire in the road
@@ -435,7 +438,34 @@ func evp_calls(q: int) -> bool:
 
 func press_button(pi: int) -> void:
 	if not stuck_button.has(pi):
-		ctl.ped_button[int(d.peds[pi].phase)] = 1
+		var p := int(d.peds[pi].phase)
+		ctl.ped_button[p] = 1
+		if ctl.ped[p] == Controller.WALK:
+			_again[p] = cab.t
+
+
+## Which button stands at a pedestrian head: see PushButtons.at. This is the one place that says so.
+func button(pj: int) -> Dictionary:
+	if not _buttons.has(pj) or _buttons[pj][0] != aps.has(pj):
+		_buttons[pj] = [aps.has(pj), PushButtons.at(id, d, pj, aps.has(pj))]
+	return _buttons[pj][1]
+
+
+## The small lamp on a button: from the press until the walk. The oldest buttons have none, and a dead one stays dark.
+func button_lit(pj: int) -> bool:
+	return ctl.ped_call[int(d.peds[pj].phase)] == 1 and cab.mode == Cabinet.NORMAL and stuck_button.get(pj, "") != "dead"
+
+
+## What a button that speaks lets one hear: "walk" while the walk is on, "here" to find it by, or "" when it says nothing,
+## because it is dead or the signal flashes or is dark. Where a walk goes on because nobody wants the green, it is only
+## heard for its first seven seconds, and for seven more when somebody presses. MUTCD 4K.03 and 4K.04.
+func button_says(pj: int) -> String:
+	if cab.mode != Cabinet.NORMAL or ctl.state != Controller.RUN or catch_up > 0 or stuck_button.get(pj, "") == "dead" or fallen.has(int(d.peds[pj].pole)):
+		return ""
+	var p := int(d.peds[pj].phase)
+	if may_walk(p) and (ctl.ped_t[p] < maxf(7.0, ctl.prog.walk[p]) or cab.t - _again.get(p, -99.0) < 7.0):
+		return "walk"
+	return "here"
 
 
 ## True while there is something wrong a caller would notice or a technician should find.

@@ -272,7 +272,7 @@ func _get_ready() -> void:
 
 # What somebody can have left changed at a signal without a job there: parts, switches, wires and the program.
 const LEFT := {
-	"site": ["fallen", "turned", "stuck_button", "bad_splice", "evp_bad", "leds", "sensors", "filed", "lamps"],
+	"site": ["fallen", "turned", "stuck_button", "aps", "bad_splice", "evp_bad", "leds", "sensors", "filed", "lamps"],
 	"cab": ["generator", "inlet", "breaker", "sw", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
 	"ctl": ["prog", "clock_error"],
 }

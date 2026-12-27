@@ -11,6 +11,8 @@ var head_at: Array[Vector3] = []        # the middle of each head, for reaching 
 var sensor_at := {}                     # by device that watches the traffic: {at, out}
 var puck_at := {}                       # by detector: the lid in the road
 var button_at: Array[Vector3] = []
+var speaking: Array[int] = []           # the push buttons that make themselves heard
+var _pilots: Array = []                 # the lamp of each push button: [what is drawn near by, phase, head, lit]
 var uses := {}                          # the things to point at, by name, for the walk-through
 var _mat := ShaderMaterial.new()
 var _lit := PackedFloat32Array()
@@ -57,9 +59,10 @@ func build() -> void:
 	head_at.clear()
 	button_at.clear()
 	_count_of.clear()
+	speaking.clear()
+	_pilots.clear()
 	_sway.clear()
 	_boards.clear()
-	_count_of.clear()
 	head_at.resize(site.d.heads.size())
 	button_at.resize(site.d.peds.size())
 	var d := site.d
@@ -274,19 +277,16 @@ func _pole(pi: int, dots: float) -> void:
 		lenses += 1
 		_ped_use(root, pj, frame)
 		if q.get("button", false):
-			# The button faces back along the crosswalk, to someone standing at the kerb.
-			var b := Transform3D(Basis.looking_at(fwd.rotated(Vector3.UP, 0.5), Vector3.UP), Vector3(0, 1.07, 0) + fwd.rotated(Vector3.UP, 0.5) * r)
-			plan.append(Hardware.button.bind(b))
-			var plate := Node3D.new()
-			plate.transform = b * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.28, -0.015))
-			SignArt.plate(plate, 0.23, 0.38, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
-			SignArt.text(plate, "PUSH", 0.036, Color(0.03, 0.03, 0.03), Vector3(0, 0.11, 0.004))
-			SignArt.text(plate, "BUTTON", 0.036, Color(0.03, 0.03, 0.03), Vector3(0, 0.055, 0.004))
-			SignArt.text(plate, "TO CROSS", 0.030, Color(0.03, 0.03, 0.03), Vector3(0, 0.0, 0.004))
-			SignArt.text(plate, "\u2192", 0.085, Color(0.03, 0.03, 0.03), Vector3(0, -0.10, 0.004))
-			root.add_child(plate)
+			# It stands square to the crosswalk, for whoever waits there, and its arrow points across.
+			var out := PushButtons.looks(d, pj)
+			var kind := site.button(pj)
+			var mesh := PushButtons.hang(root, kind, PushButtons.rightward(d, pj), out, r)
+			_pilots.append([mesh, int(q.phase), pj, false])
+			var b := Transform3D(Basis.looking_at(out, Vector3.UP), Vector3(0, PushButtons.UP, 0) + out * r)
 			button_at[pj] = root.position + b.origin
-			_button_use(root, pj, b)
+			if kind.kind in PushButtons.SPEAKS and not site.fallen.has(pi):
+				speaking.append(pj)
+			_button_use(root, pj, b, kind)
 	await _breath()
 	var mi := MeshInstance3D.new()
 	mi.mesh = await _drawn(plan)
@@ -416,10 +416,9 @@ static func generation(id: int, d: Dictionary) -> int:
 
 
 ## What is in front of the pedestrian heads of a signal: nothing on most, a short hood on nearly as many, and on one in
-## six a lattice of slats. All the heads of one signal were bought together.
+## six a lattice of slats. All the heads of one signal were bought together. A map may have other shares.
 static func walk_style(id: int) -> String:
-	var h := hash("%d walk" % id) % 100
-	return "crate" if h < 16 else ("hood" if h < 56 else "bare")
+	return PushButtons.pick("heads", "%d walk" % id)
 
 
 ## Whether an arm was given a damper: about one in fourteen, always long ones, which are those that gallop.
@@ -631,6 +630,11 @@ func update() -> void:
 			changed = true
 	if changed:
 		_mat.set_shader_parameter("digits", _digits)
+	for q: Array in _pilots:
+		var called := site.button_lit(q[2])
+		if called != q[3]:
+			q[3] = called
+			(q[0] as MeshInstance3D).set_instance_shader_parameter("lamp", 1.0 if called else 0.0)
 
 
 # ---------------------------------------------------------------- what the technician can do out here
@@ -913,11 +917,15 @@ func _ped_use(root: Node3D, pj: int, frame: Transform3D) -> void:
 	_module(m, site.ped_lamps[pj][0])
 
 
-func _button_use(root: Node3D, pj: int, b: Transform3D) -> void:
-	var u := Usable.make(root, b * Vector3(0, 0, -0.03), Vector3(0.15, 0.26, 0.10), "Pedestrian push button", func() -> void:
+func _button_use(root: Node3D, pj: int, b: Transform3D, kind: Dictionary) -> void:
+	var speaks: bool = kind.kind in PushButtons.SPEAKS
+	var u := Usable.make(root, b * Vector3(0, 0, -0.03), Vector3(0.15, 0.26, 0.10), func() -> String:
+		if not speaks:
+			return "Pedestrian push button"
+		return "Accessible push button" + (", buzzing for the walk" if site.button_says(pj) == "walk" else ""), func() -> void:
 		site.press_button(pj)
 		GameState.deed.emit("pressed", site, pj)
-		_noise("click", button_at[pj]), "Press")
+		_noise("click", button_at[pj]), "Wave your hand" if kind.touchless else "Press")
 	uses["button:%d" % pj] = u
 	u.basis = b.basis
 	u.reach = 1.9
