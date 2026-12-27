@@ -37,6 +37,7 @@ func _ready() -> void:
 	_systems()
 	_marks()
 	_at_the_line()
+	_at_the_tracks()
 	_whose_doing()
 	_where_it_stands()
 	_stuck()
@@ -366,6 +367,40 @@ func _at_the_line() -> void:
 			w.shows = x[2]
 			w._line()
 		check(got[0] == q[2], "%s: marked %d times for a red light, not %d" % [q[0], got[0], q[2]])
+	b.speed = 0.0
+	b.queue_free()
+
+
+## How far along its lane the bus is, and the stop before railroad tracks that is judged by it.
+func _at_the_tracks() -> void:
+	var b := _bus("forty")
+	var w := Watch.new()
+	w.bus = b
+	w.lane = Traffic.Lane.new()
+	for i in 41:
+		w.lane.pts.append(Vector3(0, 0, -6.0 * i))
+		w.lane.cum.append(6.0 * i)
+	w.lane.length = 240.0
+	w.lane.rail = {"at": 100.0, "x": {"closed": false}}
+	var off := 0.0
+	for i in 100:
+		b.put(Vector3(0, 0, -20.0 - i * 1.3), Vector3.FORWARD)
+		w._measure()
+		off = maxf(off, absf(w.s + w.nose().z))
+	check(off < 0.1, "how far along its lane the bus is, is right to %.2f m" % off)
+	var got := [0]
+	w.wrong.connect(func(_n: int, _what: String) -> void: got[0] += 1)
+	for q: Array in [["stops 1.5 m before the tracks", 1.5, 0], ["stops 10 m before them", 10.0, 0], ["does not stop", -1.0, 1]]:
+		got[0] = 0
+		w.halted_rail = false
+		for i in 400:
+			b.put(Vector3(0, 0, -70.0 - i * 0.1), Vector3.FORWARD)
+			b.speed = 3.0
+			w._measure()
+			if q[1] > 0.0 and absf(100.0 + w.nose().z - q[1]) < 0.06:
+				b.speed = 0.0
+			w._rail()
+		check(int(got[0] > 0) == q[2], "%s: marked %d times" % [q[0], got[0]])
 	b.speed = 0.0
 	b.queue_free()
 
@@ -854,6 +889,20 @@ func _mixed() -> void:
 			if a != c:
 				near = minf(near, a.position.distance_to(c.position))
 	check(near > 0.35, "and stand beside each other, not in each other: %.2f m" % near)
+	# The bus does not stand there for minutes.
+	q[0].sys.front_want = true
+	var secs := 0.0
+	near = INF
+	while secs < 90.0 and not (secs > 3.0 and p.settled(0)):
+		secs += STEP
+		q[0].sys.tick(STEP)
+		p.tick(STEP)
+		var in_ := p.people.filter(func(a: Passenger) -> bool: return a.state in [Passenger.BOARDING, Passenger.PAYING])
+		for a: Passenger in in_:
+			for c: Passenger in in_:
+				if a != c:
+					near = minf(near, a.position.distance_to(c.position))
+	check(p.settled(0) and secs < 45.0 and near > 0.35, "a class is aboard in %.0f s, and nobody walks into anybody: %.2f m" % [secs, near])
 	_done_with(q)
 	# A signal stays on while the bus waits for a gap, whatever the wheel does, and goes out after a turn.
 	for v: float in [0.0, 5.0]:

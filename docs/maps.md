@@ -14,6 +14,8 @@ choice. It looks beside the project, beside the program, and in the player's own
 4. The build checks every signal, sign and pavement marking against the MUTCD and stops, before it
    writes anything, on any Standard that is broken. Guidance that is not met is listed. See
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
+   It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
+   (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
 5. Run the `map` part of the engine test. It covers every map it finds.
 
 No game code changes: what differs from map to map is in its settings, below.
@@ -407,7 +409,7 @@ named by the agency. A map without `transit` has no bus work.
 | File | |
 |---|---|
 | `map.json` | name, region, size, number of signals, and [what the game reads of a map](#what-the-game-reads-of-a-map) |
-| `world.json` | street network, what each lane leads to and the full design of each signal. Read whole when the game opens |
+| `world.json` | street network, what each lane leads to and the full design of each signal. The line of a street, `pts`, keeps within 5 cm of the street. Read whole when the game opens |
 | `regions.bin` | how every lane and turn runs, the lines of bicycle ways and the walks at crosswalks, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
 | `transit.json` | bus stops, routes and running times. A map without it has no bus work |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |

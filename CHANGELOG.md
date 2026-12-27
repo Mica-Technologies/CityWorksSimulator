@@ -45,6 +45,7 @@ What has landed since the second pre-release.
   wheels and a brush that turn, and mix in the hopper that goes down as you lay it. The truck that brings the mix has a
   proper cab and tips its bed slowly, then leaves early enough that you can see the road ahead of the paver
 - **Parking enforcement:** the floor of the car no longer covers the cup and the papers beside you
+- **City bus:** a school class gets on in one go, each on the heels of the one before, so the bus doesn't stand there as long
 - The road work and traffic control trucks take less out of the computer, near by and down the street
 - The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood
 - The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
@@ -65,6 +66,10 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
+- Drivers no longer go on at a yellow light when they would reach the line after it turns red
+- **City bus:** a driver who stopped close before railroad tracks could still lose points for not stopping. How far along its
+  street the bus is was up to 6 meters off
 - **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
   report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
