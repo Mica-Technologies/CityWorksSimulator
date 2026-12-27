@@ -217,8 +217,8 @@ func _button(b: int, down: bool) -> void:
 			return
 		match b:
 			JOY_BUTTON_A:
-				var field := get_viewport().gui_get_focus_owner() as LineEdit
-				if field and (not _points or field.get_global_rect().has_point(_at)):
+				var field := _marked() as LineEdit
+				if field and (not _points or field.get_global_rect().has_point(_spot())):
 					_write_in(field)
 				elif _points:
 					_click(MOUSE_BUTTON_LEFT, true)
@@ -287,6 +287,28 @@ func _click(b: MouseButton, down: bool) -> void:
 	e.position = _screen() * (_at if _at != Vector2.INF else get_viewport().get_mouse_position())
 	e.global_position = e.position
 	_send(e)
+
+
+## The button or field that is marked, on the screen of what is in the hand or on the desk if the pages are there.
+func _marked() -> Control:
+	var s := _glass()
+	return (s.port if s else get_viewport()).gui_get_focus_owner()
+
+
+## Marks a first button. The phone has pages of its own, which the big pages know nothing of.
+func _mark() -> void:
+	game.windows._focus()
+	var s := _glass()
+	if s == null or _marked():
+		return
+	for b: Button in s.port.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and b.focus_mode != Control.FOCUS_NONE:
+			b.grab_focus()
+			return
+
+
+func _glass() -> TouchScreen:
+	return null if game.windows.over_all() else game.devices.screen()
 
 
 ## The next tool, or the one before.
@@ -397,10 +419,10 @@ func _step() -> void:
 		_row = posmod(_row + _way.y, _rows.size())
 		_draw_rows()
 	elif _mode() == MENU:
-		if get_viewport().gui_get_focus_owner() == null:
-			game.windows._focus()
+		if _marked() == null:
+			_mark()
 		# A field that is being written in keeps the arrows to itself.
-		var field := get_viewport().gui_get_focus_owner() as LineEdit
+		var field := _marked() as LineEdit
 		if field and field.is_editing():
 			field.unedit()
 		_tap({Vector2i.UP: KEY_UP, Vector2i.DOWN: KEY_DOWN, Vector2i.LEFT: KEY_LEFT, Vector2i.RIGHT: KEY_RIGHT}[_way])
@@ -453,12 +475,23 @@ func _point(by: Vector2) -> void:
 	_send(e)
 
 
+## Where the pointer is, as the page under it counts.
+func _spot() -> Vector2:
+	var s := _glass()
+	if s == null:
+		return _at
+	var p: Variant = s.under(game.player.cam, _at)
+	return (p as Vector2) * Vector2(s.logical) / Vector2(s.port.size) if p != null else Vector2.INF
+
+
 ## Turns the page under the pointer, or the one the marked button is on.
 func _scroll(down: bool) -> void:
 	var on_it := get_viewport().gui_get_focus_owner()
 	var was := _at
 	if not _points:
 		_at = on_it.get_global_rect().get_center() if on_it else get_viewport().get_visible_rect().size / 2.0
+		if _glass():
+			_at = game.player.cam.unproject_position(_glass().global_position)
 		_at = _at.clamp(Vector2.ONE, get_viewport().get_visible_rect().size - Vector2.ONE)
 	_click(MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP, true)
 	_click(MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP, false)

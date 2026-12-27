@@ -148,12 +148,18 @@ in a socket, so the bench shows what the street did.
 **Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
 place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
 up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
+`VERSION` counts the format and goes up when an older game could not read a new save, or a new game an old one as it is;
+a key that is only added needs neither. `by` beside it is the version of the game that wrote the save, which the front page
+names when it refuses one. When calls can't be brought back, because the city was built anew or a call no longer exists,
+the player is told once they are back at work (`Keeper.CHANGED`, `Keeper.LOST`).
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got in every trade but the firefighter's and the tow truck's. A few things nobody can put back
-start the call over there too, such as a crash that is being cleared or a load that is on fire.
-The host of a company goes on with theirs; the others start over. The
+is saved as far as it has got in every trade, and the dispatcher's board with every open call on it
+(`DispatchBoard.resume`). Only a crash whose cars are still sliding starts the call over.
+In a company, whoever keeps the books of a trade goes on with their call, on any computer: the host has the save. A call that
+a helper leaves goes back on the keeper's list and starts over (`Keeper.back_on_list`), and so does the keeper's own when
+they leave and a helper takes the books over (`Keeper.take_over`). The
 trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
 was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
 `pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
@@ -240,6 +246,14 @@ truck to a crash a minute or two after the police, and the lanes open as each ca
 loaded again, and only the scene of a tow may call it: for the strip between the casualty and the truck. A trade that has
 a parked car as its job adds a callable to `World.keeps`, which says of a place whether the car there is its own; that car
 is never taken. Whoever hides one does it through `World._move`, or its simple version is still seen from far off.
+
+**Fire, police and medic.** `RightOfWay` is a siren to the other drivers: a car that is not there, in the lane the
+engine, ambulance or patrol car is in, so whoever is ahead pulls over. The siren of another player goes over the network
+and does the same where their streets are run. What can only be done while wrecked cars are there costs marks when it was
+left out, but never keeps a report from being filed after the tow. The crash report works out from each skid the least
+speed it takes, `S = sqrt(30 d f)` in mph and feet, as crash investigators do; `f` is the game's own round number for a
+dry, wet or snowy road. A medic's marks leave out the time lost to dark signals, and ask for what cannot wait
+(`MedicKit.AT_ONCE`) before the questions. A hydrant can be flushed before the line goes on, which shows a dead one.
 
 **Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
 `snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
@@ -361,7 +375,9 @@ Facts and sizes only; no text or drawing was taken over.
   People in the car stay in it unless they can drive off, and nobody goes near until the utility gives the all clear.
   The sheet asks for 100 ft; our barrier stands closer, so that it fits on the sidewalk. The order of the switching is ours.
 - The high line: [Great River Energy](https://greatriverenergy.com/?p=3106) gives 50 to 70 ft for single poles at 69 kV. Ours
-  are 61 ft. The length of the spans, the three posts over the wires that were there and the way through the streets are ours.
+  are 64 and 66 ft. The length of the spans, the strings of seven discs over the wires that were there and the way through the
+  streets are ours. Not from a source, but from general knowledge of the trade: insulators that were shot at, and grounding all
+  three wires because a live line beside a dead one charges it.
 - Not from a source, but from general knowledge of the trade: working a seized valve back and forth, counting its turns, and
   looking for spiders before reaching into a meter box. The three places where the valve stops are ours.
 - Not from a source: how far the pressure of a zone falls with one of its stations shut (`WaterNet.LOST_FEED`), the turns of

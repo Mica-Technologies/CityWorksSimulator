@@ -58,7 +58,7 @@ const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
 ## What the power company and the other crews can take down or put up.
 const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
-	"hydrant", "manhole", "sign_stop"]
+	"hydrant", "manhole", "sign_stop", "pole_steel"]
 
 
 func setup(map: Dictionary) -> void:
@@ -849,6 +849,8 @@ func _label(l: Dictionary) -> Node3D:
 				root.scale = Vector3(1.25, 1.2, 1.0)
 		"allway":
 			SignArt.all_way(root)
+		"sign":
+			SignArt.divided(root, l)
 		"bike":
 			SignArt.bike(root, l.t)
 		"stop":

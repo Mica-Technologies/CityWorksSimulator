@@ -3,10 +3,8 @@ extends Node3D
 
 ## One person drawn from their Crowd record: someone who walks, sits at a desk, stands
 ## about, hurries out and lies where smoke overcame them. It follows the model smoothly between
-## the fire model's quarter-second steps. The player walks through it, and the look ray skips it.
-
-## Collision layer of the figures (the player's body and look ray leave it out).
-const LAYER := 2
+## the fire model's quarter-second steps. It has no body to bump into: the player walks through it, and nobody who goes by
+## pushes them off their spot or comes between a tool and what it is held on.
 
 var person: Dictionary
 var _figure: Node3D
@@ -32,18 +30,6 @@ func _ready() -> void:
 	_who = Human.make(person.look.seed, person.look.role)
 	_who.rotation.y = PI      # this class faces +Z
 	_figure.add_child(_who)
-	var body := AnimatableBody3D.new()
-	body.sync_to_physics = false
-	body.collision_layer = LAYER
-	body.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.24
-	cap.height = 1.7
-	cs.shape = cap
-	cs.position.y = 0.85
-	body.add_child(cs)
-	add_child(body)
 	global_position = person.pos
 	rotation.y = person.yaw
 

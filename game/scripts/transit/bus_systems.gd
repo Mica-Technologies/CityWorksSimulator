@@ -44,6 +44,7 @@ var air := FULL
 var heat := 82.0                    # coolant, C
 var bell := false                   # somebody has asked for the next stop
 var speed := 0.0
+var at_rack := false                 # somebody is before the bus, at the bicycle rack
 var in_front := false               # somebody stands in a doorway
 var in_rear := false
 var faults := {}                    # "door", "air", "hot", "ramp": what is broken while under way
@@ -124,6 +125,8 @@ func held() -> String:
 		return "A door is open. The brakes hold until it's shut."
 	if ramp > 0.02:
 		return "The ramp is out."
+	if at_rack:
+		return "Somebody's at the bike rack in front of you. Wait until they're clear."
 	if kneel > 0.25:
 		return "The front is still down. Raise it."
 	if air < SPRING:

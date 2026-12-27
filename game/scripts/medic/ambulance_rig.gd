@@ -9,17 +9,15 @@ var truck: Truck
 var mode := 0
 var doors := false                   # the rear doors are to be open
 var lit := false                     # somebody is in the back
-var ghost: Traffic.Car               # what other drivers make way for
 var _doors: Array[Node3D] = []
 var _open := 0.0
 var _lights: Array = []
 var _siren := AudioStreamPlayer3D.new()
 var _lamp := OmniLight3D.new()
-var _t := 0.0
 var _next: SignalSite
 var shine := Callable()              # what the signals' detectors see of its lights: (where, which way) -> [[signal, seen]]
 var held := 0                        # signals that did not see it coming
-var _lane := -1
+var _way := RightOfWay.new("ambulance", 7.2)
 
 
 ## Puts it on the truck the player drives.
@@ -31,7 +29,7 @@ static func fit(t: Truck) -> AmbulanceRig:
 	var kit := {}
 	Ambulance.build(kit, false)
 	Ambulance.inside(kit)
-	t._view.mesh = Vehicles.commit(kit)
+	t._view.mesh = Fleet._commit(kit)
 	t._view.set_instance_color(0, Color(0.86, 0.87, 0.86))
 	# The solid part takes in the box, so that a look from inside starts inside it.
 	t._shape.size = Vector3(2.15, 2.3, 7.2)
@@ -56,22 +54,19 @@ func _ready() -> void:
 		n.add_child(mi)
 		add_child(n)
 		_doors.append(n)
-		for q: Array in [["AMBULANCE", 2.62, 0.18], ["CITY MEDICAL 1", 1.35, 0.13]]:
+		for q: Array in [["MEDIC 1", 1.02, 0.10]]:
 			var l := Label3D.new()
 			l.text = q[0]
 			l.font = UI.display_font()
 			l.font_size = 64
 			l.pixel_size = q[2] / 64.0
-			l.modulate = Color("0f6f78") if q[1] > 2.0 else Color.WHITE
+			l.modulate = Color("0f6f78")
 			l.outline_size = 0
-			l.position = Vector3(s * (Ambulance.W + 0.012), q[1], 1.2 if q[1] > 2.0 else 2.9)
+			l.position = Vector3(s * (Ambulance.W + 0.012), q[1], 0.95)
 			l.rotation.y = s * PI / 2.0
 			l.double_sided = false
 			l.shaded = true
 			l.visibility_range_end = 90.0
-			if q[1] < 2.0:
-				l.position.z = -0.02
-				l.pixel_size *= 0.8
 			add_child(l)
 	for q: Array in Ambulance.lamps():
 		_lights.append(Ambulance.lamp(self, q))
@@ -94,8 +89,6 @@ func set_mode(m: int) -> void:
 		_siren.stop()
 	elif not GameState.automated:
 		_siren.play()
-	if mode == 0:
-		_drop_ghost()
 
 
 func next_mode() -> void:
@@ -104,13 +97,8 @@ func next_mode() -> void:
 
 
 func _exit_tree() -> void:
-	_drop_ghost()
-
-
-func _drop_ghost() -> void:
-	if ghost and truck and truck.traffic:
-		truck.traffic.beacons.erase(ghost)
-	ghost = null
+	if is_instance_valid(truck):
+		_way.off(truck.traffic)
 
 
 func _process(delta: float) -> void:
@@ -125,6 +113,7 @@ func _process(delta: float) -> void:
 		if q[2] != null:
 			q[2].visible = mode > 0
 			q[2].light_energy = (6.0 if on else 0.0) * (1.0 if GameState.night > 0.2 else 0.3)
+	_way.step(delta, mode == 2 and truck.driver != null, truck.traffic, truck.global_transform, truck.speed)
 	if mode == 0 or truck.traffic == null:
 		return
 	if shine.is_valid() and truck.driver:
@@ -133,35 +122,3 @@ func _process(delta: float) -> void:
 				_next = q[0]
 				if not q[1] and not (q[0] as SignalSite).evp.is_empty():
 					held += 1
-	_t -= delta
-	if mode == 2 and _t <= 0.0:
-		_t = 0.25
-		_lead()
-
-
-## The traffic makes way for a car that is not there: it goes along the lane the ambulance is in.
-func _lead() -> void:
-	var tr := truck.traffic
-	var near := 4.0
-	var best := -1
-	var at := 0.0
-	var h := -truck.global_basis.z
-	for q: Array in tr._near:
-		var l := tr.lane(q[0])
-		for i in l.pts.size() - 1:
-			var p := Geometry3D.get_closest_point_to_segment(truck.global_position, l.pts[i], l.pts[i + 1])
-			var d := Vector2(p.x - truck.global_position.x, p.z - truck.global_position.z).length()
-			if d < near and (l.pts[i + 1] - l.pts[i]).normalized().dot(h) > 0.7:
-				near = d
-				best = l.id
-				at = l.cum[i] + l.pts[i].distance_to(p)
-	if best < 0:
-		_drop_ghost()
-		return
-	if ghost == null:
-		ghost = Traffic.Car.new()
-		ghost.kind = "ambulance"
-	ghost.lane = best
-	ghost.s = at
-	if ghost not in tr.beacons:
-		tr.beacons.append(ghost)

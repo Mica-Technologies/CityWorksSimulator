@@ -100,6 +100,9 @@ const TREAT := {
 	"stand": ["Help them up", "", "", "Bend your knees, on three. They are up, and steady on their feet.", 15, "Only when nothing hurts"],
 	"pads": ["Put the pads on", "pads", "monitor", "The pads are on the chest. The monitor looks at the rhythm.", 12, "One on the right, one on the left side"],
 }
+## What can't wait for questions and vital signs: severe bleeding, a throat that closes, somebody who hardly breathes.
+const AT_ONCE := {"worker": "dressing", "allergy": "epi", "overdose": "bvm"}
+const SOON := 75.0                   # seconds of checks and questions before it
 ## measurement: [what the button says, the name on the record, the part it uses, seconds]
 const MEASURE := {"rhythm": ["Put the leads on", "Heart rhythm", "", 12], "bp": ["Take the blood pressure", "Blood pressure", "", 15], "spo2": ["Clip on the finger probe", "Oxygen", "", 5], "breaths": ["Count the breathing", "Breathing", "", 10], "sugar": ["Check the blood sugar", "Blood sugar", "strip", 15], "temp": ["Take the temperature", "Temperature", "", 6]}
 const FIRST := ["rhythm", "bp", "spo2", "breaths"]      # the vital signs everybody gets
