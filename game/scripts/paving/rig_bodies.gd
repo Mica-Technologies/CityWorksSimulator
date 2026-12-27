@@ -7,6 +7,7 @@ const PANEL := "#2c2e31:0.55"        # the dark lower panels
 const GRATE := "#5d6164:0.6:0.4"
 const MIX := "#121212:0.95:0:0"
 const BED := "#8d9498:0.5:0.25"
+const DIAL := Vector3(0.0, 1.40, 1.075)  # the middle of the kettle's thermometer, on its tail
 const HINGE := Vector3(0, 1.10, 3.40)  # what the load truck's bed tips about
 
 
@@ -23,6 +24,8 @@ static func mesh(kind: String) -> ArrayMesh:
 		"dump_load": _load(s)
 		"dump_gate": _gate(s)
 		"heap": _heap(s)
+		"kettle": _kettle(s, k)
+		"kettle_hand": s.box(Vector3(0, 0.026, 0), Vector3(0.0035, 0.040, 0.001), "#e2580a:0.4", 0.0)
 	var m := s.mesh()
 	if not k.is_empty():
 		var lamps := Vehicles.commit(k)
@@ -589,3 +592,112 @@ static func _gate(s: Solid) -> void:
 	for y: float in [-1.30, -0.08]:
 		s.span(Vector3(-1.10, y, 0.03), Vector3(1.10, y + 0.06, 0.07), BED, 0.01)
 	tape(s, -1.05, 1.05, -0.62, 0.076, 1.0, 10)
+
+
+# --- the crack sealer's kettle
+
+## A small trailer with a round tank in a jacket, a burner under it that is worked from the tail, a lid on top for the
+## blocks, and the hose on its reel by the tongue.
+static func _kettle(s: Solid, k: Dictionary) -> void:
+	var paint := "#c4501a:0.42"
+	# The trailer: two rails, a tongue that closes to the coupler, a jack with its wheel, chains.
+	for e: float in [-1.0, 1.0]:
+		s.span(Vector3(e * 0.50 - 0.03, 0.40, -1.20), Vector3(e * 0.50 + 0.03, 0.50, 1.22), "black", 0.010)
+		s.rod(Vector3(e * 0.50, 0.45, -1.15), Vector3(e * 0.04, 0.45, -2.02), 0.036, "black", 10)
+		s.tube([Vector3(e * 0.09, 0.42, -1.92), Vector3(e * 0.14, 0.24, -2.02), Vector3(e * 0.06, 0.36, -2.18)], 0.009, "steel", 6)
+	for z: float in [-1.17, -0.62, 0.62, 1.19]:
+		s.span(Vector3(-0.50, 0.41, z - 0.03), Vector3(0.50, 0.49, z + 0.03), "black", 0.008)
+	s.box(Vector3(0, 0.46, -2.12), Vector3(0.055, 0.045, 0.13), "steel", 0.03, 2)
+	s.rod(Vector3(0, 0.50, -2.10), Vector3(0, 0.55, -2.02), 0.012, "steel", 8)
+	s.rod(Vector3(0.12, 0.22, -1.78), Vector3(0.12, 0.92, -1.78), 0.030, "steel", 12)
+	s.rod(Vector3(0.12, 0.92, -1.78), Vector3(0.24, 0.92, -1.78), 0.010, "steel", 8)
+	s.rod(Vector3(0.24, 0.92, -1.78), Vector3(0.24, 1.00, -1.78), 0.015, "black", 8)
+	s.turned(Vector3(0.095, 0.10, -1.78), Vector3.RIGHT, [Vector2(0.0, 0.0), Vector2(0.10, 0.0), Vector2(0.10, 0.05), Vector2(0.0, 0.05)], "rubber", 18, true)
+	s.span(Vector3(0.085, 0.09, -1.80), Vector3(0.155, 0.24, -1.76), "steel", 0.004)
+	# One axle, its wheels, fenders with a stay each.
+	s.rod(Vector3(-0.72, 0.34, 0.12), Vector3(0.72, 0.34, 0.12), 0.034, "black", 12)
+	for e: float in [-1.0, 1.0]:
+		var o := Vector3.RIGHT * e
+		s.turned(Vector3(e * 0.64, 0.34, 0.12), o, [Vector2(0.19, 0.0), Vector2(0.31, 0.0), Vector2(0.335, 0.025), Vector2(0.34, 0.10), Vector2(0.335, 0.175), Vector2(0.31, 0.20), Vector2(0.20, 0.20), Vector2(0.19, 0.17)], "rubber", 28)
+		s.turned(Vector3(e * 0.64, 0.34, 0.12), o, [Vector2(0.19, 0.17), Vector2(0.17, 0.12), Vector2(0.09, 0.13), Vector2(0.07, 0.17), Vector2(0.0, 0.18)], "decal", 22)
+		for i in 5:
+			var a := i * TAU / 5.0
+			s.rod(Vector3(e * 0.76, 0.34 + sin(a) * 0.12, 0.12 + cos(a) * 0.12), Vector3(e * 0.785, 0.34 + sin(a) * 0.12, 0.12 + cos(a) * 0.12), 0.011, "steel", 6)
+		var arc := []
+		for i in 15:
+			var a := lerpf(0.05, PI - 0.05, i / 14.0)
+			arc.append(Vector2(0.12 + cos(a) * 0.42, 0.36 + sin(a) * 0.42))
+		s.sheet(arc, minf(e * 0.60, e * 0.88), maxf(e * 0.60, e * 0.88), 0.012, "black")
+		s.rod(Vector3(e * 0.50, 0.47, 0.12), Vector3(e * 0.64, 0.77, 0.12), 0.014, "black", 8)
+		# Tail lamps on a bracket, a reflector on the side.
+		s.box(Vector3(e * 0.58, 0.50, 1.20), Vector3(0.10, 0.060, 0.030), "black", 0.014)
+		_lamp(k, "tail", Vector3(e * 0.58, 0.50, 1.235), 0.042, 0.016)
+		s.box(Vector3(e * 0.536, 0.45, -0.95), Vector3(0.004, 0.022, 0.045), "#d8780a:0.25", 0.004)
+	s.span(Vector3(-0.50, 0.40, 1.17), Vector3(0.50, 0.50, 1.23), "black", 0.010)
+	tape(s, -0.40, 0.40, 0.45, 1.231, 1.0, 6)
+	# The tank in its jacket, with dished ends, bands and saddles.
+	s.turned(Vector3(0, 1.02, 0), Vector3.BACK, [Vector2(0.0, -0.86), Vector2(0.26, -0.835), Vector2(0.42, -0.775), Vector2(0.48, -0.70), Vector2(0.48, 0.66), Vector2(0.42, 0.72), Vector2(0.0, 0.73)], paint, 40)
+	for z: float in [-0.66, -0.02, 0.62]:
+		s.turned(Vector3(0, 1.02, z), Vector3.BACK, [Vector2(0.480, -0.025), Vector2(0.488, -0.022), Vector2(0.488, 0.022), Vector2(0.480, 0.025)], "steel", 40)
+	for z: float in [-0.52, 0.48]:
+		var cup := PackedVector2Array([Vector2(-0.46, 0.49), Vector2(0.46, 0.49)])
+		for i in 13:
+			var a := lerpf(-0.42, -PI + 0.42, i / 12.0)
+			cup.append(Vector2(cos(a) * 0.475, 1.02 + sin(a) * 0.475))
+		s.wall(cup, z - 0.03, z + 0.03, "black")
+	# The lid a block goes in by: a raised neck, the lid on its hinge, a handle, a splash of old sealer.
+	s.box(Vector3(0, 1.50, -0.16), Vector3(0.23, 0.045, 0.21), paint, 0.015)
+	s.box(Vector3(0, 1.560, -0.16), Vector3(0.255, 0.018, 0.235), "black", 0.012)
+	s.rod(Vector3(-0.25, 1.562, 0.085), Vector3(0.25, 1.562, 0.085), 0.014, "steel", 10)
+	s.tube([Vector3(-0.09, 1.575, -0.33), Vector3(-0.09, 1.635, -0.33), Vector3(0.09, 1.635, -0.33), Vector3(0.09, 1.575, -0.33)], 0.011, "steel", 8)
+	s.box(Vector3(0.24, 1.44, -0.12), Vector3(0.035, 0.05, 0.10), "#0b0b0c:0.4", 0.02)
+	# The burner's box at the tail, with a door, a gas line and what it is lit by.
+	s.span(Vector3(-0.34, 0.50, 0.70), Vector3(0.34, 1.24, 1.06), paint, 0.030)
+	s.span(Vector3(-0.27, 0.56, 1.058), Vector3(0.27, 0.86, 1.070), "black", 0.006)
+	for i in 5:
+		s.span(Vector3(-0.21, 0.61 + i * 0.045, 1.069), Vector3(0.21, 0.63 + i * 0.045, 1.073), "#050505:0.9", 0.0)
+	s.rod(Vector3(0.19, 0.82, 1.075), Vector3(0.24, 0.82, 1.095), 0.010, "steel", 8)
+	s.span(Vector3(-0.26, 0.92, 1.058), Vector3(0.26, 1.18, 1.072), "#17191c:0.7", 0.006)
+	s.turned(Vector3(-0.16, 1.05, 1.070), Vector3.BACK, [Vector2(0.040, 0.0), Vector2(0.038, 0.030), Vector2(0.0, 0.034)], "red", 18)
+	for i in 3:
+		s.turned(Vector3(-0.03 + i * 0.10, 1.10, 1.070), Vector3.BACK, [Vector2(0.018, 0.0), Vector2(0.016, 0.014), Vector2(0.0, 0.016)], ["green", "yellow", "grey"][i], 14)
+		s.span(Vector3(-0.055 + i * 0.10, 1.005, 1.071), Vector3(-0.005 + i * 0.10, 1.025, 1.074), "decal", 0.0)
+	# The thermometer: a face on the jacket above, its ring and its marks. The hand is a part of its own.
+	s.span(Vector3(-0.05, 1.20, 0.74), Vector3(0.05, 1.40, 1.02), "black", 0.012)
+	s.turned(Vector3(DIAL.x, DIAL.y, DIAL.z - 0.055), Vector3.BACK, [Vector2(0.0, 0.0), Vector2(0.105, 0.0), Vector2(0.110, 0.01), Vector2(0.110, 0.058), Vector2(0.100, 0.062), Vector2(0.097, 0.048)], "chrome", 32)
+	s.turned(Vector3(DIAL.x, DIAL.y, DIAL.z - 0.007), Vector3.BACK, [Vector2(0.097, 0.0), Vector2(0.0, 0.0)], "decal", 32, true)
+	for i in 11:
+		# From 0 to 500 degrees; red where the sealer burns.
+		var a := hand(i * 50.0)
+		s.box(Transform3D(Basis(Vector3.BACK, a), DIAL) * Transform3D(Basis.IDENTITY, Vector3(0, 0.080, -0.005)), Vector3(0.0022, 0.012 if i % 2 == 0 else 0.007, 0.0012), "red" if i >= 8 else "black", 0.0)
+	s.turned(DIAL, Vector3.BACK, [Vector2(0.012, -0.004), Vector2(0.010, 0.006), Vector2(0.0, 0.007)], "black", 12)
+	# The flue, with a guard round it and a cap against rain.
+	s.tube([Vector3(0.40, 0.86, 0.86), Vector3(0.40, 1.20, 0.86), Vector3(0.40, 2.02, 0.86)], 0.052, "worn", 18)
+	s.box(Vector3(0.36, 0.84, 0.86), Vector3(0.07, 0.07, 0.07), "worn", 0.02)
+	s.turned(Vector3(0.40, 1.28, 0.86), Vector3.UP, [Vector2(0.072, 0.0), Vector2(0.072, 0.44)], "grey", 18)
+	for i in 3:
+		var a := i * TAU / 3.0
+		s.rod(Vector3(0.40 + cos(a) * 0.045, 2.0, 0.86 + sin(a) * 0.045), Vector3(0.40 + cos(a) * 0.045, 2.09, 0.86 + sin(a) * 0.045), 0.006, "steel", 6)
+	s.turned(Vector3(0.40, 2.08, 0.86), Vector3.UP, [Vector2(0.095, 0.0), Vector2(0.0, 0.045)], "worn", 20)
+	# By the tongue: the gas bottle in its ring, and the hose on its reel.
+	s.span(Vector3(-0.54, 0.50, -1.24), Vector3(0.54, 0.525, -0.60), GRATE, 0.004)
+	s.turned(Vector3(-0.34, 0.525, -1.02), Vector3.UP, [Vector2(0.13, 0.0), Vector2(0.145, 0.04), Vector2(0.145, 0.36), Vector2(0.09, 0.44), Vector2(0.035, 0.46), Vector2(0.035, 0.53), Vector2(0.0, 0.53)], "decal", 22)
+	s.turned(Vector3(-0.34, 0.76, -1.02), Vector3.UP, [Vector2(0.146, -0.015), Vector2(0.156, -0.015), Vector2(0.156, 0.015), Vector2(0.146, 0.015)], "black", 22)
+	s.tube([Vector3(-0.34, 1.03, -1.02), Vector3(-0.50, 1.02, -0.92), Vector3(-0.55, 0.60, -0.55), Vector3(-0.55, 0.55, 0.60), Vector3(-0.36, 0.62, 0.84)], 0.010, "hose", 8)
+	for x: float in [0.02, 0.46]:
+		s.turned(Vector3(x - 0.008, 0.80, -1.02), Vector3.RIGHT, [Vector2(0.0, 0.0), Vector2(0.24, 0.0), Vector2(0.245, 0.008), Vector2(0.24, 0.016), Vector2(0.0, 0.016)], "black", 26)
+		s.span(Vector3(x - 0.02, 0.52, -1.05), Vector3(x + 0.02, 0.80, -0.99), "black", 0.005)
+	for i in 9:
+		s.turned(Vector3(0.055 + i * 0.045, 0.80, -1.02), Vector3.RIGHT, [Vector2(0.14, -0.022), Vector2(0.185, -0.018), Vector2(0.198, 0.0), Vector2(0.185, 0.018), Vector2(0.14, 0.022)], "hose", 24)
+	s.tube([Vector3(0.42, 0.90, -0.86), Vector3(0.56, 1.02, -0.72), Vector3(0.60, 1.10, -0.50), Vector3(0.60, 1.16, -0.30)], 0.021, "hose", 10)
+	# The rest for the wand along the side away from the road: two hooks and the shoe its tip stands in.
+	for z: float in [-0.44, 0.44]:
+		s.rod(Vector3(0.44, 1.16, z), Vector3(0.58, 1.16, z), 0.012, "steel", 8)
+		s.tube([Vector3(0.56, 1.16, z), Vector3(0.60, 1.13, z), Vector3(0.65, 1.14, z), Vector3(0.665, 1.20, z)], 0.012, "steel", 8)
+	s.span(Vector3(0.52, 0.66, 0.70), Vector3(0.64, 0.80, 0.82), "black", 0.010)
+	s.rod(Vector3(0.34, 0.72, 0.76), Vector3(0.54, 0.72, 0.76), 0.012, "steel", 8)
+
+
+## How the thermometer's hand is turned at so many degrees.
+static func hand(degrees: float) -> float:
+	return lerpf(2.2, -2.2, clampf(degrees / 500.0, 0.0, 1.0))
