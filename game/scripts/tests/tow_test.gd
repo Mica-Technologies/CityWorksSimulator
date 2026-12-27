@@ -1084,12 +1084,38 @@ func _called(game: Game) -> void:
 	check(q.state == "called" and gone[0] == 0, "a car is called in")
 	Engine.time_scale = 4.0
 	var states := {}
+	var t: Traffic = game.main.traffic
+	var stood := 0
+	var solid := false
+	var behind: Array[Traffic.Car] = []
+	var through := {}
 	for i in 60 * 120:
 		await get_tree().physics_frame
 		states[q.state] = true
+		var run_: Dictionary = {} if s._runs.is_empty() else s._runs.values()[0]
+		var tr: Traffic.Car = run_.get("truck")
+		if tr and tr.trouble > 0.0:
+			# Whoever comes up behind it while it loads waits, or goes round it. The player cannot walk through it either.
+			stood += 1
+			game.player.global_position = tr.pos - tr.dir.cross(Vector3.UP) * -4.0 + Vector3(0, 0.3, 0)
+			solid = solid or t._boxes.any(func(b: AnimatableBody3D) -> bool: return b.collision_layer == 2 and b.has_meta("car") and b.get_meta("car") == tr)
+			if behind.is_empty() and tr.s > 45.0:
+				for a in t.cars.duplicate():
+					if a != tr and a.lane == tr.lane and a.s < tr.s and a.s > tr.s - 60.0:
+						t._remove(t.cars.find(a))
+				var a := t.pour(tr.lane, tr.s - tr.length - 28.0)
+				if a:
+					behind.append(a)
+			for a in t.cars:
+				if a != tr and a.pos.distance_squared_to(tr.pos) < 200.0 and LaneWatch.touch(a, tr):
+					through[a] = true
 		if q.state == "done":
 			break
 	Engine.time_scale = 1.0
+	print("  the truck stood %d steps, %d came up behind it, %d went through it" % [stood, behind.size(), through.size()])
+	check(stood > 100 and not behind.is_empty(), "it stands in the street while it loads, and somebody comes up behind it")
+	check(through.is_empty(), "nobody drives through it")
+	check(solid, "and it is solid to whoever walks up to it")
 	check(states.has("coming") and q.state == "done" and gone[0] == 1, "a truck comes and takes it, and says so once: %s, %d" % [states.keys(), gone[0]])
 	for i in 1200:
 		await get_tree().physics_frame
