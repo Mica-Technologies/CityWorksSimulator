@@ -9,7 +9,7 @@ import { LINE, SIGNS } from './signs.mjs';
 
 /** Metres: the kerb kept free for a 40 ft bus on the far side of a junction, and where the parts of it go. */
 export const ZONE = 27, FRONT = 2.5;
-const OUT = 6;                                    // and nobody is parked this far ahead of it, so that a bus can swing out
+export const OUT = 6;                                    // and nobody is parked this far ahead of it, so that a bus can swing out
 const SWING = 16;                                  // more of it after a left turn, which comes out in the inner lane
 const padOf = (q) => { const g = q.dir === 0 ? 1 : -1; return [q.s - g * 10.5, q.s + g * 2.2].sort((a, b) => a - b); };
 const APART = 290, FAR = 640, KEEP = 12;          // from stop to stop, the most there should be, and from a stop line
