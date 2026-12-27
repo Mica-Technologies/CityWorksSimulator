@@ -124,6 +124,9 @@ What has landed since the second pre-release.
 - A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
   room to steer, or backs up a little, and then goes around you. The cars waiting behind it back up too
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
+- A long truck or a bus that goes around your tow truck stays over until its tail is past. It could cut back in too early and
+  clip you, or get stuck beside you
+- A wrecked car no longer shoots down the street when traffic passes close to it
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
   stop in the middle of the junction when the street ahead was full
 - When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting
