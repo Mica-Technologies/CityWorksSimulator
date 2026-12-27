@@ -199,7 +199,8 @@ func job(kind: String) -> void:
 		var st: Dictionary = c.helper.step
 		if st.is_empty() or st.id == "report":
 			break
-		var key: String = st.id + str(st.do)
+		# As long as people come and go there is something to wait for.
+		var key: String = st.id + str(st.do) + (str(c.riders.aboard().size()) if c.riders and st.id == "wait" else "")
 		if key != last and GameState.args.has("steps"):
 			print("    %5.0f  %s: %s | %s" % [float(c.active.info.t), st.id, Keys.fill(st.do), Keys.fill(c.helper.how())])
 		same = same + 1 if key == last else 0

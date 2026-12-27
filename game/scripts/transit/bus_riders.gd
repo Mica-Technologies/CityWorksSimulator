@@ -401,7 +401,7 @@ func _serve(delta: float) -> void:
 	if bus.sys.front < 0.98 or _gap > 0.0:
 		return
 	# The way in is clear once those who leave by the front are out.
-	if people.any(func(r: Passenger) -> bool: return r.state in [Passenger.BOARDING, Passenger.PAYING, Passenger.ASKING] or (r.state == Passenger.LEAVING and r.get_parent() == bus.rig and absf(r.position.z - bus.rig.front_door().z) < 1.6)):
+	if people.any(func(r: Passenger) -> bool: return r.state in [Passenger.BOARDING, Passenger.PAYING, Passenger.ASKING] and not _on_heels(r) or (r.state == Passenger.LEAVING and r.get_parent() == bus.rig and absf(r.position.z - bus.rig.front_door().z) < 1.6)):
 		return
 	var line := waiting(served)
 	line.sort_custom(func(a: Passenger, b: Passenger) -> bool: return a.need == "ramp" and b.need != "ramp")
@@ -414,6 +414,11 @@ func _serve(delta: float) -> void:
 		# No room for them. They step back, and the driver need not wait for them.
 		r.turned = true
 		full.emit()
+
+
+## A class shows its passes on the way by: the next one follows as soon as somebody is at the door.
+func _on_heels(r: Passenger) -> bool:
+	return r.brings == "school" and (r.state == Passenger.PAYING or r.state == Passenger.BOARDING and r.path.size() <= 2)
 
 
 ## Whether somebody can manage the step. They ask, and after a while do without where they can.

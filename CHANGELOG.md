@@ -39,6 +39,7 @@ What has landed since the second pre-release.
 
 ### Better
 
+- **City bus:** a school class gets on in one go, each on the heels of the one before, so the bus doesn't stand there as long
 - **City bus:** the display by the wheel and the walk-through tell you about railroad tracks ahead, also when they're right behind
   a junction. A bus always stops there
 - With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
@@ -54,6 +55,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **City bus:** a driver who stopped close before railroad tracks could still lose points for not stopping. How far along its
+  street the bus is was up to 6 meters off
 - **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
   report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
