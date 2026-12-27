@@ -24,7 +24,7 @@ func run(part: String) -> void:
 			GameState.trade = "water"
 			await g.begin("practice")
 			var w := WaterTest.new(t)
-			for k: String in ["hydrant_hit", "hydrant_seat", "flow_test", "prv_high", "prv_low", "cross_check", "valve_frozen", "meter_box"]:
+			for k: String in ["hydrant_hit", "hydrant_seat", "flow_test", "prv_high", "prv_low", "cross_check", "valve_frozen", "meter_box", "curb_shut", "meter_stuck"]:
 				if GameState.args.get("only", k) == k:
 					await w._job(k)
 		"dry_look":

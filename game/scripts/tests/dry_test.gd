@@ -440,7 +440,8 @@ func _by_hand() -> void:
 			was = w._rng.state
 		w._rng.state = was
 		await WaterTest.new(self)._job("cross_check")
-	for k: String in StreetBoxes.KINDS:
+	# And the first ones a new hand gets, at the kind of meter box they have here.
+	for k: String in StreetBoxes.KINDS.keys() + ["curb_shut", "meter_stuck"]:
 		await WaterTest.new(self)._job(k)
 	w.set_process(false)
 

@@ -471,6 +471,12 @@ func _service() -> void:
 		c.bottom_radius = t[2]
 		c.height = 0.03
 		m.mesh = c
+		if wet and t[0] == "lid":
+			# Where it never freezes it is a shallow box with a lid as long as an arm.
+			var b := BoxMesh.new()
+			b.size = Vector3(0.52, 0.03, 0.36)
+			m.mesh = b
+			m.basis = Basis.looking_at(r, Vector3.UP)
 		var a := StandardMaterial3D.new()
 		a.albedo_color = t[3]
 		a.roughness = 0.55
@@ -492,7 +498,7 @@ func _in() -> float:
 func _meter_label() -> String:
 	var i: Dictionary = active.info
 	if not i.step.has("lid"):
-		return "Meter pit"
+		return "Meter box" if wet else "Meter pit"
 	if Kit.tool == "meter":
 		return "Before the meter %d psi, after it %d psi" % [roundi(_in()), roundi(_in() if i.meter == "good" else 0.0)]
 	return "Water meter" + (", the dial doesn't move" if i.meter == "stuck" or _in() <= 0.0 else ", the dial turns")
@@ -531,14 +537,17 @@ func _lift_lid() -> void:
 	m.mesh = pl
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/pit.gdshader")
-	mat.set_shader_parameter("half_size", Vector2(0.24, 0.24))
-	mat.set_shader_parameter("depth", 0.7)
+	mat.set_shader_parameter("half_size", Vector2(0.24, 0.16) if wet else Vector2(0.24, 0.24))
+	mat.set_shader_parameter("depth", 0.42 if wet else 0.7)
 	mat.set_shader_parameter("pipe_r", 0.05)
-	mat.set_shader_parameter("pipe_y", 0.42)
+	mat.set_shader_parameter("pipe_y", 0.2 if wet else 0.42)
 	mat.set_shader_parameter("pipe_color", Color(0.45, 0.24, 0.07))
 	mat.set_shader_parameter("crack", 0.0)
 	m.material_override = mat
 	_stand("hole", m, active.info.at + Vector3(0, 0.018, 0))
+	if wet:
+		pl.size = Vector2(0.5, 0.34)
+		m.global_basis = things.lid.global_basis
 
 
 func _meter_swap() -> void:

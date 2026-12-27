@@ -153,7 +153,7 @@ func _house(i: Dictionary, s: Dictionary, kind: String) -> void:
 	var curb: Vector3 = (t.things.curb_box as Node3D).global_position
 	var end: bool = s.has("good")
 	_gauge("street", h, t._gauged(), "Put the gauge on the hydrant.", "If the street has no pressure, it's not the house.")
-	_add("lid", s.has("lid") or end, ["hands"], "Lift the lid of the meter pit.", "", "", pit)
+	_add("lid", s.has("lid") or end, ["hands"], "Lift the lid of the meter %s." % ("box" if t.wet else "pit"), "", "", pit)
 	_add("read", crew.did("read") > 0, ["gauge"], "Check the pressure on both sides of the meter.", tells[kind], "", pit)
 	if kind == "curb_shut":
 		_add("curb", i.curb >= 1.0, ["turn"], "Open the curb valve.", "Somebody shut it when the house was empty.", "", curb)

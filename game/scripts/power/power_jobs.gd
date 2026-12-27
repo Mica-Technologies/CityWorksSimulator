@@ -695,14 +695,14 @@ func _begin_squirrel(j: Dictionary) -> void:
 		_ground_can(j, ["test"], "You'll have both hands on it next. If anything makes it live now, the current goes to ground and not through you."),
 		_a("guard", "bushing", "hold", "Put on an animal guard", "Put a guard over the top of the can.", {"needs": ["see"], "safe": ["take", "test", "ground", "ppe"], "harm": LIVE, "bare": BARE, "part": "guard", "why": "Or you'll be back here in a month.", "check": "Animal guard on top of the can", "fx": func() -> void: t.piece("guard", PowerModels.guard, _by(_at_pole(j.pole), _can_at() + Vector3(0, 1.08, 0)))}),
 		_a("unground", "bushing", "stick", "Take the ground off", "Take the ground off: the high side first, the neutral last.", {"needs": ["guard", "ground"], "safe": ["ppe"], "harm": BARE, "check": "The ground is off", "why": "Close the fuse with the ground still on, and the new link blows right away.", "fx": func() -> void: t.gone("ground")}),
-		_a("link", "cutout", "hands", "Tag off, new link in", "Take your tag off, put a new 10 amp link in the tube and hang it in the hinge.", {"needs": ["take", "unground"], "safe": ["ppe"], "harm": BARE, "part": "link_10", "why": "Ten amps for a 25 kVA can: the pole tag says so.", "check": "Tag off and new 10 amp link in", "fx": func() -> void:
+		_a("link", "cutout", "hands", "Tag off, new link in", "Take your tag off, put a new 10 amp link in the tube and hang it in the hinge.", {"needs": ["take", "unground"], "safe": ["ppe"], "harm": BARE, "part": "link_10", "why": "Ten amps for a %d kVA can: the pole tag says so." % roundi(g.tx_kva(tx)), "check": "Tag off and new 10 amp link in", "fx": func() -> void:
 			t.gone("tag")
 			_tube(j.pole, CUT, false)}),
 		_a("shut", "cutout", "stick", "Close it", "Close the cutout with the stick, in one swing. Look away.", {"needs": ["link", "guard"], "safe": ["ppe"], "harm": [20, "Closed a cutout without gloves or suit"], "why": "If it's half closed, it arcs.", "check": "The houses have power", "say": "It snaps shut. Lights come on along the street.", "fx": func() -> void:
 			_tube(j.pole, CUT, true)
 			_back()}),
 		_a("volts", "house", "meter", "Measure the house side", "Measure what the houses are getting.", {"needs": ["shut"], "safe": ["ppe"], "harm": [12, "Measured live wires without gloves"], "read": "122 V and 122 V, 244 V across. Good", "why": "You're not done until this is right.", "skip": [6, "Never measured what the houses were getting"]}),
-		_call("tell", "Call operations: power is back", "Tell operations they're back on.", "Operations: seven customers restored. Thank you.", {"needs": ["shut"], "skip": [4, "Never told operations"]})]
+		_call("tell", "Call operations: power is back", "Tell operations they're back on.", "Operations: %d customers restored. Thank you." % g.customers(tx), {"needs": ["shut"], "skip": [4, "Never told operations"]})]
 
 
 func _build_squirrel(j: Dictionary) -> void:
