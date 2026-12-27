@@ -825,9 +825,9 @@ export function designSignal(n, net, ground, R, force = null) {
 	for (const c of crosswalks) {
 		const a = [c.a[0], c.a[2]], b = [c.b[0], c.b[2]], d = norm(sub(b, a));
 		for (const [p, face] of [[a, d], [b, mul(d, -1)]]) {
-			// The nearest pole to this end where the button is in reach (4I.05), or a pedestal of its own.
+			// The nearest pole to this end where the button is in reach and beside the crosswalk, not in line with it (4I.05), or a pedestal of its own.
 			let pole = null, bd = 6.5;
-			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p); if (D < bd && (!button || buttonOk(...buttonAt(q.p, c, { face }), c))) { bd = D; pole = q; } }
+			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p), [s, o] = buttonAt(q.p, c, { face }); if (D < bd && (!button || (o >= 0.25 && buttonOk(s, o, c)))) { bd = D; pole = q; } }
 			if (!pole) {
 				// Beside the ramp, on the side away from the junction, so that nobody has to walk round it.
 				const at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
