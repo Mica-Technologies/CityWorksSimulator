@@ -237,13 +237,13 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 	var want: Dictionary = KINDS[kind].jobs
 	var kinds_ := want.keys()
 	var first: String = kinds_[0]
-	var j := job(want[first][0], want[first][1])
+	var j := job(want[first][0], Incidents.work(kind, first))
 	if j.is_empty():
 		return ring_in("flash") if kind != "flash" else {}
 	var at := place_of(want[first][0], j)
 	var jobs := {first: j}
 	for u: String in kinds_.slice(1):
-		var o := job(want[u][0], want[u][1], at.at)
+		var o := job(want[u][0], Incidents.work(kind, u), at.at)
 		if not o.is_empty():
 			jobs[u] = o
 	if kind in ["dark_feeder", "crash_pole"]:

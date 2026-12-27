@@ -326,10 +326,14 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 		"power.drop": return grid.drops.size() / 4
 		"power.sub": return grid.subs.size()
 		"power.tie": return grid.ties.size()
+		"power.loop": return grid.loops.size()
+		"power.bad": return int(grid.loops[j.loop].open) if _nth(j.get("loop"), grid.loops.size()) else 0
 		"water.pipe": return water.pipes.size()
 		"water.hyd": return water.hydrants.size()
 		"water.shut": return water.valves.size()
 		"sweep.hydrant": return water.hydrants.size()
+		"water.prv": return water.stations.size()
+		"water.strip": return water.strips.size()
 		"paving.lane", "engine.lane": return g.main.traffic.net.lanes.size()
 		"metro.yard": return g.main.metro.net.data.depot.board.size()
 		"police.x": return g.main.railway.crossings.size()
@@ -368,6 +372,9 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 			if k in ["at", "front", "dir", "cover", "heading"] and v is Vector3 and not spot(v) or k in ["s", "side", "across", "along", "lane_x", "pole_x"] and not num(v, -MAP, MAP):
 				return _no("\"%s\" of a job is %s" % [k, _brief(v)])
 	match trade:
+		"power":
+			# The cable that comes to a cabinet has one before it, but for the first.
+			return not PowerLoops.KINDS.has(j.get("kind")) or j.has("loop") and num(j.get("bad"), 0 if j.kind == "pad_tx" else 1) and (j.kind != "car_pad" or int(j.bad) < int(g.power.grid().loops[int(j.loop)].open) - 1) or _no("Fit._in_city: a job on a buried loop without its cabinet")
 		"bus":
 			for k: String in ["legs", "round", "shut"]:
 				var l: Variant = [j[k]] if k == "shut" and j.has(k) else j.get(k, [])
