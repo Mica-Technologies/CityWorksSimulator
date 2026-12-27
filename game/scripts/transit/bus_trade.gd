@@ -7,7 +7,7 @@ extends Crew
 
 const KINDS := {
 	"inspect": ["Look over the spare bus", ["The spare has to be ready by the afternoon. Walk around it and write up what you find.", "Nobody has looked at this one since last week. Give it a proper walk-around."], 12, 160, 0, "Walk-around"],
-	"short": ["First trip out", ["A short trip on the 12, with a small bus. A good one to start on.", "The 12 needs a driver for a few stops. Take it easy and stay close to the curb."], 24, 240, 0, "A short trip"],
+	"short": ["First trip out", ["A short trip on the {short}, with a small bus. A good one to start on.", "The {short} needs a driver for a few stops. Take it easy and stay close to the curb."], 24, 240, 0, "A short trip"],
 	"run": ["Take a trip", ["You have the next trip out. The run sheet is on the desk.", "This trip has no driver yet. Look the bus over and take it out."], 34, 320, 1, "A regular trip"],
 	"late": ["Catch up a late trip", ["This trip is four minutes behind and people are waiting. The signals will help you a little.", "The driver before you got held up. Take over and get it back on time, without rushing."], 30, 360, 1, "A late trip"],
 	"detour": ["A street on the route is closed", ["Road work has closed part of the route. The detour is on your run sheet.", "They are digging up the street. Follow the detour and skip the stops on it."], 34, 380, 2, "A detour"],
@@ -212,13 +212,14 @@ func _find_place(j: Dictionary) -> void:
 	for i in 24:
 		if _plan(j):
 			j.title = "%s: route %s to %s" % [KINDS[j.kind][0], j.route, j.to]
+			j.text = j.text.format({"short": j.route})
 			return
 	j.spot = ""
 
 
 ## Picks the trip: which route, which way, from which stop to which.
 func _plan(j: Dictionary) -> bool:
-	var r: Dictionary = net.route("12") if j.kind == "short" else net.routes[_rng.randi() % net.routes.size()]
+	var r: Dictionary = net.small() if j.kind == "short" else net.routes[_rng.randi() % net.routes.size()]
 	if r.is_empty() or (j.kind != "short" and r.bus == "thirty"):
 		return false
 	var dir := _rng.randi() % 2
