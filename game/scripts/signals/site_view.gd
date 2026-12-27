@@ -716,7 +716,7 @@ func _module(m: Usable, i: int) -> void:
 		if l.bad == "out":
 			var got := Kit.draw(type)
 			if got.is_empty():
-				GameState.toast.emit("You need %s." % Kit.a(type), "warn")
+				GameState.toast.emit("You need %s from the truck." % Kit.a(type), "warn")
 				return
 			l.bad = str(got.bad.get("lamp", ""))
 			# What comes from the truck is an LED, also where a bulb was.
@@ -728,7 +728,7 @@ func _module(m: Usable, i: int) -> void:
 		else:
 			var bad := {} if l.bad == "" else {"lamp": l.bad}
 			if not Kit.take_out(type, bad):
-				GameState.toast.emit("Your hands are full.", "warn")
+				GameState.toast.emit("Your hands are full. Put something back in the truck first.", "warn")
 				return
 			l.bad = "out"
 			GameState.deed.emit("pulled", site, [type, name_, bad])
@@ -791,7 +791,7 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 		if GameState.player.perch.is_empty():
 			return
 		if GameState.player.perch.at.distance_to(q.at) > 4.0:
-			GameState.toast.emit("You can't reach it from here.", "warn")
+			GameState.toast.emit("You can't reach it from here. Move the bucket closer.", "warn")
 			return
 		if Kit.has(part):
 			var got := Kit.draw(part)
@@ -967,7 +967,7 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 		if site.bad_splice != pi:
 			return
 		if Kit.draw("splice").is_empty():
-			GameState.toast.emit("You need a splice kit.", "warn")
+			GameState.toast.emit("You need a splice kit from the truck.", "warn")
 			return
 		if site.pole_live(pi):
 			GameState.deed.emit("live_wire", site, pi)

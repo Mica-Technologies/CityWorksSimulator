@@ -705,7 +705,7 @@ func _stand_out(what: String, at: Vector3, turned: Basis) -> void:
 func pick_up(n: Node3D) -> void:
 	var k: String = n.get_meta("what")
 	if hands.held != "" and hands.held != k:
-		GameState.toast.emit("Your hands are full.", "warn")
+		GameState.toast.emit("Your hands are full. Put it back first.", "warn")
 		return
 	# They stack: what is in the hand already goes back in the count.
 	if hands.held == k:
@@ -788,7 +788,7 @@ func say(word: String) -> void:
 				if post._legs[k] == i:
 					_waves[k] = int(_waves.get(k, 0)) + 1
 		if n == 0:
-			GameState.toast.emit("There is no crosswalk on that side.", "warn")
+			GameState.toast.emit("There's no crosswalk on that side. Look at one of the others.", "warn")
 		elif post.moving(i):
 			blame(12, "Waved people out in front of cars that had been told to go")
 		return
@@ -1848,13 +1848,18 @@ Hold the left turns when they block the cars behind them, and give them the road
 Put every switch back before you go. The rest of the cabinet belongs to the signal crew."""],
 	["A crash scene", """1. Stop your car between the crash and the traffic with the light bar on.
 2. Put flares or cones out behind it.
-3. Check on people first. If somebody is hurt, ask for an ambulance from the job page or your phone. The tow truck only comes once you have talked to them.
+3. Check on people first. If somebody is hurt, ask for an ambulance from the Jobs page or your phone. The tow truck only comes once you have talked to them.
 4. Hear both drivers. Be kind. They have had a bad day.
 5. Take a picture of each car, with {work} at the car or with your phone.
 6. Roll the measuring wheel from where the skid begins to where the car stands.
 7. Ask for a tow truck. When the cars are gone, pick up your gear.
 8. The report works out from each skid how fast that car was going at the very least. A wet road makes the same speed leave a longer skid.
 9. Say what happened on the report. The skids, the lights and what people saw should fit together."""],
+	["A car broken down", """Block the lane with your car and put flares behind it, as at a crash. Make sure the driver is all right and off the road, then ask for a tow truck from the Jobs page or your phone. Stay until the car is gone, and pick up your gear."""],
+	["The school crossing", """1. Walk out to the middle in a gap, before the kids step off the curb.
+2. Stop the cars. Give them a few seconds, and make sure every one of them stands still.
+3. Wave the kids across.
+4. Once the last one is on the far curb, let the cars go."""],
 	["Road work and the paddle", """One lane is left for both directions. You have one end and the crew's flagger has the other.
 - Hold STOP with {police_stop}. The other end lets its line through when your side is empty.
 - Wait until they hold and the last car is past you. Then show SLOW with {police_go}.

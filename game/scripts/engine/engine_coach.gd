@@ -101,7 +101,7 @@ func _water(gone: bool) -> void:
 	var dry: bool = hyd >= 0 and i.get("dry", {}).has(hyd)
 	if h >= 0:
 		_add("dry", gone or not dry, ["use"], "This hydrant is dead. Take the line off it.", "It has to go on the city's list, too.", "", c.net().hydrant_at(maxi(hyd, 0)) + Vector3(0, 0.55, 0))
-		_add("supply", gone or on or hyd >= 0 or c._out("supply"), ["use"], "Take the supply line from the back.", "The tank lasts five minutes. Or send %s to the hydrant from the job page." % c.mates[1].name_ if c.mates.size() > 1 else "", "", _on("bed"))
+		_add("supply", gone or on or hyd >= 0 or c._out("supply"), ["use"], "Take the supply line from the back.", "The tank lasts five minutes. Or send %s to the hydrant from the Jobs page." % c.mates[1].name_ if c.mates.size() > 1 else "", "", _on("bed"))
 		_add("flush", gone or on or hyd >= 0 or c._known(h), ["hold"], "Flush the hydrant for a moment.", "It clears out the grit, and you find out if it's dead before the line is on.", "", at)
 		_add("couple", gone or on or hyd >= 0, ["use"], "Screw the line on to the hydrant.", "", "", at)
 		_add("wrench", gone or on, ["hold"], "Open the hydrant all the way.", "Half open it washes away the ground under itself.", "", at)
