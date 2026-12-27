@@ -15,7 +15,7 @@ What has landed since the second pre-release.
 - **City bus:** the bus calls out its stops. Riders pay by card, phone, coins or pass, put up umbrellas in the rain, and now
   and then somebody comes running: wait for them and they'll thank you. A closed street has detour signs, and the stops you
   skip are covered
-- **City bus:** the wipers run in the rain
+- **City bus:** the wipers run in the rain. At night the shelter ahead is lit, and the lamp by your seat dims on the road
 
 ### Fixed
 
@@ -26,6 +26,9 @@ What has landed since the second pre-release.
 - **City bus:** a hard stop for somebody who cut you off, a traffic jam or a detour no longer costs you points. If you're too
   close to the car ahead or you brake late, it still does
 - **City bus:** a rider in a wheelchair asks for the ramp again to get off, where they used to sit and wait without a word
+- **City bus:** nobody is parked right in front of a stop any more, so you have room to pull out
+- On a slow computer, the traffic signal ahead of you could stay dark for minutes after a long drive. The nearest one comes
+  on first now
 
 ### Easier to follow
 
