@@ -26,11 +26,11 @@ func setup(g: Game) -> void:
 
 ## The shop somebody of this trade works out of.
 func shop() -> String:
-	return game.crew.home if game.crew else "signals"
+	return game.crew.home if game.crew else Maps.at("signals")
 
 
 func _opened(p: Premises.Place) -> void:
-	if p.id != "signals" and not game.crews.values().any(func(c: Crew) -> bool: return c.home == p.id):
+	if p.id != Maps.at("signals") and not game.crews.values().any(func(c: Crew) -> bool: return c.home == p.id):
 		return
 	if not racks.has(p.id):
 		racks[p.id] = room(p, game.main.world, [bike.get_rid(), game.truck.get_rid()])

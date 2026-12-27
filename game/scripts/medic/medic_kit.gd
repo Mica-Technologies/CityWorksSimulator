@@ -181,8 +181,8 @@ static func guide() -> Array:
 static func crew(seed_: int) -> Human:
 	var h := Human.make(seed_, "police")
 	h.look.hat = ""
-	h.look.top = Color.html("20404a")
-	h.look.bottom = Color.html("1d2328")
+	h.look.top = Color.html(Maps.livery("medic_clothes", ["20404a"])[0])
+	h.look.bottom = Color.html(Maps.livery("medic_clothes", ["", "1d2328"])[1])
 	return h
 
 
