@@ -119,7 +119,7 @@ func _ready() -> void:
 ## E on a wall extinguisher or an extinguisher cabinet in Sim mode.
 func take_from(mount: Device) -> void:
 	if held != Held.NONE:
-		_say("Your hands are full: Q puts down what you hold")
+		_say("Your hands are full: %s puts down what you hold" % Keys.title("next_key"))
 		return
 	if not mount.ext_present:
 		_say("This one's empty")
@@ -141,7 +141,7 @@ func take_from(mount: Device) -> void:
 ## E on an extinguisher left on the floor.
 func take_pickup(p: ExtinguisherPickup) -> void:
 	if held != Held.NONE:
-		_say("Your hands are full: Q puts down what you hold")
+		_say("Your hands are full: %s puts down what you hold" % Keys.title("next_key"))
 		return
 	ext_id = p.ext_id
 	source = p.source if is_instance_valid(p.source) else null
@@ -166,7 +166,7 @@ func on_interact(t: Node) -> bool:
 			_show()
 			return true
 		if t is ExtinguisherPickup or (t is Device and is_extinguisher_mount(t) and t.ext_present):
-			_say("Your hands are full: Q puts down what you hold")
+			_say("Your hands are full: %s puts down what you hold" % Keys.title("next_key"))
 			return true
 	elif held == Held.NOZZLE and hose and hose.on_interact(t):
 		return true

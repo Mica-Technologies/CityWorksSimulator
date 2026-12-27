@@ -44,6 +44,7 @@ var repair: TruckRepair
 var route: TrashRoute
 var station: TransferStation
 var panel: CabHelp
+var mate := TrashMate.new()          # somebody else who works on this truck, or whose truck this player works on
 var _rigs := {}
 var _last_at := Vector3.ZERO
 var _station_tries := false
@@ -75,6 +76,8 @@ func _wire() -> void:
 	panel = CabHelp.new()
 	panel.crew = self
 	add_child(panel)
+	mate.crew = self
+	add_child(mate)
 	game.main.premises.opened.connect(func(p: Premises.Place) -> void:
 		if p.id == home and mine():
 			_fill_yard())
@@ -257,7 +260,7 @@ func choose(kind: String) -> String:
 	elif not active.is_empty() and active.kind in REPAIRS:
 		no = "Fix this one first."
 	elif TrashHands.of(game.player).busy():
-		no = "Your hands are full."
+		no = "Your hands are full. Put down what you hold first."
 	if no != "":
 		GameState.toast.emit(no, "warn")
 		return no
@@ -325,7 +328,7 @@ func spot(j: Dictionary) -> Dictionary:
 				if station:
 					return {"name": TransferStation.title() + ", " + station.street, "at": station.place("gate").origin}
 			"fire":
-				return {"name": "a clear place, away from houses", "at": truck.global_position}
+				return {"name": "a clear place, away from houses", "at": truck.global_position} if not active.info.has("dump") else {"name": "the burning load", "at": active.info.dump}
 	return super(j)
 
 
@@ -479,6 +482,10 @@ func unpack_job(d: Dictionary) -> bool:
 		Unfinished.set_props(station, d.scale)
 	# Last, for the loading was not done twice.
 	return super(d)
+
+
+func shared() -> Array:
+	return mate.tables()
 
 
 func scenery() -> Array:
@@ -795,7 +802,7 @@ func _craft(notes: Array) -> int:
 				good += 1
 			elif e.want == "leave" and e.got == "take":
 				other += 1
-	for q: Array in [[missed, 5, "%d stop%s missed"], [wrong, 6, "%d item%s went in that should have been tagged"], [late, 2, "%d cart%s tagged only after it was tipped"], [good, 4, "%d good cart%s or item tagged and left"], [other, 5, "%d cart%s emptied for the wrong truck"], [did("left"), 2, "%d item%s left lying in the street"], [did("spill"), 1, "%d spill%s beside the truck"]]:
+	for q: Array in [[missed, 5, "%d stop%s missed"], [wrong, 6, "%d item%s went in that should have been tagged"], [late, 2, "%d cart%s tagged only after it was tipped"], [good, 4, "%d thing%s tagged that should have been loaded"], [other, 5, "%d cart%s emptied for the wrong truck"], [did("left"), 2, "%d item%s left lying in the street"], [did("spill"), 1, "%d spill%s beside the truck"]]:
 		if q[0] > 0:
 			var off := mini(20, int(q[0]) * int(q[1]))
 			n -= off
@@ -870,8 +877,8 @@ const GUIDE := [
 	["The route", """1. Take a job, and a truck that can do it. The trucks are parked behind the shop.
 2. Drive to the first stop. {map} shows them all. Stop with the hopper just past the cart.
 3. Load what can go in. Put the cart back by the curb, on its wheels, clear of the driveway.
-4. Pack before the hopper overflows.
-5. After the last stop: transfer station. Weigh in, tip inside, close up, weigh out.
+4. Pack before the hopper overflows. The truck with the arm sweeps its own hopper.
+5. After the last stop, or when the body is full: transfer station. Weigh in, tip inside, close up, weigh out.
 6. File the report."""],
 	["Carts and hands", """- {use} takes a cart by its handle. {use} again lets go.
 - {mop} opens the lid. Look before you tip.
@@ -899,6 +906,11 @@ Tag it, leave it, go on. A blue cart on a trash day belongs to the next truck.""
 3. Tailgate up, push the load out.
 4. Call 911 from the tablet, and pull the truck well away.
 A burning pile on the road is a bad day. A burning truck is a worse one."""],
+	["Two on one truck", """When you play together, walk up to your partner's truck at one of their stops.
+- {use} on a cart rolls it to the tipper and sends it up. {use} on a bag throws it in.
+- {work} on a cart looks under the lid, and {work} again ties a tag on it.
+- {use} on an empty cart takes it back to the curb.
+The driver keeps the pump on, runs the packer and moves the truck. The round and its marks are the driver's."""],
 	["When it breaks", """- Pump off and key out before you lay a hand on it.
 - Tailgate up: safety bar under it, always.
 - Burst hose: pump off, valve at the tank shut, absorbent on the oil, new hose, valve open, fill up, try it.
