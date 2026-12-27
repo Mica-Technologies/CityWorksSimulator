@@ -327,9 +327,9 @@ static func _ped(k: StockKit, a: PackedStringArray) -> void:
 	var lens := SurfaceTool.new()
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 	lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	Hardware.ped_head(kit, lens, Transform3D.IDENTITY, word(a, 1, "black"), 0, 0)
+	Hardware.ped_head(kit, lens, Transform3D.IDENTITY, word(a, 1, "black"), 0, word(a, 2, "bare"))
 	k.take(kit)
-	k.box("#0b0b0d", v3(-0.215, -0.215, 0.008), v3(0.215, 0.215, 0.012), 0.0)
+	k.box("#0b0b0d", v3(-0.202, -0.202, -0.009), v3(0.202, 0.202, -0.005), 0.0)
 
 
 static func _button(k: StockKit, _a: PackedStringArray) -> void:
@@ -372,7 +372,7 @@ static func _head_rack(k: StockKit, a: PackedStringArray) -> void:
 		var i := 0
 		while x < h - 0.3:
 			k.at = Transform3D(Basis(Vector3.UP, 0.0 if row < 0 else PI), v3(x, 0.258 + 0.245, row * 0.20))
-			k.stamp(piece("ped:black" if (i + int(row)) % 3 else "ped:yellow"))
+			k.stamp(piece(["ped:yellow", "ped:black:hood", "ped:black"][posmod(i + int(row), 3)]))
 			x += 0.56
 			i += 1
 	k.at = Transform3D.IDENTITY

@@ -292,6 +292,8 @@ func obey(st: Dictionary, kind: String) -> void:
 				await t.frames(8)
 				await t.pic("fa_%s_%s" % [kind, verb])
 			if verb == "hold":
+				if p.target == null:
+					return          # somebody walks by in between: the walk-through asks for it again
 				t.ok(p.target.second.is_valid(), "there is longer work to do at: %s" % st.do)
 				if p.target.second.is_valid():
 					p.target.second.call()

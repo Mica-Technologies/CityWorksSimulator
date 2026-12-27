@@ -43,6 +43,8 @@ What has landed since the second pre-release.
   don't need
 - The map can be worked from the keyboard: arrows to move, plus and minus to zoom, Enter to pick a signal
 - With a controller, keys come up on the screen to write your name, an address or a message to the others
+- If Discord is running, it shows that you're playing, with your trade, your city, the job you're on and for how long. It never
+  shows your name. Settings, Game, Discord status shows less or turns it off
 - The middle mouse button and the two side ones can be set to do anything a key does
 
 ### Better
@@ -55,6 +57,10 @@ What has landed since the second pre-release.
 - **Paving:** the crack sealer's kettle is a real trailer now, with a round tank, a burner, a hose on its reel, and a
   thermometer that shows how hot the sealer is
 - **Parking enforcement:** the floor of the car no longer covers the cup and the papers beside you
+- **Walk signals:** the crosswalk signals look like real ones, some with a short hood or slats in front, and the countdown
+  goes all the way to zero
+- **Push buttons:** older signals have older buttons, and the arrow on each points across its own street. Some corners have
+  an accessible one, which ticks so that it can be found and ticks fast during the walk
 - **City bus:** a school class gets on in one go, each on the heels of the one before, so the bus doesn't stand there as long
 - The road work and traffic control trucks take less out of the computer, near by and down the street
 - The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood

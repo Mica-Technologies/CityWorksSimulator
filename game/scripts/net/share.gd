@@ -5,7 +5,7 @@ class_name Share
 const SITE_SKIP := ["d", "at", "id", "ctl", "cab", "approaches", "awake", "catch_up", "visited", "rail", "cars_waiting"]
 const CAB_SKIP := ["ctl", "events", "family", "used", "unit_kind"]
 ## What a street or a cabinet has to be built again for.
-const BUILT := ["fallen", "turned", "leds", "sensors", "generator"]
+const BUILT := ["aps", "fallen", "turned", "leds", "sensors", "generator"]
 const DEVICE := ["latched", "battery_low", "battery_failed_test", "valve_open", "test_valve_open", "fused", "flowing", "fdc_connected", "fdc_by_player", "fdc_caps_on", "ext_present", "ext_charge", "ext_pin_in", "emergency_lit", "in_smoke"]
 const SYSTEM := ["in_alarm", "acknowledged", "silenced", "drill", "storm", "voice_evac_index", "events", "troubles", "ac_power", "supervisories", "off_normal_acknowledged", "program", "alarm_zones"]
 
