@@ -14,7 +14,10 @@ const count = has('count'), check = has('check'), dir = path.resolve(count || ch
 const maps = path.resolve(process.argv.find((a) => a.startsWith('--maps='))?.slice(7) || path.join(root, 'game', 'maps'));
 const P = JSON.parse(fs.readFileSync(path.join(out, 'phrases.json'), 'utf8'));
 const own = (f) => JSON.parse(fs.readFileSync(path.join(maps, map, f), 'utf8'));
-const world = own('world.json'), { units } = own('map.json');
+const world = own('world.json'), { units, apart, voice: said } = own('map.json');
+/** Where a bank is kept. That of a map that is a download of its own stays out of the game: tools/pack_map.mjs puts it with the map. */
+const kept = (bank) => path.join(bank !== 'general' && apart ? path.join(out, '..', 'maps') : out, bank);
+const SOUNDS = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sounds.json'), 'utf8')).words;
 
 // ---------------------------------------------------------------- what there is to say
 const uniq = (l) => [...new Set(l)], two = (n) => String(n).padStart(2, '0');
@@ -93,7 +96,7 @@ if (count) {
 if (check) {
 	const lacks = [];
 	for (const [bank, m] of Object.entries(want)) {
-		const f = path.join(out, bank + '.json'), clips = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).clips : {};
+		const f = kept(bank) + '.json', clips = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).clips : {};
 		for (const { voice, text } of m.values()) if (!clips[voice]?.[text]) lacks.push(`  ${bank}, ${voice}: ${text}`);
 	}
 	// What the game asks for by name, and phrases.json has no words for. The desk would leave it out and say nothing of it.
@@ -106,6 +109,11 @@ if (check) {
 			if (!on.some((q) => P[who][q]?.[key] || P['every_' + who][key])) lacks.push(`  no words in phrases.json for "${key}", which ${f} has the ${c.startsWith('"') ? c.slice(1, -1) + ' ' : ''}${who} say`);
 		}
 	}
+	// A map may do without: it says so with voice: '', and then its dispatcher leaves out what is not there.
+	if (said === '' && !fs.existsSync(kept(map) + '.json') && lacks.every((l) => l.startsWith(`  ${map}, `))) {
+		console.log(`${map} has no recordings of its own yet, and says so: ${lacks.length} lines are left out of what is spoken there. All others have a recording`);
+		process.exit(0);
+	}
 	console.log(lacks.length ? `${lacks.length} spoken lines have no recording:\n${lacks.slice(0, 40).join('\n')}${lacks.length > 40 ? `\n  and ${lacks.length - 40} more` : ''}\nRecord them with node tools/voice/build.mjs <folder with piper and the voices> ${map}: see tools/voice/README.md`
 		: `${map}: all ${want.general.size + want[map].size} spoken lines have a recording, and all ${keys} that the game asks for by name have words`);
 	process.exit(lacks.length ? 1 : 0);
@@ -114,16 +122,18 @@ const list = Object.entries(want).flatMap(([bank, m]) => [...m.values()].map((c)
 for (const c of list) {
 	const v = P.voices[c.voice];
 	c.say = spoken(c.text);
+	// The names that Piper would read wrongly are given to it as sounds.
+	c.tell = c.say.replace(/\p{L}+/gu, (w) => (SOUNDS[w] ? `[[ ${SOUNDS[w]} ]]` : w));
 	c.model = v.model;
 	c.pitch = v.pitch;
 	c.length = +(v.pace * v.pitch).toFixed(4); // the change of pitch makes it quicker again by as much
-	c.key = crypto.createHash('sha1').update(JSON.stringify([c.model, c.length, c.pitch, c.say])).digest('hex').slice(0, 16);
+	c.key = crypto.createHash('sha1').update(JSON.stringify([c.model, c.length, c.pitch, c.tell])).digest('hex').slice(0, 16);
 	c.raw = path.join(work, 'raw', c.key + '.wav');
 	c.wav = path.join(work, 'wav', c.key + '.wav');
 	c.ogg = path.join(work, 'ogg', c.key + '.ogg');
 }
 console.log(`${want.general.size} general clips, ${want[map].size} for ${map}`);
-if (has('list')) { for (const c of list) console.log(c.voice, '|', c.text, '|', c.say); process.exit(0); }
+if (has('list')) { for (const c of list) console.log(c.voice, '|', c.text, '|', c.tell); process.exit(0); }
 for (const d of ['raw', 'wav', 'ogg']) fs.mkdirSync(path.join(work, d), { recursive: true });
 if (has('again')) for (const c of list) for (const f of [c.raw, c.wav, c.ogg]) fs.rmSync(f, { force: true });
 // Those that came out wrong last time are said again: no two takes are the same.
@@ -140,9 +150,9 @@ const run = (exe, a, input = '') => new Promise((done, bad) => {
 if (!has('again') && !has('retake')) {
 	const old = [];
 	for (const bank of Object.keys(want)) {
-		const f = path.join(out, bank + '.json');
+		const f = kept(bank) + '.json';
 		if (!fs.existsSync(f)) continue;
-		const index = JSON.parse(fs.readFileSync(f, 'utf8')), b = fs.readFileSync(path.join(out, bank + '.bank')), head = b.subarray(0, index.head);
+		const index = JSON.parse(fs.readFileSync(f, 'utf8')), b = fs.readFileSync(kept(bank) + '.bank'), head = b.subarray(0, index.head);
 		for (const c of list) {
 			const at = c.bank === bank && !fs.existsSync(c.ogg) && index.clips[c.voice]?.[c.text];
 			if (!at) continue;
@@ -164,7 +174,7 @@ for (const [g, m] of Object.entries(groups)) {
 	const [model, length] = g.split('|');
 	console.log(`  ${model} at ${length}: ${m.size} to record`);
 	// Little chance in it, so that clips said at different times fit together.
-	await run(piper, ['-q', '-m', find(dir, model + '.onnx'), '--length_scale', length, '--noise_scale', '0.45', '--noise_w', '0.35', '--json-input'], [...m.values()].map((c) => JSON.stringify({ text: c.say, output_file: c.raw })).join('\n') + '\n');
+	await run(piper, ['-q', '-m', find(dir, model + '.onnx'), '--length_scale', length, '--noise_scale', '0.45', '--noise_w', '0.35', '--json-input'], [...m.values()].map((c) => JSON.stringify({ text: c.tell, output_file: c.raw })).join('\n') + '\n');
 }
 
 // ---------------------------------------------------------------- trimmed, even, and packed
@@ -264,8 +274,9 @@ for (const bank of Object.keys(want)) {
 		(index.clips[c.voice] ||= {})[c.text] = seen.get(c.key);
 		secs += long;
 	}
-	fs.writeFileSync(path.join(out, bank + '.bank'), Buffer.concat(parts));
-	fs.writeFileSync(path.join(out, bank + '.json'), JSON.stringify(index) + '\n');
+	fs.mkdirSync(path.dirname(kept(bank)), { recursive: true });
+	fs.writeFileSync(kept(bank) + '.bank', Buffer.concat(parts));
+	fs.writeFileSync(kept(bank) + '.json', JSON.stringify(index) + '\n');
 	console.log(`${bank}: ${mine.length} clips, ${(secs / 60).toFixed(1)} minutes, ${(at / 1e6).toFixed(2)} MB`);
 }
 fs.writeFileSync(path.join(work, 'report.json'), JSON.stringify(report));

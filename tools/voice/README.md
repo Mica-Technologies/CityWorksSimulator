@@ -17,6 +17,12 @@ It needs ffmpeg on the path, and the map built first. It writes to `game/sounds/
 | `general.bank`, `general.json` | The phrases every map shares |
 | `<map>.bank`, `<map>.json` | One map's own: every signal by name, every street, crossing, building and bus stop, and units the first map has not |
 
+The bank of a map that is a download of its own (`apart`, see `docs/maps.md`) goes to `game/sounds/maps/`, which no build of the
+game takes along. `tools/pack_map.mjs` puts it into the map's pack, as `voice.bin` and `voice.json`.
+
+`sounds.json`, beside this file, says how names are pronounced that Piper reads wrongly: it takes "Cholla" for "Kolla". They
+are written in Piper's own signs. Tried with `piper-tts` 1.9.2; a Piper that doesn't know `[[ ]]` can't record them.
+
 A bank holds many Ogg files. All begin with the same 4 kB, so that is kept once, at the front; the `.json`
 says where each clip is and how long. These are not resources to Godot: an export has to include
 `sounds/dispatch/*` by its filter.
