@@ -212,6 +212,11 @@ func burden() -> float:
 	return 1.0
 
 
+## Why the truck has to stay where it is, or nothing.
+func truck_tied() -> String:
+	return ""
+
+
 ## Rows of help at the foot of the view while on foot: [key, what it does].
 func hints() -> Array:
 	return []

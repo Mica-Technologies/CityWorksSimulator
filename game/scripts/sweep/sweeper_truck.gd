@@ -459,6 +459,20 @@ func stowed() -> bool:
 	return not (brooms or head or fan or water or tip) and _lean < 0.02
 
 
+func stays() -> String:
+	return "The hopper is up. Bring it down first." if tip or _lean > 0.02 else ""
+
+
+func held_still() -> bool:
+	return dry or _lean > 0.02
+
+
+## What it swept before has nothing to do with where it stands now.
+func put(at: Vector3, heading: Vector3) -> void:
+	super(at, heading)
+	_last = Vector3.INF
+
+
 ## A lever or a switch of the cab, by its name in KEYS.
 func push(what: String) -> void:
 	match what:

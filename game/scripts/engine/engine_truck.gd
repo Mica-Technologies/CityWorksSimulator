@@ -244,6 +244,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		set_siren({"": "wail", "wail": "yelp", "yelp": ""}[siren])
 
 
+## With a hose out it stays at the hydrant or the fire.
+func stays() -> String:
+	return stuck.call() if stuck.is_valid() else ""
+
+
 func get_in(p: Player) -> void:
 	var why: String = stuck.call() if stuck.is_valid() else ""
 	if why != "":

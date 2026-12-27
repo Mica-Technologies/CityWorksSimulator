@@ -252,6 +252,12 @@ func stowed() -> bool:
 	return blade == "up" and not wing and not scraper and not spreading and not brining
 
 
+## What it plowed before has nothing to do with where it stands now.
+func put(at: Vector3, heading: Vector3) -> void:
+	super(at, heading)
+	_last = Vector3.INF
+
+
 ## A lever or a switch of the cab, by its name in KEYS.
 func push(what: String) -> void:
 	match what:
