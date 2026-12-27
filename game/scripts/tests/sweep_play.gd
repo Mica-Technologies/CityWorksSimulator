@@ -802,10 +802,20 @@ func curbs_() -> void:
 	var stay := 0
 	var solid := 0
 	var drives := 0
+	# Without a window some renderers forget where they put each one of many. Then there is nothing to read back.
+	var probe := MultiMesh.new()
+	probe.transform_format = MultiMesh.TRANSFORM_3D
+	probe.instance_count = 1
+	probe.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0, -7, 0)))
+	var reads := probe.get_instance_transform(0).origin.y == -7.0
+	var plain := 0
+	var left_ := 0
+	var back := 0
 	for n in 8:
 		c.take(c.make("route" if n < 5 else "bikes"))
 		await c.go_to(c.active)
 		await wait(0.5)
+		var sent := []
 		var f := c.work.field
 		for j: Dictionary in c.route.jobs:
 			var q := c.route.curb(j)
@@ -827,12 +837,25 @@ func curbs_() -> void:
 		for sq: Array in c.work._away.values():
 			gone += sq[1].size()
 			solid += sq[1].filter(func(x: Array) -> bool: return not x[3].is_empty()).size()
+			for x: Array in sq[1]:
+				if x[0].has_meta("far"):
+					plain += 1
+					left_ += int((x[0].get_meta("far") as MultiMesh).get_instance_transform(x[1]).origin.y > -400.0)
+					sent.append(x)
+		# The simple version of each, for far off, is gone too, and comes back with it.
 		stay += c.route.jobs.reduce(func(a: int, x: Dictionary) -> int: return a + c.route.curb(x).stays.size(), 0)
 		c.give_up()
+		for x: Array in sent:
+			if is_instance_valid(x[0]):
+				back += int((x[0].get_meta("far") as MultiMesh).get_instance_transform(x[1]).origin.y < -400.0)
 	off.sort()
 	print("  curbs: %d places and %d driveways, off by %.2f to %.2f m, half within %.2f; %d parked cars gone, %d of them solid, %d stayed" % [off.size(), drives, off[0], off[-1], absf(off[off.size() / 2]), gone, solid, stay])
 	t.ok(off.size() > 60 and drives < off.size() / 5 and off.filter(func(x: float) -> bool: return absf(x) < 0.25).size() > off.size() * 0.95, "the curb is where the dirt is")
 	t.ok(gone > 0 and solid == gone, "parked cars that should have moved are gone, and nobody runs into them")
+	if reads:
+		t.ok(plain > 0 and left_ == 0 and back == 0, "so are their simple versions for far off, until the job is over: %d, %d still there, %d not back" % [plain, left_, back])
+	else:
+		print("  the simple versions of the cars can only be looked at with a window: %d of them" % plain)
 
 
 ## Where on this map a storm has work, and that all of it can be reached: `sweep_places`, some of each kind.

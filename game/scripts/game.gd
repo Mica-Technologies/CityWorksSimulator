@@ -62,6 +62,8 @@ var _pace := 0.0                     # how fast the truck went when traffic was 
 var upkeep := Upkeep.new()
 var fueling := Fueling.new()
 var keeper := Keeper.new()
+var first := FirstSteps.new()
+var pad := Pad.new()
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
@@ -104,6 +106,9 @@ func _ready() -> void:
 	devices.game = self
 	add_child(devices)
 	add_child(windows)
+	first.game = self
+	pad.game = self
+	add_child(pad)
 	# Over everything, the menus as well, so that a change of settings shows at once.
 	var over := CanvasLayer.new()
 	over.layer = 60
@@ -264,6 +269,7 @@ func _begin_crew(c: Crew, how: String) -> void:
 	if not GameState.automated and c.tabs()[0] == "Jobs":
 		windows.show_("tablet")
 	keeper.began(how)
+	first.begin()
 
 
 ## Where a call is, for the tablet and the card: {name, at}.
@@ -326,12 +332,14 @@ func begin(how: String, at: SignalSite = null) -> void:
 		windows.close()
 		shop_day.greet()
 		keeper.began(how)
+		first.begin()
 		return
 	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated:
 		windows.show_("tablet")
 	keeper.began(how)
+	first.begin()
 
 
 ## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass,

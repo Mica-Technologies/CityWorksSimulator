@@ -89,6 +89,9 @@ jobs.push(['paving-mat', ['res://scenes/paving_mat_test.tscn', '--', '--test']])
 for (const t of ['paving', 'road', 'sanitation', 'police']) jobs.push(['street-' + t, ['res://scenes/street_test.tscn', '--', '--test', '--trade=' + t]]);
 for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,medic,road,snow,sweep,sanitation,engine,police,bus,zone,metro,tow']) jobs.push(['saving-' + p.split(',')[0], ['res://scenes/save_test.tscn', '--', '--test', `--only=${p}`]]);
 jobs.push(['saving-play', ['--', '--auto=saving']]);
+jobs.push(['menus', ['--', '--auto=menus']]);
+jobs.push(['hour', ['--', '--auto=hour', '--only=settings,career,pages,leaving,pad,map,first,words,cost']]);
+for (const t of ['signal,fire,power,water,paving,sanitation', 'bus,road,snow,tow,radio,cell', 'dispatch,engine,medic,police,zone,metro']) jobs.push(['hour-view-' + t.split(',')[0], ['--', '--auto=hour', '--only=hud', `--trade=${t}`]]);
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 // That a truck can stand where its work is within reach, wherever the map puts it: a part of the city each time.

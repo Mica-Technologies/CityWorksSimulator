@@ -237,7 +237,7 @@ func _send_cars_off() -> void:
 					close.erase([k, kind, i])
 					CarView.parked = close.values()
 				changed.append([mmi, i, World._placed(was, o), _box(root, at + Vector3(0, 0.78, 0))])
-				mmi.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(at.x, -500.0, at.z)))
+				World._move(mmi, i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(at.x, -500.0, at.z)))
 			mmi.set_meta("data", data)
 
 
@@ -262,7 +262,7 @@ func _bring_cars_back() -> void:
 			var data: PackedFloat32Array = mmi.get_meta("data")
 			data[int(c[1]) * 16 + 7] = (c[2] as Transform3D).origin.y
 			mmi.set_meta("data", data)
-			mmi.multimesh.set_instance_transform(c[1], c[2])
+			World._move(mmi, c[1], c[2])
 			if not c[3].is_empty():
 				(c[3][0] as StaticBody3D).shape_owner_set_disabled(c[3][1], false)
 	_away.clear()

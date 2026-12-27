@@ -116,7 +116,7 @@ func device_interact(player: Node) -> void:
 		_toast("Nozzle in hand. Open the valve here with %s to charge the line, then take it to the fire." % Keys.title("use"))
 	elif nozzle_held:
 		valve_open = true
-		_toast("Line charged. Hold the left mouse button to open the nozzle.")
+		_toast(Keys.fill("Line charged. Hold {left_mouse} to open the nozzle."))
 	else:
 		roll_up()
 
@@ -183,7 +183,7 @@ func status_text() -> String:
 	var state := "Not charged: open the valve at the cabinet with %s" % Keys.title("use")
 	if valve_open:
 		var p := _player()
-		state = "CHARGED: hold the left mouse button to open the nozzle" if p == null or p.hands.has_water() else "NO WATER: a sprinkler/standpipe control valve is shut"
+		state = Keys.fill("CHARGED: hold {left_mouse} to open the nozzle") if p == null or p.hands.has_water() else "NO WATER: a sprinkler/standpipe control valve is shut"
 	return "Hose nozzle  %d of %d ft laid\n%s   %s put down" % [roundi(laid_length() * 3.281), roundi(length * 3.281), state, Keys.title("next_key")]
 
 

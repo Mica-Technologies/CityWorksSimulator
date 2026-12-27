@@ -267,7 +267,7 @@ func _hints() -> void:
 	p.add_child(row)
 	_place = UI.label("", 18, UI.DARK.TEXT, true)
 	row.add_child(_place)
-	for q: Array in [[Keys.title("left") + " " + Keys.title("right"), "Another view"], [Keys.title("trash_pack"), "Pack"], [Keys.title("trash_stop"), "STOP"], [Keys.title("use"), "Back"]]:
+	for q: Array in [[Keys.both("left", "right"), "Another view"], [Keys.title("trash_pack"), "Pack"], [Keys.title("trash_stop"), "STOP"], [Keys.title("use"), "Back"]]:
 		row.add_child(Hud.cap(q[0], q[1], 16))
 	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
