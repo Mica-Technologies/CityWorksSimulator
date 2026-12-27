@@ -6,8 +6,8 @@ extends Node3D
 const SPEC := {
 	# name, top speed working, top speed travelling, length, width of the work, where the tool is, the seat, what F does
 	"mill": ["Milling machine", 1.0, 2.2, 7.4, 3.4, 0.3, Vector3(0.7, 1.55, 0.6), ["Lower the drum", "Raise the drum"]],
-	"broom": ["Sweeper", 2.4, 3.6, 4.4, 3.5, -2.2, Vector3(0, 0.55, 0.3), ["Start the broom", "Stop the broom"]],
-	"tack": ["Tack truck", 2.6, 4.0, 7.0, 3.5, 3.4, Vector3(-0.45, 0.62, -2.3), ["Open the spray bar", "Close the spray bar"]],
+	"broom": ["Sweeper", 2.4, 3.6, 4.4, 3.5, -2.2, Vector3(0, 0.25, 0.3), ["Start the broom", "Stop the broom"]],
+	"tack": ["Tack truck", 2.6, 4.0, 7.0, 3.5, 3.4, Vector3(-0.5, 0.47, -0.93), ["Open the spray bar", "Close the spray bar"]],
 	"paver": ["Paver", 1.0, 1.8, 6.4, 3.4, 2.7, Vector3(0.75, 1.30, 0.9), ["Set the screed down and start the augers", "Stop the augers"]],
 	"roller": ["Roller", 3.0, 3.0, 4.6, 1.75, -1.7, Vector3(0, 0.95, 0.35), ["Turn the drum water on", "Turn the drum water off"]],
 }
@@ -26,6 +26,10 @@ var mix := 0.0                       # tons in the hopper
 var mix_heat := 0.0
 var _tool := 0.0
 var _drums: Array[Node3D] = []
+var _round := 0.62                   # how large they are
+var _screen := Label3D.new()
+var _said := ""
+var _pace := 0.0
 var _noise := AudioStreamPlayer3D.new()
 var _dust := GPUParticles3D.new()
 var usable: Usable
@@ -46,6 +50,7 @@ func setup(k: String, l: Lay, t: Node, at: float, off := 0.0) -> void:
 		d.position = q[1]
 		add_child(d)
 		_drums.append(d)
+	_station()
 	_noise.stream = Sounds.motor()
 	_noise.pitch_scale = {"mill": 0.55, "broom": 1.0, "tack": 0.7, "paver": 0.6, "roller": 0.85}[k]
 	_noise.unit_size = 7.0
@@ -99,6 +104,60 @@ func setup(k: String, l: Lay, t: Node, at: float, off := 0.0) -> void:
 	_tool = s
 
 
+## Where its driver sits: a desk and a seat, or the cab of a truck.
+func _station() -> void:
+	var at := MeshInstance3D.new()
+	at.mesh = RigModels.mesh("at_" + kind)
+	at.set_instance_shader_parameter("dirt", 0.3)
+	add_child(at)
+	_screen.font = UI.mono_font()
+	_screen.font_size = 40
+	_screen.pixel_size = 0.00060
+	_screen.outline_size = 0
+	_screen.modulate = Color(0.55, 0.92, 1.0)
+	_screen.visibility_range_end = 4.0
+	_screen.set_meta("unseen", true)     # by other players: it is for whoever drives
+	if kind != "tack":
+		add_child(_screen)
+		_screen.transform = RigStation.screen(kind)
+		return
+	var cab := Node3D.new()
+	cab.position = RigStation.TACK
+	add_child(cab)
+	var pl := TrashModels.places(RoadModels.P)
+	var rim := Node3D.new()
+	rim.position = pl.rim
+	rim.rotation.x = -0.75
+	cab.add_child(rim)
+	var parts: Array = [[cab, RoadModels.cab()[0], 0.4], [cab, RoadModels.cab()[1], -1.0], [cab, RoadModels.cab()[2], 0.12], [rim, TrashModels.steering(), 0.1]]
+	for i in parts.size():
+		var mi := MeshInstance3D.new()
+		mi.mesh = parts[i][1]
+		if parts[i][2] >= 0.0:
+			mi.set_instance_shader_parameter("dirt", parts[i][2])
+		if i > 0:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i == 2:
+			mi.set_instance_shader_parameter("indoors", 1.0)
+		(parts[i][0] as Node3D).add_child(mi)
+	RoadModels.light_up(cab, {})
+	_round = TrashModels.TYRE
+	for z: float in [-2.45, 1.90]:
+		for e: float in [-1.0, 1.0]:
+			var w := Node3D.new()
+			w.position = Vector3(e * 1.005, _round, z)
+			add_child(w)
+			var mi := MeshInstance3D.new()
+			mi.mesh = TrashModels.wheel(z > 0.0)
+			mi.rotation.y = PI if e < 0.0 else 0.0
+			mi.set_instance_shader_parameter("dirt", 0.6)
+			w.add_child(mi)
+			_drums.append(w)
+	cab.add_child(_screen)
+	_screen.pixel_size = 0.00092
+	_screen.transform = TrashModels.readout(RoadModels.P).translated_local(Vector3(0, 0, 0.020))
+
+
 func spec(i: int) -> Variant:
 	return SPEC[kind][i]
 
@@ -148,7 +207,16 @@ func _process(delta: float) -> void:
 		screed = move_toward(screed, 290.0, delta * 22.0)
 	_place()
 	for d in _drums:
-		d.rotate_x(-v * delta / 0.62)
+		d.rotate_x(-v * delta / _round)
+	if ridden:
+		# Read four times a second, like a real one.
+		_pace -= delta
+		if _pace <= 0.0:
+			_pace = 0.25
+			var says := RigStation.words(self)
+			if says != _said:
+				_said = says
+				_screen.text = says
 	if ridden != _noise.playing:
 		if ridden:
 			_noise.play()

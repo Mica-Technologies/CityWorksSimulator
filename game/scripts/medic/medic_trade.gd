@@ -1111,10 +1111,18 @@ func _note(what: String) -> void:
 	(active.info.got.get_or_add(what, []) as Array).append([minutes, patient.read(what)])
 
 
+const BRING := 180.0                  # seconds until somebody has brought what was missing
+
 func _use_up(part: String) -> bool:
 	if Kit.stock.get(part, 0) <= 0:
-		GameState.toast.emit("There's no %s left. The rig check would have caught that." % Kit.low(part), "warn")
+		# No call may hang on it: it comes, but the patient has to wait.
+		GameState.toast.emit("There's no %s left. The rig check would have caught that. Your supervisor brings more, and that costs you %d minutes." % [Kit.low(part), int(BRING / 60.0)], "warn")
 		deed("missing", part)
+		Kit.stock[part] = 1
+		if patient:
+			_spend(BRING)
+		else:
+			minutes += BRING / 60.0
 		return false
 	Kit.stock[part] -= 1
 	Kit.spent += float(MedicKit.PARTS[part][1])
