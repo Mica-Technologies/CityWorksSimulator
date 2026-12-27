@@ -43,7 +43,7 @@ func told(text: String, secs := 60.0) -> bool:
 func call_() -> void:
 	SavePlay.aside()
 	# As many pictures as a modest computer draws: the walk-throughs count their tries by them.
-	Engine.max_fps = 30
+	Engine.max_fps = int(GameState.args.get("fps", "30"))
 	if GameState.args.has("port"):
 		port = int(GameState.args.port)
 		folder = GameState.args.folder
@@ -89,7 +89,7 @@ func _host() -> void:
 
 func _start(trade: String) -> void:
 	var a := PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", _log(), "--", "--auto=together", "--port=%d" % port, "--folder=" + folder, "--trade=" + trade, "--only=" + kind])
-	for k: String in ["same", "host", "late", "leave", "stall", "steps", "map", "maps", "seed"]:
+	for k: String in ["same", "host", "late", "leave", "stall", "fps", "steps", "map", "maps", "seed"]:
 		if GameState.args.has(k):
 			a.append("--%s=%s" % [k, GameState.args[k]])
 	pid = OS.create_process(OS.get_executable_path(), a)
