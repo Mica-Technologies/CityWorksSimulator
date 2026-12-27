@@ -26,6 +26,8 @@ What has landed since the third pre-release.
   stuck behind the sidewalk
 - Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it
 - Parked cars stand on all four wheels on a slope
+- Speed limits, bike signs and bus stop signs no longer have their pole running across the front
+- Sign poles are solid: you walk around them, and a truck stops at one
 - People on bikes no longer cut across the curb when they turn right
 - When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
   parked car, or down in the paving of a building's lot

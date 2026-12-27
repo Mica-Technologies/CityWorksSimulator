@@ -194,7 +194,8 @@ function pine(kit, seed, far = false) {
 
 /** A STOP sign on its post: R from the middle of the face to a corner, its middle `up` metres from the ground. */
 function stopSign(k, R, up) {
-	k.b(-0.03, -0.3, 0, 0.03, up + 0.45, 0.03, GALV, 0.5);
+	// As far as the lower edge of the street name on top of it, less what its height is rounded by.
+	k.b(-0.03, -0.3, 0, 0.03, up + R * 0.924 + 0.01, 0.03, GALV, 0.5);
 	const s = k.get('sign'), n = 8;
 	const m = s.vert([0, up, -0.012], [0, 0, -1], [0.5, 0.5], [0, 0]);
 	const ring = Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return s.vert([x * R, up + y * R, -0.012], [0, 0, -1], [0.5 - x * 0.5, 0.5 - y * 0.5], [0, 0]); });
