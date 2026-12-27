@@ -69,7 +69,10 @@ func wait(what: String, left: int) -> void:
 
 func _process(_delta: float) -> void:
 	var seen := of._live and of.game.hud.visible
-	_gauge.visible = seen and of.game.player.truck != null and of.truck != null
+	var gauge := seen and of.game.player.truck != null and of.truck != null
+	if gauge != _gauge.visible:
+		_gauge.visible = gauge
+		of.game.hud._t = minf(of.game.hud._t, 0.03)      # what stands beside it makes room at once
 	if _gauge.visible:
 		var hud := of.game.hud
 		if _gauge.offset_bottom != -70.0 - hud.lift or _gauge.offset_right != hud.aside - 96.0:
