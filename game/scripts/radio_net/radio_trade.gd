@@ -541,6 +541,7 @@ Four plain repeaters serve the works crews, the parks, the water department and 
 - A battery block: 13 V. One at 10 V drags down the string, and you replace the whole string.
 - Light in the fiber: -8 to -20 dBm. A dish: -42 dBm when it's aimed.
 - Ground: under 5 ohms."""],
+	["A generator that failed its test", """Meter its starting battery first. A good one reads 12.7 V. Around 8 V it needs a new one. If the battery is good, look at the fuel valve: somebody may have left it shut. Then start it, meter its output, 240 V, and stop it again so it goes back to standby."""],
 	["Up the tower", """The antennas send 500 watts. Nobody climbs past them while they do: turn the site off at its breaker first. Take the part with you; it's a long way back for a clamp. {down} brings you down.
 Aiming a dish: loosen the bolts, swing it a little at a time and watch the level. There's a small false peak on each side of the true one. Go past it."""],
 	["Radios on the bench", """The laptop reads what's in the radio and marks anything that doesn't match the standard file. Fix it, write it back, and leave the cable alone until the bar is full: a radio that gets cut off in the middle of a write is dead until you recover it.
