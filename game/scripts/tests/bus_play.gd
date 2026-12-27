@@ -431,7 +431,7 @@ func drive_to(i: int, kind: String) -> void:
 		if not pilot.pull.is_empty():
 			stop = float(pilot.pull[3]) - 0.6 + absf(b.rig.nose() - b.rig.front_door().z)
 		# Tracks close behind a junction: it eases off for them before it is on that street.
-		var light := minf(_light(), pilot.at + float(b.rig.q.front) - b.rig.nose() + c.tracks() - 7.0)
+		var light := minf(_light(), pilot.at + float(b.rig.q.front) - b.rig.nose() + c.tracks() - 10.0)
 		var ahead := _ahead()
 		pilot.stop_at = minf(stop, minf(light, ahead))
 		_why = "the stop" if pilot.stop_at == stop else "the light (%s)" % c.watch.light() if light < ahead else "somebody"
@@ -660,7 +660,9 @@ func _ahead() -> float:
 		# Somebody on a way across who will be in front in a moment.
 		if not a.link.is_empty() and a.v > 1.0 and far > -2.0 and far < 26.0 and absf(a.dir.dot(-b.global_basis.z)) < 0.8:
 			for t_: float in [0.5, 1.0, 1.6]:
-				var p := b.global_basis.inverse() * (a.pos + a.dir * a.v * t_ - b.global_position)
+				# By the way it takes: whoever turns into the lane beside the bus's is not in its way.
+				var on: Array = Traffic.along(a.link.pts, a.link.cum, a.s + a.v * t_)
+				var p: Vector3 = b.global_basis.inverse() * (on[0] - on[1] * a.length * 0.5 - b.global_position)
 				var f := -p.z + b.rig.nose()
 				if absf(p.x) < 2.6 and f > 0.0 and f < 22.0:
 					if pilot.at + float(b.rig.q.front) - b.rig.nose() + maxf(0.0, f - 4.0) < out:
