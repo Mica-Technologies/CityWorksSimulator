@@ -527,7 +527,10 @@ const order = { main: 0, core: 1, major: 2, minor: 3, side: 4, industrial: 5, co
  */
 const clearOfSigns = (e, s, hw, room) => [0, 1].every((end) => (end ? e.len - s : s) - hw > (e.ends[end].stop || e.ends[end].cut || 0) + room);
 // What a style of its own has to work with: see styles/southwest.mjs.
+let streets;                // the streets without their junctions, which are not laid out yet while the lots are
 const lend = {
+	/** Whether a place is on a street, which may be wider there than where the lot began, or another one that passes. */
+	paved: (p) => (streets ||= pavement({ edges: net.edges, nodes: [] }))(p).in > 0,
 	R, lot, put, building, carPark, patch, clearOfSigns,
 	/** No drive is laid where a sign has to stand. A lot asks `clearOfSigns` first, so that it does not end up without one. */
 	driveway: (e, s, side, hw, ...more) => clearOfSigns(e, s, hw, 1) && driveway(e, s, side, hw, ...more),
@@ -545,7 +548,7 @@ const lend = {
 	/** Something solid, `f` along its front. */
 	box: (m, y, f, hw, hh, hd) => chunkAt(m).boxes.push(m[0], y, m[1], hw, hh, hd, Math.atan2(-f[0], -f[1])),
 	/** Shapes added to a building, about the middle of its foot; `far` for those that also show from far away. */
-	dress: (m, f, y, shape, far = false) => { const kit = new Shape(), c = chunkAt(m); shape(kit); stamp(c.kit, kit, m, y, f); if (far) stamp(c.far, kit, m, y, f); },
+	dress: (m, f, y, shape, far = false) => { const kit = new Shape(), c = chunkAt(m); shape(kit); stamp(c.kit, kit, m, y, f); if (far) { const plain = new Shape(); plain.far = true; shape(plain); stamp(c.far, plain, m, y, f); } },
 	/** Words on a wall: x to the right of its middle, y above the sea, z before it. `h` makes them large, and lit by themselves. */
 	sign: (t, m, f, x, y, z, w, more = {}) => { const q = add(add(m, mul(right(f), x)), mul(f, z)); chunkAt(m).labels.push({ k: 'shop', t, p: [q[0], y, q[1]].map(r2), f: f.map(r3), w: r2(w), c: R.int(0, 7), ...more }); },
 };

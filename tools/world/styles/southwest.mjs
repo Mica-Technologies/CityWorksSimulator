@@ -13,13 +13,18 @@ const RESORTS = ['THE LAST EMBER', 'PAPER COMET', 'THE TIN MOON', 'VELVET BURRO'
 const MOTELS = ['Slow Lizard Motel', 'Half Cactus Motor Inn', 'Last Shade Motel', 'Ninth Lantern Lodge', 'Lost Thimble Motel'];
 const TILE = [0.40, 0.165, 0.085], CREAM = [0.72, 0.66, 0.55], CONC = [0.47, 0.44, 0.39], DARK = [0.075, 0.07, 0.066], CAP = [0.50, 0.40, 0.29];
 const PALMS = ['tree_palm_tall_a', 'tree_palm_tall_b', 'tree_palm_tall_a'], SHADE = ['tree_paloverde', 'tree_mesquite', 'tree_paloverde'], SCRAP = [10.5, 4.3, 4.6];
+/** What grows in the yards behind the houses: figs and palms in the old city, a tall cottonwood here and there in the desert town. */
+const YARDS = { urban: ['tree_fig', 'tree_fig', 'tree_palm_tall_b', 'tree_mesquite', 'tree_palm_small'], highway: ['tree_cottonwood', 'tree_mesquite', 'tree_cottonwood'] };
+const FRONTS = { urban: ['tree_fig', 'tree_palm_small', 'tree_fig', 'tree_palm_tall_b', 'tree_fig'], highway: ['tree_mesquite', 'tree_paloverde', 'tree_cottonwood'] };
+/** Lawn and gravel as land.gdshader has them, for a yard seen from far off. */
+const LAWN = [0.075, 0.095, 0.034], STONE = [[0.255, 0.19, 0.12], [0.20, 0.18, 0.155], [0.245, 0.144, 0.098], [0.158, 0.111, 0.074]];
 const CRANES = [[0.13, 0.30, 0.42], [0.52, 0.36, 0.08], [0.46, 0.46, 0.44], [0.13, 0.30, 0.42], [0.40, 0.13, 0.08]];
 const BOXES = [[0.36, 0.10, 0.07], [0.09, 0.19, 0.33], [0.45, 0.24, 0.07], [0.12, 0.27, 0.19], [0.50, 0.49, 0.46], [0.28, 0.14, 0.10], [0.17, 0.30, 0.36], [0.55, 0.44, 0.16]];
 
 // -------------------------------------------------------------- what is added to the plain walls of a building
 const face = (kit, pts, c, rough, out) => { const n = faceNormal(...pts), q = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts; kit.get('flat').quad(q[0], q[1], q[2], q[3], Array(4).fill([c[0], c[1]]), [c[2], rough]); };
-/** A band along the top of the walls. */
-const coping = (kit, hw, hd, h, c = CAP, t = 0.12, high = 0.28) => { for (const [a, b, x, z] of [[-hw - t, -hd - t, hw + t, -hd + 0.3], [-hw - t, hd - 0.3, hw + t, hd + t], [-hw - t, -hd, -hw + 0.3, hd], [hw - 0.3, -hd, hw + t, hd]]) kit.b(a, h - high, b, x, h + 0.06, z, c, 0.85, ''); };
+/** A band along the top of the walls. A narrow one is not seen from far off. */
+const coping = (kit, hw, hd, h, c = CAP, t = 0.12, high = 0.28) => { if (kit.far && high < 0.3) return; for (const [a, b, x, z] of [[-hw - t, -hd - t, hw + t, -hd + 0.3], [-hw - t, hd - 0.3, hw + t, hd + t], [-hw - t, -hd, -hw + 0.3, hd], [hw - 0.3, -hd, hw + t, hd]]) kit.b(a, h - high, b, x, h + 0.06, z, c, 0.85, ''); };
 /** The covered walk along a strip of shops: posts, a deep edge and a lean-to of tiles over it. */
 const arcade = (kit, hw, hd, tiles) => {
 	const z = -hd - 2.7, n = Math.max(2, Math.round(hw * 2 / 6.8));
@@ -34,8 +39,8 @@ const arcade = (kit, hw, hd, tiles) => {
 const turret = (kit, x, hd, h, w = 3, c = CREAM) => { kit.b(x - w, 0, -hd - 0.55, x + w, h, -hd + 2.2, c, 0.9, 'u'); const e = 0.45, t = h + w * 0.42, A = [x - w - e, h, -hd - 0.55 - e], B = [x + w + e, h, -hd - 0.55 - e], C = [x + w + e, h, -hd + 2.2 + e], D = [x - w - e, h, -hd + 2.2 + e], z = -hd + 0.82, L = [x - w * 0.55, t, z], M = [x + w * 0.55, t, z]; face(kit, [A, B, M, L], TILE, 4.85, [0, 1, -1]); face(kit, [C, D, L, M], TILE, 4.85, [0, 1, 1]); face(kit, [B, C, M, M], TILE, 4.85, [1, 1, 0]); face(kit, [D, A, L, L], TILE, 4.85, [-1, 1, 0]); face(kit, [A, B, C, D], CREAM, 0.9, [0, -1, 0]); };
 /** Cloth over the windows of a front. */
 const awnings = (kit, hw, hd, c, every = 3) => { const n = Math.floor(hw * 2 / every); for (let i = 0; i < n; i++) { const x = -hw + (hw * 2 / n) * (i + 0.5), w = every * 0.42; face(kit, [[x - w, 2.75, -hd - 1.1], [x + w, 2.75, -hd - 1.1], [x + w, 3.35, -hd], [x - w, 3.35, -hd]], c, 0.95, [0, 1, -1]); face(kit, [[x - w, 2.74, -hd - 1.1], [x + w, 2.74, -hd - 1.1], [x + w, 3.34, -hd], [x - w, 3.34, -hd]], c.map((v) => v * 0.6), 0.95, [0, -1, 1]); kit.b(x - w, 2.55, -hd - 1.12, x + w, 2.76, -hd - 1.09, c, 0.95, ''); } };
-/** The open walk past the rooms of a motel's upper floor. */
-const gallery = (kit, hw, hd, h) => { const z = -hd - 1.7; for (const y of [2.95, h - 0.05]) kit.b(-hw, y - 0.16, z, hw, y, -hd, y > 4 ? [0.55, 0.5, 0.42] : CONC, 0.9, ''); kit.b(-hw, 3.9, z, hw, 3.97, z + 0.05, DARK, 0.5, ''); for (let x = -hw + 0.1; x <= hw; x += 4.2) kit.b(x - 0.06, 0, z, x + 0.06, h - 0.2, z + 0.12, DARK, 0.5); for (let x = -hw + 0.3; x < hw; x += 0.7) kit.b(x, 2.95, z + 0.01, x + 0.03, 3.9, z + 0.04, DARK, 0.5, 'tu'); for (const s of [-1, 1]) for (let i = 0; i < 7; i++) kit.b(s * (hw + 0.6) - 0.6, i * 0.42, z + 0.2 + (6 - i) * 0.5 - 2.6, s * (hw + 0.6) + 0.6, i * 0.42 + 0.1, z + 0.75 + (6 - i) * 0.5 - 2.6, CONC, 0.9, ''); };
+/** The open walk past the rooms of a motel's upper floor: from far off only its two decks. */
+const gallery = (kit, hw, hd, h) => { const z = -hd - 1.7; for (const y of [2.95, h - 0.05]) kit.b(-hw, y - 0.16, z, hw, y, -hd, y > 4 ? [0.55, 0.5, 0.42] : CONC, 0.9, ''); if (kit.far) return; kit.b(-hw, 3.9, z, hw, 3.97, z + 0.05, DARK, 0.5, ''); for (let x = -hw + 0.1; x <= hw; x += 4.2) kit.b(x - 0.06, 0, z, x + 0.06, h - 0.2, z + 0.12, DARK, 0.5); for (let x = -hw + 0.3; x < hw; x += 0.7) kit.b(x, 2.95, z + 0.01, x + 0.03, 3.9, z + 0.04, DARK, 0.5, 'tu'); for (const s of [-1, 1]) for (let i = 0; i < 7; i++) kit.b(s * (hw + 0.6) - 0.6, i * 0.42, z + 0.2 + (6 - i) * 0.5 - 2.6, s * (hw + 0.6) + 0.6, i * 0.42 + 0.1, z + 0.75 + (6 - i) * 0.5 - 2.6, CONC, 0.9, ''); };
 /** The deep roof before the doors of a large hotel. */
 const porte = (kit, hd, w, c) => { kit.b(-w, 6.2, -hd - 17, w, 7.4, -hd + 0.5, c, 0.7, ''); kit.b(-w - 0.3, 7.4, -hd - 17.3, w + 0.3, 7.65, -hd + 0.5, [0.60, 0.44, 0.20], 0.4, ''); for (const x of [-w + 1.2, w - 1.2]) for (const z of [-hd - 15.6, -hd - 8]) kit.b(x - 0.7, 0, z - 0.7, x + 0.7, 6.2, z + 0.7, [0.52, 0.45, 0.36], 0.8); };
 
@@ -50,13 +55,13 @@ function lots(H, e, side, start, stop) {
 		const at = (o, along = 0) => add(add(p, mul(out, walk + o)), mul(d, along));
 		/** The height of the ground there: from the sidewalk it falls away over the first meters (sideStrips in build.mjs). */
 		const over = (v) => H.roadY(v) + Math.max(0, 0.18 - 0.038 * Math.max(0, (v[0] - p[0]) * out[0] + (v[1] - p[1]) * out[1] - walk));
-		const L = H.land(at(12, 6)), q = { H, e, s, side, start, stop, at, f, d, out, walk, over };
+		const L = H.land(at(12, 6)), q = { H, L, e, s, side, start, stop, at, f, d, out, walk, over };
 		if (L === 'suburb' && big) s += barrier(q);
 		else if (L === 'suburb') s += home(q, ['house_tile_a', 'house_tile_b', 'house_tile_c', 'house_tile_a', 'house_desert_b'], 6.5, true);
-		else if (L === 'urban' && !big) s += R() < 0.13 ? home(q, ['house_flats_a', 'house_flats_b'], 4.5, false) : home(q, ['house_bungalow_a', 'house_bungalow_b', 'house_bungalow_a', 'house_desert_c'], 5.5, false);
+		else if (L === 'urban' && !big) s += R() < 0.13 ? home(q, ['house_flats_a', 'house_flats_b'], 4.5, false) : home(q, ['house_bungalow_c', 'house_bungalow_a', 'house_bungalow_d', 'house_bungalow_c', 'house_bungalow_b'], 5.5, false);
 		else if (L === 'urban' || L === 'retail') s += strip(q, L === 'retail');
 		else if (L === 'downtown') s += block(q, false);
-		else if (L === 'highway') s += big ? (R() < 0.34 ? motel(q) : block(q, true)) : home(q, ['house_desert_a', 'house_desert_c', 'house_mobile', 'house_desert_b'], 9, false);
+		else if (L === 'highway') s += big ? (R() < 0.34 ? motel(q) : block(q, true)) : home(q, ['house_desert_d', 'house_mobile', 'house_desert_e', 'house_desert_d', 'house_desert_c', 'house_desert_a'], 9, false);
 		else if (L === 'office') s += offices(q);
 		else if (L === 'industrial') s += shed(q, false);
 		else if (L === 'port') s += R() < 0.45 ? shed(q, true) : stacks(q);
@@ -72,7 +77,7 @@ const clearOf = ({ H, f, at, s, stop }, hw, o, hd, slack = 5) => { const m = at(
 /** Gravel, colored stone or a small lawn on one piece of ground. `lawn` is the chance of grass. */
 const yard = (q, m, hw, hd, lawn, tone = q.H.R()) => q.H.patch(m, q.f, hw, hd, 'grass', 0.03, q.H.R() < lawn ? -1 : tone, q.over, 0);
 /** Low plants in a strip. */
-const planting = (H, q, o, along) => { const p = q.at(o, along), k = H.R(); H.put(k < 0.42 ? 'agave' : k < 0.8 ? 'bush' : 'scrub_rocks', p, q.over(p) - 0.03, [Math.cos(k * 40), Math.sin(k * 40)], H.R.range(0.7, 1.25), H.R.pick([[0.9, 0.95, 0.85], [1.15, 1.0, 0.7], [0.8, 0.95, 0.95]])); };
+const planting = (H, q, o, along) => { const p = q.at(o, along), k = H.R(); if (H.paved(p)) return; H.put(k < 0.42 ? 'agave' : k < 0.8 ? 'bush' : 'scrub_rocks', p, q.over(p) - 0.03, [Math.cos(k * 40), Math.sin(k * 40)], H.R.range(0.7, 1.25), H.R.pick([[0.9, 0.95, 0.85], [1.15, 1.0, 0.7], [0.8, 0.95, 0.95]])); };
 /** A wall of blocks from a to b, in pieces that step with the ground. */
 function wall(H, a, b, h, c) {
 	const L = dist(a, b), n = Math.max(1, Math.round(L / 6)), d = mul(add(b, mul(a, -1)), 1 / (L || 1));
@@ -119,21 +124,24 @@ function home(q, kinds, set, walled) {
 	}
 	// Gravel in one color to a lot; here and there somebody still waters a lawn.
 	if (set < 12) {
-		yard(q, at(set / 2 + 0.3, W), W, set / 2 - 0.2, 0);
+		// In the old city most people water; in the desert town next to nobody, and the stones are darker.
+		const water = q.L === 'urban' ? 0.72 : q.L === 'highway' ? 0.06 : walled ? 0.25 : 0.35, tone = q.L === 'highway' ? R.range(0.56, 1) : R(), ym = at(set / 2 + 0.3, W);
+		yard(q, ym, W, set / 2 - 0.2, 0, tone);
 		// Beside the drive, not under it: blades of grass would come up through the slab.
 		const from = side * x > 0 ? 0 : W + side * x + wide + 0.2, to = side * x > 0 ? W + side * x - wide - 0.2 : W * 2;
-		if (!flats && to - from > 3 && R() < (walled ? 0.25 : 0.35)) H.patch(at(set / 2 + 0.3, (from + to) / 2), f, (to - from) / 2 - 0.1, set / 2 - 0.4, 'grass', 0.045, -1, q.over, 0);
+		if (!flats && to - from > 3 && R() < water) { const g = at(set / 2 + 0.3, (from + to) / 2); H.patch(g, f, (to - from) / 2 - 0.1, set / 2 - 0.4, 'grass', 0.045, -1, q.over, 0); farYard(H, g, f, (to - from) / 2 - 0.1, set / 2 - 0.4, LAWN); }
+		else farYard(H, ym, f, W, set / 2 - 0.2, STONE[tone < 0.3 ? 0 : tone < 0.55 ? 1 : tone < 0.8 ? 2 : 3]);
 	}
 	if (whole) {
 		lot(at(set + hd + yardD / 2, W), f, W - 0.3, hd + yardD / 2 - 0.3, true);
 		const back = set + hd * 2 + yardD - 0.6, b = R.pick(BLOCK);
 		if (walled || R() < 0.4) { wall(H, at(back, 0), at(back, W * 2), 1.85, b); wall(H, at(set + hd, 0), at(back, 0), 1.85, b); wall(H, at(set + hd, W * 2), at(back, W * 2), 1.85, b); }
 		if (walled && R() < 0.22) pool(H, at(set + hd * 2 + yardD * 0.45, W + R.range(-2, 2)), f, y);
-		else if (R() < 0.6) H.tree(at(set + hd * 2 + yardD * 0.55, R.range(3, W * 2 - 3)), [...SHADE, 'tree_palm_small', 'tree_palm_tall_b']);
+		else if (R() < (q.L === 'urban' ? 0.8 : q.L === 'highway' ? 0.4 : 0.6)) H.tree(at(set + hd * 2 + yardD * 0.55, R.range(3, W * 2 - 3)), YARDS[q.L] || [...SHADE, 'tree_palm_small', 'tree_palm_tall_b']);
 	}
 	const n = set > 12 ? 9 : 5;
 	for (let k = 0; k < n; k++) planting(H, q, R.range(0.8, set - 0.8), W + (R() < 0.5 ? -1 : 1) * R.range(0.3, 1) * W - (x > 0 ? side * 2 : -side * 2));
-	if (R() < 0.45) { const t = at(R.range(2, set - 1.5), W - side * Math.sign(x) * R.range(2.5, W - 1.5)); if (lot(t, f, 1.1, 1.1)) H.tree(t, ['tree_palm_small', 'tree_paloverde', 'tree_palm_small', 'tree_mesquite', 'tree_palm_date']); }
+	if (R() < (q.L === 'urban' ? 0.75 : q.L === 'highway' ? 0.25 : 0.45)) { const t = at(R.range(2, set - 1.5), W - side * Math.sign(x) * R.range(2.5, W - 1.5)); if (lot(t, f, 1.1, 1.1)) H.tree(t, FRONTS[q.L] || ['tree_palm_small', 'tree_paloverde', 'tree_palm_small', 'tree_mesquite', 'tree_palm_date']); }
 	if (R() < 0.5) { const t = add(c, add(mul(right(f), (hw - 0.1) * (x > 0 ? -1 : 1)), mul(f, hd - 3.4))); put('cart', t, y, f, 1, R.pick([[0.05, 0.10, 0.17], [0.07, 0.15, 0.08], [0.09, 0.09, 0.10]])); }
 	if (R() < 0.3 && set < 12) {
 		// Behind the kerb, also where there is no verge, by the street as it runs at that end of the lot.
@@ -155,7 +163,9 @@ function strip(q, wide) {
 	if (!m) return 6;
 	H.lot(m, f, hw, hd, true);
 	const h = large ? R.range(7.5, 9.5) : 6.1, shop = R.pick(large ? BIG : SHOPS), top = H.building(m, f, hw, hd, h, large ? 10 : 8, large ? { name: shop, sign: h - 1.5 } : {}), tiles = R() < 0.6;
-	H.dress(m, f, top, (k) => { if (large) { coping(k, hw, hd, h); for (const x of [-7.5, 7.5]) k.b(x - 0.7, 0, -hd - 0.8, x + 0.7, h + 0.5, -hd, CAP, 0.9, 'u'); k.b(-8.2, 4.0, -hd - 3.2, 8.2, 4.5, -hd, CREAM, 0.9, ''); } else { arcade(k, hw, hd, tiles); coping(k, hw, hd, h); turret(k, R() < 0.5 ? -hw + 3.2 : 0, hd, 7.4); if (hw > 20) turret(k, hw - 3.2, hd, 7.4); } }, true);
+	// Said once: the shape is made twice, near and for far off.
+	const corner = !large && R() < 0.5;
+	H.dress(m, f, top, (k) => { if (large) { coping(k, hw, hd, h); for (const x of [-7.5, 7.5]) k.b(x - 0.7, 0, -hd - 0.8, x + 0.7, h + 0.5, -hd, CAP, 0.9, 'u'); k.b(-8.2, 4.0, -hd - 3.2, 8.2, 4.5, -hd, CREAM, 0.9, ''); } else { arcade(k, hw, hd, tiles); coping(k, hw, hd, h); turret(k, corner ? -hw + 3.2 : 0, hd, 7.4); if (hw > 20) turret(k, hw - 3.2, hd, 7.4); } }, true);
 	if (!large) for (let x = -hw + 4; x < hw - 3; x += 7.6) H.sign(x === -hw + 4 ? shop : R.pick(SHOPS), m, f, x + 1, top + 5.62, hd + 0.62, 6.4, { ink: 1 });
 	// It begins where the ground has come down to the level of the lots.
 	if (H.carPark(at((front + 3.6) / 2, hw), f, hw + 2, (front - 6) / 2)) H.driveway(e, s + hw, side, 3.8, walk + 5.2, 'asphalt');
@@ -166,7 +176,9 @@ function strip(q, wide) {
 		if (R() < 0.55) H.tree(at(1.2 + more, x), PALMS); else planting(H, q, 1.1 + more, x);
 	}
 	if (H.backLot(q, hw * 2 + 5.4, front + hd * 2, shop)) return hw * 2 + 9 + R.range(6, 14);
-	if (R() < 0.5) H.put('dumpster', at(front + hd * 2 + 1.1, hw * 1.6), H.roadY(at(front + hd * 2 + 1.1, hw * 1.6)), mul(f, -1), 1, [0.10, 0.16, 0.12]);
+	// Behind the shops, unless an alley runs there.
+	const bin = at(front + hd * 2 + 1.1, hw * 1.6);
+	if (R() < 0.5 && !H.paved(bin)) H.put('dumpster', bin, H.roadY(bin), mul(f, -1), 1, [0.10, 0.16, 0.12]);
 	return hw * 2 + R.range(6, 14);
 }
 /** Buildings wall to wall at the sidewalk: a city's middle, or the few blocks that a highway town calls downtown. */
@@ -335,14 +347,15 @@ function grove(H, m, f, hw, hd) {
 function courts(H, m, f, hw, hd) {
 	const { R } = H, q = around(H, m, f);
 	H.patch(m, f, hw, 6, 'grass', 0.045, -1, H.roadY, 0);
+	farYard(H, m, f, hw, 6, LAWN);
 	for (const s of [-1, 1]) { const g = mul(f, s), c = q.at(0, -s * (hd - 4)); H.dress(c, g, H.building(c, g, hw - 1.5, 4, 6.6, 14, {}), (k) => { gallery(k, hw - 1.5, 4, 6.6); coping(k, hw - 1.5, 4, 6.6, TILE); }, true); }
-	for (const a of [-0.7, 0, 0.7]) H.tree(q.at(a * hw, R.range(-1.5, 1.5)), a ? SHADE : ['tree_palm_date'], undefined, 0.15);
+	for (const a of [-0.7, 0, 0.7]) H.tree(q.at(a * hw, R.range(-1.5, 1.5)), a ? ['tree_fig'] : ['tree_palm_date'], undefined, 0.15);
 }
 /** What lies behind the old houses: grass that somebody waters, or packed earth, under a tree or two. */
 function backyard(H, m, f, hw, hd) {
 	const { R } = H, q = around(H, m, f);
-	if (R() < 0.6) H.patch(m, f, hw * R.range(0.6, 1), hd * R.range(0.6, 1), 'grass', 0.04, -1, H.roadY, 0);
-	for (const a of [-0.55, 0.55]) if (R() < 0.8) H.tree(q.at(a * hw, R.range(-0.6, 0.6) * hd), R() < 0.75 ? SHADE : ['tree_palm_small', 'tree_palm_date'], undefined, 0.2);
+	if (R() < 0.6) { const w = hw * R.range(0.6, 1), d = hd * R.range(0.6, 1); H.patch(m, f, w, d, 'grass', 0.04, -1, H.roadY, 0); farYard(H, m, f, w, d, LAWN); }
+	for (const a of [-0.55, 0.55]) if (R() < 0.8) H.tree(q.at(a * hw, R.range(-0.6, 0.6) * hd), R() < 0.75 ? ['tree_fig', 'tree_fig', 'tree_mesquite'] : ['tree_palm_small', 'tree_palm_date'], undefined, 0.2);
 }
 /** A field of shipping boxes under cranes: what a port mostly is. */
 function field(H, m, f, hw, hd) {
@@ -431,6 +444,11 @@ function inside(H, edges, HALF) {
 /** A quay crane as a few beams: its boom over the water is what one sees of a port from anywhere. */
 function quayFar(k) { const c = [0.36, 0.40, 0.42]; for (const x of [-8, 8]) for (const z of [-9, 9]) k.b(x - 0.7, 0, z - 0.7, x + 0.7, 36, z + 0.7, c, 0.6, ''); k.b(-1.6, 35, -56, 1.6, 38, 24, c, 0.6, ''); k.b(-0.7, 38, -8, 0.7, 58, -6, c, 0.6, ''); }
 const UP = [0, 1, 0];
+/** The ground before a house, as one flat piece: a little higher than it lies, for the ground is coarse there. */
+function farYard(H, m, f, hw, hd, c) {
+	const r = right(f), y = Math.max(...[[-1, -1], [1, 1], [1, -1], [-1, 1]].map(([a, b]) => H.roadY(add(add(m, mul(r, a * hw)), mul(f, b * hd))))) + 0.2, q = (a, b) => { const p = add(add(m, mul(r, a * hw)), mul(f, b * hd)); return [p[0], y, p[1]]; };
+	H.chunkAt(m).far.get('flat').quad(q(-1, 1), q(1, 1), q(1, -1), q(-1, -1), Array(4).fill([c[0], c[1]]), [c[2], 1], UP);
+}
 /** The ground of the hotels, and as far past their district as one of them can reach. */
 const byHotels = (H, [x, z], L) => L === 'resort' || (L !== 'rural' && [[-90, 0], [90, 0], [0, -90], [0, 90]].some(([a, b]) => H.land([x + a, z + b]) === 'resort'));
 function farBox(kit, m, f, hw, hd, y, h, c, roof = c, open = false) {
@@ -462,14 +480,17 @@ export default {
 		const L = H.land(e.path.at(e.len / 2)), { R } = H, big = ['major', 'main', 'minor'].includes(e.cls), old = L === 'urban' && hash2(e.name.length, e.name.charCodeAt(1), 6) < 0.6;
 		if (e.sec.verge < 0.9 && e.sec.walk < 3) return;
 		const palms = L === 'resort' ? ['tree_palm_date'] : big || old ? PALMS : null, step = L === 'resort' ? 13 : palms ? 17 : 0;
-		if (L === 'rural' || L === 'port' || (L === 'highway' && !big)) return;
-		for (const side of [1, -1]) for (let s = a + 6; s < b - 4; s += step || R.range(18, 40)) {
+		if (L === 'rural' || L === 'port') return;
+		// Out in the desert few streets have trees, and those have a row of cottonwoods.
+		if (L === 'highway' && !big && hash2(e.name.length, e.name.charCodeAt(0), 12) > 0.3) return;
+		const small = L === 'urban' ? ['tree_fig'] : L === 'highway' ? ['tree_cottonwood'] : SHADE;
+		for (const side of [1, -1]) for (let s = a + 6; s < b - 4; s += step || (L === 'urban' ? R.range(11, 20) : R.range(18, 40))) {
 			const o = e.sec.verge > 0.9 ? e.sec.verge / 2 + 0.15 : 0.85;
-			if (!free(s, side, 2) || R() < (palms ? 0.12 : 0.5)) continue;
+			if (!free(s, side, 2) || R() < (palms ? 0.12 : L === 'urban' ? 0.25 : 0.5)) continue;
 			// Not where the pavement grows wider or narrower.
 			if ([-5, 5].some((d) => Math.abs(H.width(e, clamp(s + d, 0, e.len), side) - H.width(e, s, side)) > 0.3)) continue;
 			const p = spot(s, side, o);
-			if (clear(p, 5) && !(H.chunkAt(p).poles || []).some((q) => dist(q, p) < 4)) H.tree(p, palms || SHADE, topY(p), 0.1);
+			if (clear(p, 5) && !(H.chunkAt(p).poles || []).some((q) => dist(q, p) < 4)) H.tree(p, palms || small, topY(p), 0.1);
 		}
 	},
 	/** One spot of ten meters where nothing was built. Low plants come several to a piece, and stop where they are too small to see. */
@@ -490,22 +511,22 @@ export default {
 		else if (t < 0.95) low('scrub_pads', [1, 1, 1]);
 		else if (t < 0.95 + 0.045 * high) { if (free(1.6)) H.tree([x, z], ['tree_yucca_a', 'tree_yucca_b']); } else if (t > 0.99 && free(2)) H.tree([x, z], SHADE);
 	},
-	/**
-	 * First how wild the ground is, or -1 where it is watered lawn; then how much of it is packed bare. The old city is packed gray
-	 * earth, a town in the high desert stands on the desert's own sand.
-	 */
-	soil: ([x, z], D, L, H) => L === 'rural' ? [lerp(0.55 + 0.45 * smooth(0.3, 0.6, noise(x / 130, z / 130, 41)), -1, smooth(0.65, 0.9, H.damp([x, z]))), 0] : ['port', 'industrial', 'downtown'].includes(L) ? [0, 0.85] : byHotels(H, [x, z], L) ? [-1, 0] : L === 'urban' ? [0, 0.6] : [0.1, 0.15],
+	/** First how wild the ground is, or -1 where it is watered lawn; then how much of it is packed bare. */
+	soil: ([x, z], D, L, H) => L === 'rural' ? [lerp(0.55 + 0.45 * smooth(0.3, 0.6, noise(x / 130, z / 130, 41)), -1, smooth(0.65, 0.9, H.damp([x, z]))), 0] : ['port', 'industrial', 'downtown'].includes(L) ? [0, 0.85]
+		// Half green: at the hotels and the shops everywhere, in the old city more or less of it. Never below -0.5, or blades of grass come up through the paving.
+		: byHotels(H, [x, z], L) ? [-0.49, 0] : L === 'office' || L === 'retail' ? [-0.45, 0.05] : L === 'urban' ? [lerp(-0.33, -0.49, smooth(0.35, 0.6, noise(x / 70, z / 70, 31))), 0.1]
+		: L === 'highway' ? [0.1, 0.55 * smooth(0.4, 0.65, noise(x / 90, z / 90, 33))] : [0.1, 0.15],
 	/** The strip beside a street is one kind of gravel along its whole length; at the hotels it is lawn. */
 	verge: (e, L) => L === 'resort' || L === 'office' ? [-1, 0] : L === 'rural' ? [0.05, 0] : [hash2(e.name.length, e.name.charCodeAt(0), 8), 0],
 	/** A palm is a line with a tuft on it, and the desert's own trees are wide and low. */
 	far(L, [x, z, y, s, kind = ''], k, g, sh) {
-		const palm = kind.startsWith('tree_palm'), H = { tree_palm_tall_a: 17, tree_palm_tall_b: 13, tree_palm_date: 8.4, tree_palm_small: 3.6, tree_cottonwood: 13, tree_yucca_a: 5.2, tree_yucca_b: 3.8 }[kind] || 5.4, h = H * s;
+		const palm = kind.startsWith('tree_palm'), H = { tree_palm_tall_a: 17, tree_palm_tall_b: 13, tree_palm_date: 8.4, tree_palm_small: 3.6, tree_cottonwood: 13, tree_fig: 7.4, tree_yucca_a: 5.2, tree_yucca_b: 3.8 }[kind] || 5.4, h = H * s;
 		const lump = (y0, high, w, tone) => {
 			const top = L.vert([x, y0 + high, z], [0, 1, 0], [sh, tone]), bot = L.vert([x, y0, z], [0, -1, 0], [sh * 0.6, tone]);
 			const ring = [0, 1, 2, 3].map((q) => { const a = q * Math.PI / 2 + k; return L.vert([x + Math.cos(a) * w, y0 + high * 0.5, z + Math.sin(a) * w], [Math.cos(a) * 0.9, 0.4, Math.sin(a) * 0.9], [sh, tone]); });
 			for (let q = 0; q < 4; q++) { L.tri(top, ring[q], ring[(q + 1) % 4]); L.tri(bot, ring[(q + 1) % 4], ring[q]); }
 		};
-		if (!palm) return lump(y + h * 0.42, h * 0.62, (kind === 'tree_cottonwood' ? 4.6 : kind.startsWith('tree_yucca') ? 1.3 : 3.0) * s * g, 0.12);
+		if (!palm) return lump(y + h * 0.42, h * 0.62, (kind === 'tree_cottonwood' ? 4.6 : kind === 'tree_fig' ? 3.3 : kind.startsWith('tree_yucca') ? 1.3 : 3.0) * s * g, 0.12);
 		const w = kind === 'tree_palm_date' ? 0.34 : 0.2;
 		for (const [a, b] of [[w, 0], [0, w]]) for (const q of [1, -1]) L.quad([x - a * q, y + h, z - b * q], [x + a * q, y + h, z + b * q], [x + a * q, y, z + b * q], [x - a * q, y, z - b * q], Array(4).fill([1, 1]), [0, 0], [b * q / w, 0, -a * q / w]);
 		lump(y + h - (kind.includes('tall') ? 1.9 : 1.2) * s, (kind.includes('tall') ? 3.2 : 2.6) * s, (kind.includes('tall') ? 1.55 : kind === 'tree_palm_date' ? 3.0 : 1.6) * s * Math.sqrt(g), 0.05);
