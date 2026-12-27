@@ -309,6 +309,48 @@ func _parked() -> void:
 	CarView.parked = now.values()
 
 
+var keeps: Array[Callable] = []     # each says of a place whether the car parked there is somebody's job: that one stays
+
+## Takes away the parked cars whose middle is in a box on the ground, until this part of the city is loaded again. Says
+## how many there were.
+func clear_parked(where: Transform3D, size: Vector2) -> int:
+	var back := where.affine_inverse()
+	var n := 0
+	for k: Vector2i in _near:
+		if not _near[k] is Node3D or not Rect2(k.x * chunk - half, k.y * chunk - half, chunk, chunk).grow(size.length()).has_point(Vector2(where.origin.x, where.origin.z)):
+			continue
+		for kind: String in PARKED:
+			var mmi: MultiMeshInstance3D = _near[k].get_node_or_null("car_" + kind)
+			if mmi == null:
+				continue
+			var data: PackedFloat32Array = mmi.get_meta("data")
+			var some := false
+			for i in data.size() / 16:
+				var o := i * 16
+				var at := Vector3(data[o + 3], data[o + 7], data[o + 11])
+				var p := back * at
+				if absf(p.x) > size.x / 2.0 or absf(p.z) > size.y / 2.0 or absf(p.y) > 6.0:
+					continue
+				if keeps.any(func(q: Callable) -> bool: return q.is_valid() and q.call(at)):
+					continue
+				some = true
+				n += 1
+				# So far down that nobody comes near it.
+				data[o + 7] -= 5000.0
+				_move(mmi, i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 5000, 0)))
+				_close_up.erase([k, kind, i])
+				for b in _near[k].get_children():
+					if b is StaticBody3D and b.has_meta("boxes"):
+						for s: int in (b as StaticBody3D).get_shape_owners():
+							if (b as StaticBody3D).shape_owner_get_transform(s).origin.distance_to(at + Vector3(0, 0.78, 0)) < 0.05:
+								(b as StaticBody3D).shape_owner_set_disabled(s, true)
+			if some:
+				mmi.set_meta("data", data)
+	if n > 0:
+		CarView.parked = _close_up.values()
+	return n
+
+
 static func _placed(data: PackedFloat32Array, o: int) -> Transform3D:
 	return Transform3D(Basis(Vector3(data[o], data[o + 4], data[o + 8]), Vector3(data[o + 1], data[o + 5], data[o + 9]), Vector3(data[o + 2], data[o + 6], data[o + 10])), Vector3(data[o + 3], data[o + 7], data[o + 11]))
 

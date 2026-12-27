@@ -232,7 +232,17 @@ func obey(st: Dictionary) -> void:
 		"clear", "rolls":
 			await wait(3.0)
 			return
-		"line_up":
+		"hand":
+			c.lend_a_hand()
+			await wait(2.0)
+			return
+		"fetch":
+			await c.to_yard()
+			return
+		"flatbed":
+			c.swap()
+			return
+		"line_up", "ahead":
 			var way := c.parking()
 			c._drive_off(way[0])
 			c.truck.put(way[0], way[1])

@@ -222,6 +222,7 @@ func _cab() -> void:
 	_rim.position = Vector3(-0.74, 1.13, n + 0.84)
 	rig.add_child(_rim)
 	DashDials.put(self, rig, Vector3(-0.74, 1.17, n + 0.47) + Basis(Vector3.RIGHT, -0.55) * Vector3(0, 0, 0.053), 0.55)
+	BusDash.put(self, n)
 	_dash = Label3D.new()
 	_dash.font = UI.mono_font()
 	_dash.font_size = 40
