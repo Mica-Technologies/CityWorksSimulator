@@ -24,7 +24,7 @@ func how() -> String:
 			"hold": return "{hands} for your hands, point at it, hold {work}"
 			"tic": return "{gauge} for the thermal camera, and look at it"
 			"mask": return "{down}"
-			"spray": return "Hold the left mouse button and sweep. {crouch} to stay low"
+			"spray": return "Hold {left_mouse} and sweep. {crouch} to stay low"
 			"go": return "Walk there"
 			"lights": return "{engine_lights}"
 			"siren": return "{engine_siren}"

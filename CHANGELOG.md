@@ -12,6 +12,20 @@ What has landed since the second pre-release.
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+- You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
+  hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
+- The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
+  don't need
+- The map can be worked from the keyboard: arrows to move, plus and minus to zoom, Enter to pick a signal
+
+### Better
+
+- With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
+  top of each other
+- The end-of-call report and the Play together page scroll when they don't fit on the screen
+- The pause page says when your career was last saved. If saving fails when you quit, the game stays open and tells you, and a host
+  is asked first when leaving would close the company for others
+- Your own call has a white ring round it on the map, and signals hit by a storm have a letter, so color isn't all there is to go by
 
 ### Fixed
 
@@ -29,6 +43,8 @@ What has landed since the second pre-release.
 - **Fire alarms:** people on their way out of a building no longer push you off your spot or get between your meter and what
   you hold it on. A meter that isn't on anything shows "-- V" and not "0 V", which looked like a dead wire
 - **Fire alarms:** the walk-through no longer points you at a breaker in the building next door
+- In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
+- After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
 
 ### Easier to follow
 
