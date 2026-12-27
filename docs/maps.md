@@ -71,6 +71,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `trades` | the trades the map offers. Without it, all of them. A trade also needs what it works on: `radio`, `cell`, `transit` or `metro` |
 | `agency` | who does what: `state`, `city`, `hospital`, and the company of a trade by the trade's id |
 | `playable` | `false` for a map that only the tools and tests use: it is not in the list of maps, nor in a release |
+| `early` | `true` for a map that is still being worked on: the front page says so beside its name |
 | `equipment` | the signal hardware: `southwest`, or left out for the first map's. The build needs it too, so build the map again after a change. See [Signal hardware by region](#signal-hardware-by-region) |
 | `apart` | `true` for a map that is a download of its own and does not come with the game: see [below](#a-map-that-is-a-download-of-its-own) |
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |

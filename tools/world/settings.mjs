@@ -85,7 +85,7 @@ export function settings(MAP, { seed, chunk, signals }) {
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, crosswalks: MAP.crosswalks, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
 		...(units ? { units, yours } : {}), ...(MAP.bases ? { bases } : {}), ...(MAP.livery ? { livery: MAP.livery } : {}),
 		...(MAP.equipment && { equipment: MAP.equipment }),
-		...(MAP.playable === false && { playable: false }), ...(MAP.apart && { apart: true }),
+		...(MAP.playable === false && { playable: false }), ...(MAP.early && { early: true }), ...(MAP.apart && { apart: true }),
 		...(MAP.trash && { trash: MAP.trash }),
 		// Only where a map gives them: how its power and its water are laid.
 		power: MAP.power, water: MAP.water,

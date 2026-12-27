@@ -1382,7 +1382,7 @@ func _map_picker(v: VBoxContainer) -> bool:
 	var o := OptionButton.new()
 	o.name = "Maps"
 	for i in maps.size():
-		o.add_item(Maps.titled(maps[i]))
+		o.add_item(Maps.titled(maps[i]) + (" (early look)" if maps[i].get("early", false) else ""))
 		if maps[i].id == game.main.map.id:
 			o.select(i)
 	o.item_selected.connect(func(i: int) -> void:
@@ -1392,6 +1392,8 @@ func _map_picker(v: VBoxContainer) -> bool:
 	row.add_child(o)
 	if game.main.map.get("about", "") != "":
 		v.add_child(_words(game.main.map.about, 18, UI.MUTED))
+	if game.main.map.get("early", false):
+		v.add_child(_words("This is an early look. We're still working on this city, and some radio calls have captions but no voice yet.", 18, UI.MUTED))
 	return true
 
 
