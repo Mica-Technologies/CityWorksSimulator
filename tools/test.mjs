@@ -280,7 +280,8 @@ if (share === 1 && !wanted && await run('map-testlook', [path.join(root, 'tools/
 if (share === 1 && !wanted) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('kerbs', [path.join(root, 'tools/world/kerbs_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
-if (share === 1 && !wanted) await run('voices', [path.join(root, 'tools/voice/build.mjs'), '--check'], { program: process.execPath, before: [] });
+// For every map that is built here.
+if (share === 1 && !wanted) for (const id of fs.readdirSync(path.join(root, 'game/maps')).filter((d) => fs.existsSync(path.join(root, 'game/maps', d, 'world.json')))) await run(id === 'merrimack' ? 'voices' : 'voices-' + id, [path.join(root, 'tools/voice/build.mjs'), '--check', id], { program: process.execPath, before: [] });
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();
