@@ -12,6 +12,8 @@ func _ready() -> void:
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(GameState.args.shot))
 	var folk := []
 	var over := 0
+	# A count of a city that is half there would pass whatever it holds.
+	var wait := 180000 if GameState.args.has("tally") else 30000
 	var cam := Camera3D.new()
 	cam.far = 6000.0
 	cam.near = 0.05
@@ -51,11 +53,14 @@ func _ready() -> void:
 		var t := Time.get_ticks_msec()
 		while not main.world.settled(GameState.view_chunks - 2) or not main.world.idle():
 			await get_tree().process_frame
-			if Time.get_ticks_msec() - t > 30000:
+			if Time.get_ticks_msec() - t > wait:
 				print("slow to load: ", s.name)
 				break
-		while not main.premises.settled() and Time.get_ticks_msec() - t < 30000:
+		while not main.premises.settled() and Time.get_ticks_msec() - t < wait:
 			await get_tree().process_frame
+		if GameState.args.has("most") and Time.get_ticks_msec() - t > wait:
+			print("FAIL %s: not all of it was there" % s.name)
+			over += 1
 		if s.has("place"):
 			# Heights and places are the building plan's own.
 			var pl: Premises.Place = main.premises.find(s.place)
