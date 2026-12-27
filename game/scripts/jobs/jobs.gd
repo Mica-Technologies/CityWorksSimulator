@@ -614,6 +614,20 @@ static func left_wrong(s: SignalSite) -> Array[String]:
 		out.append("No phase left on OMIT")
 	if p.mode != "TOD":
 		out.append("Controller back on its day plan")
+	for q in unheard(s):
+		out.append("Phase %d on recall while its detector is marked FAILED" % q if s.ctl.detectors.any(func(d: Dictionary) -> bool: return d.phase == q and d.get("open_loop", false)) else "No working detector marked FAILED")
+	return out
+
+
+## Phases with a detector the controller has been told not to hear, and no recall to give them a green without it:
+## whoever waits over that detector waits for good.
+static func unheard(s: SignalSite) -> Array[int]:
+	var out: Array[int] = []
+	var p := s.ctl.prog
+	for d: Dictionary in s.ctl.detectors:
+		var q := int(d.phase)
+		if d.get("failed", false) and p.in_use[q] and not (p.recall[q] or p.soft_recall[q] or p.max_recall[q]) and not q in out:
+			out.append(q)
 	return out
 
 
