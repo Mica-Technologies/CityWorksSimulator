@@ -924,6 +924,7 @@ func _as_told(wr: Wreck) -> void:
 	at.y = game.main.world.ground(at, at.y - 1.0, at.y + 2.0) + 0.05
 	wr.global_transform = Transform3D(Basis.looking_at(active.car.way), at)
 	wr.view.set_instance_color(0, active.car.paint)
+	game.enforcement.street.take(str(active.car.plate))
 	_tell_caller("hooked")
 
 

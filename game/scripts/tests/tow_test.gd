@@ -1216,6 +1216,7 @@ func _ticketed(game: Game) -> void:
 		if kind != "clean":
 			continue
 		# The city's own officer makes room: they are only there to be seen.
+		s.said = func(_to: int, _nr_: int, _state: String) -> void: pass
 		var plan := [[20.0, 1.5, 0.0, ""], [float(e.len) - 20.0, 1.5, 0.0, ""]]
 		street.put(CurbWarden.KEY, {"curbs": [deal.key], "cars": rows.call(of.id), "bags": [], "man": {"from": game.signals.clock, "who": 5, "plan": plan}})
 		c.called({"at": at.origin, "way": -at.basis.z, "kind": of.kind, "paint": Vehicles.PAINT[int(of.paint)], "plate": of.plate, "why": ""}, [9, 8])
