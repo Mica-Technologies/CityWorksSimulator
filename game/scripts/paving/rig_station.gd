@@ -7,9 +7,9 @@ extends RefCounted
 ## The middle of the desk's face, half its width, the floor under it; the seat; and whether there is a wheel to turn.
 const AT := {
 	"mill": [Vector3(0.62, 2.96, 0.10), 0.32, 2.23, Vector3.ZERO, false],
-	"broom": [Vector3(0.0, 1.34, -0.36), 0.30, 0.70, Vector3(0.0, 1.09, 0.38), true],
-	"paver": [Vector3(0.75, 2.42, 0.42), 0.31, 1.75, Vector3(0.75, 2.16, 1.20), false],
-	"roller": [Vector3(0.0, 2.00, -0.36), 0.31, 1.33, Vector3(0.0, 1.76, 0.50), true],
+	"broom": [Vector3(0.0, 1.39, -0.36), 0.30, 0.70, Vector3(0.0, 1.09, 0.38), true],
+	"paver": [Vector3(1.10, 2.57, 0.42), 0.28, 1.89, Vector3(1.10, 2.31, 1.20), false],
+	"roller": [Vector3(0.0, 2.05, -0.36), 0.31, 1.33, Vector3(0.0, 1.76, 0.50), true],
 }
 const TACK := Vector3(0, 0, 0.6)     # where the cab of a road truck goes on the tack truck's frame
 
@@ -21,6 +21,11 @@ static func face(kind: String) -> Transform3D:
 
 static func screen(kind: String) -> Transform3D:
 	return face(kind).translated_local(Vector3(0.115 - float(AT[kind][1]), 0.028, 0.0155))
+
+
+## The middle of the steering wheel, low enough to read the screen over it.
+static func rim(kind: String) -> Transform3D:
+	return Transform3D(Basis(Vector3.RIGHT, -1.2), (AT[kind][0] as Vector3) + Vector3(0, -0.15, 0.26))
 
 
 static func mesh(kind: String) -> ArrayMesh:
@@ -94,8 +99,8 @@ static func _desk(s: Solid, kind: String, q: Array) -> void:
 			s.box(put.call(w + 0.040, 0.0, -0.035), Vector3(0.030, 0.060, 0.022), "trim", 0.012)
 	if q[4]:
 		# The wheel, on a column out of the desk's foot, with a knob to turn it with one hand.
-		var hub := mid + Vector3(0, -0.015, 0.205)
-		var turn := Transform3D(Basis(Vector3.RIGHT, -0.95), hub)
+		var turn := rim(kind)
+		var hub := turn.origin
 		s.rod(Vector3(mid.x, float(q[2]) + 0.05, mid.z + 0.02), hub, 0.022, "trim", 10)
 		var ring := []
 		for k in 29:

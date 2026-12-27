@@ -19,6 +19,7 @@ class Rule:
 	var a := 0.0                     # between these it keeps `lat` to the right of its lane
 	var b := 0.0
 	var lat := 0.0
+	var most := INF                  # nobody may still be over beyond this
 	var flagged := false
 	var stop := true                 # what the paddle shows
 	var turns := false               # nobody flags: drivers take turns by themselves
@@ -47,12 +48,14 @@ class Rule:
 	var next := 0.0
 	var siren := false               # one with its siren on is held up here
 
-	func over(s: float) -> bool:
-		return s > a and s < b
+	## Where somebody begins to come back to its lane. `b` is for a car: a long one is farther on before its tail is by, as far
+	## as there is room for that before whoever waits to come the other way.
+	func till(c: Traffic.Car) -> float:
+		return b if not flagged or c.length < 6.0 else maxf(b, minf(b + c.length - 5.0, most))
 
 	## Whether a car is over to the side here, or on its way there. Before the line only when the lane is theirs.
 	func swings(c: Traffic.Car) -> bool:
-		return over(c.s) and (c.s > hold or let.has(c.uid) or own and not other.own and other.let.is_empty())
+		return c.s > a and c.s < till(c) and (c.s > hold or let.has(c.uid) or own and not other.own and other.let.is_empty())
 
 	func at(c: Traffic.Car) -> float:
 		return c.s if pocket < 0 or c.lane != pocket else c.s + shift
@@ -138,6 +141,7 @@ class Rule:
 		inside = 0
 		past = 0
 		siren = false
+		most = l.length - other.hold - 4.0 if other.queue + other.near > 0 else INF
 		var room := l.length - out
 		var sent := 0
 		var newest: Traffic.Car = null

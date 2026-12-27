@@ -44,7 +44,8 @@ func _notification(what: int) -> void:
 
 # ---------------------------------------------------------------- what others ask
 
-## How a lane runs.
+## How a lane runs. A copy, as everything here is, or whoever takes a point out of it would take it from everybody's. It costs
+## nothing until somebody does.
 static func lane(n: Dictionary, id: int) -> PackedVector3Array:
 	var d: Dictionary = n.lanes[id]
 	if d.has("p"):
@@ -52,7 +53,7 @@ static func lane(n: Dictionary, id: int) -> PackedVector3Array:
 	var s: Streets = n.lines
 	if not s._lines.has(id):
 		s._need(s._of_edge(int(d.e)))
-	return s._lines[id]
+	return s._lines[id].duplicate()
 
 
 ## How its way on across the junction runs, by its place in the lane's `next`.
@@ -63,7 +64,7 @@ static func way(n: Dictionary, id: int, k: int) -> PackedVector3Array:
 	var s: Streets = n.lines
 	if not s._ways.has(id):
 		s._need(s._of_edge(int(d.e)))
-	return s._ways[id][k]
+	return s._ways[id][k].duplicate()
 
 
 ## The line a rider follows along a street that has something for bicycles, each way.
@@ -71,7 +72,7 @@ static func bike(n: Dictionary, e: int, back: int) -> PackedVector3Array:
 	var b: Dictionary = n.edges[e].bike
 	if not b.has("t"):
 		(n.lines as Streets)._need((n.lines as Streets)._of_edge(e))
-	return _points(b.t[back]) if b.t[back] is Array else b.t[back]
+	return _points(b.t[back]) if b.t[back] is Array else b.t[back].duplicate()
 
 
 ## The ways people come along to each end of a signal's crosswalks are there.
