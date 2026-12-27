@@ -616,6 +616,12 @@ func _brakes_for() -> String:
 
 
 ## The back of whoever is in front.
+## Whether somebody who comes the other way keeps to the lane beside, and will pass clear of the bus.
+func _goes_by(a: Traffic.Car, across: float, far: float) -> bool:
+	var way := c.bus.global_basis.inverse() * a.dir
+	return a.link.is_empty() and way.z > 0.97 and absf(across + way.x / way.z * far) > 2.35
+
+
 func _ahead() -> float:
 	var met := false
 	var b := c.bus
@@ -654,7 +660,7 @@ func _ahead() -> float:
 				if back < out:
 					out = back
 					_is("round the corner", a)
-		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0:
+		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0 and not _goes_by(a, to.x, far):
 			# Nose to nose while it swings round a corner, or somebody who turns across and is not out of the way yet: it
 			# stops, and lets the other go first.
 			if pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5 < out:

@@ -5,6 +5,7 @@ extends RefCounted
 
 var traffic: Traffic
 var at := Vector3.ZERO
+var edge := -1
 var says: Array[String] = []
 var since: Array[float] = []
 var queue: Array[int] = []
@@ -24,6 +25,7 @@ var _was := {}
 static func make(t: Traffic, edge: int, from: float, to: float, before: float) -> HandPost:
 	var o := HandPost.new()
 	o.traffic = t
+	o.edge = edge
 	var e: Dictionary = t.net.edges[edge]
 	for side in [0, 1]:         # those who drive from a to b first: `from` is their end
 		var ids: Array = t._of_edge.get(edge * 2 + side, [])
@@ -126,11 +128,28 @@ func name_of(i: int) -> String:
 
 
 ## Which direction's traffic somebody looks at: it comes towards them.
-func facing(_from: Vector3, look: Vector3) -> int:
+func facing(from: Vector3, look: Vector3) -> int:
+	# From beside a line of cars the way to its front is across the street and not along it. Looking right at it counts.
+	var flat := Vector2(look.x, look.z).normalized()
+	var best := -1
+	var most := 0.9
+	for i in ways.size():
+		var to := line(i) - from
+		var d := flat.dot(Vector2(to.x, to.z).normalized())
+		if d > most and to.length() < 30.0:
+			most = d
+			best = i
+	if best >= 0:
+		return best
 	for i in ways.size():
 		if look.dot(-(ways[i].heading as Vector3)) > 0.3:
 			return i
 	return -1
+
+
+## Cars a train has hit at this crossing, not at the next one down the track.
+func struck() -> int:
+	return int(traffic.rails.get(edge, {}).get("hits", 0))
 
 
 func _apply() -> void:

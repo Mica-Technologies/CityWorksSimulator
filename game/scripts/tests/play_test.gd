@@ -57,6 +57,10 @@ func _go() -> void:
 		GameState.trade = "cell"
 		await game.begin("practice")
 		await CellPlay.new(self).call_part(part)
+	elif part.begins_with("look_"):
+		GameState.trade = {"look_siren": "police", "look_flush": "engine"}.get(part, "fire")
+		await game.begin("practice")
+		await ResponderLooks.new(self).call(part)
 	elif part.begins_with("alarm"):
 		GameState.trade = "fire"
 		await game.begin("practice")
