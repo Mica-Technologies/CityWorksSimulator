@@ -5,7 +5,8 @@ extends RefCounted
 ## side 0 is on the right of the way the street is drawn, which is `dir` 0 in the map's parking.json. The signs come from that
 ## file. A city without one has a day for every street, which follows from its name and so is the same in everybody's game.
 
-const CLASSES := ["side", "core", "collector", "minor", "local"]
+const CLASSES := ["side", "core"]        # where cars are parked along the curb
+const MORE := ["side", "core", "collector", "minor", "local"]      # for a town with hardly any of those
 const FROM := 7.0                   # hours of the day, where a map has no signs of its own
 const TO := 15.0
 const DAMP := 0.35                  # as wet as this, the street lays its own dust
@@ -75,14 +76,14 @@ static func from_map(d: Variant) -> Dictionary:
 
 
 ## The same for a map without parking signs: the whole of a street on one day.
-static func by_name(net: Dictionary) -> Dictionary:
+static func by_name(net: Dictionary, classes := CLASSES) -> Dictionary:
 	var out := {}
 	for e: int in net.edges.size():
 		var d: Dictionary = net.edges[e]
-		if d.cls in CLASSES and int(d.n) == 1 and d.d != "rural" and d.name != "" and not SweepRoute._posts(d):
+		if d.cls in classes and int(d.n) == 1 and d.d != "rural" and d.name != "" and not SweepRoute._posts(d):
 			for side in 2:
 				out[Vector2i(e, side)] = [hash(str(d.name)) % 5, FROM, TO, 0.0, float(d.len)]
-	return out
+	return by_name(net, MORE) if out.size() < 60 and classes != MORE else out
 
 
 ## What the sign on a side of a street says: {day: 0 for Monday, name: "Tuesday", from: 8.0, to: 10.0 (hours of the day),

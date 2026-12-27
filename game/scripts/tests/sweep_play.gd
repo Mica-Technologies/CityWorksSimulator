@@ -120,7 +120,10 @@ func sweep_water() -> void:
 	y.tank = 0.0
 	t.ok(c.hydrant.call_(), "another one")
 	y.tank = y.cask
-	await wait(0.3)
+	for n in 40:
+		if not c.hydrant.on():
+			break
+		await wait(0.1)
 	t.ok(not c.hydrant.on(), "filled at the yard meanwhile, and the crew goes home")
 	c.give_up()
 	await t.frames(3)
@@ -159,14 +162,31 @@ func sweep_rain() -> void:
 	t.ok(game.windows.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return c.notice() in l.text), "on the page")
 	await pic("sw_rain_jobs")
 	game.windows.close()
-	# In snow there is only the yard.
-	game.winter.begin({"fall": 1.0, "deep": 3.0, "temp": 25.0})
+	# In snow there is only the yard. The forecast brings it, with nobody plowing.
+	sky.weather = SkyDome.CLEAR
+	var rolls := 0
+	while not game.winter.on and rolls < 200:
+		rolls += 1
+		game._weather_t = -1.0
+		await t.frames(1)
+	t.ok(game.winter.on and game.winter.from_sky and game.snow.active.is_empty(), "the forecast has snow in it, after %d changes of the weather" % rolls)
 	await t.frames(4)
+	t.ok(sky.snowing > 0.0 and game._weather_t > 1000.0, "it snows, and that has its end: %.0f s" % game._weather_t)
+	game.winter.pass_(20.0 * 3600.0)
+	t.ok(game.winter.field.fell < 15.0, "a night of it does not bury the city: %.1f inches" % game.winter.field.fell)
 	c._off_t = 0.0
 	c._watch_sky(0.1)
 	t.ok(SweepDays.off(game) == "snow" and c.open.size() >= 1 and ids.call().all(func(k: String) -> bool: return k in YardWork.KINDS), "in snow the sweeper stays in the yard: %s" % [ids.call()])
-	game.winter.end()
+	game._weather_t = -1.0
 	await t.frames(2)
+	t.ok(not game.winter.on and SweepDays.off(game) == "", "and with the next change it is over")
+	game._weather_t = 1.0e6
+	c._off_t = 0.0
+	c._watch_sky(0.1)
+	t.ok("thaw" in ids.call(), "then the sand has to come up: %s" % [ids.call()])
+	game.trade = "signal"
+	t.ok(not game.winter.may(), "nobody else gets snow from the forecast")
+	game.trade = "sweep"
 	# A drizzle stops nobody, and wets the street enough.
 	sky.weather = SkyDome.CLOUDY
 	sky.drizzle = true
@@ -185,6 +205,24 @@ func sweep_rain() -> void:
 	sky.settle()
 	t.ok(c.todo()[0] == "water", "dry again, it does")
 	c.truck.tank = c.truck.cask
+	# It dries up under the brooms, and whoever sweeps without water is told.
+	var said := []
+	var hear := func(m: String, _k: String) -> void: said.append(m)
+	GameState.toast.connect(hear)
+	c.truck.get_in(p)
+	c.truck.brooms = true
+	c.truck.water = false
+	sky.drizzle = true
+	sky.settle()
+	await t.frames(3)
+	t.ok(said.is_empty(), "no word while it drizzles: %s" % [said])
+	sky.drizzle = false
+	sky.settle()
+	await t.frames(3)
+	t.ok(said.any(func(m: String) -> bool: return "dried up" in m and "{" not in m), "it is said that the street has dried up: %s" % [said])
+	GameState.toast.disconnect(hear)
+	c.truck.brooms = false
+	c.truck.get_out()
 	await _parked()
 	# The rain catches it halfway.
 	t.ok(not c.can_call_off(), "in the dry nothing is called off")
@@ -603,7 +641,7 @@ func follow() -> void:
 	for i in 60 * 200:
 		var q := c.route.nearest(j, y.global_position)
 		var past := (y.global_position - (c.route.along(j, l)[0] as Vector3)).dot(c.route.along(j, l)[1])
-		if q[0] > l - 0.5 and past > 5.0 or c.todo()[0] != "sweep":
+		if q[0] > l - 0.5 and past > 5.0 or c.todo()[0] != "sweep" or not y.water and not c.damp():
 			break
 		# A look ahead along the line, or straight on past its end.
 		var look := 4.5 + y.speed * 0.45

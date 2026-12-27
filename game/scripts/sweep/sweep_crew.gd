@@ -704,6 +704,12 @@ func _watch_sky(delta: float) -> void:
 	if not Party.helps() or practice:
 		var n := open.size()
 		open.assign(open.filter(func(j: Dictionary) -> bool: return j.has("desk") or suits(j.kind)))
+		if was == "snow" and off == "" and "thaw" not in planned():
+			# The plows have been out, so there's sand in the gutters now.
+			var j := make("thaw")
+			if spot(j).name != "":
+				open.push_front(j)
+				open.resize(mini(open.size(), 3))
 		if n != open.size() or open.size() < 3:
 			fill()
 	if can_call_off():
@@ -756,7 +762,10 @@ func _work(delta: float) -> void:
 	(game.main.traffic.obstacles as Array).append_array(in_the_way())
 	# On foot in the street the lights of the truck are all there is between them and the traffic.
 	truck.guard = storm.on() and storm.stage() != ""
-	truck.raining = damp()
+	var wet := damp()
+	if truck.raining and not wet and truck.brooms and not truck.water and truck.driver and truck.tank > 0.0:
+		GameState.toast.emit(Keys.fill("The street has dried up. Turn the water on with {sweep_water}, or you'll raise dust."), "warn")
+	truck.raining = wet
 	if truck.dusty > 40.0:
 		blame(6, "Swept with no water and left everyone in a cloud of dust")
 	if truck.against > 25.0:

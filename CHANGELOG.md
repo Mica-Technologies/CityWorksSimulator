@@ -12,6 +12,13 @@ What has landed since the second pre-release.
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+- **Sweeping and storm work:** a new trade. Sweep posted streets, leaves, bike lanes, alleys and plazas, open blocked drains
+  with the vacuum truck, and close a street that floods
+- When the sweeper runs out of water, a water crew can open a hydrant for it. If somebody plays the water trade, that's them.
+  Or you fill up at the yard
+- Nobody sweeps in the rain or in snow. On those days you open drains, wash out the sweeper, put new brooms on and look it over.
+  A drizzle doesn't stop you, and you don't need water in it
+- It can snow for sweepers and plows on any day now, not only during a plow job
 
 ### Fixed
 

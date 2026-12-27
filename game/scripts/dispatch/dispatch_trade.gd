@@ -190,7 +190,7 @@ func _pick() -> String:
 		return l[_rng.randi() % l.size()]
 	if _rng.randf() < 0.07:
 		return "none"
-	var wet: bool = game.main.sky.weather >= SkyDome.RAIN or game.main.sky.wetness > 0.4
+	var wet: bool = game.main.sky.weather >= SkyDome.RAIN or game.main.sky.wetness > 0.6
 	var groups := {}
 	for g: String in Incidents.GROUPS:
 		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return Incidents.fits(k) and (wet or k not in ["flooded", "drain"]) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))

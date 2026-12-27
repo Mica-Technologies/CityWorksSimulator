@@ -259,6 +259,8 @@ asks there too, so nobody is ticketed on a day that is called off. The day of a 
 everybody. In rain and snow `SweepCrew.suits` leaves the routes off the list and `notice` says why; open drains, flooded streets and the
 sweeper itself (`yard_work.gd`: washing it out, new brooms, looking it over) are what is left. A drizzle stops nobody, and nobody
 needs water in it. A route that the rain catches can be called off, and what was swept is paid.
+Snow is part of the forecast while somebody plows or sweeps (`Winter.may`, `come`): the same winter as a plow job has, until the next
+change in the weather. A plow job that begins puts its own in place of it.
 
 **Getting out.** `Truck.foot_at()` finds the nearest free ground beside the door: the driver's side first, then farther back, then
 the other side. It takes no place in a wall, in a car or where one will be within two seconds. With no room at all the driver stays in.

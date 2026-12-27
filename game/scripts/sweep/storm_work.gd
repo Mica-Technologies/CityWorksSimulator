@@ -276,6 +276,9 @@ func begin() -> void:
 	if a.kind == "spill":
 		i.merge({"spread": 0, "soak": 0.0, "left": SUCKS + 1})
 	_dry = 0.0
+	if game.winter.from_sky and a.kind not in YardWork.KINDS:
+		# Practiced on a snowy day, it gets the weather it needs.
+		game.winter.end()
 	if a.kind in ["drains", "flood"]:
 		_weather(maxi(game.main.sky.weather, SkyDome.RAIN))
 	elif a.kind in SweepCrew.DRY and SweepDays.off(game) in ["rain", "storm"]:
@@ -295,6 +298,7 @@ func again() -> void:
 	build()
 	_shut()
 	if crew.active.kind == "flood" and info().get("closed", false):
+		_empty(crew.active.edge)        # the traffic that came with the save knows nothing of the signs yet
 		_dry = 30.0
 		_weather(SkyDome.CLOUDY)
 
@@ -905,7 +909,8 @@ func _empty(e: int) -> void:
 	var t: Traffic = game.main.traffic
 	var here := lanes(e, 0) + lanes(e, 1)
 	for i in range(t.cars.size() - 1, -1, -1):
-		if t.cars[i].lane in here:
+		# Also who is on the crossing already and about to come in.
+		if not t.cars[i].beacon and (t.cars[i].lane in here or int(t.cars[i].link.get("to", -1)) in here):
 			t._remove(i)
 
 
