@@ -1054,6 +1054,20 @@ func _on_top() -> void:
 	await g._travel("a mate", bus.origin, true, func() -> Array: return [bus * Vector3(0, 0, -14.0), spot[1]])
 	var off := bus.affine_inverse() * g.truck.global_position
 	ok(off.length() > 9.0 and not (off.z < 0.0 and off.z > -40.0 and absf(off.x) < 3.2), "whoever comes to a bus at its stop is not put in its way: %s from it" % off)
+	# Two bus drivers begin their day out front at the same garage.
+	var first_: Array = g.crews.bus.berth()
+	var parked := Transform3D(Basis.looking_at(first_[1]), first_[0])
+	Party._take(7777, "pose", [parked.origin, 0.0, 0.0, false, false, parked, "city_bus", 0.0, false, []])
+	var next_: Array = g.crews.bus.berth()
+	ok(first_[0].distance_to(next_[0]) > 5.0 , "a second bus stands beside the first, with room to walk round it: %.1f m off" % first_[0].distance_to(next_[0]))
+	Party._went(7777)
+	ok(g.crews.bus.berth()[0] == first_[0], "and in its place when that one has gone")
+	# Whoever joins is told where the others' trucks are while the city is still being built, and starts beside them.
+	Party.who[7777] = {"name": "Mallory", "trade": "bus"}
+	g.started = false
+	Party._take(7777, "pose", [parked.origin, 0.0, 0.0, false, false, parked, "city_bus", 0.0, false, []])
+	ok(g.crews.bus.berth()[0] == next_[0], "whoever joins starts beside a bus that was there before")
+	g.started = true
 	p.global_position = at
 	p.velocity = Vector3.ZERO
 	Party._went(7777)

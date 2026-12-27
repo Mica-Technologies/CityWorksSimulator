@@ -127,8 +127,12 @@ func outfit() -> void:
 	drive_(size)
 
 
-## Out front, pointing at the street.
+## Out front, pointing at the street: beside the bus of another driver when one stands there, with room to walk round both.
 func berth() -> Array:
+	for x: float in [31.0, 25.6, 36.4, 20.2]:
+		var at := base().at(x, 0.0, 66.5)
+		if not Party.taken(at, Vector3.BACK):
+			return [at, Vector3.BACK]
 	return [base().at(31.0, 0.0, 66.5), Vector3.BACK]
 
 

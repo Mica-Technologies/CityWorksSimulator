@@ -252,6 +252,10 @@ func obey(st: Dictionary, kind: String) -> void:
 			await t.get_tree().physics_frame
 			if b.driver == null:
 				p._find()
+			if p.target != u:
+				var eye := p.cam.global_position
+				var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + (u.global_position - eye) * 1.02, 3 | Usable.LAYER, [p.get_rid()]))
+				print("  %s from %s, %.1f m from it, bus at %s, in between: %s, others' at %s" % [st.act[1], p.global_position, eye.distance_to(u.global_position), b.global_position, hit.get("collider"), Party.mates.values().map(func(m: Mate) -> Vector3: return m.truck_at.origin)])
 			t.ok(p.target == u, "%s can be pointed at: %s" % [st.act[1], p.target.label if p.target else "nothing"])
 			if st.act[1] in ["tire", "ramp", "seat"]:
 				await shot("bu_%s_%s" % [kind, st.act[1]])
