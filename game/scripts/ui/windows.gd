@@ -1303,7 +1303,7 @@ func _cards(list: VBoxContainer, view: ScrollContainer, title: Label, of: Array,
 		text.visible = not small
 		c.add_child(text)
 		var story := _story(t)
-		c.add_child(UI.label(story[0] if not story.is_empty() else "Not started", 18))
+		c.add_child(UI.label(story[0] if not story.is_empty() else ("Not started" if Keeper.about(Keeper.file_of(game.crews.get(t))) == "" else "Can't be opened"), 18))
 		var open := _button("Open", func() -> void:
 			_asked = t
 			show_("title"), fresh and t == "signal")
@@ -1331,9 +1331,16 @@ func _blurb(t: String) -> String:
 
 
 ## Where to play, when there is more than one map here. False when there is nothing to choose, and while others are in the
-## same company, who are all on the one map.
+## same company, who are all on the one map. A map that is here and cannot be opened is named, with the reason.
 func _map_picker(v: VBoxContainer) -> bool:
 	var maps := Maps.all()
+	var lost: String = game.main.missed
+	for q: Array in Maps.shut():
+		v.add_child(_words("%s %s.%s" % [q[0], q[1], _instead() if q[2] == lost else ""], 18, UI.AMBER))
+		if q[2] == lost:
+			lost = ""
+	if lost != "":
+		v.add_child(_words("The map you last played on isn't on this computer any more." + _instead(), 18, UI.AMBER))
 	if maps.size() < 2 or Party.on:
 		return false
 	var row := HBoxContainer.new()
@@ -1343,7 +1350,7 @@ func _map_picker(v: VBoxContainer) -> bool:
 	var o := OptionButton.new()
 	o.name = "Maps"
 	for i in maps.size():
-		o.add_item("%s, %s" % [maps[i].name, maps[i].region])
+		o.add_item(Maps.titled(maps[i]))
 		if maps[i].id == game.main.map.id:
 			o.select(i)
 	o.item_selected.connect(func(i: int) -> void:
@@ -1351,7 +1358,13 @@ func _map_picker(v: VBoxContainer) -> bool:
 		GameState.save_settings()
 		get_tree().reload_current_scene())
 	row.add_child(o)
+	if game.main.map.get("about", "") != "":
+		v.add_child(_words(game.main.map.about, 18, UI.MUTED))
 	return true
+
+
+func _instead() -> String:
+	return " You're in %s for now, and what you left there is safe." % game.main.map.name
 
 
 func _trade_page(v: VBoxContainer, t: String) -> void:
@@ -1370,7 +1383,7 @@ func _trade_page(v: VBoxContainer, t: String) -> void:
 	if t in ["fire", "engine"]:
 		v.add_child(_flashing())
 	if not _map_picker(v):
-		v.add_child(_words("%s, %s" % [game.main.map.name, game.main.map.region], 18, UI.MUTED))
+		v.add_child(_words(Maps.titled(game.main.map), 18, UI.MUTED))
 	var story := _story(t)
 	var fresh := story.is_empty() and not GameState.learned.any(func(id: String) -> bool: return _lessons_of(t).has(id))
 	var go := func(how: String) -> void:
@@ -1453,7 +1466,7 @@ func _confirm_new() -> void:
 	_focus.call_deferred()
 	var v := _panel("", 460, 0)
 	v.add_child(UI.label("Start a new career?", 26, UI.TEXT, true))
-	v.add_child(_words("Your money, your grade and your record so far will be replaced.", 17, UI.MUTED))
+	v.add_child(_words("Your money, your grade and your record so far will be replaced." + (" So will the calls you left in other cities." if not Saves.open(Keeper.file_of(game.crews.get(_asked if _asked != "" else GameState.trade))).get("maps", {}).is_empty() else ""), 17, UI.MUTED))
 	v.add_child(_button("Start over", func() -> void:
 		GameState.trade = _asked if _asked != "" else GameState.trade
 		GameState.save_settings()

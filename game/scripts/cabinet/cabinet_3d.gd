@@ -13,6 +13,7 @@ const LAYOUT := {
 	"rack_332": {"w": 610.0, "h": 1676.0, "d": 762.0, "key": 0, "shelves": [[1262, 560], [1068, 560], [838, 560]], "ctl": [90, 1296, 300], "mmu": [445, 871, 330], "supply": [280, 871, 330],
 		"det": [96, 1100, 330], "ls": [[96, 660, 53, 8], [96, 500, 53, 8]], "fl": [90, 875, 53], "ftr": [100, 400, 66], "k1": [500, 400], "terms": [70, 180, 470], "jumpers": [90, 330, 420], "power": [200, 871, 440], "panel": [64, 150, 483, 690], "pouch": [40, 1000], "drawer": [0, 0]},
 }
+const PINS := 93.0                  # from here down on a load switch's face are its input pins
 const LED := {"flasher": 48, "supply": 52, "det": 56, "mmu": 72, "icons": 80, "ctl": 128, "surge": 132, "contactor": 134, "ftr": 135, "lamp": 141, "evp": 145, "link": 154}
 
 var site: SignalSite
@@ -580,12 +581,22 @@ func _load_bay() -> void:
 				_b(k2, "alu", x + 1, y + 1, 246, 36, 104, 3)
 				_b(k2, "dull", x + 13, y + 22, 249, 12, 44, 14)
 				for e in 3:
+					_b(k2, "alu", x + 4.3 + e * 12.7, y + 5, 250, 4, 4, 7)
 					_led(st, x + 19, y + 95 - e * 9.0, 249.6, 2.6, [Hardware.RED, Hardware.YELLOW, Hardware.GREEN][e], (c - 1) * 3 + e), [x, y, 50, 38, 106, 212], "Load switch %d, %s" % [c, what], func(u: Usable) -> void:
-				# The meter reads the output for the third of its face it is held to: red, yellow, green.
+				# The meter reads the output for the third of its face it is held to: red, yellow, green. At the foot
+				# are three pins for what the controller asks of it.
 				var plain: Callable = u.label
+				var held := func() -> Array:
+					var at := spot(u)
+					return ["in", clampi(int(at.x / 12.7), 0, 2)] if at.y > PINS else ["out", clampi(int(at.y / 35.4), 0, 2)]
 				u.label = func() -> String:
-					return "Load switch %d output, %s" % [c, ["red", "yellow", "green"][clampi(int(spot(u).y / 35.4), 0, 2)]] if Kit.tool == "meter" and site.cab.ls[c].in else plain.call()
-				u.info.probe = func() -> String: return "out:%d:%d" % [c, clampi(int(spot(u).y / 35.4), 0, 2)])
+					if Kit.tool != "meter" or not site.cab.ls[c].in:
+						return plain.call()
+					var q: Array = held.call()
+					return "Load switch %d %sput, %s%s" % [c, q[0], ["red", "yellow", "green"][q[1]], "  (near 0 V is a call, 24 V is none)" if q[0] == "in" and site.cab.dc_v() > 5.0 else ""]
+				u.info.probe = func() -> String:
+					var q: Array = held.call()
+					return "%s:%d:%d" % [q[0], c, q[1]])
 			ch += 1
 	for i in 2:
 		var x: float = _l.fl[0] + i * _l.fl[2]
@@ -790,6 +801,8 @@ func point(id: String) -> Variant:
 	if b.size() > 1:
 		if b[1] == "reset":
 			at = Vector2(24, 118)
+		elif b[1] == "in":
+			at = Vector2(6.3 + int(b[2]) * 12.7, 99.0)
 		elif b[0] == "terms":
 			var cw: float = _l.terms[2] / 16.0
 			at = Vector2((int(b[1]) - 1) * cw + ((int(b[2]) + 0.5) * cw / 3.0 if b.size() > 2 else cw / 2.0), 22)
@@ -947,6 +960,9 @@ func _monitor() -> void:
 				_:
 					GameState.look_closer.emit(u)
 		u.view = Transform3D(Basis.looking_at(Vector3(0, 0, 1), Vector3.UP), _p(o[0] + 57, top - 66, z + 300.0)))
+	var line := _use(_in, o[0] + 64, o[1] + 4, z + 12, 40, 40, 14, func() -> String: return "Controller voltage monitor line%s" % ("  (near 0 V is healthy, 24 V is not)" if Kit.tool == "meter" else ""))
+	line.info.probe = func() -> String: return "cvm"
+	uses.cvm = line
 	# The program card stands in a slot in the monitor's face.
 	var ck := Node3D.new()
 	_in.add_child(ck)

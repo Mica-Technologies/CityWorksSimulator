@@ -10,6 +10,8 @@ export function metro({ NS, EW, nsX, ewZ, railX }) {
 	for (let k = 0; k < 12; k++) corner = [nsX(belcourt, corner[1]), ewZ(millCity, corner[0])];
 	return {
 		name: 'Spindle', agency: 'Spindle Rapid Transit', headway: 450,
+		// What the operator's texts call the part where the power goes. See docs/maps.md for what else can be named here.
+		texts: { power: 'south of the river' },
 		lines: [
 			{
 				id: 'warp', name: 'Warp Line', letter: 'A', color: '#c2304a',

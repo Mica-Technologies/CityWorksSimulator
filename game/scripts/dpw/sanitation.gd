@@ -57,7 +57,7 @@ func _init() -> void:
 	company = "City Sanitation"
 	blurb = "Garbage trucks, carts, sofas, and a packer that crushes it all."
 	pitch = "You drive a garbage truck for the city. Pick one of four at the yard, work your route, load what can go in and tag what can't, run the packer, and tip the load at the transfer station. It breaks down like any machine, and then you fix it."
-	home = "dpw"
+	home = Maps.at("dpw")
 	levels = ["Helper", "Loader", "Driver", "Senior driver", "Route foreman"]
 	parts = PARTS
 	tools = ["Hands", "Soap bottle", "Gauge"]
@@ -604,7 +604,7 @@ func call_911() -> void:
 	active.info.called = minutes
 	var at: Vector3 = active.info.get("dump", truck.global_position)
 	active.info.sent = game.fire.to_address(at)
-	GameState.toast.emit("Engine 4 is on its way. Get the truck well clear of the pile.", "good")
+	GameState.toast.emit(Maps.yours("Engine") + " is on its way. Get the truck well clear of the pile.", "good")
 
 
 func _ticket(t: Dictionary) -> void:
