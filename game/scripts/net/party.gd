@@ -63,6 +63,7 @@ var _walkers := {}
 var _hulks := {}
 var _wreck_box: Node3D
 var _books := {}                     # what the trade's numbers were when last agreed
+var _trucks := {}                    # who -> [where their truck is, its kind, whether they drive it], heard also while my city is still being built
 var _lent := {}                      # who -> the call off my list that they are on
 var _loads := true                   # my own computer builds what is round me
 var _loading := {}                   # who -> whether theirs does. Until they say otherwise, it does.
@@ -196,7 +197,7 @@ func leave(why := "") -> void:
 	_no_mates()
 	talk.open(false)
 	talk.on = false
-	for d: Dictionary in [_mine, _lent, _loading, _sent, _utility, _late, _parts, _t, _out]:
+	for d: Dictionary in [_mine, _lent, _loading, _trucks, _sent, _utility, _late, _parts, _t, _out]:
 		d.clear()
 	rates.clear()
 	till = Till.new()
@@ -385,6 +386,7 @@ func _went(id: int) -> void:
 	who.erase(id)
 	doing.erase(id)
 	_loading.erase(id)
+	_trucks.erase(id)
 	_radio_held.erase(id)
 	rates.forget(id)
 	_out.erase(id)
@@ -831,7 +833,10 @@ func _say_pose() -> void:
 
 
 func _pose(from: int, d: Array) -> void:
-	if not who.has(from) or not game.started:
+	if not who.has(from):
+		return
+	_trucks[from] = [d[5], str(d[6]), d[4]]
+	if not game.started:
 		return
 	if not mates.has(from) or not is_instance_valid(mates[from]):
 		var m := Mate.new()
@@ -842,6 +847,11 @@ func _pose(from: int, d: Array) -> void:
 		game.add_child(m)
 		mates[from] = m
 	mates[from].pose(d)
+
+
+## Whether a truck that is put there, facing `dir`, would stand in that of somebody else, or in its way.
+func taken(at: Vector3, dir: Vector3) -> bool:
+	return _trucks.values().any(func(t: Array) -> bool: return Mate.wants_room(t[0], t[1], t[2], at, dir))
 
 
 func _say_doing() -> void:
