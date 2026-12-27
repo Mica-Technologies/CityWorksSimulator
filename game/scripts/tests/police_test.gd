@@ -357,13 +357,17 @@ func _together() -> void:
 		theirs.tell(i, Officer.GO)
 	tell.call()
 	go.call(25.0)
-	# The count comes a few times a second, and grows by every car that waits in between: looked at just after it has come.
+	# The count comes a few times a second, and cars go on crossing while it is on its way: what has just come is what the
+	# others had counted a step or two before.
 	var told_of := theirs.delay
+	var had := []
 	for i in 60:
+		had.append([o.passed, o.delay])
+		go.call(DT)
 		if theirs.delay != told_of:
 			break
-		go.call(DT)
-	check(theirs.passed > was and theirs.passed == o.passed and absf(theirs.delay - o.delay) < 5.0, "waved on they go, and the count comes back (%d of %d, %.0f s of %.0f s)" % [theirs.passed, o.passed, theirs.delay, o.delay])
+	var sent := had.slice(-4).filter(func(q: Array) -> bool: return q[0] == theirs.passed and absf(q[1] - theirs.delay) < 0.2)
+	check(theirs.delay != told_of and theirs.passed > was and not sent.is_empty(), "waved on they go, and the count comes back (%d and %.1f s, sent as one of %s)" % [theirs.passed, theirs.delay, had.slice(-4)])
 	row.waves = {0: 1}
 	tell.call()
 	go.call(1.0)
