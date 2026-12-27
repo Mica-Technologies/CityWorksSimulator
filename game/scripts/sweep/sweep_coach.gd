@@ -152,7 +152,7 @@ func _storm(c: SweepCrew, s: StormWork) -> void:
 		"suck":
 			if not _beside(c, s, c.active.at, "Bring the sweeper closer.") or not _fetch_tool(s, "hose", "Take the hand hose.", "It hangs on the right side. The fan starts by itself."):
 				return
-			_add("suck", false, ["hold"], "Vacuum up the granules.", "Never wash oil down a drain. It comes out in the river.", "", s._n.get("spill"))
+			_add("suck", false, ["hold"], "Vacuum up the granules.", "Never wash oil down a drain. Nothing cleans it on the way, and it ends up wherever the rain does.", "", s._n.get("spill"))
 
 
 ## The truck near enough, and the player out of it.

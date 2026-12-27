@@ -821,7 +821,7 @@ func marks() -> Array:
 	return [[base().at(DOCK.x, 0.0, DOCK.z), "Sweeper yard", Color("dfe6ee")]] if base() else []
 
 
-## The curbs on the map: orange is still to sweep, green is done.
+## The curbs on the map: orange is still to sweep, a thin green line is done.
 func ribbons() -> Array:
 	var out := []
 	if route == null:
@@ -831,7 +831,7 @@ func ribbons() -> Array:
 		var l := route.length(j)
 		for i in maxi(2, ceili(l / 20.0)):
 			pts.append(route.along(j, l * i / maxi(1, ceili(l / 20.0) - 1))[0])
-		out.append([pts, Color("ff7a1a") if route.left(j) else UI.GREEN])
+		out.append([pts, Color("ff7a1a")] if route.left(j) else [pts, UI.GREEN, "thin"])
 	return out
 
 

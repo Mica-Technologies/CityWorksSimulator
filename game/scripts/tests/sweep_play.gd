@@ -697,6 +697,10 @@ func follow() -> void:
 			bumps += 1
 			if bumps == 1:
 				print("      touched %s at %.0f of %.0f m, %.1f m off the line, it stands at %s" % [_what(y.get_last_slide_collision()), q[0], l, q[1], y.to_local(y.get_last_slide_collision().get_position()).snappedf(0.1)])
+				# Who was moving, the sweeper or the other one?
+				for car: Traffic.Car in game.main.traffic.cars:
+					if car.pos.distance_to(y.global_position) < 12.0:
+						print("        the sweeper at %.1f m/s, a car of %.1f m at %.1f m/s, at %s, %s, %s" % [y.speed, car.length, car.v, y.to_local(car.pos).snappedf(0.1), (y.global_basis.inverse() * car.dir).snappedf(0.1), "in a junction" if not car.link.is_empty() else "in a lane"])
 		if GameState.args.has("trace") and i % 120 == 0:
 			print("        %.0f of %.0f m, %.1f m off, %.1f m/s, wheel %.2f, held %s" % [q[0], l, q[1], y.speed, turn, ahead])
 		if i == 60 * 9 and not seen.has(kind + "driving"):
