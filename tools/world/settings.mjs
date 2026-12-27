@@ -26,6 +26,8 @@ export function settings(MAP, { seed, chunk, signals }) {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '',
 		...(MAP.trash && { trash: MAP.trash }),
+		// Only where a map gives them: how its power and its water are laid.
+		power: MAP.power, water: MAP.water,
 	};
 }
 

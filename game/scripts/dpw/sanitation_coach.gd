@@ -145,7 +145,7 @@ func _by_hand(s: Dictionary, far: float, h: TrashHands) -> void:
 	var t := c.truck
 	var k := t.packer
 	if t.driver != null:
-		_add("near", far < 16.0 and absf(t.speed) < 0.4 and t.to_local(s.at).z > 1.0, ["drive_on", "{forward} and {back} drive, {left} and {right} steer, {jump} brakes"], "Drive to %s and stop just past what's at the curb." % s.address, "The hopper is at the back. The shorter the walk, the sooner you're home.", "", s.at + Vector3(0, 1.2, 0))
+		_add("near", far < 16.0 and absf(t.speed) < 0.4 and t.to_local(s.at).z > 1.0, ["drive_on", "{drive} drive, {steer} steer, {jump} brakes"], "Drive to %s and stop just past what's at the curb." % s.address, "The hopper is at the back. The shorter the walk, the sooner you're home.", "", s.at + Vector3(0, 1.2, 0))
 		_add("out", false, ["press", "{use}  get out"], "Get out.")
 		return
 	if h.cart:
@@ -235,7 +235,7 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 			_add("return", false, ["use"], "The cart is in the road or on its side. Get out and set it by the curb.", "", "", e.node)
 			return
 	if next_.is_empty() and not c.route.waiting(s).is_empty():
-		_add("near", false, ["drive_on", "{forward} and {back} drive, {left} and {right} steer, {jump} brakes"], "Drive to %s." % s.address, "", "", s.at)
+		_add("near", false, ["drive_on", "{drive} drive, {steer} steer, {jump} brakes"], "Drive to %s." % s.address, "", "", s.at)
 		return
 	var at: Vector3 = next_.node.global_position if not next_.is_empty() else s.at
 	var q := t.to_local(at)
@@ -244,7 +244,7 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 		return
 	if not next_.is_empty() and c.route.shut_in(s, next_.node):
 		if t.driver != null:
-			_add("near", Vector2(q.x, q.z).length() < 14.0 and absf(t.speed) < 0.2, ["drive_on", "{forward} and {back} drive, {left} and {right} steer, {jump} brakes"], "Drive to %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
+			_add("near", Vector2(q.x, q.z).length() < 14.0 and absf(t.speed) < 0.2, ["drive_on", "{drive} drive, {steer} steer, {jump} brakes"], "Drive to %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
 			_add("out", false, ["press", "{use}  get out"], "Get out. A car is parked in front of the cart.")
 			return
 		if Vector2(q.x, q.z).length() < 24.0:
