@@ -50,9 +50,23 @@ controller: a dead or dirty camera calls all the time, one that is knocked round
 does. Traffic writes what is really there to `seen`, and only `Sensors.filter()` turns that into the call in `on`.
 `detector_page.gd` is the screen on a card: the live picture, the radar plan, or the table of loops.
 
+**A head start for the walk.** `ADV WALK` on the pedestrian page is a leading pedestrian interval: the walk comes on and the
+cars beside it keep their red for that long (`Controller.lead_t`). None of the green is used up meanwhile, the time a plan has
+to leave for the phase grows with it, and an engine or a train ends it at once. MUTCD, 11th edition, section 4I.06, has at
+least 3 seconds for one. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
+reached the stop line. It holds a green and never calls for one, as NTCIP 1202 has it.
+
+**What fails in flash.** Flash goes round the load switches: the flasher feeds red or yellow over the same field wires. So a
+green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
+a dead flasher shows only in flash.
+
+**A call that is done** is one with the fault mended and nothing harmful left behind. `Jobs.left_wrong()` looks at the
+controller once the fault itself is gone: timing under the minimums, a phase on OMIT, or a mode that ignores the day plan.
+The report offers causes that look alike from the street and could happen at that signal (`Jobs.ALIKE`, `Jobs.suits`).
+
 **Preemption.** `Controller.pre` is the through phase held now, whoever asked. A fire engine (`fire.gd`) lights the
 detector on a mast arm (`SignalSite.evp_seen`); the call passes through the card in the cabinet. A walk may be cut for
-it, the time to finish crossing may not, and a call over two minutes is dropped. A train outranks it: `_rail()` goes
+it, the time to finish crossing may not, and a call over two minutes is dropped, a test call from the front panel too. A train outranks it: `_rail()` goes
 from CLEAR_TRACK (a green off the track for `rail_green` seconds) to TRAIN_DWELL (only what does not cross the track)
 and back. If the other direction went first and the left turn off the track was passed by, everything is cleared and
 that side starts again, or its queue would be left on the rails.
