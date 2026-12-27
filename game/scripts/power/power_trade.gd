@@ -49,6 +49,15 @@ func _init() -> void:
 	guide = PowerKit.GUIDE
 	helper = PowerCoach.new()
 	jobs.t = self
+	jobs.loops.jobs = jobs
+	if PowerLoops.here():
+		parts = PowerKit.PARTS.merged(PowerLoops.PARTS)
+		guide = PowerKit.GUIDE + [PowerLoops.GUIDE]
+		helper.tells = PowerKit.TELLS.merged(PowerLoops.TELLS)
+	if DesertFaults.here():
+		parts = parts.merged(DesertFaults.PARTS)
+		guide = guide + [DesertFaults.GUIDE]
+		helper.tells = helper.tells.merged(DesertFaults.TELLS)
 
 
 func grid() -> PowerGrid:
@@ -62,10 +71,13 @@ func _wire() -> void:
 
 
 func kinds() -> Dictionary:
-	return PowerKit.KINDS
+	var all: Dictionary = PowerKit.KINDS.merged(PowerLoops.KINDS) if PowerLoops.here() else PowerKit.KINDS
+	return all.merged(DesertFaults.KINDS).merged(DesertFaults.TOLD, true) if DesertFaults.here() else all
 
 
 func alike(kind: String) -> Array:
+	if PowerLoops.KINDS.has(kind):
+		return PowerLoops.KINDS.keys()
 	for g: Array in PowerKit.ALIKE:
 		if kind in g:
 			return g
@@ -73,7 +85,7 @@ func alike(kind: String) -> Array:
 
 
 func urgent() -> Array:
-	return ["squirrel", "tree"] + (["wire_down", "pole_hit"] if level() >= 3 else [])
+	return ["squirrel", "tree"] + (["wire_down", "pole_hit"] if level() >= 3 else []) + ((["loop"] if level() >= 1 else []) + (["car_pad"] if level() >= 3 else []) if PowerLoops.here() else []) + (["balloon"] + (["pole_fire"] if level() >= 2 else []) if DesertFaults.here() else [])
 
 
 func outfit() -> void:
@@ -120,7 +132,7 @@ func card_line(_j: Dictionary) -> String:
 	if active.is_empty():
 		return ""
 	var n: int = active.get("dark", 0)
-	return "%d customers without power" % n if n > 0 and not active.info.get("back", false) else ("Everybody has power" if n > 0 else "")
+	return ("One customer without power" if n == 1 else "%d customers without power" % n) if n > 0 and not active.info.get("back", false) else ("Everybody has power" if n > 0 else "")
 
 
 # ---------------------------------------------------------------- the list of acts
@@ -140,10 +152,16 @@ func act_of(a: String) -> Dictionary:
 	return {}
 
 
+## Whether an act may be left out as things stand: `maybe` is true, or something that says so.
+func _may_skip(q: Dictionary) -> bool:
+	var m: Variant = q.get("maybe", false)
+	return m.call() if m is Callable else bool(m)
+
+
 ## The first act not done yet.
 func next() -> Dictionary:
 	for q: Dictionary in acts():
-		if not did_act(q.id):
+		if not did_act(q.id) and not _may_skip(q):
 			return q
 	return {}
 
@@ -205,7 +223,7 @@ static func _low(s: String) -> String:
 func checks() -> Array:
 	var out := []
 	for q: Dictionary in acts():
-		if q.has("check"):
+		if q.has("check") and (did_act(q.id) or not _may_skip(q)):
 			out.append([q.check, did_act(q.id)])
 	return out
 
@@ -214,7 +232,7 @@ func checks() -> Array:
 func _craft(notes: Array) -> int:
 	var n := 40
 	for q: Dictionary in acts():
-		if q.has("skip") and not did_act(q.id):
+		if q.has("skip") and not did_act(q.id) and not _may_skip(q):
 			n -= int(q.skip[0])
 			notes.append([-int(q.skip[0]), q.skip[1]])
 	return n
@@ -416,7 +434,7 @@ func _press(u: Usable, on_: String) -> void:
 		if game.truck.can_reach(u.global_position):
 			game.truck.bring(u.global_position - Vector3(0, u.info.get("under", 0.0), 0), u.info.out)
 		else:
-			GameState.toast.emit("The boom reaches 13 meters. Bring the truck closer.", "warn")
+			GameState.toast.emit("The boom reaches 40 feet. Drive the truck closer, or have it moved from the Jobs page.", "warn")
 		return
 	var a := _act_at(on_, [in_hand()])
 	if in_hand() == "meter" or a.is_empty():
@@ -429,7 +447,7 @@ func _work_at(u: Usable, on_: String) -> void:
 	if a.is_empty():
 		return
 	if not _close(u, "hold"):
-		GameState.toast.emit("Get closer.", "warn")
+		GameState.toast.emit("You're too far away. Get closer first.", "warn")
 		return
 	do(a)
 

@@ -29,6 +29,8 @@ export function settings(MAP, { seed, chunk, signals }) {
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '',
 		...(MAP.equipment && { equipment: MAP.equipment }),
 		...(MAP.playable === false && { playable: false }),
+		// Only where a map gives them: how its power and its water are laid.
+		power: MAP.power, water: MAP.water,
 	};
 }
 

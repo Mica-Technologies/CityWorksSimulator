@@ -52,7 +52,9 @@ var _tasks: Array[int] = []
 var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
-const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0}
+const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0}
+## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
+const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
 ## What the power company and the other crews can take down or put up.
 const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
@@ -84,6 +86,7 @@ func setup(map: Dictionary) -> void:
 		_prefabs[name] = m
 	for kind in PARKED:
 		_prefabs["car_" + kind] = Vehicles.plain(kind)
+		_prefabs["car_%s~far" % kind] = Vehicles.plain(kind, true)
 
 
 func _exit_tree() -> void:
@@ -254,7 +257,14 @@ static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
 	for i in data.size() / 16:
 		var o := i * 16
 		if absf(data[o + 3] - at.x) < 0.3 and absf(data[o + 11] - at.z) < 0.3:
-			mmi.multimesh.set_instance_transform(i, _placed(data, o) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+			_move(mmi, i, _placed(data, o) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+
+
+## Moves one of many, and its simpler version with it.
+static func _move(mmi: MultiMeshInstance3D, i: int, to: Transform3D) -> void:
+	mmi.multimesh.set_instance_transform(i, to)
+	if mmi.has_meta("far"):
+		(mmi.get_meta("far") as MultiMesh).set_instance_transform(i, to)
 
 
 ## The parked cars near the eye are drawn in full, by CarView, and taken out of their square meanwhile.
@@ -291,10 +301,10 @@ func _parked() -> void:
 					now[id] = _close_up[id]
 					continue
 				now[id] = [kind, _placed(data, o), Color(data[o + 12], data[o + 13], data[o + 14], data[o + 15])]
-				mmi.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), now[id][1].origin - Vector3(0, 20, 0)))
+				_move(mmi, i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), now[id][1].origin - Vector3(0, 20, 0)))
 	for id: Array in _close_up:
 		if not now.has(id) and _near.get(id[0]) is Node3D:
-			(_near[id[0]].get_node("car_" + id[1]) as MultiMeshInstance3D).multimesh.set_instance_transform(id[2], _close_up[id][1])
+			_move(_near[id[0]].get_node("car_" + id[1]), id[2], _close_up[id][1])
 	_close_up = now
 	CarView.parked = now.values()
 
@@ -586,6 +596,18 @@ func _far_node(k: Vector2i, joined: bool) -> Node3D:
 	return _light_mesh(PackFile.joined(files)) if joined else root
 
 
+## Made anew from its numbers each time: a copy of one that is there has to ask the renderer for them, and a thread
+## that asks waits for the main one, which may be waiting for the thread.
+static func _many(mesh: Mesh, data: PackedFloat32Array) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = data.size() / 16
+	mm.buffer = data
+	return mm
+
+
 static func _light_mesh(m: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
@@ -618,17 +640,33 @@ func _near_node(k: Vector2i) -> Node3D:
 		if not _prefabs.has(name):
 			continue
 		var data: PackedFloat32Array = inst[name]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = _prefabs[name]
-		mm.instance_count = data.size() / 16
-		mm.buffer = data
+		var mm := _many(_prefabs[name], data)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		if REACH.has(name):
-			mmi.visibility_range_end = REACH[name] + 140.0
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if REACH[name] < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var far: float = REACH.get(name, 0.0)
+		# Some things have a simpler version for the squares farther off, which takes the place of the other as a whole.
+		var plain: Mesh = _prefabs.get(name + "~far")
+		if plain != null:
+			var mm2 := _many(plain, data)
+			var off := MultiMeshInstance3D.new()
+			off.multimesh = mm2
+			mmi.set_meta("far", mm2)
+			off.visibility_range_begin = PLAINER[clampi(GameState.g_detail, 0, PLAINER.size() - 1)]
+			mmi.visibility_range_end = off.visibility_range_begin
+			if far > 0.0:
+				off.visibility_range_end = far + 140.0
+			root.add_child(off)
+			if GameState.g_detail < 2:
+				# The simple one throws the shadow of the other too: there it is hard to tell them apart.
+				var shade := MultiMeshInstance3D.new()
+				shade.multimesh = mm2
+				shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				shade.visibility_range_end = mmi.visibility_range_end
+				root.add_child(shade)
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif far > 0.0:
+			mmi.visibility_range_end = far + 140.0
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if far < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if name.begins_with("car_"):
 			mmi.name = name
 			mmi.set_meta("data", data)
@@ -636,10 +674,14 @@ func _near_node(k: Vector2i) -> Node3D:
 			mmi.name = name
 			mmi.set_meta("data", data)
 			for h: Array in (grid.hidden_things() if grid else []):
-				if h[0] == name:
+				var what: String = h[0]
+				if what == name:
 					_hide(mmi, h[1], false)
 		if name.begins_with("light_") or name == "line_arm":
 			mmi.layers = LAMP_LAYER
+			if plain != null:
+				for c: MultiMeshInstance3D in root.get_children().slice(-2 if GameState.g_detail < 2 else -1):
+					c.layers = LAMP_LAYER
 		root.add_child(mmi)
 	root.set_meta("labels", f.head.get("labels", []))
 	var lamps := Node3D.new()
@@ -659,7 +701,9 @@ func _near_node(k: Vector2i) -> Node3D:
 		for i in data.size() / 16:
 			var o := i * 16
 			var l := OmniLight3D.new()
-			l.position = Vector3(data[o + 3] - data[o + 2] * spec[1], data[o + 7] + spec[2] - 0.25, data[o + 11] - data[o + 10] * spec[1])
+			var out: float = spec[1]
+			var up: float = spec[2]
+			l.position = Vector3(data[o + 3] - data[o + 2] * out, data[o + 7] + up - 0.25, data[o + 11] - data[o + 10] * out)
 			l.omni_range = spec[3]
 			l.omni_attenuation = 1.1
 			l.light_energy = spec[4]

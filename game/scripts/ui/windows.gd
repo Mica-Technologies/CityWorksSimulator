@@ -353,7 +353,7 @@ func _tablet() -> void:
 		"Map": _map_page(v)
 		"Guide":
 			var b := _scroll(v)
-			for p: Array in game.crew.guide if game.crew else SignalGear.pages(GuideDetectors.with(Guide.PAGES)):
+			for p: Array in (game.crew.guide if game.crew else SignalGear.pages(GuideDetectors.with(Guide.PAGES))) + Guide.shared(game):
 				b.add_child(UI.label(p[0], 24, UI.TEXT, true))
 				b.add_child(_words(Keys.fill(p[1])))
 
@@ -475,7 +475,7 @@ func _order(row: HBoxContainer, k: String, from := "bins") -> void:
 		return
 	var take := _button("Take", func() -> void:
 		if not Kit.load_up(k):
-			GameState.toast.emit("Your hands are full.", "warn")
+			GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 		show_("bins"))
 	take.disabled = Kit.stock[k] <= 0
 	row.add_child(take)
@@ -903,7 +903,7 @@ func _bins() -> void:
 		var take := _button("Take" if Kit.stock[k] > 0 else "Order", func() -> void:
 			if Kit.stock[k] > 0:
 				if not Kit.load_up(k):
-					GameState.toast.emit("Your hands are full.", "warn")
+					GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 			else:
 				Kit.stock[k] += Kit.PARTS[k][2]
 				game.pass_time(45.0)
