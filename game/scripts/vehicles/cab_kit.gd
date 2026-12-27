@@ -188,6 +188,46 @@ static func _engine() -> Dictionary:
 	s.span(Vector3(-0.17, 1.40, f + 0.735), Vector3(0.17, 1.58, f + 0.748), "screen", 0.004)
 	for k in 6:
 		s.span(Vector3(-0.17 + k * 0.058, 1.30, f + 0.735), Vector3(-0.125 + k * 0.058, 1.35, f + 0.752), "red" if k < 2 else "steel", 0.004)
+	# On that screen what the pump says; beside it a radio and a microphone for either of the two.
+	s.span(Vector3(-0.165, 1.545, f + 0.748), Vector3(0.165, 1.575, f + 0.7500), "#7a1d18:0.4:0:0", 0.0)
+	for k in 3:
+		s.span(Vector3(-0.155 + k * 0.108, 1.415, f + 0.748), Vector3(-0.060 + k * 0.108, 1.530, f + 0.7500), "#22313a:0.4:0:0", 0.0)
+		s.span(Vector3(-0.145 + k * 0.108, 1.425, f + 0.7485), Vector3(-0.125 + k * 0.108, 1.450 + k * 0.026, f + 0.7515), "#8fd0c4:0.4:0:0", 0.0)
+	s.span(Vector3(-0.17, 1.175, f + 0.735), Vector3(0.17, 1.265, f + 0.750), "#101113:0.6", 0.004)
+	s.span(Vector3(-0.09, 1.205, f + 0.750), Vector3(0.06, 1.245, f + 0.7520), "#35504a:0.4:0:0", 0.0)
+	for k: float in [-0.13, 0.125]:
+		s.rod(Vector3(k, 1.222, f + 0.748), Vector3(k, 1.222, f + 0.770), 0.018, "steel", 10)
+	for k: float in [-1.0, 1.0]:
+		var m := Vector3(k * 0.232, 1.50, f + 0.66)
+		s.box(m, Vector3(0.014, 0.040, 0.027), "black", 0.010)
+		var cord := []
+		for i in 41:
+			var q := i / 40.0
+			var a := TAU * 7.0 * q
+			cord.append(m + Vector3(k * (0.004 + sin(PI * q) * 0.02) + cos(a) * 0.006, -0.04 - sin(PI * q) * 0.12 - q * 0.10, sin(a) * 0.006 + q * 0.03))
+		s.tube(cord, 0.0028, "black", 4, false)
+	# The officer's side: the tablet with the way there on its arm, a glove box, and the book of hydrants on the dash.
+	var tab := Transform3D(Basis(Vector3.UP, -0.30) * Basis(Vector3.RIGHT, -0.22), Vector3(0.36, 1.745, f + 0.47))
+	s.rod(Vector3(0.36, 1.59, f + 0.42), Vector3(0.36, 1.72, f + 0.455), 0.014, "trim", 8)
+	s.box(tab, Vector3(0.128, 0.086, 0.009), "trim", 0.008)
+	s.box(tab.translated_local(Vector3(0, 0, 0.0095)), Vector3(0.114, 0.072, 0.001), "screen", 0.0)
+	_map(s, tab)
+	s.span(Vector3(-e.x - 0.20, 1.345, f + 0.515), Vector3(-e.x + 0.20, 1.505, f + 0.5215), "#0d0e10:0.9", 0.0)
+	s.box(Vector3(-e.x, 1.425, f + 0.520), Vector3(0.193, 0.073, 0.009), "dash", 0.006)
+	s.span(Vector3(-e.x - 0.040, 1.465, f + 0.529), Vector3(-e.x + 0.040, 1.480, f + 0.534), "trim", 0.0)
+	var book := Transform3D(Basis(Vector3.UP, 0.35), Vector3(-e.x + 0.20, 1.622, f + 0.27))
+	s.box(book, Vector3(0.115, 0.018, 0.145), "#8c1f1a:0.7", 0.004)
+	s.box(book.translated_local(Vector3(0.004, 0, 0.004)), Vector3(0.114, 0.013, 0.144), "decal", 0.0)
+	s.box(book.translated_local(Vector3(0, 0.0185, -0.03)), Vector3(0.070, 0.0006, 0.030), "#e6e4da:0.6", 0.0)
+	# Air along the dash, and a bright line under it.
+	for k: float in [-1.0, -0.33, 0.33, 1.0]:
+		s.span(Vector3(k - 0.060, 1.520, f + 0.50), Vector3(k + 0.060, 1.580, f + 0.523), "trim", 0.0)
+		s.span(Vector3(k - 0.052, 1.526, f + 0.523), Vector3(k + 0.052, 1.574, f + 0.524), "#08090a:0.9", 0.0)
+		for i in 3:
+			s.span(Vector3(k - 0.052, 1.534 + i * 0.014, f + 0.524), Vector3(k + 0.052, 1.538 + i * 0.014, f + 0.528), "grey", 0.0)
+	s.span(Vector3(-1.12, 1.330, f + 0.514), Vector3(1.12, 1.336, f + 0.522), "steel", 0.0)
+	for k: float in [-0.06, 0.12]:
+		s.box(Transform3D(Basis(Vector3.RIGHT, -0.7), Vector3(e.x + k, 1.10, f + 0.36)), Vector3(0.050, 0.060, 0.010), "rubber", 0.006)
 	s.span(Vector3(-1.14, 0.94, f + 0.08), Vector3(1.14, 0.98, back), "trim", 0.0)
 	s.span(Vector3(-1.14, 0.98, f + 0.08), Vector3(1.14, 1.34, f + 0.12), "trim", 0.0)
 	for k: float in [-1.0, 1.0]:
@@ -197,6 +237,8 @@ static func _engine() -> Dictionary:
 		s.span(Vector3(k * 1.12, 1.585, f + 0.12), Vector3(k * 1.20, 1.615, back), "trim", 0.01)
 		s.span(Vector3(k * 1.07, 1.24, f + 0.62), Vector3(k * 1.14, 1.29, f + 1.10), "seat", 0.02)
 		s.box(Vector3(k * 1.115, 1.44, f + 0.70), Vector3(0.012, 0.015, 0.06), "chrome", 0.008)
+		s.turned(Vector3(k * 1.13, 1.12, f + 0.50), Vector3.LEFT * k, [Vector2(0.082, -0.01), Vector2(0.080, 0.012), Vector2(0.070, 0.014), Vector2(0.0, 0.008)], "trim", 16)
+		s.box(Vector3(k * 1.105, 1.10, f + 0.92), Vector3(0.024, 0.075, 0.20), "trim", 0.012)
 		s.tube([Vector3(k * 1.13, 1.58, f + 0.16), Vector3(k * 1.10, 2.68, f + 0.32)], 0.055, "liner", 8)
 		s.span(Vector3(k * 1.09, 1.56, f + 1.30), Vector3(k * 1.17, 2.72, f + 1.50), "liner", 0.02)
 		s.span(Vector3(k * 1.06, 2.58, f + 0.26), Vector3(k * 1.17, 2.72, back), "liner", 0.02)
