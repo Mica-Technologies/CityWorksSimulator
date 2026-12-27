@@ -133,7 +133,8 @@ func _twice(id: String, first: String, second: String, where: String) -> void:
 	kind = second
 	_afresh(-1)
 	await _play(id, second)
-	t.ok(got.get("kind", "") == second and int(got.get("total", 0)) > 0, "%s, the next one, is taken and finished after it" % second)
+	# "thirst" is a route too, with little water in the tank.
+	t.ok(got.get("kind", "") == ("route" if second == "thirst" else second) and int(got.get("total", 0)) > 0, "%s, the next one, is taken and finished after it" % second)
 	print("  %s after %s: %s marks" % [second, first, got.get("total")])
 
 
@@ -340,6 +341,7 @@ func leave(id: String) -> void:
 	var full: bool = c is ZoneCrew and c.hands.held != ""
 	var minutes: float = c.minutes
 	var spent := Kit.spent
+	var stood: Transform3D = game.truck.global_transform
 	# A part of the road crew's that was in the hands goes back into the stock.
 	var held: String = c.hands.held if c is RoadCrew else ""
 	var kept := _counts(c)
@@ -402,6 +404,10 @@ func leave(id: String) -> void:
 			c.take(again[0])
 	else:
 		back += 1
+		var stands: Transform3D = game.truck.global_transform
+		if ((stands.origin - stood.origin) * Vector3(1, 0, 1)).length() < 1.0:
+			var lean := rad_to_deg(stands.basis.y.angle_to(stood.basis.y))
+			t.ok(lean < 3.0 and absf(stands.origin.y - stood.origin.y) < 0.1, "%s at %s: the truck stands as it stood: %.1f degrees off, %.2f m higher" % [kind, id, lean, stands.origin.y - stood.origin.y])
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
 		if bare:
 			now = now.map(func(q: Array) -> Array: return [q[0].get_slice(": ", 0) if q[0].ends_with(" left") else q[0], q[1]])

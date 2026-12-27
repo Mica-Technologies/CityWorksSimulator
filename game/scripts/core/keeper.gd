@@ -489,7 +489,7 @@ func go_back() -> bool:
 	if out:
 		if w.get("pickup", false) == true:
 			game.truck.be_pickup()
-		await game._travel("Back where you left off", t[0], false, func() -> Array: return t)
+		await game._travel("Back where you left off", t[0], false, _room_at.bind(t))
 	# Off on the bicycle, with the truck left standing where it was.
 	var b := _rode()
 	if b.is_empty():
@@ -502,6 +502,15 @@ func go_back() -> bool:
 	game.player.velocity = Vector3.ZERO
 	cover.queue_free()
 	return true
+
+
+## The truck stood there, so no parked car can have stood in the same place: one that had made way for it is parked there
+## again by now, and the truck would come down on its roof.
+func _room_at(t: Array) -> Array:
+	if game.main.world.clear_parked(Transform3D(Basis.looking_at(t[1]), t[0]), Vector2(4.2, game.truck._needs() * 2.0 + 3.0)) > 0:
+		await game.get_tree().physics_frame
+		await game.get_tree().physics_frame
+	return t
 
 
 ## Where the player was on the bicycle when the game was left, or [].
