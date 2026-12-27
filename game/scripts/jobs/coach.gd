@@ -38,7 +38,9 @@ const TELLS := {
 	"contactor": "RED FAIL on every channel at once. Load switches don't all fail together, so it had to be the one part that feeds them all: the signal bus contactor.",
 	"surge": "There was power at the line but none past MAIN, and MAIN wouldn't hold with every other breaker off. The surge protector sits right behind it, and its window had turned red.",
 	"splice": "The monitor saw two colors joined. With that channel's field wires lifted the signal ran, so the problem was out in the street: a wet splice in the handhole.",
-	"ground": "The breaker held in flash and tripped as soon as the load switches took over. With it open, the meter found one field wire at almost no ohms to ground.",
+	"ground": "The breaker held in flash and tripped when one street got its green. With it open, the meter found that street's green wire at almost no ohms to ground.",
+	"flasher": "Everything ran, and in flash half the lights were dark. One lamp on the flasher never blinked. Each of its two circuits feeds half of the signal, so half the flasher was dead.",
+	"walk_led": "The rest of the walk signals on that phase worked, so the load switch and the wires were good and one module was dead.",
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
 	"button_dead": "Pressing the button never brought up a call on the controller's PED CALL row.",
@@ -77,7 +79,7 @@ var _n := 0                         # deeds looked at
 var _t := 0.0
 var _fault := ""
 var _fault_ch: Array = []
-var _was_on := false                # the signal breaker has been seen on
+var _was_on := false                # the player has turned the signal breaker on
 var _held := -1.0                   # since when it has run with field wires lifted
 var _sheet: Dictionary = {}         # the approved timing
 var _plan: Array = []
@@ -148,15 +150,14 @@ func _watch() -> void:
 			"breaker":
 				if d[1][0] == "main" and d[1][1]:
 					_seen.main_tried = true
-				if d[1][0] == "signal" and not d[1][1]:
-					_was_on = false
+				if d[1][0] == "signal":
+					_was_on = d[1][1]
 	_n = _job.deeds.size()
 	if c.fault != "":
 		_fault = c.fault
 		_fault_ch = c.fault_ch.duplicate()
-	if c.breaker.signal:
-		_was_on = true
-	elif _was_on:
+	# Tripping counts once the player has turned it on: that it went before they came tells nobody anything.
+	if _was_on and not c.breaker.signal:
 		_was_on = false
 		_seen.tripped = true
 	if _seen.has("tried"):
@@ -345,12 +346,12 @@ func _fetch(type: String, done: bool, many := "") -> void:
 	_add("fetch", have or done, ["fetch", "truck:bins", type], "Get a new %s from the parts bins on the truck." % name_, many)
 
 
-func _change(id: String, type: String, why: String) -> void:
+func _change(id: String, type: String, why: String, safe := "The signal is in flash, so nothing on the street changes.") -> void:
 	var item := _item(id)
 	var good: bool = item.in and item.bad.is_empty()
 	var name_: String = Kit.low(type)
 	_fetch(type, good, why)
-	_add("pull", not item.in or good, ["hold", "cab:" + id], "Pull the old %s out." % name_, "The signal is in flash, so nothing on the street changes.")
+	_add("pull", not item.in or good, ["hold", "cab:" + id], "Pull the old %s out." % name_, safe)
 	_add("fit", good, ["hold", "cab:" + id], "Put the new one in the empty socket.")
 
 
@@ -568,6 +569,23 @@ func _handhole(s: SignalSite) -> void:
 	_add("fix", false, ["hold", "view:handhole:%d" % pi], "Redo the splice.")
 
 
+func _flasher(_s: SignalSite, c: Cabinet) -> void:
+	_read("see", "view:near", "Watch the signal for a cycle.", "It runs fine. The trouble only shows in flash, so you'll have to put it there to see it.")
+	_open()
+	_look_mmu("Read the monitor.", "Always first. It has nothing to say here: it watches the lights while the signal runs, not in flash.")
+	if not _seen.has("half"):
+		_add("try", c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on FLASH, and look at the street.", "This is the switch to test flash with. A signal should be able to flash at any moment: it's what everything falls back on.")
+		_read("half", "view:near", "Some of the lights flash. The others are dark.", "Go by which ones. If one light were bad, one would be dark. Here it's every light on the same side of the flasher.", "In flash, half the lights are dark.")
+		return
+	_read("lamp", "cab:fl0", "Look at the two lamps on the flasher.", "It has two circuits that take turns, and each lamp blinks with one of them. One of these lamps stays dark.", "One of the flasher's two circuits is dead.")
+	_add("off", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS back on AUTO before you change it.", "The flasher does nothing while the signal runs. Pull it out in flash and the whole street goes dark.")
+	_change("fl0", "flasher", "Its contacts switch the lamps once a second for as long as it flashes.", "The signal runs without it, so nothing on the street changes.")
+
+
+func _walk_led(s: SignalSite, c: Cabinet) -> void:
+	_led(s, c)
+
+
 func _contactor(_s: SignalSite, _c: Cabinet) -> void:
 	_read("see", "view:near", "Look at the signal.", "All flash. The caller saw it try to start, go dark for a blink, and drop back to flash.")
 	_open()
@@ -615,7 +633,7 @@ func _inspect(s: SignalSite, c: Cabinet) -> void:
 	var left: Array = game.jobs.checks().filter(func(q: Array) -> bool: return q.size() > 2 and not q[1])
 	if not left.is_empty() or early:
 		_open()
-	_look_mmu("Read the monitor.", "MONITOR OK is what you want. If a signal trips now and then and clears itself, this is the only place it shows.")
+	_look_mmu("Read the monitor.", "MONITOR OK is what you want. If a signal trips now and then and clears itself, this is the only place it shows: press HELP for the last faults it stored.")
 	_add("volts", seen.has("volts"), ["meter", "cab:breaker:main"], "Meter the MAIN breaker.", "Between 110 and 125 volts is good. Low voltage kills power supplies.", "The supply voltage is good.")
 	var rest := Jobs._outputs(s).filter(func(ch: int) -> bool: return not seen.has(ch))
 	if not rest.is_empty():
@@ -660,11 +678,15 @@ func _ground(s: SignalSite, c: Cabinet) -> void:
 	_look_mmu("Look at the monitor.", "Is anything in here alive?")
 	_read("means", "cab:mmu", "Everything is dead: monitor, controller, all of it.", "Follow the power from where it comes in until it stops.", "Nothing in the cabinet has power.")
 	_add("main", _seen.has("v:main"), ["meter", "cab:breaker:main"], "Meter the MAIN breaker.", "This is where the power comes in.", "120 volts at MAIN, so the power reaches the cabinet.")
-	var trip := _seen.has("tripped") or _seen.has("ohm:field:%d:0" % ph)
+	# Which wire it is follows from the fault itself.
+	var col: int = int(c.grounded.keys()[0]) % 3 if not c.grounded.is_empty() else 2
+	var name_: String = ["red", "yellow", "green"][col]
+	var ohm := "ohm:field:%d:%d" % [ph, col]
+	var trip := _seen.has("tripped") or _seen.has(ohm)
 	_add("on", trip or c.breaker.signal, ["use", "cab:breaker:signal"], "The SIGNAL breaker is off. Turn it on once, and watch.", "A breaker trips for a reason. Trying it once is a test. Trying it over and over is how wires burn.", "")
-	_add("watch", trip, ["wait", "cab:breaker:signal"], "Watch it.", "It holds in flash. See what happens when the load switches take over.", "The SIGNAL breaker trips when the load switches take over: a short out in the field.")
-	_add("ohm", _seen.has("ohm:field:%d:0" % ph), ["meter", "cab:terms/%d/0" % ph], "With the breaker open, run the meter along the red field terminals.", "The wires are dead now, so the meter reads ohms to ground. A good wire reads OL: no path. One of them reads almost nothing.", "Channel %d red reads almost no ohms to ground." % ph)
-	_read("so", "cab:terms/%d/0" % ph, "Channel %d red is touching ground." % ph, "It feeds the heads on %s. When a wire goes bare, it's usually at the splice at the foot of the pole." % _street(ph))
+	_add("watch", trip, ["wait", "cab:breaker:signal"], "Watch it, and remember which street has the green when it goes dark.", "It holds in flash, so the wires that flash are good. Now each street gets its turn. The bad wire is on the one that takes the breaker with it.", "The SIGNAL breaker holds in flash and trips when a street gets its green: a short out in the field.")
+	_add("ohm", _seen.has(ohm), ["meter", "cab:terms/%d/%d" % [ph, col]], "With the breaker open, run the meter along the %s field terminals." % name_, "The wires are dead now, so the meter reads ohms to ground. A good wire reads OL: no path. One of them reads almost nothing.", "Channel %d %s reads almost no ohms to ground." % [ph, name_])
+	_read("so", "cab:terms/%d/%d" % [ph, col], "Channel %d %s is touching ground." % [ph, name_], "It feeds the heads on %s. When a wire goes bare, it's usually at the splice at the foot of the pole." % _street(ph))
 	_handhole(s)
 
 
@@ -758,11 +780,19 @@ func _timing_check(s: SignalSite, why: String) -> void:
 	_open()
 	_page("check", "check", "Open the controller's DATABASE CHECK.", why)
 	_read("bad", "cab:ctl", "It lists the values that are too short.", "Each line is a phase, what it has and what it needs. The timing sheet in the door says the same. A wrong number here hurts people, but nothing trips, so nobody finds it until someone complains.", "The timing in the controller is shorter than the street needs.")
+	_longer(s)
+
+
+## Sets the first value that is too short to what the street needs.
+func _longer(s: SignalSite) -> void:
 	var bad := s.ctl.audit()
 	if bad.is_empty():
 		return
 	var e: Array = bad[0]
-	var field: String = {"yellow": "YELLOW", "red": "RED CLR", "ped_clear": "PED CLR", "walk": "WALK", "bike_min": "BIKE MN"}[e[1]]
+	var field: String = {"yellow": "YELLOW", "red": "RED CLR", "ped_clear": "PED CLR", "walk": "WALK", "bike_min": "BIKE MN", "track_grn": "TRACK GRN"}[e[1]]
+	if e[1] == "track_grn":
+		_enter("fix", "preempt", field, str(roundi(e[3])), false, "Set TRACK GRN to %d." % roundi(e[3]), "It has to be long enough to empty the track before a train.")
+		return
 	var tenths: bool = e[1] in ["yellow", "red"]
 	_enter("fix", "timing" if tenths or e[1] == "bike_min" else "peds", "%s %d" % [field, e[0]], str(roundi(e[3] * 10.0)) if tenths else str(ceili(e[3])), false, "Set %s of phase %d to %s." % [field, e[0], ("%.1f" % e[3]) if tenths else str(ceili(e[3]))], "%d value%s to go.%s" % [bad.size(), "" if bad.size() == 1 else "s", " In tenths: for 4.1, type 41." if tenths else ""])
 
@@ -934,6 +964,21 @@ func _loop(s: SignalSite, _c: Cabinet) -> void:
 
 # ---------------------------------------------------------------- the end of every call
 
+## What was changed in the controller on the way and would do harm if it stayed.
+func _left_wrong(s: SignalSite, cab: Cabinet3D) -> void:
+	var wrong := Jobs.left_wrong(s)
+	if wrong.is_empty():
+		return
+	_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
+	for p in range(1, 9):
+		if s.ctl.prog.omit[p]:
+			_enter("omit", "options", "OMIT %d" % p, "", false, "Take phase %d off OMIT." % p, "On OMIT it never gets a green, no matter who waits.")
+	if s.ctl.prog.mode != "TOD":
+		_add("mode", false, ["look", "cab:ctl"], "Put the controller's MODE back on TOD.", "It's with the coordination options. On anything else it no longer follows the plan for the time of day.")
+	if not s.ctl.audit().is_empty():
+		_longer(s)
+
+
 func _finish(s: SignalSite, c: Cabinet) -> void:
 	var cab := _cab()
 	var j := game.jobs
@@ -949,7 +994,8 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 		_add("brk", c.breaker[k], ["use", "cab:breaker:" + k], "Turn the %s breaker on." % k.to_upper())
 	_add("sw", c.sw.controller, ["use", "cab:sw:CONTROLLER"], "Turn the CONTROLLER switch on.")
 	_add("sw", c.sw.stop_time == "AUTO", ["use", "cab:sw:STOP TIME"], "Switch STOP TIME to AUTO.")
-	_add("sw", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on AUTO.")
+	if _job.kind != "flasher" or _job.info.has("flashed"):
+		_add("sw", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on AUTO.")
 	var pol: Array = [["SIGNALS", c.sw.police_signals], ["FLASH", not c.sw.police_flash], ["CONTROL", not c.sw.police_manual]].filter(func(q: Array) -> bool: return not q[1])
 	for q: Array in pol:
 		_add("pol", cab.police_open, ["use", "cab:police"], "Open the police door.")
@@ -966,6 +1012,10 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 			_add("test", false, ["wait"], "Watch the test: first the green toward the main road, to clear the track. Then the main road alone.", "Never leave a railroad preempt without seeing it run.")
 		else:
 			_enter("test", "preempt", "RAIL TEST", "", false, "Start a RAIL TEST from the PREEMPT page.", "Never leave a railroad preempt without seeing it run.")
+	if _job.kind == "flasher" and not _job.info.has("flashed"):
+		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
+		_add("test", false, ["use", "cab:sw:SIGNALS"] if not c.sw.flash else ["wait"], "Put SIGNALS on FLASH again and watch every light.", "Both lamps on the flasher should blink in turn, and every street should have a flashing light.")
+	_left_wrong(s, cab)
 	var left := ceili(45.0 - j._ok_t)
 	_add("watch", left <= 0, ["wait"], "Watch it run.%s" % ("  %d seconds to go." % left if left < 45 else ""), "Never drive away from a signal you just reset. It flashes for a few seconds as it starts, then runs through its movements." if c.healthy() else "It's starting up: a few seconds of flash, then all red, then the first green.")
 	if game.truck.cones:

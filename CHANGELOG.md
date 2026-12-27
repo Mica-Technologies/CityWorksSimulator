@@ -12,9 +12,22 @@ What has landed since the second pre-release.
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+- **Traffic signals:** two more kinds of call. One street stays dark when the signal goes to flash, and a walk signal is dark
+- **Traffic signals:** ADV WALK in the controller gives people on foot a head start on the cars, and EXTEND on the detector
+  page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
+- **Timing studies:** drive the street before you retime it and your later run is told beside it, minutes and stops. If a run
+  doesn't count, it says why
+- HELP on the signal monitor also lists the last faults it stored
 
 ### Fixed
 
+- **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
+  which tells you where to look. Before, it tripped on the first red
+- **Traffic signals:** detection zones you moved but didn't save looked fixed the next time you plugged in. Now they go back to
+  where they were unless you save them
+- **Traffic signals:** a preemption test left running at the controller ends by itself after two minutes
+- The signal report only offers causes that could happen at that signal, and names the ones that look alike from the street
+- A signal call isn't finished while the controller has a phase on OMIT, ignores its day plan or fails its database check
 - **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
