@@ -263,7 +263,7 @@ func tick() -> void:
 		events.append("breaker")
 	if breaker.signal and main_v() > 0.0 and mode != DARK:
 		for i: int in grounded:
-			if ls_out[i] > 60.0 and not lifted.has(i / 3):
+			if volts[i] > 60.0 and not lifted.has(i / 3):
 				breaker.signal = false
 				events.append("breaker")
 				break
@@ -301,7 +301,7 @@ func _drive(on: bool) -> void:
 				volts[ch * 3 + flash_prog[ch] - 1] = 0.0
 		elif flash_prog[ch] > 0 and flasher.in and r.in and not r.bad.has("flash"):
 			# Two circuits that alternate: yellow with red, so half the lamps are always lit.
-			var side := "1" if flash_prog[ch] == 2 or ch in [4, 8] else "2"
+			var side := flash_side(ch)
 			var lit := _flash_t < 0.5 if side == "1" else _flash_t >= 0.5
 			if lit and not flasher.bad.has(side):
 				volts[ch * 3 + flash_prog[ch] - 1] = LINE
@@ -317,6 +317,11 @@ func _drive(on: bool) -> void:
 		lamp[i] = 1 if volts[i] > 60.0 and not open_wire.has(i) and not lifted.has(i / 3) else 0
 		if lamp[i]:
 			last_lit[i] = t
+
+
+## Which of the flasher's two circuits a channel is on.
+func flash_side(ch: int) -> String:
+	return "1" if flash_prog[ch] == 2 or ch in [4, 8] else "2"
 
 
 static func relay_of(ch: int) -> int:

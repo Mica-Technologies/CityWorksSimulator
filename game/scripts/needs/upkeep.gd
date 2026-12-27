@@ -481,6 +481,8 @@ func _cooler() -> void:
 	var size := Vector3(0.14, 0.9, 0.5)
 	if t.kind == "crew":
 		at = Vector3(1.0, 1.35, 0.42)
+	if t.kind == "parking":
+		at = Vector3(0.88, 0.95, 0.62)
 	if t is RoadTruck or t is TrashTruck:
 		var q := TrashModels.places(RoadTruck.P if t is RoadTruck else (t as TrashTruck).p)
 		at = Vector3(1.12 if t is RoadTruck else -float(q.side) * (float((t as TrashTruck).p.w) + 0.05), 0.55, float(q.front) + 0.56)
