@@ -120,6 +120,7 @@ jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--te
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 // A small town of its own beside the city, built below: see tools/world/maps/testflat.mjs.
 const TOWN = path.join(root, '.tmp', 'maps');
+jobs.push(['world-testlook', ['res://scenes/world_test.tscn', '--', '--test', '--map=testlook', `--maps=${TOWN}`]]);
 // Careers that released versions saved: see tests/saves.
 jobs.push(['old-saves', ['res://scenes/old_saves_test.tscn', '--', '--test']]);
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
@@ -206,7 +207,7 @@ for (const j of [...every].sort((a, b) => long(b) - long(a) || (a[0] < b[0] ? -1
 	lot.jobs.push(j);
 	lot.seconds += long(j);
 }
-const FIRST = ['mutcd', 'import', 'scripts'];
+const FIRST = ['mutcd', 'map-testlook', 'styles', 'import', 'scripts'];
 
 if ('report' in flags || 'learn' in flags) {
 	const dir = flags.report || flags.learn;
@@ -248,6 +249,8 @@ const finish = () => {
 };
 // Plain Node, with nothing of the game's: quick, so it goes first. One share does it for all.
 if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mutcd_test.mjs')], { program: process.execPath, before: [] });
+// With the small desert town, which has one of everything the style of the Southwest can put up.
+if (share === 1 && !wanted && await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] })) await run('styles', [path.join(root, 'tools/world/styles_test.mjs'), path.join(TOWN, 'testlook')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('voices', [path.join(root, 'tools/voice/build.mjs'), '--check'], { program: process.execPath, before: [] });
@@ -256,6 +259,7 @@ if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => 
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();
 const todo = lots[share - 1].jobs;
 // The build stops at anything in it that breaks a Standard of the MUTCD, as it does for the city.
+if (todo.some(([n]) => n === 'world-testlook') && !done.some((r) => r.name === 'map-testlook')) await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] })
 	&& await run('map-pack', [path.join(root, 'tools/pack_map.mjs'), 'testflat', '0.0.1', `--from=${path.join(TOWN, 'testflat')}`, `--to=${path.join(root, '.tmp/packs/testflat.citymap')}`], { program: process.execPath, before: [] })
 	// GitHub builds the city from what is there. The one in a working folder may be older, so it is left out here.
