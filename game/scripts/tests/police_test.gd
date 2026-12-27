@@ -357,10 +357,11 @@ func _together() -> void:
 		theirs.tell(i, Officer.GO)
 	tell.call()
 	go.call(25.0)
-	# The count comes a few times a second, and grows by every car that waits in between: looked at just after it has come.
+	# The count comes a few times a second, and grows by every car that waits in between: looked at just after it has come,
+	# and once more when a car went by in that very moment.
 	var told_of := theirs.delay
 	for i in 60:
-		if theirs.delay != told_of:
+		if theirs.delay != told_of and theirs.passed == o.passed:
 			break
 		go.call(DT)
 	check(theirs.passed > was and theirs.passed == o.passed and absf(theirs.delay - o.delay) < 5.0, "waved on they go, and the count comes back (%d of %d, %.0f s of %.0f s)" % [theirs.passed, o.passed, theirs.delay, o.delay])

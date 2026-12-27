@@ -135,6 +135,9 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 		t.ok(not rim.basis.is_equal_approx(was), "%s: the wheel turns" % name_)
 		t.ok(v.dials.mph > 20.0 and absf(v.dials.fuel - 0.3) < 0.01, "%s: the gauges show the speed and the fuel" % name_)
 		await t.pic("%s_turning" % tag)
+		# Back to the line: it has shot out into the junction, where no driver was ready for it.
+		v.steer = 0.0
+		v.put(line - h * (nose + 1.0), h)
 	if v is TrashTruck and (v as TrashTruck).rig.p.type in ["side", "front"]:
 		var rig := (v as TrashTruck).rig
 		for n: Node3D in [rig.ram, rig.cover]:
@@ -158,6 +161,8 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	var in_it := v.traffic.cars.filter(func(c: Traffic.Car) -> bool:
 		var d := v.global_basis.inverse() * (c.pos - v.global_position)
 		return absf(d.z) < nose + c.length / 2.0 - 0.7 and absf(d.x) < 1.7 and absf(d.y) < 3.0)
+	for c: Traffic.Car in in_it:
+		print("    a %s at %s, %.1f m/s, stopped for %.0f s" % [c.kind, v.global_basis.inverse() * (c.pos - v.global_position), c.v, c.stopped])
 	t.ok(in_it.is_empty(), "%s: nobody in the traffic stands in the same place" % name_)
 	t.ok(p.truck == null, "%s: out again" % name_)
 	game.truck = own

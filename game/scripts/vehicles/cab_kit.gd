@@ -127,12 +127,12 @@ static func _build(q: Dictionary) -> Dictionary:
 	var zd := e.z - 0.66
 	_dash(s, x, d, z0, zd, e, fl)
 	if q.shape == "crew":
-		# The hard hat rides on the passenger's side of the dash, and the gloves with it.
-		var hat := Vector3(-e.x + 0.10, d + 0.004, zd - 0.27)
+		# The hard hat rides on the passenger's seat, and the gloves with it.
+		var hat := Vector3(-e.x + 0.04, e.y - 0.647, e.z + 0.13)
 		s.turned(hat, Vector3.UP, [Vector2(0.142, 0.0), Vector2(0.142, 0.006), Vector2(0.112, 0.014), Vector2(0.108, 0.045), Vector2(0.090, 0.085), Vector2(0.055, 0.110), Vector2(0.0, 0.118)], "#e3a90f:0.4", 20)
 		s.box(hat + Vector3(0, 0.086, 0), Vector3(0.012, 0.030, 0.085), "#e3a90f:0.4", 0.010)
 		for i in 2:
-			s.box(Transform3D(Basis(Vector3.UP, 0.4 + i * 0.5), hat + Vector3(-0.24, 0.012 + i * 0.016, 0.03)), Vector3(0.045, 0.010, 0.095), "#b98a4a:0.95", 0.009)
+			s.box(Transform3D(Basis(Vector3.UP, 0.4 + i * 0.5), hat + Vector3(-0.10 + i * 0.04, 0.012 + i * 0.016, -0.18)), Vector3(0.045, 0.010, 0.095), "#b98a4a:0.95", 0.009)
 	# The top of the windshield, its shade, and the lamp over the seats.
 	var top := Vehicles._ring_at(rings, zs, z1)
 	var hy: float = (top[8] as Vector3).y
@@ -365,7 +365,7 @@ static func _gear(s: Solid, d: float, zd: float, e: Vector3) -> void:
 	# The console.
 	var top := e.y - 0.66
 	for k: float in [-0.052, 0.052]:
-		s.turned(Vector3(k, top - 0.001, e.z - 0.375), Vector3.UP, [Vector2(0.046, 0.0), Vector2(0.046, 0.006), Vector2(0.038, 0.006), Vector2(0.038, 0.001), Vector2(0.0, 0.001)], "black", 14, true)
+		s.turned(Vector3(k, top - 0.001, e.z - 0.375), Vector3.UP, [Vector2(0.046, 0.0), Vector2(0.046, 0.006), Vector2(0.038, 0.006), Vector2(0.038, 0.003), Vector2(0.0, 0.003)], "black", 14, true)
 	s.turned(Vector3(0.052, top, e.z - 0.375), Vector3.UP, [Vector2(0.028, 0.0), Vector2(0.038, 0.105)], "decal", 14, true)
 	s.turned(Vector3(0.052, top, e.z - 0.375), Vector3.UP, [Vector2(0.0325, 0.032), Vector2(0.0375, 0.078)], "#8a5f3a:0.9", 14, true)
 	s.turned(Vector3(0.052, top, e.z - 0.375), Vector3.UP, [Vector2(0.040, 0.103), Vector2(0.040, 0.112), Vector2(0.034, 0.118), Vector2(0.0, 0.118)], "trim", 14, true)
