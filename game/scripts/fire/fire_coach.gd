@@ -67,12 +67,8 @@ func where() -> Variant:
 		"cover": return game.alarm._cover.global_position if is_instance_valid(game.alarm._cover) else null
 		"bag": return game.bikes.bike.global_position + Vector3(0, 0.9, 0)
 		"bins":
-			var tr := game.truck
-			var near := Vector3.INF
-			for q: Usable in tr.bins:
-				if near == Vector3.INF or q.global_position.distance_to(game.player.global_position) < near.distance_to(game.player.global_position):
-					near = q.global_position
-			return near
+			var b := _bins()
+			return b if b != Vector3.INF else null
 		"dev": return (step.at as Device).global_position if is_instance_valid(step.get("at")) else null
 	return null
 
@@ -164,7 +160,7 @@ func _finish(reset := true) -> void:
 
 func _make() -> void:
 	var p: Premises.Place = _job.place
-	if p.gap(game.player.global_position) > 60.0 or not game.alarm.set_up():
+	if away(60.0, "work", p.gap(game.player.global_position)) or not game.alarm.set_up():
 		_add("go", false, ["go", "site"], "Go to %s, %s." % [p.d.name, p.d.address], "The box at the top left shows how far and which way. You can skip the drive from the tablet ({tablet}).")
 		return
 	if Egress.KINDS.has(_job.kind) or EgressWork.ROUNDS.has(_job.kind):
@@ -387,9 +383,12 @@ func _inspect(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 	_add("load", w.loaded != "" or _proved("batteries") or w.load_t >= 0.0, ["panel", "panel", "Power, Load test"], "Load-test the standby batteries.", "Start with the quiet work. Horns come later.", "Batteries tested")
 	if w.load_t >= 0.0 and w.loaded == "":
 		_add("load_wait", false, ["wait"], "Watch the voltage.")
-	var me := game.player.global_position
+	# The nearest first.
 	var near := func(l: Array) -> Array:
-		l.sort_custom(func(a: Device, b: Device) -> bool: return a.global_position.distance_squared_to(me) < b.global_position.distance_squared_to(me))
+		var first := nearest("round", l)
+		if first:
+			l.erase(first)
+			l.push_front(first)
 		return l
 	var hand: Array = near.call(game.alarm.round_list("hand").filter(func(d: Device) -> bool: return not _job.tried.has(d)))
 	if not hand.is_empty():

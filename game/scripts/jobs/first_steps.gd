@@ -112,6 +112,7 @@ func where() -> Variant:
 			return d.seat.global_position if d else null
 		"keys": return game.shop_day.keys_at()
 		"truck": return game.truck.to_global(Vector3(-1.12, 1.35, -1.8))
+		"drive": return game.spot(game.work.active).at + Vector3(0, 1.4, 0) if _has_call() else null
 	return null
 
 

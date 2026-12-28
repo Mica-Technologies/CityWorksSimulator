@@ -32,6 +32,9 @@ What has landed since the third pre-release.
 
 ### Fixed
 
+- **Walk-through and lessons, every trade:** the mark stays on until you're there. It used to flip between two places, or
+  disappear, about 200 ft from the work. When the place is out of view, an arrow at the edge of the screen says how far it is and
+  on which side of you. The small map shows it too
 - **Parking enforcement and sweeping:** cars no longer drive through the tow truck while it loads the car you sent for. They wait
   behind it or go around
 - **Police:** you can no longer walk through the road crew's truck when you direct traffic for them
