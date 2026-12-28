@@ -25,7 +25,10 @@ func _ready() -> void:
 		signals.sites.append(SignalSite.new(d, 36000.0))
 	var jobs := Jobs.new()
 	jobs.setup(signals)
-	jobs._rng.seed = 7 + part
+	# The same cars and the same faults every time. Another --seed gives others.
+	var dice := int(GameState.args.get("seed", 7 + part))
+	seed(dice)
+	jobs._rng.seed = dice
 	var kinds := Jobs.KINDS.keys()
 	for ki in kinds.size():
 		if ki % parts != part:
@@ -456,10 +459,15 @@ func _watched(jobs: Jobs, s: SignalSite, ticks: int) -> void:
 
 func _run(s: SignalSite, ticks: int) -> void:
 	for i in ticks:
-		if i % 9 == 0:
-			for q in s.ctl.detectors:
-				q.on = randf() < 0.3
+		_drive(s, i)
 		s.tick()
+
+
+## Cars come and go at every detector.
+func _drive(s: SignalSite, i: int) -> void:
+	if i % 9 == 0:
+		for q in s.ctl.detectors:
+			q.on = randf() < 0.3
 
 
 func _switches(s: SignalSite) -> bool:
@@ -468,7 +476,8 @@ func _switches(s: SignalSite) -> bool:
 
 
 ## Watches a whole time to cross at the bad head: no numbers at all, or numbers at zero with seconds left and the hand still
-## flashing. The hand itself is lit now and then either way.
+## flashing. The hand itself is lit now and then either way. Traffic goes on meanwhile: with nobody waiting on the other
+## street the main one rests on WALK, and its hand never begins to flash.
 func _counts(kind: String, s: SignalSite) -> bool:
 	var pj: int = -1 - s.lamps[s.dead_lamps()[0]].head
 	var p := int(s.d.peds[pj].phase)
@@ -476,6 +485,7 @@ func _counts(kind: String, s: SignalSite) -> bool:
 	var numbers := 0
 	var early := 0
 	for k in 6000:
+		_drive(s, k)
 		if s.d.peds[pj].get("button", false) and k % 50 == 0:
 			s.press_button(pj)
 		s.tick()
@@ -500,6 +510,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 			var pair: Array = s.ped_lamps[-1 - s.lamps[i].head]
 			var lit := [0, 0]
 			for k in 6000:
+				_drive(s, k)
 				if k % 50 == 0:
 					s.press_button(-1 - s.lamps[i].head)
 				s.tick()
