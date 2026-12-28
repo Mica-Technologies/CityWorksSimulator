@@ -79,8 +79,6 @@ func _wire() -> void:
 	add_child(visor)
 	for a: AudioStreamPlayer in [_bell, _breath, _tones]:
 		add_child(a)
-	_breath.volume_db = -8.0
-	_bell.volume_db = -10.0
 
 
 func kinds() -> Dictionary:

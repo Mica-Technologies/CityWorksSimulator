@@ -10,7 +10,6 @@ var bank: PhraseBank
 func _init() -> void:
 	unit_size = 3.0
 	max_distance = 25.0
-	volume_db = -4.0
 
 
 ## "Elm St" as it is said. tools/voice/build.mjs does the same.

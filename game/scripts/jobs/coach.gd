@@ -104,6 +104,9 @@ var step := {}                      # the step to do now; empty when there is no
 var known: Array[String] = []       # what has been worked out so far
 var _seen := {}
 var _job := {}
+var _here := false                  # at the signal, until they are a good way off again
+var _off := false                   # a way off from the cabinet
+var _side := 1.0                    # the side of the truck the mark is on
 var _n := 0                         # deeds looked at
 var _t := 0.0
 var _fault := ""
@@ -141,6 +144,7 @@ func _process(delta: float) -> void:
 	if not is_same(j, _job):
 		_job = j
 		_seen = {}
+		_here = false
 		_n = 0
 		_fault = ""
 		_fault_ch = []
@@ -243,7 +247,17 @@ func refresh() -> void:
 
 ## Where the step's place is in the world, or null.
 func where() -> Variant:
-	return place(step.act[1]) if not step.is_empty() and step.act.size() > 1 else null
+	if step.is_empty() or _job.is_empty():
+		return null
+	var at: Variant = place(step.act[1]) if step.act.size() > 1 and str(step.act[1]) != "" else null
+	if at != null or step.act[0] == "report":
+		return at
+	if step.act[0] == "go" or not _here or _cab() == null:
+		return (_job.site as SignalSite).at + Vector3(0, 1.4, 0)
+	# A step with no place, from a way off: to the cabinet, where the work begins.
+	var c: Variant = place("cab:door")
+	_off = c != null and game.player.global_position.distance_to(c) > (18.5 if _off else 25.0)
+	return c if _off else null
 
 
 func place(id: String) -> Variant:
@@ -257,12 +271,11 @@ func place(id: String) -> Variant:
 		return game.bikes.bike.global_position + Vector3(0, 0.9, 0)
 	if rest == "bins":
 		var tr := game.truck
-		var near: Variant = null
-		for x: float in [-1.12, 1.12]:
-			var at := tr.global_transform * Vector3(x, 1.25, 1.2)
-			if near == null or at.distance_to(game.player.global_position) < (near as Vector3).distance_to(game.player.global_position):
-				near = at
-		return near
+		# The side they are on, and not the other as soon as they pass behind it.
+		var x := tr.to_local(game.player.global_position).x
+		if absf(x) > 0.5:
+			_side = signf(x)
+		return tr.global_transform * Vector3(1.12 * _side, 1.25, 1.2)
 	return game.truck.global_transform * Vector3(0, 1.2, 3.75)
 
 
@@ -316,7 +329,8 @@ func _make() -> void:
 	var s: SignalSite = _job.site
 	var pl := game.player
 	var far := Vector2(s.at.x - pl.global_position.x, s.at.z - pl.global_position.z).length()
-	if far > 90.0 or _cab() == null:
+	_here = far <= 90.0 * (CrewCoach.SLACK if _here else 1.0)
+	if not _here or _cab() == null:
 		_add("go", false, ["go"], "Go to %s." % s.d.name, "The box at the top left shows how far and which way. You can skip the drive from the tablet ({tablet}).")
 		return
 	if _job.kind == "inspect":
@@ -330,7 +344,7 @@ func _make() -> void:
 		_finish(s, s.cab)
 		return
 	if lesson == "cabinet":
-		_read("walk", "", "Walk with {move}, look with {look_with}, {run} to run.", "The orange ring shows where to go or what to touch. {coach} hides and shows this help. The checklist on the left shows what's needed before you can close the call.")
+		_read("walk", "cab:door", "Walk with {move}, look with {look_with}, {run} to run.", "The orange ring shows where to go or what to touch. {coach} hides and shows this help. The checklist on the left shows what's needed before you can close the call.")
 	call("_" + _job.kind, s, s.cab)
 	_put_back(s.cab)
 

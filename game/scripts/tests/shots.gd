@@ -254,7 +254,9 @@ func _tally(what: String, cam: Camera3D) -> int:
 			m = g.mesh
 		if m == null or not g.is_visible_in_tree():
 			continue
-		var box: AABB = g.global_transform * ((g.get_parent().get_child(0) as MeshInstance3D).get_aabb() if g is MultiMeshInstance3D and g.get_parent().get_parent() == main.world else g.get_aabb())
+		# What there is many of in a square is as far off as the square is.
+		var land := g.get_parent().get_child(0) as MeshInstance3D if g is MultiMeshInstance3D and g.get_parent().get_parent() == main.world else null
+		var box: AABB = g.global_transform * (land if land else g).get_aabb()
 		var away := eye.distance_to(box.get_center())
 		if (g.visibility_range_end > 0.0 and away > g.visibility_range_end) or away < g.visibility_range_begin:
 			continue
@@ -268,7 +270,7 @@ func _tally(what: String, cam: Camera3D) -> int:
 			var one: int = sizes[m][i]
 			for l: Array in (m.get_meta("lods")[i] if m.has_meta("lods") else []):
 				# As the engine picks: how wide its error is on the screen, in pixels.
-				if l[0] * g.global_basis.get_scale().x / maxf(0.01, eye.distance_to(near) * 2.0 * tan(deg_to_rad(cam.fov / 2.0)) * 16.0 / 9.0) * 1600.0 < get_viewport().mesh_lod_threshold:
+				if l[0] * g.global_basis.get_scale().x / maxf(0.01, eye.distance_to(near) * 2.0 * tan(deg_to_rad(cam.fov / 2.0)) * 16.0 / 9.0) * 1600.0 < main.get_viewport().mesh_lod_threshold:
 					one = l[1]
 			size += one
 		var n := size * many

@@ -185,6 +185,8 @@ func _go() -> void:
 	elif part in ["walk_heads", "walk_buttons"]:
 		await game.begin("practice")
 		await WalkHeads.new(self).call(part)
+	elif part == "marks":
+		await MarksPlay.new(self).call_()
 	elif part == "bases":
 		await game.begin("practice")
 		await BaseTest.new(self).call_()

@@ -30,7 +30,7 @@ func tow() -> TowTrade:
 func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
-			"put": return "Look at the ring, {use}"
+			"put": return "Look at the outline, {use} when it turns green" if step.id.begins_with("set") else "Look at the ring, {use}"
 			"work": return "Hold {work}"
 			"lever": return "Hold {use} on the lever, or hold {%s} beside it" % TowTruck.key(step.act[1], step.act[2]) if step.act.size() > 2 else "Hold {use} on the lever"
 	return super()
@@ -92,7 +92,7 @@ func _make() -> void:
 		return
 	# Set down on the way, in the wrong place: it has to go up again from there.
 	var astray: bool = t.active.info.has("cleared") and tr.driver == null and t.cases.any(func(c: Casualty) -> bool: return is_instance_valid(c) and c.where == "road" and c.car.global_position.distance_to(tr.global_position) < 30.0)
-	if not t.ready_() or tr.driver == null and crew.far(_job) > 60.0 and not astray or tr.driver != null and crew.far(_job) > 25.0:
+	if not t.ready_() or tr.driver == null and away(60.0) and not astray or tr.driver != null and away(25.0, "wheel"):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the Jobs page takes you there and parks you well." % game.bikes.skip(), "", crew.spot(_job).at)
 		return
 	if tr.driver != null and not _packed_up():
@@ -102,6 +102,9 @@ func _make() -> void:
 		_add("bar", tr.lights, ["use"], "Turn on the light bar.", "Drivers slow down and move over for it.", "", tr.to_global(Vector3(-1.05, 1.45, -1.32)))
 		_add("vest", h.vest, ["use"], "Put on the vest.", "", "", tr.to_global(Vector3(1.05, 1.55, -1.32)))
 	if not t.active.info.has("warned") and not t.active.info.has("cleared"):
+		if h.held == "" and not t.zone.loose.is_empty() and not t.zone.complete():
+			_add("loose", false, ["use"], "Pick this one up. It isn't where it belongs.", t.zone.advice(t.zone.loose[0]) + ".", "", t.zone.loose[0].global_position + Vector3(0, 0.3, 0))
+			return
 		for k: String in ["triangle", "cone"]:
 			var m := t.zone.missing(k)
 			if m.is_empty():
@@ -500,10 +503,7 @@ func _tidy() -> bool:
 			_add("up_" + str(n.get_meta("what")), false, ["use"], "Pick up %s." % a(n.get_meta("what")), "", "", n.global_position + Vector3(0, 0.2, 0))
 			return false
 	for k: String in ["cone", "triangle"]:
-		var best: Node3D = null
-		for n: Node3D in t.zone._all():
-			if n.get_meta("kind") == k and (best == null or n.global_position.distance_to(game.player.global_position) < best.global_position.distance_to(game.player.global_position)):
-				best = n
+		var best := nearest(k, t.zone._all().filter(func(n: Node3D) -> bool: return n.get_meta("kind") == k))
 		if best:
 			_add("in_" + k, false, ["use"], "Pick up the cones." if k == "cone" else "Pick up the triangles.", "Cones first, triangles last. Traffic is warned until you're gone." if k == "cone" else "", "", best.global_position + Vector3(0, 0.38, 0))
 			return false

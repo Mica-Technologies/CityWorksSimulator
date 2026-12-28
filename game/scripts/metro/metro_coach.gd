@@ -104,7 +104,7 @@ func _yard(c: MetroTrade, t: MetroTrain, j: Dictionary) -> void:
 
 
 func _relief(c: MetroTrade, t: MetroTrain, j: Dictionary) -> void:
-	var near: bool = c.game.player.global_position.distance_to(j.at) < 60.0 or c.aboard() or t != null
+	var near: bool = not away(60.0, "station", c.game.player.global_position.distance_to(j.at)) or c.aboard() or t != null
 	_add("drive", near, ["drive"], "Get to %s." % j.spot, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there.", "", j.at)
 	_add("wait", t != null and (not t.ai or t.trip.get("hold", false)), ["wait"], "Wait for your train near the front of the platform.", "The operator hands it over to you when it stops.", "", j.at)
 	if t == null or not t.ai:

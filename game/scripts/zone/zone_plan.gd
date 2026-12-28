@@ -22,6 +22,11 @@ const STATION := 6.0                 # from the first cone back to the flagger
 const LINE := 11.0                   # and to where the first car stops
 const ROOM := 20.0                   # kept free at the corners, about
 const QUEUE := 36.0                  # and room to line up, where flaggers stop people
+const GATE := 1.72                   # how wide a barricade for a sidewalk is
+const OPEN := 0.40                   # the most of a sidewalk that may stay open beside one: nobody gets through sixteen inches
+const GATE_NEAR := 7.0               # how far from the end of the work it may stand
+const CORNER := 6.0                  # and the notice from the corner
+const TURNED := 0.6                  # how far a sign may be turned from those it is for, in radians
 const QUIET := 1000                  # cars a day: with no more than that there are gaps enough to go by turns
 
 
@@ -173,7 +178,12 @@ static func lay(g: Dictionary, ends := [], clear := Callable()) -> Array:
 		for way: int in [1, -1]:
 			put.call("cross", ends[0 if way > 0 else 1], float(g.walk) - float(g.wide) / 2.0 - 0.15, way)
 		for way: int in [1, -1]:
-			put.call("walk", 0.0 if way > 0 else long, g.walk, way)
+			put.call("walk", 0.0 if way > 0 else long, float(g.walk) + _gate_at(g, 0), way)
+		# On a wide one, more beside the first, a step behind it so that they overlap. They come last: a save knows the
+		# others by their number.
+		for i in range(1, gates(g)):
+			for way: int in [1, -1]:
+				put.call("walk", (0.0 if way > 0 else long) + way * 0.35 * (i % 2), float(g.walk) + _gate_at(g, i), way)
 		return out
 	var a := apart(g.mph, g.rural)
 	for way: int in [1, -1] if both(g) else [1]:
@@ -219,6 +229,29 @@ static func lay(g: Dictionary, ends := [], clear := Callable()) -> Array:
 		for i in c + 1:
 			put.call(dev, lerpf(full, to, i / float(c)), g.mid, 1)
 	return out
+
+
+## How many barricades it takes to close a sidewalk from edge to edge.
+static func gates(g: Dictionary) -> int:
+	return maxi(1, ceili((float(g.wide) - 0.2) / GATE))
+
+
+## Where each of them stands, from the middle of the walk.
+static func _gate_at(g: Dictionary, i: int) -> float:
+	var n := gates(g)
+	return 0.0 if n == 1 else lerpf(-1.0, 1.0, i / float(n - 1)) * (float(g.wide) - GATE) / 2.0
+
+
+## The widest way past barricades that stand at these places across a sidewalk.
+static func way_past(g: Dictionary, xs: Array) -> float:
+	var l := xs.duplicate()
+	l.sort()
+	var at := float(g.walk) - float(g.wide) / 2.0
+	var most := 0.0
+	for x: float in l:
+		most = maxf(most, x - GATE / 2.0 - at)
+		at = maxf(at, x + GATE / 2.0)
+	return maxf(most, float(g.walk) + float(g.wide) / 2.0 - at)
 
 
 ## Where a flagger stands: `end` 0 is before the closed lane, 1 the far end. On the shoulder, beside those they stop.
@@ -385,16 +418,15 @@ static func _walkers(g: Dictionary, things: Array, ends: Array, off: Callable, r
 	for way: int in [1, -1]:
 		var side := "near end" if way > 0 else "far end"
 		var at := 0.0 if way > 0 else float(g.long)
-		var gate := things.filter(func(t: Dictionary) -> bool: return t.kind == "walk" and absf(float(t.u) - at) < 7.0)
+		var gate := things.filter(func(t: Dictionary) -> bool: return t.kind == "walk" and absf(float(t.u) - at) < GATE_NEAR)
 		if gate.is_empty():
 			off.call(15, "The sidewalk is open at the %s" % side)
 		else:
-			var t: Dictionary = gate[0]
-			var across := absf(float(t.x) - float(g.walk))
-			rows.append(["Barricade across the sidewalk, %s" % side, "in place" if across < 0.5 else "%s off" % feet(across), "all the way across", across < 0.5])
-			if across >= 0.5:
+			var past := way_past(g, gate.map(func(t: Dictionary) -> float: return t.x))
+			rows.append(["%s across the sidewalk, %s" % ["Barricade" if gates(g) == 1 else "Barricades", side], "in place" if past <= OPEN else "%s left open" % feet(past), "all the way across", past <= OPEN])
+			if past > OPEN:
 				off.call(8, "A barricade that people can walk around")
-			if float(t.off) > 0.6:
+			if gate.any(func(t: Dictionary) -> bool: return float(t.off) > TURNED):
 				off.call(6, "A sign facing the wrong way")
 		var end: float = ends[0 if way > 0 else 1]
 		var sign_ := things.filter(func(t: Dictionary) -> bool: return t.kind == "cross" and (float(t.u) - float(g.long) / 2.0) * way < 0.0)
@@ -403,8 +435,8 @@ static func _walkers(g: Dictionary, things: Array, ends: Array, off: Callable, r
 			continue
 		var c: Dictionary = sign_[0]
 		var far := absf(float(c.u) - end)
-		rows.append(["Sign at the corner, %s" % side, "at the corner" if far < 6.0 else "%s from it" % feet(far), "where people can still cross", far < 6.0])
-		if far >= 6.0:
+		rows.append(["Sign at the corner, %s" % side, "at the corner" if far < CORNER else "%s from it" % feet(far), "where people can still cross", far < CORNER])
+		if far >= CORNER:
 			off.call(10, "People find out too far from the corner")
 		if float(c.off) > 0.6:
 			off.call(6, "A sign facing the wrong way")

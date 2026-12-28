@@ -194,12 +194,14 @@ function pine(kit, seed, far = false) {
 
 /** A STOP sign on its post: R from the middle of the face to a corner, its middle `up` metres from the ground. */
 function stopSign(k, R, up) {
-	k.b(-0.03, -0.3, 0, 0.03, up + 0.45, 0.03, GALV, 0.5);
+	// As far as the lower edge of the street name on top of it, less what its height is rounded by.
+	k.b(-0.03, -0.3, 0, 0.03, up + R * 0.924 + 0.01, 0.03, GALV, 0.5);
 	const s = k.get('sign'), n = 8;
 	const m = s.vert([0, up, -0.012], [0, 0, -1], [0.5, 0.5], [0, 0]);
 	const ring = Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return s.vert([x * R, up + y * R, -0.012], [0, 0, -1], [0.5 - x * 0.5, 0.5 - y * 0.5], [0, 0]); });
 	for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
-	k.tube([[0, up, -0.008], [0, up, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
+	// The back has its corners where the face has its sides, and may not look out past them.
+	k.tube([[0, up, -0.008], [0, up, 0.0]], R * 0.92, [0.45, 0.46, 0.46], 0.5, 8);
 }
 /** Water stands right up to the outlets, and each has a valve of its own on the far side of the barrel. */
 function wetHydrant(k) {

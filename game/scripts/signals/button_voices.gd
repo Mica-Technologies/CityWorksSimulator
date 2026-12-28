@@ -54,5 +54,5 @@ func follow() -> void:
 			continue
 		a.stream = Sounds.crossing(say)
 		# As loud as the street about it: it is quieter at night.
-		a.volume_db = lerpf(-9.0, -16.0, GameState.night)
+		a.volume_db = lerpf(0.0, -7.0, GameState.night)
 		a.play()

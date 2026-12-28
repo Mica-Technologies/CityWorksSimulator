@@ -45,7 +45,6 @@ func _ready() -> void:
 	player.add_child(_blow)
 	_blow.unit_size = 10.0
 	_blow.max_distance = 160.0
-	_blow.volume_db = -8.0
 	var s := Solid.new()
 	# A sleeve, a white glove with its fingers together, and a thumb.
 	s.rod(Vector3(0, -0.15, 0.012), Vector3(0, -0.05, 0), 0.030, "#ecebe4:0.85", 12)
@@ -177,8 +176,9 @@ func reset() -> void:
 func say(word: String) -> void:
 	_pose = word
 	_pose_t = 1.6
-	_blow.stream = PoliceSounds.whistle("stop" if word == Officer.STOP else ("go" if word == Officer.GO else "short"))
-	_whistle()
+	if GameState.whistle:
+		_blow.stream = PoliceSounds.whistle("stop" if word == Officer.STOP else ("go" if word == Officer.GO else "short"))
+		_whistle()
 	turn_paddle(word == Officer.STOP)
 	said.emit(word)
 
