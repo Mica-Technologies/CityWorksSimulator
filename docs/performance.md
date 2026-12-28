@@ -260,6 +260,9 @@ It visits twenty-five places, each with its own hour, weather and seed, waits fo
 ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `medium` and `high` are the labels unless
 `--label=` says otherwise. A run takes about eight minutes, longer on High. `--quick=1` does three places in about one.
 
+Those places are on the first map. For Mesa Quieta there is a list of cameras:
+`godot --path game -- --auto=perf --map=mesaquieta --views=<repo>/tools/perf_views_mesa.json --quality=0 --label=mesa_low`.
+
 | Option | |
 |---|---|
 | `--quality=0` to `3` | the preset, Low to Ultra |

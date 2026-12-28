@@ -25,7 +25,7 @@ No game code changes: what differs from map to map is in its settings, below.
 
 ## A map that is a download of its own
 
-Merrimack comes with the game. A further map takes some 300 MB, so it is a file of its own that players add if they want it.
+Merrimack and Mesa Quieta come with the game. A further map takes some 300 MB, so it can also be a file of its own that players add if they want it.
 
 1. Put `apart: true` in the map's settings, and run `node tools/world/settings.mjs --list`. That writes `game/data/maps.json`, the
    names the game knows when a map is not there. The `map-settings` test fails while the two differ.
@@ -263,7 +263,7 @@ not part of the game: `playable: false` in its settings keeps it out of the list
 lanes of any plan in a few seconds, without a build.
 
 `tools/world/maps/mesaquieta.mjs` is the second region, Mesa Quieta: 12 by 12 km of made-up Southwest with a port and an old city, a
-resort corridor with suburbs, and a highway town. It is being drawn and is `playable: false`. A big street there keeps its number of lanes from end to end, as the build cannot end a lane.
+resort corridor with suburbs, and a highway town. It comes with the game, as an early look (`early: true`). A big street there keeps its number of lanes from end to end, as the build cannot end a lane.
 
 ## Channels, washes, ditches and harbors
 

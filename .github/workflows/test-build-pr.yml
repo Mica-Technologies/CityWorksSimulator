@@ -147,8 +147,13 @@ jobs:
         with:
           templates: 'true'
 
-      - name: Get the map
+      - name: Get the first map
         uses: ./.github/actions/build-map
+
+      - name: Get Mesa Quieta
+        uses: ./.github/actions/build-map
+        with:
+          map: mesaquieta
 
       - name: Export the Linux game
         run: node tools/export.mjs linux-x64 godot

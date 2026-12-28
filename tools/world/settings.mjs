@@ -99,9 +99,19 @@ export async function apart() {
 	for (const f of fs.readdirSync(path.join(import.meta.dirname, 'maps')).sort()) {
 		const MAP = (await import(`./maps/${f}`)).default;
 		// One that is not ready is not offered, and no release packs it.
-		if (MAP?.apart && MAP.playable !== false) out.push({ id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about });
+		if (MAP?.apart && MAP.playable !== false) out.push({ id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, ...(MAP.early && { early: true }) });
 	}
 	return JSON.stringify(out, null, '\t') + '\n';
+}
+
+/** Those that come with the game. The small ones that only a test builds are no part of it. */
+export async function inGame() {
+	const out = [];
+	for (const f of fs.readdirSync(path.join(import.meta.dirname, 'maps')).sort()) {
+		const MAP = (await import(`./maps/${f}`)).default;
+		if (MAP?.id && !MAP.id.startsWith('test') && !MAP.apart && MAP.playable !== false) out.push(MAP.id);
+	}
+	return out;
 }
 
 export const writeSettings = (dir, MAP, built) => fs.writeFileSync(path.join(dir, 'map.json'), JSON.stringify(settings(MAP, built), null, '\t'));

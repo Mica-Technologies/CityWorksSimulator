@@ -1388,7 +1388,7 @@ func _map_picker(v: VBoxContainer) -> bool:
 	var o := OptionButton.new()
 	o.name = "Maps"
 	for i in maps.size():
-		o.add_item(Maps.titled(maps[i]) + (" (early look)" if maps[i].get("early", false) else ""))
+		o.add_item(Maps.titled(maps[i]))
 		if maps[i].id == game.main.map.id:
 			o.select(i)
 	o.item_selected.connect(func(i: int) -> void:

@@ -415,10 +415,8 @@ export default {
 	city: 'Mesa Quieta',
 	region: 'Southwest',
 	about: 'A harbor, a strip of resorts and a highway town in the high desert, with one freeway between them.',
-	// Not in the list of maps, nor in a release, until it is ready to play on.
-	playable: false,
+	// It can be played, and is still being worked on: the front page says so.
 	early: true,
-	apart: true,
 	seed: 702, half: HALF, pack: 'ca',
 	// Plaster, tile, palms and gravel: see docs/maps.md. A build that does not know the style yet makes New England's houses.
 	style: 'southwest',
