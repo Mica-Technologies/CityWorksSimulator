@@ -24,6 +24,9 @@ What has landed since the third pre-release.
 
 ### Better
 
+- **Starting the game:** a loading screen comes up almost at once, with a bar that moves and a line about what is happening. The window
+  answers while the game loads, and the game leaves part of your processor free for everything else you have open
+- The main menu draws at most 60 frames per second, and far fewer while you're in another window, so it keeps your computer cooler
 - **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
   tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand.
   The slider for alarms is silent when it says Off
