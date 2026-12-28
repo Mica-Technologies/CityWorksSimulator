@@ -5,7 +5,6 @@ extends WorkZone
 ## that stand change what the cars do: they close the lane, share it or move over.
 
 const NOWHERE := -99.0               # the ground is not there: too far from the player
-const SETTLE := 1.0                  # with the walk-through on, a thing set down this near to its mark goes there
 const KEY := "zone"                  # begins the name of its rule in the traffic
 
 var g := {}                          # the closure, as ZonePlan.shape gives it
@@ -28,6 +27,7 @@ var _stale := true:
 var _ways := []                      # what cars keep clear of, until something is moved
 var _judged := {}
 var _things := []
+var near := SNAP                     # what is set down this close to its mark goes there, while `exact`
 var _hangs := []                     # things still to be set down on the ground
 var _settle: Timer
 
@@ -164,7 +164,7 @@ func knock(n: Node3D) -> void:
 
 func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 	var sign__ := not kind in ["cone", "drum"]
-	var m := nearest(kind, at, SETTLE if exact else (ZonePlan.apart(g.mph, g.rural) * 0.6 if sign__ else 9.0))
+	var m := nearest(kind, at, near if exact else (ZonePlan.apart(g.mph, g.rural) * 0.6 if sign__ else 9.0))
 	if not sign__ and not missing("sign").is_empty():
 		_wrong("%ss before signs: nobody was warned yet" % ZoneModels.short(kind))
 	var n: Node3D
@@ -178,7 +178,7 @@ func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 
 
 func settles() -> float:
-	return SETTLE
+	return near
 
 
 func _thing(kind: String) -> Node3D:

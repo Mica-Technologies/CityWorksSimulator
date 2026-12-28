@@ -44,6 +44,8 @@ What has landed since the third pre-release.
 - **Work zones:** pointing too far away while you hold a sign or a cone now tells you to step closer. Nothing happened before
 - **Work zones:** a wide sidewalk now takes two barricades at each end, and the truck carries four. One left room to walk around
   it, and the check missed that
+- **Road crew and tow truck:** if a sign or a cone lands in the wrong place, the walk-through now tells you to pick it up. It kept
+  sending you to a rack that was already empty
 - Parking enforcement: the reader was only on the tablet in the car, so on foot with the phone there was no way to write a ticket. The phone has the reader now, and the Jobs page opens it.
 - The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
   stuck behind the sidewalk

@@ -98,6 +98,10 @@ func _make() -> void:
 
 func _set_out() -> void:
 	var z := road().zone
+	# What stands where it should not comes first: it is what the truck's rack is short of.
+	if not z.loose.is_empty() and road().hands.held == "":
+		_add("loose", false, ["use"], "Pick this one up. It isn't where it belongs.", z.advice(z.loose[0]) + ".", "", z.loose[0].global_position + Vector3(0, 0.4, 0))
+		return
 	var signs := z.missing("sign")
 	var left := signs if not signs.is_empty() else z.missing()
 	if not left.is_empty():
@@ -112,9 +116,8 @@ func _set_out() -> void:
 		var why := "The slanted row closes the lane little by little." if k == "cone" else ("%s apart on this street, and facing the cars." % ZonePlan.feet(ZonePlan.apart(z.g.mph, z.g.rural)) + far_off(m.at))
 		_add("set_" + k, false, ["put"], "Set a cone on its mark. %d to go." % left.size() if k == "cone" else "Stand the %s sign on its mark." % ZoneModels.short(k), why, "", m.at + Vector3(0, 0.3, 0))
 		return
-	# Something stands where it should not.
-	if not z.loose.is_empty():
-		_add("loose", false, ["use"], "Pick this one up. It isn't where it belongs.", z.advice(z.loose[0]) + ".", "", z.loose[0].global_position + Vector3(0, 0.4, 0))
+	if road().hands.held != "":
+		_back()
 
 
 func _tidy() -> void:

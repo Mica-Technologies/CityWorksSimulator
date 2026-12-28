@@ -18,6 +18,7 @@ const KINDS := {
 }
 ## Which closures a kind can be, and how long the work in them is.
 const APPS := {"walk": ["walk"], "shoulder": ["edge", "shoulder"], "flag": ["flag"], "inspect": ["edge", "flag", "shift", "lane"], "onelane": ["flag"], "shift": ["shift"], "lane": ["lane"], "takedown": ["edge", "shift", "flag"], "flag_busy": ["flag"], "mobile": ["mobile"]}
+const SETTLE := 1.0                  # with the walk-through on, a thing set down this near to its mark goes there
 const LONG := {"walk": 16.0, "edge": 22.0, "shoulder": 26.0, "flag": 24.0, "shift": 22.0, "lane": 30.0, "mobile": 90.0}
 const STREETS := {"walk": ["side", "core", "collector", "minor", "local"], "edge": ["collector", "industrial", "local"], "shoulder": ["major"], "flag": ["collector", "industrial", "local", "minor"], "shift": ["minor"], "lane": ["major"], "mobile": ["major"]}
 const DUTY := {"flag": 200.0, "flag_busy": 270.0}
@@ -317,6 +318,7 @@ func raise_() -> void:
 		active.info.merge({"spot": 0, "t": 0.0})
 		return
 	zone = ZoneSite.lay(_scene, game.main.world, game.main.traffic, active.edge, active.side, active.s, shape(active, edge()), _corners() if active.app == "walk" else [])
+	zone.near = SETTLE
 	zone.exact = helper.on
 	zone.placed.connect(_placed)
 	zone.reached.connect(_reach)

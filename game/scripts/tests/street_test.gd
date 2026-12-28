@@ -217,6 +217,26 @@ func _zones(kind: String, times: int) -> void:
 	ok(found == times and streets.size() > 3, "%s: %d of %d places found, on %d streets, as %s" % [kind, found, times, streets.size(), apps])
 
 
+## Both signs of a kind set down where they don't belong. The rack is empty then, so they are picked up, not fetched.
+func _astray() -> void:
+	var c := game.road
+	c.take(c.make("centre"))
+	await get_tree().process_frame
+	await c.go_to(c.active)
+	await wait(0.3)
+	c.helper.turn(true)
+	c.truck.mode = "caution" if c.zone == null or not c.zone.many else "left"
+	var kinds := c.zone.missing("sign").map(func(m: Dictionary) -> String: return m.kind)
+	var k: String = kinds[0]
+	for i in kinds.count(k):
+		c.truck.out(k, true, 1)
+		c.zone.put(k, c.zone.missing(k)[i].at + c.zone.missing(k)[i].face * 4.0, Vector3.FORWARD)
+	c.helper.refresh()
+	ok(c.zone.loose.size() == kinds.count(k) and c.helper.step.id == "loose" and "Move it" in c.helper.step.why, "%d of %d signs that went astray are picked up first: %s, %s" % [c.zone.loose.size(), kinds.count(k), c.helper.step.id, c.helper.step.why])
+	c.give_up()
+	await wait(0.1)
+
+
 ## The tow truck asked for before anything else is done. Nobody is asked to leave people unheard, and what cannot be done
 ## any more once the cars are gone costs marks, but the report can still be written.
 func _early_tow(k: String) -> void:
@@ -305,6 +325,7 @@ func _police() -> void:
 
 
 func _road() -> void:
+	await _astray()
 	var c := game.road
 	for k: String in ["lanes", "centre", "pothole", "potholes", "cracks", "crosswalk", "stencil", "loopcut"]:
 		await _zones(k, 12)
