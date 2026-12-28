@@ -4,7 +4,7 @@
 |---|---|
 | `node tools/test.mjs` | imports the project, loads every script and runs the tests that need no screen |
 | `node tools/export.mjs <target>` | builds the game into `export/<target>` |
-| `node tools/smoke.mjs export/<target> [version]` | starts that build with no window and checks that the map opens |
+| `node tools/smoke.mjs export/<target> [version]` | starts that build with no window and checks that each map in it opens |
 | `node tools/pack_map.mjs <id> <version>` | packs a map that is a download of its own: see [maps](maps.md#a-map-that-is-a-download-of-its-own) |
 | `node tools/package.mjs <target> <version>` | makes its installers in `export/packages`, on a machine of that kind |
 
@@ -64,6 +64,7 @@ Afterwards:
 |---|---|---|
 | Map | builds the map, and keeps it in the cache until something it is made of changes | 1 min, or less from the cache |
 | Tests 1 to 8 | each runs an eighth of the tests | 6 to 10 min |
+| Tests on mesaquieta 1 and 2 | two jobs of every trade on the second map, the lessons and the menus | not measured |
 | Export and start the Linux game | | 1 min |
 | Build & Test | passes when all the others did. Its page has a table of every test, with the lines that say what went wrong. This is the check to require once pull requests are required | under 1 min |
 
@@ -72,7 +73,8 @@ Afterwards:
 | Job | | About |
 |---|---|---|
 | Choose the version | see below | under 1 min |
-| Build | exports the game, once for each target, all on Linux | 3 min |
+| Map | builds each map that comes with the game, unless the tests have just done it | 2 min, or less from the cache |
+| Build | exports the game with both maps, once for each target, all on Linux | 3 min |
 | Check and package | on a machine of the target's own kind: starts the game, makes the installers, installs twice (the second is an upgrade) and starts the installed game | 3 min |
 | Pack the map | only when `game/data/maps.json` names one, once for each: builds and packs it, adds it to the Linux game and opens it | not measured |
 | Publish | when the tests, the packed maps and the Windows and Linux packages have passed, with or without the Mac's: writes the checksums and the notes, tags, uploads to a draft, checks every file, and only then publishes. If it fails, it takes the draft and the tag away again | 5 to 10 min |
@@ -119,7 +121,7 @@ the game or in itself, and a second try would hide it. When a runner breaks down
 - **A test:** open the run and read the table. The whole log of each part is in the `test-logs-` files below it.
 - **Not enough memory for the map:** building it takes about 1.5 GB. The runners of a public repository have 16 GB,
   those of a private one 7 or 8.
-- **An old map in the game:** the cache is named after what the map is made of. If `tools/world` has begun to read
+- **An old map in the game:** the cache is named after what the map is made of. Each map has one of its own. If `tools/world` has begun to read
   another folder, add it to the key in `.github/actions/build-map/action.yml`.
 
 ### Keep the shares even
@@ -141,6 +143,7 @@ Export Templates. Any of the three systems can export for all of them. Installer
 
 ```
 node tools/world/build.mjs merrimack
+node tools/world/build.mjs mesaquieta
 node tools/test.mjs
 node tools/export.mjs <target>
 node tools/smoke.mjs export/<target>

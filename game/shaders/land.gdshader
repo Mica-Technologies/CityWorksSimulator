@@ -43,6 +43,17 @@ void fragment() {
 		float c = smoothstep(0.022, 0.006, crack) * smoothstep(0.50, 0.95, age + (broad - 0.5) * 1.1);
 		col = mix(col, vec3(0.030), c * 0.62);
 		rough = mix(0.93, 0.55, c);
+		if (dry > 0.0) {
+			// Heat opens it everywhere, and every few years somebody pours tar along the cracks: thin black lines that wander,
+			// between fields that were laid or worn at different times.
+			vec2 w = p + 5.0 * vec2(texture(noise_tex, p * 0.021).g, texture(noise_tex, p.yx * 0.019 + 0.5).g);
+			vec2 lay = floor(w / vec2(17.0, 13.0));
+			col *= 0.87 + 0.26 * hash(lay + 71.0);
+			vec2 g = (0.5 - abs(fract(w / vec2(17.0, 13.0)) - 0.5)) * vec2(17.0, 13.0);
+			float tar = max(line(g.x, 0.045) * step(0.35, hash(lay + 17.0)), line(g.y, 0.045) * step(0.35, hash(lay + 29.0)));
+			col = mix(col, vec3(0.026), tar * 0.7);
+			rough = mix(rough, 0.5, tar);
+		}
 		// Utility cuts: patches of a different age.
 		vec2 cell = floor(p / vec2(9.0, 7.0));
 		float h = hash(cell);

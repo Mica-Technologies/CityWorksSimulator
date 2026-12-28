@@ -2,6 +2,7 @@ class_name PerfTest
 extends RefCounted
 ## What the game costs to run: the same places, hours, weather and seeds every time, with counts and times
 ## written to .tmp/perf/<label>.json. `--auto=perf` for all of them, `--quick=1` for three, `--only=a,b` for some,
+## `--views=<file>` for those of a list of cameras such as tools/low_views_mesa.json, for a map the places here don't fit.
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
@@ -55,6 +56,12 @@ func call_() -> void:
 	var list: Array = QUICK if a.has("quick") else SCENES
 	if a.has("only"):
 		list = str(a.only).split(",")
+	var views := {}
+	if a.has("views"):
+		for v: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(a.views)):
+			if v.has("at") and not v.has("place") and (not a.has("only") or v.name in str(a.only).split(",")):
+				views[v.name] = v
+		list = views.keys()
 	var preset := Graphics.matches()
 	if a.get("only") == "visit":
 		out.visit = await _visit()
@@ -65,8 +72,8 @@ func call_() -> void:
 	if a.get("only") == "trades":
 		await _trades()
 	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back", "trades"] else []:
-		t.ok(has_method("_" + s), "there is a scene called " + s)
-		if not has_method("_" + s):
+		t.ok(views.has(s) or has_method("_" + s), "there is a scene called " + s)
+		if not views.has(s) and not has_method("_" + s):
 			continue
 		seed(7)
 		game.main.traffic._rng.seed = 99
@@ -74,7 +81,11 @@ func call_() -> void:
 		game._weather_t = 1.0e9
 		_each = Callable()
 		var began := Time.get_ticks_msec()
-		var ready_: bool = await call("_" + s)
+		var ready_: bool
+		if views.has(s):
+			ready_ = await _from(views[s])
+		else:
+			ready_ = await call("_" + s)
 		t.ok(ready_, "%s is set up" % s)
 		if not ready_:
 			continue
@@ -166,6 +177,19 @@ func _corner(n: int, hour: float, weather := 0) -> bool:
 	var at := Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * 26.0 + h.cross(Vector3.UP) * (side + 4.5)
 	_stand(at, atan2(-h.x, -h.z), 0.03)
 	return true
+
+
+## Where a camera of a list stands, on the ground there.
+func _from(v: Dictionary) -> bool:
+	if game.trade != "signal":
+		await _trade("signal")
+	_set_time(v.get("hour", 14.0))
+	var at := Vector3(v.at[0], v.at[1], v.at[2])
+	var way := (Vector3(v.look[0], v.look[1], v.look[2]) - at) * Vector3(1, 0, 1)
+	# The file has heights above the ground.
+	await game._travel(v.name, at, false, func() -> Array: return [Vector3(at.x, game.main.world.ground(at, 0.0), at.z), way.normalized()])
+	_stand(Vector3(at.x, game.main.world.ground(at, 0.0), at.z), atan2(-way.x, -way.z))
+	return Vector2(p.global_position.x - at.x, p.global_position.z - at.z).length() < 5.0
 
 
 func _stand(at: Vector3, yaw: float, pitch := 0.0) -> void:

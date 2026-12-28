@@ -8,6 +8,10 @@ What has landed since the third pre-release.
 
 ### New
 
+- **A second city, Mesa Quieta:** a made-up city in the Southwest, with a harbor and an old city, a strip of resorts with suburbs
+  around it, and a highway town in the high desert. Pick a trade in the main menu, and then choose the city under Where to play.
+  Every trade but the metro and snow plowing works there, and each city keeps its own jobs. This is an early look: some streets
+  and buildings aren't finished
 - **Main menu:** three scenes, each with its own soft music: early morning, midday and night. It goes by the clock on your
   computer, or pick the one you like in Settings, Display, Title screen. The music has its own volume in Settings, Sound
 - **Small map:** when you have somewhere to go, a small map in the corner shows the way and tells you the next turn. It also

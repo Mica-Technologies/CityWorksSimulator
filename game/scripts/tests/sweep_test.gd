@@ -367,7 +367,7 @@ func _vac() -> void:
 
 
 func _plans() -> void:
-	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty()):
+	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty() and (k != "thaw" or Maps.offers("snow"))):
 		var q: Array = SweepCrew.ROUTES[kind]
 		var names := {}
 		var least := 1e9
@@ -396,7 +396,7 @@ func _plans() -> void:
 
 ## The truck goes over sheets as its driver would: the next side, along it, the next.
 func _shift() -> void:
-	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty()):
+	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty() and (k != "thaw" or Maps.offers("snow"))):
 		var trips := 0
 		for n in 6:
 			var rng := RandomNumberGenerator.new()

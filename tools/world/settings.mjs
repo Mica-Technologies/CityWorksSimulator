@@ -19,10 +19,10 @@ const CREW_OF = { water: 'Water', road: 'Road', paving: 'Paving', sanitation: 'S
 /** Trades that a company with a name of its own does: `agency` has to give it. */
 const COMPANIES = ['power', 'paving', 'tow', 'cell', 'fire', 'radio', 'bus', 'metro'];
 
-/** The signal hardware a map can ask for, and the style it is built in. Without `equipment` each signal has its own, by its street. */
-export const EQUIPMENT = { southwest: 'west' };
 /** What a map can paint its own way, and how many colors each takes: see Maps.livery. 0 is for words, numbers and names. */
 const LIVERY = { bus: 3, police: 3, ambulance: 2, engine: 1, police_clothes: 2, fire_clothes: 2, medic_clothes: 2, medical: 0, fleet: 0, works: 4, works_words: 0, works_seal: 0 };
+/** The signal hardware a map can ask for, and the style it is built in. Without `equipment` each signal has its own, by its street. */
+export const EQUIPMENT = { southwest: 'west' };
 
 /** The shares a map may give of what stands at its crosswalks: see PushButtons.SHARES and docs/maps.md. */
 const CROSSWALKS = { heads: ['bare', 'hood', 'crate'], old: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], middle: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], new: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], west: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'] };
@@ -50,6 +50,7 @@ export function settings(MAP, { seed, chunk, signals }) {
 	const few = (what, l) => { if (l.length < FEWEST) throw new Error(`${MAP.id}: ${what} needs at least ${FEWEST}, and there ${l.length === 1 ? 'is' : 'are'} ${l.length}`); };
 	if (trades.includes('radio')) few('radio (sites)', MAP.radio);
 	if (trades.includes('cell')) few('cell (sites)', MAP.cell.sites);
+	if (trades.includes('bus') && !MAP.transit?.routes.some((r) => r.bus === 'thirty')) throw new Error(`${MAP.id}: one bus route needs bus: 'thirty', for the first trip of a new driver`);
 	if (trades.includes('metro')) {
 		for (const l of MAP.metro.lines) few(`metro ${l.id} (stations)`, l.stations);
 		if (MAP.metro.lines.filter((l) => l.stations.at(-1).yard).length !== 1) throw new Error(`${MAP.id}: metro needs one yard, at the last station of a line`);
@@ -84,8 +85,8 @@ export function settings(MAP, { seed, chunk, signals }) {
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, crosswalks: MAP.crosswalks, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
 		...(units ? { units, yours } : {}), ...(MAP.bases ? { bases } : {}), ...(MAP.livery ? { livery: MAP.livery } : {}),
 		...(MAP.equipment && { equipment: MAP.equipment }),
+		...(MAP.playable === false && { playable: false }), ...(MAP.early && { early: true }), ...(MAP.apart && { apart: true }),
 		...(MAP.trash && { trash: MAP.trash }),
-		...(MAP.playable === false && { playable: false }), ...(MAP.apart && { apart: true }),
 		// Only where a map gives them: how its power and its water are laid.
 		power: MAP.power, water: MAP.water,
 	};
@@ -97,9 +98,20 @@ export async function apart() {
 	const out = [];
 	for (const f of fs.readdirSync(path.join(import.meta.dirname, 'maps')).sort()) {
 		const MAP = (await import(`./maps/${f}`)).default;
-		if (MAP?.apart) out.push({ id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about });
+		// One that is not ready is not offered, and no release packs it.
+		if (MAP?.apart && MAP.playable !== false) out.push({ id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, ...(MAP.early && { early: true }) });
 	}
 	return JSON.stringify(out, null, '\t') + '\n';
+}
+
+/** Those that come with the game. The small ones that only a test builds are no part of it. */
+export async function inGame() {
+	const out = [];
+	for (const f of fs.readdirSync(path.join(import.meta.dirname, 'maps')).sort()) {
+		const MAP = (await import(`./maps/${f}`)).default;
+		if (MAP?.id && !MAP.id.startsWith('test') && !MAP.apart && MAP.playable !== false) out.push(MAP.id);
+	}
+	return out;
 }
 
 export const writeSettings = (dir, MAP, built) => fs.writeFileSync(path.join(dir, 'map.json'), JSON.stringify(settings(MAP, built), null, '\t'));

@@ -45,6 +45,7 @@ func _ready() -> void:
 	await _squares()
 	await _grass()
 	_trains()
+	_watered()
 	_cleared()
 	_own_points()
 	_gives_way()
@@ -548,6 +549,14 @@ func _trains() -> void:
 		for i in 100:
 			railway._run(0.1)
 		check(x.up == 1.0 and not x.closed and x.idle, "and the gates are up after it")
+
+
+func _watered() -> void:
+	var w := WaterNet.new()
+	w.setup(world.net)
+	var dry := range(w.pipes.size()).filter(func(p: int) -> bool: return not w.fed(p))
+	print("  water: %d of %d mains have no way to the tower" % [dry.size(), w.pipes.size()])
+	check(dry.size() <= w.pipes.size() / 100, "the water gets to every part of the city: %s" % [dry.slice(0, 8).map(func(p: int) -> String: return w.street(p))])
 
 
 # ---------------------------------------------------------------- crashes

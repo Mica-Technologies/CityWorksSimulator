@@ -880,7 +880,9 @@ func _rounds() -> void:
 		print("  %d stops in alleys, %d behind shops" % [alley, yards])
 		check(alley > 0 or not ways.get("alleys", false), "some carts stand in an alley")
 		check(yards > 0 or not ways.get("malls", false), "some dumpsters stand behind the shops")
-	_old_rounds(w, home)
+	# Rounds this old were only ever begun in the first city.
+	if Maps.here().get("id", "") == "merrimack":
+		_old_rounds(w, home)
 	for q: String in ["cart take", "cart tag", "cart leave", "bag take", "sofa take", "fridge tag", "dumpster take"]:
 		check(seen.has(q), "in all those rounds there is a %s" % q)
 	w.free()

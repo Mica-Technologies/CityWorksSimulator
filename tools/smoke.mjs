@@ -1,4 +1,4 @@
-// Starts a built game with no window, and checks that it opens the map and runs:
+// Starts a built game with no window, and checks that it opens each map that comes with it and runs:
 //   node tools/smoke.mjs <folder of the build> [the version it should be] [--pack=<file>]
 // It also stands in for Discord beside it, and tells whether the game got through.
 // With a pack of tools/pack_map.mjs the game adds that map first, as it does for a player but into a folder of its own, and opens it.
@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { inGame } from './world/settings.mjs';
 const [dir, version] = process.argv.slice(2).filter((a) => !a.startsWith('--')), given = process.argv.find((a) => a.startsWith('--pack='))?.slice(7), all = fs.readdirSync(dir);
 const app = all.find((f) => f === 'City Works Simulator.app');
 const at = app ? path.join(dir, app, 'Contents', 'MacOS') : dir;
@@ -27,6 +28,23 @@ if (r.status !== 0 || !said || wrong || Number(said[3]) < 1) { console.error(tex
 if (version && said[1] !== version) { console.error(`The game says it is ${said[1]}, not ${version}.`); process.exit(1); }
 if (given && !path.basename(given).endsWith(`-${said[2]}.citymap`) && path.basename(given) !== `${said[2]}.citymap`) { console.error(`It opened ${said[2]}, and not the map in ${given}.`); process.exit(1); }
 console.log(`${path.basename(dir)}: version ${said[1]}, ${said[2]} with ${said[3]} signals, runs.`);
+// The other maps that are in the build. The first start opened the one that a new player begins on.
+if (!given) {
+	const inside = [path.join(at, 'maps'), path.join(at, '..', 'Resources', 'maps')].find((d) => fs.existsSync(d)), here = inside ? fs.readdirSync(inside).filter((d) => fs.existsSync(path.join(inside, d, 'map.json'))) : [];
+	const lost = (await inGame()).filter((id) => !here.includes(id));
+	if (lost.length) {
+		console.error(`${process.env.GITHUB_ACTIONS ? 'Failed: ' : ''}Not in this build: ${lost.join(', ')}`);
+		if (process.env.GITHUB_ACTIONS) process.exit(1);
+	}
+	for (const id of here.filter((d) => d !== said[2])) {
+		const more = path.join(os.tmpdir(), `smoke-${process.pid}-${id}.log`);
+		const q = spawnSync(exe, ['--headless', '--log-file', more, '--', '--smoke', `--map=${id}`], { encoding: 'utf8', timeout: 240000 });
+		const all_ = (fs.existsSync(more) ? fs.readFileSync(more, 'utf8') : '') + q.stdout + q.stderr, ran = all_.match(/^SMOKE (\S+) (\S+) (\d+) signals$/m);
+		fs.rmSync(more, { force: true });
+		if (q.status !== 0 || !ran || ran[2] !== id || Number(ran[3]) < 1 || /SCRIPT ERROR|Parse Error/.test(all_)) { console.error(all_.slice(-6000)); console.error(`Failed on ${id}: exit ${q.status ?? q.signal ?? q.error}`); process.exit(1); }
+		console.log(`${path.basename(dir)}: ${id} with ${ran[3]} signals, runs.`);
+	}
+}
 // Only a word about it: a build is not held back over what Discord shows.
 const through = told.some((m) => m.op === 0) && told.some((m) => m.op === 1 && m.body.args.activity) && told.some((m) => m.op === 1 && !m.body.args.activity);
 if (through) console.log('Discord: the game said hello, what it is, and goodbye.');

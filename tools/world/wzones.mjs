@@ -13,7 +13,7 @@ const LEAST = 4;                    // mains: a smaller patch joins the zone bes
 export const zoned = (MAP) => (MAP?.water?.zones?.length || 0) > 1;
 
 /** Which zone each main is in (`z`), and which patch of joined mains (`c`). */
-export function sortZones(MAP, net, pipes, heightOf) {
+export function sortZones(MAP, net, pipes, heightOf, isTrunk = () => false) {
 	const zones = MAP.water.zones, at = new Map();
 	pipes.forEach((p, i) => {
 		const h = heightOf(net.edges[p.e]);
@@ -33,12 +33,12 @@ export function sortZones(MAP, net, pipes, heightOf) {
 		});
 		return out;
 	};
-	// A street or two on a knoll is not a zone of its own.
+	// A street or two on a knoll is not a zone of its own. A long main down a grade is, however few its stretches.
 	let all = patches();
 	for (let round = 0; round < 6; round++) {
 		let moved = false;
 		for (const mine of all) {
-			if (mine.length >= LEAST) continue;
+			if (mine.length >= LEAST || mine.every((i) => isTrunk(net.edges[pipes[i].e]))) continue;
 			const next = new Map();
 			for (const i of mine) for (const n of [pipes[i].a, pipes[i].b]) for (const o of at.get(n)) if (pipes[o].z !== pipes[i].z) next.set(pipes[o].z, (next.get(pipes[o].z) || 0) + 1);
 			if (!next.size) continue;

@@ -433,7 +433,7 @@ static func _take_out(from: Variant, into: Array[Dictionary], most: int) -> void
 static func pack_job(j: Dictionary, signals := false) -> Dictionary:
 	if signals:
 		# What is wrong at a signal is put in when the call is taken, so this is all there is to it.
-		return {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)} if Jobs.kinds().has(j.kind) else {}
+		return {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)} if Jobs.KINDS.has(j.kind) else {}
 	var d := j.duplicate()
 	for k: String in ["uid", "desk"]:
 		d.erase(k)
@@ -445,7 +445,7 @@ func unpack_job(work: Node, q: Variant) -> Dictionary:
 	if not q is Dictionary or not q.has("kind"):
 		return {}
 	if work is Jobs:
-		if not Jobs.kinds().has(q.kind):
+		if not Jobs.KINDS.has(q.kind):
 			return {}
 		for s in game.signals.sites:
 			if s.id == int(q.get("site", -1)):

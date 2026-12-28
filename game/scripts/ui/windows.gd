@@ -1400,6 +1400,8 @@ func _map_picker(v: VBoxContainer) -> bool:
 	row.add_child(o)
 	if game.main.map.get("about", "") != "":
 		v.add_child(_words(game.main.map.about, 18, UI.MUTED))
+	if game.main.map.get("early", false):
+		v.add_child(_words("This is an early look. You can work every job here, but we're still finishing the streets and buildings.", 18, UI.MUTED))
 	return true
 
 

@@ -22,7 +22,10 @@ func call_() -> void:
 	var rules := game.enforcement.rules
 	var came := 0
 	var tried := 0
-	var l: Array = CurbDeal.make(game.main.world, RandomNumberGenerator.new()).places("meters", 600.0)
+	var deal := CurbDeal.make(game.main.world, RandomNumberGenerator.new())
+	var l: Array = deal.places("meters", 600.0)
+	# A city with few meters has streets with a time limit.
+	l.append_array(deal.places("limit", 600.0).filter(func(k: Vector2i) -> bool: return k not in l))
 	for k: Vector2i in l:
 		if came == 2 or tried == 12:
 			break
