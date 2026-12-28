@@ -162,7 +162,7 @@ func _finish() -> void:
 
 func _hydrant() -> void:
 	var c := snow()
-	if crew.far(_job) > 30.0 or not c.at_job:
+	if away(30.0, "drive") or not c.at_job:
 		_drive(30.0)
 		if c.at_job:
 			return

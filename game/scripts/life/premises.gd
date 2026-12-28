@@ -391,7 +391,7 @@ static func _sound_bus() -> void:
 	soft.db = AudioEffectFilter.FILTER_12DB
 	AudioServer.add_bus_effect(i, soft)
 	GameState.limit("Alarms", -3.0)
-	AudioServer.set_bus_volume_db(i, GameState.alarm_db)
+	AudioServer.set_bus_volume_db(i, GameState.alarms_at())
 
 
 ## The plan with everything in it moved to where the building stands.

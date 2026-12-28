@@ -35,6 +35,12 @@ colors: signs, lamps and vehicles, and blue for the police.
 **First steps.** `first_steps.gd` tells somebody new how to look, walk, find the calls, take one and drive there, on the card
 of the walk-through. Each step ends when the player has done it, and any of it can be skipped. It is told once.
 
+**The mark.** `CrewCoach.away` says whether somebody is still on the way to a place. Once there they have to go 35 % farther off
+before they count as away again, so a step never flips at a line. `nearest` keeps its choice until another thing is 30 % nearer.
+Write arrival and "the nearest one" with these two, never as a bare distance. A step with no place of its own points at the
+work (`_work`) until they are close. `Hud.mark_place` puts the mark on the thing, or at the edge of the screen when it is out of
+sight, and the mark slides when its place changes. `--auto=marks` walks in on a lesson and fails if the step flips.
+
 **Keys, mouse and controller.** Everything listens for the actions of `Keys`, and what the player reads names them as
 `{use}` or `{move}`, which `Keys.fill()` turns into the key that is set, or the button while a controller is in hand. `Pad`
 hands a controller on as the keys and mouse moves it stands for, so a page or a machine needs nothing of its own for one.
@@ -335,6 +341,12 @@ and where they are clear, and `Traffic` looks a rule up by lane. With no zone ou
 trade can lay a `ZoneSite`, as paving does, and `ZoneCrew.request` asks for one to be set out as a job; now and then the
 crew's list has one for a call the water, power or cell trade has open. A closed sidewalk goes into `Traffic.walks`, and
 `Pedestrians` choose a way over the crosswalk instead.
+
+Things are set down by eye. With the walk-through on, `WorkZone.show_marks` stands a see-through copy of the thing on each
+mark, and what is set down within 1 m of one (1.6 m for the road crew and the tow truck) goes there and turns the right way.
+With it off, the work zone crew's things stay where they are put and `ZonePlan.judge` measures them. Either way
+`WorkZone.toward` says which way to move one that is too far off. A closed sidewalk is closed over its whole width (MUTCD
+Part 6, TA-28): `ZonePlan.gates` is how many barricades that takes, and no more than 16 inches may stay open beside them.
 
 **One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
 the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around

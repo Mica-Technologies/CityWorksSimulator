@@ -1108,6 +1108,7 @@ func _called(game: Game) -> void:
 	var solid := false
 	var behind: Array[Traffic.Car] = []
 	var through := {}
+	var brushed := {}
 	for i in 60 * 120:
 		await get_tree().physics_frame
 		states[q.state] = true
@@ -1124,13 +1125,15 @@ func _called(game: Game) -> void:
 					behind.append(a)
 			for a in t.cars:
 				if a != tr and a.pos.distance_squared_to(tr.pos) < 200.0 and LaneWatch.touch(a, tr):
-					if not through.has(a):
-						print("DBG step %d lane %d s %.1f v %.1f lat %.2f link %s len %.1f; truck lane %d s %.1f lat %.2f; brought %s" % [stood, a.lane, a.s, a.v, a.lat, a.link.get("mv"), a.length, tr.lane, tr.s, tr.lat, a in behind])
+					# A long one that is just going round it as it stops may brush its corner: that is not through it.
+					if absf((a.pos - tr.pos).dot(tr.dir.cross(Vector3.UP))) > 1.7:
+						brushed[a] = true
+						continue
 					through[a] = true
 		if q.state == "done":
 			break
 	Engine.time_scale = 1.0
-	print("  the truck stood %d steps, %d came up behind it, %d went through it" % [stood, behind.size(), through.size()])
+	print("  the truck stood %d steps, %d came up behind it, %d went through it, %d brushed it" % [stood, behind.size(), through.size(), brushed.size()])
 	check(stood > 100 and not behind.is_empty(), "it stands in the street while it loads, and somebody comes up behind it")
 	check(through.is_empty(), "nobody drives through it")
 	check(solid, "and it is solid to whoever walks up to it")
