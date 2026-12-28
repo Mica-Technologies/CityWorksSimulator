@@ -2,9 +2,10 @@
 
 What changed for players, newest first.
 
-## Next, on the way to 0.1.0
+## Fourth pre-release, on the way to 0.1.0
 
-What has landed since the third pre-release.
+A second city to look around early, music and three scenes on the title screen, sounds brought to sensible levels, and
+fixes for what an evening of play in the third pre-release turned up.
 
 ### New
 
@@ -91,6 +92,20 @@ What has landed since the third pre-release.
 - Sirens are a good deal quieter when they go by, and quieter still when you sit at the wheel. You no longer hear one from
   many streets off
 - A siren no longer keeps wailing after its patrol car or fire engine is gone, or while it's stuck in traffic
+
+### Still wrong
+
+- Mesa Quieta is an early look. A few lawns end in a drop beside a freeway ramp, three parked vans don't sit level, parking
+  jobs keep going back to the same five blocks, and it has no railroad lesson. If you get stuck, "Put the truck back on the
+  road" on the pause menu frees you
+- Starting the game keeps the computer very busy for a while behind a plain splash. A proper loading screen is made and comes
+  in the next one
+- The new sound levels, voices and music were set by measuring, and haven't all been listened to yet. Radio speech is
+  louder than it was. If something is still too loud, please say which
+- Now and then a long truck brushes the corner of a tow truck it's changing lanes around, and on rare occasions two cars
+  touch where a left-turn lane begins
+- The school hall draws more than it should on the lowest setting
+- What the third pre-release says under "Still wrong" still goes for this one, except that Mesa Quieta is now in
 
 ## Third pre-release, on the way to 0.1.0
 
