@@ -79,7 +79,7 @@ func _come(id: String, at: Vector3, wheel: bool) -> void:
 			none += 1
 		var act := str(s.get("act", [""])[0])
 		# On the way there is always somewhere to go, and what a hand has to be put on is always shown.
-		if w == null and not s.is_empty() and (pts[i].distance_to(at) > 36.0 and act not in ["lever", "report"] or act in ["use", "put", "hold", "drive", "go"]):
+		if w == null and not s.is_empty() and (pts[i].distance_to(at) > 12.0 and act not in ["lever", "report"] or act in ["use", "put", "hold", "drive", "go"]):
 			bare = "%s at %d m" % [now, roundi(pts[i].distance_to(at))]
 		var line := "%s %s" % [now, "no mark" if w == null else "mark %d m off" % roundi(pl.global_position.distance_to(w))]
 		var key := now + str(w == null)

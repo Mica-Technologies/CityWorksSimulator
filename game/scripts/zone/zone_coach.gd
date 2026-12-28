@@ -24,7 +24,7 @@ func zc() -> ZoneCrew:
 func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
-			"put": return "Look at the ring, {use}"
+			"put": return "Look at the outline, {use} when it turns green"
 			"flip": return "{work}"
 			"palm": return "{use}"
 			"radio": return "{next_key}"
@@ -102,14 +102,25 @@ func _next() -> Dictionary:
 	return {} if row.is_empty() else row[0]
 
 
+## A sign that is turned from those it is for.
+func _turned(q: Dictionary) -> bool:
+	if float(q.off) <= ZonePlan.TURNED or q.node in zc().zone.loose:
+		return false
+	_add("face", false, ["turn"], "Turn this sign to face %s." % ("the people walking up to it" if q.kind in ["walk", "cross"] else "the drivers"), "A sign nobody can read isn't there.", "", q.node.global_position + Vector3(0, 1.2, 0))
+	return true
+
+
 func _set_out() -> void:
 	var c := zc()
 	var z := c.zone
 	if c.active.app == "lane":
 		_add("board", c.truck.mode == "left", ["use"], "Turn the arrow board to the left.", "It tells drivers which way to go long before they can read a sign.", "", c.truck.to_global(Vector3(-1.16, 1.62, -0.99)))
 	if not z.loose.is_empty() and c.hands.held == "":
-		_add("loose", false, ["use"], "This one is off its mark. Pick it up.", "", "", z.loose[0].global_position + Vector3(0, 0.5, 0))
+		_add("loose", false, ["use"], "Pick this one up. It isn't where it belongs.", z.advice(z.loose[0]) + ".", "", z.loose[0].global_position + Vector3(0, 0.5, 0))
 		return
+	for q: Dictionary in z.things():
+		if _turned(q):
+			return
 	var m := _next()
 	if m.is_empty():
 		if c.hands.held != "":
@@ -134,6 +145,9 @@ func _mark(m: Dictionary) -> void:
 			"walk":
 				do = "Set the barricade across the sidewalk."
 				why = "All the way across, so nobody walks around it, and with a rail low enough for a cane."
+				if ZonePlan.gates(z.g) > 1:
+					do = "Set two barricades across the sidewalk, side by side. %d to go." % z.missing("walk").size()
+					why = "This walk is too wide for one: people would go around it. The second stands a step behind and overlaps the first."
 			"cross": why = "At the corner, where people can still cross. Beside the walk, not on it."
 			"flagger": why = "The last sign before the flagger."
 			"end": why = "Past everything, for the people who are driving away from it."
@@ -154,8 +168,7 @@ func _inspect() -> void:
 		if q.down:
 			_add("stand", false, ["use"], "Stand this one back up.", "A cone on its side closes nothing.", "", n.global_position + Vector3(0, 0.2, 0))
 			return
-		if float(q.off) > 0.6 and n not in z.loose:
-			_add("face", false, ["turn"], "Turn this sign to face the drivers.", "A sign nobody can read isn't there.", "", n.global_position + Vector3(0, 1.2, 0))
+		if _turned(q):
 			return
 	if c.hands.held != "":
 		var free := z.missing(c.hands.held).filter(func(m: Dictionary) -> bool: return not z.taken(m.at))
@@ -305,7 +318,7 @@ func _mobile() -> void:
 
 
 const GUIDE := [
-	["Stuck?", """Press {coach} on any job and you'll be walked through it. While it's on, signs and cones go to the rings on the ground. With it off they stay where you put them, and the sheet says how that measured."""],
+	["Stuck?", """Press {coach} on any job and you'll be walked through it. While it's on, a see-through outline shows where each sign and cone goes. It turns green when what you hold will settle there. With it off they stay where you put them, and the sheet says how that measured."""],
 	["The five parts", """Every work zone has the same parts, in the order drivers meet them:
 1. Advance signs: what's coming.
 2. The taper: a slanted row that moves people over.
