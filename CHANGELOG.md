@@ -66,7 +66,8 @@ fixes for what an evening of play in the third pre-release turned up.
 - Drivers turning left at a wide junction leave more room, and one who has started to turn no longer stops at the line and then
   goes after all. New cars no longer appear right in front of somebody who is already turning
 - **Bus driver:** a bus that goes around yours at a stop leaves more room, and no car or bus in traffic can push yours over the
-  curb any more. The same goes for every truck you drive
+  curb any more. The same goes for every truck you drive. A car that stops half in front of you as you swing wide for a turn
+  no longer holds you there: after a few seconds you can drive on
 - The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
   stuck behind the sidewalk
 - Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it

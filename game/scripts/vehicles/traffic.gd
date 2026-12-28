@@ -152,6 +152,7 @@ var _view := CarView.new()
 var _conflicts := {}
 var _boxes: Array[AnimatableBody3D] = []
 var _box_to: Array[Transform3D] = []            # where each of them is on its way to
+var _box_held := PackedFloat32Array()           # seconds each has been kept from there while its car stands
 var _shapes: Array[BoxShape3D] = []
 var _beams: Array[SpotLight3D] = []
 
@@ -200,6 +201,7 @@ func setup(n: Dictionary, s: Signals) -> void:
 		add_child(b)
 		_boxes.append(b)
 		_box_to.append(b.transform)
+		_box_held.append(0.0)
 	for i in 10:
 		var l := SpotLight3D.new()
 		l.spot_range = 45.0
@@ -2614,6 +2616,9 @@ func _light(c: Car) -> void:
 	c.lamps.a = 1.0 if turn == "R" or c.trouble > 0.0 else 0.0
 
 
+const SUNK := 0.15                   # metres that a car has to be in a player's vehicle to count as stuck in it
+const LET_GO := 3.0                  # and the seconds after which it no longer holds that vehicle
+
 ## The solid boxes go along with their cars here, in the steps of the physics, and no faster than a car drives. A slow
 ## picture has several steps to it. Moved all that way in one of them, a box strikes at many times the car's speed.
 func _physics_process(delta: float) -> void:
@@ -2624,6 +2629,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		if bx.collision_layer == 0:
 			bx.transform = _box_to[i]     # it touches nothing yet
+			_box_held[i] = 0.0
 			continue
 		var gap := bx.position.distance_to(_box_to[i].origin)
 		var most := (c.v * 1.3 + 2.0) * delta
@@ -2632,7 +2638,15 @@ func _physics_process(delta: float) -> void:
 		if not wheels.is_empty():
 			var deep := _in_player(to, _shapes[i].size)
 			if deep > 0.0 and deep >= _in_player(bx.transform, _shapes[i].size):
+				# Its car has come to a stand half in that vehicle, and waits for it. Neither would ever get away from there,
+				# so the box gives way until the two are clear of each other. One that only touches it stays solid.
+				if c.v < 0.3 and _in_player(_box_to[i], _shapes[i].size) > SUNK:
+					_box_held[i] += delta
+					if _box_held[i] > LET_GO:
+						bx.collision_layer = 0
+						bx.transform = _box_to[i]
 				continue
+		_box_held[i] = 0.0
 		bx.transform = to
 
 

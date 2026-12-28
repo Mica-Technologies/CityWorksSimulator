@@ -44,6 +44,7 @@ func _ready() -> void:
 	if only in ["", "corner", "beside"]:
 		_beside_the_bus()
 		await _never_pushed()
+		await _lets_go()
 	if only == "mouth":
 		_out_of_the_corner()
 	if only in ["", "corner", "boxes"]:
@@ -855,6 +856,61 @@ func _never_pushed() -> void:
 	print("  a bus that goes by, or through, where the player's bus stands: pushes it %.2f m; its solid box is %.1f m behind it afterwards" % [most, late])
 	check(most < 0.05, "nothing in traffic pushes the player's bus: %.2f m" % most)
 	check(late < 0.5, "and it is solid where it is again once it is past: %.1f m" % late)
+
+
+## The player's bus swings wide for a turn just as a car comes the other way, and the car stops half in its nose. Both would
+## wait there for ever: after a few seconds the car's box gives way. One that only stands in front of the bus does not.
+func _lets_go() -> void:
+	traffic.clear()
+	traffic.obstacles = []
+	var l: Traffic.Lane = _corners(1, 110.0)[0][0]
+	for sunk: bool in [true, false]:
+		var a := traffic.add_car(l.id, 40.0, -1, 0.0)
+		traffic.focus = a.pos
+		var side := Vector3(-a.dir.z, 0, a.dir.x)
+		var bus := CharacterBody3D.new()
+		bus.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+		bus.collision_layer = 2
+		bus.collision_mask = 3
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		(shape.shape as BoxShape3D).size = Vector3(2.55, 2.4, 12.4)
+		bus.add_child(shape)
+		add_child(bus)
+		var way := (-a.dir).rotated(Vector3.UP, 0.19 if sunk else 0.0)
+		var from := a.pos + a.dir * 24.0
+		bus.global_transform = Transform3D(Basis.looking_at(way, Vector3.UP), from + side * (-2.67 if sunk else 0.0) + Vector3(0, 1.4, 0))
+		var stood := bus.global_position
+		# Where the car stops: with its middle this far before that of the bus.
+		var short := 3.9 if sunk else 6.2 + a.length * 0.5 + 0.1
+		for i in 60 * 8:
+			a.v = 5.0 if (from - a.pos).dot(a.dir) > short + 0.05 else 0.0
+			a.pos += a.dir * a.v / 60.0
+			a.old_pos = a.pos
+			traffic.wheels.assign([bus.global_position, way * 6.2])
+			traffic._draw(1.0)
+			await get_tree().physics_frame
+		var moved := bus.global_position.distance_to(stood)
+		for i in 60 * 8:
+			traffic.wheels.assign([bus.global_position, way * 6.2])
+			traffic._draw(1.0)
+			bus.velocity = way * 1.5
+			bus.move_and_slide()
+			await get_tree().physics_frame
+		var far := (bus.global_position - stood).dot(way)
+		bus.global_position += way * 60.0
+		traffic.wheels.assign([bus.global_position, way * 6.2])
+		for i in 5:
+			traffic._draw(1.0)
+			await get_tree().physics_frame
+		var again := traffic._boxes.any(func(b: AnimatableBody3D) -> bool: return b.collision_layer == 2 and b.has_meta("car") and b.get_meta("car") == a and b.position.distance_to(a.pos + Vector3(0, 0.95, 0)) < 0.1)
+		print("  a car stops %s the player's bus: that is moved %.2f m, and then gets %.1f m on in 8 s" % ["half in" if sunk else "right before", moved, far])
+		check(moved < 0.05, "the car does not push it: %.2f m" % moved)
+		check(far > 8.0 if sunk else far < 0.5, "the bus %s: %.1f m" % ["gets away from a car that stands half in it" if sunk else "does not drive through one that stands before it", far])
+		check(again, "and the car is solid once the bus is gone")
+		bus.free()
+		traffic.wheels.clear()
+		traffic.clear()
 
 
 func _solid() -> int:

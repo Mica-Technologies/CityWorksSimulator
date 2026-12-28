@@ -667,13 +667,14 @@ func _ahead() -> float:
 				if back < out:
 					out = back
 					_is("round the corner", a)
-		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0 and not _goes_by(a, to.x, far):
+		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and not _goes_by(a, to.x, far):
 			# Nose to nose while it swings round a corner, or somebody who turns across and is not out of the way yet: it
-			# stops, and lets the other go first.
-			if pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5 < out:
+			# stops, and lets the other go first. One who still waits after a while waits for the bus, which then goes on
+			# until it is past.
+			if _faced < 8.0 and pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5 < out:
 				out = pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5
 				_is("nose to nose", a)
-			_faced += 1.0 / 60.0 if b.speed == 0.0 else 0.0
+			_faced = minf(_faced + (1.0 / 60.0 if b.speed == 0.0 else 0.0), 9.0)
 			met = true
 		# Somebody on a way across who will be in front in a moment.
 		if not a.link.is_empty() and a.v > 1.0 and far > -2.0 and far < 26.0 and absf(a.dir.dot(-b.global_basis.z)) < 0.8:
