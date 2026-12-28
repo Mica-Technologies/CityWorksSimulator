@@ -46,6 +46,8 @@ fixes for what an evening of play in the third pre-release turned up.
 
 ### Fixed
 
+- The sweeper's walk-through no longer flips between "line up" and "lower the brooms" when you stop right at the edge
+  of the starting spot
 - **Walk-through and lessons, every trade:** the mark stays on until you're there. It used to flip between two places, or
   disappear, about 200 ft from the work. When the place is out of view, an arrow at the edge of the screen says how far it is and
   on which side of you. The small map shows it too
