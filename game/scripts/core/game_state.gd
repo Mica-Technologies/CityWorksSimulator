@@ -167,6 +167,11 @@ func _buses() -> void:
 			n.max_db = minf(n.max_db, 0.0))
 
 
+## Where the slider for alarms puts their bus. All the way down is off, and there is no turning them up past what they are.
+static func alarms_at() -> float:
+	return minf(GameState.alarm_db, 0.0) if GameState.alarm_db > -39.0 else -80.0
+
+
 ## No matter what plays on a bus, or how many at once, it gets no louder than this. A net under Loudness, that hardly ever acts.
 static func limit(bus: String, db: float) -> void:
 	var l := AudioEffectHardLimiter.new()
@@ -231,7 +236,7 @@ func apply() -> void:
 	apply_street()
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), music_db if music_db > -39.0 else -80.0)
 	if AudioServer.get_bus_index("Alarms") >= 0:
-		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Alarms"), alarm_db)
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Alarms"), alarms_at())
 	AudioServer.set_bus_mute(0, automated or master_db <= -39.0 or (_away and hush_behind))
 	var in_light := colours == 2 or (colours == 0 and not automated and DisplayServer.is_dark_mode_supported() and not DisplayServer.is_dark_mode())
 	if in_light != UI.light:

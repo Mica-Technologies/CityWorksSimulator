@@ -35,6 +35,7 @@ func _ready() -> void:
 		_code()
 		await _net()
 		await _out()
+		_slider()
 		await _radio()
 		print("sounds: %d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -157,10 +158,48 @@ func _out() -> void:
 	for q: Array in [["City", EngineSounds.air_horn()], ["City", Sounds.train_horn()], ["City", Sounds.horn(0.62)], ["City", Sounds.siren()], ["City", PoliceSounds.whistle("stop")],
 			["Alarms", Tones.get_tone("horn_code3", true)], ["Alarms", Tones.get_tone("horn_steady", true)], ["Alarms", Tones.get_tone("home_t3", true)], ["Alarms", Tones.get_tone("voice_whoop", true)], ["Alarms", Tones.get_tone("gong", true)]]:
 		var i := AudioServer.get_bus_index(q[0])
-		var is_: float = Loudness.loud(await _heard(q[0], [q[1]])) + AudioServer.get_bus_volume_db(i)
+		var x := await _heard(q[0], [q[1]])
+		var is_: float = Loudness.loud(x) + AudioServer.get_bus_volume_db(i)
 		var due := Loudness.due(q[1].resource_name) + AudioServer.get_bus_volume_db(i)
 		print("  out of %s, %s: %.1f dB, due %.0f" % [q[0], q[1].resource_name, is_, due])
 		ok(is_ < -11.5 and absf(is_ - due) <= 4.0, "out of %s, %s: %.1f dB, and it should be %.0f" % [q[0], q[1].resource_name, is_, due])
+		if q[0] == "Alarms":
+			# What stands over somebody for minutes keeps little of what hurts most.
+			var sharp := _above(x, 3500.0)
+			print("    above 3.5 kHz: %.1f dB under the whole" % -sharp)
+			ok(sharp < -12.0, "%s: little of it is above 3.5 kHz: %.1f dB" % [q[1].resource_name, sharp])
+
+
+## The Alarms slider: off is off, and all the way up they are still held.
+func _slider() -> void:
+	var was := GameState.alarm_db
+	GameState.alarm_db = -40.0
+	var off := GameState.alarms_at()
+	GameState.alarm_db = 6.0
+	var up := GameState.alarms_at()
+	GameState.alarm_db = was
+	ok(off <= -80.0 and up <= 0.0, "the slider for alarms goes from off, %.0f dB, to no more than they are, %.0f" % [off, up])
+
+
+## How much of a sound is above a pitch, in dB against all of it. Four filters in a row, and there is half left at the pitch.
+func _above(x: PackedFloat32Array, hz: float) -> float:
+	var c := 1.0 / tan(PI * hz / RATE_)
+	var y := x
+	for q: float in [0.5412, 1.3066]:
+		var a0 := c * c + c / q + 1.0
+		var b1 := (2.0 - 2.0 * c * c) / a0
+		var b2 := (c * c - c / q + 1.0) / a0
+		var out := PackedFloat32Array()
+		out.resize(y.size())
+		for i in range(2, y.size()):
+			out[i] = c * c / a0 * (y[i] - 2.0 * y[i - 1] + y[i - 2]) - b1 * out[i - 1] - b2 * out[i - 2]
+		y = out
+	var part := 0.0
+	var all := 1e-12
+	for i in x.size():
+		part += y[i] * y[i]
+		all += x[i] * x[i]
+	return 10.0 * log(part / all + 1e-12) / log(10.0)
 
 
 ## What comes out of a radio: speech, which all else is measured by, and the radio's own tones.

@@ -103,6 +103,7 @@ func _ready() -> void:
 	fire.setup(main.traffic, signals)
 	hud.game = self
 	windows.game = self
+	player.ground_at = ground_at
 	add_child(player)
 	add_child(truck)
 	add_child(jobs)
@@ -917,3 +918,16 @@ func _process(delta: float) -> void:
 			jobs.fill(p, n + 1)
 			if jobs.open.size() > n and jobs.active.is_empty():
 				GameState.toast.emit("New call: %s at %s." % [jobs.open[-1].title.to_lower(), jobs.open[-1].site.d.name], "info")
+
+
+## What somebody walks on at a place, for the sound of it.
+func ground_at(p: Vector3) -> String:
+	var at := Vector2(p.x, p.z)
+	if p.y < -2.0 or main.premises.places.any(func(b: Premises.Place) -> bool: return b.rect().has_point(at)):
+		return "floor"
+	if main.world.grass.stones.any(func(r: Rect2) -> bool: return r.has_point(at)):
+		return "gravel"
+	var lawn: bool = main.world.grass.lawn_at(p)
+	if winter.whole > (0.3 if lawn else 0.6):
+		return "snow"
+	return "grass" if lawn else "pavement"
