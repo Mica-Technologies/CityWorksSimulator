@@ -26,6 +26,10 @@ What has landed since the third pre-release.
 
 ### Better
 
+- **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
+  tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand
+- **Police:** the whistle is softer, lower and shorter. Settings has a new choice, Whistle when directing. Without it,
+  drivers obey your hands all the same
 - **Radio voices:** every line is recorded again at a steadier pace. Pauses at commas are short and even, and there's no long
   silence after a line
 - Blowing out a smoke detector shows what comes out: a grey cloud from a dusty one, barely a wisp from a clean one.

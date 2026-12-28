@@ -43,8 +43,6 @@ func _ready() -> void:
 	add_child(view)
 	add_child(_noise)
 	add_child(_run)
-	_noise.volume_db = -12.0
-	_run.volume_db = -20.0
 	game.main.premises.opened.connect(_fit)
 	game.jobs.finished.connect(func(_r: Dictionary) -> void: save())
 	for c: Crew in game.crews.values():
