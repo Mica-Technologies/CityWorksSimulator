@@ -268,7 +268,7 @@ func _tally(what: String, cam: Camera3D) -> int:
 			var one: int = sizes[m][i]
 			for l: Array in (m.get_meta("lods")[i] if m.has_meta("lods") else []):
 				# As the engine picks: how wide its error is on the screen, in pixels.
-				if l[0] * g.global_basis.get_scale().x / maxf(0.01, eye.distance_to(near) * 2.0 * tan(deg_to_rad(cam.fov / 2.0)) * 16.0 / 9.0) * 1600.0 < get_viewport().mesh_lod_threshold:
+				if l[0] * g.global_basis.get_scale().x / maxf(0.01, eye.distance_to(near) * 2.0 * tan(deg_to_rad(cam.fov / 2.0)) * 16.0 / 9.0) * 1600.0 < main.get_viewport().mesh_lod_threshold:
 					one = l[1]
 			size += one
 		var n := size * many

@@ -3,6 +3,13 @@ extends RefCounted
 ## The picture behind the front page: the crew's truck at the curb on its way to a signal, seen from behind and over
 ## the road. The menu has the left of the screen, so that the truck and the signal stand to the right of it.
 
+## The scenes there are: the time of day, the districts the signal is in, the music, and how loud the street is there.
+## They are all in clear weather, as the front page always was.
+const SCENES := {
+	"morning": {"hour": 6.75, "in": ["urban", "office"], "music": "hopeful", "street": -2.0},
+	"day": {"hour": 12.5, "in": ["downtown"], "music": "still", "street": 0.0},
+	"night": {"hour": 21.5, "in": ["downtown"], "music": "night", "street": -6.0},
+}
 const MIDDLE := 0.44                # where the two stand between them: 0 the middle of the screen, 1 its right edge
 const UP := 4.5                     # above the roofs of what drives by
 const BACK := [13.0, 11.5, 15.0, 17.0]
@@ -12,6 +19,37 @@ var eye := Vector3.ZERO
 var turn := 0.0
 var tip := 0.0
 var score := 1e9                    # how far from the picture that was wanted: over 100, something is in the way
+
+
+## The scene to show: the one the player always wants, or the one that suits the clock on their wall.
+static func choose() -> String:
+	if GameState.title_scene > 0:
+		return SCENES.keys()[GameState.title_scene - 1]
+	return "day" if GameState.automated else by_clock(Time.get_time_dict_from_system().hour)
+
+
+static func by_clock(h: int) -> String:
+	return "morning" if h >= 5 and h < 11 else ("day" if h >= 11 and h < 18 else "night")
+
+
+## A signal that suits a scene. In the morning the street runs across the low sun, which then lights one side of it.
+static func site(scene: String, all: Array) -> SignalSite:
+	var fits := all.filter(func(s: SignalSite) -> bool: return s.d.district in SCENES[scene]["in"] and s.d.style != "span")
+	if scene == "morning":
+		var across := fits.filter(func(s: SignalSite) -> bool: return s.approaches.all(func(a: Dictionary) -> bool: return absf(a.heading[0]) < 0.6 or _far(s, a) > _near(s)))
+		fits = across if not across.is_empty() else fits
+	if fits.is_empty():
+		fits = all.filter(func(s: SignalSite) -> bool: return s.d.district == "downtown" and s.d.style != "span")
+	return fits[randi() % fits.size()] if not fits.is_empty() else all[0]
+
+
+## How far an approach is from the cabinet: the truck stands at the nearest.
+static func _far(s: SignalSite, a: Dictionary) -> float:
+	return Vector2(a.stop[0] - s.d.cabinet.p[0], a.stop[2] - s.d.cabinet.p[2]).length()
+
+
+static func _near(s: SignalSite) -> float:
+	return s.approaches.map(func(a: Dictionary) -> float: return _far(s, a)).min()
 
 
 func _init(game: Game, s: SignalSite) -> void:

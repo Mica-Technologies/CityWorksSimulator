@@ -8,8 +8,8 @@ What has landed since the third pre-release.
 
 ### New
 
-- **Menu music:** soft, slow music in the main menu, under the sounds of the street. It fades out when you start playing.
-  Settings, Sound, Music makes it louder, quieter or turns it off
+- **Main menu:** three scenes, each with its own soft music: early morning, midday and night. It goes by the clock on your
+  computer, or pick the one you like in Settings, Display, Title screen. The music has its own volume in Settings, Sound
 - **Small map:** when you have somewhere to go, a small map in the corner shows the way and tells you the next turn. It also
   says where you are, by address or by the nearest corner, and so does the map on your tablet. 0 hides it
   and brings it back. In Settings you can make it larger or keep north at the top

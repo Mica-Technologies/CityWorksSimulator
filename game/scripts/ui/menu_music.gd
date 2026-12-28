@@ -1,22 +1,20 @@
 class_name MenuMusic
-extends AudioStreamPlayer
+extends Node
 ## Soft music under the front page and the pages that open from it. None while somebody works, and none on the pause page.
-## tools/music/build.mjs makes the recordings.
+## Each scene behind the front page has its own piece (TitleView.SCENES). tools/music/build.mjs makes the recordings.
 
-const PIECE := "still"               # or "hopeful", or "night"
 const LEVEL := -6.0                  # the recordings are at -26 dB on average, and this brings them to -32
 const IN := 2.0
 const OUT := 1.5
 const QUIET := -60.0
 
 var game: Game
-var wanted := false
-var _fade: Tween
+var piece := ""                      # what goes with the scene
+var player: AudioStreamPlayer        # what is heard, or nothing. One that fades out is let go of
+var _playing := ""
 
 
 func _init() -> void:
-	bus = &"Music"
-	volume_db = QUIET
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
@@ -24,30 +22,36 @@ func _ready() -> void:
 	GameState.changed.connect(look)
 
 
-## The windows call this whenever one opens or closes, so that nothing has to watch for it.
+## The windows call this whenever one opens or closes, so that nothing has to watch for it. When the piece is another
+## one, the old goes while the new comes.
 func look() -> void:
-	var now := game.ready_ and not game.started and game.windows.open_ not in ["", "wait"] and GameState.music_db > -39.0
-	if now == wanted:
+	var on := GameState.music_db > -39.0
+	var want := piece if on and game.ready_ and not game.started and game.windows.open_ not in ["", "wait"] else ""
+	if want == _playing:
 		return
-	wanted = now
-	if _fade:
-		_fade.kill()
-	if GameState.music_db <= -39.0:
-		stop()
-		volume_db = QUIET
-		return
-	_fade = create_tween()
-	if wanted:
-		if stream == null:
-			stream = load("res://sounds/music/%s.ogg" % PIECE)
-		if not playing:
-			play()
-		# In decibels most of the time would go by before anybody hears it.
-		_fade.tween_method(_loud, db_to_linear(volume_db), db_to_linear(LEVEL), IN)
-	else:
-		_fade.tween_method(_loud, db_to_linear(volume_db), 0.0, OUT)
-		_fade.tween_callback(stop)
+	_playing = want
+	if player:
+		if on:
+			_fade(player, 0.0, OUT).tween_callback(player.queue_free)
+		else:
+			player.stop()
+			player.queue_free()
+		player = null
+	if want != "":
+		player = AudioStreamPlayer.new()
+		player.stream = load("res://sounds/music/%s.ogg" % want)
+		player.bus = &"Music"
+		player.volume_db = QUIET
+		add_child(player)
+		player.play()
+		_fade(player, db_to_linear(LEVEL), IN)
 
 
-func _loud(v: float) -> void:
-	volume_db = maxf(linear_to_db(v), QUIET)
+## In decibels most of the time would go by before anybody hears it.
+func _fade(p: AudioStreamPlayer, to: float, secs: float) -> Tween:
+	if p.has_meta("fade"):
+		(p.get_meta("fade") as Tween).kill()
+	var t := p.create_tween()
+	p.set_meta("fade", t)
+	t.tween_method(func(v: float) -> void: p.volume_db = maxf(linear_to_db(v), QUIET), db_to_linear(p.volume_db), to, secs)
+	return t
