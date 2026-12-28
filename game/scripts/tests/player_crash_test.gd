@@ -46,10 +46,14 @@ func _wall(far: float, high := 3.0) -> StaticBody3D:
 
 
 ## Into it at this speed. The truck is pushed along until something stops it.
-func _drive(v: float, secs := 3.0) -> void:
+func _drive(v: float, secs := 3.0, clear := true) -> void:
 	var t := g.truck
 	var end := w._clock + secs
 	t.speed = v
+	# Nobody else in the way: that would be another crash.
+	for c: Traffic.Car in g.main.traffic.cars.duplicate():
+		if clear and c.pos.distance_to(t.global_position) < 60.0 and not c.beacon:
+			g.main.traffic.pull(c)
 	while w._clock < end and w.now.is_empty() and t.speed > v * 0.5:
 		t.speed = maxf(t.speed, v) if t.lost < 1.0 else t.speed
 		await get_tree().physics_frame
@@ -251,7 +255,7 @@ func _second() -> void:
 	await _drive(13.4)
 	ok(w.now.get("short", false) and w.runs.size() == 1 and w.runs[0].units.size() == 1, "a second crash soon after brings one patrol car")
 	var came := await _until(func() -> bool: return w.may_go_on(), 90.0)
-	ok(came and w.now.arrived.has("police"), "it is there after %.0f s" % w.now.get("t", 0.0))
+	ok(came and w.now.arrived.has("police") and w.now.arrived.police > 5.0, "it is there after %.0f s" % w.now.get("t", 0.0))
 	w.carry_on()
 	ok(not g.truck.held_still() and w.last.skipped, "the player carries on without waiting")
 	await _until(func() -> bool: return w.now.is_empty(), 15.0)
@@ -294,7 +298,7 @@ func _into_a_car() -> void:
 	c.trouble = 1.0                  # they stay there
 	for i in 12:
 		await get_tree().physics_frame
-	await _drive(13.4)
+	await _drive(13.4, 3.0, false)
 	ok(not w.now.is_empty() and w.now.fault in ["behind", "mine"], "into the back of a car that stands: %s" % w.now.get("fault", "no crash"))
 	if w.now.is_empty():
 		return

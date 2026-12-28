@@ -107,7 +107,8 @@ func begin(lost: float, at: Vector3, car: Traffic.Car, what := "wall") -> void:
 	count += 1
 	last = {}
 	now = {"lost": lost, "at": t.global_position, "way": way, "what": what, "fault": _fault(car, at, way), "short": _clock - _last < AGAIN, "t": 0.0, "stage": "coming",
-		"bits": [], "crew": {}, "told": {}, "tow": {}, "towed": false, "arrived": {}}
+		"bits": [], "crew": {}, "told": {}, "tow": {}, "towed": false, "arrived": {},
+		"before": game.main.traffic.beacons.filter(func(c: Traffic.Car) -> bool: return c.trouble > 0.0)}
 	now.totaled = lost >= TOTALED and TOW.has(t.kind) and t.stays() == ""
 	_last = _clock
 	t.speed = 0.0
@@ -305,10 +306,16 @@ func _lights() -> void:
 			_seen.erase(c)
 
 
-## The unit of this kind that has come, or null.
+## The unit of this kind that has come, or null. One that stood here for another crash is not it.
 func _unit(kind: String) -> Traffic.Car:
+	if Party.led == 0:
+		for r: Dictionary in runs:
+			for u: CrashUnit in r.units:
+				if r.from == 0 and u.kind == kind and u.there:
+					return u.engine
+		return null
 	for c in game.main.traffic.cars:
-		if c.kind == kind and c.beacon and c.trouble > 0.0 and c.pos.distance_to(now.at) < 150.0:
+		if c.kind == kind and c.beacon and c.trouble > 0.0 and c not in now.before and c.pos.distance_to(now.at) < 150.0:
 			return c
 	return null
 
