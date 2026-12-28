@@ -85,7 +85,7 @@ func _wire() -> void:
 	_horn.volume_db = -14.0
 	_horn.pitch_scale = 1.35
 	_buzz.stream = Sounds.small("beep")
-	_buzz.volume_db = -8.0
+	_buzz.volume_db = 4.0
 
 
 func kinds() -> Dictionary:

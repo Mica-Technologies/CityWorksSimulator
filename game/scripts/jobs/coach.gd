@@ -484,13 +484,13 @@ func _booting(act: Array, why: String) -> String:
 
 # ---------------------------------------------------------------- truck and bucket
 
-func _reach(at: Vector3, what: String) -> void:
+func _reach(at: Vector3, what: String, else_ := "") -> void:
 	var tr := game.truck
 	if tr.kind == "crew":
 		tr.too_high = at
 		_add("reach", false, ["drive", "truck:bins"], "Get the bucket truck.", "The pickup doesn't have a bucket. On the Jobs page you can have the bucket truck brought, or swap at the shop.")
 		return
-	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it.")
+	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it." + else_)
 	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.")
 
 
@@ -890,7 +890,7 @@ func _pole(s: SignalSite, _c: Cabinet) -> void:
 		_open()
 	_add("dead", not s.pole_live(pi) or not down, ["use", "cab:breaker:signal"], "Open the SIGNAL breaker.", "Now the wires on the ground are dead. The intersection is dark, which is better than a live wire on the ground.", "The field wires are dead.")
 	_add("cut", not down, ["hold", "view:fallen:%d" % pi], "Cut the wires and clear away the pole.")
-	_reach(at, "foundation")
+	_reach(at, "foundation", "" if game.bikes.by_bike() else " Or point at the foundation and hold {work}, and the truck is brought there.")
 	_add("fix", false, ["hold", "view:stump:%d" % pi], "Set the new pole on the old foundation.", "The bolts are still good. The poles are made to break away and leave them behind.")
 
 
@@ -1141,6 +1141,23 @@ func _left_wrong(s: SignalSite, cab: Cabinet3D) -> void:
 		_longer(s)
 
 
+## The test of the railroad's wire. Whatever keeps one from running or from counting is said, and not only asked for again.
+func _rail_test(s: SignalSite, c: Cabinet) -> void:
+	var ctl := s.ctl
+	if c.mode != Cabinet.NORMAL or ctl.state != Controller.RUN or ctl.stop_time:
+		_add("start", false, ["wait"], "Wait for the signal to run again.", "It's still in flash or starting up. A test only shows something once the signal is running.")
+	elif not s.rail.is_empty() and s.rail.call and not _job.info.has("calm"):
+		_add("train", false, ["wait"], "There's a train now. Wait for it to pass.", "The signal has to be back to normal first. Then you can see a new call begin.")
+	elif ctl.rail_test > 0.0 and not _job.info.has("calm"):
+		_enter("end", "preempt", "RAIL TEST", "", false, "End this RAIL TEST. Then start a new one.", "It began before you changed the relay, so it doesn't show that the repair works.")
+	elif not _job.info.has("calm"):
+		_add("calm", false, ["wait"], "Wait a moment for the controller to let the last call go.", "A test shows something only if it begins after that.")
+	elif ctl.rail_test > 0.0:
+		_add("test", false, ["wait"], "Watch the test: first the green toward the main road, to clear the track. Then the main road alone.", "Never leave a railroad preempt without seeing it run.")
+	else:
+		_enter("test", "preempt", "RAIL TEST", "", false, "Start a RAIL TEST from the PREEMPT page.", "Never leave a railroad preempt without seeing it run.")
+
+
 func _finish(s: SignalSite, c: Cabinet) -> void:
 	var cab := _cab()
 	var j := game.jobs
@@ -1170,10 +1187,7 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 		_add("test", false, ["use", "cab:evp"] if s.ctl.pre == 0 else ["wait", "cab:evp"], "Press TEST on the preemption card, and watch the street.", "It makes the same call a fire engine would. The other street gets its yellow, then the called one goes green.")
 	if _job.kind.begins_with("rail") and not _job.info.has("tested"):
 		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
-		if s.ctl.rail_test > 0.0:
-			_add("test", false, ["wait"], "Watch the test: first the green toward the main road, to clear the track. Then the main road alone.", "Never leave a railroad preempt without seeing it run.")
-		else:
-			_enter("test", "preempt", "RAIL TEST", "", false, "Start a RAIL TEST from the PREEMPT page.", "Never leave a railroad preempt without seeing it run.")
+		_rail_test(s, c)
 	if _job.kind in Jobs.IN_FLASH and not _job.info.has("flashed"):
 		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
 		_add("test", false, ["use", "cab:sw:SIGNALS"] if not c.sw.flash else ["wait"], "Put SIGNALS on FLASH again and watch every light.", "Both lamps on the flasher should blink in turn, and every street should have a flashing light.")

@@ -604,7 +604,7 @@ func _process(delta: float) -> void:
 	_beacon.light_energy *= 0.3
 	_move(delta)
 	_empty(delta)
-	_hum(_roar, fan and (driver != null or guard), 0.9 + 0.1 * absf(speed) / good, -7.0)
+	_hum(_roar, fan and (driver != null or guard), 0.9 + 0.1 * absf(speed) / good, -14.0)
 	if driver:
 		_dash.text = _readout()
 
@@ -627,7 +627,7 @@ func _move(delta: float) -> void:
 	_busy = maxf(0.0, _busy - delta)
 	_spray.emitting = water and driver != null and (brooms or head)
 	_dust.emitting = _busy > 0.0 and not water and not raining and absf(speed) > 0.5
-	_hum(_brush, turning and absf(speed) > 0.3, 1.3, -10.0)
+	_hum(_brush, turning and absf(speed) > 0.3, 1.3, -14.0)
 
 
 ## What is in it runs out behind once it is up.

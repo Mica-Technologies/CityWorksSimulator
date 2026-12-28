@@ -35,8 +35,9 @@ func parts(stop: String, last := false) -> Array[String]:
 ## Says it, and gives the words for the display.
 func call_out(stop: String, last := false) -> String:
 	var list: Array[AudioStream] = [CityBus.gong()]
-	for p in parts(stop, last):
-		list.append(bank.stream(bank.phrases.bus.voice, p))
+	var said := parts(stop, last)
+	if not said.is_empty():
+		list.append_array(bank.line(bank.phrases.bus.voice, said))
 	var all := AudioStreamPlaylist.new()
 	all.loop = false
 	all.shuffle = false

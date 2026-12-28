@@ -405,9 +405,7 @@ func _drop_calls(id: int) -> void:
 
 func _speak(e: Exchange, l: Dictionary) -> float:
 	var voice := talk.voice_of(e.channel, l.who)
-	var secs := KEY_UP + TAIL + (ALERT if l.alert else 0.0)
-	for p: String in l.parts:
-		secs += bank.seconds(voice, p)
+	var secs := KEY_UP + TAIL + (ALERT if l.alert else 0.0) + bank.lasts(voice, l.parts)
 	var who: String = l.who if l.who != "" else bank.phrases.channels[e.channel].called
 	var text := RadioTalk.caption(l.parts)
 	said.emit(e.channel, who, text)

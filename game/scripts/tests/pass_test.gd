@@ -39,6 +39,8 @@ func _ready() -> void:
 		_blocked()
 	if only == "tow":
 		_past_the_tow()
+	if only in ["", "flash"]:
+		_riders_at_a_flash()
 	if only == "mouth":
 		_out_of_the_corner()
 	if only in ["", "corner", "boxes"]:
@@ -86,6 +88,84 @@ func run(secs: float, each := Callable()) -> void:
 		traffic._step()
 		watch.look()
 		watch.everywhere()
+
+
+## A path of bicycles that crosses a main street at a signal which flashes or is dark: they stop, and are let over in turn.
+## Nobody waits there for good, and whoever waits stands still, also while people on foot walk by.
+func _riders_at_a_flash() -> void:
+	var r := traffic.riders
+	var on: Array[Cyclists.Track] = []
+	for e in net.edges.size():
+		for b in 2:
+			var t: Cyclists.Track = r.track(e * 2 + b) if net.edges[e].get("bike") != null else null
+			if t and t.kind == "path" and t.cross >= 0 and t.site != null and t.length > 60.0 and on.all(func(o: Cyclists.Track) -> bool: return o.site != t.site) and r._ways(t).size() > 0:
+				on.append(t)
+	check(on.size() > 2, "there are paths across a street at a signal: %d" % on.size())
+	var foot := Pedestrians.new()
+	r.walkers = foot
+	var passer := Pedestrians.Walker.new()
+	passer.node = Human.new()
+	for t: Cyclists.Track in on.slice(0, 4):
+		for mode: int in [Cabinet.FLASH, Cabinet.DARK]:
+			start(t.site.at, 5)
+			var was: int = t.site.cab.mode
+			t.site.cab.mode = mode
+			r.clear()
+			foot.list.assign([passer])
+			var end := t.pts[-1]
+			var f := (t.pts[-1] - t.pts[-2]).normalized()
+			var side := Vector3(-f.z, 0, f.x)
+			var mine: Array[Cyclists.Rider] = []
+			var most := 0.0
+			var sways := 0.0
+			var hit := 0
+			var queue := 0
+			var before := {}
+			var took := 0
+			for i in int(180.0 / Traffic.STEP):
+				var secs := i * Traffic.STEP
+				if i % 180 == 0 and secs < 120.0:
+					var q := r.add(t, t.length - 45.0)
+					if q:
+						mine.append(q)
+				# Somebody goes to and fro past the front of the line.
+				passer.node.position = end - f * 3.0 + side * sin(secs * 0.7) * 2.0
+				if i % 3 != 2:
+					signals.step()
+				t.site.cab.mode = mode       # whatever its own monitor thinks of it
+				traffic.obstacles = []
+				var t0 := Time.get_ticks_usec()
+				traffic._step()
+				took += Time.get_ticks_usec() - t0
+				var n := 0
+				for q in mine:
+					if not q in r.list:
+						continue
+					if q.track == t and q.link.is_empty() and q.v < 0.3:
+						n += 1
+						most = maxf(most, q.stopped)
+						if q.stopped > 1.0 and before.has(q):
+							sways += absf(q.lat - before[q])
+					before[q] = q.lat
+					if not q.link.is_empty():
+						for c in traffic.cars:
+							var to := q.pos - c.pos
+							if absf(to.y) < 2.0 and absf(to.dot(c.dir)) < c.length * 0.5 and absf(to.dot(Vector3(-c.dir.z, 0, c.dir.x))) < 0.95 and c.v > 0.5:
+								hit += 1
+				queue = maxi(queue, n)
+			t.site.cab.mode = was
+			var over := mine.filter(func(q: Cyclists.Rider) -> bool: return q.track != t or not q.link.is_empty() or q not in r.list).size()
+			var name_ := "%s, %s" % [t.site.d.name, "flashing" if mode == Cabinet.FLASH else "dark"]
+			print("  %s: %d of %d got over, the longest wait %.0f s, up to %d in line, %.1f m from side to side, %.2f ms a step" % [name_, over, mine.size(), most, queue, sways, took / 1000.0 / (180.0 / Traffic.STEP)])
+			check(mine.size() > 5 and over == mine.size(), "%s: every rider gets over: %d of %d" % [name_, over, mine.size()])
+			check(most < 45.0, "%s: nobody waits for good: %.0f s" % [name_, most])
+			check(sways < 0.5, "%s: whoever waits stands still: %.1f m" % [name_, sways])
+			check(hit == 0, "%s: and nobody is run over: %d" % [name_, hit])
+	r.walkers = null
+	r.clear()
+	passer.node.free()
+	foot.free()
+	watch.again()
 
 
 ## The same by way of drawn frames, so few a second that the cars take one step or two in each, and what is in their way is
