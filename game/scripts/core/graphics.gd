@@ -102,9 +102,9 @@ static func window() -> void:
 
 
 ## The limit on frames: the one chosen, or a low one while another window is in front. The front page needs no more than
-## a film does twice over, and hardly any while nobody looks.
+## a film does twice over, and hardly any while nobody looks. In company it goes on as at work, for the others' sake.
 static func limit(in_front := true) -> void:
-	Engine.max_fps = frames(CAPS[clampi(GameState.fps_cap, 0, CAPS.size() - 1)], GameState.at_title, not in_front and GameState.rest_behind)
+	Engine.max_fps = frames(CAPS[clampi(GameState.fps_cap, 0, CAPS.size() - 1)], GameState.at_title and not Party.on, not in_front and GameState.rest_behind)
 
 
 static func frames(chosen: int, title: bool, behind: bool) -> int:

@@ -125,6 +125,7 @@ func _ready() -> void:
 	get_viewport().disable_3d = false
 	await _drawn()
 	GameState.at_title = true
+	Party.changed.connect(GameState.pace)
 	Boot.over()
 	loading.queue_free()
 	Boot.mark("title")
