@@ -125,9 +125,12 @@ func _riders_at_a_flash() -> void:
 			for i in int(180.0 / Traffic.STEP):
 				var secs := i * Traffic.STEP
 				if i % 180 == 0 and secs < 120.0:
-					var q := r.add(t, t.length - 45.0)
-					if q:
-						mine.append(q)
+					# Not where a car stands in line in the street beside the path: a little nearer or farther then.
+					for back: float in [45.0, 38.0, 52.0, 31.0, 58.0]:
+						var q := r.add(t, t.length - back)
+						if q:
+							mine.append(q)
+							break
 				# Somebody goes to and fro past the front of the line.
 				passer.node.position = end - f * 3.0 + side * sin(secs * 0.7) * 2.0
 				if i % 3 != 2:
@@ -157,7 +160,8 @@ func _riders_at_a_flash() -> void:
 			var over := mine.filter(func(q: Cyclists.Rider) -> bool: return q.track != t or not q.link.is_empty() or q not in r.list).size()
 			var name_ := "%s, %s" % [t.site.d.name, "flashing" if mode == Cabinet.FLASH else "dark"]
 			print("  %s: %d of %d got over, the longest wait %.0f s, up to %d in line, %.1f m from side to side, %.2f ms a step" % [name_, over, mine.size(), most, queue, sways, took / 1000.0 / (180.0 / Traffic.STEP)])
-			check(mine.size() > 5 and over == mine.size(), "%s: every rider gets over: %d of %d" % [name_, over, mine.size()])
+			check(mine.size() > 5, "%s: enough riders come to tell: %d" % [name_, mine.size()])
+			check(over == mine.size(), "%s: every rider gets over: %d of %d" % [name_, over, mine.size()])
 			check(most < 45.0, "%s: nobody waits for good: %.0f s" % [name_, most])
 			check(sways < 0.5, "%s: whoever waits stands still: %.1f m" % [name_, sways])
 			check(hit == 0, "%s: and nobody is run over: %d" % [name_, hit])
