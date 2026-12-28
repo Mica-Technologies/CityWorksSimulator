@@ -64,6 +64,7 @@ func _ready() -> void:
 	await _set_down()
 	await _level()
 	await _off_walk()
+	await _sign_posts()
 	if small:
 		print("  a small map: two and four players far apart are left out, as no four places are far enough from each other")
 	else:
@@ -247,6 +248,141 @@ func _off_walk() -> void:
 	GameState.truck = null
 	t.free()
 	world.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## Every sign shows its face: the post is behind the plate or beside it, not across it. And the post is solid. A truck
+## stops there and stays on its wheels, somebody on foot does not walk through, and once it is knocked down both do.
+func _sign_posts() -> void:
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	var seen := {}
+	var across := {}
+	var shapes := 0
+	var posts := 0
+	var stop: Array = []
+	var spots: Array[Vector3] = []
+	for s: SignalSite in signals.sites.slice(0, 3):
+		spots.append(Vector3(s.d.p[0], s.d.p[1], s.d.p[2]))
+	var buses: String = world.info.dir.path_join("transit.json")
+	if FileAccess.file_exists(buses):
+		for q: Dictionary in (JSON.parse_string(FileAccess.get_file_as_string(buses)).stops as Array).slice(0, 2):
+			if q.has("sign"):
+				spots.append(Vector3(q.sign[0], q.sign[1], q.sign[2]))
+	for n: Dictionary in world.net.nodes:
+		if n.ctl == "stop" and n.legs.size() > 2:
+			spots.append(Vector3(n.p[0], n.p[1], n.p[2]))
+			break
+	var kept := {}
+	for spot in spots:
+		world.focus = spot
+		await _settle()
+		for k: Vector2i in world._near:
+			if kept.has(k) or not world._near[k] is Node3D:
+				continue
+			kept[k] = true
+			var root: Node3D = world._near[k]
+			for b in root.get_children():
+				if b is StaticBody3D and b.has_meta("posts"):
+					shapes += (b as StaticBody3D).get_shape_owners().size()
+			var inst := world._file(k).instances()
+			for name_: String in World.UPRIGHT:
+				var data: PackedFloat32Array = inst.get(name_, PackedFloat32Array())
+				posts += data.size() / 16
+				if name_ == "park_post":
+					continue
+				var pole: AABB = _post_of(world._prefabs[name_])
+				for o in range(0, data.size(), 16):
+					var stands := World._placed(data, o)
+					if name_ == "sign_stop":
+						stop.append(stands)
+					for c in root.get_children():
+						if not c.has_meta("lettering") or absf(c.position.y - stands.origin.y) > 5.0 or not World._over(c.position, stands.origin):
+							continue
+						for m: MeshInstance3D in c.find_children("*", "MeshInstance3D", true, false):
+							# As the sign is seen from its front, the post from in front of it to right behind its face.
+							var to: Transform3D = c.global_transform.affine_inverse() * stands
+							var post: AABB = to * pole
+							var plate: AABB = (c.global_transform.affine_inverse() * m.global_transform) * m.get_aabb()
+							if plate.size.y < 0.05 or plate.size.x < 0.05:
+								continue
+							var what := "%s, a plate of %.2f by %.2f m" % [name_, plate.size.x, plate.size.y]
+							seen[what] = seen.get(what, 0) + 1
+							if post.grow(-0.003).intersects(plate) or post.end.z > plate.end.z + 0.003 and post.position.x < plate.end.x - 0.003 and post.end.x > plate.position.x + 0.003 and post.position.y < plate.end.y - 0.003 and post.end.y > plate.position.y + 0.003:
+								across[what] = across.get(what, 0) + 1
+	print("  signs: %d plates of %d kinds looked at, a post across %d; %d posts, %d of them solid" % [seen.values().reduce(func(a: int, b: int) -> int: return a + b, 0), seen.size(), across.values().reduce(func(a: int, b: int) -> int: return a + b, 0), posts, shapes])
+	check(not seen.is_empty() and across.is_empty(), "no post stands before the face of its sign: %s" % across)
+	check(posts > 0 and shapes == posts, "every post is solid: %d of %d" % [shapes, posts])
+	if stop.is_empty():
+		return
+	# Into a STOP sign, from the front of it, by truck and on foot.
+	var t := Truck.new()
+	t.world = world
+	add_child(t)
+	t.set_physics_process(false)
+	var it: Transform3D = stop[-1]
+	for one: Transform3D in stop.slice(-40):
+		# One with nothing else before it.
+		it = one
+		world.focus = it.origin
+		await _settle()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var look := PhysicsShapeQueryParameters3D.new()
+		var room := BoxShape3D.new()
+		room.size = Vector3(2.5, 1.2, 11.0)
+		look.shape = room
+		look.collision_mask = 3
+		look.exclude = [t.get_rid()]
+		look.transform = Transform3D(Basis.looking_at(it.basis.z, Vector3.UP), it.origin - it.basis.z.normalized() * 5.8 + Vector3(0, 1.5, 0))
+		if get_world_3d().direct_space_state.intersect_shape(look, 1).is_empty():
+			break
+	for down: bool in [false, true]:
+		if world.grid and down:
+			world.set_shown("sign_stop", it.origin, false)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+		var heading := it.basis.z.normalized()
+		var from := it.origin - heading * 6.0
+		from.y = world.ground(from, it.origin.y, it.origin.y + 2.0)
+		t.put(from, heading)
+		t.speed = 4.0
+		var highest := -9.0
+		for step in 90:
+			t.drive(1.0 / 60.0, 0.6, 0.0, false)
+			highest = maxf(highest, t.global_position.y - world.ground(t.global_position, it.origin.y, it.origin.y + 2.0))
+		var past := (t.global_position - it.origin).dot(heading)
+		var level := t.global_basis.y.dot(Vector3.UP)
+		if not down:
+			check(past < -3.0 and past > -4.6 and level > 0.95 and highest < 0.4, "a truck stops at the post of a sign and is not thrown: %.1f m from it, %.2f m up, %.2f upright" % [past, highest, level])
+		elif world.grid:
+			check(past > -2.5, "and drives over where it stood when it is down: %.1f m" % past)
+		t.global_position = it.origin + Vector3(0, 500, 0)
+		await get_tree().physics_frame
+		var q := PhysicsShapeQueryParameters3D.new()
+		var body := CapsuleShape3D.new()
+		body.radius = 0.26
+		body.height = 1.4
+		q.shape = body
+		q.collision_mask = 3
+		q.transform.origin = it.origin + Vector3(0, 1.1, 0)
+		if world.grid or not down:
+			check(get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty() == down, "somebody on foot %s" % ("walks over where it stood" if down else "does not walk through the post"))
+	world.set_standing(it.origin, true)
+	if world.grid:
+		world.set_shown("sign_stop", it.origin, true)
+	t.free()
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## The upright part of a sign's own mesh, by its corners: a STOP sign has its face in there too.
+func _post_of(mesh: Mesh) -> AABB:
+	var out := AABB()
+	var first := true
+	for s in mesh.get_surface_count():
+		for v: Vector3 in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+			if absf(absf(v.x) - 0.03) < 0.001 and v.z > -0.021 and v.z < 0.031:
+				out = AABB(v, Vector3.ZERO) if first else out.expand(v)
+				first = false
+	return out
 
 
 ## What is on the pavement of a signal: its name, the height it is at, and the height of what is under it.

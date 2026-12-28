@@ -210,6 +210,7 @@ export function check(P) {
 	for (const q of P.posts) {
 		const lean = Math.asin(Math.min(1, Math.abs(dot(q.f, q.h)))) * 180 / Math.PI, faces = q.hung.map((k) => k.face);
 		for (const k of q.hung) if (k.up - k.face.h * IN / 2 < RULE.bottom - 0.004) say('must', '2A.15', at(q.e), `${k.face.code} hangs ${ft(k.up - k.face.h * IN / 2)} ft up`);
+		if (dot(q.f, q.h) > -0.4) say('must', '2A.17', at(q.e), 'a parking sign does not face those who come along the curb');
 		if (lean < 29.9 || lean > 45.1 || dot(q.f, q.h) > 0) say('house', '2B.54', at(q.e), `parking sign at ${lean.toFixed(0)} degrees to the traffic`);
 		if (q.off - q.w / 2 < FT - 0.01) say('should', '2A.16', at(q.e), `parking sign ${ft(q.off - q.w / 2)} ft from the curb`);
 		const g = faces.findIndex((f) => f.ink === 'green'), r = faces.findLastIndex((f) => f.ink === 'red');

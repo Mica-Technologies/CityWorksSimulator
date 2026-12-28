@@ -261,9 +261,9 @@ func _tally(what: String, cam: Camera3D) -> int:
 			m = g.mesh
 		if m == null or not g.is_visible_in_tree():
 			continue
-		# What stands in a square is as wide as the square's ground, which comes first if it has any.
-		var ground := g.get_parent().get_child(0) as MeshInstance3D if g is MultiMeshInstance3D and g.get_parent().get_parent() == main.world else null
-		var box: AABB = g.global_transform * (ground.get_aabb() if ground else g.get_aabb())
+		# What there is many of in a square is as far off as the square is.
+		var land := g.get_parent().get_child(0) as MeshInstance3D if g is MultiMeshInstance3D and g.get_parent().get_parent() == main.world else null
+		var box: AABB = g.global_transform * (land if land else g).get_aabb()
 		var away := eye.distance_to(box.get_center())
 		if (g.visibility_range_end > 0.0 and away > g.visibility_range_end) or away < g.visibility_range_begin:
 			continue

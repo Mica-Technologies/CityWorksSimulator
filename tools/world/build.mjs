@@ -1202,7 +1202,7 @@ put_by();
 	const hung = [], KIND = { stop: 'bus', buslane: 'R3-11', busend: 'R3-12c' }, SIGN = { NTOR: 'R10-11', XBIKE: 'R3-7bP' };
 	for (const c of chunks.values()) for (const l of c.labels) {
 		const code = l.k === 'bike' ? SIGN[l.t] || l.t : KIND[l.k], z = signing.SIGNS[code];
-		if (z) hung.push({ code, up: l.p[1] - roadY([l.p[0], l.p[2]]) - KERB, w: z.w, h: z.h, under: code === 'R3-7bP', where: `${code} at ${Math.round(l.p[0])}, ${Math.round(l.p[2])}` });
+		if (z) hung.push({ code, up: l.p[1] - roadY([l.p[0], l.p[2]]) - KERB, w: z.w, h: z.h, under: code === 'R3-7bP', p: [l.p[0], l.p[2]], f: l.f, where: `${code} at ${Math.round(l.p[0])}, ${Math.round(l.p[2])}` });
 	}
 	const found = signing.check({ net, crossings: guarded, waters: waters ? waters.list.flatMap((w) => w.crossings) : [], signs, unmarked, pack: net.pack, hung, words: transit?.words, busLanes: transit?.laneSigns }), count = {}, shown = {};
 	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
