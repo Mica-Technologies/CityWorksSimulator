@@ -46,6 +46,8 @@ What has landed since the third pre-release.
   stuck behind the sidewalk
 - Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it
 - Parked cars stand on all four wheels on a slope
+- Speed limits, bike signs and bus stop signs no longer have their pole running across the front
+- Sign poles are solid: you walk around them, and a truck stops at one
 - People on bikes no longer cut across the curb when they turn right
 - **Traffic signals:** the lesson and the calls about a railroad crossing no longer ask for the RAIL TEST over and over. A test call
   for a fire engine that was still on kept it from counting. If something is in the way, you're told what it is

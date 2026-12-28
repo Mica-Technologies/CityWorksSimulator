@@ -5,11 +5,13 @@ extends RefCounted
 const WHITE := Color(0.95, 0.96, 0.95)
 const ORANGE := Color(0.93, 0.42, 0.08)
 const UP := 2.48                     # metres from the sidewalk to the middle of the flag, as tools/world/signs.mjs has it
+const ASIDE := 0.262                 # and from the middle of its post, which stands at the edge by the street
 const BLACK := Color(0.05, 0.05, 0.05)
 
 
-## A flag seen from both ways along the street: a bus, the stop's name and the routes that call.
-static func stop(root: Node3D, l: Dictionary) -> void:
+## A flag seen from both ways along the street, so it hangs beside its post: a bus, the stop's name and the routes that call.
+static func stop(at: Node3D, l: Dictionary) -> void:
+	var root := _aside(at)
 	var own: Array = Maps.livery("bus", [])
 	var teal := Color.html(own[1]) if own else Color(0.05, 0.33, 0.38)
 	var gold := Color.html(own[2]) if own else Color(0.85, 0.60, 0.17)
@@ -33,6 +35,13 @@ static func stop(root: Node3D, l: Dictionary) -> void:
 			root.add_child(chip)
 			SignArt.text(root, str(list[i]), 0.056, BLACK, Vector3(x, -0.115, z * 1.15), 0.09, back)
 		SignArt.text(root, "Stop %d" % int(l.get("n", 0)), 0.028, WHITE, Vector3(0, -0.225, z), 0.40, back)
+
+
+static func _aside(at: Node3D) -> Node3D:
+	var root := Node3D.new()
+	root.position.x = ASIDE
+	at.add_child(root)
+	return root
 
 
 static func _bus(root: Node3D, at: Vector3, k: float, teal: Color) -> void:
@@ -62,7 +71,8 @@ static func lane_ends(root: Node3D) -> void:
 
 
 ## The cover over the flag of a stop that is left out today: read from both ways, as the flag is.
-static func covered(root: Node3D) -> void:
+static func covered(at: Node3D) -> void:
+	var root := _aside(at)
 	for back: bool in [false, true]:
 		var side := Node3D.new()
 		side.rotation.y = PI if back else 0.0
