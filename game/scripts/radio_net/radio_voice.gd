@@ -349,6 +349,17 @@ static func samples(w: AudioStreamWAV) -> PackedFloat32Array:
 	return out
 
 
+## One of the radio's own tones, ready to play.
+static func sounded(tone_: String) -> AudioStreamWAV:
+	var x := tone(tone_)
+	var g := Loudness.gain("net_" + tone_)
+	for i in x.size():
+		x[i] *= g
+	var w := stream(x)
+	w.resource_name = "net_" + tone_
+	return w
+
+
 ## A bus that makes whatever plays on it sound as if it came from a radio's small speaker. `small` is a
 ## handheld, otherwise a console or a truck. Made once; ask again for its name.
 static func bus(small := true) -> StringName:

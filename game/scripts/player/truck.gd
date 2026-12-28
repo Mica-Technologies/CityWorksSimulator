@@ -68,7 +68,7 @@ var _bend_task := -1
 var dry := false:                   # its engine has stopped for want of fuel, and it rolls to a halt
 	set(v):
 		dry = v
-		_engine.max_db = -80.0 if v else 3.0
+		_engine.max_db = -80.0 if v else 0.0
 
 
 func _ready() -> void:

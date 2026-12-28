@@ -63,7 +63,6 @@ class Walker:
 
 func _ready() -> void:
 	Sounds.small("ring")
-	_ring.volume_db = -14.0
 	add_child(_ring)
 	var over := CanvasLayer.new()
 	over.layer = 17

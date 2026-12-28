@@ -302,7 +302,6 @@ func _physics_process(delta: float) -> void:
 	if _step_t > (1.5 if not fast else 2.1) and is_on_floor():
 		_step_t = 0.0
 		_feet.stream = Sounds.step()
-		_feet.volume_db = -17.0
 		_feet.pitch_scale = randf_range(0.88, 1.12)
 		_feet.play()
 

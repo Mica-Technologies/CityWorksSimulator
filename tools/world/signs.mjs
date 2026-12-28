@@ -1,7 +1,7 @@
 // The signs beside the streets and the lines on them, planned and then held against the MUTCD, 11th
 // Edition, Parts 2, 3 and 8: STOP signs, speed limits, grade crossings, bus lanes. `must` is a Standard and
 // stops the build before anything is written; `should` is Guidance. Signals are in mutcd.mjs.
-import { add, mul, right, dot, clamp } from './util.mjs';
+import { add, sub, mul, right, dot, clamp } from './util.mjs';
 import { width, centre } from './network.mjs';
 import { packOf, checkStreets } from './rules.mjs';
 import { planDivided, checkDivided } from './divided.mjs';
@@ -36,6 +36,25 @@ export const RXR = { x: 3, lines: 7.6 };
 
 const legOf = (net, e, end) => net.nodes[end === 0 ? e.a : e.b].legs.find((l) => l.e === e && l.end === end);
 const lanesIn = (l) => Math.max(l.e.sec.n, (l.e.ends[l.end].lanes || []).length);
+/** Finds the way the traffic goes that has a sign beside it: that of the nearest lane along the sign's line of sight, or null. */
+function traffic(lanes) {
+	const SIZE = 40, cells = new Map(), each = (a, b, use) => {
+		for (let i = Math.floor((Math.min(a[0], b[0]) - 25) / SIZE); i <= Math.floor((Math.max(a[0], b[0]) + 25) / SIZE); i++) for (let j = Math.floor((Math.min(a[1], b[1]) - 25) / SIZE); j <= Math.floor((Math.max(a[1], b[1]) + 25) / SIZE); j++) use(`${i},${j}`);
+	};
+	for (const L of lanes) for (let i = 1; i < L.pts.length; i++) {
+		const a = L.pts[i - 1], b = L.pts[i], v = sub(b, a), len = Math.hypot(...v);
+		if (len > 0.01) each(a, b, (k) => { if (!cells.has(k)) cells.set(k, []); cells.get(k).push([a, mul(v, 1 / len), len]); });
+	}
+	return (p, f) => {
+		let way = null, far = 12;
+		// A sign at the stop line stands a little past the end of its lane.
+		for (const [a, d, len] of cells.get(`${Math.floor(p[0] / SIZE)},${Math.floor(p[1] / SIZE)}`) || []) {
+			const v = sub(p, a), s = dot(v, d), o = Math.abs(dot(v, right(d)));
+			if (s > -12 && s < len + 12 && o < far && Math.abs(dot(d, f)) > 0.7) { far = o; way = d; }
+		}
+		return way;
+	};
+}
 /** The street that goes straight on into this end of `e`, or null: a driver on it sees no change but the number. */
 const before = (net, e, end) => {
 	const n = net.nodes[end === 0 ? e.a : e.b], l = legOf(net, e, end);
@@ -159,6 +178,18 @@ export function check({ net, crossings, waters = [], signs, line = LINE, words =
 		if (!q.e || q.off === undefined) continue;
 		const clear = q.off - q.w / 2, lane = clear + width(q.e, q.s, q.side) - centre(q.e, q.s) - q.e.sec.n * q.e.sec.w;
 		if (rural ? lane < 12 * FT - 0.01 : clear < FT - 0.01) say('should', '2A.16', at(q.e), `${q.code} is ${ft(rural ? lane : clear)} ft from the ${rural ? 'traveled way' : 'curb'}`);
+	}
+
+	// ------------------------------------------------ every sign: its face to those it is for
+	for (const q of signs) {
+		// Those at a median are for whoever comes out of another street, or round its end: see divided.mjs.
+		if (!q.side || q.toward || q.nose) continue;
+		if (dot(q.f, mul(q.e.path.dir(q.s), q.side)) > -0.7) say('must', '2A.17', at(q.e), `${q.code} does not face the traffic it is for`);
+	}
+	const facing = net.lanes ? traffic(net.lanes) : null;
+	for (const q of facing ? hung : []) {
+		const d = q.p && facing(q.p, q.f);
+		if (d && dot(q.f, d) > -0.7) say('must', '2A.17', q.where, `${q.code} does not face the traffic it is for`);
 	}
 
 	// ------------------------------------------------ STOP signs

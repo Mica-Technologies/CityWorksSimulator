@@ -1393,7 +1393,9 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 			return
 	if c.dodge == 0.0 and c.v > 5.0:
 		return
-	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - mid)):
+	# A bus or a truck is wider, and stands aslant while it moves over.
+	var wide := 1.55 if c.length > 7.0 and c.link.is_empty() else 1.25
+	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - mid, wide)):
 		return
 	# The nearest clear path, if it stays on the road and nobody is coming.
 	# Not over the kerb; in the middle of a junction there is more room.
@@ -1404,7 +1406,7 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 		var x := (k + 1) / 2 * (0.4 if k % 2 == 0 else -0.4)
 		if k > 0 and (mid + x < least or mid + x > most):
 			continue
-		if _fits(stays, x):
+		if _fits(stays, x, wide):
 			go = x
 			break
 	if go > 90.0:
@@ -1433,9 +1435,9 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 	c.dodge = mid + go
 
 
-func _fits(stays: PackedVector3Array, x: float) -> bool:
+func _fits(stays: PackedVector3Array, x: float, wide := 1.25) -> bool:
 	for q in stays:
-		if absf(q.x - x) < q.y + 1.25:
+		if absf(q.x - x) < q.y + wide:
 			return false
 	return true
 
@@ -2631,9 +2633,37 @@ func _physics_process(delta: float) -> void:
 		var c: Car = bx.get_meta("car") if bx.has_meta("car") else null
 		if c == null or bx.transform == _box_to[i]:
 			continue
+		if bx.collision_layer == 0:
+			bx.transform = _box_to[i]     # it touches nothing yet
+			continue
 		var gap := bx.position.distance_to(_box_to[i].origin)
 		var most := (c.v * 1.3 + 2.0) * delta
-		bx.transform = _box_to[i] if gap <= most else bx.transform.interpolate_with(_box_to[i], most / gap)
+		var to := _box_to[i] if gap <= most else bx.transform.interpolate_with(_box_to[i], most / gap)
+		# It never moves what a player drives: it stops short of that. Two bodies that overlap are put apart at one stroke.
+		if not wheels.is_empty():
+			var deep := _in_player(to, _shapes[i].size)
+			if deep > 0.0 and deep >= _in_player(bx.transform, _shapes[i].size):
+				continue
+		bx.transform = to
+
+
+## How deep a solid box is in what a player drives, seen from above, or nothing.
+func _in_player(at: Transform3D, size: Vector3) -> float:
+	var most := 0.0
+	for i in range(0, wheels.size(), 2):
+		var to := wheels[i] - at.origin
+		if absf(to.y) > 4.0 or to.length_squared() > 400.0:
+			continue
+		var long := wheels[i + 1]
+		var f := long.normalized()
+		var side := Vector3(-f.z, 0, f.x) * (1.32 if long.length() > 4.5 else 1.15)
+		var x := at.basis.x * size.x * 0.5
+		var z := at.basis.z * size.z * 0.5
+		var deep := INF
+		for n: Vector3 in [f, side.normalized(), at.basis.x, at.basis.z]:
+			deep = minf(deep, absf(long.dot(n)) + absf(side.dot(n)) + absf(x.dot(n)) + absf(z.dot(n)) + 0.03 - absf(to.dot(n)))
+		most = maxf(most, deep)
+	return most
 
 
 func _draw(f: float) -> void:
@@ -2680,7 +2710,10 @@ func _draw(f: float) -> void:
 				bx.set_meta("since", Engine.get_physics_frames())
 				bx.transform = to
 			_box_to[i] = to
-			bx.collision_layer = 2 if Engine.get_physics_frames() > int(bx.get_meta("since", 0)) else 0
+			var solid := Engine.get_physics_frames() > int(bx.get_meta("since", 0))
+			if solid and bx.collision_layer == 0 and not wheels.is_empty() and _in_player(bx.transform, size) > 0.0:
+				solid = false            # it would appear inside what a player drives
+			bx.collision_layer = 2 if solid else 0
 		else:
 			if bx.collision_layer != 0 or bx.has_meta("car"):
 				bx.collision_layer = 0
