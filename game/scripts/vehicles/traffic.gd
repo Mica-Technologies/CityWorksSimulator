@@ -8,6 +8,7 @@ const RADIUS := 380.0
 const DROP := 470.0
 const STEP := 1.0 / 15.0
 const GAP := 2.2
+const SEES := 7.0             # seconds ahead that whoever crosses a street has looked down it
 const LAWFUL := 60
 const MOST := 240                           # cars round the player here
 const OTHERS := 240                         # and round all the others together, where theirs are not the same streets
@@ -522,8 +523,28 @@ func _spawn(nearest_allowed: float, o: Foci.Other = null) -> bool:
 	for p in passes:
 		if p.over.any(func(q: Array) -> bool: return q[0] == id and s > float(q[1]) - 40.0 and s < float(q[2]) + 10.0):
 			return false
+	if _seen_too_late(l, s):
+		return false
 	add_car(id, s, -1, v)
 	return true
+
+
+## Whether somebody at the junction ahead has already looked this way and is about to cross, and could not have reckoned with
+## a car that is suddenly on its way there.
+func _seen_too_late(l: Lane, s: float) -> bool:
+	if l.length - s > l.speed * SEES or l.site != null and _shown(l) == "R":
+		return false
+	for a: Car in _on_node.get(l.to, []):
+		if a.s < a.link.length * 0.8 and l.next.any(func(w: Dictionary) -> bool: return _cross(w, a.link)):
+			return true
+	for id: int in _into.get(l.to, []):
+		var o: Lane = _lanes.get(id)
+		if o == null or id == l.id or o.cars.is_empty() or o.site != null and _shown(o) == "R":
+			continue
+		var a: Car = o.cars[0]
+		if a.want >= 0 and a.want < o.next.size() and o.length - a.s < 6.0 + a.v * 3.0 and l.next.any(func(w: Dictionary) -> bool: return _cross(w, o.next[a.want])):
+			return true
+	return false
 
 
 ## One more car in a lane, `s` along it. `want` is which of the lane's ways it takes; below zero it chooses.
@@ -1681,7 +1702,10 @@ func _tail(w: Dictionary) -> float:
 	return 999.0
 
 
+var _off := false                # the one that is asked about just now has set off already
+
 func _must_stop(c: Car, l: Lane, left: float) -> bool:
+	_off = c.goes and c.v > 0.0 and left < 1.5
 	c.goes = false
 	if c.want < 0:
 		return true
@@ -2023,6 +2047,11 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 
 ## Waits for a gap in everything that has the right of way over this movement.
 func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
+	# The wider the junction, the longer it takes to get across. And whoever has set off in an opening uses it: to stop at the
+	# line again and then roll on after all costs the second or two that there were.
+	var need := 5.0 + clampf((float(w.length) - 24.0) * 0.06, 0.0, 1.0) if w.mv == "L" else 4.2
+	if _off:
+		need -= 1.6
 	if left > 22.0:
 		return left < c.v * c.v / 5.0 + 6.0
 	if _blocked(c, w, false) or _player_comes(c, l, w):
@@ -2059,7 +2088,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 			if way.mv == "L" and w.mv == "L" and a.v < 0.8:
 				break       # each waits for the other for ever, and who stands behind that one cannot come either
 			var t := (o.length - a.s) / maxf(a.v, 1.5)
-			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way, c.length > 7.0 or a.length > 7.0):
+			if t < need and (a.v > 0.8 or o.site != null) and _cross(w, way, c.length > 7.0 or a.length > 7.0):
 				return true
 		if o.length < 75.0 and not o.stops and not o.next.is_empty():
 			# A short block: whoever comes into it from the junction before is close as well.
