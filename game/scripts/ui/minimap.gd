@@ -39,6 +39,7 @@ var _streets := Node2D.new()
 var _line := Node2D.new()
 var _me := Node2D.new()
 var _pin := Node2D.new()
+var _spot := Node2D.new()            # where the walk-through's step is, when that isn't the pin's place
 var _mesh := []                      # [points, indices, colours] of the streets
 var _route := []                     # and of the way
 var _middle := Vector2.INF           # where the streets are drawn around
@@ -74,12 +75,16 @@ func _ready() -> void:
 	face.add_child(_city)
 	_city.add_child(_streets)
 	_city.add_child(_line)
+	face.add_child(_spot)
 	face.add_child(_pin)
 	face.add_child(_me)
 	_streets.draw.connect(_paint.bind(_streets, "_mesh"))
 	_line.draw.connect(_paint.bind(_line, "_route"))
 	_me.draw.connect(_draw_me)
 	_pin.draw.connect(_draw_pin)
+	_spot.draw.connect(func() -> void:
+		_spot.draw_circle(Vector2.ZERO, 8.0, Color(0.04, 0.05, 0.06), true, -1.0, true)
+		_spot.draw_circle(Vector2.ZERO, 6.0, UI.DARK.ACCENT, true, -1.0, true))
 	visible = false
 	set_process(false)
 
@@ -293,6 +298,10 @@ func _process(_delta: float) -> void:
 	_city.transform = Transform2D(turned, Vector2(SCALE, SCALE), 0.0, mid - (Vector2(here.x, here.z) * SCALE).rotated(turned))
 	_me.position = mid
 	_me.rotation = ahead + turned
+	var to := game.hud._mark_at
+	_spot.visible = to != Vector3.INF and goal.has("spot") and (goal.spot as Vector2).distance_to(Vector2(to.x, to.z)) > 12.0
+	if _spot.visible:
+		_spot.position = _city.transform * Vector2(to.x, to.z)
 	# Out of the picture the pin stands at its edge, on the side to go to.
 	var p: Vector2 = _city.transform * (goal.spot as Vector2) if goal.has("spot") else mid
 	var room := Rect2(Vector2(12, 26), face.size - Vector2(24, 32))

@@ -44,6 +44,43 @@ func press(text: String, root: Node = w) -> void:
 	await t.frames(3)
 
 
+## What feet fall on is known: a lawn, a street, a floor, and a street under snow.
+func _ground() -> void:
+	var grass: Grass = game.main.world.grass
+	var lawns := 0
+	var right := 0
+	for s: Dictionary in grass._lawns.values():
+		for k: Vector2i in s.keys().slice(0, 20):
+			var tri: PackedVector3Array = s[k]
+			var at := (tri[0] + tri[1] + tri[2]) / 3.0
+			if Grass.tile_at(at) != k or tri[0].y < -1.0:
+				continue
+			lawns += 1
+			right += int(game.ground_at(at) in ["grass", "gravel", "floor"])
+	ok(lawns > 20 and right == lawns, "a lawn sounds like one: %d of %d" % [right, lawns])
+	var street := 0
+	for i in 40:
+		var e: Dictionary = game.main.world.net.edges[i * 7]
+		if e.d != "tunnel":
+			var q := HandPost.spot_(e, float(e.len) / 2.0)
+			street += int(game.ground_at(q) == "pavement" or q.y < -2.0)
+	ok(street >= 39, "and a street like pavement: %d of 40" % street)
+	var b: Rect2 = game.main.premises.places[0].rect()
+	var floor_ := Vector3(b.get_center().x, 0.2, b.get_center().y)
+	ok(game.ground_at(floor_) == "floor", "indoors there is a floor")
+	var was := game.winter.whole
+	game.winter.whole = 1.0
+	ok(game.ground_at(HandPost.spot_(game.main.world.net.edges[7], 5.0)) == "snow", "and in deep snow it is snow")
+	game.winter.whole = was
+	var heard_ := {}
+	for i in 12:
+		var foot := p._foot
+		p._step(Player.WALK)
+		ok(p._foot != foot, "no two steps in a row are the same")
+		heard_[p._feet.stream.resource_name] = true
+	ok(heard_.size() == 3 and p._feet.volume_db < -2.0, "there are three of them, and walking is softer than running")
+
+
 func call_() -> void:
 	if not _was.is_empty():
 		await _back()
@@ -64,6 +101,7 @@ func call_() -> void:
 	if not game.started:
 		return
 	await _walks()
+	_ground()
 	await _rides()
 	await _drives()
 	await _pages()

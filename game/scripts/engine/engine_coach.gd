@@ -63,7 +63,7 @@ func _make() -> void:
 ## In the station, and on the way.
 func _roll(i: Dictionary, scene: bool) -> void:
 	var aboard := c.truck.driver != null
-	var near: bool = c.base() != null and c.base().gap(game.player.global_position) < 40.0
+	var near: bool = c.base() != null and not away(40.0, "station", c.base().gap(game.player.global_position))
 	if is_instance_valid(c._sheet):
 		_add("sheet", scene or aboard or c.did("sheet") > 0 or not near, ["use"], "Read the run sheet at the printer.", "It says where you're going and what was reported.", "", c._sheet.global_position)
 		_add("coat", scene or aboard or c.coat or not near, ["use"], "Put your turnout gear on.", "You won't have time for it there.", "", c._rack.global_position)

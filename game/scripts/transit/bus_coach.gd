@@ -49,7 +49,7 @@ func _seat(why := "") -> bool:
 
 func _yard() -> void:
 	var c := bt()
-	if c.far(_job) > 80.0 and c.bus.global_position.distance_to(c.game.player.global_position) > 60.0:
+	if away(80.0, "drive") and away(60.0, "bus", c.bus.global_position.distance_to(c.game.player.global_position)):
 		_drive(80.0)
 		return
 	var seen: Dictionary = _job.info.seen
@@ -60,7 +60,7 @@ func _yard() -> void:
 		if inside and not _seat("The last two are checked from the driver's seat."):
 			return
 		if not inside and c.bus.driver:
-			_add("out", false, ["key", "{use}"], "Get out. There's more to look at outside.")
+			_add("out", false, ["key", "{use}"], "Get out. There's more to look at outside.", "", "", c.bus.point(p[0]))
 			return
 		_add("look_" + str(p[0]), false, ["use", p[0]], "Look at the %s." % str(p[1]).to_lower() if not inside else "Turn around and look at the %s." % str(p[1]).to_lower(), {"windshield": "Start at the front and work your way around, so you don't miss anything.", "ramp": "Somebody will need it today.", "edge": "The edge feels an arm in the door and opens it again."}.get(p[0], ""), "", c.bus.point(p[0]))
 		return

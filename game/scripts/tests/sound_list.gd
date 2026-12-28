@@ -51,7 +51,7 @@ static func all() -> Array:
 				var ways := []
 				match a.type:
 					# One word it doesn't know, for what it gives then.
-					TYPE_STRING: ways = _words(body) + ([] if m.name in ["get_tone", "tone", "sounded"] else ["any"])
+					TYPE_STRING: ways = _words(body) + ([] if m.name in ["get_tone", "sounded"] or body.contains("}[") else ["any"])
 					TYPE_BOOL: ways = [true] if m.name == "get_tone" else [false, true]
 					TYPE_INT: ways = [0, 1, 2]
 					TYPE_FLOAT: ways = _numbers(every, NUMBERS.get(m.name, ""))
@@ -68,7 +68,7 @@ static func all() -> Array:
 
 static func _words(body: String) -> Array:
 	var out := []
-	var r := RegEx.create_from_string("(?m)^\\s*((?:\"\\w+\"(?:, )?)+):|\\{(\"\\w+\": [^\\n]*)\\}\\[name_?\\]|[!=]= \"(\\w+)\"")
+	var r := RegEx.create_from_string("(?m)^\\s*((?:\"\\w+\"(?:, )?)+):|\\{(\"\\w+\": [^{}]*)\\}\\[\\w+\\]|[!=]= \"(\\w+)\"")
 	var w := RegEx.create_from_string("\"(\\w+)\"")
 	for m in r.search_all(body):
 		if m.get_string(3) != "":

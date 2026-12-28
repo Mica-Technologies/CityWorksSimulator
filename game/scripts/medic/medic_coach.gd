@@ -67,7 +67,7 @@ func _make() -> void:
 
 func _rig() -> void:
 	var i: Dictionary = crew.active.info
-	if crew.far(_job) > 45.0:
+	if away(45.0, "drive"):
 		_drive()
 	for c: String in MedicKit.CUPBOARDS:
 		_add("look_" + c, i.seen.has(c), ["use"], "Look through the cupboard: %s." % str(MedicKit.CUPBOARDS[c][0]).to_lower(), "Climb in by the side door first. Something always goes missing overnight.", "", t._cupboards[c] if not game.player.perch.is_empty() else _near(["door", "door_l"]))

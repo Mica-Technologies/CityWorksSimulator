@@ -30,6 +30,8 @@ var _zoom := 1.0
 var _hold_done := false
 var _step_t := 0.0
 var _feet := AudioStreamPlayer.new()
+var _foot := 0
+var ground_at := Callable()          # what the ground is made of at a place: see Game.ground_at
 var _torch := SpotLight3D.new()
 var pushed := false                 # something has just been used, for those who play along
 var low := false                    # crouching
@@ -301,9 +303,25 @@ func _physics_process(delta: float) -> void:
 	_step_t += pace * delta
 	if _step_t > (1.5 if not fast else 2.1) and is_on_floor():
 		_step_t = 0.0
-		_feet.stream = Sounds.step()
-		_feet.pitch_scale = randf_range(0.88, 1.12)
-		_feet.play()
+		_step(pace)
+
+
+## One footstep: never the same twice in a row, softer the slower you go and when you crouch.
+func _step(pace: float) -> void:
+	_foot = (_foot + randi_range(1, 2)) % 3
+	_feet.stream = Sounds.step(underfoot(), _foot)
+	_feet.pitch_scale = randf_range(0.94, 1.06)
+	_feet.volume_db = lerpf(-5.0, 0.0, clampf(pace / RUN, 0.0, 1.0)) - randf_range(0.0, 2.0) - (4.0 if low else 0.0)
+	_feet.play()
+
+
+## What they walk on, as far as the city knows: the back of a truck, a floor, snow, grass, or gravel. All else is pavement.
+func underfoot() -> String:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().y > 0.7 and (c.get_collider() is AnimatableBody3D or c.get_collider() is CharacterBody3D):
+			return "metal"
+	return ground_at.call(global_position) if ground_at.is_valid() else "pavement"
 
 
 ## Another player's truck, a car or a wreck may come to stand right where the player is. The shortest way out of it

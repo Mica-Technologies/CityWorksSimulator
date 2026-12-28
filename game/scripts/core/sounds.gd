@@ -330,8 +330,19 @@ static func bell() -> AudioStreamWAV:
 	return _cache.bell
 
 
-static func step() -> AudioStreamWAV:
-	return _shot("s_step", 0.12, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-t * 55.0) * 0.35 + sin(TAU * 85.0 * t) * exp(-t * 40.0) * 0.5)
+## A step: the dull thud of a heel, and right after it the sole with a little scuff. No note rings in it. Three of each, and
+## different by what it falls on.
+static func step(on: String, i: int) -> AudioStreamWAV:
+	# How bright the scuff is, how strong, how long it lasts, and how deep the thud goes, in Hz.
+	var q: Array = {"pavement": [0.16, 0.55, 0.020, 92.0], "grass": [0.10, 1.10, 0.026, 60.0], "gravel": [0.30, 1.60, 0.022, 70.0],
+		"snow": [0.22, 1.30, 0.030, 55.0], "floor": [0.12, 0.60, 0.014, 105.0], "metal": [0.20, 0.45, 0.018, 128.0]}[on]
+	var h := TrashSounds.Hiss.new(hash(on) + i)
+	var sole := 0.030 + 0.006 * i
+	var body := func(t: float, by: float) -> float: return smoothstep(0.0, 0.006, t) * exp(-t / by) if t > 0.0 else 0.0
+	return TrashSounds._one("step_%s%d" % [on, i], 0.09, func(t: float) -> float:
+		h.kept += (h.low(q[0]) - h.kept) * 0.35
+		var thud: float = sin(TAU * q[3] * t * (1.0 - 2.2 * t)) * body.call(t, 0.016) * 0.13
+		return (thud + h.kept * q[1] * (0.8 * body.call(t, q[2]) + 0.6 * body.call(t - sole, q[2]))) * smoothstep(0.09, 0.07, t))
 
 
 ## The hum of a live cabinet: 120 hertz and its overtones. Loops.

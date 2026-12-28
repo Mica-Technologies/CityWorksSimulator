@@ -47,6 +47,11 @@ var _coach_known: Label
 var _coach_foot: Label
 var _mark := Control.new()
 var _mark_at := Vector3.INF
+var _mark_now := [Vector2.ZERO, false]     # where it belongs on the screen, and whether the thing is seen there
+var _mark_q := Vector2.INF          # where it is drawn
+var _mark_way := Vector2.DOWN       # and where the arrow points
+var _slide := Vector2.ZERO
+const EDGE := 48.0
 var _t := 0.0
 var _on_it := false
 var _hints := []
@@ -318,32 +323,98 @@ static func cap(key: String, text: String, size := 17) -> HBoxContainer:
 	return row
 
 
+## Where the mark goes on a screen this big: [place, whether the thing itself is seen there]. `l` is the thing as the camera
+## has it and `p` where it falls on the screen. Out of sight it stands at the edge, on the side to turn to: as they turn
+## around it runs along the bottom from one side to the other, and never jumps across.
+static func mark_place(l: Vector3, p: Vector2, room: Vector2) -> Array:
+	var edge := Rect2(Vector2(EDGE, EDGE), room - Vector2(EDGE, EDGE) * 2.0)
+	if l.z < -0.05 and edge.has_point(p):
+		return [p, true]
+	var d := Vector2(l.x, -l.y + maxf(0.0, l.z) * 0.6)
+	d = Vector2.DOWN if d.length() < 0.001 else d.normalized()
+	var half := edge.size / 2.0
+	return [room / 2.0 + d * minf(half.x / maxf(absf(d.x), 0.0001), half.y / maxf(absf(d.y), 0.0001)), false]
+
+
+## On which side of somebody who looks along `face` a thing is that lies this way from them.
+static func side(to: Vector3, face: Vector3) -> String:
+	var flat := Vector2(to.x, to.z)
+	if flat.length() < 1.5:
+		return "above you" if to.y > 1.5 else "right by your feet" if to.y < -1.0 else "right next to you"
+	var a := rad_to_deg(Vector2(face.x, face.z).angle_to(flat))
+	var hand := "right" if a > 0.0 else "left"
+	a = absf(a)
+	if a < 25.0:
+		return "ahead"
+	return "ahead on your " + hand if a < 65.0 else "on your " + hand if a < 115.0 else "behind you on your " + hand if a < 155.0 else "behind you"
+
+
+## Clear of the cards, by the shortest way.
+func _clear_of_cards(q: Vector2) -> Vector2:
+	for c: Control in [_job, _coach, map, _keys, _clock, _hands, _meter]:
+		if not c.is_visible_in_tree():
+			continue
+		var r := Rect2(c.position, c.size * c.scale).grow(30.0)
+		if not r.has_point(q):
+			continue
+		var best := Vector2.INF
+		for w: Vector2 in [Vector2(r.end.x, q.y), Vector2(r.position.x, q.y), Vector2(q.x, r.end.y), Vector2(q.x, r.position.y)]:
+			if w.x > 20.0 and w.y > 20.0 and w.x < _root.size.x - 20.0 and w.y < _root.size.y - 20.0 and q.distance_squared_to(w) < q.distance_squared_to(best):
+				best = w
+		if best != Vector2.INF:
+			q = best
+	return q
+
+
+## Each frame: where the mark belongs, and how much of the way there from where it was is left.
+func _move_mark(at: Vector3, delta: float) -> void:
+	if at == Vector3.INF:
+		_mark_at = at
+		_mark_q = Vector2.INF
+		return
+	var cam := game.player.cam
+	var room := _root.size
+	var p := cam.unproject_position(at) * room / Vector2(get_viewport().get_visible_rect().size)
+	var was: Array = _mark_now
+	_mark_now = mark_place(cam.global_transform.affine_inverse() * at, p, room)
+	var q := _clear_of_cards(_mark_now[0])
+	if q != _mark_now[0]:
+		_mark_now = [q, false]
+	_mark_way = p - q if q.distance_to(p) > 1.0 and not cam.is_position_behind(at) else q - room / 2.0
+	if _mark_q != Vector2.INF:
+		# Another thing, or the edge instead of the thing: it slides there.
+		if _mark_at.distance_to(at) > 1.0 or was[1] != _mark_now[1] or (was[0] as Vector2).distance_to(q) > 80.0:
+			_slide = _mark_q - q
+		_slide *= exp(-9.0 * delta)
+	else:
+		_slide = Vector2.ZERO
+	_mark_q = q + _slide
+	_mark_at = at
+
+
 func _draw_mark() -> void:
 	if _mark_at == Vector3.INF:
 		return
 	var cam := game.player.cam
-	var room := _root.size
 	var far := cam.global_position.distance_to(_mark_at)
-	var p := cam.unproject_position(_mark_at) * room / Vector2(get_viewport().get_visible_rect().size)
-	var behind := cam.is_position_behind(_mark_at)
+	var q := _mark_q
 	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0)
-	var edge := Rect2(Vector2(40, 40), room - Vector2(80, 80))
-	if not behind and edge.has_point(p):
+	var t := Hud.distance(far) if far > 15.0 else "%d ft" % roundi(far * 3.281)
+	if _mark_now[1]:
 		var r := lerpf(17.0, 22.0, beat) if game.player.close_up else lerpf(20.0, 27.0, beat)
-		_mark.draw_arc(p, r, 0, TAU, 40, Color(0, 0, 0, 0.55), 6.0, true)
-		_mark.draw_arc(p, r, 0, TAU, 40, UI.DARK.ACCENT, 3.0, true)
-		if far > 7.0:
-			var t := Hud.distance(far) if far > 15.0 else "%d ft" % roundi(far * 3.281)
-			_mark.draw_string_outline(UI.display_font(), p + Vector2(32, 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color(0, 0, 0, 0.75))
-			_mark.draw_string(UI.display_font(), p + Vector2(32, 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UI.DARK.TEXT)
-		return
-	# Out of sight: an arrow at the edge, on the side to turn to.
-	var l := cam.global_transform.affine_inverse() * _mark_at
-	var d := Vector2(l.x, -l.y * 0.4 if not behind else 0.0)
-	d = Vector2(1, 0) if d.length() < 0.01 else d.normalized()
-	var q := room / 2.0 + d * Vector2(room.x * 0.36, room.y * 0.36)
-	var n := Vector2(-d.y, d.x)
-	_mark.draw_colored_polygon(PackedVector2Array([q + d * (22.0 + beat * 6.0), q + n * 14.0, q - n * 14.0]), UI.DARK.ACCENT)
+		_mark.draw_arc(q, r, 0, TAU, 40, Color(0, 0, 0, 0.55), 6.0, true)
+		_mark.draw_arc(q, r, 0, TAU, 40, UI.DARK.ACCENT, 3.0, true)
+		if far <= 7.0:
+			return
+	else:
+		var d := _mark_way.normalized() if _mark_way.length() > 0.01 else Vector2.DOWN
+		var n := Vector2(-d.y, d.x)
+		_mark.draw_colored_polygon(PackedVector2Array([q + d * (22.0 + beat * 6.0), q + n * 14.0, q - n * 14.0]), UI.DARK.ACCENT)
+		t += ", " + side(_mark_at - cam.global_position, -cam.global_basis.z)
+	var wide := UI.display_font().get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	var at := q + Vector2(32.0 if q.x + wide + 50.0 < _root.size.x else -32.0 - wide, 6)
+	_mark.draw_string_outline(UI.display_font(), at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color(0, 0, 0, 0.75))
+	_mark.draw_string(UI.display_font(), at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UI.DARK.TEXT)
 
 
 func _line(size: int, color: Color, heading := false) -> Label:
@@ -668,7 +739,7 @@ func _process(delta: float) -> void:
 		_speed.text = game.metro.dial()
 		_speed.visible = _speed.text != ""
 	var w: Variant = game.first.where() if game.first.leads() else game.helper.where()
-	_mark_at = w if w != null else Vector3.INF
+	_move_mark(w if w != null else Vector3.INF, delta)
 	_mark.queue_redraw()
 	_t -= delta
 	if _t <= 0.0:

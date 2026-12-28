@@ -92,7 +92,7 @@ func _make() -> void:
 		return
 	# Set down on the way, in the wrong place: it has to go up again from there.
 	var astray: bool = t.active.info.has("cleared") and tr.driver == null and t.cases.any(func(c: Casualty) -> bool: return is_instance_valid(c) and c.where == "road" and c.car.global_position.distance_to(tr.global_position) < 30.0)
-	if not t.ready_() or tr.driver == null and crew.far(_job) > 60.0 and not astray or tr.driver != null and crew.far(_job) > 25.0:
+	if not t.ready_() or tr.driver == null and away(60.0) and not astray or tr.driver != null and away(25.0, "wheel"):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the Jobs page takes you there and parks you well." % game.bikes.skip(), "", crew.spot(_job).at)
 		return
 	if tr.driver != null and not _packed_up():
@@ -500,10 +500,7 @@ func _tidy() -> bool:
 			_add("up_" + str(n.get_meta("what")), false, ["use"], "Pick up %s." % a(n.get_meta("what")), "", "", n.global_position + Vector3(0, 0.2, 0))
 			return false
 	for k: String in ["cone", "triangle"]:
-		var best: Node3D = null
-		for n: Node3D in t.zone._all():
-			if n.get_meta("kind") == k and (best == null or n.global_position.distance_to(game.player.global_position) < best.global_position.distance_to(game.player.global_position)):
-				best = n
+		var best := nearest(k, t.zone._all().filter(func(n: Node3D) -> bool: return n.get_meta("kind") == k))
 		if best:
 			_add("in_" + k, false, ["use"], "Pick up the cones." if k == "cone" else "Pick up the triangles.", "Cones first, triangles last. Traffic is warned until you're gone." if k == "cone" else "", "", best.global_position + Vector3(0, 0.38, 0))
 			return false
