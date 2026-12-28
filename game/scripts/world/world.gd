@@ -69,6 +69,9 @@ func setup(map: Dictionary) -> void:
 	chunk = map.chunk
 	half = map.half
 	Mats.setup()
+	if _upright == null:
+		_upright = BoxShape3D.new()
+		_upright.size = Vector3(0.07, 3.0, 0.07)
 	Mats.parking_signs(map.dir)
 	Mats.dress()
 	add_child(grass)
@@ -228,6 +231,20 @@ func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 		_late.get_or_add(k, {}).get_or_add("props", {})[id] = [prefab, at, on]
 	if root is Node3D and root.has_node(prefab) and root.get_node(prefab) is MultiMeshInstance3D and root.get_node(prefab).has_meta("data"):
 		_hide(root.get_node(prefab), at, on)
+	set_standing(at, on)
+
+
+## Whether anybody runs into the post of a sign at a place: not while it lies on the ground.
+func set_standing(at: Vector3, on: bool) -> void:
+	for squares: Dictionary in [_near, _plain]:
+		var root: Variant = squares.get(key_at(at))
+		if not root is Node3D:
+			continue
+		for b in (root as Node3D).get_children():
+			if b is StaticBody3D and b.has_meta("posts"):
+				for o: int in (b as StaticBody3D).get_shape_owners():
+					if _over((b as StaticBody3D).shape_owner_get_transform(o).origin, at):
+						(b as StaticBody3D).shape_owner_set_disabled(o, not on)
 
 
 ## The lettering over one place, such as the street names on a sign that has been knocked down: out of sight, or back.
@@ -266,6 +283,7 @@ func _catch_up(k: Vector2i) -> void:
 	for q: Array in late.get("props", {}).values():
 		if _near[k].has_node(q[0]):
 			_hide(_near[k].get_node(q[0]), q[1], q[2])
+		set_standing(q[1], q[2])
 
 
 static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
@@ -720,7 +738,11 @@ func _near_node(k: Vector2i) -> Node3D:
 		signs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(signs)
 	var inst := f.instances()
+	var homes := PackedVector2Array()       # where its houses stand, for whoever asks for an address
 	for name: String in inst:
+		if name.begins_with("house_"):
+			for i in inst[name].size() / 16:
+				homes.append(Vector2(inst[name][i * 16 + 3], inst[name][i * 16 + 11]))
 		if not _prefabs.has(name):
 			continue
 		var data: PackedFloat32Array = inst[name]
@@ -811,6 +833,7 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.distance_fade_length = 60.0
 			lamps.add_child(l)
 	root.add_child(lamps)
+	root.set_meta("homes", homes)
 	root.set_meta("solids", _solids(k, f, inst))
 	return root
 
@@ -837,7 +860,33 @@ func _solids(k: Vector2i, f: PackFile, inst: Dictionary) -> Array[StaticBody3D]:
 				_solid(solids, at + Vector3(0, 0.78, 0), size, atan2(data[o + 2], data[o + 10]))
 			else:
 				_solid(solids, at + Vector3(0, 1.5, 0), Vector3(0.36, 3.0, 0.36), 0.0)
+	_posts(solids, inst)
 	return solids
+
+
+## The posts of the signs. They stand by themselves, where a look down at the ground does not find them, and have one
+## shape between them.
+const UPRIGHT: Array[String] = ["sign_stop", "sign_stop_wide", "sign_post", "park_post"]
+static var _upright: BoxShape3D = null
+
+func _posts(solids: Array[StaticBody3D], inst: Dictionary) -> void:
+	var down: Array = grid.hidden_things() if grid else []
+	var body: StaticBody3D = null
+	for name in UPRIGHT:
+		var data: PackedFloat32Array = inst.get(name, PackedFloat32Array())
+		for o in range(0, data.size(), 16):
+			if body == null or body.get_shape_owners().size() >= BOXES:
+				body = StaticBody3D.new()
+				body.collision_layer = 2
+				body.collision_mask = 0
+				body.set_meta("posts", true)
+				solids.append(body)
+			var at := Vector3(data[o + 3], data[o + 7], data[o + 11])
+			var one := body.create_shape_owner(body)
+			body.shape_owner_set_transform(one, Transform3D(Basis.IDENTITY, at + Vector3(0, 1.5, 0)))
+			body.shape_owner_add_shape(one, _upright)
+			if down.any(func(h: Array) -> bool: return h[0] == name and _over(h[1], at)):
+				body.shape_owner_set_disabled(one, true)
 
 
 ## What is solid of the ground and the walls, in several bodies by where it is, so that they can be put in one by one.
@@ -885,6 +934,8 @@ func _label(l: Dictionary) -> Node3D:
 	var f := Vector3(l.f[0], 0, l.f[1])
 	var root := Node3D.new()
 	root.transform = Transform3D(Basis.looking_at(-f, Vector3.UP), at)
+	if l.k in ["speed", "bike", "buslane", "busend", "allway"]:
+		root.position += f * SignArt.BEFORE
 	match l.k:
 		"shop":
 			var t := _text(l.t, 0.46 if float(l.w) > 6.0 else 0.36, [Color(0.93, 0.9, 0.82), Color(0.95, 0.78, 0.3), Color(0.9, 0.9, 0.9)][int(l.c) % 3], 190.0)

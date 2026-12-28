@@ -13,6 +13,7 @@ const WORDS := {"police_stop": Officer.STOP, "police_go": Officer.GO, "police_ho
 var player: Player
 var held := ""
 var directing := false
+var relieved := 0.0                  # seconds left in which those keys still pick no tool: the finger was on its way down
 var rolled := 0.0                    # metres on the measuring wheel
 var rolling := false
 var _node := Node3D.new()
@@ -44,7 +45,6 @@ func _ready() -> void:
 	player.add_child(_blow)
 	_blow.unit_size = 10.0
 	_blow.max_distance = 160.0
-	_blow.volume_db = -8.0
 	var s := Solid.new()
 	# A sleeve, a white glove with its fingers together, and a thumb.
 	s.rod(Vector3(0, -0.15, 0.012), Vector3(0, -0.05, 0), 0.030, "#ecebe4:0.85", 12)
@@ -76,8 +76,13 @@ func _ready() -> void:
 	show_speed("--")
 
 
+## The trade that is at work, not the one the front page remembers: in free roam the two differ.
+func _police() -> bool:
+	return player.life != null and player.life.id == "police"
+
+
 func gun_shown() -> bool:
-	return GameState.trade == "police" and held == "" and not directing and player.truck == null and player.bike == null
+	return _police() and held == "" and not directing and player.truck == null and player.bike == null
 
 
 func show_speed(text: String) -> void:
@@ -171,8 +176,9 @@ func reset() -> void:
 func say(word: String) -> void:
 	_pose = word
 	_pose_t = 1.6
-	_blow.stream = PoliceSounds.whistle("stop" if word == Officer.STOP else ("go" if word == Officer.GO else "short"))
-	_whistle()
+	if GameState.whistle:
+		_blow.stream = PoliceSounds.whistle("stop" if word == Officer.STOP else ("go" if word == Officer.GO else "short"))
+		_whistle()
 	turn_paddle(word == Officer.STOP)
 	said.emit(word)
 
@@ -191,7 +197,7 @@ func aim(far := 4.0) -> Vector3:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if GameState.trade != "police" or player.frozen or player.truck or player.close_up or _since < 0.12:
+	if not _police() or player.frozen or player.truck or player.close_up:
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.is_action("police_whistle"):
@@ -199,14 +205,15 @@ func _unhandled_input(e: InputEvent) -> void:
 			_whistle()
 			get_viewport().set_input_as_handled()
 			return
-		if directing:
+		if directing or relieved > 0.0:
 			for a: String in WORDS:
 				if e.is_action(a):
-					say(WORDS[a])
+					if directing:
+						say(WORDS[a])
 					# The same keys pick a tool: not now.
 					get_viewport().set_input_as_handled()
 					return
-	if held in ["", "wheel", "paddle"]:
+	if held in ["", "wheel", "paddle"] or _since < 0.12:
 		return
 	var put: bool = (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventKey and e.pressed and not e.echo and (e.is_action("use") or e.is_action("next_key")))
 	if put and (player.target == null or not player.target.act.is_valid()):
@@ -223,6 +230,7 @@ func _put_down() -> void:
 
 func _physics_process(delta: float) -> void:
 	_since += delta
+	relieved = maxf(0.0, relieved - delta)
 	var here := player.global_position
 	if held == "wheel" and rolling:
 		rolled += Vector2(here.x - _was.x, here.z - _was.z).length()

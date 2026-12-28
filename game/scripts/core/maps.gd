@@ -91,9 +91,10 @@ static func other_version(info: Dictionary) -> String:
 	return "" if made == FORMAT else ("needs a newer version of the game" if made > FORMAT else "was made for an older version of the game")
 
 
-## "Merrimack Valley, New England"
+## "Merrimack Valley, New England", and whether it is still being worked on.
 static func titled(info: Dictionary) -> String:
-	return ", ".join([str(info.get("name", "")), str(info.get("region", ""))].filter(func(t: String) -> bool: return t != ""))
+	var name_ := ", ".join([str(info.get("name", "")), str(info.get("region", ""))].filter(func(t: String) -> bool: return t != ""))
+	return name_ + (" (early look)" if info.get("early", false) else "")
 
 
 ## What a map is called, also one that cannot be opened now; "another city" when nobody knows.

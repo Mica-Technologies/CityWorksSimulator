@@ -197,6 +197,7 @@ You begin with these. Settings, Controls has all of them, with those of each tru
 | Wheel | choose among the parts you carry |
 | Right mouse | look closely, or step back from a panel |
 | Tab, P, M | tablet, phone, map |
+| 0 | show or hide the small map |
 | H, G | walk me through it, next step |
 | L | flashlight |
 | C | come down in the bucket, climb out |
@@ -216,6 +217,11 @@ The middle mouse button and the two side ones can be set to any of the keys, on 
 
 Up close to a signal controller, the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR, Home for MAIN, End
 for BACK and Page Down for PAGE. On the rack unit A to F, Y and N work too.
+
+## Free roam
+
+No job today? Choose **Free roam** in the main menu and wander around the city on foot, by bike or in a pickup. The map takes you
+anywhere, and you pick the time of day and the weather. There are no calls, nothing is saved, and your careers stay as they are.
 
 ## Play together
 
@@ -269,7 +275,7 @@ If others can't find the host, let the game through the host's firewall on priva
 | `game/scripts/radio` | the spoken dispatcher |
 | `game/scripts/net` | playing together |
 | `game/scripts/player`, `vehicles`, `world` | walking, tools and the bucket truck; traffic; the map as it loads around you |
-| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [performance](docs/performance.md), [releasing](docs/releasing.md), [Discord status](docs/discord.md), [where things stand](docs/roadmap.md) |
+| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [sound](docs/sound.md), [performance](docs/performance.md), [releasing](docs/releasing.md), [Discord status](docs/discord.md), [where things stand](docs/roadmap.md) |
 
 [CHANGELOG.md](CHANGELOG.md) says what's new.
 

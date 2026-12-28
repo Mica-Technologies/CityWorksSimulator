@@ -180,7 +180,7 @@ func _trucks() -> void:
 	t.dry = true
 	check(t._engine.max_db < -60.0, "dry: the engine is quiet")
 	t.dry = false
-	check(t._engine.max_db > 0.0, "and is heard again")
+	check(t._engine.max_db > -1.0, "and is heard again")
 	t.free()
 
 

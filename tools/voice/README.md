@@ -4,7 +4,7 @@ The police, fire and city works dispatchers, and the crews that answer, are reco
 text-to-speech program and shipped as recordings. The game needs none of what is listed here.
 
 ```
-node tools/voice/build.mjs <folder with piper and the voices> [map, merrimack] [--maps=<folder>] [--list] [--retake] [--again]
+node tools/voice/build.mjs <folder with piper and the voices> [map, merrimack] [--maps=<folder>] [--list] [--retake] [--again] [--only=<words>]
 node tools/voice/build.mjs --count [map] [--maps=<folder>]
 node tools/voice/build.mjs --check [map] [--maps=<folder>]
 ```
@@ -16,6 +16,12 @@ It needs ffmpeg on the path, and the map built first. It writes to `game/sounds/
 | `phrases.json` | Written by hand: the phrases, the units, and which voice each has. The game reads it too |
 | `general.bank`, `general.json` | The phrases every map shares |
 | `<map>.bank`, `<map>.json` | One map's own: every signal by name, every street, crossing, building and bus stop, and units the first map has not |
+
+The bank of a map that is a download of its own (`apart`, see `docs/maps.md`) goes to `game/sounds/maps/`, which no build of the
+game takes along. `tools/pack_map.mjs` puts it into the map's pack, as `voice.bin` and `voice.json`.
+
+`sounds.json`, beside this file, says how names are pronounced that Piper reads wrongly: it takes "Cholla" for "Kolla". They
+are written in Piper's own signs. Tried with `piper-tts` 1.9.2; a Piper that doesn't know `[[ ]]` can't record them.
 
 A bank holds many Ogg files. All begin with the same 4 kB, so that is kept once, at the front; the `.json`
 says where each clip is and how long. These are not resources to Godot: an export has to include
@@ -35,7 +41,11 @@ out of the map. Until then its dispatcher leaves the places out, and says nothin
 
 `--list` shows what would be said. The build measures every clip and names those whose length or loudness is
 not what their words should give, which is how a clip with lost or invented words shows. `--retake` says those
-again: no two takes are alike.
+again: no two takes are alike. `--only=` tries out the few lines that have those words, and packs nothing.
+
+The pauses are held to the lengths in `HUSH` in `build.mjs`: a voice left to itself breathes for as long as it likes at a
+comma. Every sentence is recorded alone for it. When the game joins clips, it adds a little after a full stop: `GAP` in
+`game/scripts/radio/phrase_bank.gd`. After a change to the pauses, or to a voice, use `--again`.
 
 The whole of a phrase is one clip wherever there are few enough of them. The joins are at commas and full
 stops only. A phrase that ends in a comma keeps the voice up, for the place that follows. Clock times are

@@ -17,7 +17,7 @@ const GUIDE := [
 - The sign for that spot. Read it, or have it in the picture.
 - What proves it: the payment for a meter, the mark for a time limit, a look inside for a placard.
 
-Then open the reader ({tablet}), say what's wrong, and put the ticket under the wiper."""],
+Then open the reader ({tablet}, then "Reader"), say what's wrong, and put the ticket under the wiper."""],
 	["Being fair", """A car that's right by a minute is right. Look at the payment on the reader, not only at the meter, because many people pay by phone.
 A sign that nobody can read doesn't count. If there's a bag over it, report it and leave those cars alone.
 Changed your mind? Point at the windshield and take the ticket back before you file."""],
@@ -50,7 +50,7 @@ func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
 			"picture": return "Point at the car, hold {work}"
-			"reader": return "{tablet}, Reader"
+			"reader": return "{tablet}, then \"Reader\""
 			"jobs": return "{tablet}, Jobs"
 	return super()
 
@@ -77,7 +77,7 @@ func _make() -> void:
 	var i: Dictionary = t.active.info
 	if not i.has("cars"):
 		return
-	if t.edge().is_empty() or crew.far(_job) > float(t.edge().len) / 2.0 + 40.0:
+	if t.edge().is_empty() or away(float(t.edge().len) / 2.0 + 40.0):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the job page takes you straight there." % game.bikes.skip(), "", crew.spot(_job).at)
 		return
 	if t.active.kind in CurbDeal.CALLS:

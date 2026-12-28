@@ -299,7 +299,7 @@ func _apart(a: Dictionary, b: Dictionary, scene: bool) -> Array:
 		out.append("%d things stand here, %d are seen there and %d wanted" % [a.roots, b.shown, b.wants])
 	if kind == "bbs" and not game.jobs.active.is_empty():
 		_box = game.jobs.active.site.id
-	if _box >= 0 and near_():
+	if _box >= 0 and near_() and _at_box():
 		var x: Dictionary = a.batteries.get(_box, {})
 		var y: Dictionary = b.batteries.get(_box, {})
 		if x.is_empty() or x != y:
@@ -317,6 +317,11 @@ func _apart(a: Dictionary, b: Dictionary, scene: bool) -> Array:
 		if not d.is_empty():
 			out.append("dropped: %s" % d)
 	return out.slice(0, 6)
+
+
+## Whether this one stands where the battery cabinet is: from the other end of the city neither of them sees it.
+func _at_box() -> bool:
+	return game.signals.sites.any(func(s: SignalSite) -> bool: return s.id == _box and s.at.distance_to(game.where()) < 100.0)
 
 
 func near_() -> bool:
@@ -416,6 +421,9 @@ func between(step: String) -> bool:
 		_busy = true
 		var was := Engine.time_scale
 		Engine.time_scale = 1.0
+		if _box >= 0 and _at_box():
+			# How the cabinet looks now is over with the next step, so the host has to be there first.
+			t.ok(await until(near_, 60.0), "together: the host has come to the battery cabinet")
 		await _compare("%s at %s" % [kind, id])
 		Engine.time_scale = was
 		_busy = false

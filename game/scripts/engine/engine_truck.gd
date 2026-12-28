@@ -78,10 +78,13 @@ func _ready() -> void:
 	_engine.unit_size = 7.0
 	_engine.max_distance = 90.0
 	add_child(_engine)
-	for q: Array in [[_voice, 14.0, 600.0], [_horn, 12.0, 400.0], [_hum, 5.0, 50.0]]:
+	for q: Array in [[_horn, 12.0, 400.0], [_hum, 5.0, 50.0]]:
 		(q[0] as AudioStreamPlayer3D).unit_size = q[1]
 		(q[0] as AudioStreamPlayer3D).max_distance = q[2]
 		add_child(q[0])
+	Sounds.out_loud(_voice)
+	add_child(_voice)
+	siren_on = _voice
 	_voice.pitch_scale = 0.82
 	_voice.position.z = NOSE
 	_horn.stream = EngineSounds.air_horn()
@@ -238,6 +241,11 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action("engine_siren"):
 		lights = true
 		set_siren({"": "wail", "wail": "yelp", "yelp": ""}[siren])
+
+
+## With a hose out it stays at the hydrant or the fire.
+func stays() -> String:
+	return stuck.call() if stuck.is_valid() else ""
 
 
 func get_in(p: Player) -> void:

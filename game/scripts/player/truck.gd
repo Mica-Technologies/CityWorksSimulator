@@ -20,12 +20,16 @@ var driver: Player = null:
 			cab.seat(v != null)
 		if dials:
 			dials.set_process(v != null)
+		if siren_on:
+			siren_on.max_db = Sounds.SIREN_CAB if v else Sounds.SIREN_NEAR
+var siren_on: AudioStreamPlayer3D = null      # its siren, when it has one: quieter from the driver's seat
 var dials: DashDials = null          # its speedometer and fuel gauge
 var cab: CabKit = null               # its inside, while somebody sits there
 var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
 var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
 var raised := false
+var left_behind := Callable()          # whether the crew came here by bicycle, without the truck
 var too_high := Vector3.INF            # what somebody last wanted to go up to and could not
 var traffic: Traffic
 var world: World
@@ -59,7 +63,7 @@ var burns := ""                     # which of Fuel.TANKS it has; empty: worked 
 var dry := false:                   # its engine has stopped for want of fuel, and it rolls to a halt
 	set(v):
 		dry = v
-		_engine.max_db = -80.0 if v else 3.0
+		_engine.max_db = -80.0 if v else 0.0
 
 
 func _ready() -> void:
@@ -269,6 +273,30 @@ func dials_seen() -> bool:
 ## How much of the lane it takes up either way from its middle, with a little to spare.
 func _needs() -> float:
 	return _shape.size.z / 2.0 + 1.0 if _shape else 5.5
+
+
+## Why it cannot be set down on another spot just now, or nothing: what is out or up, or half way onto it.
+func stays() -> String:
+	if raised:
+		return "The bucket is up. Lower it first."
+	if driver == null and cones:
+		return "The cones are out. Pick them up first."
+	return why_not.call() if driver == null and why_not.is_valid() else ""
+
+
+## Whether it does not move for a reason of its own, whatever the pedal does.
+func held_still() -> bool:
+	return dry
+
+
+## How far behind and before its middle it needs room when it is set down, with what it pulls.
+func needs_behind() -> float:
+	return _needs()
+
+
+## What it brings along and must not count as being in the way.
+func goes_along() -> Array[RID]:
+	return []
 
 
 ## Sets it down somewhere else. Whoever is driving just there makes way: no two vehicles ever stand in one place.
@@ -513,7 +541,16 @@ func _cone(kit: Dictionary, p: Vector3) -> void:
 func up_hint(p: Vector3) -> String:
 	if kind == "crew":
 		return "The pickup has no bucket"
-	return "Go up in the bucket" if can_reach(p) else "Bring the truck closer to go up"
+	return "Go up in the bucket" if can_reach(p) else "The truck is too far away for the boom"
+
+
+## What is said of a thing the boom sets down, where holding the key has the truck brought first.
+func boom_hint(p: Vector3, does: String) -> String:
+	if can_reach(p):
+		return does
+	if left_behind.is_valid() and left_behind.call():
+		return ""
+	return "Have the bucket truck brought" if kind == "crew" else "Bring the truck closer"
 
 
 func can_reach(p: Vector3) -> bool:

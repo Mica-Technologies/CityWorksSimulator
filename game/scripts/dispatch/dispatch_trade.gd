@@ -212,17 +212,22 @@ func _follow(delta: float) -> void:
 			u.left = maxf(0.0, u.left - delta)
 
 
+## Whether this city has crews and places for a kind of call: some have no signal beside a railroad crossing.
+func can_be(kind: String) -> bool:
+	return Incidents.fits(kind) and (kind not in ["rail", "crash_train"] or game.signals.sites.any(func(s: SignalSite) -> bool: return not s.rail.is_empty()))
+
+
 ## Kinds of call that may come in now: one group of trades is as likely as another.
 func _pick() -> String:
 	if not game.storms.active.is_empty() and _rng.randf() < 0.5:
-		var l: Array = ["wires", "feeder", "dark", "dark_feeder", "flooded", "drain"].filter(Incidents.fits)
+		var l: Array = ["wires", "feeder", "dark", "dark_feeder", "flooded", "drain"].filter(can_be)
 		return l[_rng.randi() % l.size()]
 	if _rng.randf() < 0.07:
 		return "none"
 	var wet: bool = game.main.sky.weather >= SkyDome.RAIN or game.main.sky.wetness > 0.6
 	var groups := {}
 	for g: String in Incidents.GROUPS:
-		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return Incidents.fits(k) and (wet or k not in ["flooded", "drain"]) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
+		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return can_be(k) and (wet or k not in ["flooded", "drain"]) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
 		if not can.is_empty():
 			groups[g] = can
 	var l: Array = groups.values()[_rng.randi() % groups.size()]

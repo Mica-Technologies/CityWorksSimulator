@@ -82,10 +82,8 @@ func _wire() -> void:
 	add_child(_horn)
 	add_child(_buzz)
 	_horn.stream = Sounds.train_horn()
-	_horn.volume_db = -14.0
 	_horn.pitch_scale = 1.35
 	_buzz.stream = Sounds.small("beep")
-	_buzz.volume_db = -8.0
 
 
 func kinds() -> Dictionary:
@@ -298,9 +296,10 @@ func pack_job() -> Dictionary:
 		own.excused += metro.sim.time - float(active.get("stood", metro.sim.time))
 		own.looked = false
 		if active.kind in FAULTS and active.stage in [2, 3]:
-			own.stage = 1
+			# The block that was red stays the one: nearer to the end of the line there may be no other to take.
+			own.stage = 2 if active.kind == "held" else 1
 			d.wire[15] = []
-			for k: String in ["from", "red", "wait", "door"] + (["car"] if active.kind == "alarm" else []):
+			for k: String in ["from", "wait", "door"] + (["car"] if active.kind == "alarm" else []):
 				own.info.erase(k)
 	d.ride = [metro.ride.c, metro.ride.x, metro.ride.z, metro.ride.seat] if aboard() else []
 	return d
@@ -318,6 +317,11 @@ func unpack_job(d: Dictionary) -> bool:
 	var t := metro.sim.hear(null, d.wire)
 	if t == null:
 		return false
+	# The timetable may have had this very train under way already. It stands where it was left, not where that one is.
+	var x := t.path.find(d.wire[5], d.wire[6])
+	if x < 0.0:
+		return false
+	t.x = x
 	t.away = false
 	t.ai = false
 	t.keyed = false

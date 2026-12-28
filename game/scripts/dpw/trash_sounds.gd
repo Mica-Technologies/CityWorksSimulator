@@ -29,12 +29,14 @@ static func _one(key: String, seconds: float, f: Callable, loop := false) -> Aud
 		most = maxf(most, absf(v))
 	var data := PackedByteArray()
 	data.resize(n * 2)
+	var g := Loudness.gain(key)
 	for i in n:
 		var v := x[i]
 		if i < fade:
 			v = lerpf(x[n + i], v, float(i) / fade)
-		data.encode_s16(i * 2, int(v / most * 27000.0))
+		data.encode_s16(i * 2, int(clampf(v / most * g, -1.0, 1.0) * 32000.0))
 	var s := AudioStreamWAV.new()
+	s.resource_name = key
 	s.format = AudioStreamWAV.FORMAT_16_BITS
 	s.mix_rate = RATE
 	s.data = data

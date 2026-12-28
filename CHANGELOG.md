@@ -2,6 +2,113 @@
 
 What changed for players, newest first.
 
+## Fourth pre-release, on the way to 0.1.0
+
+A second city to look around early, music and three scenes on the title screen, sounds brought to sensible levels, and
+fixes for what an evening of play in the third pre-release turned up.
+
+### New
+
+- **A second city, Mesa Quieta:** a made-up city in the Southwest, with a harbor and an old city, a strip of resorts with suburbs
+  around it, and a highway town in the high desert. Pick a trade in the main menu, and then choose the city under Where to play.
+  Every trade but the metro and snow plowing works there, and each city keeps its own jobs. This is an early look: some streets
+  and buildings aren't finished
+- **Main menu:** three scenes, each with its own soft music: early morning, midday and night. It goes by the clock on your
+  computer, or pick the one you like in Settings, Display, Title screen. The music has its own volume in Settings, Sound
+- **Small map:** when you have somewhere to go, a small map in the corner shows the way and tells you the next turn. It also
+  says where you are, by address or by the nearest corner, and so does the map on your tablet. 0 hides it
+  and brings it back. In Settings you can make it larger or keep north at the top
+- **Free roam:** a new button in the main menu. Explore the city on foot, by bike or in a pickup, with no calls, no bills and
+  nothing to save. Pick any spot on the map to go there at once or be shown the way, and choose the time of day and the weather
+- **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
+  the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
+- **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
+  zero while the hand still flashes
+- **A way out when you're stuck:** the pause menu and the tablet's map can put your truck, bus, patrol car or bike back on the
+  nearest free road, with you in the seat. It costs nothing. If you're on the pedal and going nowhere, a hint tells you about it
+
+### Better
+
+- **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
+  tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand.
+  The slider for alarms is silent when it says Off
+- **Footsteps:** a soft, dull step in place of a hard tap. It's different on pavement, grass, gravel, snow, floors and the
+  back of a truck, no two in a row are the same, and it's quieter when you walk slowly or crouch
+- **Police:** the whistle is softer, lower and shorter. Settings has a new choice, Whistle when directing. Without it,
+  drivers obey your hands all the same
+- **Radio voices:** every line is recorded again at a steadier pace. Pauses at commas are short and even, and there's no long
+  silence after a line
+- Blowing out a smoke detector shows what comes out: a grey cloud from a dusty one, barely a wisp from a clean one.
+- **Power:** the walk-through's mark no longer flips back and forth as you get near the job. If you walked there and left the truck behind, it shows you the light or pole and says to bring the truck, which the tablet can do for you
+- **Fire alarm technician:** the detector tester reaches a detector on an office ceiling from a few steps away, and you no longer have to put the dot exactly on it
+- Tap crouch twice and you stay down, so you can work in a cabinet without holding the key. Tap it again or jump to stand up
+- Furniture, shop goods and trucks take less of the computer's time when they first appear
+
+### Fixed
+
+- The sweeper's walk-through no longer flips between "line up" and "lower the brooms" when you stop right at the edge
+  of the starting spot
+- **Walk-through and lessons, every trade:** the mark stays on until you're there. It used to flip between two places, or
+  disappear, about 200 ft from the work. When the place is out of view, an arrow at the edge of the screen says how far it is and
+  on which side of you. The small map shows it too
+- **Parking enforcement and sweeping:** cars no longer drive through the tow truck while it loads the car you sent for. They wait
+  behind it or go around
+- **Police:** you can no longer walk through the road crew's truck when you direct traffic for them
+- **Work zones:** with the walk-through on, a see-through outline of each sign, cone and barricade stands where it belongs. It
+  turns green when what you hold will settle there. If you put something down elsewhere, you're told which way to move it and
+  how far. The road crew and the tow truck get the outlines too
+- **Work zones:** pointing too far away while you hold a sign or a cone now tells you to step closer. Nothing happened before
+- **Work zones:** a wide sidewalk now takes two barricades at each end, and the truck carries four. One left room to walk around
+  it, and the check missed that
+- **Road crew and tow truck:** if a sign or a cone lands in the wrong place, the walk-through now tells you to pick it up. It kept
+  sending you to a rack that was already empty
+- Parking enforcement: the reader was only on the tablet in the car, so on foot with the phone there was no way to write a ticket. The phone has the reader now, and the Jobs page opens it.
+- Drivers turning left at a wide junction leave more room, and one who has started to turn no longer stops at the line and then
+  goes after all. New cars no longer appear right in front of somebody who is already turning
+- **Bus driver:** a bus that goes around yours at a stop leaves more room, and no car or bus in traffic can push yours over the
+  curb any more. The same goes for every truck you drive
+- The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
+  stuck behind the sidewalk
+- Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it
+- Parked cars stand on all four wheels on a slope
+- Speed limits, bike signs and bus stop signs no longer have their pole running across the front
+- Sign poles are solid: you walk around them, and a truck stops at one
+- People on bikes no longer cut across the curb when they turn right
+- **Traffic signals:** the lesson and the calls about a railroad crossing no longer ask for the RAIL TEST over and over. A test call
+  for a fire engine that was still on kept it from counting. If something is in the way, you're told what it is
+- **Traffic signals:** at the foundation of a knocked-down pole, holding the key under "Bring the truck closer" now brings the
+  truck. It did nothing before. Things that are too high for the truck where it stands say so, and no longer sound like a button
+- Cyclists no longer pile up at a crosswalk when the signal is flashing or dark, and no longer shuffle from side to side while they
+  wait. They stop, and drivers let them over in turn. People on foot look for a gap there before they step out
+- When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
+  parked car, or down in the paving of a building's lot
+- **Metro:** a train you left between two stations is back at its last platform. It could come back in the tunnel with its
+  doors open
+- **Metro:** when you save while control holds you at a red signal, the signal is still red when you come back, and you can
+  finish the run
+- **Sweeping and storm work:** after a flood, a full hopper is still full when you come back to the yard
+- **Sweeping and storm work:** the guide points at the fill hose as soon as you're back at the hydrant
+- On a slow computer, a wrecked car no longer shoots down the street when another car runs into it
+- **Police:** the two chalk rings where the cars began to skid no longer lie on top of each other when a third car is in the
+  crash. You couldn't start the measuring wheel at one of them
+- Sirens are a good deal quieter when they go by, and quieter still when you sit at the wheel. You no longer hear one from
+  many streets off
+- A siren no longer keeps wailing after its patrol car or fire engine is gone, or while it's stuck in traffic
+
+### Still wrong
+
+- Mesa Quieta is an early look. A few lawns end in a drop beside a freeway ramp, three parked vans don't sit level, parking
+  jobs keep going back to the same five blocks, and it has no railroad lesson. If you get stuck, "Put the truck back on the
+  road" on the pause menu frees you
+- Starting the game keeps the computer very busy for a while behind a plain splash. A proper loading screen is made and comes
+  in the next one
+- The new sound levels, voices and music were set by measuring, and haven't all been listened to yet. Radio speech is
+  louder than it was. If something is still too loud, please say which
+- Now and then a car still runs into a tow truck standing in the street, or a long truck brushes its corner while changing
+  lanes around it. On rare occasions two cars touch where a left-turn lane begins
+- The school hall draws more than it should on the lowest setting
+- What the third pre-release says under "Still wrong" still goes for this one, except that Mesa Quieta is now in
+
 ## Third pre-release, on the way to 0.1.0
 
 Two new trades, new crosswalk signals, and a long list of fixes since the second pre-release.

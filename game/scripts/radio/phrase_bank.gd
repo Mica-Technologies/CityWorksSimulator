@@ -5,6 +5,7 @@ extends RefCounted
 ## Made by tools/voice/build.mjs.
 
 const DIR := "res://sounds/dispatch"
+const GAP := 0.08                   # seconds more of silence after a full stop, when something follows it
 
 var phrases: Dictionary = {}
 var places := false                 # there are recordings of this map's streets
@@ -20,8 +21,20 @@ func open(voice: String) -> bool:
 	if phrases.is_empty():
 		push_warning("The dispatcher has no phrases.")
 		return false
-	places = voice != ""
-	return _bank("general") and (voice == "" or _bank(voice))
+	if not _bank("general"):
+		return false
+	places = voice != "" and _bank(voice)
+	return true
+
+
+## Where the recordings of a map are: with those of the game, or with the map when it is a download of its own. While
+## developing, those of such a map are in sounds/maps, which no build takes along.
+static func _where(id: String) -> PackedStringArray:
+	for at: String in [DIR.path_join(id) + ".bank", str(Maps.here().get("dir", "")).path_join("voice.bin"), "res://sounds/maps".path_join(id) + ".bank"]:
+		var list := at.get_basename() + ".json"
+		if FileAccess.file_exists(at) and FileAccess.file_exists(list):
+			return [at, list]
+	return []
 
 
 ## What can be said, with the units of the map that is played.
@@ -59,12 +72,12 @@ static func man(p: Dictionary, units: Dictionary) -> void:
 
 
 func _bank(id: String) -> bool:
-	var at := DIR.path_join(id)
-	if not FileAccess.file_exists(at + ".bank") or not FileAccess.file_exists(at + ".json"):
+	var at := _where(id)
+	if at.is_empty():
 		push_warning("No voice recordings: " + id)
 		return false
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(at + ".json"))
-	var f := FileAccess.open(at + ".bank", FileAccess.READ)
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(at[1]))
+	var f := FileAccess.open(at[0], FileAccess.READ)
 	_files[id] = f
 	_heads[id] = f.get_buffer(int(d.head))
 	for voice: String in d.clips:
@@ -91,6 +104,41 @@ func stream(voice: String, text: String) -> AudioStream:
 	var f: FileAccess = _files[c[0]]
 	f.seek(int(c[1]))
 	return AudioStreamOggVorbis.load_from_buffer((_heads[c[0]] as PackedByteArray) + f.get_buffer(int(c[2])))
+
+
+## What is said one after the other, with a breath between two sentences.
+func line(voice: String, parts: Array) -> Array[AudioStream]:
+	var out: Array[AudioStream] = []
+	for i in parts.size():
+		out.append(stream(voice, parts[i]))
+		if _breath(parts, i):
+			out.append(_silence())
+	return out
+
+
+## How long `line` takes, in seconds.
+func lasts(voice: String, parts: Array) -> float:
+	var secs := 0.0
+	for i in parts.size():
+		secs += seconds(voice, parts[i]) + (GAP if _breath(parts, i) else 0.0)
+	return secs
+
+
+static func _breath(parts: Array, i: int) -> bool:
+	return i < parts.size() - 1 and not str(parts[i]).ends_with(",")
+
+
+static var _hush: AudioStreamWAV
+
+static func _silence() -> AudioStreamWAV:
+	if _hush == null:
+		_hush = AudioStreamWAV.new()
+		_hush.format = AudioStreamWAV.FORMAT_16_BITS
+		_hush.mix_rate = 22050
+		var d := PackedByteArray()
+		d.resize(int(GAP * 22050) * 2)
+		_hush.data = d
+	return _hush
 
 
 ## Every text a voice has.

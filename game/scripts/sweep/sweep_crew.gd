@@ -161,6 +161,10 @@ func tabs() -> Array:
 	return ["Jobs", "Route", "Map", "Guide"] if practice else ["Jobs", "Route", "Map", "Office", "Guide"]
 
 
+func truck_tied() -> String:
+	return "The fill hose is still on. Take it off first." if not active.is_empty() and hydrant and hydrant.on() and hydrant.info().hose else ""
+
+
 func outfit() -> void:
 	_bring_out("sweeper")
 	_yard()
@@ -460,9 +464,10 @@ func lay_sheet(what: String) -> void:
 
 # ---------------------------------------------------------------- a job half done
 
-## The curbs are there from the start. What is done on foot stands once the player is near.
+## The curbs are there from the start. What is done on foot stands once the player is near. When all of that is done and
+## only the hopper is left to empty, far away in the yard, there is nothing to wait for.
 func built() -> bool:
-	return not ON_FOOT.has(active.get("kind", "")) or storm.build()
+	return not ON_FOOT.has(active.get("kind", "")) or storm.build() or storm.stage() == ""
 
 
 func pack_job() -> Dictionary:

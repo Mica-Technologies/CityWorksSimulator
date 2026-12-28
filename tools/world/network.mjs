@@ -618,7 +618,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		}
 		return p;
 	};
-	const armH = 6.0;                                   // 17 ft clear under a four-section face with its plate
+	const armH = net.pack.armH;                         // clear under a four-section face with its plate
 	const faces = (ap) => {
 		// MUTCD 11th Ed. 4D.05 to 4D.08 and 4F: two faces for the through movement at least 8 ft apart,
 		// one over each through lane; a turn lane's own face over that lane; a doghouse on the lane
@@ -825,9 +825,9 @@ export function designSignal(n, net, ground, R, force = null) {
 	for (const c of crosswalks) {
 		const a = [c.a[0], c.a[2]], b = [c.b[0], c.b[2]], d = norm(sub(b, a));
 		for (const [p, face] of [[a, d], [b, mul(d, -1)]]) {
-			// The nearest pole to this end where the button is in reach (4I.05), or a pedestal of its own.
+			// The nearest pole to this end where the button is in reach and beside the crosswalk, not in line with it (4I.05), or a pedestal of its own.
 			let pole = null, bd = 6.5;
-			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p); if (D < bd && (!button || buttonOk(...buttonAt(q.p, c, { face }), c))) { bd = D; pole = q; } }
+			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p), [s, o] = buttonAt(q.p, c, { face }); if (D < bd && (!button || (o >= 0.25 && buttonOk(s, o, c)))) { bd = D; pole = q; } }
 			if (!pole) {
 				// Beside the ramp, on the side away from the junction, so that nobody has to walk round it.
 				const at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
@@ -866,7 +866,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		// and two in three have batteries in a cabinet at the side.
 		const away = right(cab.face), out = dot(away, sub([cab.p[0], cab.p[2]], n.p)) > 0 ? 1 : -1;
 		cab.kind = 'rack_west';
-		cab.service = P3(add([cab.p[0], cab.p[2]], mul(away, out * 2.6)), 0.1);
+		cab.service = P3(aside(add([cab.p[0], cab.p[2]], mul(away, out * 2.6))), 0.1);
 		cab.bbs = hash2(n.id, 23, 41) < 0.67;
 	}
 	const names = [legs[first].e.name, n.crossing || (legs[rest[0]] || legs[second]).e.name];

@@ -15,21 +15,30 @@ static func get_tone(name: String, loop := true) -> AudioStreamWAV:
 	return _made[key]
 
 
-## An electronic horn: a hard piezo note with its overtones, trembling a little.
+## An electronic horn: a hard note with its overtones, trembling a little. A real one is at 3 kHz, where ears hurt first. This
+## one is lower, for those who work under it.
 static func _horn(t: float) -> float:
-	var f := TAU * t * 3050.0 + 1.6 * sin(TAU * 118.0 * t)
-	return 0.34 * sin(f) + 0.20 * sin(f * 0.5) + 0.13 * sin(f * 1.5 + 0.6) + 0.10 * signf(sin(TAU * 118.0 * t)) * sin(f * 0.75)
+	var f := TAU * t * 2200.0 + 1.6 * sin(TAU * 118.0 * t)
+	return 0.30 * sin(f) + 0.26 * sin(f * 0.5) + 0.05 * sin(f * 1.5 + 0.6) + 0.08 * sin(TAU * 118.0 * t) * sin(f * 0.75)
 
 
-static func _piezo(t: float, f := 3100.0) -> float:
-	return 0.42 * sin(TAU * f * t) + 0.12 * sin(TAU * f * 2.0 * t) + 0.06 * sin(TAU * f * 3.0 * t)
+static func _piezo(t: float) -> float:
+	return 0.42 * sin(TAU * 2350.0 * t) + 0.05 * sin(TAU * 4700.0 * t)
+
+
+## The sounder of a panel: one plain note, lower than a real one's and softly cut, for whoever stands at the keys.
+static func _sounder(t: float, on: Array) -> float:
+	for q: Array in on:
+		if t >= q[0] and t < q[1]:
+			return sin(TAU * 1350.0 * t) * minf(1.0, minf(t - q[0], q[1] - t) / 0.012)
+	return 0.0
 
 
 ## 1 inside the "on" part of a pattern of [start, end] pairs, with soft edges.
 static func _gate(t: float, on: Array) -> float:
 	for q: Array in on:
 		if t >= q[0] and t < q[1]:
-			return clampf(minf(t - q[0], q[1] - t) / 0.004, 0.0, 1.0)
+			return clampf(minf(t - q[0], q[1] - t) / 0.010, 0.0, 1.0)
 	return 0.0
 
 
@@ -88,13 +97,13 @@ static func _make(name: String, loop: bool) -> AudioStreamWAV:
 				return v
 		"panel_alarm":
 			seconds = 0.5
-			f = func(t: float) -> float: return 0.7 * _piezo(t, 2700.0) * _gate(t, [[0.0, 0.25]])
+			f = func(t: float) -> float: return 0.080 * _sounder(t, [[0.0, 0.25]])
 		"panel_trouble":
 			seconds = 4.0
-			f = func(t: float) -> float: return 0.6 * _piezo(t, 2700.0) * _gate(t, [[0.0, 0.35]])
+			f = func(t: float) -> float: return 0.060 * _sounder(t, [[0.0, 0.35]])
 		"panel_reset":
 			seconds = 0.5
-			f = func(t: float) -> float: return 0.6 * _piezo(t, 2700.0) * _gate(t, [[0.0, 0.06], [0.12, 0.18]])
+			f = func(t: float) -> float: return 0.060 * _sounder(t, [[0.0, 0.06], [0.12, 0.18]])
 		"pull":
 			seconds = 0.25
 			var rng := RandomNumberGenerator.new()
@@ -103,16 +112,18 @@ static func _make(name: String, loop: bool) -> AudioStreamWAV:
 				var v := 0.0
 				for at: float in [0.0, 0.07]:
 					if t >= at:
-						v += rng.randf_range(-0.5, 0.5) * exp(-(t - at) * 90.0) + 0.3 * sin(TAU * 420.0 * (t - at)) * exp(-(t - at) * 60.0)
+						v += rng.randf_range(-0.3, 0.3) * exp(-(t - at) * 90.0) + 0.18 * sin(TAU * 420.0 * (t - at)) * exp(-(t - at) * 60.0)
 				return v
 		_:
 			push_warning("no such tone: " + name)
 	var n := int(seconds * RATE)
 	var data := PackedByteArray()
 	data.resize(n * 2)
+	var g := Loudness.gain(name)
 	for i in n:
-		data.encode_s16(i * 2, int(clampf(f.call(float(i) / RATE), -1.0, 1.0) * 32000.0))
+		data.encode_s16(i * 2, int(clampf(f.call(float(i) / RATE) * g, -1.0, 1.0) * 32000.0))
 	var w := AudioStreamWAV.new()
+	w.resource_name = name
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = RATE
 	w.data = data

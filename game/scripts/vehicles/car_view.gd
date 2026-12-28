@@ -7,12 +7,13 @@ extends Node3D
 const NEAR := [42.0, 60.0, 80.0, 110.0]      # metres, by the setting for shadows
 const BEHIND := 130.0                        # nobody sees one this far behind, not even a camera on a truck or a pole
 const MOST := 400                            # of one kind
-enum { REAL, SHADE, PLAIN, FAINT }
+const LENS := 2.0                            # at most so many times as far through a long lens
+enum { REAL, SHADE, PLAIN, FAINT, DIM }
 
 static var parked: Array = []                # [kind, where, paint]
 static var curb: Array = []                  # the same for those that somebody at work knows by their plates: CurbStreet
 
-var _kinds := {}                             # kind -> its four Rows
+var _kinds := {}                             # kind -> its five Rows
 var _eye := Vector3.ZERO
 var _ahead := Vector3.FORWARD
 var _near := 0.0
@@ -38,19 +39,19 @@ class Row:
 func setup(kinds: Dictionary) -> void:
 	for kind: String in kinds:
 		var rows: Array[Row] = []
-		for what in 4:
+		for what in 5:
 			var r := Row.new()
 			r.mm = MultiMesh.new()
 			r.mm.transform_format = MultiMesh.TRANSFORM_3D
 			r.mm.use_colors = true
 			r.mm.use_custom_data = true
-			r.mm.mesh = [Vehicles.mesh, Vehicles.whole, Vehicles.plain, Vehicles.plain][what].call(kind)
+			r.mm.mesh = [Vehicles.mesh, Vehicles.whole, Vehicles.plain, Vehicles.plain, Vehicles.plain][what].call(kind)
 			r.mm.instance_count = kinds[kind]
 			r.mm.visible_instance_count = 0
 			r.node = MultiMeshInstance3D.new()
 			r.node.multimesh = r.mm
 			r.node.visible = false
-			r.node.cast_shadow = [GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF][what]
+			r.node.cast_shadow = [GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY][what]
 			add_child(r.node)
 			rows.append(r)
 		_kinds[kind] = rows
@@ -59,7 +60,7 @@ func setup(kinds: Dictionary) -> void:
 ## How near a car has to be to be drawn in full: farther with a long lens.
 static func reach(cam: Camera3D) -> float:
 	var near: float = NEAR[GameState.g_shadows]
-	return near * clampf(0.767 / tan(deg_to_rad(cam.fov) / 2.0), 0.8, 3.0) if cam else near
+	return near * clampf(0.767 / tan(deg_to_rad(cam.fov) / 2.0), 0.8, LENS) if cam else near
 
 
 func begin(focus: Vector3) -> void:
@@ -104,7 +105,10 @@ func add(kind: String, at: Transform3D, paint: Color, lamps: Color) -> void:
 	var far := at.origin.distance_to(_eye)
 	if far < _near:
 		_put(rows[REAL], at, paint, lamps)
-		_put(rows[SHADE], at, paint, lamps)
+		# Through a long lens those drawn in full are far off, where the shadow of the plain one will do. The sun draws each
+		# shadow several times over.
+		if far < _shaded:
+			_put(rows[SHADE if far < NEAR[GameState.g_shadows] else DIM], at, paint, lamps)
 	else:
 		_put(rows[PLAIN if far < _shaded else FAINT], at, paint, lamps)
 

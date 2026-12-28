@@ -21,6 +21,7 @@ var _made := 0
 var _short := true              # some tiles in reach are not planted yet
 ## Places kept bare: the ground under buildings that can be gone into.
 var bare: Array[Rect2] = []
+var stones: Array[Rect2] = []    # those of them that are gravel
 
 
 func _ready() -> void:
@@ -110,6 +111,26 @@ static func lawns(f: PackFile) -> Dictionary:
 
 func add(square: Vector2i, by_tile: Dictionary) -> void:
 	_lawns[square] = by_tile
+
+
+## A place kept bare that has gravel on it.
+func gravel(r: Rect2) -> void:
+	bare.append(r)
+	stones.append(r)
+
+
+## Whether a lawn is there.
+func lawn_at(p: Vector3) -> bool:
+	var k := tile_at(p)
+	var at := Vector2(p.x, p.z)
+	if bare.any(func(r: Rect2) -> bool: return r.has_point(at)):
+		return false
+	for s: Dictionary in _lawns.values():
+		var tri: PackedVector3Array = s.get(k, PackedVector3Array())
+		for i in range(0, tri.size(), 3):
+			if Geometry2D.point_is_inside_triangle(at, Vector2(tri[i].x, tri[i].z), Vector2(tri[i + 1].x, tri[i + 1].z), Vector2(tri[i + 2].x, tri[i + 2].z)):
+				return absf(tri[i].y - p.y) < 3.0
+	return false
 
 
 func drop(square: Vector2i) -> void:

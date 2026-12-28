@@ -52,6 +52,7 @@ class Rider:
 	var go := true                  # may go on past the next line
 	var line := 999.0               # how far off the line is that it has to stop at
 	var waited := 0.0
+	var claims := false             # first at a signal that says nothing, and it is their turn: cars let them over
 	var stopped := 0.0
 	var pos := Vector3.ZERO
 	var dir := Vector3.FORWARD
@@ -69,6 +70,9 @@ class Rider:
 	var of := -1                         # how many there were in all
 
 const NOBODY := []
+const TURN := 3.0            # seconds at a dark or flashing signal until cars let somebody over the crosswalk
+const EASY := 5.0            # twice how hard a driver brakes for them who saw them in good time
+const GIVES_UP := 150.0      # and until somebody no longer believes in a signal that never changes, as on foot
 
 var traffic: Traffic
 var walkers: Pedestrians
@@ -250,6 +254,8 @@ func _ways(t: Track) -> Array:
 				way.pts.append(from.lerp(o.pts[0], k / 12.0))
 		else:
 			way.pts = _curve(from, f, o.pts[0], g)
+		if t.kind != "path" and t.cross < 0:
+			Streets.off_kerb(traffic.net, t.node, way.pts, 0.35)
 		_finish(way, t.node)
 		if w > 0.0:
 			t.next.append(way)
@@ -294,10 +300,21 @@ func _finish(way: Dictionary, node: int) -> void:
 	for id: int in traffic._into.get(node, []):
 		for w: Dictionary in traffic.lane(id).next:
 			road.append(w.pts)
+	# Before and after the junction a rider is on the street, where the lanes are.
+	for id: int in traffic._into.get(node, []):
+		road.append(traffic.lane(id).pts.slice(-4))
 	var ends := [p[0], p[-1]]
 	var up := [0.0, 0.0]
 	var ys := PackedFloat32Array()
+	var first := p.size()               # the points from the first to the last that are in the junction itself
+	var last := -1
 	for q in p:
+		var drawn := Streets.road(traffic.net, node, q)
+		if not is_nan(drawn):
+			first = mini(first, ys.size())
+			last = ys.size()
+			ys.append(drawn)
+			continue
 		var near := 1e9
 		var y := q.y
 		for r: PackedVector3Array in road:
@@ -311,8 +328,9 @@ func _finish(way: Dictionary, node: int) -> void:
 	for e in 2:
 		up[e] = ends[e].y - ys[0 if e == 0 else -1]
 	for i in p.size():
-		var a := 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[0]))
-		var b := 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[1]))
+		# Out in the street the rider is beside the cars all the way, and the edge of a street is lower than its middle.
+		var a := 1.0 if last >= 0 and i < first else 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[0]))
+		var b := 1.0 if last >= 0 and i > last else 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[1]))
 		p[i].y = ys[i] + up[0] * a + up[1] * b
 	var cum := PackedFloat32Array([0.0])
 	var tight := 99.0
@@ -481,6 +499,7 @@ func _think(r: Rider) -> void:
 	var top := r.cruise
 	var free := 999.0          # how far the front wheel may go
 	r.go = true
+	r.claims = false
 	r.line = 999.0
 	if r.link.is_empty():
 		var left := r.track.length - r.s
@@ -587,8 +606,12 @@ func _think(r: Rider) -> void:
 			var ahead := to.dot(f)
 			if ahead > 0.0 and ahead < 9.0 and absf(to.dot(side)) < 0.8 and absf(to.y) < 2.0:
 				top = minf(top, 1.6)
-				r.aside = 0.55 if to.dot(side) < 0.1 else -0.55
+				# Seen from the middle of the path, or they would change their mind as they move over.
+				r.aside = 0.55 if to.dot(side) + r.lat < 0.1 else -0.55
 				free = minf(free, maxf(0.0, ahead - LONG - 0.5))
+	# Whoever waits stands still, whoever else comes and goes.
+	if r.v < 0.3 and not r.around and (not r.go or free < 0.3):
+		r.aside = r.lat
 	var soon := sqrt(lead * lead + 2.0 * 1.5 * maxf(free - 0.08, 0.0))
 	r.acc = clampf((top - r.v) * 2.5 if top < soon else (soon - r.v) * 5.0 - (1.5 if lead < 0.1 and soon > 0.2 else 0.0), -4.5, 0.95 * (1.0 - 0.6 * r.v / maxf(r.cruise, 1.0)))
 	if free < 0.12:
@@ -635,10 +658,12 @@ func _may(r: Rider, left: float) -> bool:
 				return left < r.v * r.v / 4.0 and r.v > 2.0
 			"R":
 				_ask(t.site, t.ap, here)
-				return false
+				if off != null or r.waited < GIVES_UP:
+					return false
 		# Dark, or flashing: stop and take a gap, unless the flash is yellow.
 		if see == "FYB" and w.mv != "L":
 			return left > 12.0 or _clear(r, _part(r))
+		r.claims = here and off == null and r.waited > (TURN if t.cross >= 0 else 20.0)
 	elif not t.stops and w.mv in ["T", "R", "U"] and not (t.kind == "path" and w.mv == "T"):
 		return left > 10.0 or _clear(r, _part(r))
 	elif not t.stops:
@@ -692,6 +717,8 @@ func _gap(r: Rider, w: Dictionary) -> bool:
 			continue
 		for k in mini(3, o.cars.size()):
 			var c: Traffic.Car = o.cars[k]
+			if r.claims and k == 0 and o.length - c.s > c.v * c.v / EASY + 3.0:
+				break                    # it stops, and so does whoever is behind it
 			if c.want >= 0 and c.want < o.next.size() and c.v > 0.8 and (o.length - c.s) / c.v < 5.0 and crosses(o.next[c.want], w):
 				return false
 	return true
@@ -859,9 +886,16 @@ func _open(c: Traffic.Car, l: Traffic.Lane, side: Vector3) -> bool:
 ## For the first car at a junction: somebody on a bicycle is on a way that crosses its own, or is about to be and has
 ## the right to it. This is the right hook, and the left turn across the lane.
 func in_way(c: Traffic.Car, l: Traffic.Lane, left: float) -> bool:
-	if left > 45.0 or c.want < 0 or left < c.v * c.v / 13.0 - 0.5:
+	if left > 80.0 or c.want < 0 or left < c.v * c.v / 13.0 - 0.5:
 		return false
 	var w: Dictionary = l.next[c.want]
+	# At a signal that is dark or flashing whoever waits at the crosswalk gets a turn, from everybody who can stop easily.
+	if l.site != null and c.stopped < 15.0 and left > c.v * c.v / EASY:
+		for r: Rider in _to_node.get(l.to, []):
+			if r.claims and crosses(w, _part(r)):
+				return true
+	if left > 45.0:
+		return false
 	for r: Rider in _on_node.get(l.to, []):
 		if r.stopped < 6.0 and r.s < r.link.length * 0.9 and not (r.link.hold > 0.0 and absf(r.s - r.link.hold) < 0.3 and not r.go) and crosses(w, _part(r)):
 			return true

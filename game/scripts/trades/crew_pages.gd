@@ -188,6 +188,9 @@ func _map(v: VBoxContainer) -> void:
 		m.centre((a + at) / 2.0, clampf(420.0 / maxf(300.0, a.distance_to(at)), 0.06, 0.9))
 	v.add_child(row)
 	row.add_child(w._words("You're the round marker, the %s is the square one. Drag to move, scroll to zoom." % crew.vehicle, 17, UI.MUTED))
+	row.add_child(w._button(game.rescue.title(), func() -> void:
+		w.close()
+		game.rescue.go()))
 	if not crew.active.is_empty() and crew.far(crew.active) > 60.0:
 		row.add_child(w._button("Drive there now", func() -> void:
 			w.close()

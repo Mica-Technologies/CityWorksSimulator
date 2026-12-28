@@ -20,7 +20,7 @@ const BEDS := {
 	"walk": [Vector3(-0.72, 1.09, 2.45), PI / 2.0, Vector3(0.70, 1.20, 0.60), "Sidewalk barricades"],
 	"paddle": [Vector3(0.80, 1.98, -0.90), 0.0, Vector3(0.50, 0.55, 0.16), "STOP/SLOW paddle"],
 }
-const CARRIES := {"ahead": 2, "onelane": 2, "flagger": 2, "right": 1, "merge": 1, "shiftl": 1, "shiftr": 1, "shoulder": 1, "cross": 2, "end": 2, "cone": 30, "drum": 12, "walk": 2}
+const CARRIES := {"ahead": 2, "onelane": 2, "flagger": 2, "right": 1, "merge": 1, "shiftl": 1, "shiftr": 1, "shoulder": 1, "cross": 2, "end": 2, "cone": 30, "drum": 12, "walk": 4}
 const DOWN := 1.4                    # seconds the attenuator takes, by the quarter turn
 
 var tma := false                     # it is down
@@ -109,7 +109,7 @@ func _fill(k: String) -> void:
 			for i in left:
 				# The words are on the outer one; those behind it show their rails.
 				var c: Node3D = ZoneModels.thing("walk") if i == 0 else ZoneModels._node("gate", 0.35)
-				c.position = Vector3(0, 0, -0.14 + i * 0.24)
+				c.position = Vector3(0, 0, -0.14 + i * 0.115)
 				c.scale = Vector3(0.62, 0.9, 0.35)
 				n.add_child(c)
 		"paddle":
@@ -147,6 +147,10 @@ func _fold(k: float) -> void:
 	_lean = k
 	_pad.rotation.x = -PI / 2.0 * k
 	_tail.rotation.x = PI * k
+
+
+func stays() -> String:
+	return "The attenuator is down. Fold it up first." if tma else ""
 
 
 func drive(delta: float, gas: float, turn: float, brake: bool) -> void:

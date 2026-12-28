@@ -156,7 +156,8 @@ func hand(at: Vector3, second := false) -> void:
 	var eye := Vector3.ZERO
 	var about: String = c.helper.step.id
 	# A tree or a meter may be in the way: then a step to the side.
-	for step: float in [0.0, 0.7, -0.7, 1.3, -1.3]:
+	# A sign can also be read from its other side, where a tree or a pole hides it from this one.
+	for step: float in [0.0, 0.7, -0.7, 1.3, -1.3] + ([-4.4, -3.7, -5.1] if c.helper.step.id.begins_with("sign") else []):
 		var stand := from + Vector3(way[1].x, 0, way[1].y) * step
 		stand.y = game.main.world.ground(stand, at.y - 1.0, at.y + 1.5) + 0.05
 		p.global_position = stand
@@ -213,7 +214,26 @@ func reader(st: Dictionary) -> void:
 	var car_ := c.car(str(st.id).trim_prefix("print"))
 	c.chosen = car_.id
 	var w := c.wrongs(car_).filter(func(q: String) -> bool: return q != "limit" or c._overstayed(car_))
-	await press_page("Reader", func(b: Button) -> bool: return b.get_meta("wrong", "") == w[0])
+	await press_phone(func(b: Button) -> bool: return b.get_meta("wrong", "") == w[0])
+
+
+## On foot it is the phone: from its Jobs page to the reader, and the button that fits.
+func press_phone(fits: Callable) -> void:
+	var ph := game.devices.phone
+	ph.raise("Jobs")
+	await t.frames(3)
+	var to := ph.screen.root.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Open the reader")
+	t.ok(not to.is_empty(), "%s: the phone's Jobs page opens the reader" % kind)
+	if not to.is_empty():
+		to[0].pressed.emit()
+	await t.frames(3)
+	var l := ph.screen.root.find_children("*", "Button", true, false).filter(fits)
+	t.ok(ph.app == "Reader" and not l.is_empty(), "%s: the button is on the phone's reader" % kind)
+	if not l.is_empty():
+		l[0].pressed.emit()
+	await t.frames(2)
+	ph.put_away()
+	await t.frames(2)
 
 
 ## Opens a page of the tablet and presses the button that fits.

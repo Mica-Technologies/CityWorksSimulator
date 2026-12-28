@@ -716,6 +716,10 @@ func _beacons(e: Dictionary) -> void:
 		return
 	if c not in traffic.cars:
 		e.police = null
+		if is_instance_valid(e.get("siren")):
+			e.siren.stop()
+		if e.has("car"):
+			e.car.visible = false
 		return
 	if not e.has("lights"):
 		var n := Node3D.new()
@@ -742,6 +746,7 @@ func _beacons(e: Dictionary) -> void:
 			n.add_child(mi)
 			e.lights.append([l, m])
 		e.car = n
+	e.car.visible = true
 	e.car.global_transform = traffic.shown_at(c)
 	var t: float = Time.get_ticks_msec() / 1000.0
 	for i in 2:
@@ -750,8 +755,10 @@ func _beacons(e: Dictionary) -> void:
 		e.lights[i][1].emission_energy_multiplier = 9.0 if on else 0.05
 	if e.has("siren") and is_instance_valid(e.siren):
 		e.siren.global_position = c.pos
-		if e.came > 0.0:
-			e.siren.stop()
+		# One that is stuck stops wailing until it gets on.
+		var on: bool = e.came <= 0.0 and c.stopped < FireRuns.STUCK
+		if on != e.siren.playing:
+			e.siren.playing = on
 
 
 ## What cars should keep clear of: the wrecks, and poles lying in the road.
@@ -760,12 +767,14 @@ func obstacles() -> Array:
 	for e in events:
 		for w: Wreck in e.wrecks:
 			out.append_array(w.circles())
-	if not events.is_empty():
-		# The police car, and anybody caught in the junction behind it all.
-		for c in traffic.cars:
-			if c.trouble > 0.0 or not c.link.is_empty() and c.stopped > 15.0:
-				for k: float in [-0.3, 0.0, 0.3]:
-					out.append([c.pos + c.dir * c.length * k, 0.95, true, c])
+	# Whatever stands in its lane to stay: a police car, a tow truck that is loading, one that has broken down. The drivers
+	# behind take it for something in the street and not for a queue, so it has to be here. With a crash, also anybody
+	# caught in the junction behind it all.
+	var crash := not events.is_empty()
+	for c in traffic.cars:
+		if c.trouble > 0.0 or crash and not c.link.is_empty() and c.stopped > 15.0:
+			for k: float in [-0.3, 0.0, 0.3]:
+				out.append([c.pos + c.dir * c.length * k, 0.95, true, c])
 	for s in signals.awake:
 		for pi: int in s.fallen:
 			if s.fallen[pi].stage != 1:
@@ -789,11 +798,18 @@ func obstacles() -> Array:
 # ---------------------------------------------------------------- what is left on the road
 
 func _noise(e: Dictionary, what: String, at: Vector3, db := 0.0) -> void:
+	if what == "siren" and is_instance_valid(e.get("siren")):
+		# Another car comes in place of one that is gone.
+		e.siren.global_position = at
+		e.siren.play()
+		return
 	var a := AudioStreamPlayer3D.new()
 	a.stream = Sounds.siren() if what == "siren" else Sounds.small(what)
 	a.unit_size = 14.0
 	a.max_distance = 420.0
 	a.volume_db = db
+	if what == "siren":
+		Sounds.out_loud(a)
 	add_child(a)
 	a.global_position = at
 	a.play()

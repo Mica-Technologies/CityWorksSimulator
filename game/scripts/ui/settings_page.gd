@@ -162,6 +162,7 @@ func _display() -> void:
 	_head("View")
 	_slide("Field of view", "How much you see to the left and right. A wider view can help with motion sickness.", "fov", 60, 100, 1, "°")
 	_slide("Brightness", "Turn it up until you can just see into the shadows at night.", "brightness", 0.8, 1.5, 0.05, "%")
+	_pick("Title screen", "The scene behind the main menu. Each one has its own music. By time of day goes by the clock on your computer.", "title_scene", ["By time of day", "Morning", "Day", "Night"])
 	_pick("Frame rate readout", "Shown in the corner of the screen. The full one also tells you whether the graphics card or the rest of the computer is the bottleneck.", "overlay", ["Off", "Frames per second", "Everything"])
 
 
@@ -270,12 +271,14 @@ func _what(action: String) -> String:
 func _sound() -> void:
 	_slide("Everything", "All sound.", "master_db", -40, 6, 1, "dB")
 	_slide("City", "Traffic, engines, sirens, trains and weather.", "city_db", -40, 6, 1, "dB")
-	_slide("Alarms", "Horns, bells and voices of the fire alarm systems. Real ones are painful up close. These don't have to be.", "alarm_db", -40, 6, 1, "dB")
+	_slide("Music", "Soft music in the main menu. It stops when you start playing.", "music_db", -40, 6, 1, "dB")
+	_slide("Alarms", "Horns, bells and voices of the fire alarm systems. Real ones are painful up close. These don't have to be.", "alarm_db", -40, 0, 1, "dB")
 	_pick("Radio", "What you hear on your shoulder radio. It carries police, fire and city works.", "radio", ["Off", "My own channel", "Every channel"])
 	_slide("Radio volume", "Dispatchers and crews on the air.", "radio_db", -40, 6, 1, "dB")
 	_pick("Voices of other players", "For playing together. Hold %s to talk to people near you, or %s for the radio. The microphone is only on while you do." % [Keys.title("talk"), Keys.title("talk_radio")], "voice", ["Off", "On"])
 	_slide("Their volume", "How loud other players are.", "voice_db", -20, 12, 1, "dB")
 	_pick("Radio captions", "Shows what's said on the radio at the bottom of the screen.", "captions", ["Off", "On"])
+	_tick("Whistle when directing", "As police, your stop and go signals come with a whistle. Without it, drivers obey your hands all the same.", "whistle")
 	_tick("Mute in the background", "No sound while another window is in front.", "hush_behind")
 
 
@@ -286,6 +289,9 @@ func _comfort() -> void:
 	_tick("Hold the phone and tablet", "The phone, truck tablet and desk computer appear as real objects in your hands and on the desk. Turn this off to have their pages fill the screen, with larger text.", "held_devices")
 	_slide("Message time", "How long messages stay on the screen, and radio captions after the voice.", "toast_time", 0.5, 4.0, 0.25, "x")
 	_tick("Hopper camera in the corner", "While you pack in a garbage truck's cab, shows the hopper on the right of the screen. The low graphics preset leaves it out.", "hopper_cam")
+	_tick("Small map in the corner", "Tells you where you are, and shows the way and your next turn when you have somewhere to go. {minimap} turns it on or off while you play.", "minimap")
+	_tick("Larger small map", "Takes more of the corner, and shows more of the streets around you.", "minimap_large")
+	_tick("Small map with north up", "Otherwise it turns with you, and what is ahead of you is at the top.", "minimap_north")
 	_pick("Pointer", "The dot in the middle of the screen.", "dot", ["Small", "Large", "Cross"])
 
 

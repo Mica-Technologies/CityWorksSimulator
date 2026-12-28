@@ -18,6 +18,7 @@ const KINDS := {
 }
 ## Which closures a kind can be, and how long the work in them is.
 const APPS := {"walk": ["walk"], "shoulder": ["edge", "shoulder"], "flag": ["flag"], "inspect": ["edge", "flag", "shift", "lane"], "onelane": ["flag"], "shift": ["shift"], "lane": ["lane"], "takedown": ["edge", "shift", "flag"], "flag_busy": ["flag"], "mobile": ["mobile"]}
+const SETTLE := 1.0                  # with the walk-through on, a thing set down this near to its mark goes there
 const LONG := {"walk": 16.0, "edge": 22.0, "shoulder": 26.0, "flag": 24.0, "shift": 22.0, "lane": 30.0, "mobile": 90.0}
 const STREETS := {"walk": ["side", "core", "collector", "minor", "local"], "edge": ["collector", "industrial", "local"], "shoulder": ["major"], "flag": ["collector", "industrial", "local", "minor"], "shift": ["minor"], "lane": ["major"], "mobile": ["major"]}
 const DUTY := {"flag": 200.0, "flag_busy": 270.0}
@@ -317,6 +318,7 @@ func raise_() -> void:
 		active.info.merge({"spot": 0, "t": 0.0})
 		return
 	zone = ZoneSite.lay(_scene, game.main.world, game.main.traffic, active.edge, active.side, active.s, shape(active, edge()), _corners() if active.app == "walk" else [])
+	zone.near = SETTLE
 	zone.exact = helper.on
 	zone.placed.connect(_placed)
 	zone.reached.connect(_reach)
@@ -447,7 +449,7 @@ func built() -> bool:
 
 
 func pack_job() -> Dictionary:
-	var d := {"job": Unfinished.slim(active), "city": {}, "stock": truck.stock.duplicate(), "mode": truck.mode, "tma": truck.tma}
+	var d := {"job": Unfinished.slim(active), "city": {}, "stock": truck.stock.duplicate(), "four": true, "mode": truck.mode, "tma": truck.tma}
 	if d.stock.has(hands.held):
 		d.stock[hands.held] = int(d.stock[hands.held]) + hands.count
 	if zone:
@@ -470,6 +472,8 @@ func unpack_job(d: Dictionary) -> bool:
 		zone.stay()
 	var i: Dictionary = active.info
 	truck.stock = d.stock.duplicate()
+	if active.app == "walk" and ZonePlan.gates(shape(active, edge())) > 1 and not d.get("four", false):
+		truck.stock.walk = int(truck.stock.walk) + 2     # from before a wide sidewalk took two at each end
 	for k: String in truck.stock:
 		truck._fill(k)
 	truck.mode = d.mode
@@ -553,7 +557,10 @@ func _clicked(tool: String, at: Vector3) -> void:
 	if not mine() or active.is_empty() or zone == null or not RoadHands.FULL.has(tool):
 		return
 	var to := (game.player.global_position - at) * Vector3(1, 0, 1)
-	zone.put(tool, at, to.normalized() if to.length() > 0.05 else -ahead_())
+	var n := zone.put(tool, at, to.normalized() if to.length() > 0.05 else -ahead_())
+	var say := zone.advice(n)
+	if say != "":
+		GameState.toast.emit(Keys.fill(say) + ".", "warn")
 	for text in zone.ordered:
 		if active.kind != "inspect":
 			blame(8, text)
@@ -757,7 +764,9 @@ func _work(delta: float) -> void:
 		return
 	if zone:
 		(game.main.traffic.obstacles as Array).append_array(zone.obstacles())
-		zone.show_marks(hands.held if zone.exact and RoadHands.FULL.has(hands.held) else "")
+		zone.guide = zone.exact
+		var hold := zone.exact and RoadHands.FULL.has(hands.held)
+		zone.show_marks(hands.held if hold else "", hands.aim() if hold else Vector3.INF)
 	var r := post()
 	if hands.held == "paddle":
 		hands.turned = move_toward(hands.turned, 0.0 if r == null or r.stop else PI, delta * 8.0)

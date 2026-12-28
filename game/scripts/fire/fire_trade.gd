@@ -539,6 +539,7 @@ func swap(d: Device) -> void:
 
 func _clean(d: Device) -> void:
 	_mark(d)
+	_puff(d, d.has_meta("dusty"))
 	if not d.has_meta("dusty"):
 		deed("cleaned", false)
 		GameState.toast.emit("The chamber was clean.", "info")
@@ -548,6 +549,51 @@ func _clean(d: Device) -> void:
 	active.proved.erase(d)
 	deed("cleaned", true)
 	GameState.toast.emit("A cloud of plaster dust comes out. Test it, and it'll be good for years.", "good")
+
+
+## What the air blows out of a detector: a grey cloud from a dusty one, a wisp from a clean one.
+## It drifts off and is gone in two seconds, and costs nothing once it has.
+func _puff(d: Device, dusty: bool) -> void:
+	if not d.is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.09, 0.09)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = Color(0.74, 0.71, 0.66, 0.5 if dusty else 0.16)
+	q.material = m
+	p.mesh = q
+	p.one_shot = true
+	p.explosiveness = 0.72
+	p.amount = 46 if dusty else 10
+	p.lifetime = 1.9 if dusty else 0.9
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.05
+	# Down from one on the ceiling, out into the room from one on a wall.
+	var to: Vector3 = game.player.global_position + Vector3(0, 1.5, 0) - d.global_position
+	p.direction = Vector3.DOWN if to.y < -0.5 or to.length() < 0.2 else Vector3(to.x, 0, to.z).normalized()
+	p.spread = 62.0
+	p.initial_velocity_min = 0.25
+	p.initial_velocity_max = 1.1 if dusty else 0.6
+	p.damping_min = 1.4
+	p.damping_max = 2.2
+	p.gravity = Vector3(0, -0.22, 0)
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 2.6
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	p.color_ramp = fade
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.top_level = true
+	d.add_child(p)
+	p.global_position = d.global_position + p.direction * 0.05
+	p.emitting = true
+	p.finished.connect(p.queue_free)
 
 
 ## Off the wall, a look at the terminals, and back.

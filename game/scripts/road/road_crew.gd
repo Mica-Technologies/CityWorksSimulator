@@ -705,7 +705,9 @@ func _clicked(tool: String, at: Vector3) -> void:
 		if zone == null:
 			GameState.toast.emit("This job doesn't need any. Work from the side of the road.", "warn")
 			return
-		zone.put(tool, at, (game.player.global_position - at).normalized() * Vector3(1, 0, 1))
+		var say := zone.advice(zone.put(tool, at, (game.player.global_position - at).normalized() * Vector3(1, 0, 1)))
+		if say != "":
+			GameState.toast.emit(Keys.fill(say) + ".", "warn")
 		hands.hit("cone", -10.0)
 		hands.count -= 1
 		if hands.count <= 0:
@@ -757,7 +759,9 @@ func _work(delta: float) -> void:
 	if zone and is_instance_valid(zone):
 		(game.main.traffic.obstacles as Array).append_array(zone.obstacles())
 		zone.mind(delta)
-		zone.show_marks(hands.held if RoadTruck.HOLDS.has(hands.held) else "")
+		zone.guide = helper.on
+		var hold := RoadTruck.HOLDS.has(hands.held)
+		zone.show_marks(hands.held if hold else "", hands.aim() if hold and zone.guide else Vector3.INF)
 
 
 func _look() -> void:

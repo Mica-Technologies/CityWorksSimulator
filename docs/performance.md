@@ -136,17 +136,24 @@ with them, counted without a screen (`tools/low_views.json`):
 - **On Low**, small things on the walls of a building are drawn to 21 or 35 metres instead of 30 or 50. With sun shadows on Low, nothing under a
   roof throws one.
 
-The part `low-budget` of `tools/test.mjs` counts these views again, and fails where one is more than a tenth over the 1.5 million.
+The part `low-budget` of `tools/test.mjs` counts these views again, and fails where one is more than a tenth over the 1.5 million. Mesa Quieta
+has views of its own, for whoever has built that map:
+`godot --headless --path game -- --auto=shots --shot=<repo>/tools/low_views_mesa.json --map=mesaquieta --quality=0 --tally=1 --most=1650`.
+The heaviest are the front of its headquarters (1,565) and of its hospital (1,537).
 
 Inside the largest buildings one can go into (`tools/inside_views.json`, the part `inside-budget`), counted the same way. What stands
 behind a wall is counted too: the count knows no walls.
 
 | View | Before | Now |
 |---|---:|---:|
-| `in_hospital` | 1,486 | 1,394 |
-| `in_mall` | 931 | 860 |
-| `in_school` | 2,051 | 1,559 |
-| `in_signals` | 1,208 | 1,149 |
+| `in_hospital` | 1,486 | 1,454 |
+| `in_mall` | 931 | 1,011 |
+| `in_school` | 2,051 | 1,730 |
+| `in_signals` | 1,208 | 1,212 |
+
+The column before was counted while the people were still on their way: a school has 150 of them, and it takes a few seconds until
+the last one is made. The count waits for all of them now, and there are the same people each time. With them the school was at
+1,928 until people indoors stopped throwing shadows farther than 25 metres off. No view may have more than 1,800.
 
 - **Trees** have a `name~far` as well, with half the leaf cards, each larger. A school at the edge of the woods has four thousand of them.
   All of a kind in a square change at once, so the way is measured from the outermost of them: none that is nearer than 100, 230 or 300 metres
@@ -236,6 +243,10 @@ hides in a long piece is mostly a search through all the walls or lamps of the b
 at what is near. What is left is furniture and devices that are drawn for the first time, up to 90 milliseconds each at
 that load.
 
+The shapes of furniture, doors, shop goods and trucks are worked out in script, corner by corner (`Props.Parts`, `StockKit`,
+`Solid`). Give each corner to the packed arrays by itself, with its type written down: a list made for every triangle costs
+a quarter to two fifths of the time again.
+
 Automated runs build a whole building in one frame; add `--patient` to measure what a player gets.
 
 ## Measuring
@@ -248,6 +259,9 @@ node tools/perf.mjs low
 It visits twenty-five places, each with its own hour, weather and seed, waits for everything to be there and watches for
 ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `medium` and `high` are the labels unless
 `--label=` says otherwise. A run takes about eight minutes, longer on High. `--quick=1` does three places in about one.
+
+Those places are on the first map. For Mesa Quieta there is a list of cameras:
+`godot --path game -- --auto=perf --map=mesaquieta --views=<repo>/tools/perf_views_mesa.json --quality=0 --label=mesa_low`.
 
 | Option | |
 |---|---|

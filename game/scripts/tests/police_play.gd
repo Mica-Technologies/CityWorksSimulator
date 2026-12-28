@@ -243,16 +243,18 @@ func from_(at: Vector3) -> Vector3:
 
 func press(at: Vector3, second := false) -> void:
 	var from := from_(at)
-	var hit := false
+	var hit: bool = not second and c.hands.rolling and await _from_here()
 	var id: String = c.helper.step.id
-	for i in 8:
+	for i in 24:
+		if hit:
+			break
 		await stand_by(at, from)
 		p._find()
 		hit = p.target != null and (p.target == c.helper.step.at if c.helper.step.get("at") is Usable else p.target.global_position.distance_to(at) < 1.1) and (p.target.second if second else p.target.act).is_valid()
 		if hit:
 			break
-		if i == 3:
-			await wait(2.0)    # somebody may be driving over it
+		if i % 8 == 3:
+			await wait(2.0 + i / 4.0)    # somebody may be driving over it, or waiting on it
 		if c.helper.step.is_empty() or c.helper.step.id != id:
 			return
 		from = at + (from - at).rotated(Vector3.UP, PI / 4.0)
@@ -260,6 +262,20 @@ func press(at: Vector3, second := false) -> void:
 	if hit:
 		(p.target.second if second else p.target.act).call()
 	await t.frames(1)
+
+
+## With the wheel on the ground every step counts. So a player whose crosshair meets a pole beside the car doesn't walk round
+## it: they point at another part of the car from where they stand.
+func _from_here() -> bool:
+	var u := c.helper.step.get("at") as Usable
+	if u == null:
+		return false
+	for z: float in [0.0, 1.0, -1.0, 2.0, -2.0]:
+		await look_at(u.to_global(Vector3(0, 0, z)))
+		p._find()
+		if p.target == u and u.act.is_valid():
+			return true
+	return false
 
 
 func obey(st: Dictionary) -> void:
@@ -276,11 +292,16 @@ func obey(st: Dictionary) -> void:
 			return
 		"stop", "go", "walk":
 			await look_at(at)
+			var late: bool = kind == "dark" and c.active.info.run > PoliceTrade.RUN - 25.0
+			if late:
+				# The power comes back in the very moment the key for GO goes down, which is the key for the keys as well.
+				c.active.info.run = PoliceTrade.RUN
 			await t.frames(2)
+			t.ok(not late or c.active.info.over, "%s: the power is back" % kind)
 			var tool: String = Kit.tool
-			await key("police_" + st.act[0])
+			await key("police_go" if late else "police_" + st.act[0])
 			if Kit.tool != tool:
-				t.ok(false, "%s: the key for %s picks a tool as well" % [kind, st.act[0]])
+				t.ok(false, "%s: the key for %s picks a tool as well: %s, directing %s, relieved %s, frozen %s" % [kind, st.act[0], Kit.tool, c.hands.directing, c.active.info.over, p.frozen])
 			if not seen.has(kind + st.act[0]):
 				await t.frames(12)
 				await once(st.act[0])

@@ -18,6 +18,8 @@ const LESSONS := {
 }
 
 
+var _lined := ""    # the curb the sweeper last stood lined up for
+
 func _init() -> void:
 	lessons = LESSONS
 
@@ -92,7 +94,10 @@ func _make() -> void:
 	var from: Vector3 = c.route.along(j, 0.0)[0]
 	var to := t.to_local(from)
 	# On it, or just short of it and pointed at it.
-	var here: bool = (at[1] < 3.2 or to.z < 0.0 and to.z > -16.0 and absf(to.x) < 2.5) and (-t.global_basis.z).dot(at[2]) > 0.7
+	# Once lined up, a little farther back still counts, so the step doesn't flip at the edge.
+	var reach := 20.0 if _lined == str(j.name) else 16.0
+	var here: bool = (at[1] < 3.2 or to.z < 0.0 and to.z > -reach and absf(to.x) < 2.5) and (-t.global_basis.z).dot(at[2]) > 0.7
+	_lined = str(j.name) if here else ""
 	if not here:
 		if t.driver == null and t.global_position.distance_to(from) > 60.0:
 			_add("drive", false, ["drive"], "Drive to %s." % j.name, "{map} shows which curbs are left. \"%s\" on the job page puts you at the start of the next one." % game.bikes.skip(), "", from)
@@ -234,7 +239,7 @@ func _closure(c: SweepCrew, s: StormWork) -> void:
 		_add("set_%s" % q.k, false, ["use"], "Set it up on the ring." if q.k != "ahead" else "Set the sign up on the ring, facing the drivers.", "" if q.k != "ahead" else "They have to know before they get here.", "", s._n.get("spot%d" % i))
 		return
 	var at: Vector3 = q.at if s.info().up[i] else q.home
-	if game.player.global_position.distance_to(at) > 75.0:
+	if away(75.0, "end%d" % i, game.player.global_position.distance_to(at)):
 		if c.truck.driver == null and c.truck.global_position.distance_to(at) > 75.0:
 			_add("drive", false, ["drive"], "Drive to %s." % c.active.spot, "\"%s\" on the job page takes you there." % game.bikes.skip(), "", at)
 			return

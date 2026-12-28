@@ -11,6 +11,7 @@ extends Handheld
 
 const SCREEN := Vector2(0.0665, 0.144)
 const PIXELS := Vector2i(430, 932)
+const WORK := ["Jobs", "Messages", "Calls", "Money"]      # nobody is after somebody who is only out for a stroll
 const APPS := [["Jobs", "report"], ["Map", "map"], ["Messages", "message"], ["Calls", "phone"], ["Weather", "cloud"], ["Money", "wallet"], ["You", "person"], ["Fuel", "fuel"], ["Camera", "camera"], ["Light", "lightbulb"]]
 
 ## Newest first: {from, text, at, unread}.
@@ -103,7 +104,6 @@ func put_away() -> void:
 func buzz() -> void:
 	_nudge = 0.5
 	_buzz.stream = _hum()
-	_buzz.volume_db = -14.0
 	_buzz.play()
 	if up and app in ["", "Messages"]:
 		show_app(app)
@@ -111,6 +111,8 @@ func buzz() -> void:
 
 static func _hum() -> AudioStreamWAV:
 	var w := AudioStreamWAV.new()
+	w.resource_name = "phone_buzz"
+	var g := Loudness.gain("phone_buzz")
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = 22050
 	var n := 22050 * 7 / 10
@@ -119,7 +121,7 @@ static func _hum() -> AudioStreamWAV:
 	for i in n:
 		var t := i / 22050.0
 		var on := 1.0 if t < 0.24 or t > 0.36 and t < 0.6 else 0.0
-		d.encode_s16(i * 2, int(9000.0 * on * (sin(t * TAU * 172.0) + 0.4 * sin(t * TAU * 344.0) + 0.2 * sin(t * TAU * 520.0)) / 1.6))
+		d.encode_s16(i * 2, int(clampf(g * 0.28 * on * (sin(t * TAU * 172.0) + 0.4 * sin(t * TAU * 344.0) + 0.2 * sin(t * TAU * 520.0)) / 1.6, -1.0, 1.0) * 32000.0))
 	w.data = d
 	return w
 
@@ -168,6 +170,7 @@ func show_app(name_: String) -> void:
 		"Messages": _messages(v)
 		"Calls": _calls(v)
 		"Phone": _own(v)
+		"Reader": game.crew.pages.tab("Reader", v)   # the parking officer's, which goes where the officer goes
 		"Weather": _weather(v)
 		"Money": _money(v)
 		"You": _you(v)
@@ -301,8 +304,8 @@ func _home(v: VBoxContainer) -> void:
 	g.add_theme_constant_override("h_separation", 12)
 	g.add_theme_constant_override("v_separation", 18)
 	v.add_child(g)
-	for q: Array in APPS:
-		if q[0] == "You" and not game.upkeep.on() or q[0] == "Fuel" and not game.fueling.on():
+	for q: Array in APPS + ([["Reader", "report"]] if game.crew and "Reader" in game.crew.tabs() else []):
+		if q[0] == "You" and not game.upkeep.on() or q[0] == "Fuel" and not game.fueling.on() or game.roaming and q[0] in WORK:
 			continue
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -349,6 +352,8 @@ func _jobs(v: VBoxContainer) -> void:
 				show_app("Jobs"), true)
 		return
 	b.add_child(UI.label(a.title, 24, UI.TEXT, true))
+	if game.crew and "Reader" in game.crew.tabs():
+		_button(b, "Open the reader", func() -> void: show_app("Reader"), true)
 	_say(b, a.place, 17, UI.MUTED)
 	_say(b, "“%s”" % a.text, 18)
 	if a.get("bike", "") != "":
@@ -393,6 +398,9 @@ func _jobs(v: VBoxContainer) -> void:
 
 
 func _map(v: VBoxContainer) -> void:
+	if game.roaming:
+		(game.crew.pages as RoamPages).map(v, _roam_say, _roam_press, put_away)
+		return
 	var m := StreetMap.new(game)
 	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(m)
@@ -403,6 +411,17 @@ func _map(v: VBoxContainer) -> void:
 		m.centre((here + a.at) / 2.0, clampf(360.0 / maxf(300.0, here.distance_to(a.at)), 0.05, 0.5))
 	else:
 		m.centre(here)
+
+
+func _roam_say(v: Control, text: String) -> Label:
+	return _say(v, text, 17, UI.MUTED)
+
+
+## As wide as its words, for several in a row.
+func _roam_press(v: Control, text: String, act: Callable, main := false) -> Button:
+	var b := _button(v, text, act, main)
+	b.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return b
 
 
 func _messages(v: VBoxContainer) -> void:
@@ -443,6 +462,9 @@ func _weather(v: VBoxContainer) -> void:
 	var c := _card(v)
 	c.add_child(UI.label("Snow" if sky.snowing > 0.0 else "Drizzle" if sky.drizzling() else ["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
 	_say(c, "%s, now" % game.main.map.name, 17, UI.MUTED)
+	if game.roaming:
+		(game.crew.pages as RoamPages).sky(_scroll(v), _roam_say, _roam_press)
+		return
 	_say(v, "Sunrise and sunset change what drivers see. Low sun blinds cameras that face it.", 16, UI.MUTED)
 
 

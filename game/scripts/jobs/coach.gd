@@ -66,10 +66,14 @@ const TELLS := {
 	"relay_open": "RED FAIL on two channels at once, and the controller had asked for both reds. Two load switches don't fail in the same second. What those two channels share is one flash transfer relay.",
 	"supply_weak": "The monitor had stored one 24 volt fault after another, and each cleared itself. The supply gave its 24 volts cold and sank below 20 as it warmed up.",
 	"walk_led": "The rest of the walk signals on that phase worked, so the load switch and the wires were good and one module was dead.",
+	"walk_half": "One half of it still lit, so the signal had power and its own module was bad. The hand and the walking person are two lights in one module.",
+	"count_dark": "The hand flashed and the numbers beside it stayed dark. Nothing in the cabinet runs the numbers: they come from the module itself.",
+	"count_wrong": "The controller's time to cross was right, and the numbers ran out before it. The module counts by itself, and this one counted wrong.",
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
-	"button_dead": "Pressing the button never brought up a call on the controller's PED CALL row.",
-	"button_stuck": "The PED CALL row showed a call all the time, with nobody at the button.",
+	"button_dead": "Pressing it brought no call. The voltage was there at the button and didn't drop when it was pressed, so the wire was good and the contact wasn't.",
+	"button_wire": "The cabinet sent out its voltage for the buttons, and none of it got to this one. The button itself was fine.",
+	"button_stuck": "The PED CALL row showed a call all the time, with nobody at the button. The voltage only came back with that button's wire off.",
 	"clock": "The plan for each time of day was right. The controller's clock was wrong, so it ran them at the wrong hours.",
 	"yellow": "The controller's own database check showed a yellow and red shorter than the speed and the width of the crossing need.",
 	"ped": "The database check showed less clearance time than the crossing's length divided by 3.5 feet a second.",
@@ -100,6 +104,9 @@ var step := {}                      # the step to do now; empty when there is no
 var known: Array[String] = []       # what has been worked out so far
 var _seen := {}
 var _job := {}
+var _here := false                  # at the signal, until they are a good way off again
+var _off := false                   # a way off from the cabinet
+var _side := 1.0                    # the side of the truck the mark is on
 var _n := 0                         # deeds looked at
 var _t := 0.0
 var _fault := ""
@@ -137,6 +144,7 @@ func _process(delta: float) -> void:
 	if not is_same(j, _job):
 		_job = j
 		_seen = {}
+		_here = false
 		_n = 0
 		_fault = ""
 		_fault_ch = []
@@ -199,6 +207,11 @@ func _watch() -> void:
 		_seen["v:" + p] = true
 		if p.begins_with("field:") and c.filtered_v() < 80.0:
 			_seen["ohm:" + p] = true
+	if pl.reading != "" and pl.target and pl.target.info.has("point"):
+		var at := Usable.say(pl.target.info.point)
+		_seen["v:" + at] = true
+		if at.begins_with("button:") and s.unhooked.has(int(at)):
+			_seen["loose:" + at] = true
 	var cab := _cab()
 	if cab and _near_ctl():
 		_seen["page:" + cab.panel.path] = true
@@ -234,7 +247,17 @@ func refresh() -> void:
 
 ## Where the step's place is in the world, or null.
 func where() -> Variant:
-	return place(step.act[1]) if not step.is_empty() and step.act.size() > 1 else null
+	if step.is_empty() or _job.is_empty():
+		return null
+	var at: Variant = place(step.act[1]) if step.act.size() > 1 and str(step.act[1]) != "" else null
+	if at != null or step.act[0] == "report":
+		return at
+	if step.act[0] == "go" or not _here or _cab() == null:
+		return (_job.site as SignalSite).at + Vector3(0, 1.4, 0)
+	# A step with no place, from a way off: to the cabinet, where the work begins.
+	var c: Variant = place("cab:door")
+	_off = c != null and game.player.global_position.distance_to(c) > (18.5 if _off else 25.0)
+	return c if _off else null
 
 
 func place(id: String) -> Variant:
@@ -248,12 +271,11 @@ func place(id: String) -> Variant:
 		return game.bikes.bike.global_position + Vector3(0, 0.9, 0)
 	if rest == "bins":
 		var tr := game.truck
-		var near: Variant = null
-		for x: float in [-1.12, 1.12]:
-			var at := tr.global_transform * Vector3(x, 1.25, 1.2)
-			if near == null or at.distance_to(game.player.global_position) < (near as Vector3).distance_to(game.player.global_position):
-				near = at
-		return near
+		# The side they are on, and not the other as soon as they pass behind it.
+		var x := tr.to_local(game.player.global_position).x
+		if absf(x) > 0.5:
+			_side = signf(x)
+		return tr.global_transform * Vector3(1.12 * _side, 1.25, 1.2)
 	return game.truck.global_transform * Vector3(0, 1.2, 3.75)
 
 
@@ -276,6 +298,7 @@ func how() -> String:
 		"use": return "Point at it, {use}" if pl.close_up == null else "Click it"
 		"look": return "Point at it, {use} to look closely"
 		"hold": return "Point at it, hold {work}"
+		"unhook": return "{meter} for the meter, then point at it and hold {work}"
 		"meter": return "{meter} for the meter, then point at it"
 		"key": return "Click the key, or use the keyboard"
 		"fetch" when id == "truck:bag": return "Point at the bike, hold {work}"
@@ -306,7 +329,8 @@ func _make() -> void:
 	var s: SignalSite = _job.site
 	var pl := game.player
 	var far := Vector2(s.at.x - pl.global_position.x, s.at.z - pl.global_position.z).length()
-	if far > 90.0 or _cab() == null:
+	_here = far <= 90.0 * (CrewCoach.SLACK if _here else 1.0)
+	if not _here or _cab() == null:
 		_add("go", false, ["go"], "Go to %s." % s.d.name, "The box at the top left shows how far and which way. You can skip the drive from the tablet ({tablet}).")
 		return
 	if _job.kind == "inspect":
@@ -315,10 +339,12 @@ func _make() -> void:
 			_finish(s, s.cab)
 		return
 	if game.jobs.mended(_job) and s.dead_lamps().is_empty() and s.fallen.is_empty() and Jobs._parts_in(s.cab):
+		for pj: int in s.unhooked:
+			_add("hook", false, ["unhook", "view:button:%d" % pj], "Hook this button's wire back up.", "Until then nobody can call the walk with it.")
 		_finish(s, s.cab)
 		return
 	if lesson == "cabinet":
-		_read("walk", "", "Walk with {move}, look with {look_with}, {run} to run.", "The orange ring shows where to go or what to touch. {coach} hides and shows this help. The checklist on the left shows what's needed before you can close the call.")
+		_read("walk", "cab:door", "Walk with {move}, look with {look_with}, {run} to run.", "The orange ring shows where to go or what to touch. {coach} hides and shows this help. The checklist on the left shows what's needed before you can close the call.")
 	call("_" + _job.kind, s, s.cab)
 	_put_back(s.cab)
 
@@ -472,13 +498,13 @@ func _booting(act: Array, why: String) -> String:
 
 # ---------------------------------------------------------------- truck and bucket
 
-func _reach(at: Vector3, what: String) -> void:
+func _reach(at: Vector3, what: String, else_ := "") -> void:
 	var tr := game.truck
 	if tr.kind == "crew":
 		tr.too_high = at
 		_add("reach", false, ["drive", "truck:bins"], "Get the bucket truck.", "The pickup doesn't have a bucket. On the Jobs page you can have the bucket truck brought, or swap at the shop.")
 		return
-	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it.")
+	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it." + else_)
 	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.")
 
 
@@ -663,6 +689,35 @@ func _walk_led(s: SignalSite, c: Cabinet) -> void:
 	_led(s, c)
 
 
+func _walk_half(s: SignalSite, _c: Cabinet) -> void:
+	_walk_module(s, "Find the walk signal that goes blank, and watch it through a full cycle.", "One half never lights: the hand or the walking person. The other half does, so it has power. Both are in one module, so you change the whole thing.")
+
+
+func _count_dark(s: SignalSite, _c: Cabinet) -> void:
+	_walk_module(s, "Find the walk signal with no numbers, and watch it while the hand flashes.", "The hand flashes, so it has power. The cabinet sends no numbers. The module makes them itself, so it's the module.")
+
+
+func _count_wrong(s: SignalSite, _c: Cabinet) -> void:
+	_read("early", "view:mod:%d" % _bad_walk(s), "Find the walk signal whose numbers run out first, and watch it while the hand flashes.", "It gets to zero and the hand goes on flashing. Either the time to cross is set wrong, or this one counts wrong. The controller can tell you which.", "The numbers get to zero before the hand stops flashing.")
+	_open()
+	_page("check", "check", "Open the controller's DATABASE CHECK.", "If the time to cross were too short, it would be listed here.")
+	_read("good", "cab:ctl", "Nothing is listed.", "The timing is right, and the other end counts right with the same timing. The numbers are made in the module itself, so the module is bad.", "The time to cross is right in the controller.")
+	_walk_module(s)
+
+
+func _bad_walk(s: SignalSite) -> int:
+	return s.dead_lamps()[0] if not s.dead_lamps().is_empty() else 0
+
+
+func _walk_module(s: SignalSite, see := "", why := "") -> void:
+	var i := _bad_walk(s)
+	if see != "":
+		_read("see", "view:mod:%d" % i, see, why)
+	_fetch(s.part_of(i), false)
+	_add("pull", s.lamps[i].bad == "out", ["hold", "view:mod:%d" % i], "Take the bad module out.")
+	_add("fit", false, ["hold", "view:mod:%d" % i], "Put in the new one.")
+
+
 func _contactor(_s: SignalSite, _c: Cabinet) -> void:
 	_read("see", "view:near", "Look at the signal.", "All flash. The caller saw it try to start, go dark for a blink, and drop back to flash.")
 	_open()
@@ -798,14 +853,32 @@ func _turned(s: SignalSite, _c: Cabinet) -> void:
 
 
 func _button_dead(s: SignalSite, _c: Cabinet) -> void:
+	var pj := _no_call(s)
+	_add("volts", _seen.has("v:button:%d" % pj), ["meter", "view:button:%d" % pj], "Hold the meter on the button's wire.", "The cabinet sends a small voltage out to every button. If it gets here, the wire is good.")
+	_read("so", "view:button:%d" % pj, "About %d volts, and it stays there when you press." % s.rest_volts(), "A good button pulls it down to almost nothing for as long as it's pressed. This one's contact never closes.", "The wire is good. The button's contact doesn't close.")
+	_fetch("push_button", false)
+	_add("fix", false, ["hold", "view:button:%d" % pj], "Change the button.")
+
+
+## The press that brings no call. Returns the button.
+func _no_call(s: SignalSite) -> int:
 	var pj: int = s.stuck_button.keys()[0]
 	var ph := int(s.d.peds[pj].phase)
 	_add("press", _seen.has("pressed"), ["use", "view:button:%d" % pj], "Press the button the caller reported.", "The controller should get a call for the walk on phase %d." % ph)
 	_open()
 	_page("status", "status", "Open the controller's status page.", "Pedestrian calls show here as they come in.")
 	_read("none", "cab:ctl", "There's no P under phase %d." % ph, "A good button leaves a call here until the walk is served. This one left nothing, so the press never got through.", "Pressing the button brings no call for phase %d." % ph)
-	_fetch("push_button", false)
-	_add("fix", false, ["hold", "view:button:%d" % pj], "Change the button.")
+	return pj
+
+
+func _button_wire(s: SignalSite, _c: Cabinet) -> void:
+	var pj := _no_call(s)
+	var ph := int(s.d.peds[pj].phase)
+	_add("out", _seen.has("v:walk:%d" % ph), ["meter", "cab:walks/%d" % ph], "Meter the button terminal for phase %d." % ph, "The buttons' wires come in here. The cabinet puts about %d volts on them, and a press pulls that down." % s.rest_volts(), "The cabinet sends out its voltage for the buttons.")
+	_add("volts", _seen.has("v:button:%d" % pj), ["meter", "view:button:%d" % pj], "Now meter the wire at the button.", "If the same voltage gets here, the button is bad. If not, it's the way here.")
+	_read("so", "view:button:%d" % pj, "Nothing gets here.", "It leaves the cabinet and never arrives. The other buttons still work, so the break is in this one's own wire, where it's joined behind the button. A new button wouldn't help.", "The voltage never gets to the button: its wire is broken.")
+	_fetch("splice", false)
+	_add("fix", false, ["hold", "view:button:%d" % pj], "Mend the wire.")
 
 
 func _button_stuck(s: SignalSite, _c: Cabinet) -> void:
@@ -814,6 +887,10 @@ func _button_stuck(s: SignalSite, _c: Cabinet) -> void:
 	_open()
 	_page("status", "status", "Open the controller's status page.", "Somebody, or something, is calling for the walk. See which.")
 	_read("p", "cab:ctl", "There's always a P under phase %d." % ph, "It comes straight back after every walk, with nobody at the curb. A button on that crossing is stuck in.", "Phase %d has a walk call that never clears." % ph)
+	_add("out", _seen.has("v:walk:%d" % ph), ["meter", "cab:walks/%d" % ph], "Meter the button terminal for phase %d." % ph, "At rest it has about %d volts, and a press pulls it down to almost nothing. It's down now, with nobody there." % s.rest_volts(), "Something holds the button wires of phase %d down." % ph)
+	_add("off", s.unhooked.has(pj) or _seen.has("loose:button:%d" % pj), ["unhook", "view:button:%d" % pj], "Take the wire off the button that looks pushed in.", "All the buttons for phase %d share one circuit, so they all read the same. Take them off one at a time." % ph)
+	_add("up", _seen.has("loose:button:%d" % pj), ["meter", "view:button:%d" % pj], "Meter the wire you took off.", "If the voltage comes back, this was the one. If it stays down, hook it up again and try the next.")
+	_read("so", "view:button:%d" % pj, "It's back up to about %d volts." % s.rest_volts(), "With this button off the circuit, nothing holds it down anymore.", "With this button's wire off, the voltage comes back.")
 	_fetch("push_button", false)
 	_add("fix", false, ["hold", "view:button:%d" % pj], "Change the button that's stuck.")
 
@@ -827,7 +904,7 @@ func _pole(s: SignalSite, _c: Cabinet) -> void:
 		_open()
 	_add("dead", not s.pole_live(pi) or not down, ["use", "cab:breaker:signal"], "Open the SIGNAL breaker.", "Now the wires on the ground are dead. The intersection is dark, which is better than a live wire on the ground.", "The field wires are dead.")
 	_add("cut", not down, ["hold", "view:fallen:%d" % pi], "Cut the wires and clear away the pole.")
-	_reach(at, "foundation")
+	_reach(at, "foundation", "" if game.bikes.by_bike() else " Or point at the foundation and hold {work}, and the truck is brought there.")
 	_add("fix", false, ["hold", "view:stump:%d" % pi], "Set the new pole on the old foundation.", "The bolts are still good. The poles are made to break away and leave them behind.")
 
 
@@ -1078,6 +1155,23 @@ func _left_wrong(s: SignalSite, cab: Cabinet3D) -> void:
 		_longer(s)
 
 
+## The test of the railroad's wire. Whatever keeps one from running or from counting is said, and not only asked for again.
+func _rail_test(s: SignalSite, c: Cabinet) -> void:
+	var ctl := s.ctl
+	if c.mode != Cabinet.NORMAL or ctl.state != Controller.RUN or ctl.stop_time:
+		_add("start", false, ["wait"], "Wait for the signal to run again.", "It's still in flash or starting up. A test only shows something once the signal is running.")
+	elif not s.rail.is_empty() and s.rail.call and not _job.info.has("calm"):
+		_add("train", false, ["wait"], "There's a train now. Wait for it to pass.", "The signal has to be back to normal first. Then you can see a new call begin.")
+	elif ctl.rail_test > 0.0 and not _job.info.has("calm"):
+		_enter("end", "preempt", "RAIL TEST", "", false, "End this RAIL TEST. Then start a new one.", "It began before you changed the relay, so it doesn't show that the repair works.")
+	elif not _job.info.has("calm"):
+		_add("calm", false, ["wait"], "Wait a moment for the controller to let the last call go.", "A test shows something only if it begins after that.")
+	elif ctl.rail_test > 0.0:
+		_add("test", false, ["wait"], "Watch the test: first the green toward the main road, to clear the track. Then the main road alone.", "Never leave a railroad preempt without seeing it run.")
+	else:
+		_enter("test", "preempt", "RAIL TEST", "", false, "Start a RAIL TEST from the PREEMPT page.", "Never leave a railroad preempt without seeing it run.")
+
+
 func _finish(s: SignalSite, c: Cabinet) -> void:
 	var cab := _cab()
 	var j := game.jobs
@@ -1107,10 +1201,7 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 		_add("test", false, ["use", "cab:evp"] if s.ctl.pre == 0 else ["wait", "cab:evp"], "Press TEST on the preemption card, and watch the street.", "It makes the same call a fire engine would. The other street gets its yellow, then the called one goes green.")
 	if _job.kind.begins_with("rail") and not _job.info.has("tested"):
 		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
-		if s.ctl.rail_test > 0.0:
-			_add("test", false, ["wait"], "Watch the test: first the green toward the main road, to clear the track. Then the main road alone.", "Never leave a railroad preempt without seeing it run.")
-		else:
-			_enter("test", "preempt", "RAIL TEST", "", false, "Start a RAIL TEST from the PREEMPT page.", "Never leave a railroad preempt without seeing it run.")
+		_rail_test(s, c)
 	if _job.kind in Jobs.IN_FLASH and not _job.info.has("flashed"):
 		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
 		_add("test", false, ["use", "cab:sw:SIGNALS"] if not c.sw.flash else ["wait"], "Put SIGNALS on FLASH again and watch every light.", "Both lamps on the flasher should blink in turn, and every street should have a flashing light.")

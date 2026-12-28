@@ -68,6 +68,8 @@ func _process(delta: float) -> void:
 
 ## When the career was last saved, for the pause page. Nothing where nothing is kept.
 func ago() -> String:
+	if game.roaming:
+		return "Nothing is saved in free roam."
 	if game.work.practice:
 		return "Practice isn't saved."
 	if _last < 0:
@@ -360,9 +362,22 @@ func _finish() -> void:
 
 
 func _back() -> void:
+	_stand_truck()
 	if _resumed != "":
 		GameState.toast.emit("You're back on your call: %s. It's just as you left it." % _resumed.to_lower(), "info")
 	_resumed = ""
+
+
+## The paving around a building comes with it, some seconds after the truck: until somebody drives off, the truck is set
+## down on what lies there now.
+func _stand_truck() -> void:
+	var tr := game.truck
+	var at := tr.global_position
+	for i in 30:
+		await game.get_tree().create_timer(0.05 if i == 0 else 0.5, false).timeout
+		if game.truck != tr or not is_instance_valid(tr) or not tr.is_inside_tree() or tr.driver != null or ((tr.global_position - at) * Vector3(1, 0, 1)).length() > 0.05:
+			return
+		tr._settle(1.0)
 
 
 ## It cannot be put back as it was: the call is on the list again, and the parts are in the truck.
@@ -418,7 +433,7 @@ static func _take_out(from: Variant, into: Array[Dictionary], most: int) -> void
 static func pack_job(j: Dictionary, signals := false) -> Dictionary:
 	if signals:
 		# What is wrong at a signal is put in when the call is taken, so this is all there is to it.
-		return {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)} if Jobs.kinds().has(j.kind) else {}
+		return {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)} if Jobs.KINDS.has(j.kind) else {}
 	var d := j.duplicate()
 	for k: String in ["uid", "desk"]:
 		d.erase(k)
@@ -430,7 +445,7 @@ func unpack_job(work: Node, q: Variant) -> Dictionary:
 	if not q is Dictionary or not q.has("kind"):
 		return {}
 	if work is Jobs:
-		if not Jobs.kinds().has(q.kind):
+		if not Jobs.KINDS.has(q.kind):
 			return {}
 		for s in game.signals.sites:
 			if s.id == int(q.get("site", -1)):
@@ -489,7 +504,7 @@ func go_back() -> bool:
 	if out:
 		if w.get("pickup", false) == true:
 			game.truck.be_pickup()
-		await game._travel("Back where you left off", t[0], false, func() -> Array: return t)
+		await game._travel("Back where you left off", t[0], false, _room_at.bind(t))
 	# Off on the bicycle, with the truck left standing where it was.
 	var b := _rode()
 	if b.is_empty():
@@ -502,6 +517,15 @@ func go_back() -> bool:
 	game.player.velocity = Vector3.ZERO
 	cover.queue_free()
 	return true
+
+
+## The truck stood there, so no parked car can have stood in the same place: one that had made way for it is parked there
+## again by now, and the truck would come down on its roof.
+func _room_at(t: Array) -> Array:
+	if game.main.world.clear_parked(Transform3D(Basis.looking_at(t[1]), t[0]), Vector2(4.2, game.truck._needs() * 2.0 + 3.0)) > 0:
+		await game.get_tree().physics_frame
+		await game.get_tree().physics_frame
+	return t
 
 
 ## Where the player was on the bicycle when the game was left, or [].

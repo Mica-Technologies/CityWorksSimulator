@@ -605,6 +605,16 @@ func _road_work() -> void:
 	mi.multimesh = mm
 	root.add_child(mi)
 	mi.global_transform = Transform3D(Basis.looking_at(WorkZone.heading(e, s0 + 9.0), Vector3.UP), WorkZone.spot(w, e, s0 + 9.0, 2.6))
+	var body := StaticBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.2, 2.4, Vehicles.LENGTH.truck)
+	cs.shape = box
+	cs.position.y = 1.4
+	body.add_child(cs)
+	mi.add_child(body)
 	for i in 2:
 		var h := PoliceFigure.make("worker", int(active.seed) + i)
 		h.word = Officer.STOP
@@ -819,8 +829,6 @@ func _keep_there() -> void:
 		return
 	if _broken not in t.cars:
 		_broken = PoliceShare.put_car(t, _put_)
-	for k: float in [-0.3, 0.0, 0.3]:
-		(t.obstacles as Array).append([_broken.pos + _broken.dir * _broken.length * k, 0.95, true, _broken])
 
 
 func _work(delta: float) -> void:
@@ -926,6 +934,8 @@ func _relieved() -> void:
 
 
 func _leave_post() -> void:
+	if directing:
+		hands.relieved = 1.0
 	directing = false
 	_by_hand(false)
 	post.stop()
@@ -1333,8 +1343,10 @@ func _begins(k: int) -> Vector3:
 	var at := _first_mark(k)
 	# Back down its own lane. Straight away from the car could be sideways, over the curb and into a wall.
 	var back := _came_from(k)
+	# With three cars in a row both of the places can come to lie behind the last, and one ring would hide the other.
+	var other: Vector3 = active.info.get("begin", {}).get(1 - k, Vector3.ONE * 1.0e6)
 	for i in 40:
-		if not _covered(at):
+		if not _covered(at) and ((at - other) * Vector3(1, 0, 1)).length() > 1.4:
 			break
 		at += back * 0.5
 	at = _drop(at)

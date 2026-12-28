@@ -57,12 +57,14 @@ func _settings() -> void:
 	_on(Maps.FIRST)
 	ok(Maps.city() == "Merrimack" and MedicTrade.hospital() == "Millyard General" and Maps.agency("power", "") == "Millrace Power", "the first map has its own names")
 	ok(Maps.offers("snow") and Maps.here().trades.size() == 20, "and every trade")
+	ok("frozen" in EngineData.causes("pipe"), "and pipes that freeze")
 	ok(["Duskmere", "Quillgate", "Fernhollow"].all(func(q: String) -> bool: return Maps.here().fuel.has(q)), "and its fuel brands")
 	ok(Incidents.CALLS.keys().all(Incidents.fits), "and every type of call")
 	_on(OTHER)
 	ok(Maps.city() == TOWN and MedicTrade.hospital() == "Tarrowby Clinic" and Maps.agency("power", "") == "Skerrin Electric" and TransferStation.title() == "Tarrowby Transfer Station", "the other map has others")
 	ok(Maps.agency("cell", "Phone company") == "Phone company", "a name that a map lacks is a plain one")
 	ok(not Maps.offers("snow") and not Maps.offers("metro") and Maps.offers("road"), "and fewer trades")
+	ok("frozen" not in EngineData.causes("pipe") and "ladder" in EngineData.causes("pipe"), "and no pipe that froze, where there is no winter")
 	ok(Incidents.fits("pothole") and Incidents.fits("crash_angle") and Incidents.fits("flash") and Incidents.fits("tow_away") and not Incidents.fits("sick") and not Incidents.fits("water_main"), "and only the calls that somebody there can answer")
 	ok(Maps.here().climate.high > 100.0 and FuelStation.brand("Wicklebrook Fuel")[0] == "#6b3f1d" and FuelStation.brand("Nobody")[0] == FuelStation.PLAIN[0], "and its own weather and colors")
 	ok(Maps.yours("Engine") == "Engine 71" and Maps.home_of("Engine 71") == "firehouse" and Maps.at("dpw") == "street_yard" and Maps.home_of("Road 6") == "street_yard", "and its own units and stations")
@@ -158,6 +160,7 @@ func _packs() -> void:
 	Maps.playing = OTHER
 	ok("Choose another map first" in MapPacks.install(pack, going), "nobody takes the city from under the player")
 	Maps.playing = Maps.FIRST
+	_own_voice(to)
 	# What is no map, or not all of one.
 	var whole := FileAccess.get_file_as_bytes(pack)
 	var w := FileAccess.open(dir.path_join("cut.citymap"), FileAccess.WRITE)
@@ -183,6 +186,25 @@ func _packs() -> void:
 	MapPacks.also_known = []
 	MapPacks._remove(Maps.home)
 	Maps.home = "user://maps"
+
+
+## The street names that come with a map of its own are heard, and without them the desk still talks. `to` is a map's folder.
+func _own_voice(to: String) -> void:
+	var was := [Maps._open, Maps._of]
+	Maps._open = Maps.read(to)
+	Maps._of = Maps.playing
+	var bank := PhraseBank.new()
+	ok(bank.open(OTHER) and not bank.places and bank.has("police", "There are wires on the ground. Use caution."), "a map with no recordings leaves only its places out")
+	# Those of the first map stand in for them.
+	for q: Array in [[".bank", "voice.bin"], [".json", "voice.json"]]:
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(PhraseBank.DIR.path_join(Maps.FIRST) + q[0]), to.path_join(q[1]))
+	bank = PhraseBank.new()
+	var place: String = "" if not bank.open(OTHER) else bank._clips.police.keys().filter(func(t: String) -> bool: return bank._clips.police[t][0] == OTHER)[0]
+	ok(bank.places and bank.stream("police", place) != null, "those that come with a map are opened from its folder: %s" % place)
+	for f: String in ["voice.bin", "voice.json"]:
+		DirAccess.remove_absolute(to.path_join(f))
+	Maps._open = was[0]
+	Maps._of = was[1]
 
 
 ## What an installation has left behind.

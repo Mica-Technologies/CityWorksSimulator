@@ -30,9 +30,14 @@ var _zoom := 1.0
 var _hold_done := false
 var _step_t := 0.0
 var _feet := AudioStreamPlayer.new()
+var _foot := 0
+var ground_at := Callable()          # what the ground is made of at a place: see Game.ground_at
 var _torch := SpotLight3D.new()
 var pushed := false                 # something has just been used, for those who play along
 var low := false                    # crouching
+var _stay_low := false              # crouch was tapped twice: stays down until it is tapped again, or you jump
+var _low_tap := -1.0                # when crouch was last pressed, seconds
+const TWICE := 0.35                 # two presses of crouch within this are a double tap
 var _eye := EYE
 ## The building the player is in or beside, when it has a life of its own, and what they carry there.
 var map_builder: MapBuilder
@@ -255,23 +260,33 @@ func step_back() -> void:
 # ---------------------------------------------------------------- every frame
 
 func _physics_process(delta: float) -> void:
+	if truck or bike:
+		_stay_low = false
 	if truck or bike or not perch.is_empty() or close_up or frozen or _stun > 0.0:
 		if not perch.is_empty():
 			global_position = perch.at
 		velocity = Vector3.ZERO
 		return
+	var rose := false
 	var w := Vector2.ZERO
 	if not GameState.automated or GameState.args.has("auto"):
 		w = Vector2(Input.get_axis("left", "right"), Input.get_axis("forward", "back"))
 	if not GameState.automated:
-		low = Input.is_action_pressed("crouch")
+		if Input.is_action_just_pressed("crouch"):
+			var now := Time.get_ticks_msec() / 1000.0
+			_stay_low = not _stay_low and now - _low_tap < TWICE
+			_low_tap = now
+		if Input.is_action_just_pressed("jump") and _stay_low:
+			_stay_low = false
+			rose = true   # this press only stands you up
+		low = _stay_low or Input.is_action_pressed("crouch")
 	var fast := Input.is_action_pressed("run") and not low
 	var want := (basis * Vector3(w.x, 0, w.y)).normalized() * (RUN * pep if fast else (WALK * 0.5 if low else WALK)) * minf(1.0, w.length())
 	var k := minf(1.0, delta * (11.0 if is_on_floor() else 1.5))
 	velocity.x = lerpf(velocity.x, want.x, k)
 	velocity.z = lerpf(velocity.z, want.z, k)
 	if is_on_floor():
-		if Input.is_action_just_pressed("jump"):
+		if Input.is_action_just_pressed("jump") and not rose:
 			velocity.y = 3.6
 	else:
 		velocity.y -= 9.8 * delta
@@ -286,10 +301,25 @@ func _physics_process(delta: float) -> void:
 	_step_t += pace * delta
 	if _step_t > (1.5 if not fast else 2.1) and is_on_floor():
 		_step_t = 0.0
-		_feet.stream = Sounds.step()
-		_feet.volume_db = -17.0
-		_feet.pitch_scale = randf_range(0.88, 1.12)
-		_feet.play()
+		_step(pace)
+
+
+## One footstep: never the same twice in a row, softer the slower you go and when you crouch.
+func _step(pace: float) -> void:
+	_foot = (_foot + randi_range(1, 2)) % 3
+	_feet.stream = Sounds.step(underfoot(), _foot)
+	_feet.pitch_scale = randf_range(0.94, 1.06)
+	_feet.volume_db = lerpf(-5.0, 0.0, clampf(pace / RUN, 0.0, 1.0)) - randf_range(0.0, 2.0) - (4.0 if low else 0.0)
+	_feet.play()
+
+
+## What they walk on, as far as the city knows: the back of a truck, a floor, snow, grass, or gravel. All else is pavement.
+func underfoot() -> String:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().y > 0.7 and (c.get_collider() is AnimatableBody3D or c.get_collider() is CharacterBody3D):
+			return "metal"
+	return ground_at.call(global_position) if ground_at.is_valid() else "pavement"
 
 
 ## Another player's truck, a car or a wreck may come to stand right where the player is. The shortest way out of it
@@ -399,11 +429,31 @@ func _find() -> void:
 	if close_up and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		d = cam.project_ray_normal(get_viewport().get_mouse_position())
 	aim(a, d)
+	if target == null and life and Kit.tool == "keys" and d.y > 0.25:
+		_aim_near(a, d)
 	if life and Kit.tool == "light":
 		reading = life.lux(a, d)
 	if target != was:
 		held = 0.0
 		_hold_done = false
+
+
+## A detector on a ceiling is a small thing to hit from the floor, and the tester's cup is wider than the detector. So with
+## the tester up and nothing under the crosshair, whatever device is within a few degrees of it counts. Eight more rays,
+## only while looking up with the tester in the hand.
+func _aim_near(a: Vector3, d: Vector3) -> void:
+	var side := d.cross(Vector3.UP).normalized()
+	var up := side.cross(d).normalized()
+	for off: float in [0.045, 0.09]:
+		for k in 4:
+			var to := (d + (side * cos(k * PI / 2.0 + off * 9.0) + up * sin(k * PI / 2.0 + off * 9.0)) * off).normalized()
+			var q := PhysicsRayQueryParameters3D.create(a, a + to * 12.0, 3 | Usable.LAYER, [get_rid()])
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			if hit.is_empty() or not hit.collider is Device:
+				continue
+			_point_at(hit.collider, a.distance_to(hit.position))
+			if target != null:
+				return
 
 
 ## Finds what a line of sight meets. Split out so that tests can aim too.
@@ -468,7 +518,8 @@ func _overhead(c: Node) -> bool:
 	if not c is Device:
 		return false
 	var to: Vector3 = c.global_position - cam.global_position
-	return to.y > 1.2 and to.y < 8.6 and Vector2(to.x, to.z).length() < 2.6
+	# From 0.4 m above the eyes: an office ceiling is only about a metre above them, and the pole reaches that from across a desk.
+	return to.y > 0.4 and to.y < 8.6 and Vector2(to.x, to.z).length() < 3.4
 
 
 func _touch(c: Node) -> void:

@@ -317,6 +317,8 @@ func _process(delta: float) -> void:
 const NEW_FIGURES := 4
 ## Nearer than this a person moves with every frame; the others a few times a second.
 const CLOSE := 14.0
+## Indoors a person throws no shadow from farther off.
+const SHADOWS := 25.0
 
 
 func _draw_people(delta: float) -> void:
@@ -349,6 +351,7 @@ func _draw_people(delta: float) -> void:
 			var wait := 0.0
 			if cam and (far > CLOSE * CLOSE or absf(to.y + 1.6) > 2.5):
 				wait = 0.25 if to.dot(ahead) < 0.0 else (0.1 if far > 1600.0 else 0.066)
+			n.throw_shadow(p.room < 0 or crowd.alarm_time >= 0.0 or far < SHADOWS * SHADOWS)
 			n.late += delta
 			if n.late >= wait:
 				n.sync(n.late, eye if far < 9.0 else Vector3.INF)
@@ -362,6 +365,11 @@ func _draw_people(delta: float) -> void:
 
 
 var _round := 0
+
+
+## Whether everybody who is in the building is there to be seen: they come a few in a frame.
+func peopled() -> bool:
+	return crowd == null or not crowd.has_people() or (crowd.started and _npcs.size() == crowd.people.filter(func(p: Dictionary) -> bool: return p.act != Crowd.Act.AWAY).size() and _npcs.values().all(func(n: Npc) -> bool: return n.there()))
 
 
 ## The propped-open doors a door holder reaches.
@@ -993,7 +1001,7 @@ func _fire_department() -> void:
 		if not _siren.playing:
 			_siren.play()
 			_toast("Sirens: the fire department is on its way")
-		_siren.volume_db = lerpf(-30.0, -12.0, 1.0 - maxf(_fd_timer, 0.0) / SIREN_LEAD)
+		_siren.volume_db = lerpf(-20.0, -2.0, 1.0 - maxf(_fd_timer, 0.0) / SIREN_LEAD)
 	if _fd_timer > 0.0:
 		return
 	fd_arrive()
@@ -1201,30 +1209,7 @@ func _build_materials() -> void:
 	st.gradient = scorch_g
 	_scorch_tex = st
 
-	_hiss = _make_hiss()
-
-
-## A loop of filtered noise: water spraying from a sprinkler head.
-func _make_hiss() -> AudioStreamWAV:
-	var rate := 22050
-	var frames := rate
-	var data := PackedByteArray()
-	data.resize(frames * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var lp := 0.0
-	for i in frames:
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.35
-		var v := int(clampf(lp * 0.6, -1.0, 1.0) * 32767.0)
-		data.encode_s16(i * 2, v)
-	var s := AudioStreamWAV.new()
-	s.format = AudioStreamWAV.FORMAT_16_BITS
-	s.mix_rate = rate
-	s.stereo = false
-	s.data = data
-	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	s.loop_end = frames
-	return s
+	_hiss = Sounds.spray()
 
 
 func _update_fx(_dt: float) -> void:
@@ -1419,7 +1404,6 @@ func _spray(dev: Device, on: bool) -> void:
 		var a := AudioStreamPlayer3D.new()
 		a.stream = _hiss
 		a.unit_size = 4.0
-		a.volume_db = -4.0
 		node.add_child(a)
 		add_child(node)
 		a.play()

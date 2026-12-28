@@ -16,16 +16,20 @@ choice. It looks beside the project, beside the program, and in the player's own
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
    It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
    (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
+   `node tools/world/ground_check.mjs game/maps/merrimack` then looks at the built map: no gap under the edge of a sidewalk or a lawn,
+   no drop there that would hold a truck, no foundation in the air, parked cars on their wheels, and every way of the traffic on
+   the pavement as it is drawn.
 5. Run the `map` part of the engine test. It covers every map it finds.
 
 No game code changes: what differs from map to map is in its settings, below.
 
 ## A map that is a download of its own
 
-Merrimack comes with the game. A further map takes some 300 MB, so it is a file of its own that players add if they want it.
+Merrimack and Mesa Quieta come with the game. A further map takes some 300 MB, so it can also be a file of its own that players add if they want it.
 
 1. Put `apart: true` in the map's settings, and run `node tools/world/settings.mjs --list`. That writes `game/data/maps.json`, the
    names the game knows when a map is not there. The `map-settings` test fails while the two differ.
+   A map with `playable: false` stays out of that list, so it is not offered and no release packs it.
 2. `tools/export.mjs` leaves the map out of the game. `node tools/pack_map.mjs <id> <version>` packs it into
    `export/packages/CityWorksSimulator-<version>-map-<id>.citymap`: a zip with the map's folder in it.
 3. `node tools/smoke.mjs export/<target> <version> --pack=<that file>` starts a finished build, adds the pack and opens the map.
@@ -41,8 +45,8 @@ writes in a way that an older map cannot be played with has to raise `FORMAT` in
 for a new download, and does not open half a city.
 
 The `map-shape` test sees to it that somebody decides. `tools/world/shape.json` lists every file and field of a built map, and the
-test fails when a new build has others. Build both maps (`node tools/world/build.mjs merrimack`, and `testflat` with
-`--out=.tmp/maps/testflat`), and then:
+test fails when a new build has others. Build all three maps (`node tools/world/build.mjs merrimack`, and
+`testflat` and `testlook`, each with `--out=.tmp/maps/<id>`), name their folders, and then:
 
 - Old maps still play, because the game does without the new field: `node tools/world/shape.mjs --old-maps-play="why they do"`.
 - They don't: raise the two numbers, build again, and `node tools/world/shape.mjs --new-format`.
@@ -53,7 +57,8 @@ yourself. On your own computer the test looks at the small town only, and on Git
 A career whose map is not installed opens on another map with its money, grade and parts. What it left on the missing one stays
 in the save until that map is back.
 
-The recorded street names of every map stay in the game, about 13 MB each.
+The recorded street names of such a map are in its pack, not in the game: `node tools/voice/build.mjs` puts them in
+`game/sounds/maps`, and `tools/pack_map.mjs` takes them from there. A map that is not recorded yet says `voice: ''`.
 
 ## What the game reads of a map
 
@@ -67,6 +72,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `trades` | the trades the map offers. Without it, all of them. A trade also needs what it works on: `radio`, `cell`, `transit` or `metro` |
 | `agency` | who does what: `state`, `city`, `hospital`, and the company of a trade by the trade's id |
 | `playable` | `false` for a map that only the tools and tests use: it is not in the list of maps, nor in a release |
+| `early` | `true` for a map that is still being worked on: the front page says so beside its name |
 | `equipment` | the signal hardware: `southwest`, or left out for the first map's. The build needs it too, so build the map again after a change. See [Signal hardware by region](#signal-hardware-by-region) |
 | `apart` | `true` for a map that is a download of its own and does not come with the game: see [below](#a-map-that-is-a-download-of-its-own) |
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
@@ -86,7 +92,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `metro.texts` | the metro operator's stations, where the build's own choice does not suit: see [Metro](#metro) |
 
 The first word of a unit's name says what it is: `Unit` is a police car, then `Engine`, `Ladder`, `Signal`, `Line`, `Water`,
-`Road`, `Paving`, `Sanitation`, `Radio`, `Cell`, `Tow`, `Safety` (life safety) and `Medic`. Every map needs two police cars, two
+`Road`, `Paving`, `Sanitation`, `Sweeper`, `Radio`, `Cell`, `Tow`, `Safety` (life safety) and `Medic`. Every map needs two police cars, two
 engines, and one each of `Ladder`, `Signal` and `Line`, because calls name them, and one for each trade it offers. The player's engine and medic unit
 work out of a building with the plan `fire_station`; the number on it is the one its name ends with.
 A unit that the recordings do not know is heard once the map has a bank of its own: `node tools/voice/build.mjs --count <id>`
@@ -178,13 +184,13 @@ mill, urban, suburb, retail, office, industrial, rural). `landAt`, for the build
 | `landAt` | What stands there |
 |---|---|
 | `downtown` | plastered buildings wall to wall, taller toward the middle of the map |
-| `urban` | bungalows and flats over their parking; strips of shops on the large streets |
+| `urban` | bungalows and flats under tile, dark shingle and gravel, with lawns and fig trees; strips of shops on the large streets |
 | `suburb` | tiled houses behind block walls; on the large streets only the sound wall and its planting |
 | `retail` | strips and large stores behind their parking |
 | `office` | offices of a few floors on lawns |
 | `industrial`, `port` | warehouses of concrete panels; at the port also stacked containers and gantries |
 | `resort` | hotel towers over a low hall, with lawns, palms and parking decks |
-| `highway` | motels, a main street of low fronts, homes on open lots |
+| `highway` | motels, a main street of low fronts, homes under metal roofs on gravel lots, with cottonwoods |
 | `rural` | open desert, a home here and there |
 
 Also for the build alone: `damp`, 0 to 1 at a place, for cottonwoods and green along a ditch or river (mesquite at 0.3 to 0.6, as
@@ -199,12 +205,15 @@ For Mesa Quieta that is `style: 'southwest'` and `landAt, damp, ridge, sea: SEA`
 `sea` the gap in its mountains shows bare plain where the open water should be.
 
 A building that can be gone into is the same inside on every map. Outside, `outside` and `edge` in `game/scripts/world/scenery.gd` say
-what takes the place of the brick in its plan. The signal styles in the tools are still New England's.
+what takes the place of the brick in its plan. The signals and what is in their cabinets come from `equipment`: see [Signal hardware by region](#signal-hardware-by-region).
 
 A model called `name~far` in a style's list is drawn in place of `name` in the squares that are not close by, sooner with less surface
 detail in the settings. Give one to what stands about in hundreds and costs the most triangles. The houses of both styles have them,
 and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`). The game makes its own
-for parked cars.
+for parked cars. The trees have them as well. A shape gets `kit.far` when it is made for far off, and leaves out what nobody sees from there.
+
+A plant or any other thing that stands goes nowhere near a street without asking `H.paved(p)`: the build stops when something is left on
+the pavement. Yards near by are pieces of ground of their own (`YARDS`, `FRONTS`); `farYard` lays the flat ones that are seen from the air.
 
 A drive never takes the place of a STOP or ONE WAY sign: `H.driveway` lays none there, and a lot asks `H.clearOfSigns` first, so that it
 is built where its drive has room.
@@ -252,6 +261,9 @@ There is no RIGHT TURN ONLY sign: that one may only hang over the road (2B.28).
 `tools/world/maps/southwest_test.mjs` is a small district with all of this, turned 25 degrees. It is there to test the tools and is
 not part of the game: `playable: false` in its settings keeps it out of the list of maps and out of releases. Build it with `node tools/world/build.mjs southwest_test`. `node tools/world/lanes_test.mjs <id>` checks the
 lanes of any plan in a few seconds, without a build.
+
+`tools/world/maps/mesaquieta.mjs` is the second region, Mesa Quieta: 12 by 12 km of made-up Southwest with a port and an old city, a
+resort corridor with suburbs, and a highway town. It comes with the game, as an early look (`early: true`). A big street there keeps its number of lanes from end to end, as the build cannot end a lane.
 
 ## Channels, washes, ditches and harbors
 
@@ -307,7 +319,6 @@ round of land, such as the middle of a loop. There is no single-point interchang
 `southwest_test` has one of each of these forms.
 
 ## Lots with a plan of their own
-
 Buildings the player can go into are optional too: `premises`, a list of `{ id, plan, name, near, districts, size,
 door, number }`. The build finds each a level lot beside a street that runs east and west, levels it, keeps other
 buildings and trees off it and makes the drives. `plan` is a file in `game/data/life/sites`, which also says how
@@ -358,6 +369,9 @@ higher zone beside it gets a pump station (`node tools/world/wzones_test.mjs` tr
 and a warning when some have no way to the tank: streets out in the country get no main, so two towns with open land between
 them are not joined. A map with zones has two more water jobs
 (`game/scripts/water/zone_valves.gd`); one without them has one tower and one zone, and its files don't change.
+`trunk` in the same setting lists streets that have a main out in the country too, where others have none, for a town that lies
+apart from the rest: without one, whatever has no way to the tank is dry. Only the stretches that lead from one main to
+another get it, and none of them has hydrants. A trunk down a grade may have a zone to itself.
 The phone carrier hangs its antennas on the water tower. Beside a tank, `tools/world/cell_map.mjs` puts up a pole of its own
 for them, so the map has nothing to add; it needs a free lot of about 20 m within 700 m of the tank.
 
@@ -417,7 +431,7 @@ Without a second line there is no relief on it.
 ## Buses
 
 A map may have a bus network: `transit` in its settings gives the agency, the street with the bus lane and the routes,
-each with the places it goes by. `tools/world/transit.mjs` finds the way over real lanes, there and back, and puts a stop
+each with the places it goes by. At least one needs `bus: 'thirty'`: it is where a new driver takes the first trip. `tools/world/transit.mjs` finds the way over real lanes, there and back, and puts a stop
 every few hundred meters. A stop is on the far side of its junction where it can be, with 27 m of curb kept clear, off
 driveways, hydrants, crosswalks and tracks. It gets a flag with its routes, and a bench or a shelter where there is room
 and enough people. Timepoints and running times come from the speed limits, the turns and the stops on the way.
@@ -456,7 +470,7 @@ a car anywhere along it.
 |---|---|
 | `map.json` | name, region, size, number of signals, and [what the game reads of a map](#what-the-game-reads-of-a-map) |
 | `world.json` | street network, what each lane leads to and the full design of each signal. The line of a street, `pts`, keeps within 5 cm of the street. Read whole when the game opens |
-| `regions.bin` | how every lane and turn runs, the lines of bicycle ways and the walks at crosswalks, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
+| `regions.bin` | how every lane and turn runs, the lines of bicycle ways, the walks at crosswalks and the pavement of the junctions, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
 | `transit.json` | bus stops, routes and running times. A map without it has no bus work |
 | `parking.json`, `parking.png` | the rules along each curb, stalls and signs, and the picture of the sign faces. See [parking](#parking) |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |

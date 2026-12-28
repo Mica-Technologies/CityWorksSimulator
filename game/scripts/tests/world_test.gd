@@ -45,6 +45,7 @@ func _ready() -> void:
 	await _squares()
 	await _grass()
 	_trains()
+	_watered()
 	_cleared()
 	_own_points()
 	_gives_way()
@@ -61,6 +62,9 @@ func _ready() -> void:
 	_flow()
 	_closed_block()
 	await _set_down()
+	await _level()
+	await _off_walk()
+	await _sign_posts()
 	if small:
 		print("  a small map: two and four players far apart are left out, as no four places are far enough from each other")
 	else:
@@ -114,6 +118,271 @@ func _set_down() -> void:
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	GameState.truck = null
 	t.free()
+
+
+## Cars and riders go through a junction on the pavement: neither over it nor under it, on a slope too. The steepest
+## junctions of the map are looked at, and the steepest that riders have a lane or a path of their own to.
+func _level() -> void:
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	var steep: Array = []
+	for i in world.net.nodes.size():
+		var n: Dictionary = world.net.nodes[i]
+		if n.ctl in ["gate", "bulb"] or n.legs.size() < 3:
+			continue
+		var lo := 1e9
+		var hi := -1e9
+		for l: Dictionary in n.legs:
+			var e: Dictionary = world.net.edges[int(l.e)]
+			var up: float = (world.net.nodes[int(e.b if int(l.end) == 0 else e.a)].p[1] - n.p[1]) / float(e.len)
+			lo = minf(lo, up)
+			hi = maxf(hi, up)
+		var bikes: bool = n.legs.any(func(l: Dictionary) -> bool: return world.net.edges[int(l.e)].get("bike") != null)
+		if hi > lo:
+			steep.append([hi - lo, i, bikes])
+	steep.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var list: Array = steep.slice(0, 4)
+	list.append_array(steep.filter(func(q: Array) -> bool: return q[2] and not list.has(q)).slice(0, 4))
+	var off := {"cars": [0, 0, 0.0, ""], "riders": [0, 0, 0.0, ""]}
+	var look := func(kind: String, pts: PackedVector3Array, node: int) -> void:
+		var o: Array = off[kind]
+		for i in pts.size() - 1:
+			for k in 3:
+				var p := pts[i].lerp(pts[i + 1], k / 3.0)
+				var d := p.y - world.ground(p, -99.0, p.y + 2.5)
+				o[0] += 1
+				o[1] += int(absf(d) > 0.06)
+				if absf(d) > absf(o[2]):
+					o[2] = d
+					o[3] = "%s near %s" % [" at ".join(world.net.nodes[node].legs.map(func(l: Dictionary) -> String: return world.net.edges[int(l.e)].name)), p.round()]
+	for q: Array in list:
+		var n: Dictionary = world.net.nodes[q[1]]
+		world.focus = Vector3(n.p[0], n.p[1], n.p[2])
+		await _settle()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for id: int in traffic._into[q[1]]:
+			for w: Dictionary in traffic.lane(id).next:
+				look.call("cars", w.pts, q[1])
+		for l: Dictionary in n.legs:
+			var t := traffic.riders.track(int(l.e) * 2 + 1 - int(l.end))
+			if t == null:
+				continue
+			for w: Dictionary in traffic.riders._ways(t):
+				look.call("riders", w.pts, q[1])
+	for kind: String in off:
+		var o: Array = off[kind]
+		print("  %s through %d junctions, %d places: %d off the pavement, the worst %.2f m, %s" % [kind, list.size(), o[0], o[1], o[2], o[3]])
+		check(o[0] > 100 and o[1] == 0, "%s keep to the pavement in a junction: %d of %d places are off it by more than 6 cm" % [kind, o[1], o[0]])
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## A truck whose rear wheels are off the back of a corner's sidewalk drives out by itself. Behind a walk the lawn once lay
+## half a meter lower: the wheels went in, and the edge of the walk was a wall before the truck.
+func _off_walk() -> void:
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	var t := Truck.new()
+	t.world = world
+	add_child(t)
+	t.set_physics_process(false)
+	GameState.truck = t
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.3, 1.2, 14.0)
+	var tried := 0
+	var held: Array = []
+	var nodes: Array = range(world.net.nodes.size()).filter(func(i: int) -> bool: return world.net.nodes[i].ctl == "stop" and world.net.nodes[i].legs.size() > 2)
+	# In a map with a yard for the line crew, the corners nearest to it: that is where they drove off the walk.
+	var yard: Array = (world.net.get("premises", []) as Array).filter(func(p: Dictionary) -> bool: return p.id == "power")
+	if not yard.is_empty():
+		var o := Vector2(yard[0].origin[0], yard[0].origin[2])
+		nodes.sort_custom(func(a: int, b: int) -> bool: return Vector2(world.net.nodes[a].p[0], world.net.nodes[a].p[2]).distance_squared_to(o) < Vector2(world.net.nodes[b].p[0], world.net.nodes[b].p[2]).distance_squared_to(o))
+	for i: int in nodes.slice(0, 14):
+		var n: Dictionary = world.net.nodes[i]
+		var mid := Vector3(n.p[0], n.p[1], n.p[2])
+		world.focus = mid
+		await _settle()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for k in n.legs.size():
+			var a := Vector2(n.legs[k].d[0], n.legs[k].d[1])
+			for l: Dictionary in n.legs:
+				var b := Vector2(l.d[0], l.d[1])
+				if absf(a.dot(b)) > 0.5 or a.cross(b) < 0.0:
+					continue
+				# Out from the middle through the corner, to where the pavement ends.
+				var way := (a + b).normalized()
+				var out := Vector3(way.x, 0, way.y)
+				var kerb := 0.0
+				var last := world.ground(mid, mid.y, mid.y + 2.0)
+				for q in range(4, 120):
+					var y := world.ground(mid + out * q * 0.2, mid.y, mid.y + 2.5)
+					if y - last > 0.09:
+						kerb = q * 0.2
+						last = y
+						break
+					last = y
+				if kerb == 0.0:
+					continue
+				var from := mid + out * (kerb + 2.2)
+				from.y = last
+				var look := PhysicsShapeQueryParameters3D.new()
+				look.shape = box
+				look.transform = Transform3D(Basis.looking_at(-out, Vector3.UP), Vector3(from.x, last + 1.5, from.z))
+				look.collision_mask = 3
+				look.exclude = [t.get_rid()]
+				if not get_world_3d().direct_space_state.intersect_shape(look, 1).is_empty():
+					continue                 # a pole or a tree is in the way
+				tried += 1
+				t.put(from, -out)
+				var low := last - world.ground(from + out * 2.2, mid.y, last + 1.5)
+				await get_tree().physics_frame       # a step takes the time of one of the engine's
+				for step in 240:
+					t.speed = maxf(t.speed, 0.02)
+					t.drive(1.0 / 60.0, 1.0, 0.0, false)
+					if t.global_position.distance_to(from) > 7.0:
+						break
+				var went := Vector2(t.global_position.x - from.x, t.global_position.z - from.z).length()
+				if went < 4.0:
+					held.append("%s: %.1f m, the lawn is %.2f m down" % [" at ".join(n.legs.map(func(q: Dictionary) -> String: return world.net.edges[int(q.e)].name)), went, low])
+	print("  off the back of a corner's sidewalk: %d of %d trucks are held there" % [held.size(), tried])
+	check(tried > (3 if small else 10) and held.is_empty(), "a truck with its rear wheels off a corner's sidewalk drives out: %d of %d do not: %s" % [held.size(), tried, held.slice(0, 5)])
+	GameState.truck = null
+	t.free()
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## Every sign shows its face: the post is behind the plate or beside it, not across it. And the post is solid. A truck
+## stops there and stays on its wheels, somebody on foot does not walk through, and once it is knocked down both do.
+func _sign_posts() -> void:
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	var seen := {}
+	var across := {}
+	var shapes := 0
+	var posts := 0
+	var stop: Array = []
+	var spots: Array[Vector3] = []
+	for s: SignalSite in signals.sites.slice(0, 3):
+		spots.append(Vector3(s.d.p[0], s.d.p[1], s.d.p[2]))
+	var buses: String = world.info.dir.path_join("transit.json")
+	if FileAccess.file_exists(buses):
+		for q: Dictionary in (JSON.parse_string(FileAccess.get_file_as_string(buses)).stops as Array).slice(0, 2):
+			if q.has("sign"):
+				spots.append(Vector3(q.sign[0], q.sign[1], q.sign[2]))
+	for n: Dictionary in world.net.nodes:
+		if n.ctl == "stop" and n.legs.size() > 2:
+			spots.append(Vector3(n.p[0], n.p[1], n.p[2]))
+			break
+	var kept := {}
+	for spot in spots:
+		world.focus = spot
+		await _settle()
+		for k: Vector2i in world._near:
+			if kept.has(k) or not world._near[k] is Node3D:
+				continue
+			kept[k] = true
+			var root: Node3D = world._near[k]
+			for b in root.get_children():
+				if b is StaticBody3D and b.has_meta("posts"):
+					shapes += (b as StaticBody3D).get_shape_owners().size()
+			var inst := world._file(k).instances()
+			for name_: String in World.UPRIGHT:
+				var data: PackedFloat32Array = inst.get(name_, PackedFloat32Array())
+				posts += data.size() / 16
+				if name_ == "park_post":
+					continue
+				var pole: AABB = _post_of(world._prefabs[name_])
+				for o in range(0, data.size(), 16):
+					var stands := World._placed(data, o)
+					if name_ == "sign_stop":
+						stop.append(stands)
+					for c in root.get_children():
+						if not c.has_meta("lettering") or absf(c.position.y - stands.origin.y) > 5.0 or not World._over(c.position, stands.origin):
+							continue
+						for m: MeshInstance3D in c.find_children("*", "MeshInstance3D", true, false):
+							# As the sign is seen from its front, the post from in front of it to right behind its face.
+							var to: Transform3D = c.global_transform.affine_inverse() * stands
+							var post: AABB = to * pole
+							var plate: AABB = (c.global_transform.affine_inverse() * m.global_transform) * m.get_aabb()
+							if plate.size.y < 0.05 or plate.size.x < 0.05:
+								continue
+							var what := "%s, a plate of %.2f by %.2f m" % [name_, plate.size.x, plate.size.y]
+							seen[what] = seen.get(what, 0) + 1
+							if post.grow(-0.003).intersects(plate) or post.end.z > plate.end.z + 0.003 and post.position.x < plate.end.x - 0.003 and post.end.x > plate.position.x + 0.003 and post.position.y < plate.end.y - 0.003 and post.end.y > plate.position.y + 0.003:
+								across[what] = across.get(what, 0) + 1
+	print("  signs: %d plates of %d kinds looked at, a post across %d; %d posts, %d of them solid" % [seen.values().reduce(func(a: int, b: int) -> int: return a + b, 0), seen.size(), across.values().reduce(func(a: int, b: int) -> int: return a + b, 0), posts, shapes])
+	check(not seen.is_empty() and across.is_empty(), "no post stands before the face of its sign: %s" % across)
+	check(posts > 0 and shapes == posts, "every post is solid: %d of %d" % [shapes, posts])
+	if stop.is_empty():
+		return
+	# Into a STOP sign, from the front of it, by truck and on foot.
+	var t := Truck.new()
+	t.world = world
+	add_child(t)
+	t.set_physics_process(false)
+	var it: Transform3D = stop[-1]
+	for one: Transform3D in stop.slice(-40):
+		# One with nothing else before it.
+		it = one
+		world.focus = it.origin
+		await _settle()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var look := PhysicsShapeQueryParameters3D.new()
+		var room := BoxShape3D.new()
+		room.size = Vector3(2.5, 1.2, 11.0)
+		look.shape = room
+		look.collision_mask = 3
+		look.exclude = [t.get_rid()]
+		look.transform = Transform3D(Basis.looking_at(it.basis.z, Vector3.UP), it.origin - it.basis.z.normalized() * 5.8 + Vector3(0, 1.5, 0))
+		if get_world_3d().direct_space_state.intersect_shape(look, 1).is_empty():
+			break
+	for down: bool in [false, true]:
+		if world.grid and down:
+			world.set_shown("sign_stop", it.origin, false)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+		var heading := it.basis.z.normalized()
+		var from := it.origin - heading * 6.0
+		from.y = world.ground(from, it.origin.y, it.origin.y + 2.0)
+		t.put(from, heading)
+		t.speed = 4.0
+		var highest := -9.0
+		for step in 90:
+			t.drive(1.0 / 60.0, 0.6, 0.0, false)
+			highest = maxf(highest, t.global_position.y - world.ground(t.global_position, it.origin.y, it.origin.y + 2.0))
+		var past := (t.global_position - it.origin).dot(heading)
+		var level := t.global_basis.y.dot(Vector3.UP)
+		if not down:
+			check(past < -3.0 and past > -4.6 and level > 0.95 and highest < 0.4, "a truck stops at the post of a sign and is not thrown: %.1f m from it, %.2f m up, %.2f upright" % [past, highest, level])
+		elif world.grid:
+			check(past > -2.5, "and drives over where it stood when it is down: %.1f m" % past)
+		t.global_position = it.origin + Vector3(0, 500, 0)
+		await get_tree().physics_frame
+		var q := PhysicsShapeQueryParameters3D.new()
+		var body := CapsuleShape3D.new()
+		body.radius = 0.26
+		body.height = 1.4
+		q.shape = body
+		q.collision_mask = 3
+		q.transform.origin = it.origin + Vector3(0, 1.1, 0)
+		if world.grid or not down:
+			check(get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty() == down, "somebody on foot %s" % ("walks over where it stood" if down else "does not walk through the post"))
+	world.set_standing(it.origin, true)
+	if world.grid:
+		world.set_shown("sign_stop", it.origin, true)
+	t.free()
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## The upright part of a sign's own mesh, by its corners: a STOP sign has its face in there too.
+func _post_of(mesh: Mesh) -> AABB:
+	var out := AABB()
+	var first := true
+	for s in mesh.get_surface_count():
+		for v: Vector3 in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+			if absf(absf(v.x) - 0.03) < 0.001 and v.z > -0.021 and v.z < 0.031:
+				out = AABB(v, Vector3.ZERO) if first else out.expand(v)
+				first = false
+	return out
 
 
 ## What is on the pavement of a signal: its name, the height it is at, and the height of what is under it.
@@ -280,6 +549,14 @@ func _trains() -> void:
 		for i in 100:
 			railway._run(0.1)
 		check(x.up == 1.0 and not x.closed and x.idle, "and the gates are up after it")
+
+
+func _watered() -> void:
+	var w := WaterNet.new()
+	w.setup(world.net)
+	var dry := range(w.pipes.size()).filter(func(p: int) -> bool: return not w.fed(p))
+	print("  water: %d of %d mains have no way to the tower" % [dry.size(), w.pipes.size()])
+	check(dry.size() <= w.pipes.size() / 100, "the water gets to every part of the city: %s" % [dry.slice(0, 8).map(func(p: int) -> String: return w.street(p))])
 
 
 # ---------------------------------------------------------------- crashes

@@ -1,0 +1,73 @@
+name: Feature request
+description: Something the game could do, or do better, in a trade it already has.
+title: "Idea: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version you last played
+      description: Bottom right of the title screen. It may already be in a newer one.
+      placeholder: 0.1.0-pre.202612271941.g4113b795
+    validations:
+      required: true
+  - type: dropdown
+    id: trade
+    attributes:
+      label: Which part of the game
+      options:
+        - Traffic signals
+        - Paving
+        - Road crew
+        - Parking enforcement
+        - Work zone crew
+        - Power company
+        - Water
+        - Radio technician
+        - Cell technician
+        - Sanitation
+        - Sweeping and storm work
+        - Snow and ice
+        - Recovery operator
+        - Life safety
+        - Firefighter
+        - Paramedic
+        - Police traffic detail
+        - Dispatcher
+        - City bus driver
+        - Metro train operator
+        - Free roam
+        - Menus, settings or saving
+        - Not tied to a trade
+        - The city, traffic or weather
+        - Sound and voices
+        - Controls
+        - Play together
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is missing or awkward today
+      description: What you were trying to do when you wished for this.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+    validations:
+      required: true
+  - type: textarea
+    id: real
+    attributes:
+      label: How it is done for real, if you know
+      description: The game tries to be true to the work. If you do this for a living or know a public source, say so. No copyrighted manuals or pictures that are not yours, please.
+  - type: dropdown
+    id: weight
+    attributes:
+      label: How much it matters to you
+      options:
+        - Nice to have
+        - I would use it often
+        - I stopped playing a trade over this

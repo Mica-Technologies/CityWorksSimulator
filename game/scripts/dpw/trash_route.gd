@@ -64,6 +64,15 @@ static func _index(net_: Dictionary, map: String) -> void:
 				_edges_at.get_or_add(key, []).append(i)
 
 
+## The number of a house by where it stands: `along` and `across` as `beside` has them.
+static func number_(e: int, along: float, across: float) -> int:
+	return 10 + int(along / 4.0) * 2 + (1 if across > 0.0 else 0) + 100 * (e % 7)
+
+
+static func address(street: String, e: int, along: float, across: float) -> String:
+	return "%d %s" % [number_(e, along, across), street]
+
+
 ## Where a point is beside a street: [distance along, distance across; right of a to b is more than 0].
 static func beside(e: Dictionary, p: Vector2) -> Array:
 	var best := [0.0, 1e9]
@@ -312,7 +321,7 @@ func _stop(e: int, ahead: bool, h: Array, truck_type: String) -> Dictionary:
 	var r := Vector2(-t.y, t.x)
 	# One that is served from the alley has its number on the street in front.
 	var f: Array = h.slice(1, 4) if h.size() < 7 else h.slice(4, 7)
-	var number := 10 + int(float(f[1]) / 4.0) * 2 + (1 if f[2] > 0.0 else 0) + (100 * (int(f[0]) % 7))
+	var number := number_(int(f[0]), f[1], f[2])
 	var street: String = net.edges[f[0]].name
 	var kerb := _kerb(e)
 	var s := {"n": stops.size() + 1, "edge": e, "ahead": ahead, "along": h[2], "house": h[0], "street": street, "address": "%d %s%s" % [number, street, " (alley)" if ed.cls == "alley" else ""], "at": Vector3(line[0].x + r.x * (kerb + 0.6), 0, line[0].y + r.y * (kerb + 0.6)), "t": Vector3(t.x, 0, t.y), "r": Vector3(r.x, 0, r.y),

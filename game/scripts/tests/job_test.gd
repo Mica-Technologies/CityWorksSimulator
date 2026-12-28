@@ -25,7 +25,10 @@ func _ready() -> void:
 		signals.sites.append(SignalSite.new(d, 36000.0))
 	var jobs := Jobs.new()
 	jobs.setup(signals)
-	jobs._rng.seed = 7 + part
+	# The same cars and the same faults every time. Another --seed gives others.
+	var dice := int(GameState.args.get("seed", 7 + part))
+	seed(dice)
+	jobs._rng.seed = dice
 	var kinds := Jobs.KINDS.keys()
 	for ki in kinds.size():
 		if ki % parts != part:
@@ -64,9 +67,11 @@ func _ready() -> void:
 		_every_signal(jobs, signals)
 		_ground(signals)
 		_relay_out(signals)
+		_rail_tested(jobs, signals)
 		_relay_burns(jobs, signals)
 		_reports(jobs, signals)
 		_left(jobs, signals)
+		_button_wires(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -274,6 +279,57 @@ func _relay_burns(jobs: Jobs, signals: Signals) -> void:
 	ok(n >= 6 and one.is_empty(), "a burned relay is told by both its channels at %d signals: %s" % [n, one])
 
 
+## What the meter says about a push button: at its own wire and at the terminal in the cabinet, at rest and pressed. The
+## three faults differ in these four readings, and only in them.
+func _button_wires(jobs: Jobs, signals: Signals) -> void:
+	for kind: String in ["nema_p", "nema_m", "rack_332"]:
+		var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return q.d.cabinet.kind == kind and Jobs.suits("button_dead", q))[0]
+		# Whatever another check has left at this signal is not what is asked here.
+		jobs.heal(s)
+		_run(s, 300)
+		ok(s.cab.healthy(), "%s is healthy to begin with" % s.d.name)
+		var pj: int = range(s.d.peds.size()).filter(func(i: int) -> bool: return s.d.peds[i].get("button", false))[0]
+		var p := int(s.d.peds[pj].phase)
+		var others := range(s.d.peds.size()).filter(func(i: int) -> bool: return i != pj and s.d.peds[i].get("button", false) and int(s.d.peds[i].phase) == p)
+		var up := 20.0 if kind == "rack_332" else 24.0
+		for q: Array in [["", [up, up, 0.0, 0.0]], ["dead", [up, up, up, up]], ["wire", [0.0, up, 0.0, up]], ["stuck", [0.0, 0.0, 0.0, 0.0]]]:
+			s.stuck_button.clear()
+			s.pressed.clear()
+			if q[0] != "":
+				s.stuck_button[pj] = q[0]
+			var got := [s.button_volts(pj), s.call_volts(p)]
+			s.press_button(pj)
+			got.append_array([s.button_volts(pj), s.call_volts(p)])
+			ok(range(4).all(func(i: int) -> bool: return absf(got[i] - q[1][i]) < 1.0), "%s, a button that is %s reads %s" % [kind, q[0] if q[0] != "" else "good", got])
+			_run(s, 20)
+			ok(s.pressed.is_empty(), "and nobody holds it down for good")
+		# All on one circuit: taken off one at a time, the stuck one is the one that lets the voltage back.
+		if not others.is_empty():
+			ok(s.button_volts(others[0]) < 1.0, "a stuck button holds the others down as well")
+			s.unhooked[others[0]] = true
+			ok(s.call_volts(p) < 1.0, "with another one off it stays down")
+			s.unhooked.clear()
+		s.unhooked[pj] = true
+		ok(s.button_volts(pj) > 15.0, "with its own wire off the voltage is back")
+		s.ctl.ped_button[p] = 0
+		s.tick()
+		s.press_button(pj)
+		ok(s.ctl.ped_button[p] == 0, "a button whose wire is off calls nobody")
+		jobs.active = jobs.make("police_off", s)
+		s.stuck_button.clear()
+		var off_ := s.faulty()
+		s.unhooked.clear()
+		ok(off_ and not s.faulty(), "a good button with its wire off is a fault, and hooked up it is none")
+		s.unhooked[pj] = true
+		ok(jobs.checks().any(func(l: Array) -> bool: return "push button" in l[0] and not l[1]), "and the call isn't done until it is hooked up: %s" % [Jobs.left_wrong(s)])
+		jobs.heal(s)
+		ok(s.unhooked.is_empty() and Jobs.left_wrong(s).is_empty(), "given up, it is as it was")
+		s.cab.supply.bad = {"dead": true}
+		ok(s.call_volts(p) < 1.0, "no volts for the buttons without the cabinet's supply")
+		s.cab.supply.bad = {}
+		jobs.active = {}
+
+
 ## A broken loop stays in the road, marked FAILED, until the road is cut. The next call there is about another one, and
 ## with none left there is no such call.
 func _next_loop(jobs: Jobs, signals: Signals) -> void:
@@ -343,17 +399,101 @@ func _left(jobs: Jobs, signals: Signals) -> void:
 	jobs.active = {}
 
 
+## A repair at a crossing is tested by a call that begins after it, whatever else is or was going on at the signal: a test
+## call for a fire engine left on, a rail test begun too early, the controller taken out and put back, a train.
+func _rail_tested(jobs: Jobs, signals: Signals) -> void:
+	var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("rail_stuck", q))
+	for how: String in ["plain", "engine", "early", "unit", "train"] if not list.is_empty() else []:
+		var s: SignalSite = list[1 % list.size()]
+		var c := s.cab
+		jobs.heal(s)
+		_run(s, 600)
+		jobs.active = {}
+		jobs.take(jobs.make("rail_stuck", s))
+		_watched(jobs, s, 300)
+		match how:
+			"engine": s.ctl.preempt = 2
+			"early": s.ctl.rail_test = 45.0
+			"unit":
+				c.unit.in = false
+				_watched(jobs, s, 50)
+				c.unit.in = true
+		_watched(jobs, s, 20)
+		ok(not jobs.active.info.has("tested"), "%s: the old fault proves nothing" % how)
+		if how == "train":
+			s.rail.call = true
+		c.link.bad = {}
+		_watched(jobs, s, 100)
+		ok(not jobs.active.info.has("tested"), "%s: nor does what began before the repair" % how)
+		s.rail.call = false
+		s.ctl.rail_test = 0.0
+		_watched(jobs, s, 200)
+		ok(not jobs.active.info.has("tested"), "%s: nothing has been tested yet" % how)
+		s.ctl.rail_test = 45.0
+		_watched(jobs, s, 30)
+		ok(jobs.active.info.has("tested"), "%s: the first test after the repair counts" % how)
+		s.ctl.preempt = 0
+		jobs.heal(s)
+		jobs.active = {}
+	# A signal without a crossing: a train is not a fire engine, and the call of an engine counts as ever.
+	var e: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("evp_dead", q))[0]
+	jobs.take(jobs.make("evp_dead", e))
+	for q: Dictionary in [e.cab.evp]:
+		q.bad = {}
+	_watched(jobs, e, 300)
+	ok(not jobs.active.info.has("tested"), "engine call: not tested yet")
+	e.ctl.preempt = 2 if e.ctl.prog.in_use[2] else 4
+	_watched(jobs, e, 20)
+	ok(jobs.active.info.has("tested"), "engine call: tested")
+	e.ctl.preempt = 0
+	jobs.heal(e)
+	jobs.active = {}
+
+
+## The signal runs, and the job looks on as it does in the game.
+func _watched(jobs: Jobs, s: SignalSite, ticks: int) -> void:
+	for i in ticks:
+		s.tick()
+		jobs._process(0.1)
+
+
 func _run(s: SignalSite, ticks: int) -> void:
 	for i in ticks:
-		if i % 9 == 0:
-			for q in s.ctl.detectors:
-				q.on = randf() < 0.3
+		_drive(s, i)
 		s.tick()
+
+
+## Cars come and go at every detector.
+func _drive(s: SignalSite, i: int) -> void:
+	if i % 9 == 0:
+		for q in s.ctl.detectors:
+			q.on = randf() < 0.3
 
 
 func _switches(s: SignalSite) -> bool:
 	var w := s.cab.sw
 	return w.controller and w.stop_time == "AUTO" and not w.flash and not w.police_flash and w.police_signals
+
+
+## Watches a whole time to cross at the bad head: no numbers at all, or numbers at zero with seconds left and the hand still
+## flashing. The hand itself is lit now and then either way. Traffic goes on meanwhile: with nobody waiting on the other
+## street the main one rests on WALK, and its hand never begins to flash.
+func _counts(kind: String, s: SignalSite) -> bool:
+	var pj: int = -1 - s.lamps[s.dead_lamps()[0]].head
+	var p := int(s.d.peds[pj].phase)
+	var hand := 0
+	var numbers := 0
+	var early := 0
+	for k in 6000:
+		_drive(s, k)
+		if s.d.peds[pj].get("button", false) and k % 50 == 0:
+			s.press_button(pj)
+		s.tick()
+		if s.ctl.ped[p] == Controller.CLEAR:
+			hand += int(s.lit(s.ped_lamps[pj][0]))
+			numbers += int(s.count_shown(pj) >= 0)
+			early += int(s.count_shown(pj) == 0 and s.ctl.countdown(p) >= 2)
+	return s.dead_lamps().size() == 1 and hand > 0 and (numbers == 0 if kind == "count_dark" else early > 5)
 
 
 ## What the caller complains of must be there to see.
@@ -364,6 +504,20 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
+		"walk_half":
+			# One half of it dark, and the other half has to light still.
+			var i := s.dead_lamps()[0]
+			var pair: Array = s.ped_lamps[-1 - s.lamps[i].head]
+			var lit := [0, 0]
+			for k in 6000:
+				_drive(s, k)
+				if k % 50 == 0:
+					s.press_button(-1 - s.lamps[i].head)
+				s.tick()
+				for n_ in 2:
+					lit[n_] += int(s.lit(pair[n_]))
+			return s.dead_lamps().size() == 1 and lit[pair.find(i)] == 0 and lit[1 - pair.find(i)] > 0
+		"count_dark", "count_wrong": return _counts(kind, s)
 		"walk_led": return s.dead_lamps().size() == 2 and s.dead_lamps().all(func(i: int) -> bool: return s.lamps[i].head < 0)
 		"relay_open": return s.cab.fault == "RED FAIL" and s.cab.fault_ch == s.cab.on_relay(s.cab.ftr.find_custom(func(q: Dictionary) -> bool: return not q.bad.is_empty()))
 		"supply_weak":
@@ -384,7 +538,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 			s.cab.sw.flash = false
 			return ran and told and not dark.is_empty() and (kind == "flasher" or dark.size() <= 2)
 		"turned": return not s.turned.is_empty()
-		"button_dead", "button_stuck": return not s.stuck_button.is_empty()
+		"button_dead", "button_stuck", "button_wire": return not s.stuck_button.is_empty()
 		"clock": return absf(s.ctl.clock_error) > 3600.0
 		"evp_stuck": return s.ctl.pre > 0 or s.ctl.log.any(func(e: Variant) -> bool: return "PREEMPT" in str(e))
 		"rail_stuck": return s.ctl.rail_st == Controller.TRAIN_DWELL
@@ -428,12 +582,12 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			ok(not c.breaker.main, "MAIN will not hold on a burnt surge protector")
 			c.surge.bad = {}
 			c.breaker.main = true
-		"led", "walk_led":
+		"led", "walk_led", "walk_half", "count_dark", "count_wrong":
 			for i in s.dead_lamps():
 				s.lamps[i].bad = ""
 		"flasher": c.flasher.bad = {}
 		"turned": s.turned.clear()
-		"button_dead", "button_stuck": s.stuck_button.clear()
+		"button_dead", "button_stuck", "button_wire": s.stuck_button.clear()
 		"clock":
 			_page(p, "clock")
 			_type(p, "SYNC NOW", "")

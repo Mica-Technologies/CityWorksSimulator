@@ -459,6 +459,20 @@ func stowed() -> bool:
 	return not (brooms or head or fan or water or tip) and _lean < 0.02
 
 
+func stays() -> String:
+	return "The hopper is up. Bring it down first." if tip or _lean > 0.02 else ""
+
+
+func held_still() -> bool:
+	return dry or _lean > 0.02
+
+
+## What it swept before has nothing to do with where it stands now.
+func put(at: Vector3, heading: Vector3) -> void:
+	super(at, heading)
+	_last = Vector3.INF
+
+
 ## A lever or a switch of the cab, by its name in KEYS.
 func push(what: String) -> void:
 	match what:
@@ -590,7 +604,7 @@ func _process(delta: float) -> void:
 	_beacon.light_energy *= 0.3
 	_move(delta)
 	_empty(delta)
-	_hum(_roar, fan and (driver != null or guard), 0.9 + 0.1 * absf(speed) / good, -7.0)
+	_hum(_roar, fan and (driver != null or guard), 0.9 + 0.1 * absf(speed) / good, -10.0)
 	if driver:
 		_dash.text = _readout()
 
@@ -613,7 +627,7 @@ func _move(delta: float) -> void:
 	_busy = maxf(0.0, _busy - delta)
 	_spray.emitting = water and driver != null and (brooms or head)
 	_dust.emitting = _busy > 0.0 and not water and not raining and absf(speed) > 0.5
-	_hum(_brush, turning and absf(speed) > 0.3, 1.3, -10.0)
+	_hum(_brush, turning and absf(speed) > 0.3, 1.3, -8.0)
 
 
 ## What is in it runs out behind once it is up.

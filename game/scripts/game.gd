@@ -40,14 +40,17 @@ var snow := SnowCrew.new()
 var sweep := SweepCrew.new()
 var zone := ZoneCrew.new()
 var enforcement := ParkingTrade.new()
+var roam := RoamCrew.new()          # free roam: no trade at all
 var winter := Winter.new()
 var shop_day := ShopDay.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
-var trade := "signal"               # the work of this game: "signal", or the id of a crew
+var trade := "signal"               # the work of this game: "signal", the id of a crew, or RoamCrew.ID
 var crews := {}                     # the other trades, by id
 var crew: Crew:
-	get: return crews.get(trade)
+	get: return roam if roaming else crews.get(trade)
+var roaming: bool:
+	get: return trade == RoamCrew.ID
 ## What the tablet and the job card show: the calls, the days and the walk-through of the trade in hand.
 var work: Node:
 	get: return crew if crew else jobs
@@ -63,13 +66,18 @@ var _pace := 0.0                     # how fast the truck went when traffic was 
 var upkeep := Upkeep.new()
 var fueling := Fueling.new()
 var keeper := Keeper.new()
+var rescue := Rescue.new()
 var first := FirstSteps.new()
 var pad := Pad.new()
+var music := MenuMusic.new()
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
 var _show: SignalSite
 var _view: TitleView
+var _scene := ""                     # which of TitleView.SCENES is behind the front page
+var _staged := 0
+var _shade: CanvasLayer
 var _weather_t := 900.0
 static var first_parts := {}        # as Kit had them, before a map or a trade put in its own
 static var signal_parts := {}
@@ -95,6 +103,7 @@ func _ready() -> void:
 	fire.setup(main.traffic, signals)
 	hud.game = self
 	windows.game = self
+	player.ground_at = ground_at
 	add_child(player)
 	add_child(truck)
 	add_child(jobs)
@@ -108,6 +117,8 @@ func _ready() -> void:
 	devices.game = self
 	add_child(devices)
 	add_child(windows)
+	music.game = self
+	add_child(music)
 	first.game = self
 	pad.game = self
 	add_child(pad)
@@ -131,6 +142,8 @@ func _ready() -> void:
 	storms.finished.connect(windows.weathered)
 	GameState.stop_sign.connect(storms.sign_)
 	GameState.plug_in.connect(storms.plug)
+	GameState.bucket_wanted.connect(_send_bucket)
+	truck.left_behind = func() -> bool: return bikes.by_bike()
 	add_child(watch)
 	add_child(winter)
 	winter.setup(self)
@@ -145,6 +158,9 @@ func _ready() -> void:
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+	roam.name = "Roam"
+	add_child(roam)
+	roam.setup(self)
 	if not crews.has(GameState.trade):
 		GameState.trade = "signal"
 	add_child(tow_service)
@@ -162,6 +178,8 @@ func _ready() -> void:
 	keeper.game = self
 	jobs.keeper = keeper
 	add_child(keeper)
+	rescue.game = self
+	add_child(rescue)
 	Party.game = self
 	if first_parts.is_empty():
 		first_parts = Kit.PARTS
@@ -175,15 +193,84 @@ func _ready() -> void:
 	hud.visible = false
 
 
-## The front page, over the truck at the curb near a downtown signal.
+## The front page, over the truck at the curb near a signal: in the morning, by day or at night.
 func title() -> void:
-	var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "downtown" and s.d.style != "span")
-	_show = list[randi() % list.size()] if not list.is_empty() else signals.sites[0]
+	_scene = TitleView.choose()
+	await _stage()
+	ready_ = true
+	music.piece = TitleView.SCENES[_scene].music
+	windows.show_("title")
+	if not GameState.changed.is_connected(_retitle):
+		GameState.changed.connect(_retitle)
+
+
+## Puts up the scene behind the front page. False: it was no longer wanted once it was there.
+func _stage() -> bool:
+	_staged += 1
+	var turn := _staged
+	var c: Dictionary = TitleView.SCENES[_scene]
+	_show = TitleView.site(_scene, signals.sites)
+	signals.set_clock(c.hour * 3600.0)
+	main.sky.hour = c.hour
+	main.traffic.hour = c.hour
+	main.sky.refresh()
+	GameState.street = c.street
+	GameState.apply_street()
 	await settle(_show.at)
+	if turn != _staged:
+		return false
 	main.traffic.populate()
 	_view = TitleView.new(self, _show)
-	ready_ = true
-	windows.show_("title")
+	return true
+
+
+## Another scene was picked in the settings: the picture goes dark for a moment, and the music goes over into the other.
+## With others in the company the time of day is theirs, and the picture stays.
+func _retitle() -> void:
+	var to := TitleView.choose()
+	if started or _view == null or to == _scene or Party.on or windows.open_ in ["", "wait"]:
+		return
+	_scene = to
+	music.piece = TitleView.SCENES[to].music
+	music.look()
+	if _shade == null:
+		_shade = CanvasLayer.new()
+		_shade.layer = 10            # under the menus
+		var dark := ColorRect.new()
+		dark.color = Color(UI.DARK.BG, 0.0)
+		dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_shade.add_child(dark)
+		add_child(_shade)
+	var shade := _shade
+	await _darken(shade, 1.0, 0.4)
+	if shade != _shade or to != _scene:
+		return                      # work has begun, or yet another was picked
+	if await _stage() and shade == _shade:
+		await _darken(shade, 0.0, 0.8)
+		if shade == _shade and to == _scene:
+			_shade = null
+			shade.queue_free()
+
+
+func _darken(shade: CanvasLayer, to: float, secs: float) -> void:
+	var t := create_tween()
+	t.tween_property(shade.get_child(0), "color:a", to, secs)
+	await t.finished
+
+
+## Work begins: at ten in the morning, unless the career or the host says otherwise.
+func _leave_title() -> void:
+	if _scene == "":
+		return
+	_scene = ""
+	_staged += 1
+	if _shade:
+		_shade.queue_free()
+		_shade = null
+	GameState.street = 0.0
+	GameState.apply_street()
+	if Party.host or not Party.on:
+		signals.set_clock(36000.0)
 
 
 ## Waits until the map around a place is there to stand on.
@@ -245,6 +332,7 @@ func _crew_lesson(c: Crew, id: String) -> void:
 ## Another trade: its own vehicle, parts and career, in the same city. The signal shop is shut meanwhile,
 ## and its signals run on.
 func _begin_crew(c: Crew, how: String) -> void:
+	_leave_title()
 	windows.close()
 	windows.open_ = "wait"
 	keeper.elsewhere = {}
@@ -272,7 +360,16 @@ func _begin_crew(c: Crew, how: String) -> void:
 	if not GameState.automated and c.tabs()[0] == "Jobs":
 		windows.show_("tablet")
 	keeper.began(how)
-	first.begin()
+	if not roaming:
+		first.begin()
+
+
+## The city with no work in it. `GameState.trade` stays what it was, so the front page still goes on with that career.
+func free_roam() -> void:
+	if started or Party.on:
+		return
+	await _begin_crew(roam, "practice")
+	GameState.toast.emit(Keys.fill("The city is yours. {map} opens the map, and you can go anywhere on it."), "info")
 
 
 ## Where a call is, for the tablet and the card: {name, at}.
@@ -288,6 +385,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 	if crews.has(GameState.trade) and at == null:
 		await _begin_crew(crews[GameState.trade], how)
 		return
+	_leave_title()
 	windows.close()
 	windows.open_ = "wait"
 	keeper.elsewhere = {}
@@ -538,6 +636,18 @@ func bring_bucket(name_: String, to: Vector3) -> void:
 			if not at.is_empty():
 				return at
 		return kerbside(to))
+
+
+## Somebody at a thing the boom does not reach asks for the truck there. One who came by bicycle has none here to move.
+func _send_bucket(name_: String, to: Vector3) -> void:
+	if _moving or truck.can_reach(to):
+		return
+	if bikes.by_bike():
+		GameState.toast.emit("Your truck isn't here. Go back and get it first.", "warn")
+		return
+	await bring_bucket(name_, to)
+	if not truck.can_reach(to):
+		GameState.toast.emit("There's no room to park closer right now. Try again in a moment, or drive the truck closer yourself.", "warn")
 
 
 ## Parks at a building and gets out, facing its door.
@@ -808,3 +918,16 @@ func _process(delta: float) -> void:
 			jobs.fill(p, n + 1)
 			if jobs.open.size() > n and jobs.active.is_empty():
 				GameState.toast.emit("New call: %s at %s." % [jobs.open[-1].title.to_lower(), jobs.open[-1].site.d.name], "info")
+
+
+## What somebody walks on at a place, for the sound of it.
+func ground_at(p: Vector3) -> String:
+	var at := Vector2(p.x, p.z)
+	if p.y < -2.0 or main.premises.places.any(func(b: Premises.Place) -> bool: return b.rect().has_point(at)):
+		return "floor"
+	if main.world.grass.stones.any(func(r: Rect2) -> bool: return r.has_point(at)):
+		return "gravel"
+	var lawn: bool = main.world.grass.lawn_at(p)
+	if winter.whole > (0.3 if lawn else 0.6):
+		return "snow"
+	return "grass" if lawn else "pavement"

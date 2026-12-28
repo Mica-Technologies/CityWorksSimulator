@@ -163,6 +163,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		var at := aim()
 		if at != Vector3.INF:
 			clicked.emit(held, at)
+		elif FULL.has(held):
+			GameState.toast.emit("Too far. Step closer, or look at the ground in front of you.", "warn")
 	elif e is InputEventKey and e.pressed and not e.echo and e.is_action("next_key"):
 		lay_down()
 
