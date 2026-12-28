@@ -94,6 +94,7 @@ jobs.push(['saving-play', ['--', '--auto=saving']]);
 jobs.push(['free-roam', ['--', '--auto=free-roam']]);
 jobs.push(['minimap', ['--', '--auto=minimap']]);
 jobs.push(['menus', ['--', '--auto=menus']]);
+jobs.push(['music', ['--', '--auto=hour', '--only=music,music_gone']]);
 jobs.push(['hour', ['--', '--auto=hour', '--only=settings,career,pages,leaving,pad,map,first,words,cost']]);
 for (const t of ['signal,fire,power,water,paving,sanitation', 'bus,road,snow,tow,radio,cell', 'dispatch,engine,medic,police,zone,metro']) jobs.push(['hour-view-' + t.split(',')[0], ['--', '--auto=hour', '--only=hud', `--trade=${t}`]]);
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);

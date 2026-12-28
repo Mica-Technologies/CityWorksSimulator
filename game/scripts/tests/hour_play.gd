@@ -3,6 +3,7 @@ extends RefCounted
 ## What somebody meets in their first hour, outside the trades: the menus by keyboard and controller, every page at every
 ## size, the first steps, and what lies over the view. It needs no screen: --auto=hour, with --only= for some parts.
 
+const ALL := "music,settings,career,pages,leaving,pad,letters,glass,mouse,map,cues,captions,first,words,cost,hud"
 const SIZES := [[1600, 900, 1.0], [1600, 900, 1.6], [1280, 720, 1.0], [1280, 720, 1.4], [1280, 720, 1.6], [3840, 2160, 1.0]]
 
 var t: Node                         # the play test, whose tools this uses
@@ -18,8 +19,8 @@ func _init(test: Node) -> void:
 
 func call_() -> void:
 	await game.title()
-	for part: String in ["settings", "career", "pages", "leaving", "pad", "letters", "glass", "mouse", "map", "cues", "captions", "first", "words", "cost", "hud"]:
-		if not GameState.args.has("only") or part in GameState.args.only.split(","):
+	for part: String in (ALL + ",music_gone").split(","):
+		if part in GameState.args.get("only", ALL).split(","):
 			print("-- ", part)
 			await call("_" + part)
 	sized(1600, 900, 1.0)
@@ -53,6 +54,48 @@ func press(text: String) -> void:
 		b.grab_focus()
 		await t.key(KEY_ENTER)
 		await t.frames(3)
+
+
+# ---------------------------------------------------------------- the music
+
+## Under the front page and its pages, off when it is turned off, and gone once somebody plays.
+func _music() -> void:
+	var m := game.music
+	ok(m.playing and m.wanted and m.bus == &"Music", "there is music on the front page")
+	ok(m.stream is AudioStreamOggVorbis and m.stream.loop and m.stream.get_length() > 120.0, "which goes round: %.1f s" % m.stream.get_length())
+	await t.get_tree().create_timer(MenuMusic.IN + 0.3).timeout
+	ok(absf(m.volume_db - MenuMusic.LEVEL) < 0.1, "it has come up softly: %.1f dB" % m.volume_db)
+	w._was = "title"
+	SettingsPage.page = "Sound"
+	w.show_("settings")
+	await t.frames(3)
+	ok(m.playing and m.wanted, "it goes on in the settings")
+	var row := w._root.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == "Music")
+	ok(row.size() == 1, "which have a slider for it")
+	if row.size() == 1:
+		var s := row[0].get_parent().find_children("*", "HSlider", true, false)[0] as HSlider
+		s.value = s.min_value
+		ok(not m.playing, "all the way down it stops, and does not play on unheard")
+		ok(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")) < -70.0, "and its bus is shut")
+		s.value = -12.0
+		ok(m.playing and is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")), -12.0), "up again, it plays")
+		s.value = GameState.fresh.music_db
+	SettingsPage.page = "Display"
+	w.show_("title")
+	await t.frames(2)
+
+
+## In a game that has begun. This part ends the front page, so it has to be the last that is asked for.
+func _music_gone() -> void:
+	ok(game.music.playing, "there is music before the game begins")
+	await game.begin("practice")
+	ok(not game.music.wanted, "it goes when a game begins")
+	await t.get_tree().create_timer(MenuMusic.OUT + 0.3).timeout
+	ok(not game.music.playing, "and has stopped")
+	w.show_("pause")
+	await t.frames(3)
+	ok(not game.music.playing, "the pause page has none either")
+	w.close()
 
 
 # ---------------------------------------------------------------- the settings

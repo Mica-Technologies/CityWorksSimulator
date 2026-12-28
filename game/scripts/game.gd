@@ -69,6 +69,7 @@ var keeper := Keeper.new()
 var rescue := Rescue.new()
 var first := FirstSteps.new()
 var pad := Pad.new()
+var music := MenuMusic.new()
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
@@ -112,6 +113,8 @@ func _ready() -> void:
 	devices.game = self
 	add_child(devices)
 	add_child(windows)
+	music.game = self
+	add_child(music)
 	first.game = self
 	pad.game = self
 	add_child(pad)

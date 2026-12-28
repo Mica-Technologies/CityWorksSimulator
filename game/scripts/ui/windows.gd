@@ -141,6 +141,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func close() -> void:
 	open_ = ""
+	game.music.look()
 	visible = false
 	_clear()
 	into = null
@@ -153,6 +154,7 @@ func close() -> void:
 
 func show_(what: String) -> void:
 	open_ = what
+	game.music.look()
 	_asking = false
 	game.first.opened(what)
 	_clear()
