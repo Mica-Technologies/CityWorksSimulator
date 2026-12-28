@@ -41,6 +41,9 @@ func _ready() -> void:
 		_past_the_tow()
 	if only in ["", "flash"]:
 		_riders_at_a_flash()
+	if only in ["", "corner", "beside"]:
+		_beside_the_bus()
+		await _never_pushed()
 	if only == "mouth":
 		_out_of_the_corner()
 	if only in ["", "corner", "boxes"]:
@@ -653,7 +656,7 @@ func _boxes_wait() -> void:
 	traffic.obstacles = []
 	var l: Traffic.Lane = _corners(1, 110.0)[0][0]
 	var a := traffic.add_car(l.id, 90.0, -1, 0.0)
-	var b := traffic.add_car(l.id, 40.0, -1, 0.0)
+	var b := traffic.add_car(l.id, 50.0, -1, 0.0)     # near enough that both are solid: within fifty metres of each other
 	# Of one length: a box that also gets a new size is not swept every time.
 	a.length = 4.6
 	b.length = 4.6
@@ -746,6 +749,112 @@ func _boxes_slow() -> void:
 	check(worst > 3.0 and worst < 30.0, "a wreck is not shot off by a car that drives up to it in slow pictures: %.1f m/s" % worst)
 	check(behind < 0.3, "and the solid box keeps up with its car: %.2f m behind" % behind)
 	traffic.clear()
+
+
+## The player's bus stands at its stop, not quite straight, and another bus comes up behind it. That one goes round with room
+## to spare, or waits: it does not squeeze by.
+func _beside_the_bus() -> void:
+	var by := 0
+	var n := 0
+	var tight := []
+	var least := 9.0
+	for q: Array in _corners(8, 110.0):
+		var l: Traffic.Lane = q[0]
+		for aslant: float in [0.0, 0.05, -0.05]:
+			for from: float in [24.0, 45.0]:
+				n += 1
+				traffic.focus = l.pts[-1]
+				traffic.hour = 3.0
+				traffic.clear()
+				var s := l.length - 40.0
+				var at: Array = Traffic.along(l.pts, l.cum, s)
+				var mine := Traffic.Car.new()
+				mine.length = 12.4
+				mine.dir = (at[1] as Vector3).rotated(Vector3.UP, aslant)
+				mine.pos = at[0] + Vector3(-at[1].z, 0, at[1].x) * 0.8
+				var there := []
+				for z: float in Traffic.spread(6.2):
+					there.append([mine.pos - mine.dir * z, 1.35, true])
+				var c := traffic.add_car(l.id, s - from, q[1], 5.0)
+				c.kind = "bus"
+				c.length = Vehicles.LENGTH.bus
+				traffic._place(c)
+				for i in int(60.0 / Traffic.STEP):
+					traffic.obstacles = there
+					traffic._step()
+					if c not in traffic.cars or not c.link.is_empty():
+						by += 1
+						break
+					for back: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:
+						var to := c.pos + c.dir * c.length * back - mine.pos
+						if absf(to.dot(mine.dir)) < 6.2:
+							least = minf(least, absf(to.dot(Vector3(-mine.dir.z, 0, mine.dir.x))) - 2.55)
+					if LaneWatch.touch(c, mine):
+						tight.append("%s, %.0f m behind, %.2f: at %.0f of %.0f, %.1f over" % [net.edges[l.edge].name, from, aslant, c.s, s, c.lat])
+						break
+	traffic.obstacles = []
+	traffic.clear()
+	print("  a bus comes up behind the player's bus at a stop: %d of %d went round it, %d touched it, the least room between them %.2f m" % [by, n, tight.size(), least])
+	check(n > 10 and tight.is_empty(), "no bus squeezes by the player's: %d of %d: %s" % [tight.size(), n, tight.slice(0, 3)])
+	check(by > n / 2, "and most find a way round it: %d of %d" % [by, n])
+
+
+## A solid box that would go into what a player drives stops short of it. It must not push it over the curb.
+func _never_pushed() -> void:
+	traffic.clear()
+	traffic.obstacles = []
+	var l: Traffic.Lane = _corners(1, 110.0)[0][0]
+	var a := traffic.add_car(l.id, 40.0, -1, 0.0)
+	a.length = 12.2
+	var side := Vector3(-a.dir.z, 0, a.dir.x)
+	traffic.focus = a.pos
+	var most := 0.0
+	var late := 0.0
+	# How far it is to the side of the bus when it comes, and how far it comes over while it is beside it.
+	for way: Array in [[2.75, 0.0], [2.45, 0.0], [2.1, 0.0], [0.0, 0.0], [3.2, 0.6], [3.2, 1.2]]:
+		var apart: float = way[0]
+		for crawl: float in [0.0, 0.05]:
+			var start := a.pos
+			var bus := CharacterBody3D.new()
+			bus.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+			bus.collision_layer = 2
+			bus.collision_mask = 3
+			var shape := CollisionShape3D.new()
+			shape.shape = BoxShape3D.new()
+			(shape.shape as BoxShape3D).size = Vector3(2.55, 2.4, 12.4)
+			bus.add_child(shape)
+			add_child(bus)
+			bus.global_transform = Transform3D(Basis.looking_at(a.dir, Vector3.UP), a.pos + a.dir * 22.0 + side * apart + Vector3(0, 1.4, 0))
+			traffic.wheels.assign([bus.global_position, a.dir * 6.2])
+			var stood := bus.global_position
+			for i in 60 * 8:
+				a.v = 5.0
+				a.pos += a.dir * a.v / 60.0
+				if i > 170 and i <= 230:
+					a.pos += side * float(way[1]) / 60.0
+				a.old_pos = a.pos
+				traffic._draw(1.0)
+				bus.velocity = a.dir * crawl
+				bus.move_and_slide()
+				await get_tree().physics_frame
+				# It may be held up as it creeps along, but not moved.
+				var off := bus.global_position - stood
+				var on := off.dot(a.dir)
+				most = maxf(most, maxf((off - a.dir * on).length(), maxf(-on, on - crawl * (i + 2) / 60.0)))
+			for b in traffic._boxes:
+				if b.has_meta("car") and b.get_meta("car") == a:
+					late = maxf(late, ((b.global_position - a.pos) * Vector3(1, 0, 1)).length())
+			bus.free()
+			a.pos = start
+			a.old_pos = start
+			for i in 30:
+				traffic._draw(1.0)
+				await get_tree().physics_frame
+	traffic.wheels.clear()
+	traffic.clear()
+	print("  a bus that goes by, or through, where the player's bus stands: pushes it %.2f m; its solid box is %.1f m behind it afterwards" % [most, late])
+	check(most < 0.05, "nothing in traffic pushes the player's bus: %.2f m" % most)
+	check(late < 0.5, "and it is solid where it is again once it is past: %.1f m" % late)
 
 
 func _solid() -> int:
