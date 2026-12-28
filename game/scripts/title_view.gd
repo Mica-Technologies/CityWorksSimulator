@@ -40,7 +40,23 @@ static func site(scene: String, all: Array) -> SignalSite:
 		fits = across if not across.is_empty() else fits
 	if fits.is_empty():
 		fits = all.filter(func(s: SignalSite) -> bool: return s.d.district == "downtown" and s.d.style != "span")
-	return fits[randi() % fits.size()] if not fits.is_empty() else all[0]
+	if fits.is_empty():
+		return all[0]
+	# A long street with a signal at every corner is the most there is to draw, so it is one of the shorter views.
+	var seen := {}
+	for s: SignalSite in fits:
+		seen[s] = _ahead(s, all)
+	fits.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return seen[a] < seen[b])
+	return fits[randi() % maxi(1, fits.size() / 2)]
+
+
+## How many other signals are in front of the truck there, half a kilometer out.
+static func _ahead(s: SignalSite, all: Array) -> int:
+	var near: Array = s.approaches.filter(func(a: Dictionary) -> bool: return _far(s, a) <= _near(s))
+	var way := Vector3(near[0].heading[0], 0, near[0].heading[1])
+	return all.filter(func(o: SignalSite) -> bool:
+		var to := o.at - s.at
+		return o != s and to.length() < 500.0 and to.normalized().dot(way) > 0.7).size()
 
 
 ## How far an approach is from the cabinet: the truck stands at the nearest.
