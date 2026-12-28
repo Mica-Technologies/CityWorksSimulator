@@ -77,7 +77,7 @@ func _make() -> void:
 	var i: Dictionary = t.active.info
 	if not i.has("cars"):
 		return
-	if t.edge().is_empty() or crew.far(_job) > float(t.edge().len) / 2.0 + 40.0:
+	if t.edge().is_empty() or away(float(t.edge().len) / 2.0 + 40.0):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the job page takes you straight there." % game.bikes.skip(), "", crew.spot(_job).at)
 		return
 	if t.active.kind in CurbDeal.CALLS:

@@ -21,7 +21,10 @@ var many := false                    # two lanes each way
 var marks: Array[Dictionary] = []    # {kind, at, face, node}
 var loose: Array[Node3D] = []        # put down somewhere else
 var lane := -1
-var _ghosts := {}
+var guide := false                   # the walk-through is on: what belongs where stands there, see-through
+var work_word := "the work"          # what the cones are out for, in a message
+var _ghosts := {}                    # by the mark: [node, how it looks]
+var _guided := false
 var _t := 0.0
 static var _meshes := {}
 var _from := 0.0
@@ -72,7 +75,7 @@ static func taper(e: Dictionary, wide: bool) -> float:
 func _mark(kind: String, s: float, x: float, d: float) -> void:
 	s = clampf(s, 1.0, float(edge.len) - 1.0)
 	var at := spot(world, edge, s, x)
-	marks.append({"kind": kind, "at": at, "face": -heading(edge, s) * d, "node": null})
+	marks.append({"kind": kind, "u": (s - from) * side, "x": x * side, "at": at, "face": -heading(edge, s) * d, "node": null})
 
 
 # ---------------------------------------------------------------- the things
@@ -206,6 +209,46 @@ func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 	return n
 
 
+## How near its mark a thing has to be set down to go there.
+func settles() -> float:
+	return SNAP
+
+
+## What to say about a thing that was just set down: "" when it stands where it belongs, else which way to move it.
+func advice(n: Node3D) -> String:
+	if not n in loose:
+		return ""
+	var kind: String = n.get_meta("kind")
+	var m := nearest(kind, n.global_position, INF)
+	if m.is_empty():
+		return "There's no more room for a %s here. Put it back on the truck" % _called(kind).to_lower()
+	var way := toward(m, n.global_position)
+	return "Move it %s" % way if way != "" else ""
+
+
+## Which way a mark is from a place and how far, as somebody standing there would say it: "5 ft toward the work and 2 ft
+## toward the curb". Less than a foot is not worth a word.
+func toward(m: Dictionary, at: Vector3) -> String:
+	var d := Vector3(m.at.x - at.x, 0, m.at.z - at.z)
+	var ahead: Vector3 = -m.face * float(m.get("way", 1))
+	var out: Vector3 = ahead.cross(Vector3.UP) * (1.0 if float(m.x) >= 0.0 else -1.0)
+	var words := PackedStringArray()
+	var a := d.dot(ahead)
+	if absf(a) > 0.3:
+		var mid := absf(to - from) / 2.0
+		if absf(mid - float(m.u)) > 2.0:
+			words.append("%s %s %s" % [ZonePlan.feet(absf(a)), "toward" if a * (mid - float(m.u)) > 0.0 else "away from", work_word])
+		else:
+			words.append("%s %s" % [ZonePlan.feet(absf(a)), "the way traffic goes" if a > 0.0 else "back toward the traffic"])
+	var o := d.dot(out)
+	if absf(o) > 0.3:
+		if absf(float(m.x)) > kerb - 0.1:
+			words.append("%s %s the street" % [ZonePlan.feet(absf(o)), "away from" if o > 0.0 else "toward"])
+		else:
+			words.append("%s toward the %s" % [ZonePlan.feet(absf(o)), "curb" if o > 0.0 else "middle of the street"])
+	return " and ".join(words)
+
+
 ## Nothing in it is to be picked up one by one.
 func leave_be() -> void:
 	for n: Node3D in _all():
@@ -313,29 +356,74 @@ func keep(d: Dictionary) -> void:
 
 # ---------------------------------------------------------------- the marks on the ground
 
-func show_marks(what: String) -> void:
+## Where things of this kind still belong, each with a ring on the ground. With `guide` the thing itself stands there too,
+## see-through and at its full size: the next one brighter than the rest, and green once what is held would go to it from
+## `at`, the place that is pointed at.
+func show_marks(what: String, at := Vector3.INF) -> void:
+	if guide != _guided:
+		_guided = guide
+		for i: int in _ghosts:
+			_ghosts[i][0].queue_free()
+		_ghosts.clear()
+	var next := -1
+	var ready := nearest(what, at, settles()) if what != "" and at != Vector3.INF else {}
 	for i in marks.size():
-		var on: bool = marks[i].node == null and what != "" and (what == marks[i].kind)
-		if on and not _ghosts.has(i):
-			var mi := MeshInstance3D.new()
-			mi.set_meta("unseen", true)
-			var t := TorusMesh.new()
-			t.inner_radius = 0.24
-			t.outer_radius = 0.29
-			t.rings = 28
-			t.ring_segments = 6
-			mi.mesh = t
+		var on: bool = marks[i].node == null and what != "" and what == marks[i].kind
+		if not on:
+			if _ghosts.has(i):
+				_ghosts[i][0].queue_free()
+				_ghosts.erase(i)
+			continue
+		if next < 0:
+			next = i
+		if not _ghosts.has(i):
+			_ghosts[i] = [_ghost(marks[i]), -1]
+		var look := 2 if is_same(marks[i], ready) else (1 if i == next else 0)
+		if _ghosts[i][1] != look:
+			_ghosts[i][1] = look
+			for n: GeometryInstance3D in _ghosts[i][0].get_meta("parts"):
+				if n is Label3D:
+					(n as Label3D).modulate = Color(0.02, 0.02, 0.02, [0.35, 0.8, 0.8][look])
+				else:
+					n.material_override = _glass(look)
+
+
+## [colour] of a mark: the others, the next one, and the one it would go to now.
+const GLASS := [Color(0.35, 0.80, 1.0, 0.22), Color(0.35, 0.80, 1.0, 0.55), Color(0.25, 0.95, 0.40, 0.65)]
+static var _glasses: Array[StandardMaterial3D] = []
+
+
+static func _glass(look: int) -> StandardMaterial3D:
+	if _glasses.is_empty():
+		for c: Color in GLASS:
 			var m := StandardMaterial3D.new()
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.albedo_color = Color(0.35, 0.80, 1.0, 0.75)
-			mi.material_override = m
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
-			mi.scale = Vector3(1, 0.3, 1)
-			marks[i].at.y = world.ground(marks[i].at, marks[i].at.y)
-			mi.global_position = marks[i].at + Vector3(0, 0.03, 0)
-			_ghosts[i] = mi
-		elif not on and _ghosts.has(i):
-			_ghosts[i].queue_free()
-			_ghosts.erase(i)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+			m.albedo_color = c
+			_glasses.append(m)
+	return _glasses[look]
+
+
+func _ghost(m: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.set_meta("unseen", true)
+	add_child(root)
+	m.at.y = world.ground(m.at, m.at.y)
+	root.global_transform = Transform3D(Basis.looking_at(m.face, Vector3.UP), m.at)
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.24
+	t.outer_radius = 0.29
+	t.rings = 28
+	t.ring_segments = 6
+	ring.mesh = t
+	ring.position.y = 0.03
+	ring.scale = Vector3(1, 0.3, 1)
+	root.add_child(ring)
+	if guide:
+		root.add_child(_thing(m.kind))
+	var parts := root.find_children("*", "GeometryInstance3D", true, false)
+	for n: GeometryInstance3D in parts:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.set_meta("parts", parts)
+	return root

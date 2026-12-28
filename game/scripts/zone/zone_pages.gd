@@ -26,7 +26,7 @@ func _sheet(v: VBoxContainer) -> void:
 	b.add_child(w._words("%s, %d mph. The work is %s long." % [c.active.spot, g.mph, ZonePlan.feet(g.long)], 17, UI.MUTED))
 	var rows := []
 	if app == "walk":
-		rows = [["At each corner", "SIDEWALK CLOSED AHEAD, CROSS HERE, beside the walk and facing the people who come"], ["At each end of the work", "A SIDEWALK CLOSED barricade, all the way across"]]
+		rows = [["At each corner", "SIDEWALK CLOSED AHEAD, CROSS HERE, beside the walk and facing the people who come"], ["At each end of the work", "A SIDEWALK CLOSED barricade, all the way across" if ZonePlan.gates(g) == 1 else "Two SIDEWALK CLOSED barricades side by side, all the way across"]]
 	else:
 		var a := ZonePlan.apart(g.mph, g.rural)
 		for way: int in [1, -1] if ZonePlan.both(g) else [1]:

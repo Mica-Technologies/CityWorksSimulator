@@ -11,16 +11,17 @@ weigh pitch, over the loudest tenth of a second. Think of a player with headphon
 
 | Tier | dB | What belongs there |
 | --- | --- | --- |
-| `alarm` | -10 | horns and voices of building alarms. The Alarms slider starts at -6, so it is -16 as the game comes |
+| `alarm` | -10 | horns and voices of building alarms. The Alarms slider starts at -6, so it is -16 as the game comes, and it goes no higher than 0 |
 | `gong` | -13 | alarm bells and home smoke alarms, -19 with the slider |
 | `horn` | -16 | air horns and the horns of vehicles and trains. Nothing in the city is louder |
 | `warning` | -18 | what has to be noticed: sirens, back-up beepers, the police whistle, crossing bells, a crash |
 | `speech` | -20 | the radio and what rings. All else is measured by it |
 | `work` | -22 | machines, saws, water, trash in the hopper |
 | `tool` | -26 | hand tools, keypads, doors, fare box, the locator tone of a walk button |
-| `detail` | -30 | clicks, footsteps, cloth, a sip |
+| `detail` | -30 | clicks, cloth, a sip |
 | `engine` | -32 | what never stops while you drive: motors, tires |
 | `music` | -32 | under it all |
+| `step` | -36 | your footsteps at a run on pavement; less when you walk |
 | `faint` | -40 | rain, the hum of a cabinet |
 
 Engines are lower than the machines on them because they go on for minutes, and most of what they are is too deep to count

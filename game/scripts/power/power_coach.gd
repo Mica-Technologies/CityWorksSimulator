@@ -4,7 +4,6 @@ extends CrewCoach
 ## parts and the bucket put in where they are needed.
 
 
-var _near := false   # at the job: stays so until you are a good way off again, so the mark doesn't flip at the line
 
 
 func _init() -> void:
@@ -32,8 +31,7 @@ func _make() -> void:
 		_add(a.id, false, ["phone", "{tablet}, then \"%s\"" % a.hint], a.do, a.get("why", ""))
 		return
 	var line := 60.0 if t.things.has(a.on) and t.things[a.on].info.high else 120.0
-	_near = t.far(_job) <= line * (1.35 if _near else 1.0)
-	if not _near:
+	if away(line):
 		_add("drive_" + a.on, false, ["drive"], "Drive to %s." % (a.get("place", crew.spot(_job).name)), "{map} shows the way. \"Skip the drive\" on the Jobs page takes you straight there.", "", at)
 		return
 	if a.on == "locker":
@@ -88,6 +86,4 @@ func _come_down(why := "") -> void:
 
 
 func _locker() -> Vector3:
-	var p := game.player.global_position
-	var l: Array[Usable] = (crew as PowerTrade).lockers
-	return l[0].global_position if l[0].global_position.distance_to(p) < l[1].global_position.distance_to(p) else l[1].global_position
+	return nearest("locker", (crew as PowerTrade).lockers).global_position

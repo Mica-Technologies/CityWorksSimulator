@@ -217,6 +217,26 @@ func _zones(kind: String, times: int) -> void:
 	ok(found == times and streets.size() > 3, "%s: %d of %d places found, on %d streets, as %s" % [kind, found, times, streets.size(), apps])
 
 
+## Both signs of a kind set down where they don't belong. The rack is empty then, so they are picked up, not fetched.
+func _astray() -> void:
+	var c := game.road
+	c.take(c.make("centre"))
+	await get_tree().process_frame
+	await c.go_to(c.active)
+	await wait(0.3)
+	c.helper.turn(true)
+	c.truck.mode = "caution" if c.zone == null or not c.zone.many else "left"
+	var kinds := c.zone.missing("sign").map(func(m: Dictionary) -> String: return m.kind)
+	var k: String = kinds[0]
+	for i in kinds.count(k):
+		c.truck.out(k, true, 1)
+		c.zone.put(k, c.zone.missing(k)[i].at + c.zone.missing(k)[i].face * 4.0, Vector3.FORWARD)
+	c.helper.refresh()
+	ok(c.zone.loose.size() == kinds.count(k) and c.helper.step.id == "loose" and "Move it" in c.helper.step.why, "%d of %d signs that went astray are picked up first: %s, %s" % [c.zone.loose.size(), kinds.count(k), c.helper.step.id, c.helper.step.why])
+	c.give_up()
+	await wait(0.1)
+
+
 ## The tow truck asked for before anything else is done. Nobody is asked to leave people unheard, and what cannot be done
 ## any more once the cars are gone costs marks, but the report can still be written.
 func _early_tow(k: String) -> void:
@@ -305,6 +325,7 @@ func _police() -> void:
 
 
 func _road() -> void:
+	await _astray()
 	var c := game.road
 	for k: String in ["lanes", "centre", "pothole", "potholes", "cracks", "crosswalk", "stencil", "loopcut"]:
 		await _zones(k, 12)
@@ -551,6 +572,7 @@ func _zone() -> void:
 			_walkers()
 		await _zone_job(k, true)
 	await _by_hand()
+	await _settles()
 	# A zone for somebody else.
 	var got := false
 	for i in 40:
@@ -723,6 +745,55 @@ func _zone_step(c: ZoneCrew, s: Dictionary) -> void:
 		"out", "step":
 			if c.truck.driver:
 				c.truck.get_out()
+
+
+## With the walk-through on, what is set down near its place goes there and faces the right way; farther off it stays, and the
+## words say which way to move it. The place itself shows as the thing, see-through, and green when it will settle.
+func _settles() -> void:
+	var c := game.zone
+	c.take(c.make("walk"))
+	await get_tree().process_frame
+	c.helper.on = true
+	await c.go_to(c.active)
+	await wait(0.4)
+	var z := c.zone
+	z.exact = true
+	z.guide = true
+	z.show_marks("walk")
+	var gates := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "walk")
+	ok(gates.size() == 2 * ZonePlan.gates(z.g) and gates.size() <= int(c.truck.stock.walk), "the truck carries the %d barricades it takes" % gates.size())
+	ok(z._ghosts.size() == gates.size() and z._ghosts.values().all(func(q: Array) -> bool: return q[0].get_meta("parts").size() > 2), "each of their places shows as a barricade")
+	var m: Dictionary = gates[0]
+	var i := z.marks.find(m)
+	ok(z._ghosts[i][1] == 1 and z._ghosts.values().filter(func(q: Array) -> bool: return q[1] == 1).size() == 1, "the next one stands out")
+	var ahead := z.ahead_(m.u)
+	z.show_marks("walk", m.at + ahead * 0.5)
+	ok(z._ghosts[i][1] == 2, "and it's green where a barricade would go to it")
+	z.show_marks("walk", m.at - ahead * 1.5)
+	ok(z._ghosts[i][1] == 1, "but not a step and a half away")
+	var n := z.put("walk", m.at - ahead * 1.5, ahead)
+	ok(m.node == null and n in z.loose and z.advice(n) == "Move it 5 ft toward the work", "5 ft off it stays, and it says: %s" % z.advice(n))
+	z.take_node(n)
+	var out := ahead.cross(Vector3.UP)
+	n = z.put("walk", m.at + out * 1.5, ahead)
+	ok(z.advice(n) == "Move it 5 ft toward the street", "across the walk it says: %s" % z.advice(n))
+	z.take_node(n)
+	n = z.put("walk", m.at + ahead * 0.5, ahead)
+	ok(m.node == n and n.global_position.distance_to(m.at) < 0.05 and z.advice(n) == "" and ZoneSite.turned(n, m) < 0.01, "half a meter off it goes to its place and faces the walkers")
+	for q in z.marks:
+		if q.node == null:
+			z.put(q.kind, q.at + ahead * 0.5, ahead)
+	ok(z.complete() and z.judged().ok, "a sidewalk closed like that passes: %s" % [z.judged().notes])
+	# Without the walk-through nothing moves, and only what would not pass is spoken of.
+	z.exact = false
+	z.take_node(m.node)
+	n = z.put("walk", m.at + ahead * 0.5, m.face)
+	ok(n.global_position.distance_to(m.at) > 0.4 and z.advice(n) == "" and z.judged().ok, "by hand it stays half a meter off, and passes")
+	z.take_node(n)
+	n = z.put("walk", m.at + out * 0.9, -m.face)
+	ok("3 ft toward the street" in z.advice(n) and "people walking up to it" in z.advice(n) and not z.judged().ok, "too far over and turned away, it says: %s" % z.advice(n))
+	c.give_up()
+	await wait(0.1)
 
 
 ## With nobody to tell where things go, they stay where they are put, and are measured there.

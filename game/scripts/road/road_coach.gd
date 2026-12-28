@@ -25,7 +25,7 @@ func road() -> RoadCrew:
 func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
-			"put": return "Look at the ring, {use}"
+			"put": return "Look at the outline, {use} when it turns green" if step.id.begins_with("set") else "Look at the ring, {use}"
 			"work": return "Hold {work}"
 			"push": return "Push it along, hold {work}"
 			"hang": return "Look at it, {use}"
@@ -67,10 +67,12 @@ func _make() -> void:
 	var c := road()
 	var h := c.hands
 	var t := c.truck
-	if t.driver != null and crew.far(_job) > 16.0 and by_zone(c.zone):
+	var off := away(16.0, "wheel") if t.driver != null else away(45.0)
+	var by := off and by_zone(c.zone)
+	if t.driver != null and by:
 		_add("out", false, ["press", "{use}  get out"], "Stop by the next mark, off to the side, and get out.")
 		return
-	if t.driver == null and crew.far(_job) > 45.0 and not by_zone(c.zone) or t.driver != null and crew.far(_job) > 16.0 or not is_instance_valid(c._scene):
+	if off and not by or not is_instance_valid(c._scene):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
 		return
 	if t.driver != null:
@@ -96,6 +98,10 @@ func _make() -> void:
 
 func _set_out() -> void:
 	var z := road().zone
+	# What stands where it should not comes first: it is what the truck's rack is short of.
+	if not z.loose.is_empty() and road().hands.held == "":
+		_add("loose", false, ["use"], "Pick this one up. It isn't where it belongs.", z.advice(z.loose[0]) + ".", "", z.loose[0].global_position + Vector3(0, 0.4, 0))
+		return
 	var signs := z.missing("sign")
 	var left := signs if not signs.is_empty() else z.missing()
 	if not left.is_empty():
@@ -110,9 +116,8 @@ func _set_out() -> void:
 		var why := "The slanted row closes the lane little by little." if k == "cone" else ("%s apart on this street, and facing the cars." % ZonePlan.feet(ZonePlan.apart(z.g.mph, z.g.rural)) + far_off(m.at))
 		_add("set_" + k, false, ["put"], "Set a cone on its mark. %d to go." % left.size() if k == "cone" else "Stand the %s sign on its mark." % ZoneModels.short(k), why, "", m.at + Vector3(0, 0.3, 0))
 		return
-	# Something stands where it should not.
-	if not z.loose.is_empty():
-		_add("loose", false, ["use"], "This one is off its mark. Pick it up.", "", "", z.loose[0].global_position + Vector3(0, 0.4, 0))
+	if road().hands.held != "":
+		_back()
 
 
 func _tidy() -> void:
@@ -129,10 +134,7 @@ func _tidy() -> void:
 			_add("dry", false, ["wait", "Wait"], "Wait until the paint is dry.", "Fast-drying paint takes about a minute. Before that, the first tire would track it down the street.")
 			return
 		for k: String in ["cone", "ahead", "right", "onelane", "flagger", "merge"]:
-			var best: Node3D = null
-			for n: Node3D in c.zone._all():
-				if n.get_meta("kind") == k and (best == null or n.global_position.distance_to(game.player.global_position) < best.global_position.distance_to(game.player.global_position)):
-					best = n
+			var best := nearest(k, c.zone._all().filter(func(n: Node3D) -> bool: return n.get_meta("kind") == k))
 			if best:
 				_add("in_" + k, false, ["use"], "Pick up the cones." if k == "cone" else "Pick up the signs.", "Cones first, signs last. That way drivers are warned until you're gone." if k == "cone" else "", "", best.global_position + Vector3(0, 0.45 if k == "cone" else 1.2, 0))
 				return

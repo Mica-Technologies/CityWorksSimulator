@@ -80,8 +80,7 @@ func _back() -> void:
 func _make() -> void:
 	var c := police()
 	var car := c.car
-	var near := 60.0 if car.driver == null else 40.0
-	if crew.far(_job) > near or not c._staged and c.active.kind in ["crash", "flagger", "disabled"]:
+	if (away(60.0) if car.driver == null else away(40.0, "wheel")) or not c._staged and c.active.kind in ["crash", "flagger", "disabled"]:
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you well.", "", crew.spot(_job).at)
 		return
 	if car.driver:
@@ -121,10 +120,7 @@ func _pack() -> void:
 	if c.hands.held != "":
 		_back()
 		return
-	var best: Node3D = null
-	for n in c.placed:
-		if best == null or n.global_position.distance_to(game.player.global_position) < best.global_position.distance_to(game.player.global_position):
-			best = n
+	var best := nearest("placed", c.placed)
 	if best:
 		_add("up", false, ["use"], "Pick up the %s." % {"flare": "flares", "cone": "cones", "stop": "stop sign"}[best.get_meta("what")], "Nothing stays on the road.", "", best.global_position + Vector3(0, 0.12, 0))
 

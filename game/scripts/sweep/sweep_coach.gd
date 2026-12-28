@@ -234,7 +234,7 @@ func _closure(c: SweepCrew, s: StormWork) -> void:
 		_add("set_%s" % q.k, false, ["use"], "Set it up on the ring." if q.k != "ahead" else "Set the sign up on the ring, facing the drivers.", "" if q.k != "ahead" else "They have to know before they get here.", "", s._n.get("spot%d" % i))
 		return
 	var at: Vector3 = q.at if s.info().up[i] else q.home
-	if game.player.global_position.distance_to(at) > 75.0:
+	if away(75.0, "end%d" % i, game.player.global_position.distance_to(at)):
 		if c.truck.driver == null and c.truck.global_position.distance_to(at) > 75.0:
 			_add("drive", false, ["drive"], "Drive to %s." % c.active.spot, "\"%s\" on the job page takes you there." % game.bikes.skip(), "", at)
 			return
