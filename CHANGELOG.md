@@ -104,8 +104,8 @@ fixes for what an evening of play in the third pre-release turned up.
   in the next one
 - The new sound levels, voices and music were set by measuring, and haven't all been listened to yet. Radio speech is
   louder than it was. If something is still too loud, please say which
-- Now and then a long truck brushes the corner of a tow truck it's changing lanes around, and on rare occasions two cars
-  touch where a left-turn lane begins
+- Now and then a car still runs into a tow truck standing in the street, or a long truck brushes its corner while changing
+  lanes around it. On rare occasions two cars touch where a left-turn lane begins
 - The school hall draws more than it should on the lowest setting
 - What the third pre-release says under "Still wrong" still goes for this one, except that Mesa Quieta is now in
 
