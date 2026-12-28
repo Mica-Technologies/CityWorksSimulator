@@ -934,7 +934,7 @@ func stays() -> String:
 
 
 func held_still() -> bool:
-	return dry or packer.air < 60.0
+	return super() or packer.air < 60.0
 
 
 func get_in(pl: Player) -> void:

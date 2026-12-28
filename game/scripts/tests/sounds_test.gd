@@ -83,6 +83,7 @@ func _ready() -> void:
 	for k: String in ["click", "clunk", "relay", "door", "rattle", "unplug", "wrench", "zap", "tick", "crash", "fall", "skid"]:
 		var far := k in ["crash", "fall", "skid"]
 		list.append([k + (", in the street" if far else ", at hand"), Sounds.small(k), 0.0, 5.0 if far else 1.0, 14.0 if k == "crash" else 4.0, 3.0, -4.0 if far else -13.0 if k == "zap" else hands])
+	list.append(["ringing ears", Sounds.small("ring"), -14.0, 1.0, 1.0, 0.0, hands])
 	for k: String in ["spray", "blower", "saw", "plate", "pour"]:
 		list.append(["road tool, " + k, RoadSounds.loop(k), -3.0, 1.0, 4.0, 3.0, truck + 3.0])
 	var talk := PhraseBank.new()

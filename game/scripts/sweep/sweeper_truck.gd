@@ -464,7 +464,7 @@ func stays() -> String:
 
 
 func held_still() -> bool:
-	return dry or _lean > 0.02
+	return super() or _lean > 0.02
 
 
 ## What it swept before has nothing to do with where it stands now.

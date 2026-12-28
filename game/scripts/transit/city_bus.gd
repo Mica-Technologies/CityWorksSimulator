@@ -340,7 +340,7 @@ func stays() -> String:
 
 
 func held_still() -> bool:
-	return dry or sys.held() != ""
+	return super() or sys.held() != ""
 
 
 func get_out() -> void:

@@ -66,6 +66,8 @@ What has landed since the third pre-release.
   crash. You couldn't start the measuring wheel at one of them
 - Sirens are a good deal quieter when they go by, and quieter still when you sit at the wheel. You no longer hear one from
   many streets off
+- At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
+  through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
 - A siren no longer keeps wailing after its patrol car or fire engine is gone, or while it's stuck in traffic
 

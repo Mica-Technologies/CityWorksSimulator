@@ -84,7 +84,9 @@ func _process(delta: float) -> void:
 		var far := engine.pos.distance_to(place)
 		_crawled += delta if far < 100.0 else 0.0
 		# The rest of the way on foot, when the street is full.
-		there = far < 50.0 and engine.stopped > 1.0 or _crawled > 5.0 and engine.v < 1.0 or far < 160.0 and engine.stopped > 12.0
+		# Not in the middle of a junction, if it can get out of it.
+		var free := engine.link.is_empty()
+		there = free and far < 50.0 and engine.stopped > 1.0 or _crawled > (5.0 if free else 12.0) and engine.v < 1.0 or far < 160.0 and engine.stopped > 12.0
 		if there:
 			engine.trouble = 1.0
 

@@ -84,6 +84,7 @@ func _go() -> void:
 	await _second()
 	await _totaled()
 	await _into_a_car()
+	_cost("with no crash")
 	_blame()
 	_others()
 	print("player crash: %d checks, %d failed" % [checks, fails])
@@ -134,6 +135,7 @@ func _wall_at_thirty() -> void:
 	var came := await _until(func() -> bool: return w.now.is_empty() or w.now.arrived.size() == 3, 90.0)
 	var units: Array = w.runs[0].units.map(func(u: CrashUnit) -> String: return "%s %s" % [u.kind, "there" if u.there else ("%d m off, %.0f s still" % [u.engine.pos.distance_to(w.now.at), u.engine.stopped] if u.engine else "gone")]) if not w.runs.is_empty() else []
 	print("      arrived after %s s; %s" % [w.now.get("arrived", {}), units])
+	_cost("with three units there")
 	ok(came and not w.now.is_empty() and w.now.arrived.values().all(func(t: float) -> bool: return t < 75.0), "all three are there within 75 seconds")
 	ok(w.may_go_on(), "the player may carry on now")
 	var over := await _until(func() -> bool: return w.now.is_empty(), 90.0)
@@ -154,6 +156,17 @@ func _wall_at_thirty() -> void:
 	ok(g.truck.global_position.distance_to(from) > 1.0, "it drives")
 	g.truck.speed = 0.0
 	await _again()
+
+
+## What it takes of a picture, in microseconds: the crash itself and its units.
+func _cost(when: String) -> void:
+	var from := Time.get_ticks_usec()
+	for i in 200:
+		w._process(0.0)
+		for r: Dictionary in w.runs:
+			for u: CrashUnit in r.units:
+				u._process(0.0)
+	print("      %.1f us a picture %s" % [(Time.get_ticks_usec() - from) / 200.0, when])
 
 
 ## Whose fault it is, by the lights: nobody is blamed for a car that ran the red.

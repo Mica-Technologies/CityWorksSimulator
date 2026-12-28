@@ -343,6 +343,8 @@ func _needs() -> float:
 func stays() -> String:
 	if raised:
 		return "The bucket is up. Lower it first."
+	if broken:
+		return "It has to be looked over first."
 	if driver == null and cones:
 		return "The cones are out. Pick them up first."
 	return why_not.call() if driver == null and why_not.is_valid() else ""

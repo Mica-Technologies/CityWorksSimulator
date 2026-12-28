@@ -253,7 +253,7 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 			if not j.is_empty():
 				board.add_step(c, {"Safety": 1}, 12.0, {"Safety": j})
 		return c
-	if kind in ["none", "crash_rear", "crash_angle", "crash_train"]:
+	if kind in ["none", "crash_rear", "crash_angle", "crash_one", "crash_train"]:
 		var sites: Array = game.signals.sites
 		if kind == "crash_train":
 			sites = sites.filter(func(s: SignalSite) -> bool: return not s.rail.is_empty())
