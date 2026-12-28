@@ -101,6 +101,32 @@ static func window() -> void:
 		DisplayServer.window_set_mode(want)
 
 
-## The limit on frames: the one chosen, or a low one while another window is in front.
+## The limit on frames: the one chosen, or a low one while another window is in front. The front page needs no more than
+## a film does twice over, and hardly any while nobody looks.
 static func limit(in_front := true) -> void:
-	Engine.max_fps = CAPS[clampi(GameState.fps_cap, 0, CAPS.size() - 1)] if in_front or not GameState.rest_behind else 30
+	Engine.max_fps = frames(CAPS[clampi(GameState.fps_cap, 0, CAPS.size() - 1)], GameState.at_title, not in_front and GameState.rest_behind)
+
+
+static func frames(chosen: int, title: bool, behind: bool) -> int:
+	if behind:
+		return 15 if title else 30
+	return (mini(chosen, 60) if chosen > 0 else 60) if title else chosen
+
+
+## How many threads the engine keeps for work beside the main one. By itself it takes as many as there are cores, and
+## then nothing is left for anybody else while a map loads or shaders are made. Two stay free besides the main one's, and half on a small
+## computer. The engine asks only once, as it begins, so what is found out here is for the next start: until
+## then it is the number in project.godot.
+const START := "user://start.cfg"        # named in project.godot as well
+
+static func threads(cores: int) -> int:
+	return clampi(cores - 3, 4, 12) if cores > 6 else maxi(2, cores / 2)
+
+
+static func share(path := START) -> void:
+	var c := ConfigFile.new()
+	c.load(path)
+	var want := threads(OS.get_processor_count())
+	if c.get_value("threading", "worker_pool/max_threads", 0) != want:
+		c.set_value("threading", "worker_pool/max_threads", want)
+		c.save(path)

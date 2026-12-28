@@ -54,7 +54,11 @@ func _ready() -> void:
 		StockKit.forget()
 	var loading := LoadingScreen.new()
 	add_child(loading)
-	loading.say("Opening " + map.name, 0.05)
+	var tour := GameState.args.has("shot") or GameState.args.has("auto")
+	# The city itself is not drawn before there is something to see.
+	get_viewport().disable_3d = not tour
+	loading.say("Loading " + map.name, 0.32)
+	Boot.mark("autoloads")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	sky = SkyDome.new()
@@ -63,19 +67,27 @@ func _ready() -> void:
 	world.foci = foci
 	add_child(world)
 	world.setup(map)
+	Boot.mark("world")
+	loading.say("Switching the signals on", 0.42)
 	signals = Signals.new()
 	signals.foci = foci
 	add_child(signals)
 	signals.setup(world.net, sky.hour * 3600.0)
+	Boot.mark("signals")
+	loading.say("Laying out the traffic", 0.46)
 	traffic = Traffic.new()
 	traffic.foci = foci
 	add_child(traffic)
 	traffic.setup(world.net, signals)
+	Boot.mark("traffic")
+	Boot.breathe()
 	railway = Railway.new()
 	add_child(railway)
 	railway.setup(world.net, traffic, signals)
 	add_child(metro)
 	metro.setup(map, self)
+	Boot.mark("trains")
+	Boot.breathe()
 	premises = Premises.new()
 	premises.sky = sky
 	dress = BaseDress.new()
@@ -89,9 +101,11 @@ func _ready() -> void:
 		loading.queue_free()
 		add_child(load("res://scripts/tests/shots.gd").new())
 		return
-	loading.say("Filling the streets", 0.6)
+	Boot.mark("buildings")
+	loading.say("Calling in the crews", 0.5)
 	var game := Game.new()
 	add_child(game)
+	Boot.mark("crews")
 	if GameState.args.has("smoke"):
 		# The check of a finished build: the map opens and the city runs. tools/smoke.mjs reads this line.
 		for i in 120:
@@ -105,8 +119,37 @@ func _ready() -> void:
 		t.game = game
 		add_child(t)
 		return
+	loading.say("Filling the streets", 0.75)
 	await game.title()
+	loading.say("Getting the graphics ready", 0.92)
+	get_viewport().disable_3d = false
+	await _drawn()
+	GameState.at_title = true
+	Boot.over()
 	loading.queue_free()
+	Boot.mark("title")
+	if Boot.marks:
+		await get_tree().create_timer(4.0).timeout
+		print("IDLE %d frames a second, limit %d" % [Engine.get_frames_per_second(), Engine.max_fps])
+
+
+## The first time something is drawn the graphics card has to learn how. That happens behind the loading screen, until nothing
+## new has come up for a while, or it has taken long enough.
+func _drawn() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var began := Time.get_ticks_msec()
+	var made := -1
+	var calm := 0
+	while calm < 12 and Time.get_ticks_msec() - began < 30000:
+		await get_tree().process_frame
+		var now := 0
+		for k: RenderingServer.RenderingInfo in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+			now += RenderingServer.get_rendering_info(k)
+		calm = calm + 1 if now == made else 0
+		made = now
+	if Boot.marks:
+		print("MADE %d pipelines" % made)
 
 
 func _exit_tree() -> void:

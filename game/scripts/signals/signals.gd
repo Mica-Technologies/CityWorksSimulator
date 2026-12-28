@@ -39,6 +39,7 @@ func setup(net: Dictionary, now: float) -> void:
 		var s := SignalSite.new(d, now)
 		sites.append(s)
 		by_node[int(d.node)] = s
+		Boot.breathe()
 
 
 ## Ties a level crossing to the signal beside it, if there is one close enough for its queue to reach the track.
@@ -181,8 +182,7 @@ func finish() -> void:
 		var luck := RandomNumberGenerator.new()
 		luck.seed = randi()
 		tasks.append(WorkerThreadPool.add_task(First.of("ahead", run_ahead.bind(s, 5000, luck)), true))
-	for t in tasks:
-		WorkerThreadPool.wait_for_task_completion(t)
+	Boot.wait(tasks)
 	for s in _pending:
 		if views.has(s.id):
 			views[s.id].update()
@@ -239,6 +239,7 @@ func refresh(all := false) -> void:
 			var c := Cabinet3D.new(s)
 			add_child(c)
 			cabs[s.id] = c
+			Boot.breathe()
 		elif views.has(s.id) and far > DRAW + 120.0:
 			views[s.id].queue_free()
 			views.erase(s.id)
@@ -253,6 +254,7 @@ func refresh(all := false) -> void:
 		for i in range(before - 1, -1, -1):
 			if going_up[i].more():
 				going_up.remove_at(i)
+				Boot.breathe()
 		if going_up.size() == before:
 			OS.delay_usec(200)
 

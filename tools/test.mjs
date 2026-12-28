@@ -164,6 +164,7 @@ for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'ro
 // And every point of a cabinet that the meter has to get at.
 jobs.push(['signal-points', ['--fixed-fps', '30', '--', '--auto=probes']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
+jobs.push(['start', ['res://scenes/start_test.tscn', '--', '--test']]);
 jobs.push(['kept', ['res://scenes/kept_test.tscn', '--', '--test']]);
 jobs.push(['looks', ['res://scenes/looks_test.tscn', '--', '--test']]);
 jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--city']]);

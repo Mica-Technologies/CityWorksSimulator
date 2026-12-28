@@ -90,6 +90,10 @@ var player: Player
 var truck: Truck
 var outages: Array = []       # feeders that are down: Vector4(x, z, radius, 1)
 var _away := false            # another window is in front
+var at_title := false:        # on the front page, with nobody at work
+	set(v):
+		at_title = v
+		pace()
 var radio := 2               # 0 off, 1 the trade's own channel, 2 every channel
 var radio_db := 0.0
 var captions := 1
@@ -123,7 +127,7 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	DisplayServer.set_system_theme_change_callback(apply)
-	automated = args.has("shot") or args.has("gear") or args.has("smoke") or args.has("test") or args.has("auto")
+	automated = args.has("shot") or args.has("gear") or args.has("smoke") or args.has("test") or args.has("auto") or args.has("marks")
 	if not automated:
 		_bring_saves()
 		load_settings()
@@ -134,6 +138,8 @@ func _ready() -> void:
 	for k: String in args:
 		if k.begins_with("set-") and typeof(get(k.substr(4))) != TYPE_NIL:
 			set(k.substr(4), type_convert(args[k], typeof(get(k.substr(4)))))
+	if Boot.on:
+		Graphics.share()
 	Graphics.rooms(get_tree().root)
 	apply()
 
@@ -232,12 +238,18 @@ func apply() -> void:
 		UI.dress(in_light)
 		dressed.emit()
 	get_tree().root.content_scale_factor = clampf(ui_scale, 0.6, 2.0)
+	pace()
 	if DisplayServer.get_name() == "headless":
 		return
-	if not automated:
+	if not automated or args.has("marks"):
 		Graphics.window()
-		Graphics.limit()
 	Graphics.apply(get_tree().root)
+
+
+## An automated run is never slowed down.
+func pace() -> void:
+	if not automated or args.has("marks"):
+		Graphics.limit(not _away)
 
 
 func _exit_tree() -> void:
@@ -245,8 +257,8 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	# Before it is ready it does not know yet whether this is an automated run, which is never slowed down.
-	if is_node_ready() and not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+	# Before it is ready it does not know yet whether this is an automated run.
+	if is_node_ready() and (not automated or args.has("marks")) and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_away = what == NOTIFICATION_APPLICATION_FOCUS_OUT
-		Graphics.limit(not _away)
+		pace()
 		AudioServer.set_bus_mute(0, master_db <= -39.0 or (_away and hush_behind))

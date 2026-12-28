@@ -58,7 +58,11 @@ var desk: Node:
 	get: return crew if crew else career
 var helper: Node:
 	get: return crew.helper if crew else coach
-var started := false
+var started := false:
+	set(v):
+		started = v
+		if v and GameState.at_title:
+			GameState.at_title = false
 var ready_ := false
 var together := Together.new()
 var asked_at := Vector3.INF         # where another player has asked this one to go
@@ -151,6 +155,7 @@ func _ready() -> void:
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+		Boot.breathe()
 	roam.name = "Roam"
 	add_child(roam)
 	roam.setup(self)
@@ -204,9 +209,11 @@ func settle(at: Vector3) -> void:
 	var t := Time.get_ticks_msec()
 	while not main.world.settled(1) and Time.get_ticks_msec() - t < 20000:
 		await get_tree().process_frame
+	Boot.mark("squares")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	signals.finish()
+	Boot.mark("signals ahead")
 
 
 ## A guided lesson: a practice call of the right kind at a signal that suits it.

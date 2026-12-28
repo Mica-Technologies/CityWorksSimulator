@@ -1,0 +1,72 @@
+extends Node
+## What the game does before and while it opens: the opening picture, the threads it leaves to others, and the frames it draws.
+
+var failed := 0
+var count := 0
+
+
+func ok(cond: bool, what: String) -> void:
+	count += 1
+	if not cond:
+		failed += 1
+	print("ok   " if cond else "FAIL ", what)
+
+
+func _ready() -> void:
+	_alone()
+	_look()
+	_threads()
+	_frames()
+	print("%d checks, %d failed" % [count, failed])
+	get_tree().quit(1 if failed else 0)
+
+
+## A class of the game's named here would be read before anything is on screen, with all that it names in turn.
+func _alone() -> void:
+	ok(ProjectSettings.get_setting("autoload/Boot", "") == "*res://scripts/start/boot.gd", "the opening picture is there")
+	var first := ""
+	for p in ProjectSettings.get_property_list():
+		if String(p.name).begins_with("autoload/") and first == "":
+			first = p.name
+	ok(first == "autoload/Boot", "before anything else of the game's is read: %s" % first)
+	var names := ProjectSettings.get_global_class_list().map(func(c: Dictionary) -> String: return c["class"])
+	names.append_array(["GameState", "Catalogue", "Party", "Discord"])
+	for f: String in ["boot", "opening_picture"]:
+		var found := []
+		for line in FileAccess.get_file_as_string("res://scripts/start/%s.gd" % f).split("\n"):
+			var code := line.get_slice("#", 0)
+			for n: String in names:
+				if n != "OpeningPicture" and RegEx.create_from_string("\\b%s\\b" % n).search(code):
+					found.append(n)
+		ok(names.size() > 200 and found.is_empty(), "%s names none of the game's other classes: %s" % [f, found])
+
+
+func _look() -> void:
+	for q: Array in [[OpeningPicture.DARK, UI.DARK], [OpeningPicture.LIGHT, UI.LIGHT]]:
+		ok(q[0].back == q[1].BG and q[0].rail == q[1].RAISED and q[0].text == q[1].TEXT and q[0].muted == q[1].MUTED and q[0].accent == q[1].ACCENT, "it wears the colours of the menus")
+	ok(ProjectSettings.get_setting("application/boot_splash/bg_color").is_equal_approx(OpeningPicture.DARK.back), "and so does what the engine shows before it")
+	ok(not Boot.on, "a test goes without it")
+	var l := LoadingScreen.new()
+	add_child(l)
+	l.say("Filling the streets", 0.5)
+	ok(l.picture.what == "Filling the streets" and l.picture.done == 0.5, "a trip across the map has the same picture")
+	l.free()
+
+
+func _threads() -> void:
+	for cores: int in [1, 2, 4, 6, 8, 12, 16, 18, 32, 64]:
+		var n := Graphics.threads(cores)
+		ok(n >= 2 and n <= 12 and (cores <= 6 and n <= maxi(2, cores / 2) or n + 1 <= cores - 2), "of %d cores the game's threads take %d" % [cores, n])
+	ok(int(ProjectSettings.get_setting("threading/worker_pool/max_threads")) > 0, "and it never takes as many as there are")
+	ok(ProjectSettings.get_setting("application/config/project_settings_override") == Graphics.START, "the engine reads the number where it is written")
+	var at := "user://start_test.cfg"
+	Graphics.share(at)
+	var c := ConfigFile.new()
+	ok(c.load(at) == OK and c.get_value("threading", "worker_pool/max_threads") == Graphics.threads(OS.get_processor_count()), "it is written for the next start")
+	DirAccess.remove_absolute(at)
+
+
+func _frames() -> void:
+	ok(Graphics.frames(0, true, false) == 60 and Graphics.frames(144, true, false) == 60 and Graphics.frames(30, true, false) == 30, "the front page draws 60 a second at most")
+	ok(Graphics.frames(0, true, true) == 15 and Graphics.frames(0, false, true) == 30, "and few while another window is in front")
+	ok(Graphics.frames(0, false, false) == 0 and Graphics.frames(144, false, false) == 144, "at work it is as the player chose")

@@ -33,6 +33,7 @@ func setup(g: Game) -> void:
 	if not ready_:
 		return
 	for s in net.sites:
+		Boot.breathe()
 		var a := SiteArt.build(net, s.id)
 		add_child(a)
 		sites[s.id] = a

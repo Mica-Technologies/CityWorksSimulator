@@ -8,6 +8,7 @@ config/name="City Works Simulator"
 config/description="Pick a trade and keep a New England metro running, from its signals and power to its water and streets."
 config/version="0.1.0-dev"
 config/icon="res://icon.svg"
+config/project_settings_override="user://start.cfg"
 boot_splash/bg_color=Color(0.0862745, 0.0980392, 0.113725, 1)
 boot_splash/show_image=false
 run/main_scene="res://scenes/main.tscn"
@@ -15,6 +16,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]
 
+Boot="*res://scripts/start/boot.gd"
 Catalogue="*res://scripts/life/catalogue.gd"
 GameState="*res://scripts/core/game_state.gd"
 Party="*res://scripts/net/party.gd"
@@ -104,3 +106,7 @@ noise_tex={
 "type": "sampler2D",
 "value": ""
 }
+
+[threading]
+
+worker_pool/max_threads=4
