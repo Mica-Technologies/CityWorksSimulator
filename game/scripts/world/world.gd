@@ -702,6 +702,7 @@ func _near_node(k: Vector2i) -> Node3D:
 	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "paint_green", "paint_blue", "sealant", "wire"]
 	flat.mesh = f.mesh(FLAT)
 	root.set_meta("lawns", Grass.lawns(f))
+	root.set_meta("under", GroundKind.of(f, Vector2(k) * chunk - Vector2(half, half), chunk))
 	flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(flat)
 	var built := MeshInstance3D.new()
@@ -863,6 +864,7 @@ func _ground(tri: PackedVector3Array, corner: Vector2) -> Array[StaticBody3D]:
 		shape.backface_collision = true
 		shape.set_faces(p)
 		var body := StaticBody3D.new()
+		body.set_meta("land", true)
 		body.shape_owner_add_shape(body.create_shape_owner(body), shape)
 		out.append(body)
 	return out
@@ -938,6 +940,35 @@ func _text(text: String, height: float, color: Color, reach: float) -> Label3D:
 	t.double_sided = false
 	t.visibility_range_end = reach
 	return t
+
+
+## What the ground is at a place (GroundKind). A floor or a slab the game itself has put there is as good as a street.
+func under(p: Vector3) -> int:
+	var k := key_at(p)
+	var kind := _told_of(k, p)
+	if kind == GroundKind.NONE:
+		return GroundKind.PAVED      # nothing is here yet
+	if kind == GroundKind.PAVED:
+		return kind
+	# Near the edge of a square the street may be the next one's.
+	var x := p.x + half - k.x * chunk
+	var z := p.z + half - k.y * chunk
+	var i := -1 if x < GroundKind.OVER else (1 if x > chunk - GroundKind.OVER else 0)
+	var j := -1 if z < GroundKind.OVER else (1 if z > chunk - GroundKind.OVER else 0)
+	if i != 0 and _told_of(k + Vector2i(i, 0), p) == GroundKind.PAVED or j != 0 and _told_of(k + Vector2i(0, j), p) == GroundKind.PAVED or i != 0 and j != 0 and _told_of(k + Vector2i(i, j), p) == GroundKind.PAVED:
+		return GroundKind.PAVED
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.4, 0), p - Vector3(0, 1.0, 0), 1))
+	return kind if hit.is_empty() or hit.collider.has_meta("land") else GroundKind.PAVED
+
+
+func _told_of(k: Vector2i, p: Vector3) -> int:
+	# While a square is still on its way there is no more than a note of it.
+	var node: Variant = _near.get(k)
+	if not node is Node3D:
+		node = _plain.get(k)
+	if not node is Node3D or not node.has_meta("under"):
+		return GroundKind.NONE
+	return GroundKind.read(node.get_meta("under"), Vector2(p.x + half - k.x * chunk, p.z + half - k.y * chunk), chunk)
 
 
 ## The height of the ground (or a road, or a bridge) under a point, by a ray; `y` where there is none.

@@ -19,6 +19,12 @@ What has landed since the third pre-release.
   zero while the hand still flashes
 - **A way out when you're stuck:** the pause menu and the tablet's map can put your truck, bus, patrol car or bike back on the
   nearest free road, with you in the seat. It costs nothing. If you're on the pedal and going nowhere, a hint tells you about it
+- **Handbrake:** hold Shift, or the right shoulder button on a controller, and the back end steps out. Steer the other way to
+  catch it, or keep the pedal down to hold the slide. A pickup or a patrol car slides easily, a bus or a garbage truck just
+  plows on. It's easier to lose grip in rain and snow. Riders and patients don't enjoy it. Turn it off under Sliding in Settings
+- **Rough ground:** a lawn, a dirt lot or the open desert is no longer as good as a street. You go slower, take longer to stop
+  and get shaken about, more so in sand, in deep snow and on wet grass, and heavy trucks feel it most. You can always
+  crawl back to the road. Turn it off under Rough ground in Settings
 
 ### Better
 
