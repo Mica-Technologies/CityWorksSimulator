@@ -19,6 +19,11 @@ var _seen := {}
 var _job := {}
 var _plan: Array = []
 var _t := 0.0
+var _by := {}                        # the places they have come to: see `away`
+var _picked := {}                    # what `nearest` chose last
+
+const SLACK := 1.35                  # who has arrived is there until they are this much farther off again
+const NEARER := 0.7                  # another is only chosen when it is at least this much nearer
 
 
 func _ready() -> void:
@@ -52,6 +57,8 @@ func _process(delta: float) -> void:
 	if not is_same(j, _job):
 		_job = j
 		_seen = {}
+		_by = {}
+		_picked = {}
 		known = []
 		step = {}
 		if j.is_empty():
@@ -95,13 +102,36 @@ func _add(id: String, done: bool, act: Array, do: String, why := "", know := "",
 	_plan.append({"id": id, "done": done, "act": act, "do": do, "why": why, "know": know, "at": at})
 
 
-## Drives up, if they are not there yet.
+## Whether they are still on the way to somewhere: farther from it than this, and once there, a good bit farther. Without the
+## difference the step, and the mark with it, would change at every few feet along the line. `key` is for the place.
+func away(line: float, key := "work", far := -1.0) -> bool:
+	_by[key] = (crew.far(_job) if far < 0.0 else far) <= line * (SLACK if _by.get(key, false) else 1.0)
+	return not _by[key]
+
+
+## The nearest of these nodes, or null. The choice stays until that one is gone from the list or another is a good deal
+## nearer, so that the mark doesn't swing between two.
+func nearest(key: String, all: Array) -> Node3D:
+	var me := game.player.global_position
+	var best: Node3D = null
+	for n: Node3D in all:
+		if best == null or n.global_position.distance_squared_to(me) < best.global_position.distance_squared_to(me):
+			best = n
+	var had: Variant = _picked.get(key)
+	if best != null and is_instance_valid(had) and had in all and best.global_position.distance_to(me) > (had as Node3D).global_position.distance_to(me) * NEARER:
+		return had
+	_picked[key] = best
+	return best
+
+
 ## Whether the player is anywhere along a work zone: its signs stand a long way out, and that is not driving off.
 func by_zone(z: ZoneSite) -> bool:
 	if not is_instance_valid(z) or z.marks.is_empty():
 		return false
 	var q := z.measure(game.player.global_position)
-	return absf(q[1]) < 40.0 and float(q[0]) > float(z.reach.x) - 60.0 and float(q[0]) < float(z.reach.y) + 60.0
+	var k := SLACK if _by.get("zone", false) else 1.0
+	_by.zone = absf(q[1]) < 40.0 * k and float(q[0]) > float(z.reach.x) - 60.0 * k and float(q[0]) < float(z.reach.y) + 60.0 * k
+	return _by.zone
 
 
 ## A word about a mark that is a long walk away.
@@ -110,8 +140,9 @@ func far_off(at: Vector3) -> String:
 	return " It's about %d ft from here, so you can take the truck." % (roundi(d / 0.3048 / 50.0) * 50) if d > 70.0 and game.player.truck == null else ""
 
 
+## Drives up, if they are not there yet.
 func _drive(near := 45.0) -> void:
-	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the Jobs page takes you straight there." % game.bikes.skip(), "", crew.spot(_job).at)
+	_add("drive", not away(near, "drive"), ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the Jobs page takes you straight there." % game.bikes.skip(), "", crew.spot(_job).at)
 
 
 ## Takes a part from the vehicle, unless it is in the bag or already fitted.
@@ -129,21 +160,40 @@ func _report(why := "") -> void:
 
 ## The nearest place on the truck where parts are.
 func _bins() -> Vector3:
-	var near := Vector3.INF
-	for q: Usable in game.truck.bins:
-		if near == Vector3.INF or q.global_position.distance_to(game.player.global_position) < near.distance_to(game.player.global_position):
-			near = q.global_position
-	return near
+	var n := nearest("bins", game.truck.bins)
+	return n.global_position if n else Vector3.INF
 
 
-## Where the step is in the world, or null.
+## Where the step is in the world, or null. One that has no place of its own but is done at the work, such as getting out of
+## the truck, points at the work until they are close to it.
 func where() -> Variant:
 	if step.is_empty():
 		return null
+	var at: Variant = _place_of_step()
+	return at if at != null else _toward_work()
+
+
+func _place_of_step() -> Variant:
 	var at: Variant = step.get("at")
 	if at is Vector3:
 		return null if at == Vector3.INF else at
 	return (at as Node3D).global_position if is_instance_valid(at) and at is Node3D and at.is_inside_tree() else null
+
+
+func _toward_work() -> Variant:
+	if step.act[0] == "report" or step.id == "back":      # done there
+		return null
+	var to := _work()
+	# What is done on the tablet or by waiting is as good from the truck.
+	var there: bool = step.act[0] in ["press", "drive", "go", "follow", "walk"] and not "{tablet}" in str(step.act)
+	if to == Vector3.INF or not away(8.0 if there else 25.0, "mark", game.player.global_position.distance_to(to)):
+		return null
+	return to
+
+
+## Where the work is, for a step that doesn't say. A trade whose job leads along a route has no such place.
+func _work() -> Vector3:
+	return Vector3.INF if crew.id in Minimap.FAR_JOBS else crew.spot(_job).at + Vector3(0, 1.0, 0)
 
 
 ## How it is done, in keys.

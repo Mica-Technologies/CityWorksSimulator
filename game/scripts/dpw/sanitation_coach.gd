@@ -189,7 +189,7 @@ func _by_hand(s: Dictionary, far: float, h: TrashHands) -> void:
 		if e.what == "cart" and e.got == "take" and not c.route.put_back(s, n):
 			_add("return", false, ["use"], "Take the empty cart back to the curb.", "", "", n)
 			return
-	_add("judge", false, ["wait", ""], "That finishes this house.")
+	_add("judge", false, ["wait", ""], "That finishes this house.", "", "", s.at + Vector3(0, 1.0, 0))
 
 
 func _watch() -> void:
