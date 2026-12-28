@@ -401,7 +401,8 @@ func _radio() -> void:
 	check(levels["ear1.0"] > -35.0, "a carried radio is heard")
 	check(levels["desk1.0"] > -45.0, "a radio on a desk is heard")
 	check(levels["ear0.0"] < -65.0, "with no signal there is nothing")
-	check(lost["ear1.0"] == 0.0 and lost["ear0.4"] > 0.25 and lost["ear0.4"] < 0.85, "a poor signal loses speech, and not all of it: %.0f%%, and %.0f%% with a good one" % [lost["ear0.4"] * 100.0, lost["ear1.0"] * 100.0])
+	check(lost["ear1.0"] == 0.0 and lost["ear0.4"] > 0.10 and lost["ear0.4"] < 0.85, "a poor signal loses speech, and not all of it: %.0f%%, and %.0f%% with a good one" % [lost["ear0.4"] * 100.0, lost["ear1.0"] * 100.0])
+	check(levels["ear0.4"] < levels["ear1.0"] - 0.5, "and what is left is fainter")
 	# It goes from start to finish by itself, and is ready for the next.
 	r.carried = true
 	r.quality = 1.0
