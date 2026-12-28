@@ -371,7 +371,7 @@ func _light(p: Place) -> void:
 
 
 ## Alarms have a bus of their own: a short, bright room round them, and a limit on how loud many of them get.
-func _sound_bus() -> void:
+static func _sound_bus() -> void:
 	if AudioServer.get_bus_index("Alarms") >= 0:
 		return
 	AudioServer.add_bus()
@@ -385,9 +385,12 @@ func _sound_bus() -> void:
 	r.dry = 0.95
 	r.spread = 0.8
 	AudioServer.add_bus_effect(i, r)
-	var l := AudioEffectHardLimiter.new()
-	l.ceiling_db = -1.0
-	AudioServer.add_bus_effect(i, l)
+	var soft := AudioEffectLowPassFilter.new()
+	soft.cutoff_hz = 4500.0
+	soft.resonance = 0.7
+	soft.db = AudioEffectFilter.FILTER_12DB
+	AudioServer.add_bus_effect(i, soft)
+	GameState.limit("Alarms", -3.0)
 	AudioServer.set_bus_volume_db(i, GameState.alarm_db)
 
 

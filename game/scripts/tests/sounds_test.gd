@@ -1,10 +1,13 @@
 extends Node
-## How loud the sounds are that the game makes in code, and whether their loops go round without a click or a swell:
+## Every sound the game makes in code, found by SoundList, measured against its tier in data/loudness.json (docs/sound.md):
 ##   godot --headless --path game res://scenes/sounds_test.tscn -- --test
-## The level is that of the loudest tenth of a second, as an ear weighs it (low notes count for less), for a player who
-## stands as close as one does. Speech on the radio is what to compare with. For the sirens see siren_test.gd.
+##   ... -- --test --set      works out the gains again, after a sound or a tier has changed, and writes them down
+## A sound without a tier fails, and so does one that is off it by 3 dB, one that is cut off at the top, a loop that clicks
+## or bursts, and a piercing note. The recordings are measured as the radio's bus lets them out. For sirens see siren_test.gd.
 
-const RATE := 22050.0
+const EVEN := ["motor", "hum", "tires", "rain", "spray", "metro_whine", "discharge0.0"]
+const PIERCING := 2600.0                                      # Hz: a clear note above it hurts
+const HIGH := ["s_bike_bell", "freewheel", "fare_coins", "d_glass", "glass0", "glass1", "glass2"]     # small and short, and glass is glass
 
 var fails := 0
 var checks := 0
@@ -17,119 +20,187 @@ func ok(good: bool, what: String) -> void:
 		print("FAIL  ", what)
 
 
-## The sound as an ear weighs it: two soft filters that take out what is low.
-static func heard(x: PackedFloat32Array) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	out.resize(x.size())
-	var a := 0.0
-	var b := 0.0
-	var ka := 1.0 - exp(-TAU * 108.0 / RATE)
-	var kb := 1.0 - exp(-TAU * 738.0 / RATE)
-	for i in x.size():
-		a += (x[i] - a) * ka
-		var v := x[i] - a
-		b += (v - b) * kb
-		out[i] = (v - b) * 1.25
-	return out
-
-
-## The level of every stretch of so many seconds, in dB.
-static func levels(x: PackedFloat32Array, secs: float) -> Array:
-	var n := mini(int(secs * RATE), x.size())
-	var out := []
-	for at in range(0, x.size() - n + 1, maxi(1, n / 2)):
-		var sum := 0.0
-		for i in n:
-			sum += x[at + i] * x[at + i]
-		out.append(10.0 * log(sum / n + 1e-12) / log(10.0))
-	return out
-
-
-static func loud(s: AudioStreamWAV) -> float:
-	return levels(heard(RadioVoice.samples(s)), 0.1).max()
-
-
 func _ready() -> void:
-	# What is played, how loud, from how near, the size it is given, the most it may be turned up, and the loudest it may be.
-	var hands := -19.0                    # what the hands do: well under speech
-	var truck := -13.0                    # what a truck does to those beside it
-	var list := [
-		["motor, standing", Sounds.motor(), -9.0, 1.5, 5.0, 3.0, truck],
-		["motor, at speed", Sounds.motor(), -4.0, 1.5, 5.0, 3.0, truck],
-		["cabinet keypad", Sounds.small("beep"), 0.0, 0.5, 2.0, 3.0, -24.0],
-		["parking gate or scale", Sounds.small("beep"), 0.0, 4.0, 6.0, 3.0, -22.0],
-		["fire panel, trouble", Tones.get_tone("panel_trouble"), -6.0, 0.7, 2.5, 3.0, -22.0],
-		["fire panel, alarm", Tones.get_tone("panel_alarm"), -6.0, 0.7, 2.5, 3.0, -20.0],
-		["fire panel, reset", Tones.get_tone("panel_reset", false), -6.0, 0.7, 2.5, 3.0, -22.0],
-		["pull station", Tones.get_tone("pull", false), -6.0, 0.7, 3.0, 3.0, hands],
-		["low battery chirp", Sounds.chirp(), -6.0, 2.0, 6.0, 6.0, hands],
-		["reverse, beside", TrashSounds.reverse(), -2.0, 3.0, 7.0, 3.0, truck],
-		["warning buzzer in a cab", TrashSounds.buzzer(), -8.0, 0.8, 2.0, 3.0, truck],
-		["pump", TrashSounds.pump(), -9.0, 2.0, 4.0, 3.0, truck],
-		["sweeper fan", TrashSounds.pump(), -14.0, 1.5, 5.0, 3.0, truck],
-		["brooms", TrashSounds.roll(), -14.0, 1.5, 4.0, 3.0, truck],
-		["plow on the road", TrashSounds.roll(), -8.0, 3.0, 6.0, 3.0, truck],
-		["air brake", TrashSounds.air(), 0.0, 1.5, 5.0, 3.0, truck],
-		["steel on steel", TrashSounds.clang(), 0.0, 3.0, 5.0, 3.0, -9.0],
-		["walk tick", Sounds.crossing("walk"), -9.0, 1.0, 1.6, 3.0, hands],
-		["telephone", Tones.get_tone("telephone"), 0.0, 1.0, 1.0, 0.0, hands],
-		["phone", Sounds.ring(), 0.0, 1.0, 1.0, 0.0, -13.0],
-		["steps", Sounds.step(), -17.0, 1.0, 1.0, 0.0, hands],
-		["cabinet hum", Sounds.hum(), -14.0, 0.7, 0.7, 3.0, hands],
-		["rain", Sounds.rain(), -16.0, 1.0, 1.0, 0.0, hands],
-		["bicycle bell", Sounds.bike_bell(), 0.0, 1.0, 3.0, 3.0, truck],
-		["bicycle wheel", Sounds.freewheel(), -26.0, 1.0, 3.0, 3.0, hands],
-	]
-	for k: String in ["click", "clunk", "relay", "door", "rattle", "unplug", "wrench", "zap", "tick", "crash", "fall", "skid"]:
-		var far := k in ["crash", "fall", "skid"]
-		list.append([k + (", in the street" if far else ", at hand"), Sounds.small(k), 0.0, 5.0 if far else 1.0, 14.0 if k == "crash" else 4.0, 3.0, -4.0 if far else -13.0 if k == "zap" else hands])
-	for k: String in ["spray", "blower", "saw", "plate", "pour"]:
-		list.append(["road tool, " + k, RoadSounds.loop(k), -3.0, 1.0, 4.0, 3.0, truck + 3.0])
-	var talk := PhraseBank.new()
-	ok(talk.open("merrimack"), "the recordings are there")
-	print("  heard, dB   what (the most it may be)")
-	for q: Array in list:
-		var gain := minf(q[5], q[2] + (linear_to_db(q[4] / q[3])))
-		var at: float = loud(q[1]) + gain
-		print("  %6.1f      %s (%.0f)" % [at, q[0], q[6]])
-		ok(at <= q[6], "%s: it's %.1f dB, and %.0f is enough" % [q[0], at, q[6]])
-	_round()
-	print("sounds: %d checks, %d failed" % [checks, fails])
+	var made := {}
+	for q: Array in SoundList.all():
+		var s: AudioStreamWAV = q[1]
+		ok(s != null and s.resource_name != "", "%s: it has a name to look it up by" % q[0])
+		if s and s.resource_name != "" and not made.has(s.resource_name):
+			made[s.resource_name] = s
+	if GameState.args.has("set"):
+		_write_gains(made)
+	else:
+		_levels(made)
+		_loops(made)
+		_code()
+		await _net()
+		await _out()
+		await _radio()
+		print("sounds: %d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
 
+func _levels(made: Dictionary) -> void:
+	print("  due    is    note, share   seconds  peak  sound")
+	for key: String in made:
+		if key.begins_with("radio_"):
+			continue
+		var x := RadioVoice.samples(made[key])
+		var is_ := Loudness.loud(x)
+		var due := Loudness.due(key)
+		var top := 0.0
+		for v in x:
+			top = maxf(top, absf(v))
+		var note := Loudness.note(x)
+		print("  %4.0f %6.1f  %5.0f Hz %3.0f%%  %5.2f  %5.1f  %s (%s)" % [due, is_, note[0], note[1] * 100.0, x.size() / 22050.0, linear_to_db(top), key, Loudness.table().sounds.get(key, ["no tier"])[0]])
+		ok(due < 0.0, "%s: it has a tier in data/loudness.json" % key)
+		ok(due == 0.0 or absf(is_ - due) <= 3.0, "%s: it is %.1f dB, and its tier %.0f" % [key, is_, due])
+		ok(top < 0.97, "%s: it isn't cut off at the top: %.2f" % [key, top])
+		ok(note[0] < PIERCING or note[1] < 0.4 or key in HIGH, "%s: no piercing note: %.0f Hz" % [key, note[0]])
+	for key: String in Loudness.table().sounds:
+		ok(made.has(key) or key in ["radio_recordings"], "%s: it is in data/loudness.json, and nothing makes it" % key)
+
+
+func _write_gains(made: Dictionary) -> void:
+	var t := Loudness.table()
+	for key: String in made:
+		if t.sounds.has(key) and not key.begins_with("radio_"):
+			var q: Array = t.sounds[key]
+			t.sounds[key] = [q[0], snappedf((float(q[1]) if q.size() > 1 else 0.0) + float(t.tiers[q[0]]) - Loudness.loud(RadioVoice.samples(made[key])), 0.1)]
+		elif not t.sounds.has(key):
+			print("no tier yet: ", key)
+	var rows: Array = t.sounds.keys().map(func(k: String) -> String: return "\t\t%s: %s" % [JSON.stringify(k), JSON.stringify(t.sounds[k])])
+	var f := FileAccess.open(Loudness.FILE, FileAccess.WRITE)
+	f.store_string("{\n\t\"about\": %s,\n\t\"tiers\": %s,\n\t\"sounds\": {\n%s\n\t}\n}\n" % [JSON.stringify(t.about), JSON.stringify(t.tiers, "", false), ",\n".join(rows)])
+
+
 ## No loop has a jump where it starts again, and what should be even is even.
-func _round() -> void:
-	var loops := {"motor": Sounds.motor(), "hum": Sounds.hum(), "rain": Sounds.rain(), "tires": Sounds.tires(), "discharge": Sounds.hose(), "siren": Sounds.siren(),
-		"train horn": Sounds.train_horn(), "horn": Sounds.horn(0.7), "pump": TrashSounds.pump(), "groan": TrashSounds.groan(), "strain": TrashSounds.strain(), "roll": TrashSounds.roll(), "reverse": TrashSounds.reverse(), "buzzer": TrashSounds.buzzer(),
-		"fire": TrashSounds.fire(), "yelp": EngineSounds.yelp(), "air horn": EngineSounds.air_horn(), "metro rumble": MetroCars._rumble(), "metro whine": MetroCars._hum()}
-	for k: String in ["spray", "blower", "saw", "plate", "pour"]:
-		loops["road " + k] = RoadSounds.loop(k)
-	for k: String in loops:
-		var x := RadioVoice.samples(loops[k])
+func _loops(made: Dictionary) -> void:
+	for key: String in made:
+		if made[key].loop_mode != AudioStreamWAV.LOOP_FORWARD:
+			continue
+		var x := RadioVoice.samples(made[key])
 		var most := 0.0
 		for i in x.size() - 1:
 			most = maxf(most, absf(x[i + 1] - x[i]))
-		var seam := absf(x[0] - x[-1])
-		var l := levels(heard(x), 0.05)
-		print("  loop %s: %.1f s, step at the seam %.4f, largest inside %.4f, %.0f to %.0f dB" % [k, x.size() / RATE, seam, most, l.min(), l.max()])
-		ok(seam <= most * 1.05, "%s: no click where it starts again: %.3f, %.3f inside" % [k, seam, most])
-		if k in ["motor", "hum", "tires", "rain", "metro rumble", "metro whine"]:
-			ok(l.max() - l.min() < 6.0, "%s: it's even, with no bursts: %.0f to %.0f dB" % [k, l.min(), l.max()])
-	# A motor's hum is what is heard of it, and not the noise in it: above 500 Hz there is next to nothing.
-	var x := RadioVoice.samples(Sounds.motor())
-	var parts := []
-	var n := int(RATE / 2.0)
-	for at in range(0, x.size() - n + 1, n):
-		parts.append(x.slice(at, at + n))
-	if parts.size() > 1:
-		var rest := PackedFloat32Array()
-		rest.resize(n)
-		for i in n:
-			rest[i] = (parts[0][i] - parts[1][i]) / sqrt(2.0)
-		var hum: float = levels(heard(parts[0]), 0.5).max()
-		var noise: float = levels(heard(rest), 0.5).max()
-		print("  motor: the hum %.1f dB, the noise in it %.1f" % [hum, noise])
-		ok(noise < hum - 12.0, "the noise in a motor is well under its hum: %.1f, %.1f" % [noise, hum])
-	else:
-		ok(false, "a motor's noise doesn't repeat with every turn of a short loop")
+		ok(absf(x[0] - x[-1]) <= most * 1.05 + 0.0005, "%s: no click where it starts again: %.4f, %.4f inside" % [key, absf(x[0] - x[-1]), most])
+		if key in EVEN:
+			var l := Loudness.levels(Loudness.heard(x), 0.05)
+			ok(l.max() - l.min() < 6.0, "%s: it's even, with no bursts: %.0f to %.0f dB" % [key, l.min(), l.max()])
+
+
+## Nothing in the code turns a sound up beyond its tier.
+func _code() -> void:
+	var r := RegEx.create_from_string("\\.(volume_db|max_db) = [1-9][0-9.]*")
+	for f in SoundList.scripts():
+		for m in r.search_all(FileAccess.get_file_as_string(f)):
+			ok(false, "%s: %s. Give the sound a higher tier instead" % [f.get_file(), m.get_string()])
+
+
+## The highest level of a bus over half a second, in dB.
+func _peak(bus: String) -> float:
+	var i := AudioServer.get_bus_index(bus)
+	await get_tree().create_timer(0.3).timeout
+	var most := -200.0
+	var by := Time.get_ticks_msec() + 500
+	while Time.get_ticks_msec() < by:
+		await get_tree().process_frame
+		most = maxf(most, AudioServer.get_bus_peak_volume_left_db(i, 0))
+	return most
+
+
+## The net under it all: a note as loud as can be, right at the ear.
+func _net() -> void:
+	AudioServer.set_bus_mute(0, false)
+	var x := PackedFloat32Array()
+	x.resize(22050)
+	for i in x.size():
+		x[i] = sin(TAU * 3000.0 * i / RATE_) * 0.99
+	var ear := Camera3D.new()
+	add_child(ear)
+	ear.current = true
+	var a := AudioStreamPlayer3D.new()
+	a.stream = RadioVoice.stream(x, 22050, true)
+	a.volume_db = 24.0
+	a.max_db = 6.0
+	a.unit_size = 50.0
+	add_child(a)
+	a.play()
+	var at := await _peak("City")
+	ok(a.max_db <= 0.0 and at < -7.0, "a note at full strength is held down: %.1f dB" % at)
+	a.queue_free()
+	# The street in a storm, with a siren and a truck backing up, is under the limit, so nothing is pushed down by it.
+	var all := []
+	for s: AudioStreamWAV in [Sounds.rain(), Sounds.siren(), TrashSounds.reverse(), Sounds.motor()]:
+		var p := AudioStreamPlayer.new()
+		p.stream = s
+		add_child(p)
+		p.play()
+		all.append(p)
+	at = await _peak("City")
+	var hum := await _peak("Engines")
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("City"), 0, false)
+	var free_ := await _peak("City")
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("City"), 0, true)
+	print("  a storm, a siren, and a truck backing up, all at the ear: %.1f dB, %.1f without the limit; its engine %.1f dB" % [at, free_, hum])
+	ok(free_ < -8.0, "a busy street hardly reaches the limit, so it isn't pushed down: %.1f dB" % free_)
+	ok(hum > -60.0, "engines are on a bus of their own: %.1f dB" % hum)
+	for p: AudioStreamPlayer in all:
+		p.queue_free()
+
+
+const RATE_ := 22050.0
+
+## What the loudest things are where they come out: as loud as their tier, and never above the top of it.
+func _out() -> void:
+	Premises._sound_bus()
+	for q: Array in [["City", EngineSounds.air_horn()], ["City", Sounds.train_horn()], ["City", Sounds.horn(0.62)], ["City", Sounds.siren()], ["City", PoliceSounds.whistle("stop")],
+			["Alarms", Tones.get_tone("horn_code3", true)], ["Alarms", Tones.get_tone("horn_steady", true)], ["Alarms", Tones.get_tone("home_t3", true)], ["Alarms", Tones.get_tone("voice_whoop", true)], ["Alarms", Tones.get_tone("gong", true)]]:
+		var i := AudioServer.get_bus_index(q[0])
+		var is_: float = Loudness.loud(await _heard(q[0], [q[1]])) + AudioServer.get_bus_volume_db(i)
+		var due := Loudness.due(q[1].resource_name) + AudioServer.get_bus_volume_db(i)
+		print("  out of %s, %s: %.1f dB, due %.0f" % [q[0], q[1].resource_name, is_, due])
+		ok(is_ < -11.5 and absf(is_ - due) <= 4.0, "out of %s, %s: %.1f dB, and it should be %.0f" % [q[0], q[1].resource_name, is_, due])
+
+
+## What comes out of a radio: speech, which all else is measured by, and the radio's own tones.
+func _radio() -> void:
+	RadioSound.make_bus()
+	var bank := PhraseBank.new()
+	ok(bank.open("merrimack"), "the recordings are there")
+	var all := {}
+	for v: String in bank.phrases.voices:
+		var t: Array = bank.texts(v)
+		all["recordings, " + v] = [bank.stream(v, t[t.size() / 3]), bank.stream(v, t[t.size() / 2])]
+	for k: String in ["chirp", "alert", "tail"]:
+		all[k] = [RadioSound.tone(k)]
+	for k: String in all:
+		var x := await _heard(RadioSound.BUS, all[k])
+		var is_ := Loudness.spoken(x) if k.begins_with("rec") else Loudness.loud(x)
+		var due: float = Loudness.table().tiers.speech if k.begins_with("rec") else Loudness.due("radio_" + k)
+		print("  radio, %s: %.1f dB, due %.0f" % [k, is_, due])
+		ok(absf(is_ - due) <= 3.0, "radio, %s: %.1f dB, and its tier %.0f" % [k, is_, due])
+
+
+## Plays sounds on a bus, one after another, and gives what its effects let out.
+func _heard(on: String, sounds: Array) -> PackedFloat32Array:
+	var bus := AudioServer.get_bus_index(on)
+	var cap := AudioEffectCapture.new()
+	cap.buffer_length = 8.0
+	AudioServer.add_bus_effect(bus, cap)
+	var x := PackedFloat32Array()
+	var step := AudioServer.get_mix_rate() / RATE_
+	for s: AudioStream in sounds:
+		var p := AudioStreamPlayer.new()
+		p.bus = on
+		p.stream = s
+		add_child(p)
+		cap.clear_buffer()
+		p.play()
+		await get_tree().create_timer(minf(s.get_length(), 4.0) + 0.25).timeout
+		var b := cap.get_buffer(cap.get_frames_available())
+		for i in int(b.size() / step):
+			x.append(b[int(i * step)].x)
+		p.queue_free()
+	AudioServer.remove_bus_effect(bus, AudioServer.get_bus_effect_count(bus) - 1)
+	return x

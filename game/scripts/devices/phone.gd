@@ -104,7 +104,6 @@ func put_away() -> void:
 func buzz() -> void:
 	_nudge = 0.5
 	_buzz.stream = _hum()
-	_buzz.volume_db = -14.0
 	_buzz.play()
 	if up and app in ["", "Messages"]:
 		show_app(app)
@@ -112,6 +111,8 @@ func buzz() -> void:
 
 static func _hum() -> AudioStreamWAV:
 	var w := AudioStreamWAV.new()
+	w.resource_name = "phone_buzz"
+	var g := Loudness.gain("phone_buzz")
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = 22050
 	var n := 22050 * 7 / 10
@@ -120,7 +121,7 @@ static func _hum() -> AudioStreamWAV:
 	for i in n:
 		var t := i / 22050.0
 		var on := 1.0 if t < 0.24 or t > 0.36 and t < 0.6 else 0.0
-		d.encode_s16(i * 2, int(9000.0 * on * (sin(t * TAU * 172.0) + 0.4 * sin(t * TAU * 344.0) + 0.2 * sin(t * TAU * 520.0)) / 1.6))
+		d.encode_s16(i * 2, int(clampf(g * 0.28 * on * (sin(t * TAU * 172.0) + 0.4 * sin(t * TAU * 344.0) + 0.2 * sin(t * TAU * 520.0)) / 1.6, -1.0, 1.0) * 32000.0))
 	w.data = d
 	return w
 
