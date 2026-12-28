@@ -342,6 +342,12 @@ trade can lay a `ZoneSite`, as paving does, and `ZoneCrew.request` asks for one 
 crew's list has one for a call the water, power or cell trade has open. A closed sidewalk goes into `Traffic.walks`, and
 `Pedestrians` choose a way over the crosswalk instead.
 
+Things are set down by eye. With the walk-through on, `WorkZone.show_marks` stands a see-through copy of the thing on each
+mark, and what is set down within 1 m of one (1.6 m for the road crew and the tow truck) goes there and turns the right way.
+With it off, the work zone crew's things stay where they are put and `ZonePlan.judge` measures them. Either way
+`WorkZone.toward` says which way to move one that is too far off. A closed sidewalk is closed over its whole width (MUTCD
+Part 6, TA-28): `ZonePlan.gates` is how many barricades that takes, and no more than 16 inches may stay open beside them.
+
 **One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
 the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around
 what stands in a lane works the same way without a zone: whoever has to cross the middle of the street, past a wreck, a

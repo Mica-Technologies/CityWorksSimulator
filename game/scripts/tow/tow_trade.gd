@@ -1056,6 +1056,7 @@ func _zone() -> void:
 func _lay(a: float, b: float) -> void:
 	zone = TowZone.lay(_scene, game.main.world, game.main.traffic, edge(), active.side, a, b, int(edge().n) > 1, NAN, active.get("inner", false))
 	zone.index = active.edge
+	zone.work_word = "the car"
 	zone.placed.connect(func(_k: String, _left: int) -> void:
 		if zone.complete() and not active.info.has("warned"):
 			active.info.warned = true
@@ -1319,7 +1320,9 @@ func _reach(n: Node3D) -> void:
 func _clicked(tool: String, at: Vector3) -> void:
 	if active.is_empty() or zone == null or not TowTruck.HOLDS.has(tool):
 		return
-	zone.put(tool, at, (game.player.global_position - at).normalized() * Vector3(1, 0, 1))
+	var words := zone.advice(zone.put(tool, at, (game.player.global_position - at).normalized() * Vector3(1, 0, 1)))
+	if words != "":
+		say(words + ".")
 	hands.hit("cone", -10.0)
 	hands.count -= 1
 	if hands.count <= 0:
@@ -1644,7 +1647,9 @@ func _work(delta: float) -> void:
 	var obstacles: Array = game.main.traffic.obstacles
 	if zone and is_instance_valid(zone):
 		obstacles.append_array(zone.obstacles())
-		zone.show_marks(hands.held if TowTruck.HOLDS.has(hands.held) else "")
+		zone.guide = helper.on
+		var hold := TowTruck.HOLDS.has(hands.held)
+		zone.show_marks(hands.held if hold else "", hands.aim() if hold and zone.guide else Vector3.INF)
 	obstacles.append([truck.to_global(Vector3(0, 0, 4.6 + truck.slide)), 1.25, true])
 	var blocks := false
 	for c in cases:

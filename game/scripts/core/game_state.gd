@@ -57,6 +57,9 @@ var press_once := 0           # long work goes on by itself after one press
 var toast_time := 1.0
 var dot := 0                  # the mark in the middle of the view
 var city_db := 0.0
+var music_db := 0.0           # the menus have some
+var title_scene := 0          # behind the front page: 0 by the time of day, 1 morning, 2 day, 3 night
+var street := 0.0             # how much quieter the street is behind the front page
 var hush_behind := false
 var first_told := false         # the first steps have been gone through, or skipped
 var pad_look := 1.0           # how fast the sticks of a controller turn the view
@@ -112,7 +115,7 @@ var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 ## Every setting as it is before anybody changes one.
 var fresh := {}
 
-const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "sliding", "rough_ground", "toast_time", "dot", "city_db", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "whistle", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "sliding", "rough_ground", "toast_time", "dot", "city_db", "music_db", "title_scene", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "whistle", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:
@@ -140,7 +143,7 @@ func _ready() -> void:
 	apply()
 
 
-## Everything that is not an alarm is heard through the city's own bus.
+## Everything that is not an alarm is heard through the city's own bus. Music has another.
 func _buses() -> void:
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, "City")
@@ -152,6 +155,9 @@ func _buses() -> void:
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, "Engines")
 	AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	limit("Engines", -4.0)
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(AudioServer.bus_count - 1, "Music")
+	AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	limit("Master", -2.0)
 	get_tree().node_added.connect(func(n: Node) -> void:
 		if not (n is AudioStreamPlayer or n is AudioStreamPlayer3D):
@@ -229,8 +235,8 @@ func write_settings(path: String) -> void:
 func apply() -> void:
 	Keys.set_up(binds)
 	AudioServer.set_bus_volume_db(0, master_db)
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("City"), city_db if city_db > -39.0 else -80.0)
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Engines"), city_db if city_db > -39.0 else -80.0)
+	apply_street()
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), music_db if music_db > -39.0 else -80.0)
 	if AudioServer.get_bus_index("Alarms") >= 0:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Alarms"), alarms_at())
 	AudioServer.set_bus_mute(0, automated or master_db <= -39.0 or (_away and hush_behind))
@@ -245,6 +251,12 @@ func apply() -> void:
 		Graphics.window()
 		Graphics.limit()
 	Graphics.apply(get_tree().root)
+
+
+## The city and its engines, by the slider and by what the front page shows.
+func apply_street() -> void:
+	for b in ["City", "Engines"]:
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), city_db + street if city_db > -39.0 else -80.0)
 
 
 func _exit_tree() -> void:

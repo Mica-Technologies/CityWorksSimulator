@@ -30,7 +30,7 @@ func tow() -> TowTrade:
 func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
-			"put": return "Look at the ring, {use}"
+			"put": return "Look at the outline, {use} when it turns green" if step.id.begins_with("set") else "Look at the ring, {use}"
 			"work": return "Hold {work}"
 			"lever": return "Hold {use} on the lever, or hold {%s} beside it" % TowTruck.key(step.act[1], step.act[2]) if step.act.size() > 2 else "Hold {use} on the lever"
 	return super()
@@ -102,6 +102,9 @@ func _make() -> void:
 		_add("bar", tr.lights, ["use"], "Turn on the light bar.", "Drivers slow down and move over for it.", "", tr.to_global(Vector3(-1.05, 1.45, -1.32)))
 		_add("vest", h.vest, ["use"], "Put on the vest.", "", "", tr.to_global(Vector3(1.05, 1.55, -1.32)))
 	if not t.active.info.has("warned") and not t.active.info.has("cleared"):
+		if h.held == "" and not t.zone.loose.is_empty() and not t.zone.complete():
+			_add("loose", false, ["use"], "Pick this one up. It isn't where it belongs.", t.zone.advice(t.zone.loose[0]) + ".", "", t.zone.loose[0].global_position + Vector3(0, 0.3, 0))
+			return
 		for k: String in ["triangle", "cone"]:
 			var m := t.zone.missing(k)
 			if m.is_empty():

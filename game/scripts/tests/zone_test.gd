@@ -138,6 +138,17 @@ func _walks() -> void:
 		var ends := [-60.0, 70.0]
 		var r := ZonePlan.judge(g, _things(g, ends), ends)
 		check(r.ok, "a sidewalk on %s: %s" % [cls, r.notes])
+		# From edge to edge: with one barricade fewer than it takes, people go round it.
+		var n := ZonePlan.gates(g)
+		check(ZonePlan.way_past(g, _things(g, ends).filter(func(t: Dictionary) -> bool: return t.kind == "walk" and float(t.u) < 8.0).map(func(t: Dictionary) -> float: return t.x)) < 0.01, "%d close a walk %.1f m wide" % [n, g.wide])
+		if n > 1:
+			var less := _things(g, ends)
+			less.erase(less.filter(func(t: Dictionary) -> bool: return t.kind == "walk")[-1])
+			_finds(g, less, "walk around", "one barricade on a wide walk", ends)
+			var lone := _things(g, ends).filter(func(t: Dictionary) -> bool: return t.kind != "walk")
+			for u: float in [0.0, 16.0]:
+				lone.append({"kind": "walk", "u": u, "x": g.walk, "way": 1 if u == 0.0 else -1, "off": 0.0})
+			_finds(g, lone, "walk around", "one in the middle of a wide walk", ends)
 		var a := _things(g, ends)
 		a[0].u += 30.0
 		_finds(g, a, "too far from the corner", "a notice up the block", ends)

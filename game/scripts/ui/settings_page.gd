@@ -162,6 +162,7 @@ func _display() -> void:
 	_head("View")
 	_slide("Field of view", "How much you see to the left and right. A wider view can help with motion sickness.", "fov", 60, 100, 1, "°")
 	_slide("Brightness", "Turn it up until you can just see into the shadows at night.", "brightness", 0.8, 1.5, 0.05, "%")
+	_pick("Title screen", "The scene behind the main menu. Each one has its own music. By time of day goes by the clock on your computer.", "title_scene", ["By time of day", "Morning", "Day", "Night"])
 	_pick("Frame rate readout", "Shown in the corner of the screen. The full one also tells you whether the graphics card or the rest of the computer is the bottleneck.", "overlay", ["Off", "Frames per second", "Everything"])
 
 
@@ -272,6 +273,7 @@ func _what(action: String) -> String:
 func _sound() -> void:
 	_slide("Everything", "All sound.", "master_db", -40, 6, 1, "dB")
 	_slide("City", "Traffic, engines, sirens, trains and weather.", "city_db", -40, 6, 1, "dB")
+	_slide("Music", "Soft music in the main menu. It stops when you start playing.", "music_db", -40, 6, 1, "dB")
 	_slide("Alarms", "Horns, bells and voices of the fire alarm systems. Real ones are painful up close. These don't have to be.", "alarm_db", -40, 0, 1, "dB")
 	_pick("Radio", "What you hear on your shoulder radio. It carries police, fire and city works.", "radio", ["Off", "My own channel", "Every channel"])
 	_slide("Radio volume", "Dispatchers and crews on the air.", "radio_db", -40, 6, 1, "dB")

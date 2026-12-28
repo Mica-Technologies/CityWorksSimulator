@@ -184,9 +184,7 @@ func _toward_work() -> Variant:
 	if step.act[0] == "report" or step.id == "back":      # done there
 		return null
 	var to := _work()
-	# What is done on the tablet or by waiting is as good from the truck.
-	var there: bool = step.act[0] in ["press", "drive", "go", "follow", "walk"] and not "{tablet}" in str(step.act)
-	if to == Vector3.INF or not away(8.0 if there else 25.0, "mark", game.player.global_position.distance_to(to)):
+	if to == Vector3.INF or not away(8.0, "mark", game.player.global_position.distance_to(to)):
 		return null
 	return to
 

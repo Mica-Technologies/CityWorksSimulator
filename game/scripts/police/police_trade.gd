@@ -934,6 +934,8 @@ func _relieved() -> void:
 
 
 func _leave_post() -> void:
+	if directing:
+		hands.relieved = 1.0
 	directing = false
 	_by_hand(false)
 	post.stop()

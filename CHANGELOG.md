@@ -8,6 +8,8 @@ What has landed since the third pre-release.
 
 ### New
 
+- **Main menu:** three scenes, each with its own soft music: early morning, midday and night. It goes by the clock on your
+  computer, or pick the one you like in Settings, Display, Title screen. The music has its own volume in Settings, Sound
 - **Small map:** when you have somewhere to go, a small map in the corner shows the way and tells you the next turn. It also
   says where you are, by address or by the nearest corner, and so does the map on your tablet. 0 hides it
   and brings it back. In Settings you can make it larger or keep north at the top
@@ -51,6 +53,14 @@ What has landed since the third pre-release.
 - **Parking enforcement and sweeping:** cars no longer drive through the tow truck while it loads the car you sent for. They wait
   behind it or go around
 - **Police:** you can no longer walk through the road crew's truck when you direct traffic for them
+- **Work zones:** with the walk-through on, a see-through outline of each sign, cone and barricade stands where it belongs. It
+  turns green when what you hold will settle there. If you put something down elsewhere, you're told which way to move it and
+  how far. The road crew and the tow truck get the outlines too
+- **Work zones:** pointing too far away while you hold a sign or a cone now tells you to step closer. Nothing happened before
+- **Work zones:** a wide sidewalk now takes two barricades at each end, and the truck carries four. One left room to walk around
+  it, and the check missed that
+- **Road crew and tow truck:** if a sign or a cone lands in the wrong place, the walk-through now tells you to pick it up. It kept
+  sending you to a rack that was already empty
 - Parking enforcement: the reader was only on the tablet in the car, so on foot with the phone there was no way to write a ticket. The phone has the reader now, and the Jobs page opens it.
 - Drivers turning left at a wide junction leave more room, and one who has started to turn no longer stops at the line and then
   goes after all. New cars no longer appear right in front of somebody who is already turning

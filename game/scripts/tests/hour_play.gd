@@ -3,6 +3,7 @@ extends RefCounted
 ## What somebody meets in their first hour, outside the trades: the menus by keyboard and controller, every page at every
 ## size, the first steps, and what lies over the view. It needs no screen: --auto=hour, with --only= for some parts.
 
+const ALL := "music,settings,career,pages,leaving,pad,letters,glass,mouse,map,cues,captions,first,words,cost,hud"
 const SIZES := [[1600, 900, 1.0], [1600, 900, 1.6], [1280, 720, 1.0], [1280, 720, 1.4], [1280, 720, 1.6], [3840, 2160, 1.0]]
 
 var t: Node                         # the play test, whose tools this uses
@@ -17,9 +18,11 @@ func _init(test: Node) -> void:
 
 
 func call_() -> void:
+	var from := Time.get_ticks_msec()
 	await game.title()
-	for part: String in ["settings", "career", "pages", "leaving", "pad", "letters", "glass", "mouse", "map", "cues", "captions", "first", "words", "cost", "hud"]:
-		if not GameState.args.has("only") or part in GameState.args.only.split(","):
+	print("%s behind the front page after %d ms" % [game._scene, Time.get_ticks_msec() - from])
+	for part: String in (ALL + ",music_gone").split(","):
+		if part in GameState.args.get("only", ALL).split(","):
 			print("-- ", part)
 			await call("_" + part)
 	sized(1600, 900, 1.0)
@@ -53,6 +56,107 @@ func press(text: String) -> void:
 		b.grab_focus()
 		await t.key(KEY_ENTER)
 		await t.frames(3)
+
+
+# ---------------------------------------------------------------- the music
+
+## Under the front page and its pages, another for each scene, off when it is turned off, and gone once somebody plays.
+func _music() -> void:
+	var m := game.music
+	ok(m.player != null and m.player.playing and m.player.bus == &"Music", "there is music on the front page")
+	ok(m.player.stream.loop and m.player.stream.get_length() > 120.0, "which goes round: %.1f s" % m.player.stream.get_length())
+	await _secs(MenuMusic.IN + 0.3)
+	ok(absf(m.player.volume_db - MenuMusic.LEVEL) < 0.1, "it has come up softly: %.1f dB" % m.player.volume_db)
+	w._was = "title"
+	SettingsPage.page = "Sound"
+	w.show_("settings")
+	await t.frames(3)
+	ok(m.player != null and m.player.playing, "it goes on in the settings")
+	var row := w._root.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == "Music")
+	ok(row.size() == 1, "which have a slider for it")
+	if row.size() == 1:
+		var s := row[0].get_parent().find_children("*", "HSlider", true, false)[0] as HSlider
+		var bus := AudioServer.get_bus_index("Music")
+		var p := m.player
+		s.value = s.min_value
+		ok(m.player == null and not p.playing, "all the way down it stops, and does not play on unheard")
+		ok(AudioServer.get_bus_volume_db(bus) < -70.0, "and its bus is shut")
+		s.value = -12.0
+		ok(m.player != null and m.player.playing and is_equal_approx(AudioServer.get_bus_volume_db(bus), -12.0), "up again, it plays")
+		s.value = GameState.fresh.music_db
+	SettingsPage.page = "Display"
+	w.show_("title")
+	await t.frames(2)
+	for q: Array in [[4, "night"], [5, "morning"], [10, "morning"], [11, "day"], [17, "day"], [18, "night"], [0, "night"]]:
+		ok(TitleView.by_clock(q[0]) == q[1], "at %d o'clock it is %s: %s" % [q[0], q[1], TitleView.by_clock(q[0])])
+	# Each scene there is, picked in the settings with the menu open.
+	var count: Node = load("res://scripts/tests/shots.gd").new()
+	count.main = game.main
+	for i: int in [1, 3, 2]:
+		var name_: String = TitleView.SCENES.keys()[i - 1]
+		var c: Dictionary = TitleView.SCENES[name_]
+		var was := m.player
+		var from := Time.get_ticks_msec()
+		GameState.title_scene = i
+		GameState.save_settings()
+		if name_ != "day":
+			ok(m.player != was and was.playing and m.player.playing and m.player.stream.resource_path.get_file() == c.music + ".ogg", "%s: its music comes while the other goes" % name_)
+		while game._shade and Time.get_ticks_msec() - from < 40000:
+			await t.frames(1)
+		var took := Time.get_ticks_msec() - from
+		await _secs(0.3)
+		ok(game._shade == null and w.open_ == "title", "%s: the picture is there, and the menu still" % name_)
+		ok(absf(game.main.sky.hour - c.hour) < 0.1 and game._show.d.district in c["in"], "%s: %.2f o'clock, %s" % [name_, game.main.sky.hour, game._show.d.district])
+		ok(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("City")), GameState.city_db + c.street), "%s: the street is as loud as it should be" % name_)
+		var cars: Traffic = game.main.traffic
+		print("%s: %s, score %.1f, %d ms with the fade, %d cars" % [name_, game._show.d.name, game._view.score, took, cars.cars.size()])
+		if GameState.args.has("tally"):
+			for k in 60:
+				await t.frames(1)
+			while Plain.busy():
+				await t.frames(1)
+			var n: int = count._tally("title " + name_, game.player.cam)
+			ok(n < 1650, "%s: %d thousand triangles" % [name_, n])
+		await t.pic("title_" + name_)
+	count.free()
+	# Two picks in a row: the last one counts.
+	GameState.title_scene = 3
+	GameState.save_settings()
+	await t.frames(4)
+	GameState.title_scene = 1
+	GameState.save_settings()
+	var since := Time.get_ticks_msec()
+	while game._shade and Time.get_ticks_msec() - since < 40000:
+		await t.frames(1)
+	ok(game._shade == null and game._scene == "morning" and absf(game.main.sky.hour - 6.75) < 0.1 and game._show.d.district in TitleView.SCENES.morning["in"], "picked twice, the last one is shown: %s, %.2f" % [game._scene, game.main.sky.hour])
+	GameState.title_scene = 0
+	GameState.save_settings()
+	while game._shade:
+		await t.frames(1)
+
+
+func _secs(n: float) -> void:
+	await t.get_tree().create_timer(n).timeout
+
+
+## In a game that has begun. This part ends the front page, so it has to be the last that is asked for.
+func _music_gone() -> void:
+	var m := game.music
+	# Right in the middle of a change of scene.
+	GameState.title_scene = 3
+	GameState.save_settings()
+	await t.frames(3)
+	ok(m.player != null, "there is music before the game begins")
+	await game.begin("practice")
+	ok(m.player == null, "it goes when a game begins")
+	await _secs(MenuMusic.OUT + 0.3)
+	ok(m.get_child_count() == 0, "and has stopped")
+	ok(absf(game.main.sky.hour - 10.0) < 0.2 and game._shade == null and GameState.street == 0.0, "work begins at ten, whatever the front page showed: %.2f" % game.main.sky.hour)
+	w.show_("pause")
+	await t.frames(3)
+	ok(m.get_child_count() == 0, "the pause page has none either")
+	w.close()
+	GameState.title_scene = 0
 
 
 # ---------------------------------------------------------------- the settings
