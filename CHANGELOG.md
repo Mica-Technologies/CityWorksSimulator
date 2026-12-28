@@ -23,7 +23,10 @@ What has landed since the third pre-release.
 ### Better
 
 - **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
-  tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand
+  tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand.
+  The slider for alarms is silent when it says Off
+- **Footsteps:** a soft, dull step in place of a hard tap. It's different on pavement, grass, gravel, snow, floors and the
+  back of a truck, no two in a row are the same, and it's quieter when you walk slowly or crouch
 - **Police:** the whistle is softer, lower and shorter. Settings has a new choice, Whistle when directing. Without it,
   drivers obey your hands all the same
 - **Radio voices:** every line is recorded again at a steadier pace. Pauses at commas are short and even, and there's no long

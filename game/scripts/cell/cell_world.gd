@@ -30,9 +30,9 @@ func setup(g: Game) -> void:
 		sites[s.id] = a
 		var l := SiteArt.LOT + 1.5
 		if not a._bare():
-			game.main.world.grass.bare.append(Rect2(s.pos.x - l, s.pos.z - l, l * 2.0, l * 2.0))
+			game.main.world.grass.gravel(Rect2(s.pos.x - l, s.pos.z - l, l * 2.0, l * 2.0))
 			var way := _way(a)
-			game.main.world.grass.bare.append(Rect2(Vector2(way[0].x, way[0].z), Vector2.ZERO).expand(Vector2(way[1].x, way[1].z)).grow(TRACK + 0.3))
+			game.main.world.grass.gravel(Rect2(Vector2(way[0].x, way[0].z), Vector2.ZERO).expand(Vector2(way[1].x, way[1].z)).grow(TRACK + 0.3))
 	for r: Dictionary in (net as CellNet).small:
 		var c := SmallCell.on(r)
 		add_child(c)

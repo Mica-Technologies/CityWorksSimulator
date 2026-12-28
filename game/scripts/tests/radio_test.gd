@@ -362,6 +362,7 @@ func _radio() -> void:
 	r.listen(d)
 	var rec := _recorder()
 	var levels := {}
+	var lost := {}
 	for place: String in ["ear", "desk"]:
 		r.carried = place == "ear"
 		if place == "desk":
@@ -380,7 +381,17 @@ func _radio() -> void:
 			d._bare("Police", "storm", Dispatcher.ROUTINE)
 			d.tick(0.1)
 			check(r.playing.is_empty() == (q == 0.0), "it plays unless it is deaf (%s, %.1f)" % [place, q])
-			await get_tree().create_timer(4.0).timeout
+			# How much of the time its speech is lost. The draw is the same every time.
+			r._rng.seed = 5
+			var by := Time.get_ticks_msec() + 4000
+			var frames := 0
+			var gone := 0
+			while Time.get_ticks_msec() < by:
+				await get_tree().process_frame
+				if not r.playing.is_empty():
+					frames += 1
+					gone += int((r._voice if place == "ear" else r._voice_3d).volume_db < -60.0)
+			lost[place + str(q)] = float(gone) / maxi(frames, 1)
 			rec.set_recording_active(false)
 			var w := rec.get_recording()
 			levels[place + str(q)] = _loud(w) if w != null else -120.0
@@ -390,7 +401,7 @@ func _radio() -> void:
 	check(levels["ear1.0"] > -35.0, "a carried radio is heard")
 	check(levels["desk1.0"] > -45.0, "a radio on a desk is heard")
 	check(levels["ear0.0"] < -65.0, "with no signal there is nothing")
-	check(levels["ear0.4"] < levels["ear1.0"], "a poor signal loses speech")
+	check(lost["ear1.0"] == 0.0 and lost["ear0.4"] > 0.25 and lost["ear0.4"] < 0.85, "a poor signal loses speech, and not all of it: %.0f%%, and %.0f%% with a good one" % [lost["ear0.4"] * 100.0, lost["ear1.0"] * 100.0])
 	# It goes from start to finish by itself, and is ready for the next.
 	r.carried = true
 	r.quality = 1.0
