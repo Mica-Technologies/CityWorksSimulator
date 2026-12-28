@@ -471,7 +471,7 @@ export default {
 		zones: [{ name: 'Harbor', upTo: 72 }, { name: 'Mesa', upTo: 108 }, { name: 'Lower Grade', upTo: 140 }, { name: 'Upper Grade', upTo: 175 }, { name: 'High Desert' }],
 		reclaimed: ['Candela Mile', 'Moonrise Drive', 'Smoketree Road', 'Foothill Edge Road'],
 	},
-	voice: '', climate: { low: 66, high: 101 }, middle: [-1800, 1700],
+	climate: { low: 66, high: 101 }, middle: [-1800, 1700],
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
 	// No snow and no metro.
 	trades: ['signal', 'fire', 'power', 'water', 'paving', 'sanitation', 'bus', 'road', 'sweep', 'tow', 'radio', 'cell', 'dispatch', 'engine', 'medic', 'police', 'zone', 'parking'],

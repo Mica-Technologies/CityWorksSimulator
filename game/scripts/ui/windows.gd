@@ -1399,7 +1399,7 @@ func _map_picker(v: VBoxContainer) -> bool:
 	if game.main.map.get("about", "") != "":
 		v.add_child(_words(game.main.map.about, 18, UI.MUTED))
 	if game.main.map.get("early", false):
-		v.add_child(_words("This is an early look. We're still working on this city, and some radio calls have captions but no voice yet.", 18, UI.MUTED))
+		v.add_child(_words("This is an early look. You can work every job here, but we're still finishing the streets and buildings.", 18, UI.MUTED))
 	return true
 
 
