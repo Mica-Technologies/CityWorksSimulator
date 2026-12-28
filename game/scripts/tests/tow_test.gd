@@ -1065,6 +1065,25 @@ func _service(game: Game) -> void:
 	await _officers(game, site, WorkZone.spot(game.main.world, e, j.s, float(j.side) * float(j.lane_x)), f)
 
 
+## Puts a car that far behind another one, in its lane or in one that leads into it, and nobody between them.
+func _behind(t: Traffic, tr: Traffic.Car, far: float) -> Traffic.Car:
+	if not tr.link.is_empty():
+		return null
+	for a in t.cars.duplicate():
+		if a != tr and a.pos.distance_to(tr.pos) < far * 2.0 and a.dir.dot(tr.dir) > 0.7 and (tr.pos - a.pos).dot(tr.dir) > 0.0:
+			t._remove(t.cars.find(a))
+	var l := t.lane(tr.lane)
+	var s := tr.s - tr.length - far
+	if s > 2.0:
+		return t.pour(l.id, s, true)
+	for id: int in t._into.get(t._begins(l), []):
+		var o := t.lane(id)
+		for w in o.next.size():
+			if o.next[w].to == l.id and o.next[w].mv == "T":
+				return t.add_car(id, maxf(2.0, o.length - 4.0), w, 6.0)
+	return null
+
+
 ## Another trade sends for a car. With nobody to answer, the truck that comes by itself takes it; a player with a tow truck
 ## finds the very same car where it stood, whichever way it points.
 func _called(game: Game) -> void:
@@ -1099,15 +1118,14 @@ func _called(game: Game) -> void:
 			stood += 1
 			game.player.global_position = tr.pos - tr.dir.cross(Vector3.UP) * -4.0 + Vector3(0, 0.3, 0)
 			solid = solid or t._boxes.any(func(b: AnimatableBody3D) -> bool: return b.collision_layer == 2 and b.has_meta("car") and b.get_meta("car") == tr)
-			if behind.is_empty() and tr.s > 45.0:
-				for a in t.cars.duplicate():
-					if a != tr and a.lane == tr.lane and a.s < tr.s and a.s > tr.s - 60.0:
-						t._remove(t.cars.find(a))
-				var a := t.pour(tr.lane, tr.s - tr.length - 28.0)
+			if behind.is_empty():
+				var a := _behind(t, tr, 28.0)
 				if a:
 					behind.append(a)
 			for a in t.cars:
 				if a != tr and a.pos.distance_squared_to(tr.pos) < 200.0 and LaneWatch.touch(a, tr):
+					if not through.has(a):
+						print("DBG step %d lane %d s %.1f v %.1f lat %.2f link %s len %.1f; truck lane %d s %.1f lat %.2f; brought %s" % [stood, a.lane, a.s, a.v, a.lat, a.link.get("mv"), a.length, tr.lane, tr.s, tr.lat, a in behind])
 					through[a] = true
 		if q.state == "done":
 			break
