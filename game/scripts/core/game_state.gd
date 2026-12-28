@@ -99,6 +99,7 @@ var captions := 1
 var minimap := true            # the small map on the way to a job,
 var minimap_large := false
 var minimap_north := false     # with north up, not the way they face
+var whistle := true            # hand signals go with a police whistle
 var hopper_cam := true         # the garbage truck's hopper camera in a corner of the view while it packs
 var needs := 1               # food, drink and rest: 0 off, 1 relaxed, 2 realistic
 var fuel := 1                # fuel in the vehicles: 0 off, 1 relaxed, 2 realistic
@@ -112,7 +113,7 @@ var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 ## Every setting as it is before anybody changes one.
 var fresh := {}
 
-const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "music_db", "title_scene", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "music_db", "title_scene", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "whistle", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:
@@ -142,13 +143,35 @@ func _ready() -> void:
 
 ## Everything that is not an alarm is heard through the city's own bus. Music has another.
 func _buses() -> void:
-	for b in ["City", "Music"]:
-		AudioServer.add_bus()
-		AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
-		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(AudioServer.bus_count - 1, "City")
+	AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	Loudness.table()                 # before anything makes a sound on a thread of its own
+	limit("City", -8.0)
+	# The low hum of an engine takes a lot of room and is not loud. By itself it doesn't make the limit push all else down.
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(AudioServer.bus_count - 1, "Engines")
+	AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	limit("Engines", -4.0)
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(AudioServer.bus_count - 1, "Music")
+	AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	limit("Master", -2.0)
 	get_tree().node_added.connect(func(n: Node) -> void:
-		if (n is AudioStreamPlayer or n is AudioStreamPlayer3D) and n.bus == &"Master":
-			n.bus = &"City")
+		if not (n is AudioStreamPlayer or n is AudioStreamPlayer3D):
+			return
+		if n.bus == &"Master":
+			n.bus = &"Engines" if n.stream != null and n.stream == Sounds.motor() else &"City"
+		# Nothing is turned up because an ear is close to it: a sound is as loud as its tier says, and no louder.
+		if n is AudioStreamPlayer3D and not n.stream is AudioStreamGenerator:
+			n.max_db = minf(n.max_db, 0.0))
+
+
+## No matter what plays on a bus, or how many at once, it gets no louder than this. A net under Loudness, that hardly ever acts.
+static func limit(bus: String, db: float) -> void:
+	var l := AudioEffectHardLimiter.new()
+	l.ceiling_db = db
+	AudioServer.add_bus_effect(AudioServer.get_bus_index(bus), l)
 
 
 ## The game has had other names, and its saves are in folders of those names: they come along the first
@@ -223,8 +246,10 @@ func apply() -> void:
 	Graphics.apply(get_tree().root)
 
 
+## The city and its engines, by the slider and by what the front page shows.
 func apply_street() -> void:
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("City"), city_db + street if city_db > -39.0 else -80.0)
+	for b in ["City", "Engines"]:
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), city_db + street if city_db > -39.0 else -80.0)
 
 
 func _exit_tree() -> void:

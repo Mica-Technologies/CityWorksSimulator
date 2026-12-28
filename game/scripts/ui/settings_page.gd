@@ -278,6 +278,7 @@ func _sound() -> void:
 	_pick("Voices of other players", "For playing together. Hold %s to talk to people near you, or %s for the radio. The microphone is only on while you do." % [Keys.title("talk"), Keys.title("talk_radio")], "voice", ["Off", "On"])
 	_slide("Their volume", "How loud other players are.", "voice_db", -20, 12, 1, "dB")
 	_pick("Radio captions", "Shows what's said on the radio at the bottom of the screen.", "captions", ["Off", "On"])
+	_tick("Whistle when directing", "As police, your stop and go signals come with a whistle. Without it, drivers obey your hands all the same.", "whistle")
 	_tick("Mute in the background", "No sound while another window is in front.", "hush_behind")
 
 

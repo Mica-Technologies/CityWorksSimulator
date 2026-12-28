@@ -88,7 +88,6 @@ func _ready() -> void:
 	_voice.pitch_scale = 0.82
 	_voice.position.z = NOSE
 	_horn.stream = EngineSounds.air_horn()
-	_horn.max_db = -6.0
 	_hum.stream = Sounds.motor()
 	_hum.pitch_scale = 1.3
 	_click.stream = Sounds.small("clunk")
