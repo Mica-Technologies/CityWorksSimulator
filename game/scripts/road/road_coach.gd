@@ -67,10 +67,12 @@ func _make() -> void:
 	var c := road()
 	var h := c.hands
 	var t := c.truck
-	if t.driver != null and crew.far(_job) > 16.0 and by_zone(c.zone):
+	var off := away(16.0, "wheel") if t.driver != null else away(45.0)
+	var by := off and by_zone(c.zone)
+	if t.driver != null and by:
 		_add("out", false, ["press", "{use}  get out"], "Stop by the next mark, off to the side, and get out.")
 		return
-	if t.driver == null and crew.far(_job) > 45.0 and not by_zone(c.zone) or t.driver != null and crew.far(_job) > 16.0 or not is_instance_valid(c._scene):
+	if off and not by or not is_instance_valid(c._scene):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
 		return
 	if t.driver != null:
@@ -129,10 +131,7 @@ func _tidy() -> void:
 			_add("dry", false, ["wait", "Wait"], "Wait until the paint is dry.", "Fast-drying paint takes about a minute. Before that, the first tire would track it down the street.")
 			return
 		for k: String in ["cone", "ahead", "right", "onelane", "flagger", "merge"]:
-			var best: Node3D = null
-			for n: Node3D in c.zone._all():
-				if n.get_meta("kind") == k and (best == null or n.global_position.distance_to(game.player.global_position) < best.global_position.distance_to(game.player.global_position)):
-					best = n
+			var best := nearest(k, c.zone._all().filter(func(n: Node3D) -> bool: return n.get_meta("kind") == k))
 			if best:
 				_add("in_" + k, false, ["use"], "Pick up the cones." if k == "cone" else "Pick up the signs.", "Cones first, signs last. That way drivers are warned until you're gone." if k == "cone" else "", "", best.global_position + Vector3(0, 0.45 if k == "cone" else 1.2, 0))
 				return

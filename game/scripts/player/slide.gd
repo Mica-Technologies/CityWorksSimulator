@@ -130,7 +130,7 @@ func _trail(delta: float) -> void:
 		_squeal.max_distance = 60.0
 		_squeal.pitch_scale = 0.8
 		car.add_child(_squeal)
-	_squeal.volume_db = lerpf(-22.0, -13.0, clampf(absf(side) / 6.0, 0.0, 1.0)) - 6.0 * Truck.wet
+	_squeal.volume_db = lerpf(-14.0, -5.0, clampf(absf(side) / 6.0, 0.0, 1.0)) - 6.0 * Truck.wet
 	if not _squeal.playing:
 		_squeal.play()
 	if DisplayServer.get_name() == "headless" and not GameState.args.has("marks"):

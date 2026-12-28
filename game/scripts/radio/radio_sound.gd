@@ -76,8 +76,7 @@ func receive(tx: Dictionary) -> void:
 	if tx.alert:
 		parts.append(tone("alert"))
 	var bank: PhraseBank = tx.bank
-	for p: String in tx.parts:
-		parts.append(bank.stream(tx.voice, p))
+	parts.append_array(bank.line(tx.voice, tx.parts))
 	parts.append(tone("tail"))
 	all.stream_count = parts.size()
 	for i in parts.size():
@@ -170,7 +169,8 @@ static func make_bus() -> void:
 	high.resonance = 0.6
 	high.db = AudioEffectFilter.FILTER_24DB
 	var limit := AudioEffectHardLimiter.new()
-	limit.ceiling_db = -2.0
+	limit.pre_gain_db = 10.0    # speech comes out at its tier: see docs/sound.md
+	limit.ceiling_db = -4.0
 	for e: AudioEffect in [low, press, coarse, hollow, high, limit]:
 		AudioServer.add_bus_effect(i, e)
 
@@ -189,6 +189,7 @@ static func tone(name_: String) -> AudioStreamWAV:
 	var n := int(secs * RATE)
 	var data := PackedByteArray()
 	data.resize(n * 2)
+	var g := Loudness.gain("radio_" + name_)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 23
 	var soft := 0.0
@@ -214,8 +215,9 @@ static func tone(name_: String) -> AudioStreamWAV:
 				v = soft * 0.20 * clampf(t / 0.004, 0.0, 1.0) * (1.0 if t < 0.07 else exp(-(t - 0.07) * 55.0))
 			"hiss":
 				v = rng.randf_range(-0.7, 0.7)
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000.0))
+		data.encode_s16(i * 2, int(clampf(v * g, -1.0, 1.0) * 32000.0))
 	var w := AudioStreamWAV.new()
+	w.resource_name = "radio_" + name_
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = RATE
 	w.data = data

@@ -368,7 +368,6 @@ func _build() -> void:
 		_audio = AudioStreamPlayer3D.new()
 		_audio.bus = "Alarms"
 		_audio.unit_size = 6.0
-		_audio.max_db = 6.0
 		_audio.attenuation_filter_cutoff_hz = 9000.0
 		_audio.attenuation_filter_db = -12.0
 		_audio.position = aabb.get_center()

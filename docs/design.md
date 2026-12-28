@@ -35,6 +35,12 @@ colors: signs, lamps and vehicles, and blue for the police.
 **First steps.** `first_steps.gd` tells somebody new how to look, walk, find the calls, take one and drive there, on the card
 of the walk-through. Each step ends when the player has done it, and any of it can be skipped. It is told once.
 
+**The mark.** `CrewCoach.away` says whether somebody is still on the way to a place. Once there they have to go 35 % farther off
+before they count as away again, so a step never flips at a line. `nearest` keeps its choice until another thing is 30 % nearer.
+Write arrival and "the nearest one" with these two, never as a bare distance. A step with no place of its own points at the
+work (`_work`) until they are close. `Hud.mark_place` puts the mark on the thing, or at the edge of the screen when it is out of
+sight, and the mark slides when its place changes. `--auto=marks` walks in on a lesson and fails if the step flips.
+
 **Keys, mouse and controller.** Everything listens for the actions of `Keys`, and what the player reads names them as
 `{use}` or `{move}`, which `Keys.fill()` turns into the key that is set, or the button while a controller is in hand. `Pad`
 hands a controller on as the keys and mouse moves it stands for, so a page or a machine needs nothing of its own for one.

@@ -149,6 +149,6 @@ func _sound(much: float) -> void:
 		_rumble.max_distance = 50.0
 		_rumble.pitch_scale = 0.45
 		car.add_child(_rumble)
-	_rumble.volume_db = lerpf(-26.0, -15.0, clampf(much, 0.0, 1.0))
+	_rumble.volume_db = lerpf(-18.0, -8.0, clampf(much, 0.0, 1.0))
 	if not _rumble.playing:
 		_rumble.play(randf())

@@ -28,6 +28,15 @@ What has landed since the third pre-release.
 
 ### Better
 
+- **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
+  tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand.
+  The slider for alarms is silent when it says Off
+- **Footsteps:** a soft, dull step in place of a hard tap. It's different on pavement, grass, gravel, snow, floors and the
+  back of a truck, no two in a row are the same, and it's quieter when you walk slowly or crouch
+- **Police:** the whistle is softer, lower and shorter. Settings has a new choice, Whistle when directing. Without it,
+  drivers obey your hands all the same
+- **Radio voices:** every line is recorded again at a steadier pace. Pauses at commas are short and even, and there's no long
+  silence after a line
 - Blowing out a smoke detector shows what comes out: a grey cloud from a dusty one, barely a wisp from a clean one.
 - **Power:** the walk-through's mark no longer flips back and forth as you get near the job. If you walked there and left the truck behind, it shows you the light or pole and says to bring the truck, which the tablet can do for you
 - **Fire alarm technician:** the detector tester reaches a detector on an office ceiling from a few steps away, and you no longer have to put the dot exactly on it
@@ -36,14 +45,23 @@ What has landed since the third pre-release.
 
 ### Fixed
 
+- **Walk-through and lessons, every trade:** the mark stays on until you're there. It used to flip between two places, or
+  disappear, about 200 ft from the work. When the place is out of view, an arrow at the edge of the screen says how far it is and
+  on which side of you. The small map shows it too
 - **Parking enforcement and sweeping:** cars no longer drive through the tow truck while it loads the car you sent for. They wait
   behind it or go around
 - **Police:** you can no longer walk through the road crew's truck when you direct traffic for them
 - Parking enforcement: the reader was only on the tablet in the car, so on foot with the phone there was no way to write a ticket. The phone has the reader now, and the Jobs page opens it.
+- Drivers turning left at a wide junction leave more room, and one who has started to turn no longer stops at the line and then
+  goes after all. New cars no longer appear right in front of somebody who is already turning
+- **Bus driver:** a bus that goes around yours at a stop leaves more room, and no car or bus in traffic can push yours over the
+  curb any more. The same goes for every truck you drive
 - The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
   stuck behind the sidewalk
 - Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it
 - Parked cars stand on all four wheels on a slope
+- Speed limits, bike signs and bus stop signs no longer have their pole running across the front
+- Sign poles are solid: you walk around them, and a truck stops at one
 - People on bikes no longer cut across the curb when they turn right
 - **Traffic signals:** the lesson and the calls about a railroad crossing no longer ask for the RAIL TEST over and over. A test call
   for a fire engine that was still on kept it from counting. If something is in the way, you're told what it is

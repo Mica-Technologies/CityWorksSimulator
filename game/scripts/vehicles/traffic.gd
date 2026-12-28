@@ -8,6 +8,7 @@ const RADIUS := 380.0
 const DROP := 470.0
 const STEP := 1.0 / 15.0
 const GAP := 2.2
+const SEES := 7.0             # seconds ahead that whoever crosses a street has looked down it
 const LAWFUL := 60
 const MOST := 240                           # cars round the player here
 const OTHERS := 240                         # and round all the others together, where theirs are not the same streets
@@ -522,8 +523,28 @@ func _spawn(nearest_allowed: float, o: Foci.Other = null) -> bool:
 	for p in passes:
 		if p.over.any(func(q: Array) -> bool: return q[0] == id and s > float(q[1]) - 40.0 and s < float(q[2]) + 10.0):
 			return false
+	if _seen_too_late(l, s):
+		return false
 	add_car(id, s, -1, v)
 	return true
+
+
+## Whether somebody at the junction ahead has already looked this way and is about to cross, and could not have reckoned with
+## a car that is suddenly on its way there.
+func _seen_too_late(l: Lane, s: float) -> bool:
+	if l.length - s > l.speed * SEES or l.site != null and _shown(l) == "R":
+		return false
+	for a: Car in _on_node.get(l.to, []):
+		if a.s < a.link.length * 0.8 and l.next.any(func(w: Dictionary) -> bool: return _cross(w, a.link)):
+			return true
+	for id: int in _into.get(l.to, []):
+		var o: Lane = _lanes.get(id)
+		if o == null or id == l.id or o.cars.is_empty() or o.site != null and _shown(o) == "R":
+			continue
+		var a: Car = o.cars[0]
+		if a.want >= 0 and a.want < o.next.size() and o.length - a.s < 6.0 + a.v * 3.0 and l.next.any(func(w: Dictionary) -> bool: return _cross(w, o.next[a.want])):
+			return true
+	return false
 
 
 ## One more car in a lane, `s` along it. `want` is which of the lane's ways it takes; below zero it chooses.
@@ -1372,7 +1393,9 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 			return
 	if c.dodge == 0.0 and c.v > 5.0:
 		return
-	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - mid)):
+	# A bus or a truck is wider, and stands aslant while it moves over.
+	var wide := 1.55 if c.length > 7.0 and c.link.is_empty() else 1.25
+	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - mid, wide)):
 		return
 	# The nearest clear path, if it stays on the road and nobody is coming.
 	# Not over the kerb; in the middle of a junction there is more room.
@@ -1383,7 +1406,7 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 		var x := (k + 1) / 2 * (0.4 if k % 2 == 0 else -0.4)
 		if k > 0 and (mid + x < least or mid + x > most):
 			continue
-		if _fits(stays, x):
+		if _fits(stays, x, wide):
 			go = x
 			break
 	if go > 90.0:
@@ -1412,9 +1435,9 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 	c.dodge = mid + go
 
 
-func _fits(stays: PackedVector3Array, x: float) -> bool:
+func _fits(stays: PackedVector3Array, x: float, wide := 1.25) -> bool:
 	for q in stays:
-		if absf(q.x - x) < q.y + 1.25:
+		if absf(q.x - x) < q.y + wide:
 			return false
 	return true
 
@@ -1681,7 +1704,10 @@ func _tail(w: Dictionary) -> float:
 	return 999.0
 
 
+var _off := false                # the one that is asked about just now has set off already
+
 func _must_stop(c: Car, l: Lane, left: float) -> bool:
+	_off = c.goes and c.v > 0.0 and left < 1.5
 	c.goes = false
 	if c.want < 0:
 		return true
@@ -2012,6 +2038,11 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 
 ## Waits for a gap in everything that has the right of way over this movement.
 func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
+	# The wider the junction, the longer it takes to get across. And whoever has set off in an opening uses it: to stop at the
+	# line again and then roll on after all costs the second or two that there were.
+	var need := 5.0 + clampf((float(w.length) - 24.0) * 0.06, 0.0, 1.0) if w.mv == "L" else 4.2
+	if _off:
+		need -= 1.6
 	if left > 22.0:
 		return left < c.v * c.v / 5.0 + 6.0
 	if _blocked(c, w, false) or _player_comes(c, l, w):
@@ -2048,7 +2079,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 			if way.mv == "L" and w.mv == "L" and a.v < 0.8:
 				break       # each waits for the other for ever, and who stands behind that one cannot come either
 			var t := (o.length - a.s) / maxf(a.v, 1.5)
-			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way, c.length > 7.0 or a.length > 7.0):
+			if t < need and (a.v > 0.8 or o.site != null) and _cross(w, way, c.length > 7.0 or a.length > 7.0):
 				return true
 		if o.length < 75.0 and not o.stops and not o.next.is_empty():
 			# A short block: whoever comes into it from the junction before is close as well.
@@ -2591,9 +2622,37 @@ func _physics_process(delta: float) -> void:
 		var c: Car = bx.get_meta("car") if bx.has_meta("car") else null
 		if c == null or bx.transform == _box_to[i]:
 			continue
+		if bx.collision_layer == 0:
+			bx.transform = _box_to[i]     # it touches nothing yet
+			continue
 		var gap := bx.position.distance_to(_box_to[i].origin)
 		var most := (c.v * 1.3 + 2.0) * delta
-		bx.transform = _box_to[i] if gap <= most else bx.transform.interpolate_with(_box_to[i], most / gap)
+		var to := _box_to[i] if gap <= most else bx.transform.interpolate_with(_box_to[i], most / gap)
+		# It never moves what a player drives: it stops short of that. Two bodies that overlap are put apart at one stroke.
+		if not wheels.is_empty():
+			var deep := _in_player(to, _shapes[i].size)
+			if deep > 0.0 and deep >= _in_player(bx.transform, _shapes[i].size):
+				continue
+		bx.transform = to
+
+
+## How deep a solid box is in what a player drives, seen from above, or nothing.
+func _in_player(at: Transform3D, size: Vector3) -> float:
+	var most := 0.0
+	for i in range(0, wheels.size(), 2):
+		var to := wheels[i] - at.origin
+		if absf(to.y) > 4.0 or to.length_squared() > 400.0:
+			continue
+		var long := wheels[i + 1]
+		var f := long.normalized()
+		var side := Vector3(-f.z, 0, f.x) * (1.32 if long.length() > 4.5 else 1.15)
+		var x := at.basis.x * size.x * 0.5
+		var z := at.basis.z * size.z * 0.5
+		var deep := INF
+		for n: Vector3 in [f, side.normalized(), at.basis.x, at.basis.z]:
+			deep = minf(deep, absf(long.dot(n)) + absf(side.dot(n)) + absf(x.dot(n)) + absf(z.dot(n)) + 0.03 - absf(to.dot(n)))
+		most = maxf(most, deep)
+	return most
 
 
 func _draw(f: float) -> void:
@@ -2640,7 +2699,10 @@ func _draw(f: float) -> void:
 				bx.set_meta("since", Engine.get_physics_frames())
 				bx.transform = to
 			_box_to[i] = to
-			bx.collision_layer = 2 if Engine.get_physics_frames() > int(bx.get_meta("since", 0)) else 0
+			var solid := Engine.get_physics_frames() > int(bx.get_meta("since", 0))
+			if solid and bx.collision_layer == 0 and not wheels.is_empty() and _in_player(bx.transform, size) > 0.0:
+				solid = false            # it would appear inside what a player drives
+			bx.collision_layer = 2 if solid else 0
 		else:
 			if bx.collision_layer != 0 or bx.has_meta("car"):
 				bx.collision_layer = 0

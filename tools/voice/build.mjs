@@ -1,5 +1,5 @@
 // Records everything the dispatcher can say, and packs it for the game:
-//   node tools/voice/build.mjs <folder with piper and the voices> [map] [--maps=<folder>] [--list] [--retake] [--again]
+//   node tools/voice/build.mjs <folder with piper and the voices> [map] [--maps=<folder>] [--list] [--retake] [--again] [--only=<words>]
 //   node tools/voice/build.mjs --count [map] [--maps=<folder>]      how many clips a map needs; nothing is recorded
 //   node tools/voice/build.mjs --check [map] [--maps=<folder>]      names every line that has no clip, and fails if there is one
 // The phrases are in game/sounds/dispatch/phrases.json; the street names come from the map. See README.md.
@@ -20,7 +20,7 @@ const kept = (bank) => path.join(bank !== 'general' && apart ? path.join(out, '.
 const SOUNDS = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sounds.json'), 'utf8')).words;
 
 // ---------------------------------------------------------------- what there is to say
-const uniq = (l) => [...new Set(l)], two = (n) => String(n).padStart(2, '0');
+const uniq = (l) => [...new Set(l)].filter(Boolean), two = (n) => String(n).padStart(2, '0');
 // Times are recorded whole: a number said by itself, to be joined to another, comes out badly.
 const five = Array.from({ length: 288 }, (_, i) => `${two(Math.floor(i / 12))}:${two((i % 12) * 5)}`), clock = five.filter((t) => /(00|15|30|45)$/.test(t));
 const common = { clock, five, n: Array.from({ length: 29 }, (_, i) => String(i + 2)) };
@@ -87,6 +87,12 @@ export function spoken(t) {
 		.replace(/^\w/, (c) => c.toUpperCase());
 }
 
+// How much chance there is in the sound and in the length of its parts: little, so that clips said at different times fit together.
+const NOISE = [0.45, 0.10];
+// The longest silence in seconds at a comma, at any other place in a sentence, between two sentences, and after a clip that
+// ends in a stop or in a comma. Between clips that are joined the game adds GAP in phrase_bank.gd to a stop's.
+const HUSH = { comma: 0.16, other: 0.10, stop: 0.18, end: 0.10, endComma: 0.05 };
+
 // ---------------------------------------------------------------- recording
 if (count) {
 	const named = [...lines(units ? man(P, units) : P, false).keys()].filter((k) => !want.general.has(k)).length;
@@ -118,26 +124,31 @@ if (check) {
 		: `${map}: all ${want.general.size + want[map].size} spoken lines have a recording, and all ${keys} that the game asks for by name have words`);
 	process.exit(lacks.length ? 1 : 0);
 }
-const list = Object.entries(want).flatMap(([bank, m]) => [...m.values()].map((c) => ({ ...c, bank })));
+// --only=<words> tries out a few lines: those whose "voice|text" has the words, a pattern. They are not put in a bank.
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+const sentences = (t) => t.match(/[^.?]+[.?]?/g).map((s) => s.trim());
+const list = Object.entries(want).flatMap(([bank, m]) => [...m.values()].map((c) => ({ ...c, bank }))).filter((c) => !only || new RegExp(only).test(`${c.voice}|${c.text}`));
 for (const c of list) {
 	const v = P.voices[c.voice];
 	c.say = spoken(c.text);
 	// The names that Piper would read wrongly are given to it as sounds.
-	c.tell = c.say.replace(/\p{L}+/gu, (w) => (SOUNDS[w] ? `[[ ${SOUNDS[w]} ]]` : w));
+	c.tell = c.say.replace(/\p{L}+/gu, (w) => (SOUNDS[w] ? `[[ ${SOUNDS[w]} ]]` : w)).replace(/ and /g, ' [[ ən ]] ');
+	// Every sentence is recorded by itself, so that the pause between two is always the same.
+	c.parts = sentences(c.tell);
 	c.model = v.model;
 	c.pitch = v.pitch;
 	c.length = +(v.pace * v.pitch).toFixed(4); // the change of pitch makes it quicker again by as much
-	c.key = crypto.createHash('sha1').update(JSON.stringify([c.model, c.length, c.pitch, c.tell])).digest('hex').slice(0, 16);
-	c.raw = path.join(work, 'raw', c.key + '.wav');
+	c.key = crypto.createHash('sha1').update(JSON.stringify([c.model, c.length, c.pitch, c.tell, NOISE, HUSH])).digest('hex').slice(0, 16);
+	c.raws = c.parts.map((_, i) => path.join(work, 'raw', `${c.key}.${i}.wav`));
 	c.wav = path.join(work, 'wav', c.key + '.wav');
 	c.ogg = path.join(work, 'ogg', c.key + '.ogg');
 }
 console.log(`${want.general.size} general clips, ${want[map].size} for ${map}`);
 if (has('list')) { for (const c of list) console.log(c.voice, '|', c.text, '|', c.tell); process.exit(0); }
 for (const d of ['raw', 'wav', 'ogg']) fs.mkdirSync(path.join(work, d), { recursive: true });
-if (has('again')) for (const c of list) for (const f of [c.raw, c.wav, c.ogg]) fs.rmSync(f, { force: true });
+if (has('again')) for (const c of list) for (const f of [...c.raws, c.wav, c.ogg]) fs.rmSync(f, { force: true });
 // Those that came out wrong last time are said again: no two takes are the same.
-if (has('retake')) for (const w of JSON.parse(fs.readFileSync(path.join(work, 'wrong.json'), 'utf8') || '[]')) for (const [d, e] of [['raw', '.wav'], ['wav', '.wav'], ['ogg', '.ogg']]) fs.rmSync(path.join(work, d, path.basename(w.wav, '.wav') + e), { force: true });
+if (has('retake')) for (const w of JSON.parse(fs.readFileSync(path.join(work, 'wrong.json'), 'utf8') || '[]')) for (const c of list) if (c.wav === w.wav) for (const f of [...c.raws, c.wav, c.ogg]) fs.rmSync(f, { force: true });
 const run = (exe, a, input = '') => new Promise((done, bad) => {
 	const p = spawn(exe, a, { stdio: ['pipe', 'pipe', 'pipe'] });
 	let err = '';
@@ -157,7 +168,7 @@ if (!has('again') && !has('retake')) {
 			const at = c.bank === bank && !fs.existsSync(c.ogg) && index.clips[c.voice]?.[c.text];
 			if (!at) continue;
 			fs.writeFileSync(c.ogg, Buffer.concat([head, b.subarray(at[0], at[0] + at[1])]));
-			if (!fs.existsSync(c.raw)) fs.writeFileSync(c.raw, '');
+			for (const f of c.raws) if (!fs.existsSync(f)) fs.writeFileSync(f, '');
 			old.push(c);
 		}
 	}
@@ -169,16 +180,15 @@ if (!has('again') && !has('retake')) {
 const find = (d, name) => fs.readdirSync(d, { recursive: true }).map((f) => path.join(d, f)).find((f) => path.basename(f) === name);
 const piper = find(dir, process.platform === 'win32' ? 'piper.exe' : 'piper');
 const groups = {};
-for (const c of list) if (!fs.existsSync(c.raw)) ((groups[`${c.model}|${c.length}`] ||= new Map())).set(c.key, c);
+for (const c of list) c.raws.forEach((f, i) => { if (!fs.existsSync(f)) (groups[`${c.model}|${c.length}`] ||= new Map()).set(f, c.parts[i]); });
 for (const [g, m] of Object.entries(groups)) {
 	const [model, length] = g.split('|');
 	console.log(`  ${model} at ${length}: ${m.size} to record`);
-	// Little chance in it, so that clips said at different times fit together.
-	await run(piper, ['-q', '-m', find(dir, model + '.onnx'), '--length_scale', length, '--noise_scale', '0.45', '--noise_w', '0.35', '--json-input'], [...m.values()].map((c) => JSON.stringify({ text: c.tell, output_file: c.raw })).join('\n') + '\n');
+	await run(piper, ['-q', '-m', find(dir, model + '.onnx'), '--length_scale', length, '--noise_scale', String(NOISE[0]), '--noise_w', String(NOISE[1]), '--json-input'], [...m].map(([f, text]) => JSON.stringify({ text, output_file: f })).join('\n') + '\n');
 }
 
 // ---------------------------------------------------------------- trimmed, even, and packed
-const LEVEL = -20, PEAK = -1.5, PAUSE = 0.24;
+const LEVEL = -20, PEAK = -1.5;
 const db = (x) => 20 * Math.log10(Math.max(x, 1e-9));
 function read(file) {
 	const b = fs.readFileSync(file);
@@ -212,26 +222,53 @@ function resample(x, k) {
 	}
 	return y;
 }
+const ease = Math.round(RATE * 0.006);
+/** One sentence: its ends trimmed and eased, and no pause in it longer than it should be. */
+function sentence(x, commas) {
+	const { r, on } = speech(x), a = on.indexOf(true), z = on.lastIndexOf(true);
+	if (a < 0) return null;
+	// The quiet stretches, a breath and all. The longest are the commas.
+	const top = [...r].sort((p, q) => q - p)[Math.floor(r.length * 0.1)], low = r.map((v) => v < top * 0.1), runs = [];
+	for (let k = a; k < z;) { let e = k; while (e < z && low[e] === low[k]) e++; if (low[k] && k > a && e < z) runs.push([k, e]); k = e; }
+	const big = new Set([...runs].sort((p, q) => q[1] - q[0] - p[1] + p[0]).slice(0, commas)), keep = [];
+	const push = (p, q) => { for (let m = p * STEP; m < Math.min(q * STEP, x.length); m++) keep.push(x[m]); };
+	let k = Math.max(0, a - 1);
+	for (const q of runs) {
+		const most = Math.round((big.has(q) ? HUSH.comma : HUSH.other) * 100);
+		if (q[1] - q[0] <= most) continue;
+		// The first half of a pause is the end of a word and the second the start of the next: it is cut in the middle.
+		const h = Math.ceil(most / 2);
+		push(k, q[0] + h);
+		const at = keep.length;
+		k = q[1] - (most - h);
+		push(k, q[1]);
+		k = q[1];
+		const f = Math.min(60, at, keep.length - at);
+		for (let m = 0; m < f; m++) { keep[at - 1 - m] *= m / f; keep[at + m] *= m / f; }
+	}
+	push(k, Math.min(on.length, z + 4));
+	return keep.map((v, i) => v * Math.min(1, i / ease, (keep.length - 1 - i) / (ease * 3)));
+}
 function finish(c) {
-	const x = resample(read(c.raw), c.pitch), { on } = speech(x);
-	const a = on.indexOf(true), z = on.lastIndexOf(true);
-	if (a < 0) throw new Error('Nothing recorded for ' + c.say);
-	// Long pauses inside are cut to a breath, then the ends are trimmed and eased.
-	const keep = [];
-	let hush = 0;
-	for (let i = Math.max(0, a - 1) * STEP; i < Math.min(x.length, (z + 4) * STEP); i++) { hush = on[Math.floor(i / STEP)] ? 0 : hush + 1; if (hush < PAUSE * RATE) keep.push(x[i]); }
+	const keep = [], said = sentences(c.say);
+	c.raws.forEach((f, i) => {
+		const x = sentence(resample(read(f), c.pitch), said[i].replace(/,$/, '').split(',').length - 1);
+		if (!x) throw new Error('Nothing recorded for ' + c.say);
+		if (i) for (let m = 0; m < HUSH.stop * RATE; m++) keep.push(0);
+		for (const v of x) keep.push(v);
+	});
 	const y = Float32Array.from(keep), s = speech(y);
 	let sum = 0, n = 0, peak = 0;
 	s.r.forEach((v, i) => { if (s.on[i]) { sum += v * v; n++; } });
 	for (const v of y) peak = Math.max(peak, Math.abs(v));
 	// The odd high peak is rounded off so that a clip need not be quieter than its neighbours.
 	const gain = Math.min(10 ** (LEVEL / 20) / Math.sqrt(sum / n), (10 ** (PEAK / 20) * 1.6) / peak), top = 10 ** (PEAK / 20), knee = top * 0.7;
-	const ease = Math.round(RATE * 0.006), tail = Math.round(RATE * (c.text.endsWith(',') ? 0.09 : 0.22));
+	const tail = Math.round(RATE * (c.text.endsWith(',') ? HUSH.endComma : HUSH.end));
 	const w = new Float32Array(y.length + tail);
 	for (let i = 0; i < y.length; i++) {
 		let v = y[i] * gain;
 		if (Math.abs(v) > knee) v = Math.sign(v) * (knee + (top - knee) * Math.tanh((Math.abs(v) - knee) / (top - knee)));
-		w[i] = v * Math.min(1, i / ease, (y.length - 1 - i) / (ease * 3));
+		w[i] = v;
 	}
 	write(c.wav, w);
 }
@@ -248,6 +285,8 @@ await Promise.all(Array.from({ length: 4 }, async () => {
 		if (++done % 500 === 0) console.log(`  ${done} packed`);
 	}
 }));
+
+if (only) { for (const c of list) console.log(`${c.ogg}  ${c.voice}: ${c.text}`); process.exit(0); }
 
 /** Where the sound itself begins in an Ogg file: after the pages that hold the three headers. */
 function body(b) {

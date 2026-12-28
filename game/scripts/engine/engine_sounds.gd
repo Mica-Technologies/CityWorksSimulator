@@ -37,7 +37,7 @@ static func tones() -> AudioStreamWAV:
 static func bell() -> AudioStreamWAV:
 	return _loop("e_bell", 0.5, func(t: float) -> float:
 		var u := fmod(t, 0.0625)
-		return (sin(TAU * 2640.0 * u) * 0.6 + sin(TAU * 4120.0 * u) * 0.3) * exp(-u * 40.0) * 0.5)
+		return (sin(TAU * 2080.0 * u) * 0.6 + sin(TAU * 3250.0 * u) * 0.2) * exp(-u * 40.0) * 0.5)
 
 
 ## One breath through a regulator: in with a hiss, out with a rattle.

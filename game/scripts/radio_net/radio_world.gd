@@ -38,9 +38,9 @@ func setup(g: Game) -> void:
 		sites[s.id] = a
 		var l := SiteArt.LOT + 1.5
 		if s.kind != "roof":
-			game.main.world.grass.bare.append(Rect2(s.pos.x - l, s.pos.z - l, l * 2.0, l * 2.0))
+			game.main.world.grass.gravel(Rect2(s.pos.x - l, s.pos.z - l, l * 2.0, l * 2.0))
 			var way := _way(a)
-			game.main.world.grass.bare.append(Rect2(Vector2(way[0].x, way[0].z), Vector2.ZERO).expand(Vector2(way[1].x, way[1].z)).grow(TRACK + 0.3))
+			game.main.world.grass.gravel(Rect2(Vector2(way[0].x, way[0].z), Vector2.ZERO).expand(Vector2(way[1].x, way[1].z)).grow(TRACK + 0.3))
 	net.enroll(CONSOLE, "DISPATCH", "all")
 	net.enroll(MINE, Maps.short("radio", "City Radio Shop"), "shop")
 	_crews()
@@ -255,8 +255,7 @@ func play(tone: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var p := AudioStreamPlayer.new()
-	p.stream = RadioVoice.stream(RadioVoice.tone(tone))
-	p.volume_db = -12.0
+	p.stream = RadioVoice.sounded(tone)
 	add_child(p)
 	p.play()
 	p.finished.connect(p.queue_free)

@@ -56,17 +56,27 @@ func _back() -> void:
 	_add("put_" + k, false, ["use"], "Put %s back on the truck." % a(k), "", "", _place(k))
 
 
+## The first thing still to be set out, so that they park beside it.
+func _work() -> Vector3:
+	var z := zc().zone
+	if is_instance_valid(z) and not z.marks.is_empty() and not zc().active.kind in ["flag", "flag_busy", "inspect", "takedown"]:
+		var m := _next()
+		if not m.is_empty():
+			return m.at + Vector3(0, 0.3, 0)
+	return super()
+
+
 func _make() -> void:
 	var c := zc()
 	var t := c.truck
 	if c.active.app == "mobile":
 		_mobile()
 		return
-	if not is_instance_valid(c._scene) or t.driver == null and crew.far(_job) > 60.0 and not by_zone(c.zone):
+	if not is_instance_valid(c._scene) or t.driver == null and away(60.0) and not by_zone(c.zone):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
 		return
 	if t.driver != null:
-		_add("out", crew.far(_job) > 60.0 and not by_zone(c.zone), ["press", "{use}  get out"], "Stop out of the way of traffic and get out.")
+		_add("out", away(60.0) and not by_zone(c.zone), ["press", "{use}  get out"], "Stop near the mark, out of the way of traffic, and get out.")
 		_add("drive", false, ["drive"], "Drive up to the work.", "", "", crew.spot(_job).at)
 		return
 	match c.active.kind:
@@ -180,13 +190,18 @@ func _takedown() -> void:
 	if z.standing() == 0:
 		kinds = ZonePlan.FACED + ["walk"]
 	var best: Node3D = null
+	var signs := []
 	# Cones from the far end back to the taper, so that the truck stays covered to the last.
 	for n: Node3D in all:
 		var k: String = n.get_meta("kind")
 		if not k in kinds or h.held != "" and (h.held != k or h.count >= h.most(k)):
 			continue
-		if best == null or (float(z.measure(n.global_position)[0]) > float(z.measure(best.global_position)[0]) if k in ["cone", "drum"] else n.global_position.distance_to(game.player.global_position) < best.global_position.distance_to(game.player.global_position)):
+		if not k in ["cone", "drum"]:
+			signs.append(n)
+		elif best == null or float(z.measure(n.global_position)[0]) > float(z.measure(best.global_position)[0]):
 			best = n
+	if best == null:
+		best = nearest("sign", signs)
 	if best == null:
 		if h.held != "":
 			_back()
@@ -256,7 +271,7 @@ func _mobile() -> void:
 	var c := zc()
 	var t := c.truck
 	var i: Dictionary = c.active.info
-	if not is_instance_valid(c._scene) or t.driver == null and crew.far(_job) > 160.0:
+	if not is_instance_valid(c._scene) or t.driver == null and away(160.0, "crew"):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "", "", crew.spot(_job).at)
 		return
 	var n: int = i.spot

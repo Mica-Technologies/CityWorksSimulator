@@ -251,7 +251,6 @@ func refresh() -> void:
 	_rain.amount_ratio = 1.0 if weather == STORM else (0.5 if weather == RAIN else 0.1)
 	if weather >= RAIN and not _rain_sound.playing:
 		_rain_sound.stream = Sounds.rain()
-		_rain_sound.volume_db = -16.0
 		_rain_sound.play()
 	elif weather < RAIN:
 		_rain_sound.stop()
@@ -288,7 +287,6 @@ func _storm(delta: float) -> void:
 		if _boom <= 0.0:
 			_thunder.stream = Sounds.thunder(_close)
 			_thunder.stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
-			_thunder.volume_db = -10.0
 			_thunder.play()
 
 

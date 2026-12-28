@@ -6,9 +6,9 @@ extends RefCounted
 static func loop(what: String) -> AudioStreamWAV:
 	var h := TrashSounds.Hiss.new(70)
 	match what:
-		"spray": return TrashSounds._one("r_spray", 1.0, func(_t: float) -> float: return h.band(0.85), true, 0.45)
-		"blower": return TrashSounds._one("r_blower", 1.2, func(t: float) -> float: return h.band(0.6) * 1.4 + 0.30 * sin(TAU * 235.0 * t + 0.6 * sin(TAU * 5.0 * t)) + 0.18 * tanh(3.0 * sin(TAU * 118.0 * t)), true, 0.55)
-		"saw": return TrashSounds._one("r_saw", 1.5, func(t: float) -> float: return 0.5 * tanh(2.5 * (sin(TAU * 742.0 * t + 2.0 * sin(TAU * 8.0 * t)) + 0.6 * sin(TAU * 1113.0 * t))) + h.band(0.9) * 1.5 * (0.8 + 0.2 * sin(TAU * 34.0 * t)) + 0.25 * tanh(3.0 * sin(TAU * 62.0 * t)), true, 0.6)
+		"spray": return TrashSounds._one("r_spray", 1.0, func(_t: float) -> float: return h.band(0.85), true)
+		"blower": return TrashSounds._one("r_blower", 1.2, func(t: float) -> float: return h.band(0.6) * 1.4 + 0.30 * sin(TAU * 235.0 * t + 0.6 * sin(TAU * 5.0 * t)) + 0.18 * tanh(3.0 * sin(TAU * 118.0 * t)), true)
+		"saw": return TrashSounds._one("r_saw", 1.5, func(t: float) -> float: return 0.5 * tanh(2.5 * (sin(TAU * 742.0 * t + 2.0 * sin(TAU * 8.0 * t)) + 0.6 * sin(TAU * 1113.0 * t))) + h.band(0.9) * 1.5 * (0.8 + 0.2 * sin(TAU * 34.0 * t)) + 0.25 * tanh(3.0 * sin(TAU * 62.0 * t)), true)
 		"plate": return TrashSounds._one("r_plate", 1.0, func(t: float) -> float:
 			var u := fmod(t, 1.0 / 25.0)
 			return (sin(TAU * 74.0 * u) + 0.5 * sin(TAU * 181.0 * u)) * exp(-u * 60.0) * 1.6 + h.low(0.5) * exp(-u * 90.0) + 0.22 * tanh(3.0 * sin(TAU * 50.0 * t)), true)

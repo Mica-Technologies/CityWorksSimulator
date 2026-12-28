@@ -535,7 +535,6 @@ func _build_inside() -> void:
 	_hum.stream = Sounds.hum()
 	_hum.unit_size = 0.7
 	_hum.max_distance = 6.0
-	_hum.volume_db = -14.0
 	_hum.position = _p(w / 2, h / 2, 100)
 	_in.add_child(_hum)
 	_hum.play()
@@ -1678,7 +1677,7 @@ func _refresh(all := false) -> void:
 		_on[LED.ftr + i] = 1.0 if b.mode == Cabinet.NORMAL else 0.0
 	_leds.set_shader_parameter("on", _on)
 	_light.visible = b.main_v() > 80.0 and b.breaker.aux
-	_hum.volume_db = -14.0 if live else -60.0
+	_hum.volume_db = 0.0 if live else -60.0
 	for k: String in _parts:
 		if _parts[k][1] != null:
 			_parts[k][0].visible = _parts[k][1].in

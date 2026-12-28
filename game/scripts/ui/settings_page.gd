@@ -272,12 +272,13 @@ func _what(action: String) -> String:
 func _sound() -> void:
 	_slide("Everything", "All sound.", "master_db", -40, 6, 1, "dB")
 	_slide("City", "Traffic, engines, sirens, trains and weather.", "city_db", -40, 6, 1, "dB")
-	_slide("Alarms", "Horns, bells and voices of the fire alarm systems. Real ones are painful up close. These don't have to be.", "alarm_db", -40, 6, 1, "dB")
+	_slide("Alarms", "Horns, bells and voices of the fire alarm systems. Real ones are painful up close. These don't have to be.", "alarm_db", -40, 0, 1, "dB")
 	_pick("Radio", "What you hear on your shoulder radio. It carries police, fire and city works.", "radio", ["Off", "My own channel", "Every channel"])
 	_slide("Radio volume", "Dispatchers and crews on the air.", "radio_db", -40, 6, 1, "dB")
 	_pick("Voices of other players", "For playing together. Hold %s to talk to people near you, or %s for the radio. The microphone is only on while you do." % [Keys.title("talk"), Keys.title("talk_radio")], "voice", ["Off", "On"])
 	_slide("Their volume", "How loud other players are.", "voice_db", -20, 12, 1, "dB")
 	_pick("Radio captions", "Shows what's said on the radio at the bottom of the screen.", "captions", ["Off", "On"])
+	_tick("Whistle when directing", "As police, your stop and go signals come with a whistle. Without it, drivers obey your hands all the same.", "whistle")
 	_tick("Mute in the background", "No sound while another window is in front.", "hush_behind")
 
 
