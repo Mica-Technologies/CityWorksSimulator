@@ -307,7 +307,6 @@ func _start(it: Dictionary, then: Callable) -> void:
 
 func _sip() -> void:
 	_noise.stream = NeedsHud.sound(Needs.drink(eating.type))
-	_noise.volume_db = -16.0
 	_noise.pitch_scale = randf_range(0.92, 1.08)
 	_noise.play()
 
@@ -562,7 +561,6 @@ func _on(p: Premises.Place, q: Dictionary, name_: String, act: Callable, hint: V
 func _fill(what: String) -> void:
 	if needs.fill(what, by_truck(LOADING)):
 		_noise.stream = NeedsHud.pour()
-		_noise.volume_db = -14.0
 		_noise.pitch_scale = 1.0
 		_noise.play()
 		GameState.toast.emit("Your water bottle is full." if what == "bottle" else "The thermos is full of hot coffee.", "good")

@@ -255,8 +255,7 @@ func play(tone: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var p := AudioStreamPlayer.new()
-	p.stream = RadioVoice.stream(RadioVoice.tone(tone))
-	p.volume_db = -12.0
+	p.stream = RadioVoice.sounded(tone)
 	add_child(p)
 	p.play()
 	p.finished.connect(p.queue_free)
