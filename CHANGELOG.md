@@ -44,10 +44,14 @@ What has landed since the third pre-release.
 - Parking enforcement: the reader was only on the tablet in the car, so on foot with the phone there was no way to write a ticket. The phone has the reader now, and the Jobs page opens it.
 - Drivers turning left at a wide junction leave more room, and one who has started to turn no longer stops at the line and then
   goes after all. New cars no longer appear right in front of somebody who is already turning
+- **Bus driver:** a bus that goes around yours at a stop leaves more room, and no car or bus in traffic can push yours over the
+  curb any more. The same goes for every truck you drive
 - The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
   stuck behind the sidewalk
 - Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it
 - Parked cars stand on all four wheels on a slope
+- Speed limits, bike signs and bus stop signs no longer have their pole running across the front
+- Sign poles are solid: you walk around them, and a truck stops at one
 - People on bikes no longer cut across the curb when they turn right
 - **Traffic signals:** the lesson and the calls about a railroad crossing no longer ask for the RAIL TEST over and over. A test call
   for a fire engine that was still on kept it from counting. If something is in the way, you're told what it is

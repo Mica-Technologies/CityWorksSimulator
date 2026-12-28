@@ -117,6 +117,7 @@ func hide_old() -> void:
 		_gone = true
 		world.set_shown("sign_stop", global_position, false)
 		return
+	world.set_standing(global_position, false)
 	var mesh: Mesh = world._prefabs.get("sign_stop")
 	var key := world.key_at(global_position)
 	for x in range(-1, 2):
@@ -139,6 +140,8 @@ func show_old() -> void:
 	if _gone:
 		_gone = false
 		world.set_shown("sign_stop", global_position, true)
+	if not _hidden.is_empty():
+		world.set_standing(global_position, true)
 	for m: MultiMesh in _hidden:
 		m.set_instance_transform(_hidden[m][0], _hidden[m][1])
 	_hidden = {}

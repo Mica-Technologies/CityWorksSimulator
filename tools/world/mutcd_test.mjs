@@ -95,6 +95,11 @@ street('an all-way stop that does not say so', 'must', '2B.04', (t) => drop(t, '
 street('a STOP sign on the left', 'must', '2B.18', (t) => { t.signs[0].side *= -1; });
 street('a small STOP sign before two lanes', 'must', '2B.03', (t) => { t.signs[0].leg.e.ends[0].lanes.push({}); });
 street('a sign 6 ft up', 'must', '2A.15', (t) => { t.signs[0].up -= 0.3; });
+street('a STOP sign with its back to the traffic', 'must', '2A.17', (t) => { t.signs[0].f = t.signs[0].f.map((v) => -v); });
+street('a speed limit with its back to the traffic', 'must', '2A.17', (t) => { const q = t.signs.find((k) => k.code.startsWith('R2-1')); q.f = q.f.map((v) => -v); });
+const flag = (t, f) => { t.net.lanes = [{ pts: [[8, 1.7], [392, 1.7]] }, { pts: [[392, -1.7], [8, -1.7]] }]; t.hung = [{ code: 'bus', up: 2.48, w: 0.46, h: 0.66, p: [100, 4], f, where: 'a bus stop' }]; };
+street('a bus stop flag with its back to the traffic', 'must', '2A.17', (t) => flag(t, [1, 0]));
+{ const t = town(); flag(t, [-1, 0]); expect('a bus stop flag that faces the traffic', signs.check(t)); }
 street('a sign over the curb', 'should', '2A.16', (t) => { t.signs[0].off = 0.45; });
 street('a rural sign 8 ft from the lane', 'should', '2A.16', (t) => { t.net.edges[1].rural = true; });
 street('a limit that changes unannounced', 'must', '2B.21', (t) => { t.net.edges[2].sec.mph = 30; for (const q of t.signs) if (q.e === t.net.edges[2]) q.text = '30'; });
@@ -130,6 +135,7 @@ const curb = (what, level, rule, change) => { const P = curbs(); change(P); expe
 { const P = curbs(), have = new Set(P.blocks.flatMap((b) => b.zones.flatMap((z) => z.kinds))); expect('good curbs', parking.check(P)); for (const k of ['none', 'corner', 'load', 'bus', 'clean', 'meter', 'access']) { n++; if (!have.has(k)) { bad++; console.log(`FAIL  the blocks of this test have no ${k} zone`); } } }
 curb('a prohibition in green', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-1').ink = 'green'; });
 curb('a time limit in red', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-21').ink = 'red'; });
+curb('a parking sign turned away', 'must', '2A.17', (P) => { P.posts[0].f = P.posts[0].f.map((v) => -v); });
 curb('letters 1.5 in tall', 'should', '2B.53', (P) => { for (const l of P.faces[0].lines) l[1] = 1.5; });
 curb('the days above the hours', 'should', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-2a').lines.reverse(); });
 curb('an accessible stall without the symbol', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-8').lines.pop(); });
