@@ -130,6 +130,20 @@ shop asks for one in its seventh word: `head:ball3:black:none:cut::grooved`. Dul
 paint is in `paint_wear.gdshaderinc`, by the color of the corners, for the three shaders of housings. What is drawn while
 a kit has `Hardware.COAT` is that old. Paint goes from edges, seams and tops first and stays on the faces.
 
+**Wind.** Heads on a span wire, their hangers, plates and lenses, the wire and the tether swing in the vertex shader
+(`wind.gdshaderinc`), and no script moves any of them. `SiteView._spans` stamps each corner with where it hangs, the length
+of its pendulum and its place in the swing (`Wind.hung`, `Wind.strung`), and joins it all into one mesh for each wire, so it
+costs no draw. `Wind` sends one global value a frame: the way the wind blows, how hard, and the city's clock within ten
+minutes, in which every swing fits a whole number of times, so all players see the same. The weather sets the strength
+(`FORCE`). `Hardware.mat("yellow~")` is the hanging twin of a material; what does not hang keeps the plain one. Usables,
+`head_at` and the bucket keep the place at rest, and a wire comes to rest while a player is within `Wind.NEAR` of one of its heads
+(`held`). Another node that hangs from its own origin swings after one call of `Wind.swing`. `Wind.tilt` has the sums of the
+shader for tests: change both. Steadier view keeps it at a breeze.
+
+**Drawing a signal again.** After a head is aimed or a part is changed, `Signals.rebuild` makes a new `SiteView` that takes over
+the meshes of every pole and wire that would come out the same (`SiteView._again` compares what they are made from). So what
+the drawing of a pole or a wire depends on has to be among the values bound to its plan.
+
 **Pedestrian heads.** `HeadMounts` says what each hangs on: left or right of its pole between two pipes, before it, in a
 clamp along its side, or on top of a pedestal. All the heads of a signal hang alike, by its number; where one would be in
 the way of another head or its pipes it takes the nearest place that is free. On the hardware of the Southwest none hangs to

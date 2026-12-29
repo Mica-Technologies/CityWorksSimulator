@@ -58,6 +58,8 @@ What has landed since the fourth pre-release.
   are empty
 - **Vehicles:** paint shines less like plastic, headlights and taillights have some depth, and there's a gap around the
   hood and the trunk
+- **Signals in the wind:** signals that hang on a wire swing a little on a calm day, more in the rain, and hard in the gusts of a
+  thunderstorm. Some have a second, thinner wire below that holds them steadier. They hang still while you work on them
 - **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
   above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
   stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
