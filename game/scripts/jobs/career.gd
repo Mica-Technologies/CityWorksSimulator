@@ -380,6 +380,8 @@ func unpack(d: Dictionary) -> void:
 	turned_in = bool(d.get("turned_in", false))
 	game.shop_day.unpack(d.get("shelf", {}))
 	_relight(d.get("leds", {}))
+	# Those that are up now come down first, while it still shows which of them are right.
+	_rehang({})
 	_retape(d.get("strips", {}))
 	_rehang(d.get("heads", {}))
 
