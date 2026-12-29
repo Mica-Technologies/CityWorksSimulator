@@ -875,16 +875,21 @@ static func _inside(ring: PackedVector3Array, p: Vector2) -> bool:
 ## A crosswalk that the truck or the work stands in is closed as the zone trade closes a sidewalk: a barricade at both ends, and
 ## people take another one.
 func _crossings() -> void:
+	var near := []                       # [where, its name, its crosswalks]
 	for s: SignalSite in traffic.signals.sites:
-		if _flat(s.at).distance_to(_boxes[0][0]) > 60.0 or absf(s.at.y - truck.global_position.y) > 6.0:
+		near.append([s.at, s.d.id, s.d.crosswalks])
+	for w in traffic.crosswalks():
+		near.append([w.at, "block %d" % w.id, [w.d.walk]])
+	for s: Array in near:
+		if _flat(s[0]).distance_to(_boxes[0][0]) > 60.0 or absf(s[0].y - truck.global_position.y) > 6.0:
 			continue
-		for c: Dictionary in s.d.crosswalks:
+		for c: Dictionary in s[2]:
 			var a := Vector3(c.a[0], c.a[1], c.a[2])
 			var b := Vector3(c.b[0], c.b[1], c.b[2])
 			var n := ceili(a.distance_to(b) * 2.0)
 			if not range(n + 1).any(func(i: int) -> bool: return gap(_flat(a.lerp(b, i / float(n)))) < 0.6):
 				continue
-			var k := "%d %s %d" % [get_instance_id(), s.d.id, int(c.phase)] + str(c.a)
+			var k := "%d %s %d" % [get_instance_id(), s[1], int(c.get("phase", 0))] + str(c.a)
 			traffic.walks[k] = [a, b, 0.3, c]
 			_walks.append(k)
 			for q: Array in [[a, b], [b, a]]:

@@ -1,7 +1,7 @@
 class_name Roadside
 extends RefCounted
 ## What a signal technician is sent to besides signals: flashers over STOP signs, the beacons of a
-## school zone, and STOP signs with lights of their own. Jobs, the
+## school zone, STOP signs with lights of their own, and crossings with rapid beacons. Jobs, the
 ## walk-through, the map, a save and other players' computers ask here, and no kind of place by name. For another sort of place,
 ## write its jobs like these and put it in `sorts`.
 ##
@@ -16,7 +16,7 @@ extends RefCounted
 ##   box(place) -> where one works at it, note(place) -> what the work order adds, about(place) -> what the map says of it, COLOR of it there
 
 static func sorts() -> Array:
-	return [FlasherJobs, SchoolJobs, StopJobs]
+	return [FlasherJobs, SchoolJobs, StopJobs, CrossingJobs]
 
 
 static func main() -> Node3D:

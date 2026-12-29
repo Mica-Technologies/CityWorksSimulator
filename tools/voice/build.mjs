@@ -55,6 +55,7 @@ function lines({ channels, lists }, places) {
 		for (const l of [P.every_crew, P.crew[name]].flatMap((x) => Object.values(x).flat())) for (const u of units) add(c.units[u], l, { ...of, unit: [u] });
 	}
 	for (const l of [P.bus.next, P.bus.stop, P.bus.last]) add(P.bus.voice, l);
+	add(P.crossing.voice, P.crossing.lights);
 	return all;
 }
 /** The units of a map in the place of the first one's, just as PhraseBank.man in the game does it. */

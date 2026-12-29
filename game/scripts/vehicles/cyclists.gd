@@ -31,6 +31,7 @@ class Track:
 	var stops := false
 	var next: Array = []            # ways on: {id, to, mv, pts, cum, length, w, hold, wait, node}
 	var known := false
+	var walks: Array = []           # crossings in the middle of the block: [where to stop before it, where it ends, Crossings.Walk, how far to the right of the middle]
 	var rail := -1.0                # where along it the track of the railroad is
 
 class Rider:
@@ -50,6 +51,7 @@ class Rider:
 	var kind := "city"
 	var seed_ := 0
 	var go := true                  # may go on past the next line
+	var gone_by := -1              # the crossing in the middle of a block at which it has waited long enough
 	var line := 999.0               # how far off the line is that it has to stop at
 	var waited := 0.0
 	var claims := false             # first at a signal that says nothing, and it is their turn: cars let them over
@@ -178,6 +180,18 @@ func track(id: int) -> Track:
 	for i in range(1, t.pts.size()):
 		t.length += t.pts[i].distance_to(t.pts[i - 1])
 		t.cum[i] = t.length
+	for q: Array in traffic.crossed.get(id, []):
+		var w: Crossings.Walk = q[3]
+		var best := INF
+		var s := 0.0
+		var o := 0.0
+		for i in range(1, t.pts.size()):
+			var p := Geometry3D.get_closest_point_to_segment(w.at, t.pts[i - 1], t.pts[i])
+			if p.distance_squared_to(w.at) < best:
+				best = p.distance_squared_to(w.at)
+				s = t.cum[i - 1] + p.distance_to(t.pts[i - 1])
+				o = (p - w.at).dot(w.right)
+		t.walks.append([s - w.half - 0.8, s + w.half, w, o])
 	if traffic.rails.has(t.edge):
 		var x: Vector3 = traffic.rails[t.edge].at
 		var near := 1e9
@@ -559,6 +573,19 @@ func _think(r: Rider) -> void:
 			if g > r.v * r.v / 8.0 - 1.0 and g < free:
 				free = maxf(g, 0.0)
 				r.line = free
+		for q: Array in r.track.walks:
+			var g: float = q[0] - r.s
+			if g < -0.3 or g > 40.0:
+				continue
+			var must: int = q[2].wants(r.uid + 500000, q[3])
+			if must == 1 and r.stopped > Crossings.STAYS and q[2].over.is_empty():
+				r.gone_by = q[2].id
+			if must == 0 or must == 1 and r.gone_by == q[2].id and q[2].over.is_empty() or r.v * r.v > 2.0 * maxf(g, 0.05) * (2.0 if must == 1 else 3.5) and g > 0.6:
+				continue
+			if g < free:
+				free = maxf(g, 0.0)
+				r.line = free
+				r.why = "line"
 	else:
 		top = minf(top, _pace(r.link, r.s))
 		if top < r.cruise:

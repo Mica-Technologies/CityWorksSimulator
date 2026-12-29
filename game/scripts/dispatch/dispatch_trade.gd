@@ -214,7 +214,7 @@ func _follow(delta: float) -> void:
 
 ## Whether this city has crews and places for a kind of call: some have no signal beside a railroad crossing.
 func can_be(kind: String) -> bool:
-	return Incidents.fits(kind) and (kind not in ["rail", "crash_train"] or game.signals.sites.any(func(s: SignalSite) -> bool: return not s.rail.is_empty())) and (kind not in ["beacon", "school", "stop_light"] or not Roadside.fit_for({"beacon": "fl_dead", "school": "sz_battery", "stop_light": "st_battery"}[kind]).is_empty())
+	return Incidents.fits(kind) and (kind not in ["rail", "crash_train"] or game.signals.sites.any(func(s: SignalSite) -> bool: return not s.rail.is_empty())) and (kind not in ["beacon", "school", "stop_light", "crossing"] or not Roadside.fit_for({"beacon": "fl_dead", "school": "sz_battery", "stop_light": "st_battery", "crossing": "rb_battery"}[kind]).is_empty())
 
 
 ## Kinds of call that may come in now: one group of trades is as likely as another.

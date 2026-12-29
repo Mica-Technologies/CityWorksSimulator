@@ -1,8 +1,9 @@
 class_name SolarKit
 extends RefCounted
 ## A post that makes its own power: a panel turned to the south, a cabinet with the battery and the controller, and one or
-## two heads that these drive, or LEDs in the border of a sign. It says nothing about what they are for: a school zone has the heads over
-## its sign, and some STOP signs have a red one, or a border that flashes.
+## two heads that these drive, LEDs in the border of a sign, or a bar with two flat lamps. It says nothing about what they are for: a
+## school zone has the heads over its sign, some STOP signs have a red one, or a border that flashes, and a crossing in the middle of a
+## block has the bar under its sign.
 ## In the post's own space y is up from the sidewalk and -Z is the way its heads look.
 
 const POLE := 0.057              # half of a pipe of 4 1/2 inches
@@ -11,6 +12,10 @@ const BOX_UP := 1.45             # the middle of it: at the height of a chest, o
 const PANEL := Vector2(0.62, 0.78)
 const STEEP := 0.82              # how far the panel leans back, in radians from lying flat
 const REACH := 420.0
+## The bar, in the measures of tools/world/midblock.mjs (BAR): two lamps of 7 by 3 inches, 8 inches between them.
+const BAR := Vector2(0.292, 0.057)             # half of its housing
+const BAR_LAMP := Vector2(0.0889, 0.0381)      # half of a lamp
+const BAR_OUT := 0.1905                        # the middle of a lamp from the middle of the bar
 const SLIM := 0.032              # half of a square post of 2 1/2 inches
 const THIN := 0.012
 const HALF := 0.5                # the size of the box on such a post, of the large one
@@ -23,8 +28,11 @@ const LED := 0.0032              # half of an LED: a quarter of an inch
 ## in the post's own space, `body`: the paint of the heads}. And for a lighter one: `slim`: a square post with holes, as signs have
 ## them, with a small panel and the battery in a box under it, `type`: another kind of head than "beacon", `visor`, `high`: how high the
 ## post is, whatever is on it, `neck`: where the names of streets begin, if the sign has any, and `edge`: LEDs in the border of a sign, {n, flat: from its middle to a side of them, up, ahead: how
-## far before the post its face is, white}. Returns how high the top of the post is.
+## far before the post its face is, white}. With a bar instead of heads: {`bar`: how high its middle is, `both`: whether it looks both
+## ways, `top`: how high the sign over it ends, `finish`: the paint of the post, `rapid`: the material of its lamps}. Returns how high the top of the post is.
 static func top(spec: Dictionary) -> float:
+	if spec.has("bar"):
+		return float(spec.top) + 0.10
 	if spec.has("high"):
 		return spec.high
 	return (spec.heads as Array).map(func(h: Vector2) -> float: return h.y).max() + Hardware.SECTION / 2.0 + 0.16
@@ -44,6 +52,10 @@ static func build(root: Node3D, spec: Dictionary) -> ShaderMaterial:
 		_small_straps(kit, neck - 0.30 if neck > 0.0 else high - 0.42)
 		if neck > 0.0:
 			Hardware.tube(kit, "galv", [Vector3(BESIDE, neck - 0.02, 0), Vector3(BESIDE, high, 0)], [THIN, THIN], 10)
+	elif spec.has("bar"):
+		_foot(kit, high, spec.finish)
+		_bars(kit, lens, spec)
+		_straps(kit, facing(spec))
 	else:
 		_post(kit, high)
 		_straps(kit)
@@ -55,21 +67,27 @@ static func build(root: Node3D, spec: Dictionary) -> ShaderMaterial:
 	body.set_meta("bare", bare)
 	body.visibility_range_end = REACH
 	root.add_child(body)
-	if (spec.heads as Array).is_empty():
+	if (spec.heads as Array).is_empty() and not spec.has("bar"):
 		return null
 	var glass := MeshInstance3D.new()
+	glass.name = "Glass"
 	glass.mesh = lens.commit()
-	glass.material_override = Hardware.lenses_of()
+	glass.material_override = spec.rapid if spec.has("bar") else Hardware.lenses_of()
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glass.visibility_range_end = 1100.0
 	root.add_child(glass)
 	return glass.material_override
 
 
-## The box and the panel are the same on every post of a kind, and each can change by itself: [mesh, where], the box first.
+## The box and the panel are the same on every post of a kind, and each can change by itself: [mesh, where], the box first and
+## the panel last. Between them is the bar, if it has one.
 static func parts(spec: Dictionary) -> Array:
 	var thick := POLE if not spec.get("slim", false) else THIN if spec.has("neck") else SLIM
-	return [[case_of(false), box_frame(spec)], [shared("panel %s" % thick, _panel.bind(size_of(spec), thick)), panel_at(spec, 0.0)]]
+	var out := [[case_of(false, coat(spec)), box_frame(spec)]]
+	if spec.has("bar"):
+		var both: bool = spec.get("both", false)
+		out.append([shared("bar %s" % both, _bar_box.bind(both)), Transform3D(Basis.IDENTITY, Vector3(0, spec.bar, 0))])
+	return out + [[shared("panel %s" % thick, _panel.bind(size_of(spec), thick)), panel_at(spec, 0.0)]]
 
 
 ## All of a post in one mesh, as it is for everybody who only drives by: one draw for each material, and no more.
@@ -135,8 +153,8 @@ static func dust() -> Mesh:
 	return _meshes.dust
 
 
-static func case_of(open: bool) -> ArrayMesh:
-	return shared("open", _open_case) if open else shared("shut", _cabinet)
+static func case_of(open: bool, paint := "alu") -> ArrayMesh:
+	return shared("open " + paint, _open_case.bind(paint)) if open else shared("shut " + paint, _cabinet.bind(paint))
 
 
 ## Where the panel is, `turned` by so much from the south: at its middle, its own up the way it faces, its Z the lower edge.
@@ -155,6 +173,65 @@ static func _post(kit: Dictionary, high: float) -> void:
 	Hardware.box(kit, "alu+", Transform3D(Basis.IDENTITY, Vector3(0, 0.17, 0.118)), Vector3(0.06, 0.07, 0.012))
 	Hardware.tube(kit, "alu", [Vector3(0, 0.33, 0), Vector3(0, 0.40, 0)], [0.076, 0.070], 14)
 	Hardware.tube(kit, "galv", [Vector3(0, 0.3, 0), Vector3(0, high, 0), Vector3(0, high + 0.012, 0)], [POLE, POLE, 0.03], 14)
+
+
+## The post of a crossing: its foot is a cast cone that narrows upward, in the paint of the whole.
+static func _foot(kit: Dictionary, high: float, paint: String) -> void:
+	var cast := "alu" if paint == "galv" else paint
+	Hardware.box(kit, "concrete", Transform3D(Basis.IDENTITY, Vector3(0, -0.1, 0)), Vector3(0.24, 0.112, 0.24))
+	Hardware.tube(kit, cast, [Vector3(0, 0.010, 0), Vector3(0, 0.045, 0), Vector3(0, 0.060, 0), Vector3(0, 0.30, 0), Vector3(0, 0.36, 0), Vector3(0, 0.38, 0)], [0.185, 0.185, 0.160, 0.092, 0.082, POLE], 18)
+	for k in 4:
+		var a := TAU * (k + 0.5) / 4.0
+		Hardware.tube(kit, "galv+", [Vector3(cos(a) * 0.170, 0.044, sin(a) * 0.170), Vector3(cos(a) * 0.170, 0.066, sin(a) * 0.170)], [0.011, 0.011], 6)
+	Hardware.box(kit, cast + "+", Transform3D(Basis(Vector3.UP, PI / 2.0) * Basis(Vector3.RIGHT, -0.27), Vector3(0.128, 0.17, 0)), Vector3(0.036, 0.055, 0.010))
+	Hardware.tube(kit, paint, [Vector3(0, 0.3, 0), Vector3(0, high, 0), Vector3(0, high + 0.012, 0)], [POLE, POLE, 0.03], 14)
+
+
+## The material of the lamps of one post. Those of a crossing flash together, as all of them read the same clock in the shader.
+static func rapid() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/rapid.gdshader")
+	return m
+
+
+## The bar under the sign, before the post and, where people come both ways, behind it: two flat lamps in a black housing, and at each end a
+## small one that shows those who wait that it flashes.
+static func _bars(kit: Dictionary, lens: SurfaceTool, spec: Dictionary) -> void:
+	for face: float in ([-1.0, 1.0] if spec.get("both", false) else [-1.0]):
+		var b := Transform3D(Basis.IDENTITY if face < 0.0 else Basis(Vector3.UP, PI), Vector3(0, spec.bar, 0))
+		for s: float in [-1.0, 1.0]:
+			_lamp(lens, b * Transform3D(Basis.IDENTITY, Vector3(s * BAR_OUT, 0, -0.1185)), BAR_LAMP, 0.0 if s > 0.0 else 1.0, 0.0)
+			_lamp(lens, b * Transform3D(Basis(Vector3.UP, -s * PI / 2.0), Vector3(s * (BAR.x + 0.0008), 0, -0.092)), Vector2(0.013, 0.020), 0.0 if s > 0.0 else 1.0, 1.0)
+	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, spec.bar, 0)), Vector3(0.020, 0.020, 0.068))
+	Hardware.band(kit, "galv", spec.bar, POLE)
+
+
+## Its housing, round the middle of the bar.
+static func _bar_box(kit: Dictionary, both: bool) -> void:
+	for face: float in ([-1.0, 1.0] if both else [-1.0]):
+		var b := Basis.IDENTITY if face < 0.0 else Basis(Vector3.UP, PI)
+		Hardware.box(kit, "paint_black", Transform3D(b, b * Vector3(0, 0, -0.092)), Vector3(BAR.x, BAR.y, 0.026))
+		for s: float in [-1.0, 1.0]:
+			# A thin frame round each lamp.
+			var c := Vector3(s * BAR_OUT, 0, -0.120)
+			for y: float in [-1.0, 1.0]:
+				Hardware.box(kit, "paint_black+", Transform3D(b, b * (c + Vector3(0, y * (BAR_LAMP.y + 0.006), 0))), Vector3(BAR_LAMP.x + 0.010, 0.005, 0.006))
+				Hardware.box(kit, "paint_black+", Transform3D(b, b * (c + Vector3(y * (BAR_LAMP.x + 0.006), 0, 0))), Vector3(0.005, BAR_LAMP.y, 0.006))
+
+
+## One lamp, flat, looking to its own -Z. COLOR.r: whether it is the right one of the two, as a driver sees them. COLOR.g: a small one.
+static func _lamp(lens: SurfaceTool, at: Transform3D, half: Vector2, which: float, small: float) -> void:
+	var c: Array[Vector3] = []
+	for q: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]:
+		c.append(at * Vector3(q.x * half.x, q.y * half.y, 0))
+	var uv := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	for t: Array in [[0, 1, 2], [0, 2, 3]]:
+		for k: int in t:
+			lens.set_color(Color(which, small, 0.0))
+			lens.set_normal(-at.basis.z)
+			lens.set_uv(uv[k])
+			lens.set_custom(0, Color(0, 0, 0, 0))
+			lens.add_vertex(c[k])
 
 
 static func _heads(kit: Dictionary, lens: SurfaceTool, spec: Dictionary) -> void:
@@ -182,29 +259,39 @@ const MIDDLE := Vector3(0, BOX_UP, POLE + 0.012 + BOX.z)
 const HINGE := MIDDLE + Vector3(BOX.x + 0.010, 0, BOX.z)
 
 
-static func _cabinet(kit: Dictionary) -> void:
+## Which way the cabinet hangs, in the post's space. With a bar there is the push button, so it hangs on the side of the traffic.
+static func facing(spec: Dictionary) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, PI) if spec.has("bar") else Basis.IDENTITY, Vector3.ZERO)
+
+
+## The paint of the cabinet.
+static func coat(spec: Dictionary) -> String:
+	return "alu" if spec.get("finish", "galv") == "galv" else spec.finish
+
+
+static func _cabinet(kit: Dictionary, paint := "alu") -> void:
 	var c := Transform3D(Basis.IDENTITY, MIDDLE)
-	Hardware.box(kit, "alu", c, BOX)
-	_door(kit, HINGE)
-	_hood(kit, c)
+	Hardware.box(kit, paint, c, BOX)
+	_door(kit, HINGE, paint)
+	_hood(kit, c, paint)
 
 
 ## The bands and the wires that stay on the post whatever the box does.
-static func _straps(kit: Dictionary) -> void:
+static func _straps(kit: Dictionary, way := Transform3D.IDENTITY) -> void:
 	for y: float in [-0.17, 0.17]:
 		Hardware.band(kit, "galv", BOX_UP + y, POLE)
 	# The wires go into the post out of its top.
-	Hardware.tube(kit, "dull+", [Vector3(0.06, BOX_UP + BOX.y, POLE + 0.10), Vector3(0.06, BOX_UP + BOX.y + 0.10, POLE + 0.09), Vector3(0.03, BOX_UP + BOX.y + 0.15, POLE - 0.01)], [0.011, 0.011, 0.011], 6)
+	Hardware.tube(kit, "dull+", [way * Vector3(0.06, BOX_UP + BOX.y, POLE + 0.10), way * Vector3(0.06, BOX_UP + BOX.y + 0.10, POLE + 0.09), way * Vector3(0.03, BOX_UP + BOX.y + 0.15, POLE - 0.01)], [0.011, 0.011, 0.011], 6)
 
 
-static func _hood(kit: Dictionary, c: Transform3D) -> void:
-	Hardware.box(kit, "alu", c * Transform3D(Basis(Vector3.RIGHT, 0.10), Vector3(0, BOX.y + 0.014, 0.004)), Vector3(BOX.x + 0.022, 0.004, BOX.z + 0.026))
+static func _hood(kit: Dictionary, c: Transform3D, paint := "alu") -> void:
+	Hardware.box(kit, paint, c * Transform3D(Basis(Vector3.RIGHT, 0.10), Vector3(0, BOX.y + 0.014, 0.004)), Vector3(BOX.x + 0.022, 0.004, BOX.z + 0.026))
 
 
 ## The door, round its hinge at `h`.
-static func _door(kit: Dictionary, h: Vector3) -> void:
+static func _door(kit: Dictionary, h: Vector3, paint := "alu") -> void:
 	var c := Transform3D(Basis.IDENTITY, h - Vector3(BOX.x + 0.010, 0, 0))
-	Hardware.box(kit, "alu", c * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.006)), Vector3(BOX.x + 0.010, BOX.y + 0.010, 0.006))
+	Hardware.box(kit, paint, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.006)), Vector3(BOX.x + 0.010, BOX.y + 0.010, 0.006))
 	Hardware.box(kit, "dull+", c * Transform3D(Basis.IDENTITY, Vector3(-BOX.x + 0.035, 0, 0.016)), Vector3(0.012, 0.030, 0.006))
 	for k in 5:
 		Hardware.box(kit, "dull+", c * Transform3D(Basis.IDENTITY, Vector3(0, -BOX.y + 0.045 + k * 0.014, 0.0125)), Vector3(0.055, 0.0028, 0.001))
@@ -219,15 +306,15 @@ const FACE := 0.047              # from the middle of the controller to its face
 
 
 ## Four sides and a back, with what never comes out of it: the shelf of the battery and the strip that the wires end on.
-static func _open_case(kit: Dictionary) -> void:
+static func _open_case(kit: Dictionary, paint := "alu") -> void:
 	var c := Transform3D(Basis.IDENTITY, MIDDLE)
 	var part := func(key: String, at: Vector3, half: Vector3) -> void: Hardware.box(kit, key, c * Transform3D(Basis.IDENTITY, at), half)
 	for x: float in [-1.0, 1.0]:
-		part.call("alu", Vector3(x * (BOX.x - 0.002), 0, 0), Vector3(0.002, BOX.y, BOX.z))
-		part.call("alu", Vector3(0, x * (BOX.y - 0.002), 0), Vector3(BOX.x, 0.002, BOX.z))
+		part.call(paint, Vector3(x * (BOX.x - 0.002), 0, 0), Vector3(0.002, BOX.y, BOX.z))
+		part.call(paint, Vector3(0, x * (BOX.y - 0.002), 0), Vector3(BOX.x, 0.002, BOX.z))
 	part.call("white", Vector3(0, 0, -BOX.z + 0.004), Vector3(BOX.x - 0.004, BOX.y - 0.004, 0.004))
 	part.call("alu", Vector3(0, -0.244, 0), Vector3(0.15, 0.003, 0.10))
-	_hood(kit, c)
+	_hood(kit, c, paint)
 	part.call("dark", Vector3(0, STRIP, -0.095), Vector3(0.145, 0.018, 0.020))
 	for i in 8:
 		part.call("bare", Vector3(-0.119 + i * 0.034, STRIP, -0.073), Vector3(0.010, 0.010, 0.002))
@@ -321,7 +408,7 @@ static func _small_straps(kit: Dictionary, up: float) -> void:
 ## Where the box is: what is drawn for the one on a thick post, moved and made smaller for a slim one.
 static func box_frame(spec: Dictionary) -> Transform3D:
 	if not spec.get("slim", false):
-		return Transform3D.IDENTITY
+		return facing(spec)
 	var neck: float = spec.get("neck", 0.0)
 	var up := neck - 0.30 if neck > 0.0 else top(spec) - 0.42
 	return Transform3D(Basis.from_scale(Vector3.ONE * HALF), Vector3(0, up, SLIM + 0.002 + BOX.z * HALF) - MIDDLE * HALF)

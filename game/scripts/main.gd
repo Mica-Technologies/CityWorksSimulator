@@ -5,6 +5,7 @@ var world: World
 var sky: SkyDome
 var signals: Signals
 var school_zones: SchoolZones
+var crossings: Crossings
 var beacons: Beacons
 var stop_lights: StopLights
 var traffic: Traffic
@@ -82,6 +83,9 @@ func _ready() -> void:
 	school_zones = SchoolZones.new()
 	add_child(school_zones)
 	school_zones.setup(world.net, signals)
+	crossings = Crossings.new()
+	add_child(crossings)
+	crossings.setup(world.net, signals)
 	beacons = Beacons.new()
 	add_child(beacons)
 	beacons.setup(world, signals)
@@ -95,6 +99,7 @@ func _ready() -> void:
 	add_child(traffic)
 	traffic.zoned = school_zones.stretches()
 	traffic.schools = school_zones
+	traffic.crossed = crossings.lines()
 	traffic.setup(world.net, signals)
 	Boot.mark("traffic")
 	Boot.breathe()

@@ -668,6 +668,10 @@ func _walk_stop() -> void:
 	await _walk_places(StopJobs, [], "st_lamp")
 
 
+func _walk_crossing() -> void:
+	await _walk_places(CrossingJobs, ["rapid"], "rb_half")
+
+
 func _walk_places(sort: Variant, lessons: Array, one: String) -> void:
 	if Roadside.of_sort(sort).is_empty():
 		print("no such place on this map")
@@ -1290,7 +1294,7 @@ func _obey(st: Dictionary) -> void:
 	var verb: String = st.act[0]
 	var id: String = st.act[1] if st.act.size() > 1 else ""
 	if id.begins_with("sz:") and verb in ["go", "key"]:
-		var e := SchoolJobs._end(game.jobs.active)
+		var e: Variant = SchoolJobs._end(game.jobs.active) if game.jobs.active.site is SchoolZones.Way else CrossingJobs.end_of(game.jobs.active)
 		if verb == "go":
 			await game.arrive(e, true)
 		else:
@@ -1444,7 +1448,7 @@ func _aim_at(id: String) -> Usable:
 	var in_cab := id.begins_with("cab:")
 	var key := id.trim_prefix("fl:").trim_prefix("sz:").trim_prefix("st:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
 	var box: Cabinet3D = game.signals.cabs.get(s.id)
-	var post: SolarPost = SchoolJobs._end(game.jobs.active).post if s is SchoolZones.Way else s.post if s is StopLights.Light else null
+	var post: SolarPost = SchoolJobs._end(game.jobs.active).post if s is SchoolZones.Way else CrossingJobs.end_of(game.jobs.active).post if s is CrossingEnds.End else s.post if s is StopLights.Light else null
 	var u: Usable = post.box.uses.get(key) if post else game.main.beacons.views[s.id].uses.get(key) if s is Beacon else (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
 	if u == null:
 		ok(false, "nothing called " + id)
@@ -1457,7 +1461,7 @@ func _aim_at(id: String) -> Usable:
 	elif p.perch.is_empty():
 		if post:
 			for q: Array in [[1.3, 0.0], [1.1, 0.4], [1.1, -0.4], [1.0, 0.0], [1.6, 0.5], [1.6, -0.5]]:
-				stands.append(post.global_transform * Vector3(q[1], 0, q[0]))
+				stands.append(post.global_transform * SolarKit.facing(post.spec) * Vector3(q[1], 0, q[0]))
 		if s is Beacon and not key.begins_with("head"):
 			var foot: Transform3D = game.main.beacons.views[s.id]._box_at()
 			for q: Array in [[1.1, 0.0], [1.0, 0.5], [1.0, -0.5], [1.4, 0.8], [1.4, -0.8], [0.9, 1.0], [0.9, -1.0]]:

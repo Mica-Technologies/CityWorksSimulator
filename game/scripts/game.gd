@@ -100,6 +100,8 @@ func _ready() -> void:
 	peds.world = main.world
 	peds.traffic = main.traffic
 	peds.schools = main.school_zones
+	peds.crossings = main.crossings
+	main.crossings.peds = peds
 	crashes.traffic = main.traffic
 	crashes.signals = signals
 	crashes.world = main.world
@@ -143,6 +145,7 @@ func _ready() -> void:
 	main.beacons.done.connect(jobs.at_place)
 	main.school_zones.done.connect(jobs.at_place)
 	main.stop_lights.done.connect(jobs.at_place)
+	main.crossings.ends.done.connect(jobs.at_place)
 	add_child(projects)
 	projects.setup(self)
 	projects.changed.connect(windows.studied)
@@ -206,6 +209,8 @@ func _ready() -> void:
 	wreck.game = self
 	add_child(wreck)
 	Party.game = self
+	main.crossings.tell = Party.crossing
+	main.crossings.bank = air.desk.talk.bank
 	if first_parts.is_empty():
 		first_parts = Kit.PARTS
 	signal_parts = SignalGear.parts(first_parts)
@@ -949,8 +954,10 @@ func _process(delta: float) -> void:
 	strollers.raining = peds.raining
 	strollers.near(p, delta)
 	var list: Array = peds.in_road()
+	main.crossings.feet = Party.on_foot()
 	if player.truck == null and player.bike == null and player.perch.is_empty() and not main.metro.under:
 		list.append([p, 0.5])
+		main.crossings.feet.append(p)
 	list.append_array(bikes.obstacles())
 	var long: float = truck.half() if truck is CityBus else 3.6
 	var working: bool = truck.cones or truck is CityBus and truck.sys.hazards or truck.broken

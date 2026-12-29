@@ -499,6 +499,8 @@ export default {
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
 	// Optional: flashers over the busier crossings that have STOP signs: how many, and how many of those on a mast arm. See beacons.mjs.
 	beacons: { count: 13, arms: 3 },
+	// Optional: crossings in the middle of a block, how many of each kind besides those of the trails. See midblock.mjs.
+	midblock: { signs: 2, rrfb: 5, hybrid: 4 },
 	// Lights of their own on some STOP signs: how many, and how many of those have a head over the sign. See stop_lights.mjs.
 	stopLights: { count: 16, above: 9 },
 	// Optional: underground lines. See merrimack_metro.mjs.

@@ -31,7 +31,7 @@ static func material() -> ShaderMaterial:
 
 
 static func mesh(b: Dictionary, right: bool, far := false) -> ArrayMesh:
-	var key := "%s %s %s %s %s" % [b.kind, b.colour, b.touchless, right, far]
+	var key := "%s %s %s %s %s %s" % [b.kind, b.colour, b.touchless, right, far, b.get("sign", "")]
 	if not _made.has(key):
 		var m := Maker.new()
 		m.far = far
