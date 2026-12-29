@@ -1102,7 +1102,12 @@ func _process(delta: float) -> void:
 	if active.is_empty():
 		return
 	minutes += delta / 60.0
-	MastWork.surveying = active.site.id if active.kind == "masts" and active.info.survey else -1
+	var survey: int = active.site.id if active.kind == "masts" and active.info.survey else -1
+	if survey != MastWork.surveying:
+		MastWork.surveying = survey
+		# Somebody may be at that signal already: it is drawn again, with its places to measure at.
+		if survey >= 0:
+			GameState.remake.emit(active.site)
 	Renewal.writing = active.site.id if active.kind == "housings" and active.info.first else -1
 	if not active.site is SignalSite:
 		_ok_t = Roadside.of(active.site).watch(active, _ok_t, delta)
