@@ -35,6 +35,7 @@ var g_ao := 1
 var g_bounce := 0             # light thrown back by what it falls on: off, on, fine
 var g_reflections := 0
 var g_haze := 0
+var g_halos := 0
 var g_grass := 1
 var g_clouds := 1
 var g_detail := 1
@@ -116,11 +117,12 @@ var voice := 1               # voices of other players, and one's own while a ke
 var voice_db := 0.0
 var held_devices := true      # the phone, tablet and desk computer are held up, not drawn over the view
 var night := 0.0              # 0 by day to 1 after dark, kept by the sky
+var mist := 0.0               # how thick the fog is, 0 to 1, kept by the sky
 
 ## Every setting as it is before anybody changes one.
 var fresh := {}
 
-const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "sliding", "rough_ground", "toast_time", "dot", "city_db", "music_db", "title_scene", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "steady_view", "master_db", "alarm_db", "whistle", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "sliding", "rough_ground", "toast_time", "dot", "city_db", "music_db", "title_scene", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_halos", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "steady_view", "master_db", "alarm_db", "whistle", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:

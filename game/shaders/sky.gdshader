@@ -9,6 +9,8 @@ uniform float cover = 0.3;
 uniform float gloom = 0.0;
 uniform float flash = 0.0;
 uniform float drift = 0.0;
+uniform float veil = 0.0;       // fog between the eye and the sky
+uniform vec3 mist_color = vec3(0.6);
 uniform float dry = 0.0;        // desert air: deeper above, paler and warmer along the ground
 uniform float dust = 0.0;       // blown up by the wind
 uniform int steps = 24;        // through the clouds; 0 draws them flat
@@ -120,6 +122,7 @@ void sky() {
 			c = clear(vec3(d.x, 0.0, d.z));
 			c = mix(c, mix(vec3(0.13, 0.135, 0.13), vec3(0.20, 0.155, 0.105), dry) * mix(0.10, 1.0, day), clamp(-d.y * 4.0, 0.0, 0.85)) * mix(0.95, 0.5, gloom);
 		}
-		COLOR = c;
+		// One looks up through less of it than along the ground.
+		COLOR = mix(c, mist_color, veil * (1.0 - 0.30 * smoothstep(0.1, 1.0, d.y)));
 	}
 }

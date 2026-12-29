@@ -699,7 +699,8 @@ func _hydrants() -> void:
 	# A drizzle is the same for both.
 	var kept: bool = g.main.sky.drizzle
 	g.main.sky.drizzle = true
-	ok(Party._clock_now().size() == 6 and Party._clock_now()[5] == true, "the clock says whether it drizzles")
+	ok(Party._clock_now().size() == 8 and Party._clock_now()[5] == true, "the clock says whether it drizzles")
+	ok(Party._clock_now()[6] == g.main.sky.fog and Party._clock_now()[7] == g.main.sky.fog_stays, "and how much fog there is")
 	g.main.sky.drizzle = kept
 
 

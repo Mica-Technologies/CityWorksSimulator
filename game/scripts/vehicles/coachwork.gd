@@ -83,6 +83,8 @@ static func lathe(kit: Dictionary, key: String, at: Vector3, way: Vector3, line:
 	var y := way.normalized()
 	var x := y.cross(Vector3.RIGHT if absf(y.x) < 0.9 else Vector3.FORWARD).normalized()
 	var z := x.cross(y)
+	if key == "head" or key == "tail":
+		kit[Vehicles.LENS] = [at, line.reduce(func(m: float, q: Array) -> float: return maxf(m, q[0]), 0.01)]
 	for j in line.size() - 1:
 		var a: Array = line[j]
 		var b: Array = line[j + 1]
@@ -97,12 +99,13 @@ static func lathe(kit: Dictionary, key: String, at: Vector3, way: Vector3, line:
 			var m := TAU * (i + 0.5) / sides
 			var out := (x * cos(m) + z * sin(m)) * slope.x + y * slope.y
 			face(kit, key, p[0], p[1], p[2], p[3], ((p[0] + p[1] + p[2] + p[3]) as Vector3) / 4.0 - out, 1 if flutes == 0.0 else -1)
+	kit.erase(Vehicles.LENS)
 
 
-## A tyre about the x axis with round shoulders and its sidewalls down to the rim.
+## A tyre about the x axis with round shoulders and its sidewalls down to the rim. The kit has to know its hub.
 static func tyre(kit: Dictionary, at: Vector3, r: float, w: float, sides := 20) -> void:
 	var h := w / 2.0
-	lathe(kit, "rubber", at, Vector3.RIGHT, [[r * 0.68, -h], [r * 0.93, -h], [r, -h * 0.72], [r, h * 0.72], [r * 0.93, h], [r * 0.68, h]], sides)
+	lathe(kit, "wheel:0", at, Vector3.RIGHT, [[r * 0.68, -h], [r * 0.93, -h], [r, -h * 0.72], [r, h * 0.72], [r * 0.93, h], [r * 0.68, h]], sides)
 
 
 ## A truck's wheel: a deep steel dish with hand holes and a ring of nuts. A `twin` has its mate behind it and its
@@ -110,22 +113,24 @@ static func tyre(kit: Dictionary, at: Vector3, r: float, w: float, sides := 20) 
 static func truck_wheel(kit: Dictionary, at: Vector3, r: float, w: float, twin := false, sunk := 0.13) -> void:
 	var s := signf(at.x)
 	var out := v3(s, 0, 0)
+	Vehicles.hub(kit, at, r)
 	tyre(kit, at, r, w)
 	if twin:
 		tyre(kit, at - out * (w + 0.05), r, w)
 	var h := w / 2.0
 	var deep := h - sunk if twin else h - 0.03
-	lathe(kit, "rim", at, out, [[r * 0.70, h - 0.012], [r * 0.66, h + 0.004], [r * 0.57, deep], [r * 0.30, deep + (0.0 if twin else 0.014)]], 18)
-	lathe(kit, "steel", at, out, [[r * 0.30, deep], [r * 0.28, deep + 0.014], [r * 0.17, deep + 0.014], [r * 0.14, deep + 0.092], [0.0, deep + 0.098]], 12)
+	lathe(kit, "wheel:1", at, out, [[r * 0.70, h - 0.012], [r * 0.66, h + 0.004], [r * 0.57, deep], [r * 0.30, deep + (0.0 if twin else 0.014)]], 18)
+	lathe(kit, "wheel:2", at, out, [[r * 0.30, deep], [r * 0.28, deep + 0.014], [r * 0.17, deep + 0.014], [r * 0.14, deep + 0.092], [0.0, deep + 0.098]], 12)
 	# Behind the holes it is dark.
 	for i in 6:
 		var a := TAU * i / 6.0
-		lathe(kit, "trim", at + v3(0, sin(a), cos(a)) * r * 0.45, out, [[r * 0.075, deep + 0.017], [0.0, deep + 0.017]], 7)
+		lathe(kit, "wheel:5", at + v3(0, sin(a), cos(a)) * r * 0.45, out, [[r * 0.075, deep + 0.017], [0.0, deep + 0.017]], 7)
 	for i in 8:
 		var p := at + v3(0, sin(TAU * i / 8.0), cos(TAU * i / 8.0)) * r * 0.225 + out * (deep + 0.02)
-		Vehicles.block(kit, "steel", p - Vector3.ONE * 0.012, p + Vector3.ONE * 0.012)
+		Vehicles.block(kit, "wheel:2", p - Vector3.ONE * 0.012, p + Vector3.ONE * 0.012)
 	# The inner face, seen from under the truck.
-	lathe(kit, "trim", at - out * (w + 0.05 if twin else 0.0), -out, [[r * 0.70, h - 0.03], [0.0, h - 0.03]], 14)
+	lathe(kit, "wheel:3", at - out * (w + 0.05 if twin else 0.0), -out, [[r * 0.70, h - 0.03], [0.0, h - 0.03]], 14)
+	kit.erase(Vehicles.HUB)
 
 
 ## A tall mirror on two arms, and the small round one under it.
@@ -256,9 +261,11 @@ static func bus(kit: Dictionary) -> void:
 					return "trim"
 			return "glass"
 		return band if at.y > 0.97 and at.y < 1.06 else "paint"
+	kit[Vehicles.ROOM] = Vector4(-l + 1.75, l - 1.1, 1.62, 1.18)
 	hull(kit, {"w": 1.27, "z0": -l, "z1": l, "rf": 0.22, "rb": 0.15, "axles": ax, "r": 0.48, "stops": stops, "fronts": [0.0, 0.90, 0.95, 1.05],
 		"rake": [[0.30, 0.0], [1.0, 0.0], [2.42, 0.13], [3.02, 0.20]],
 		"levels": [[0.30, 0.03], [0.40, 0.0], [0.70, 0.0], [0.97, 0.0], [1.06, 0.0], [1.16, 0.004], [1.40, 0.008], [2.42, 0.035], [2.50, 0.038], [2.74, 0.05], [2.88, 0.10], [2.97, 0.22], [3.02, 0.45]]}, what)
+	kit.erase(Vehicles.ROOM)
 	Vehicles.block(kit, "trim", v3(-1.0, 0.26, -l + 0.3), v3(1.0, 1.0, l - 0.3))
 	for z: float in ax:
 		for s: float in [-1.0, 1.0]:
@@ -314,10 +321,12 @@ static func box_truck(kit: Dictionary) -> void:
 		if absf(n.x) > 0.7 and at.y > 1.42 and at.y < 2.14 and at.z > -l + 0.40 and at.z < back - 0.42:
 			return "trim" if absf(at.z + l - 0.62) < 0.02 else "glass"
 		return "paint"
+	kit[Vehicles.ROOM] = Vector4(-l + 1.62, -l, 1.86, 0.94)
 	hull(kit, {"w": 1.05, "z0": -l, "z1": back, "rf": 0.20, "rb": 0.06, "axles": [ax[0]], "r": 0.46, "fronts": [0.0, 0.66, 0.85],
 		"stops": [-l + 0.40, -l + 0.60, -l + 0.64, back - 0.42],
 		"rake": [[0.50, 0.0], [1.20, 0.02], [2.14, 0.24], [2.40, 0.38]],
 		"levels": [[0.52, 0.02], [0.62, 0.0], [0.98, 0.0], [1.20, 0.0], [1.36, 0.006], [1.42, 0.010], [2.14, 0.085], [2.24, 0.11], [2.33, 0.17], [2.38, 0.30]]}, what)
+	kit.erase(Vehicles.ROOM)
 	for s: float in [-1.0, 1.0]:
 		# The door: its gaps and its handle.
 		for z: float in [-l + 0.36, back - 0.36]:
@@ -331,7 +340,7 @@ static func box_truck(kit: Dictionary) -> void:
 		Hardware.tube(kit, "trim", [v3(s * 0.12, 1.36, -l + 0.02), v3(s * 0.60, 1.46, -l + 0.055)], [0.011, 0.008], 6)
 		# Under the box: the tank and the battery, the guards behind the wheels.
 		pillow(kit, "steel" if s < 0.0 else "trim", v3(s * 0.90 - 0.20, 0.46, -0.95), v3(s * 0.90 + 0.20, 0.86, 0.05), 0.12, 0.05)
-		Vehicles.block(kit, "rubber", v3(s * 0.96 - 0.17, 0.26, ax[1] + 0.60), v3(s * 0.96 + 0.17, 0.98, ax[1] + 0.615))
+		Vehicles.block(kit, "trim", v3(s * 0.96 - 0.17, 0.26, ax[1] + 0.60), v3(s * 0.96 + 0.17, 0.98, ax[1] + 0.615))
 	for i in 4:
 		Vehicles.block(kit, "steel", v3(-0.62, 1.005 + i * 0.05, -l - 0.010), v3(0.62, 1.020 + i * 0.05, -l + 0.03))
 	pillow(kit, "steel", v3(-1.04, 0.46, -l - 0.03), v3(1.04, 0.66, -l + 0.16), 0.09, 0.03)

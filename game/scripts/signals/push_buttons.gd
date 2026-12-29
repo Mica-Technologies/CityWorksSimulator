@@ -11,6 +11,7 @@ const SPEAKS := ["drop", "slab"]
 ## the corners that have been rebuilt since. A map says otherwise under `crosswalks` in its map.json: see docs/maps.md.
 const SHARES := {
 	"heads": {"bare": 44, "hood": 40, "crate": 16},
+	"mounts": {"left": 26, "right": 26, "front": 22, "clamp": 26}, "tops": 35,       # what those hang on: HeadMounts
 	"old": {"cast": 30, "dome": 70},
 	"middle": {"flat": 55, "large": 45},
 	"new": {"large": 45, "drop": 32, "slab": 23},
