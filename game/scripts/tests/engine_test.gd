@@ -1,6 +1,6 @@
-extends SceneTree
+extends Node
 ## Tests of the controller, cabinet and monitor with no scene:
-##   godot --headless --path game -s res://scripts/tests/engine_test.gd
+##   godot --headless --path game res://scenes/engine_test.tscn -- --test rules
 
 var fails := 0
 var checks := 0
@@ -58,9 +58,10 @@ func clash(c: Controller) -> bool:
 	return false
 
 
-func _init() -> void:
+func _ready() -> void:
 	# Parts run on their own, side by side: rules, fuzz0-2, map.
-	var part := "" if OS.get_cmdline_user_args().is_empty() else OS.get_cmdline_user_args()[0]
+	var said := Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return not a.begins_with("--"))
+	var part: String = "" if said.is_empty() else said[0]
 	if part in ["", "rules"]:
 		_rules()
 		_cabinet()
@@ -70,7 +71,7 @@ func _init() -> void:
 	if part in ["", "map"]:
 		_map()
 	print("%s %d checks, %d failed" % [part, checks, fails])
-	quit(1 if fails else 0)
+	get_tree().quit(1 if fails else 0)
 
 
 func _rules() -> void:

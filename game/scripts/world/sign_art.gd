@@ -5,21 +5,18 @@ extends RefCounted
 const INCH := 0.0254
 const BEFORE := 0.024          # from the middle of a post to the plate on the front of it, which is placed to the centimeter
 const GREEN := Color(0.0, 0.29, 0.16)
-const BARE := Color(0.60, 0.62, 0.63)       # the aluminium of the back
+const BARE := Color(0.60, 0.62, 0.63, 0.5)  # the aluminium of the back; half clear says so to sign.gdshader
 static var _mats := {}
 static var _plates := {}
 static var _sheet: ShaderMaterial
 
 
-static func paint(c: Color) -> StandardMaterial3D:
+## Sheeting of one color, for a piece that is not a plate.
+static func paint(c: Color) -> ShaderMaterial:
 	if not _mats.has(c):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = c
-		m.roughness = 0.42
-		# Sheeting throws headlights and street light back.
-		m.emission_enabled = true
-		m.emission = c
-		m.emission_energy_multiplier = 0.06
+		var m := ShaderMaterial.new()
+		m.shader = _sheeting().shader
+		m.set_shader_parameter("color", c)
 		_mats[c] = m
 	return _mats[c]
 

@@ -897,7 +897,7 @@ func say(text: String) -> void:
 
 func _clock_now() -> Array:
 	var days: float = game.desk.now if game.started and not game.work.practice else -1.0
-	return [game.signals.clock, days, game.main.sky.weather, GameState.outages, game.winter.wire(), game.main.sky.drizzle]
+	return [game.signals.clock, days, game.main.sky.weather, GameState.outages, game.winter.wire(), game.main.sky.drizzle, game.main.sky.fog, game.main.sky.fog_stays]
 
 
 func _clock(d: Array) -> void:
@@ -906,6 +906,9 @@ func _clock(d: Array) -> void:
 		game.winter.hear(d[4])
 	if d.size() > 5:
 		game.main.sky.drizzle = d[5]
+	if d.size() > 7:
+		game.main.sky.fog = d[6]
+		game.main.sky.fog_stays = d[7]
 	if GameState.outages != d[3]:
 		GameState.outages = d[3]
 		game.storms.dark()
@@ -992,7 +995,7 @@ func _streets() -> void:
 		for e in game.crashes.events:
 			for w: Variant in e.wrecks:
 				if is_instance_valid(w):
-					r.append([w.get_instance_id(), w.kind, w.length, w.view.get_instance_color(0), w.global_transform])
+					r.append([w.get_instance_id(), w.kind, w.length, w.paint, w.global_transform])
 		for id: int in followers:
 			if not mates.has(id):
 				continue

@@ -74,7 +74,7 @@ const listed = (f, start) => {
 const some = (names, what) => { if (!names.length) throw new Error(`tools/test.mjs no longer finds ${what}`); return names; };
 const groups = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
 const jobs = [];
-for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['-s', 'res://scripts/tests/engine_test.gd', '--', p]]);
+for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['res://scenes/engine_test.tscn', '--', '--test', p]]);
 jobs.push(['trash', ['res://scenes/trash_test.tscn', '--', '--test']]);
 jobs.push(['round', ['res://scenes/round_test.tscn', '--', '--test']]);
 jobs.push(['bus', ['res://scenes/bus_test.tscn', '--', '--test']]);
@@ -172,6 +172,8 @@ for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'ro
 // And every point of a cabinet that the meter has to get at.
 jobs.push(['signal-points', ['--fixed-fps', '30', '--', '--auto=probes']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
+jobs.push(['ready', ['res://scenes/ready_test.tscn', '--', '--test']]);
+jobs.push(['start', ['res://scenes/start_test.tscn', '--', '--test']]);
 jobs.push(['kept', ['res://scenes/kept_test.tscn', '--', '--test']]);
 jobs.push(['looks', ['res://scenes/looks_test.tscn', '--', '--test']]);
 jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--city']]);
@@ -245,7 +247,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready']) add(n, jobs.find(([j]) => j === n)[1]);
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {

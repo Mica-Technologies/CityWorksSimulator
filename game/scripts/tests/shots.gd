@@ -2,8 +2,11 @@ extends Node
 ## Takes pictures for checking the look of things: --shot=<file.json>, a list of
 ## {name, at: [x, up, z] (up above the ground), look: [x, up, z], hour, weather, fov}.
 ## "through": "car" or "bike" has one on its way through the junction it looks at.
+## "beam": "low" or "high", the two headlights of a truck in whose seat the camera is, for what sends light back.
+## "level": both heights are above the ground under the camera, for what stands where it looks.
 ## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
 ## controller says: "R", "Y", "G", "none", or "hand", "walk" and "count" on its pedestrian heads.
+## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
@@ -11,10 +14,14 @@ extends Node
 var main: Node3D
 
 
+var _shown: Array[Node] = []       # the vehicles that were asked for
+
+
 func _ready() -> void:
 	main = get_parent()
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(GameState.args.shot))
 	var folk := []
+	var cast := []                      # the lamps of the view before
 	var over := 0
 	# A count of a city that is half there would pass whatever it holds.
 	var wait := 180000 if GameState.args.has("tally") else 30000
@@ -57,11 +64,20 @@ func _ready() -> void:
 		beams.visible = s.get("beams", false)
 		main.sky.hour = s.get("hour", 14.0)
 		main.sky.weather = int(s.get("weather", 0))
+		main.sky.fog = float(s.get("fog", 0.0))
 		main.sky.settle()
 		cam.fov = s.get("fov", 65.0)
 		var at := Vector3(s.at[0], 0, s.at[2])
 		if s.has("place"):
 			at = main.premises.find(s.place).at(s.at[0], 0, s.at[2])
+		# "out": how far around the power is off, in metres.
+		if main.world.grid:
+			var g: PowerGrid = main.world.grid
+			g.set_out("shot", [], g.within([Vector4(at.x, at.z, s.out, 1.0)]) if s.has("out") else [])
+			for q in main.signals.sites:
+				q.cab.utility = not g.cut_off(q.at)
+				if not q.cab.battery.is_empty():
+					q.cab.battery.left = q.cab.battery.cap if q.cab.utility else 0.0
 		main.focus_on(at)
 		main.world.refresh()
 		var t := Time.get_ticks_msec()
@@ -80,7 +96,8 @@ func _ready() -> void:
 		if s.has("place"):
 			# Heights and places are the building plan's own.
 			var pl: Premises.Place = main.premises.find(s.place)
-			for i in 30:
+			# A room takes its light from a probe of its own, and until that has looked round it is lit by the sky.
+			for i in 30 if GameState.args.has("tally") else 400:
 				await get_tree().process_frame
 			at = pl.at(s.at[0], s.at[1], s.at[2])
 			if GameState.args.has("tally"):
@@ -105,7 +122,7 @@ func _ready() -> void:
 			to = main.premises.find(s.place).at(s.look[0], s.look[1], s.look[2])
 		else:
 			at.y = main.world.ground(at, 60.0) + s.at[1]
-			to.y = main.world.ground(to, at.y) + s.look[1]
+			to.y = (at.y - s.at[1] if s.get("level", false) else main.world.ground(to, at.y)) + s.look[1]
 		if s.has("cabinet"):
 			var c: Cabinet3D = main.signals.cabs[_signal(s.cabinet).id]
 			if s.get("open", true):
@@ -114,8 +131,38 @@ func _ready() -> void:
 				c.panel.key(k)
 			at = c.to_global(c._p(s.from[0], s.from[1], c._l.d + s.from[2]))
 			to = c.to_global(c._p(s.to[0], s.to[1], s.to[2]))
+		if s.has("head"):
+			# Face to face with one head of the signal in "of", "off" metres before it.
+			var g: SignalSite = _signal(s.of)
+			var q: Dictionary = g.d.heads[int(s.head)]
+			to = main.signals.views[g.id].head_at[int(s.head)]
+			to = (main.signals.views[g.id] as Node3D).to_global(to) + Vector3(0, float(s.get("up", 0.0)), 0)
+			var way := Vector3(q.h[0], 0, q.h[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
+			at = to - way * float(s.get("off", 4.0)) + Vector3(0, float(s.get("over", -0.12 * float(s.get("off", 4.0)))), 0)
+		if s.has("ped"):
+			# The same before a pedestrian head, "turn" degrees round it from its face.
+			var g: SignalSite = _signal(s.of)
+			var q: Dictionary = g.d.peds[int(s.ped)]
+			to = (main.signals.views[g.id] as SiteView).ped_at[int(s.ped)]
+			var way := Vector3(q.face[0], 0, q.face[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
+			at = to + way * float(s.get("off", 2.0)) + Vector3(0, float(s.get("over", -0.3)), 0)
 		if at.distance_to(to) > 0.01:
 			cam.look_at_from_position(at, to)
+		for l: Node in cast:
+			l.queue_free()
+		cast.clear()
+		for x: float in ([-0.75, 0.75] if s.has("beam") else []):
+			var l := SpotLight3D.new()
+			l.spot_range = 60.0
+			l.spot_angle = 32.0
+			l.light_color = Color(1.0, 0.95, 0.87)
+			Headlamps.lit(l)
+			if s.beam == "high":
+				l.light_energy *= 1.6
+			cam.add_child(l)
+			cast.append(l)
+			l.position = Vector3(x, -0.95, -1.6)
+			l.global_rotation.x = deg_to_rad(-4.0 if s.beam == "low" else 0.0)
 		if int(s.get("at_phase", 0)) > 0:
 			var g: SignalSite = _signal(s.site)
 			for i in 3000:
@@ -156,6 +203,7 @@ func _ready() -> void:
 					main.signals.step()
 			print("walkers ", pd.list.size())
 			folk.append(pd)
+		_line_up(s.get("cars", []), at, to, float(s.get("lit", 0.0)))
 		if s.has("through"):
 			_through(to, s.through == "bike", int(s.get("way", 0)))
 		if s.has("lamps"):
@@ -185,6 +233,47 @@ func _ready() -> void:
 	get_tree().quit(1 if over else 0)
 
 
+## Vehicles to look at, instead of whatever drives by: {kind, at: [to the right of what is looked at, away from the camera],
+## turn: degrees from facing the camera, paint, gone: metres it has rolled, steer, fast, empty}. All of it works on
+## versions whose wheels stand still, too.
+func _line_up(all: Array, eye: Vector3, to: Vector3, lamps: float) -> void:
+	for v: Node in _shown:
+		v.queue_free()
+	_shown.clear()
+	if all.is_empty():
+		return
+	for c: Traffic.Car in main.traffic.cars.duplicate():
+		if c.pos.distance_to(to) < 30.0:
+			main.traffic._remove(main.traffic.cars.find(c))
+	var way := Vector3(to.x - eye.x, 0, to.z - eye.z).normalized()
+	for d: Dictionary in all:
+		var p := to + way.cross(Vector3.UP) * float(d.at[0]) + way * float(d.at[1])
+		p.y = main.world.ground(p, eye.y)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = Vehicles.mesh(d.kind)
+		mm.instance_count = 1
+		mm.set_instance_transform(0, Transform3D.IDENTITY)
+		var paint := Color(str(d.get("paint", "d8d8d4"))).srgb_to_linear()
+		var lit := Color(lamps, 0, 0, 0)
+		if ResourceLoader.exists("res://scripts/vehicles/rolling.gd"):
+			var w: RefCounted = load("res://scripts/vehicles/rolling.gd").new()
+			w.roll(d.kind, float(d.get("gone", 0.0)), 0.0)
+			w.steer = float(d.get("steer", 0.0))
+			w.blur = float(d.get("fast", 0.0))
+			paint = w.coat(paint, not d.get("empty", false))
+			lit = w.lamps(lit)
+		mm.set_instance_color(0, paint)
+		mm.set_instance_custom_data(0, lit)
+		var v := MultiMeshInstance3D.new()
+		v.multimesh = mm
+		add_child(v)
+		v.global_transform = Transform3D(Basis.looking_at(-way.rotated(Vector3.UP, deg_to_rad(float(d.get("turn", 0.0))))), p)
+		_shown.append(v)
+
+
 ## Two headlights where a driver has them, below him and ahead.
 func _beams() -> Node3D:
 	var out := Node3D.new()
@@ -193,8 +282,8 @@ func _beams() -> Node3D:
 		l.position = Vector3(x, -0.55, -1.9)
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
 		l.light_color = Color(1.0, 0.95, 0.87)
+		Headlamps.lit(l)
 		out.add_child(l)
 	return out
 

@@ -189,6 +189,7 @@ static func warm() -> void:
 	var ts := TextServerManager.get_primary_interface()
 	for q: Array in [[road_font(), 72], [mono_font(), 40], [sign_font(0), 72], [sign_font(1), 72], [sign_font(2), 72]]:
 		for rid: RID in q[0].get_rids():
+			Boot.breathe()
 			ts.font_render_range(rid, Vector2i(q[1], 0), 32, 255)
 			for c: int in [0x25b2, 0x25bc, 0x25c4, 0x25ba, 0x2588, 0x2190, 0x2191, 0x2192, 0x2193, 0x2022]:
 				if ts.font_has_char(rid, c):

@@ -36,7 +36,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 | What | Command |
 |---|---|
 | Every script compiles | `godot --headless --path game --quit-after 3 res://scenes/check.tscn -- --test` |
-| Controller, monitor, coordination, trains and engines, every signal on every map | `godot --headless --path game -s res://scripts/tests/engine_test.gd -- rules` (then `fuzz0`, `fuzz1`, `fuzz2`, `map`) |
+| Controller, monitor, coordination, trains and engines, every signal on every map | `godot --headless --path game res://scenes/engine_test.tscn -- --test rules` (then `fuzz0`, `fuzz1`, `fuzz2`, `map`) |
 | Saving | `godot --headless --path game res://scenes/save_test.tscn -- --test`: every trade's career goes to a file and comes back, a damaged file gives way to the one before, an older save opens, a newer one is left alone, when the game saves by itself, and that a test writes nothing where careers are. It prints what a save takes of a frame (`--only=files` without the city, `--only=water,snow` some trades, `--only=when` the moments it saves, `--steps`). About two minutes in all. `--auto=saving`: a call left half done, a file cut short, and a save from a newer game, as the player sees them. `--headless --fixed-fps 30 -- --auto=resume --trade=water --only=leak`: a job is left halfway, saved, opened again and finished, and has to earn the same marks as one that was never left (`--at=middle`, `all`, a number or a step's name, `--once` skips the unbroken run, `--over` for trades that start the call over, `--steps`). With `--again` two jobs are done in one day instead, the second taken where the first one ended, and `--at=4` leaves the first on the way, and `--night` puts a night between them |
 | Discord status | `godot --headless --path game res://scenes/discord_test.tscn -- --test`: every trade has its words and picture, no name gets out, how often it changes, that it is off when it should be, and each message byte for byte against a stand-in for Discord (`tools/discord/fake.mjs`), which also closes, comes back and refuses. With `--real` it shows a line in the Discord that is running, for fifteen seconds |
 | Menus | `--auto=menus`: every page in dark and light and at the largest size. Text stands out from what is behind it, nothing runs off the screen, every page works from the keyboard, and a changed key takes effect. It also runs with `--headless`. The front page is also tried in a small window, with nineteen trades and with a gamepad |
@@ -214,7 +214,8 @@ each time.
 Two more take pictures and test nothing: `--gear=<file>` for vehicles, people and devices in a plain studio, and
 `--shot=<file>` for places in the city. Each file is a list, described at the top of `gear_shots.gd` and `shots.gd` in
 `game/scripts/tests`. With `--tally=1` and `--headless`, `--shot=<file>` takes no pictures and says what the triangles of each view belong to,
-within some percent of what the renderer counts; `--most=<thousands>` fails a view that has more. The scenes `radio_net_shots` and `trash_shots` do the same for the radio gear and the garbage trucks.
+within some percent of what the renderer counts; `--most=<thousands>` fails a view that has more. The scenes `radio_net_shots` and `trash_shots` do the same for the radio gear and the garbage trucks. `tools/polish_views.json` and
+`tools/polish_views_mesa.json` (with `--map=mesaquieta`) show materials: wood, steel, shingles, and signs with and without headlights.
 `--gear=<full path>/tools/world/liveries.json --map=<id>` shows everything a map can paint, with its lettering on.
 
 The parts whose names begin with `district-` run on `southwest_test`, which the tool builds for them in `.tmp/district`:
