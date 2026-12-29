@@ -3,6 +3,7 @@
 import { Kit, made, STEEL, WOOD_UP, WOOD_LYING, SHINGLES } from './mesh.mjs';
 import { rng } from './util.mjs';
 import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
+import { poles, FAR } from './pole_prefabs.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
@@ -289,6 +290,7 @@ export const NEWENGLAND = {
 Object.assign(NEWENGLAND, Object.fromEntries(Object.entries(NEWENGLAND).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [`${k}~far`, (kit) => { kit.simple = true; make(kit); }])));
 /** Draws what it is asked to for somebody far off: four sides to a pole, no bolts, no wires as thin as a finger. */
 class Rough extends Kit {
+	plain = true;       // for those who draw without `box` and `tube`
 	box(lo, hi, ...how) { if (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 0.25) super.box(lo, hi, ...how); }
 	tube(pts, radii, c, rough, sides, cap, mat) {
 		const r = pts.map((_, i) => Array.isArray(radii) ? radii[i] : radii), most = Math.max(...r), end = pts.length - 1;
@@ -301,7 +303,7 @@ class Rough extends Kit {
 const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, (kit) => { const t = new Rough(); from[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
 /** What stands in any region, unless a style has its own by the same name. */
 const COMMON = {
-	...LINE, ...rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']),
+	...LINE, ...rough(LINE, ['line_arm']),
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
 		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 14);
@@ -358,11 +360,14 @@ const COMMON = {
 	},
 };
 
+/** The poles of the map's region, with a plainer one of those there are many of. */
+const line = (MAP) => { const all = poles(MAP?.style, MAP?.power?.high); return { ...all, ...rough(all, FAR.filter((k) => k in all)) }; };
 /** What only some maps have, by their settings. A wet-barrel hydrant goes by the name of the other kind: a map has one or the other. */
 const only = (MAP) => ({
+	...line(MAP),
 	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
 	...(MAP?.power?.underground ? BURIED : {}),
-	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, ['pole_high', 'pole_steel']) } : {}),
+	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, ['pole_steel']) } : {}),
 	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault, pump_station: pumpStation } : {}),
 	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
 });

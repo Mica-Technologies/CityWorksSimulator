@@ -69,9 +69,17 @@ const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 ## Trees change all at once in a square as well, but one of them would be seen to: none does that is nearer than this.
 const TREES_PLAINER: Array[float] = [100.0, 230.0, 300.0]
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
-## What the power company and the other crews can take down or put up.
-const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
-	"hydrant", "manhole", "sign_stop", "pole_steel"]
+## What the power company and the other crews can take down or put up, besides every kind of pole and what hangs on it.
+const POSTS: Array[String] = ["light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
+	"hydrant", "manhole", "sign_stop"]
+
+
+var _poles: LineCloseup
+
+
+## Whether somebody can take a thing of the builder's down, by the name of its model.
+static func post(name_: String) -> bool:
+	return name_ in POSTS or name_.begins_with("pole_") or name_.begins_with("line_")
 
 
 func setup(map: Dictionary) -> void:
@@ -96,6 +104,9 @@ func setup(map: Dictionary) -> void:
 		var close := LightCloseup.new()
 		close.grid = grid
 		add_child(close)
+		_poles = LineCloseup.new()
+		_poles.world = self
+		add_child(_poles)
 	for name: String in net.far:
 		var at := name.split("_")
 		_far_index[Vector2i(int(at[0]), int(at[1]))] = net.far[name]
@@ -237,6 +248,8 @@ static func gone_key(prefab: String, at: Vector3) -> String:
 ## Takes away something the builder put up, or brings it back: a pole that is broken, a cabinet.
 func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 	var id := gone_key(prefab, at)
+	if _poles:
+		_poles.leave(at)
 	if on:
 		grid.set_hidden(id, [])
 	else:
@@ -300,6 +313,22 @@ func _catch_up(k: Vector2i) -> void:
 		if _near[k].has_node(q[0]):
 			_hide(_near[k].get_node(q[0]), q[1], q[2])
 		set_standing(q[1], q[2])
+
+
+## Takes one thing out of those that are drawn together near by, or puts it back: for whoever draws it in more detail. Returns
+## what draws them and where the thing stands, or nothing.
+func step_aside(prefab: String, at: Vector3) -> Array:
+	var root := near_square(key_at(at))
+	var mmi := root.get_node_or_null(prefab) as MultiMeshInstance3D if root else null
+	if mmi == null or not mmi.has_meta("data"):
+		return []
+	var data: PackedFloat32Array = mmi.get_meta("data")
+	for i in data.size() / 16:
+		var o := i * 16
+		if absf(data[o + 3] - at.x) < 0.3 and absf(data[o + 11] - at.z) < 0.3:
+			mmi.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+			return [mmi, i, _placed(data, o)]
+	return []
 
 
 static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
@@ -801,7 +830,7 @@ func _near_node(k: Vector2i) -> Node3D:
 		if name.begins_with("car_"):
 			mmi.name = name
 			mmi.set_meta("data", data)
-		if name in POSTS:
+		if post(name):
 			mmi.name = name
 			mmi.set_meta("data", data)
 			for h: Array in (grid.hidden_things() if grid else []):

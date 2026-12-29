@@ -49,6 +49,16 @@ var _lights_in := {}
 var _spans_in := {}
 var _drops_in := {}
 var _high_in := {}
+var _tall_in := {}                  # the poles that carry only the high line, by square
+var _sets: Array = []               # the models of a pole, by the number in _set
+var _set := PackedInt32Array()
+var _rigs: Array[Dictionary] = []   # where a pole holds its wires, by the number in _rig: see tools/world/pole_prefabs.mjs
+var _rig := PackedInt32Array()
+var _sag := {}                      # how deep a kind of wire hangs: by the square of the span, and at most so much of it
+var _under := {}                    # corners, by their number in `spans`, where the telephone goes under the street
+var _gaps := {}                     # the same from a pole to the next one of its street
+var _bare := {}                     # spans without the open wires of the arms lower down
+var _buried := {}                   # houses, by their number in `drops`, that get theirs from under the ground
 var _lock := Mutex.new()            # held for whatever the main thread changes and the loading of a square reads
 var _image: Image
 var _ids: Image                      # which transformer feeds each spot of the map
@@ -77,6 +87,9 @@ static func open(dir: String, w: World) -> PowerGrid:
 	for i in g.high.get("spans", []).size() / 2:
 		var q := g.high_at(int(g.high.spans[i * 2])).origin
 		g._file(g._high_in, q.x, q.z, i)
+	for i in g.high.get("at", []).size() / 6:
+		if int(g.high.at[i * 6 + 5]) not in [0, 2]:
+			g._file(g._tall_in, g.high.at[i * 6], g.high.at[i * 6 + 2], i)
 	g.poles = PackedFloat32Array(d.poles)
 	g.tx = PackedFloat32Array(d.tx)
 	g.lights = PackedFloat32Array(d.lights)
@@ -86,6 +99,7 @@ static func open(dir: String, w: World) -> PowerGrid:
 	g.n_poles = g.poles.size() / POLE
 	g.n_tx = g.tx.size() / TX
 	g.n_lights = g.lights.size() / LIGHT
+	g._dress(d.get("look", {}))
 	for i in g.n_poles:
 		g._file(g._poles_in, g.poles[i * POLE], g.poles[i * POLE + 2], i)
 	for i in g.spans.size() / 2:
@@ -112,6 +126,34 @@ static func open(dir: String, w: World) -> PowerGrid:
 		RenderingServer.global_shader_parameter_set("grid_ids", ImageTexture.create_from_image(ids))
 	here = g
 	return g
+
+
+## What the builder says of the poles. A map from before it did has one kind of pole, with its arm along the street.
+func _dress(look: Dictionary) -> void:
+	if look.is_empty():
+		look = {"sag": {"hot": [1.0, 0.02], "low": [1.0, 0.02], "phone": [1.0, 0.022], "drop": [1.0, 0.035]}, "rigs": [
+			{"kind": "arm", "hot": [[-1.1, 11.06, -0.075], [-0.45, 11.06, -0.075], [1.1, 11.06, -0.075]]}, {"kind": "single", "hot": [[0, 11.98, -0.13]]}]}
+		for q: Dictionary in look.rigs:
+			q.merge({"neutral": [0, 9.45, -0.2], "house": [0, 8.7, -0.2], "phone": [[0, 7.2, -0.2, 0.03], [0, 6.8, -0.2, 0.018]]})
+		_rig.resize(n_poles)
+		for i in n_poles:
+			_rig[i] = 0 if three(i) else 1
+	else:
+		_rig = PackedInt32Array(look.rig)
+		_set = PackedInt32Array(look.set)
+		for q: Array in look.sets:
+			_sets.append(q.map(func(n: float) -> String: return look.names[int(n)]))
+		for q: Array in [[_under, look.under], [_gaps, look.gaps], [_bare, look.bare], [_buried, look.buried]]:
+			for n: float in q[1]:
+				q[0][int(n)] = true
+	_sag = look.sag
+	var at := func(p: Array) -> Vector3: return Vector3(p[0], p[1], p[2])
+	for q: Dictionary in look.rigs:
+		var one := {"kind": q.kind, "hot": q.hot.map(at), "neutral": at.call(q.neutral), "house": at.call(q.house), "phone": q.phone.map(at), "thick": q.phone.map(func(p: Array) -> float: return p[3]),
+			"more": q.get("more", []).map(at), "leads": q.get("leads", []).map(func(p: Array) -> Array: return [int(p[0]), Vector3(p[1], p[2], p[3])])}
+		if q.has("strand"):
+			one.strand = at.call(q.strand)
+		_rigs.append(one)
 
 
 func _file(into: Dictionary, x: float, z: float, i: int) -> void:
@@ -143,20 +185,28 @@ func poles_near(p: Vector3) -> Array:
 
 ## The prefabs that make up a pole.
 func pole_parts(i: int) -> Array:
+	if not _set.is_empty():
+		return _sets[_set[i]].duplicate()
 	var r := role(i)
 	var out := ["pole_utility" if three(i) else "pole_single"]
 	if r & R_TX:
-		out.append(can_prefab(tx_of_pole(i)))
+		out.append("line_tx_big" if tx_kva(tx_of_pole(i)) > 60.0 else "line_tx")
 	for q: Array in [[R_LIGHT, "line_arm"], [R_FUSE, "line_fuse"], [R_RECLOSER, "line_recloser"], [R_TIE, "line_tie"], [R_RISER, "line_riser"], [R_CAP, "line_cap"], [R_HIGH, "pole_high"]]:
 		if r & int(q[0]):
 			out.append(q[1])
 	return out
 
 
-## Where the high line is held up, by its number: 0 a wooden pole, 1 a steel one, 2 the frame of a substation.
+## Where the high line is held up, by its number: 0 a wooden pole, 1 a steel one, 2 the frame of a substation,
+## 3 two poles of wood with a timber across, 4 a tower.
 func high_at(i: int) -> Transform3D:
 	var a: Array = high.at.slice(i * 6, i * 6 + 6)
 	return Transform3D(Basis.looking_at(Vector3(a[3], 0, a[4]), Vector3.UP), Vector3(a[0], a[1], a[2]))
+
+
+## Those of steel, and the frames and towers, in a square.
+func tall_in(k: Vector2i) -> PackedInt32Array:
+	return _tall_in.get(k, PackedInt32Array())
 
 
 ## Its three wires there, the lowest first.
@@ -164,12 +214,14 @@ func high_hooks(i: int) -> Array:
 	var t := high_at(i)
 	if int(high.at[i * 6 + 5]) == 2:
 		return [t * Vector3(-0.4, 13.3, 0), t * Vector3(0.4, 15.5, 0), t * Vector3(-0.4, 17.7, 0)]
+	if int(high.at[i * 6 + 5]) == 3:
+		return [t * Vector3(0, 16.1, -3.4), t * Vector3(0, 16.1, 3.4), t * Vector3(0, 16.1, 0)]
 	return [t * Vector3(0, 14.3, -1.5), t * Vector3(0, 16.1, 1.5), t * Vector3(0, 17.9, -1.5)]
 
 
 ## The wire on top of all, which takes the lightning.
 func high_peak(i: int) -> Vector3:
-	return high_at(i) * [Vector3(0, 19.7, 0), Vector3(0, 20.3, 0), Vector3(0, 20.95, 1.7)][int(high.at[i * 6 + 5])]
+	return high_at(i) * [Vector3(0, 19.7, 0), Vector3(0, 20.3, 0), Vector3(0, 20.95, 1.7), Vector3(0, 19.4, 1.9), Vector3(0, 21.2, 0)][int(high.at[i * 6 + 5])]
 
 
 func tx_of_pole(i: int) -> int:
@@ -177,7 +229,15 @@ func tx_of_pole(i: int) -> int:
 
 
 func can_prefab(t: int) -> String:
-	return "line_tx_big" if tx_kva(t) > 60.0 else "line_tx"
+	for q: String in pole_parts(int(tx[t * TX + 10])):
+		if q.begins_with("line_tx") or q == "line_bank":
+			return q
+	return "line_tx"
+
+
+## How a pole holds its high wires: "arm", "single" on its top, or another way.
+func held(i: int) -> String:
+	return _rigs[_rig[i]].kind
 
 
 ## A place on a pole, from its foot: x along the crossarm, y up, z back from the street.
@@ -635,76 +695,193 @@ static func cycle(at: Vector3, t: float) -> float:
 
 # ---------------------------------------------------------------- wires
 
+## What a wire is, for wire.gdshader: bare aluminum, covered in black, the twisted ones to the houses, a cable of the telephone,
+## the gray of a spacer, and copper.
+enum {BARE, COVERED, TWISTED, CABLE, SPACER, COPPER}
+
+## Wires as strips that turn to whoever looks at them. `add` takes the points of one.
+class Strands:
+	var at := PackedVector3Array()
+	var way := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var ix := PackedInt32Array()
+
+	func add(pts: PackedVector3Array, w: float, kind: int) -> void:
+		var last := pts.size() - 1
+		var from := at.size()
+		for n in last + 1:
+			var d := (pts[mini(n + 1, last)] - pts[maxi(n - 1, 0)]).normalized()
+			at.append(pts[n])
+			at.append(pts[n])
+			way.append(d)
+			way.append(d)
+			uv.append(Vector2(kind * 4 + 1, w))
+			uv.append(Vector2(kind * 4 + 3, w))
+			if n < last:
+				var o := from + n * 2
+				ix.append_array([o, o + 2, o + 3, o, o + 3, o + 1])
+
+	func mesh() -> ArrayMesh:
+		if at.is_empty():
+			return null
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = at
+		a[Mesh.ARRAY_NORMAL] = way
+		a[Mesh.ARRAY_TEX_UV] = uv
+		a[Mesh.ARRAY_INDEX] = ix
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		m.surface_set_material(0, Mats.of("wire"))
+		return m
+
+
+## How deep a kind of wire hangs between two places.
+func _deep(kind: String, a: Vector3, b: Vector3) -> float:
+	var s: Array = _sag[kind]
+	var l := a.distance_to(b)
+	return minf(float(s[0]) * l * l, float(s[1]) * l)
+
+
+static func _hung(a: Vector3, b: Vector3, deep: float, t: float) -> Vector3:
+	return a.lerp(b, t) - Vector3(0, 4.0 * deep * t * (1.0 - t), 0)
+
+
+static func _wire(to: Strands, a: Vector3, b: Vector3, deep: float, w: float, kind: int, n: int) -> void:
+	var pts := PackedVector3Array()
+	for k in n + 1:
+		pts.append(_hung(a, b, deep, float(k) / n))
+	to.add(pts, w, kind)
+
+
 ## All the wire over a square, one mesh. Runs on any thread.
 func wires(k: Vector2i) -> ArrayMesh:
-	var v := PackedVector3Array()
-	var uv := PackedVector2Array()
+	var to := Strands.new()
 	_lock.lock()
 	var down := cut.duplicate()
+	var gone := hidden.duplicate()
 	_lock.unlock()
+	var fine := GameState.g_detail > 0
 	for i: int in _poles_in.get(k, PackedInt32Array()):
 		var n := int(poles[i * POLE + 9])
 		if n >= 0:
-			_span(v, uv, i, n, three(i) and three(n), down)
+			_span(to, i, n, down, not _gaps.has(i), fine and not _bare.has(-1 - i), fine)
+		if fine and not _rigs[_rig[i]].leads.is_empty() and not gone.has(World.gone_key(pole_parts(i)[0], pole_at(i))):
+			_leads(to, i)
 	for s: int in _spans_in.get(k, PackedInt32Array()):
-		var a := spans[s * 2]
-		var b := spans[s * 2 + 1]
-		_span(v, uv, a, b, three(a) and three(b), down)
+		_span(to, spans[s * 2], spans[s * 2 + 1], down, not _under.has(s), fine and not _bare.has(s), fine)
 	for s: int in _high_in.get(k, PackedInt32Array()):
-		var p := high_hooks(int(high.spans[s * 2]))
-		var q := high_hooks(int(high.spans[s * 2 + 1]))
+		var i := int(high.spans[s * 2])
+		var j := int(high.spans[s * 2 + 1])
+		var p := high_hooks(i)
+		var q := high_hooks(j)
+		if int(high.at[i * 6 + 5]) == 3 and int(high.at[j * 6 + 5]) == 3 and high_at(i).basis.z.dot(high_at(j).basis.z) < 0.0:
+			q = [q[1], q[0], q[2]]
 		for n in 3:
-			_wire(v, uv, p[n], q[n], 0.018, 0.028, 8)
-		_wire(v, uv, high_peak(int(high.spans[s * 2])), high_peak(int(high.spans[s * 2 + 1])), 0.012, 0.009, 6)
+			_wire(to, p[n], q[n], 0.018 * p[n].distance_to(q[n]), 0.014, BARE, 14 if fine else 8)
+		_wire(to, high_peak(i), high_peak(j), 0.012 * p[0].distance_to(q[0]), 0.006, BARE, 10 if fine else 6)
 	for d: int in _drops_in.get(k, PackedInt32Array()):
-		var i := int(drops[d * 4])
-		if not down.has("drop%d" % d):
-			_wire(v, uv, pole_at(i) + Vector3(0, 8.7, 0) + pole_front(i) * 0.16, Vector3(drops[d * 4 + 1], drops[d * 4 + 2], drops[d * 4 + 3]), 0.035, 0.022, 5)
-	if v.is_empty():
-		return null
-	var a := []
-	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = v
-	var up := PackedVector3Array()
-	up.resize(v.size())
-	up.fill(Vector3.UP)
-	a[Mesh.ARRAY_NORMAL] = up
-	a[Mesh.ARRAY_TEX_UV] = uv
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	m.surface_set_material(0, Mats.of("wire"))
-	return m
+		if not down.has("drop%d" % d) and not _buried.has(d):
+			var i := int(drops[d * 4])
+			var a := on_pole(i, _rigs[_rig[i]].house)
+			var b := Vector3(drops[d * 4 + 1], drops[d * 4 + 2], drops[d * 4 + 3])
+			_wire(to, a, b, _deep("drop", a, b), 0.014, TWISTED, 8 if fine else 5)
+			if fine and d % 2 == 0:
+				# A loop in front of the wall, for the rain to drip off.
+				var o := (a - b) * Vector3(1, 0, 1)
+				o = o.normalized()
+				to.add(PackedVector3Array([b + o * 0.28 + Vector3(0, 0.02, 0), b + o * 0.22 - Vector3(0, 0.20, 0), b + o * 0.08 - Vector3(0, 0.24, 0), b - Vector3(0, 0.02, 0)]), 0.008, COVERED)
+	return to.mesh()
 
 
-## Where the wires are on a pole: the high ones, then the neutral, the house wires, cable and telephone.
+## The loose wires from the high ones to what hangs on a pole.
+func _leads(to: Strands, i: int) -> void:
+	var r := _rigs[_rig[i]]
+	for q: Array in r.leads:
+		var a: Vector3 = r.hot[q[0]]
+		var b: Vector3 = q[1]
+		var out := Vector3(b.x - a.x, 0, b.z - a.z)
+		out = (out.normalized() if out.length() > 0.02 else Vector3.LEFT) * 0.10
+		to.add(PackedVector3Array([on_pole(i, a), on_pole(i, a.lerp(b, 0.25) + out + Vector3(0, 0.05, 0)), on_pole(i, a.lerp(b, 0.6) + out * 1.2), on_pole(i, b + out * 0.3 + Vector3(0, 0.08, 0)), on_pole(i, b)]), 0.005, COPPER if not r.has("strand") else COVERED)
+
+
+## Where the high wires are on a pole, all three or the one that goes on into a side street.
 func hooks(i: int, all_three: bool) -> Array:
-	var b := Basis.looking_at(pole_front(i), Vector3.UP)
-	var at := pole_at(i)
-	var out := []
-	if all_three:
-		for x: float in [-1.1, -0.45, 1.1]:
-			out.append(at + b * Vector3(x, 11.06, -0.075))
-	else:
-		out.append(at + b * (Vector3(0, 11.98, -0.13) if not three(i) else Vector3(-0.45, 11.06, -0.075)))
-	return out
+	var h: Array = _rigs[_rig[i]].hot
+	if not all_three:
+		return [on_pole(i, h[1 if h.size() > 1 else 0])]
+	return h.map(func(p: Vector3) -> Vector3: return on_pole(i, p))
 
 
-func _span(v: PackedVector3Array, uv: PackedVector2Array, a: int, b: int, all_three: bool, cuts: Dictionary) -> void:
+func _span(to: Strands, a: int, b: int, cuts: Dictionary, phone: bool, open: bool, fine: bool) -> void:
 	# Which wire is down: "" is none, "all" is every one.
 	var down := str(cuts.get("%d-%d" % [a, b], ""))
-	if down != "all":
-		var p := hooks(a, all_three)
-		var q := hooks(b, all_three)
-		# On opposite sides of the street the arms face each other: then the wires cross over in order.
-		if all_three and pole_front(a).dot(pole_front(b)) < -0.3:
-			q.reverse()
-		for n in p.size():
-			if down == "" or n != int(down):
-				_wire(v, uv, p[n], q[n], 0.02, 0.011, 6)
-		var f := pole_at(a) + pole_front(a) * 0.2
-		var g := pole_at(b) + pole_front(b) * 0.2
-		for w: Array in [[9.45, 0.02, 0.009], [8.7, 0.02, 0.022], [7.2, 0.022, 0.03], [6.8, 0.021, 0.018]]:
-			_wire(v, uv, f + Vector3(0, w[0], 0), g + Vector3(0, w[0], 0), w[1], w[2], 6)
+	if down == "all":
+		return
+	var all_three := three(a) and three(b)
+	var p := hooks(a, all_three)
+	var q := hooks(b, all_three)
+	var n := 10 if fine else 6
+	# On opposite sides of the street the arms face each other: then the wires cross over in order.
+	if all_three and pole_front(a).dot(pole_front(b)) < -0.3:
+		q.reverse()
+	var r := _rigs[_rig[a]]
+	var s := _rigs[_rig[b]]
+	var bundle: bool = r.has("strand") and s.has("strand")
+	for i in p.size():
+		if down == "" or i != int(down):
+			_wire(to, p[i], q[i], _deep("strand" if bundle else "hot", p[i], q[i]), 0.016 if bundle else 0.009, COVERED if bundle else BARE, n)
+	if bundle:
+		var u := on_pole(a, r.strand)
+		var v := on_pole(b, s.strand)
+		var deep := _deep("strand", u, v)
+		_wire(to, u, v, deep, 0.007, BARE, n)
+		if fine and down == "":
+			var many := int(u.distance_to(v) / 9.0)
+			for i in range(1, many):
+				var t := float(i) / many
+				var o := _hung(u, v, deep, t)
+				var h := range(3).map(func(j: int) -> Vector3: return _hung(p[j], q[j], _deep("strand", p[j], q[j]), t))
+				var c: Vector3 = (h[0] + h[1]) * 0.5
+				to.add(PackedVector3Array([h[2], h[0], o.lerp(c, 0.4), h[1], h[2]]), 0.014, SPACER)
+				to.add(PackedVector3Array([o, h[2]]), 0.014, SPACER)
+	for w: Array in [["neutral", 0.008, BARE], ["house", 0.017, TWISTED]]:
+		var u := on_pole(a, r[w[0]])
+		var v := on_pole(b, s[w[0]])
+		_wire(to, u, v, _deep("low", u, v), w[1], w[2], n)
+	if open:
+		for i in mini(r.more.size(), s.more.size()):
+			var u := on_pole(a, r.more[i])
+			var v := on_pole(b, s.more[i])
+			_wire(to, u, v, _deep("low", u, v), 0.005, BARE, n)
+	if not phone:
+		return
+	for i: int in r.phone.size():
+		var u := on_pole(a, r.phone[i])
+		var v := on_pole(b, s.phone[i])
+		var deep := _deep("phone", u, v)
+		_wire(to, u, v, deep, r.thick[i], CABLE, n)
+		if fine:
+			_on_cable(to, u, v, deep, (a * 7919 + b * 31 + i * 17) % 100)
+
+
+## What the telephone company hangs on its cable, by chance: a black case where two are joined, or some to spare in a long loop.
+func _on_cable(to: Strands, a: Vector3, b: Vector3, deep: float, luck: int) -> void:
+	var l := a.distance_to(b)
+	if l < 12.0 or luck >= 24:
+		return
+	var along := (b - a) / l
+	var at := _hung(a, b, deep, 1.4 / l)
+	if luck < 17:
+		to.add(PackedVector3Array([at - along * 0.02, at, at + along * 0.52, at + along * 0.54]), 0.072, CABLE)
+	else:
+		# Turned round at each end, on a thing like a snowshoe.
+		for q: Vector2 in [Vector2(0.20, 0.0), Vector2(0.17, 0.05)]:
+			var pts := PackedVector3Array()
+			for n in 15:
+				var t := TAU * n / 14.0
+				pts.append(at + along * (1.1 + cos(t) * q.x + signf(cos(t)) * 0.75) + Vector3(0, -0.24 + sin(t) * q.x, 0))
+			to.add(pts, 0.013, CABLE)
 
 
 ## How high the lowest wire hangs within `reach` of a place, above the sea; INF where there is none. Wires that are down
@@ -717,16 +894,26 @@ func low_wire(at: Vector3, reach: float) -> float:
 			var c := k + Vector2i(x, z)
 			for i: int in _poles_in.get(c, PackedInt32Array()):
 				if int(poles[i * POLE + 9]) >= 0:
-					low = minf(low, _over(at, reach, pole_at(i) + Vector3(0, 6.8, 0), pole_at(int(poles[i * POLE + 9])) + Vector3(0, 6.8, 0), 0.021))
+					low = minf(low, _lowest(at, reach, i, int(poles[i * POLE + 9]), not _gaps.has(i)))
 			for s: int in _spans_in.get(c, PackedInt32Array()):
-				low = minf(low, _over(at, reach, pole_at(spans[s * 2]) + Vector3(0, 6.8, 0), pole_at(spans[s * 2 + 1]) + Vector3(0, 6.8, 0), 0.021))
+				low = minf(low, _lowest(at, reach, spans[s * 2], spans[s * 2 + 1], not _under.has(s)))
 			for d: int in _drops_in.get(c, PackedInt32Array()):
-				low = minf(low, _over(at, reach, pole_at(int(drops[d * 4])) + Vector3(0, 8.7, 0), Vector3(drops[d * 4 + 1], drops[d * 4 + 2], drops[d * 4 + 3]), 0.035))
+				if not _buried.has(d):
+					var a := on_pole(int(drops[d * 4]), _rigs[_rig[int(drops[d * 4])]].house)
+					var b := Vector3(drops[d * 4 + 1], drops[d * 4 + 2], drops[d * 4 + 3])
+					low = minf(low, _over(at, reach, a, b, _deep("drop", a, b)))
 	return low
 
 
+## The same between two poles.
+func _lowest(at: Vector3, reach: float, i: int, j: int, phone: bool) -> float:
+	var a := on_pole(i, _rigs[_rig[i]].phone[-1] if phone else _rigs[_rig[i]].house)
+	var b := on_pole(j, _rigs[_rig[j]].phone[-1] if phone else _rigs[_rig[j]].house)
+	return _over(at, reach, a, b, _deep("phone" if phone else "low", a, b))
+
+
 ## The same for one wire from a to b.
-static func _over(at: Vector3, reach: float, a: Vector3, b: Vector3, sag: float) -> float:
+static func _over(at: Vector3, reach: float, a: Vector3, b: Vector3, deep: float) -> float:
 	var way := Vector2(b.x - a.x, b.z - a.z)
 	var long := way.length()
 	if long < 0.1:
@@ -740,18 +927,5 @@ static func _over(at: Vector3, reach: float, a: Vector3, b: Vector3, sag: float)
 	var low := INF
 	for s: float in [along - half_, along, along + half_]:
 		var t := clampf(s / long, 0.0, 1.0)
-		low = minf(low, lerpf(a.y, b.y, t) - 4.0 * sag * a.distance_to(b) * t * (1.0 - t))
+		low = minf(low, lerpf(a.y, b.y, t) - 4.0 * deep * t * (1.0 - t))
 	return low
-
-
-static func _wire(v: PackedVector3Array, uv: PackedVector2Array, a: Vector3, b: Vector3, sag: float, w: float, n: int) -> void:
-	var up := Vector3(0, w, 0)
-	var deep := sag * a.distance_to(b)
-	var was := a
-	for k in range(1, n + 1):
-		var t := float(k) / n
-		var p := a.lerp(b, t)
-		p.y -= 4.0 * deep * t * (1.0 - t)
-		v.append_array([was + up, p + up, p - up, was + up, p - up, was - up])
-		uv.append_array([Vector2(1, w), Vector2(1, w), Vector2(-1, w), Vector2(1, w), Vector2(-1, w), Vector2(-1, w)])
-		was = p

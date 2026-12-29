@@ -4,6 +4,8 @@ import { zoned, sortZones, joinZones } from './wzones.mjs';
 import { hash2, add, mul, dist, right, clamp, lerp } from './util.mjs';
 
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+/** The poles among what stands in a square: all but those that stand round one, or beside it. */
+const woods = (inst) => Object.keys(inst).filter((k) => k.startsWith('pole_') && !/^pole_(high|steel|frame|tower|stub)/.test(k));
 const SIZE = { main: 16, major: 12, core: 12, minor: 10, industrial: 12, collector: 8, side: 8, local: 6 };
 
 /** `water.trunk` of a map: streets that keep their main out in the country, where others have none, so that a town and what
@@ -61,7 +63,7 @@ export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, 
 			const s = lerp(P.lo, P.hi, (k + 0.5) / n) + t, side = hash2(e.id, k, 5) < 0.5 ? 1 : -1, w = width(e, s, side) + 0.75;
 			if (s < P.lo + 3 || s > P.hi - 3 || isBridge(e.path.at(s)) || (e.rail && Math.abs(s - e.rail.s) < 11) || (e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + 1.2)) continue;
 			const p = add(e.path.at(s), mul(right(e.path.dir(s)), side * w)), f = mul(right(e.path.dir(s)), -side), y = roadY(p) + KERB;
-			if (near(hyds, p, 80) || !clear(p, 1.8) || ['light_cobra', 'light_acorn', 'pole_utility', 'pole_single', 'pad_one', 'pad_three', 'vault_grate', 'tree_maple_a', 'tree_maple_b', 'tree_oak', 'bench', 'bin', 'sign_post', 'shelter'].some((name) => { const l = chunkAt(p).inst[name] || []; for (let i = 0; i < l.length; i += 16) if (Math.hypot(l[i + 3] - p[0], l[i + 11] - p[1]) < 1.7) return true; return false; })) continue;
+			if (near(hyds, p, 80) || !clear(p, 1.8) || [...woods(chunkAt(p).inst), 'light_cobra', 'light_acorn', 'pad_one', 'pad_three', 'vault_grate', 'tree_maple_a', 'tree_maple_b', 'tree_oak', 'bench', 'bin', 'sign_post', 'shelter'].some((name) => { const l = chunkAt(p).inst[name] || []; for (let i = 0; i < l.length; i += 16) if (Math.hypot(l[i + 3] - p[0], l[i + 11] - p[1]) < 1.7) return true; return false; })) continue;
 			put('hydrant', p, y, f);
 			add1(e, s, side, p, y, f);
 			break;
