@@ -280,7 +280,7 @@ static func _script_has(o: Object, k: String) -> bool:
 
 
 static func site(s: SignalSite, st: Variant) -> bool:
-	return Wire.site_state(st) and fields(s, Share.SITE_SKIP, st.site) and fields(s.cab, Share.CAB_SKIP, st.cab) and fields(s.ctl, [], st.ctl)
+	return Wire.site_state(st) and fields(s, Share.SITE_SKIP, st.site) and fields(s.cab, Share.CAB_SKIP, st.cab) and fields(s.ctl, Share.CTL_SKIP, st.ctl)
 
 
 ## A building's state. What it is laid over may not stand yet, so its devices are counted when it is.

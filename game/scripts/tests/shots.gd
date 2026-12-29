@@ -279,13 +279,13 @@ func _ready() -> void:
 			pd.traffic = main.traffic
 			pd.schools = main.school_zones
 			main.crossings.peds = pd
+			pd.hour = main.sky.hour
+			pd.raining = main.sky.weather >= SkyDome.RAIN
+			add_child(pd)
 			if s.has("crossing"):
 				for i in 4:
 					pd.crossings = main.crossings
 					pd._between(main.crossings.list[int(s.crossing)].at)
-			pd.hour = main.sky.hour
-			pd.raining = main.sky.weather >= SkyDome.RAIN
-			add_child(pd)
 			for i in int(float(s.walkers) * 10.0):
 				pd._process(0.1)
 				if i % 3 < 2:

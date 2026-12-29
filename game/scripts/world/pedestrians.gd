@@ -108,7 +108,9 @@ func _more() -> void:
 
 ## Somebody who comes to a crossing in the middle of a block, alone or with another. True where there is one near here.
 func _between(place: Vector3) -> bool:
-	var near := crossings.list.filter(func(q: Crossings.Walk) -> bool: return q.at.distance_to(place) < RANGE)
+	# A few at a time, and then the cars have the street for a while.
+	var near := crossings.list.filter(func(q: Crossings.Walk) -> bool:
+		return q.at.distance_to(place) < RANGE and q.quiet > Crossings.PAUSE and list.filter(func(p: Walker) -> bool: return p.post == q and (p.stage == 1 or p.stage == 0 and p.k <= p.cross)).size() < 3)
 	if near.is_empty():
 		return false
 	var w := Walker.new()
@@ -473,11 +475,12 @@ func _at_post(w: Walker) -> void:
 			return
 		if w.t < (60.0 if s.ctl.mate == null else 130.0) or s.ctl.hy != Hybrid.DARK:
 			return
-	if q.beacon and w.t > 0.9 and q.left < float(q.d.lasts) * 0.6 and (w.pressed < 0.0 or w.t - w.pressed > 6.0):
+	var time := q.left > 0.0 and q.left > float(q.d.lasts) - 6.0      # somebody else has just pressed
+	if q.beacon and w.t > 0.9 and not time and (w.t - w.pressed > 6.0 if w.pressed >= 0.0 else q.left <= 0.0 and q.quiet > Crossings.REST):
 		w.pressed = w.t
 		crossings.press(q)
-	if w.t > (2.2 if q.beacon else 1.4) and _gap(w):
-		if q.beacon:
+	if w.t > (2.2 if q.beacon else 1.4) and (not q.beacon or w.pressed >= 0.0 or time) and _gap(w):
+		if w.pressed >= 0.0 and q.left < float(q.d.lasts) - 6.0:
 			crossings.press(q)           # whoever has waited long needs its time from now on
 		w.stage = 2
 		w.k = w.cross + 1
@@ -503,6 +506,10 @@ func _gap(w: Walker, red := false) -> bool:
 		return true
 	var a := Vector2(w.pts[w.cross].x, w.pts[w.cross].z)
 	var b := Vector2(w.pts[w.cross + 1].x, w.pts[w.cross + 1].z)
+	if w.post.d.has("isle"):
+		# Only as far as the island: by the time they are there, whoever drives on the other side has seen them and stopped.
+		var m := Vector2(w.post.at.x, w.post.at.z)
+		b = a + (b - a).normalized() * ((m - a).dot((b - a).normalized()) + float(w.post.d.isle[1]))
 	var on := 4.2 if w.t < 30.0 else 3.2
 	for c in traffic.cars:
 		if c.pos.distance_squared_to(w.node.position) > 10000.0:
@@ -516,7 +523,7 @@ func _gap(w: Walker, red := false) -> bool:
 		if red:
 			reach = minf(reach, c.v * 0.5 + c.v * c.v / 10.0)
 		var q := Geometry2D.get_closest_points_between_segments(a, b, p - d * c.length * 0.5, p + d * (c.length * 0.5 + reach))
-		if q[0].distance_squared_to(q[1]) < 3.6:
+		if q[0].distance_squared_to(q[1]) < (3.6 if c.v > 0.5 else 0.9):
 			return false
 	return true
 

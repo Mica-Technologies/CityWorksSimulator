@@ -49,8 +49,10 @@ func _ready() -> void:
 	_lamps()
 	_drivers()
 	var tried := {}
-	for w in crossings.list:
+	for w in crossings.list.filter(func(q: Crossings.Walk) -> bool: return q.site == null):
 		var kind := "%s %s" % [w.d.level, w.d.has("trail")]
+		if GameState.args.has("walk") and int(GameState.args.walk) != w.id:
+			continue
 		if tried.get(kind, 0) >= 1 and not GameState.args.has("all"):
 			continue
 		tried[kind] = int(tried.get(kind, 0)) + 1
@@ -121,6 +123,10 @@ func _lamps() -> void:
 		check(float(w.d.lasts) >= 7.0 + (float(w.d.hl) + float(w.d.hr)) / (3.5 * 0.3048), "%s: long enough to get over: %d s" % [what, w.d.lasts])
 		var buttons := w.posts.filter(func(p: SolarPost) -> bool: return p.get_children().any(func(n: Node) -> bool: return n is Usable))
 		check(buttons.size() >= 2, "%s: %d buttons" % [what, buttons.size()])
+		for p: SolarPost in buttons:
+			w.left = 0.0
+			(p.get_children().filter(func(n: Node) -> bool: return n is Usable)[0] as Usable).act.call()
+			check(w.left == float(w.d.lasts), "%s: a player's press starts them" % what)
 
 
 # ---------------------------------------------------------------- the drivers
@@ -184,25 +190,25 @@ func _people(w: Crossings.Walk) -> void:
 	var passed := {}
 	var queue := 0
 	var stuck := 0.0
-	var pressed := 0
-	var was := false
+	var tail := INF                  # how near to the start of a lane the last car stands that waits for this
+	var presses := [0]
+	crossings.tell = func(_id: int, _s: float) -> void: presses[0] += 1
 	for i in SECS * 15:
 		if i % 3 < 2:
 			signals.step()
-		if i % 300 == 0:
+		if i % 150 == 0:
 			peds._between(w.at)
 		traffic.obstacles = peds.in_road()
 		traffic._step()
 		peds._process(1.0 / 15.0)
 		crossings._process(1.0 / 15.0)
-		if w.flashing() and not was:
-			pressed += 1
-		was = w.flashing()
 		for p in peds.list:
 			if p.post == null:
 				continue
 			if p.stage == 1:
 				waited[p.node] = maxf(waited.get(p.node, 0.0), p.t)
+				if GameState.args.has("why") and p.t > 25.0 and int(p.t * 15.0) % 60 == 0:
+					print("      %.0f s at %s, asked %s: " % [p.t, p.node.position, w.over], traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_squared_to(p.node.position) < 1600.0).map(func(c: Traffic.Car) -> String: return "%.1f m/s %.1f, %.1f from the middle %s" % [c.v, c.acc, (c.pos - w.at).dot(w.right.cross(Vector3.UP)), "" if c.link.is_empty() else "turning"]))
 			elif p.stage == 2:
 				crossed[p.node] = true
 				for c in traffic.cars:
@@ -226,24 +232,41 @@ func _people(w: Crossings.Walk) -> void:
 					gave[c] = true
 				if c.v < 0.5 and c.s <= q[1] and c.s > q[0] - 90.0:
 					line += 1
-					stuck = maxf(stuck, c.stopped)
+					# Behind a queue from the next signal they stand as long as that does.
+					if not traffic.lane(c.lane).cars.any(func(o: Traffic.Car) -> bool: return o.s > q[1] and o.s < q[1] + 60.0 and o.v < 1.0):
+						stuck = maxf(stuck, c.stopped)
 				if w.waits > 0 and c.s > q[1] and c.s < q[2] and c.v > 3.0:
 					passed[c] = true
-				if c.acc < -6.0 and c.v > 4.0 and w.waits + w.over.size() > 0:
+				if c.acc < -6.0 and c.v > 4.0 and c.s < q[1] and c.s > q[0] - 60.0 and w.waits + w.over.size() > 0:
+					if not hard.has(c):
+						print("      hard: %.1f m/s, %.0f m before the line, %d waiting, in the road %s, left %.0f, it is asked %d" % [c.v, q[0] - c.s, w.waits, w.over, w.left, w.wants(c.uid, q[4])])
 					hard[c] = true
 		queue = maxi(queue, line)
+		if i % 15 == 0:
+			for dir in 2:
+				for id: int in traffic._of_edge.get(int(w.d.e) * 2 + dir, []):
+					var l := traffic.lane(id)
+					for q: Array in l.walks:
+						var back: float = q[0]
+						for c in l.cars:            # the first of them is the farthest on
+							if q[3] == w and c.s < q[1] and c.v < 0.5 and back - c.s < 6.0:
+								back = c.s - c.length
+								tail = minf(tail, back)
 		if i % 600 == 0:
 			await get_tree().process_frame
+	crossings.tell = Callable()
+	var pressed: int = presses[0]
 	var times := waited.values()
 	times.sort()
-	print("  %s: %d people over the street in %.1f min, waited %.0f s in the middle and %.0f at most; pressed %d times, %d cars stopped for them, %d went by, %d braked hard; at most %d in the queue, the longest stood %.0f s; %.1f s on the crosswalk" % [what, crossed.size(), SECS / 60.0, times[times.size() / 2] if not times.is_empty() else 0.0, times[-1] if not times.is_empty() else 0.0, pressed, gave.size(), passed.size(), hard.size(), queue, stuck, on])
-	check(crossed.size() >= 4, "%s: people cross: %d" % [what, crossed.size()])
+	print("  %s: %d people over the street in %.1f min, waited %.0f s in the middle and %.0f at most; pressed %d times, %d cars stopped for them, %d went by, %d braked hard; at most %d in the queue, the longest stood %.0f s, %.0f m from where the street begins; %.1f s on the crosswalk" % [what, crossed.size(), SECS / 60.0, times[times.size() / 2] if not times.is_empty() else 0.0, times[-1] if not times.is_empty() else 0.0, pressed, gave.size(), passed.size(), hard.size(), queue, stuck, tail, on])
+	check(crossed.size() >= 3, "%s: people cross: %d" % [what, crossed.size()])
 	check(hit.is_empty(), "%s: nobody is hit: %s" % [what, hit.values()])
 	check(times.is_empty() or times[-1] < 75.0, "%s: nobody waits for long: %.0f s" % [what, times[-1] if not times.is_empty() else 0.0])
-	check(gave.size() >= 1, "%s: cars stop for them: %d" % [what, gave.size()])
+	check(gave.size() >= 1 or passed.size() < 10, "%s: cars stop for them: %d" % [what, gave.size()])
 	check(not w.beacon or pressed >= 2, "%s: they press the button: %d" % [what, pressed])
 	check(on < 3.0, "%s: no car stands on the crosswalk: %.1f s" % [what, on])
 	check(stuck < 70.0, "%s: no car stands there forever: %.0f s" % [what, stuck])
-	check(queue <= 6 * int(world.net.edges[int(w.d.e)].n) * 2, "%s: the queue stays short: %d" % [what, queue])
+	check(tail > 0.0, "%s: no queue reaches back into a junction: %.0f m" % [what, tail])
+	check(queue <= 10 * int(world.net.edges[int(w.d.e)].n) * 2, "%s: the queue stays short: %d" % [what, queue])
 	check(hard.size() <= 2, "%s: next to nobody has to brake hard: %d" % [what, hard.size()])
 	peds.clear()

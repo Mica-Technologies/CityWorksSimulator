@@ -358,7 +358,7 @@ func pack_job() -> Dictionary:
 		return {"job": Unfinished.slim(active), "flasher": active.site.state.duplicate(true), "ok": _ok_t}
 	var s: SignalSite = active.site
 	var n := _new_one(s)
-	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, [])}
+	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, Share.CTL_SKIP)}
 	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t, "lefts": s.lefts()}
 
 
@@ -473,7 +473,7 @@ func unpack_job(d: Dictionary) -> bool:
 	if d.get("lefts", "") != s.lefts():
 		s.refit(d.site)
 	var n := _new_one(s)
-	var full := {"site": Share.fields(n, Share.SITE_SKIP), "cab": Share.fields(n.cab, Share.CAB_SKIP), "ctl": Share.fields(n.ctl, [])}.duplicate(true)
+	var full := {"site": Share.fields(n, Share.SITE_SKIP), "cab": Share.fields(n.cab, Share.CAB_SKIP), "ctl": Share.fields(n.ctl, Share.CTL_SKIP)}.duplicate(true)
 	for k: String in full:
 		full[k].merge(d.site[k], true)
 	Share.into_site(s, full)

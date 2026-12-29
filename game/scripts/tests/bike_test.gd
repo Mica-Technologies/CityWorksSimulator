@@ -81,7 +81,7 @@ func _turns() -> void:
 
 
 func _tables() -> void:
-	var all := {"signal": [Kit.PARTS, Jobs.KINDS.keys()]}
+	var all := {"signal": [Kit.PARTS, Jobs.all_kinds().keys()]}
 	for c: Crew in [FireTrade.new(), PowerTrade.new(), WaterTrade.new(), PavingTrade.new(), Sanitation.new(), RoadCrew.new(), RadioTrade.new(), CellTrade.new()]:
 		all[c.id] = [c.parts, c.kinds().keys()]
 		c.free()
