@@ -104,6 +104,7 @@ What has landed since the fourth pre-release.
 
 - After lightning, the walk-through let you leave without putting in the new surge protector. Now it has you fit it, and the call can't be closed without one.
 - A road sensor with a dead battery could be under a car that never left, because the signal couldn't see it. The walk-through now has you put that lane on recall while you work, and take it off again afterwards.
+- When a flash transfer relay failed, the conflict monitor could also name a flashing arrow that was only between two flashes.
 - Mesa Quieta: a call about the battery backup was gone from your list after you closed the game. Now it's still there.
 - Police: skipping the drive to a crash at a wide intersection could leave you just out of reach of the scene, and you were told to drive there over and over.
 - Police: when a crash or a broken-down car was just around the corner from your parked car, you were never told to bring the car over, and the job got stuck.

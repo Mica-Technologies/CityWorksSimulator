@@ -475,7 +475,17 @@ func _watch(cvm: bool, dc: bool) -> void:
 					if c not in bad:
 						bad.append(c)
 	_held("CONFLICT", not bad.is_empty(), bad)
-	_held("RED FAIL", not red_fail.is_empty(), red_fail)
+	var failed := red_fail
+	if not red_fail.is_empty() or not _timer.is_empty():
+		# A flashing arrow that is only between two flashes when it trips is not one that failed.
+		for ch in range(13, 17):
+			var key := "DARK %d" % ch
+			if ch in red_fail:
+				_timer[key] = _timer.get(key, 0.0) + DT
+			else:
+				_timer.erase(key)
+		failed = red_fail.filter(func(ch: int) -> bool: return ch < 13 or _timer["DARK %d" % ch] > 0.65)
+	_held("RED FAIL", not red_fail.is_empty(), failed if not failed.is_empty() else red_fail)
 	_held("DUAL IND", not dual.is_empty(), dual)
 
 

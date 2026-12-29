@@ -48,7 +48,7 @@ func _ready() -> void:
 			jobs.take(jobs.make(kind, s))
 			_run(s, 2400)
 			var j := jobs.active
-			ok(_shows(kind, s), "%s shows at %s (%s %s)" % [kind, s.d.name, s.cab.fault, s.cab.mode])
+			ok(_shows(kind, s), "%s shows at %s (%s %s on %s)" % [kind, s.d.name, s.cab.fault, s.cab.mode, s.cab.fault_ch])
 			ok(not (jobs.mended(j) and s.dead_lamps().is_empty()), "%s is not done before it is mended" % kind)
 			_mend(kind, s, j)
 			if s.cab.m_state == Cabinet.M_FAULT:
