@@ -428,7 +428,7 @@ func _initial(p: int) -> float:
 
 ## The least green a plan has to leave room for.
 func _least(p: int) -> float:
-	return maxf(_initial(p), float(prog.bike_min[p])) + _head_start(p)
+	return maxf(_initial(p), float(prog.bike_min[p])) + maxf(_head_start(p), _head_start(across(p)) if _paired(p) else 0.0)
 
 
 ## The bicycle overlap: green with any of its phases, and once it starts to clear it clears all the way.
@@ -686,13 +686,24 @@ func _head_start(p: int) -> float:
 	return clampf(ahead, 0.0, walk)
 
 
+## The phase that comes the other way on the same street. Its left turns go over the crosswalk beside this one.
+static func across(p: int) -> int:
+	return {2: 6, 6: 2, 4: 8, 8: 4}.get(p, 0)
+
+
+## Whether the head start of either holds the other as well: where both have one, they wait together.
+func _paired(p: int) -> bool:
+	var o := across(p)
+	return o > 0 and prog.in_use[o] and float(prog.adv_walk[p]) > 0.0 and float(prog.adv_walk[o]) > 0.0
+
+
 ## The least a phase takes before its yellow, with somebody waiting to cross or without.
 func _needs(p: int) -> float:
 	if not ped_call[p]:
-		return _initial(p)
+		return _initial(p) + (_head_start(across(p)) if _paired(p) and ped_call[across(p)] else 0.0)
 	var walk: float = prog.walk[p]
 	var clear: float = prog.ped_clear[p]
-	return maxf(_initial(p) + _head_start(p), walk + clear)
+	return maxf(_initial(p) + maxf(_head_start(p), _head_start(across(p)) if _paired(p) and ped_call[across(p)] else 0.0), walk + clear)
 
 
 ## Why the phase in a ring may end now, or 0 if it may not.
@@ -928,6 +939,11 @@ func _start(r: int, p: int) -> void:
 	if prog.ped_use[p] and (ped_call[p] or prog.ped_recall[p]) and pre == 0:
 		_walk(p)
 		lead_t[r] = _head_start(p)
+	# The other direction starts at the same moment, and turns left over this crosswalk.
+	var o := 1 - r
+	if pre == 0 and _paired(p) and phase[o] == across(p) and iv[o] == GREEN and green_t[o] == 0.0 and (ped[phase[o]] != WALK or ped_t[phase[o]] <= TICK):
+		lead_t[r] = maxf(lead_t[r], lead_t[o])
+		lead_t[o] = lead_t[r]
 
 
 # ---------------------------------------------------------------- priority

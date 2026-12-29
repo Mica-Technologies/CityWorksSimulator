@@ -10,6 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildNetwork, designSignal, width, centre, strip, rightLane, pocket } from './network.mjs';
+import { chooseLefts } from './lefts.mjs';
+import { planLeads, postSigns } from './leads.mjs';
+import { check as checkSignal, checkLead } from './mutcd.mjs';
 import * as bikes from './bikes.mjs';
 import { drawLoops } from './loops.mjs';
 import { findYards, buildGrid, YARD } from './grid.mjs';
@@ -414,7 +417,15 @@ if (fs.existsSync(DPW)) {
 	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
 	lot(m, f, 24, 32, true);
 }
+if (MAP.lefts) {
+	const chosen = chooseLefts(net, roadY, MAP.lefts.protected, { rail: MAP.rail?.x });
+	if (process.argv.includes('--lefts')) for (const a of chosen) console.log(`    ${a.on ? 'protected ' : 'permissive'} ${a.district.padEnd(10)} ${String(a.points).padStart(3)}  ${a.name}: ${a.why.map((w) => w[1]).join('; ') || 'nothing speaks for it'}`);
+}
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
+{
+	const kinds = signals.map((s) => s.approaches.filter((a) => a.leftPhase).map((a) => a.left)).filter((l) => l.length), on = kinds.filter((l) => l.every((k) => k === 'protected'));
+	log(`left turns: ${on.length} of ${kinds.length} signals with a phase for them protected only (${(on.length / (kinds.length || 1) * 100).toFixed(0)}%)`);
+}
 // A mast in a median stands on it: that is as high as the higher edge of the road beside it, and a kerb more.
 for (const s of signals) for (const p of s.poles) if (p.median) {
 	const { e, s: at } = p.median;
@@ -1505,6 +1516,20 @@ if (banks) {
 	banks.ready(landY, (x, z) => { for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) { const i = oi(x + a), j = oi(z + b); if (i >= 0 && j >= 0 && i < NO && j < NO && occ[j * NO + i] === 2) return true; } return false; });
 	banks.draw({ net, width, put, chunkAt, solid, roadY, occ, oi, NO, stamp, log, rail, cars: CARS, paint: PAINT, chunks, isBridge, holes: metro?.holes || [], stAt, profile, KERB });
 	if (grid) banks.lights(grid);
+}
+{
+	// The last things to go up: what people need who walk before the green.
+	const leads = planLeads(signals, net, premises.filter((p) => /school|hospital/.test(p.plan)).map((p) => [p.origin[0], p.origin[2]]), { ground: roadY, taken: (p, r) => stands(p, r) || view.hides(post('signal pedestal', p, roadY(p) + KERB, 0.06)), keep: parkCtx.keep });
+	const z = signing.SIGNS['R10-11'], inSight = (p, y, f) => !view.hides(post('sign_post', p, y, 0.04)) && !view.hides(slab('R10-11', p, y, f, z.w / 2, 0.02, 2.53 - z.h / 2, 2.53 + z.h / 2));
+	// What stands between a sign and its drivers: poles, posts and lamps along the way they come.
+	const before = (p, f) => [...new Set([0, 20, 40, 60, 80].map((d) => chunkAt(add(p, mul(f, d)))))].flatMap((c) => Object.keys(c.inst).filter((k) => (UPRIGHT.test(k) || k.startsWith('park_')) && !k.startsWith('tree_')).flatMap((k) => { const l = c.inst[k], out = []; for (let i = 0; i < l.length; i += 16) out.push(post(k, [l[i + 3], l[i + 11]], l[i + 7], k.startsWith('light_') ? 0.1 : 0.17)); return out; }));
+	const plain = (p, y, f) => !view.blocked({ code: 'R10-11', p, f, y, up: 2.53, w: z.w, h: z.h }, before(p, f));
+	const [n, none] = postSigns(leads, { net, width, roadY, KERB, inSight, plain, watch: (p, y, f, where) => view.watch({ code: 'R10-11', p, f, y, up: 2.53, w: z.w, h: z.h, where }), put, label: (p, y, f, t) => chunkAt(p).labels.push({ k: 'bike', t, p: [p[0], y, p[1]].map(r2), f: f.map(r3) }), taken: stands, keep: parkCtx.keep });
+	if (none.length) throw new Error(`no room for NO TURN ON RED: ${none.join('; ')}`);
+	const found = leads.flatMap(([s]) => { const legs = net.nodes[s.node].legs; return [...checkSignal({ ...s, legs }, net.pack), ...checkLead(s, legs)]; }), bad = found.filter((f) => f.level === 'must');
+	log(`walks ahead of the green: ${leads.length} of ${signals.length} signals, ${n} signs against turns on red; MUTCD ${JSON.stringify(found.map((f) => `${f.level} ${f.rule}`))}`);
+	for (const f of process.argv.includes('--all') ? found : bad) console.log('   ', f.level, f.rule, f.text);
+	if (bad.length) process.exit(2);
 }
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
