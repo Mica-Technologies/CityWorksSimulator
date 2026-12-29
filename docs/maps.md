@@ -203,6 +203,17 @@ Streets that lie more than about 100 m apart leave ground between them that no l
 `retail`, `office` and `downtown` the style fills it (`inside` in `tools/world/styles/southwest.mjs`): halls, more towers, pools and
 lawns, parking; or fields of containers, tanks and sheds, and the rest paved. Where `port` meets the water, cranes stand along it.
 
+### Shipping containers
+
+`tools/world/containers.mjs` stacks them, for the southwest style and for a yard that any map can ask for: `containers: { near: [x, z] }`
+puts one of 67 containers behind the building near that place where the ground is most level, takes the trees out and gives it a way in.
+Who owns them and their paints are in `game/data/containers.json`, all made up. A real owner's code ends in U, J or Z, and these end
+in Q, so none can be anybody's. `tools/containers_art.mjs` draws the names, numbers and tables (`game/textures/containers.png`).
+
+The map says of each where it stands and, in the four numbers of its color, its paint, owner, check digit, size and number. The game
+makes the shape (`game/scripts/world/container_shape.gd`) and its shader does the rest, so a square full of them is one draw.
+After a change to the paints or owners, build the maps again: the far view has them too.
+
 For Mesa Quieta that is `style: 'southwest'` and `landAt, damp, ridge, sea: SEA` in the default export of `mesaquieta.mjs`. Without
 `sea` the gap in its mountains shows bare plain where the open water should be.
 

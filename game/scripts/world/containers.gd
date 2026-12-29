@@ -97,6 +97,26 @@ static func one(c: Color) -> Node3D:
 
 # ---------------------------------------------------------------- those of the map
 
+## Those of a map from before they had numbers: they lay along x, and their color was all there was. Each gets a number from
+## where it stands, and an owner without a name.
+static func fit(data: PackedFloat32Array) -> PackedFloat32Array:
+	if data.size() < 16 or data[15] >= 100000.0:
+		return data
+	var r := RandomNumberGenerator.new()
+	for i in range(0, data.size(), 16):
+		r.seed = hash(Vector3(data[i + 3], data[i + 7], data[i + 11]).snapped(Vector3.ONE * 0.1))
+		for k in [i, i + 4, i + 8]:
+			var x := data[k]
+			data[k] = -data[k + 2]
+			data[k + 2] = x
+		var number := r.randi_range(100000, 999999)
+		var o := 8 + r.randi() % 8
+		data[i + 13] += 2.0 * check(book().owners[o].code, number)
+		data[i + 12] += 2.0 * o
+		data[i + 15] = number
+	return data
+
+
 ## Readies a square's list of them, on the thread that loads it: which of them stand in each patch of ground.
 static func sort(mmi: MultiMeshInstance3D, data: PackedFloat32Array) -> void:
 	var cells := {}

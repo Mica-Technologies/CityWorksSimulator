@@ -17,6 +17,7 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	_numbers()
+	_older()
 	_shapes()
 	await _city()
 	print("containers: %d checks, %d failed" % [checks, fails])
@@ -36,6 +37,19 @@ func _numbers() -> void:
 	var c := Containers.color("sky", 6, 999999, 13)
 	var t := Containers.told(c)
 	check(t.owner == 6 and t.number == 999999 and t.flags == 13 and t.check == Containers.check("MGTQ", 999999), "what is packed into a color comes out again: %s" % t)
+
+
+## A map from before they had numbers still opens, and its containers lie as they did.
+func _older() -> void:
+	var was := Transform3D(Basis(Vector3.UP, 0.4), Vector3(10, 2, 30))
+	var b := was.basis
+	var d := PackedFloat32Array([b.x.x, b.y.x, b.z.x, 10, b.x.y, b.y.y, b.z.y, 2, b.x.z, b.y.z, b.z.z, 30, 0.2, 0.1, 0.05, 1.0])
+	d = Containers.fit(d)
+	var now := World._placed(d, 0)
+	var t := Containers.told(Color(d[12], d[13], d[14], d[15]))
+	check(absf(now.basis.z.dot(b.x)) > 0.999 and now.basis.y.is_equal_approx(b.y) and now.basis.determinant() > 0.99, "one of an older map lies along the same line")
+	check(t.number >= 100000 and t.owner >= 8 and t.check == Containers.check(Containers.book().owners[t.owner].code, t.number), "and has got a number: %s" % t)
+	check(Containers.fit(d) == d, "once only")
 
 
 func _shapes() -> void:

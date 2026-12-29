@@ -783,6 +783,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		if not _prefabs.has(name):
 			continue
 		var data: PackedFloat32Array = inst[name] if name != "hydrant" else hydrants.fit(inst[name])
+		if name == "container":
+			data = Containers.fit(data)
 		var mm := _many(_prefabs[name], data)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
