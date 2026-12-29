@@ -231,6 +231,11 @@ What has landed since the fourth pre-release.
 - Drivers who go around a crash or a tow truck on the wrong side of the street hardly ever meet somebody head on now, and no
   longer drive into the wreck from a turn lane that hasn't opened yet. Those who come the other way wait far enough back until
   everybody is by
+- A bus or a truck that turns left through oncoming traffic waits for a gap long enough to get its tail out of the way
+- Drivers who have waited to turn left set off while the light is yellow, once those opposite stop. Before, many of them only
+  went when it was red
+- Whoever has the green light and sees a car turn across in front of them eases off early, and lets it go if it will be gone in
+  time. Before, they drove on until just before the crossing and braked hard
 - A driver who has waited to turn left doesn't set off anymore when the cross street is about to get green, and whoever gets
   green lets out everybody who is still turning. Now and then the two drove into each other
 - Another player's small car, such as the parking officer's, is as short to run into as it looks. You could bump into nothing in front of it and behind it
