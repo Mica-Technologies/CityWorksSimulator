@@ -788,7 +788,7 @@ static func _parts_in(c: Cabinet) -> bool:
 	for i in range(1, 9):
 		if not c.cards[i].in:
 			return false
-	return c.bbs.in and not c.bypass and c.evp.in and c.link.in and c.flasher.in and c.supply.in and c.unit.in and c.contactor.in and c.mmu.in and c.mmu.card
+	return c.bbs.in and not c.bypass and c.evp.in and c.link.in and c.flasher.in and c.supply.in and c.unit.in and c.contactor.in and c.surge.in and c.mmu.in and c.mmu.card
 
 
 func ready_to_close() -> bool:

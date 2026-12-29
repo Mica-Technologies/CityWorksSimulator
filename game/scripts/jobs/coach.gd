@@ -440,6 +440,8 @@ func _put_back(c: Cabinet) -> void:
 
 func _missing(id: String, type: String) -> void:
 	var name_: String = Kit.low(type)
+	if id != "bbs":
+		_open()
 	if not Kit.has(type):
 		_add("fetch", false, ["fetch", "truck:bins", type], "Get a %s from the truck." % name_, "One was pulled, and its socket is still empty.")
 	_add("back", false, ["hold", "cab:" + id], "Put the %s back in its socket." % name_)

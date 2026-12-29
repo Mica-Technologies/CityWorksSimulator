@@ -662,6 +662,9 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			c.breaker.main = true
 			_run(s, 3)
 			ok(not c.breaker.main, "MAIN will not hold on a burnt surge protector")
+			c.surge.in = false
+			ok(not Jobs._parts_in(c), "a new one has to go in where the burnt one came out")
+			c.surge.in = true
 			c.surge.bad = {}
 			c.breaker.main = true
 		"led", "led_part", "walk_led", "walk_half", "count_dark", "count_wrong":
