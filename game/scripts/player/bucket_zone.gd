@@ -1094,7 +1094,9 @@ func _put_up() -> void:
 		_along(w, _side_of(w), a, r.y + 2.5, 3.0 if not w.link.is_empty() else 4.0)
 	if _shares:
 		_share_row()
-	elif not how.has("shift") and not how.has("shoulder") and not how.has("lane") or _node >= 0 or how.has("tight"):
+	elif not how.has("shift") and not how.has("shoulder") and not how.has("lane") or _node >= 0 or how.has("tight") \
+			or _shuts.keys().any(func(id: int) -> bool: return ways.has(id) and ways[id].gap < NEED and _starts_shut(ways[id])):
+		# Right past a junction there is no room for a taper either: whoever comes across sees cones behind the truck.
 		_ring()
 	for k: Variant in ways:
 		var w: Way = ways[k]
