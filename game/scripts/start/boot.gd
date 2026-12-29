@@ -139,8 +139,10 @@ func _process(_delta: float) -> void:
 		draw()
 
 
-## The front page is there.
+## The front page is there. It may be that of another map, opened long after the start: then there is nothing to end.
 func over() -> void:
+	if not on:
+		return
 	_gap(Time.get_ticks_msec())
 	on = false
 	picture = null
