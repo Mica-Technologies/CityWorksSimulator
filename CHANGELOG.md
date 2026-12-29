@@ -38,6 +38,8 @@ What has landed since the fourth pre-release.
   takes a new head. Lower the old one, get one from the truck that matches it, hang it, join its wires and aim it. Get a wire
   wrong and it shows the wrong color, and the cabinet won't tell you. Walk signals break too. The new head stays, clean and bright among
   the older ones
+- **Reflective borders:** a work order for signals with plain black backplates. Go up to each one, wipe it, put yellow strips on
+  all four sides and press them down, then shine your light on them. From then on they light up in headlights at night
 - **LEDs that fail in part:** a signal light can lose some of its LEDs and stay on, with a dark patch, a bite out of the rim or
   whole rows missing. The cabinet doesn't notice, but drivers do. It starts small and grows over days, so you may spot it on
   an inspection before anybody calls

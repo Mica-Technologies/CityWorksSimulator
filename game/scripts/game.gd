@@ -15,6 +15,7 @@ var crashes := Crashes.new()
 var devices := Devices.new()
 var bikes := Bikes.new()
 var coach := Coach.new()
+var album := BeforeAfter.new()
 var projects := Projects.new()
 var storms := Storms.new()
 var career := Career.new()
@@ -120,6 +121,8 @@ func _ready() -> void:
 	add_child(crashes)
 	coach.game = self
 	add_child(coach)
+	add_child(album)
+	album.game = self
 	add_child(hud)
 	main.dress.game = self
 	main.premises.wanted = _in_use

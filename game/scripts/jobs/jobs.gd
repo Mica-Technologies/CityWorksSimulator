@@ -23,6 +23,7 @@ const CAUSES := {
 	"rail_stuck": "The railroad interconnect relay had failed open", "rail_short": "The track clearance green was too short",
 	"bike_min": "The minimum green was too short for bicycles",
 	"relamp": "The bulbs in one signal head were changed for LEDs", "relamp_all": "All the bulbs of a signal were changed for LEDs",
+	"borders": "The backplates of a signal got a reflective border",
 }
 ## id: [title, what the caller says, minutes allowed, invoice, level]
 const KINDS := {
@@ -82,6 +83,7 @@ const KINDS := {
 const ORDERS := {
 	"relamp": ["Change bulbs to LEDs", ["Work order: one of the heads here still has light bulbs. Change them for LED modules. They're on the truck."], 60, 240, 0],
 	"relamp_all": ["Change a whole signal to LEDs", ["Work order: this signal still has light bulbs. Change every one of them for an LED module. They're on the truck."], 60, 380, 1],
+	"borders": ["Reflective borders", ["Work order: the backplates here are plain black. Put a yellow reflective border on every one of them, so drivers can find the signal at night, even with the power out. The strips are on the truck."], 60, 260, 0],
 }
 ## So many modules make a whole signal: fewer are one head's work, and more an evening of it. Those get done head by head.
 const ALL := [8, 30]
@@ -211,6 +213,8 @@ static func kinds() -> Dictionary:
 		return _all
 	if _more.is_empty():
 		_more = _all.merged(SignalGear.KINDS)
+		# There every backplate came with its border.
+		_more.erase("borders")
 	return _more
 
 
@@ -239,6 +243,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"relay_open": return not s.cab.red_pairs().is_empty()
 		"turned": return s.d.heads.any(func(q: Dictionary) -> bool: return q.mount == "arm")
 		"head", "walk_head": return not HeadSwap.all(kind, s).is_empty()
+		"borders": return Strips.suits(s)
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
 		"clock": return s.d.coordinated
@@ -282,8 +287,10 @@ static func _order(kind: String, s: Variant, minutes_: int, pay: float) -> Dicti
 	if kind not in ORDERS:
 		return {}
 	var heads := {}
-	for i in to_change(kind, s):
+	for i in to_change(kind, s) if kind != "borders" else []:
 		heads[s.lamps[i].head] = true
+	for h: int in Strips.bare(s) if kind == "borders" else []:
+		heads[h] = true
 	var out := {"limit": minutes_ + 3 * (heads.size() - 1), "pay": pay + 45.0 * (heads.size() - 1)}
 	if kind == "relamp":
 		out.head = LampKind.next_head(s)
@@ -593,6 +600,12 @@ func inject(j: Dictionary) -> void:
 			j.info.brought = modules(s, j.info.lamps)
 			for type: String in j.info.brought:
 				Kit.stock[type] = int(Kit.stock.get(type, 0)) + int(j.info.brought[type])
+		"borders":
+			j.info.plates = Strips.bare(s)
+			for h: int in j.info.plates:
+				s.strips[h] = Strips.TODO
+			j.info.brought = {Strips.PART: j.info.plates.size()}
+			Kit.stock[Strips.PART] = int(Kit.stock.get(Strips.PART, 0)) + j.info.plates.size()
 		"head", "walk_head":
 			j.info.hurt = HeadSwap.sane(j.kind, s, j.info.get("hurt"), _rng)
 			var h: int = j.info.hurt.head
@@ -743,7 +756,13 @@ func mended(j: Dictionary) -> bool:
 		"splice", "ground": return s.bad_splice < 0
 		"pole": return s.fallen.is_empty()
 		"relamp", "relamp_all": return changed_over(j) >= j.info.lamps.size()
+		"borders": return bordered(j) >= j.info.plates.size()
 	return true
+
+
+## How many of the plates of an order have their border.
+static func bordered(j: Dictionary) -> int:
+	return j.info.plates.filter(func(h: int) -> bool: return Strips.done(j.site, h)).size()
 
 
 ## How many of the bulbs of an order are LEDs now.
@@ -795,7 +814,7 @@ func checks() -> Array:
 		list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open and not c.bbs_open)])
 		return list
 	var planned: bool = active.kind in ORDERS
-	list.append(["Bulbs changed for LEDs, %d of %d" % [changed_over(active), active.info.lamps.size()] if planned else "Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
+	list.append(["Borders on, %d of %d" % [bordered(active), active.info.plates.size()] if active.kind == "borders" else "Bulbs changed for LEDs, %d of %d" % [changed_over(active), active.info.lamps.size()] if planned else "Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	if active.kind.begins_with("evp") or active.kind.begins_with("rail"):
 		list.append(["Preemption tested or seen working", active.info.has("tested")])
@@ -812,6 +831,9 @@ func checks() -> Array:
 		var lit: int = active.info.seen.size()
 		list.append(["New lights seen lit, %d of %d" % [lit, active.info.lamps.size()], lit >= active.info.lamps.size(), true])
 		list.append(["Monitor read after the last one went in", _read_after(), true])
+	if active.info.has("plates"):
+		var seen_: int = active.info.plates.filter(func(h: int) -> bool: return Strips.at(s, h) == Strips.SEEN).size()
+		list.append(["Borders seen to shine back, %d of %d" % [seen_, active.info.plates.size()], seen_ >= active.info.plates.size(), true])
 	list.append(["Signal runs normally for 45 seconds", _ok_t >= 45.0])
 	list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open and not c.bbs_open)])
 	return list
@@ -912,6 +934,8 @@ func _process(delta: float) -> void:
 	var s: SignalSite = active.site
 	if active.kind == "inspect":
 		_look()
+	elif active.info.has("plates"):
+		pass
 	elif active.kind in ORDERS or active.kind in HeadSwap.KINDS:
 		# Seen on a head with its wires crossed, a light has shown nothing yet.
 		for i: int in active.info.lamps:
@@ -1075,11 +1099,12 @@ func close(cause: String) -> Dictionary:
 	if waste > 0:
 		right -= mini(12, waste * 3)
 		notes.append([-mini(12, waste * 3), "%d good part%s replaced for no reason" % [waste, "" if waste == 1 else "s"]])
-	if active.info.has("lamps"):
+	if active.info.has("lamps") or active.info.has("plates"):
 		for c: Array in checks():
 			if c.size() > 2 and not c[1]:
 				right -= 4
 				notes.append([-4, "Not done: %s" % within(str(c[0]))])
+	Strips.settle(active.site)
 	if active.kind in ORDERS:
 		_hand_in()
 	var known := 0
@@ -1148,6 +1173,7 @@ func heal(at: Variant) -> void:
 		l.bad = ""
 	s.fallen.clear()
 	s.turned.clear()
+	Strips.settle(s)
 	HeadSwap.settle(s)
 	s.stuck_button.clear()
 	s.unhooked.clear()

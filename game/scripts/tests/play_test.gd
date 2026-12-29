@@ -431,7 +431,7 @@ func _sent_to(kind: String, want: String) -> Variant:
 
 func call_out(kind: String, want := "") -> SignalSite:
 	for s in game.signals.sites if game.jobs.active.is_empty() else []:
-		if Jobs.suits(kind, s) and (want == "" or s.d.cabinet.kind == want) and s.d.style != "post":
+		if Jobs.suits(kind, s) and (want == "" or s.d.cabinet.kind == want or want in ["span", "arm"] and (s.d.style == "span") == (want == "span")) and s.d.style != "post":
 			game.jobs.take(game.jobs.make(kind, s))
 			break
 	var s: SignalSite = game.jobs.active.site
@@ -810,6 +810,26 @@ func _walk_quiet() -> void:
 	ok(deaf[0] > 0, "there was a lane with a broken loop: %d" % deaf[0])
 
 
+## Borders, with the first strips on a dirty plate: the walk-through has them taken off and put on again.
+func _walk_borders() -> void:
+	for style: String in ["span", "arm"]:
+		var did := {}
+		between = func(step: String) -> bool:
+			if step.begins_with("Wipe") and not did.has("dirt"):
+				did.dirt = true
+				await _obey({"act": ["use", game.coach.step.act[1]]})
+				return true
+			if step.begins_with("Pull the strips off"):
+				did.off = true
+			if step.begins_with("Shine"):
+				did.shone = int(did.get("shone", 0)) + 1
+			return false
+		# The report as a player files it, with its two pictures.
+		await _follow("borders", style, style == "span")
+		ok(did.has("off") and int(did.get("shone", 0)) > 1, "%s: done over, and seen on every approach: %s" % [style, did])
+	between = Callable()
+
+
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
 func _walk_bike() -> void:
 	for id: int in [117, 71]:
@@ -1069,7 +1089,7 @@ func _see() -> void:
 	await frames(6)
 
 
-func _follow(kind: String, want: String) -> void:
+func _follow(kind: String, want: String, page := false) -> void:
 	var c := game.coach
 	Kit.reset()
 	game.truck.set_cones(false)
@@ -1123,12 +1143,25 @@ func _follow(kind: String, want: String) -> void:
 	var done := game.jobs.ready_to_close()
 	ok(done, "%s: the walk-through ends with the job ready: %s" % [kind, game.jobs.checks()])
 	if done:
+		if page:
+			game.windows._cause = kind
+			game.windows._file()
+			await pic("report_%s" % kind)
+			game.windows.close()
+			await frames(3)
+			return
 		var r := game.jobs.close(kind if kind != "inspect" else (game.jobs.active.info.flaw if game.jobs.active.info.flaw != "" else "none"))
 		ok(r.total >= 95, "%s by the walk-through scores %d %s" % [kind, r.total, r.notes])
 		print("%s (%s): %d steps, %d points" % [kind, want, n, r.total])
 	else:
 		game.jobs.give_up()
 	await frames(3)
+
+
+## Where the walk-through wants to go next on an order for borders.
+func _next_plate(j: Dictionary) -> int:
+	var todo: Array = j.info.plates.filter(func(h: int) -> bool: return not Strips.done(j.site, h))
+	return todo.filter(func(h: int) -> bool: return Strips.at(j.site, h) != Strips.TODO).front() if todo.any(func(h: int) -> bool: return Strips.at(j.site, h) != Strips.TODO) else todo[0]
 
 
 func _obey(st: Dictionary) -> void:
@@ -1191,8 +1224,8 @@ func _obey(st: Dictionary) -> void:
 						break
 			else:
 				# An order has nothing that is dead before it begins: there it is the next bulb.
-				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
-				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else j.info.hurt.head if j.kind == "head" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
+				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or j.info.has("plates") or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
+				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else j.info.hurt.head if j.kind == "head" else _next_plate(j) if j.info.has("plates") else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
 				var q: Array = j.site.d.heads[hi].h
 				h = Vector3(q[0], 0, q[1])
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0

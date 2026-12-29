@@ -79,6 +79,7 @@ const TELLS := {
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
 	"led_part": "The light still came on, and the monitor had stored nothing: it only checks for voltage, and the voltage was right. LEDs hang on strings, and some of the strings in this module had died.",
 	"relamp": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
+	"borders": "Nothing had failed. At night, or in a power failure, headlights light up the border and drivers can still see where the signal is.",
 	"relamp_all": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
 	"head": "The timing was right and the wires were good. The housing itself was broken, and no module or bolt mends that. It takes a new head, the same as the old one.",
@@ -367,6 +368,7 @@ func _make() -> void:
 			_add("hook", false, ["unhook", "view:button:%d" % pj], "Hook this button's wire back up.", "Until then nobody can call the walk with it.")
 		if _job.info.has("lamps"):
 			_new_lights()
+		_shine(s)
 		_finish(s, s.cab)
 		return
 	if lesson == "cabinet":
@@ -918,6 +920,50 @@ func _relamp(s: SignalSite, _c: Cabinet) -> void:
 		_up(hi)
 	_add("pull", s.lamps[i].bad == "out", ["hold", "view:mod:%d" % i], "Take out the bulb, mirror and lens.", "The signal keeps running, and the other heads on this approach still show drivers what to do. The old parts go in the scrap.")
 	_add("fit", false, ["hold", "view:mod:%d" % i], "Fit the %s." % Kit.low(s.part_of(i)), "Seat its gasket in the door, and connect its two wires where the bulb's were.")
+
+
+## Plate by plate, one approach after another. What was begun comes first.
+func _borders(s: SignalSite, _c: Cabinet) -> void:
+	var todo: Array = _job.info.plates.filter(func(h: int) -> bool: return not Strips.done(s, h))
+	var h: int = todo[0]
+	for k: int in todo:
+		if Strips.at(s, k) != Strips.TODO:
+			h = k
+			break
+	var at := "view:head:%d" % h
+	var st := Strips.at(s, h)
+	_read("see", at, "Look at the backplate. It's plain black.", "By day it sets the lights off against a bright sky. At night it disappears. If the power is out as well, nothing tells a driver that there's a signal here.")
+	var perch := game.player.perch
+	var mine := todo.filter(func(k: int) -> bool: return s.d.heads[k].leg == s.d.heads[h].leg and Strips.at(s, k) != Strips.LAID).size()
+	var have := Kit.carried.filter(func(k: Dictionary) -> bool: return k.type == Strips.PART and k.new).size()
+	var need := have > 0 or st == Strips.LAID
+	if not perch.is_empty() and (not need or perch.at.distance_to(_view().head_at[h]) >= 3.0):
+		_add("down", false, ["lower"], "Come down.", "The next one is out of reach from here.")
+	if not need and Kit.carried.size() >= Kit.CARRY:
+		_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You need room for the strips.")
+	# Down here one takes them for all the heads that can be reached in one go.
+	var want := mini(mine, Kit.CARRY - Kit.carried.size() + have) if perch.is_empty() else mini(have, 1)
+	_add("fetch", need and have >= want, ["fetch", "truck:bins", Strips.PART], "Get %s from the parts bins on the truck." % ("a set of backplate strips" if want < 2 else "%d sets of backplate strips" % want), "One set goes around one plate: two inches wide, yellow, and it throws light back to where it came from.")
+	_reach(_view().head_at[h], "head")
+	_up(h)
+	if st == Strips.LOOSE:
+		_add("peel", false, ["hold", at], "Pull the strips off again.", "They went on over dirt, and they won't hold.")
+	elif st == Strips.TODO:
+		_add("wipe", false, ["hold", at], "Wipe the edge of the plate clean.", "Years of soot and road salt. Tape sticks to the dirt, and the dirt to nothing. The signal keeps running the whole time.")
+	elif st == Strips.CLEAN:
+		_add("lay", false, ["hold", at], "Put the yellow strips on, all four sides.", "Right along the edge, so that drivers see a clean rectangle at night.")
+	else:
+		_add("press", false, ["hold", at], "Press the strips down and close the corners.", "A gap or a lifted corner lets the water in, and the first winter takes it off.")
+
+
+## The borders are on. Do they do at night what they are there for?
+func _shine(s: SignalSite) -> void:
+	for h: int in _job.info.get("plates", []):
+		if Strips.at(s, h) == Strips.ON:
+			if not game.player.perch.is_empty():
+				_add("down", false, ["lower"], "Come down.")
+			_add("shine%d" % h, false, ["hold", "view:head:%d" % h], "Shine your light on the new borders of this approach.", "Hold it next to your eye, the way headlights are to a driver's. It should shine back bright and even all the way around, also in daylight.")
+			return
 
 
 ## After the last one: do they all light, and does the cabinet get along with them?
