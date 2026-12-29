@@ -12,7 +12,7 @@ extends RefCounted
 
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
-	"signal": ["ls_open", "yellow", "pole", "button_stuck"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
+	"signal": ["ls_open", "yellow", "pole", "button_stuck"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead", "light_street"],
 	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"], "parking": ["limit", "hydrant"],
 }
 

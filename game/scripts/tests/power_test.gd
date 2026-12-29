@@ -340,6 +340,7 @@ func half_a_street() -> void:
 	if not j.has("row"):
 		return
 	var street := StreetLed.street_of(w.grid(), j.row[0])
+	t.ok(StreetLed.sound(w.grid(), j) and [[], [3], [-1, 3], [0, w.grid().n_lights], ["a", "b"]].all(func(row: Array) -> bool: return not StreetLed.sound(w.grid(), {"row": row})), "another player's game takes it with its lights, and not without")
 	w.take(j)
 	await w.go_to(j)
 	await fast(2.0)

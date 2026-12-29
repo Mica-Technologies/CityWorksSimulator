@@ -146,8 +146,8 @@ static func begin(p: PowerJobs, j: Dictionary) -> void:
 			t.swapped[i] = g.head(i)
 			t.active.at = g.light_foot(i)
 			t.active.pay = START + EACH * done(t)
-			t.piece("cell%d" % k, PowerModels.eye, PowerJobs._by(p._at_light(i), p._eye_at(i)))
-			GameState.toast.emit("%s is done and on the sheet: %d of %d on %s." % [g.light_name(i), done(t), n, street_of(g, i)], "good")}.merged(by)))
+			t.piece("cell%d" % k, PowerModels.eye, PowerJobs._by(p._at_light(i), p._eye_at(i))),
+			"say": "%s is done and on the sheet." % g.light_name(i)}.merged(by)))
 	j.acts.append(p._call("stop", "Call operations: that's all for today", "Tell operations you're stopping here.", "Operations: that's fine. The rest of the street goes back on the list.", {"needs": ["fix0"], "maybe": true, "only": func() -> bool: return not _over(t) and _tidy(t), "fx": func() -> void: t.active.info.stop = true}))
 	j.acts.append(p._call("prove", "Call operations: switch the row on", "Ask operations to switch the row on, and look down the street.", "Operations: here they come.", {"needs": ["fix0"], "only": func() -> bool: return _over(t), "check": "The new lights came on together", "why": "They come on by themselves at dusk. This way you know it now.", "fx": func() -> void:
 		for i: int in j.row:
