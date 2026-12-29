@@ -41,6 +41,7 @@ func _ready() -> void:
 		_filament()
 		_seen()
 		_mounts()
+		await _wind()
 		_limb()
 		await _walls()
 		_title()
@@ -1136,3 +1137,99 @@ static func _drawn(on: Node, away: float) -> int:
 		elif c is Label3D:
 			sum += 1
 	return sum
+
+
+## What hangs on a span wire swings: a degree or two on a calm day, much in a storm and never too far, less with a tether, and
+## the same whenever it is the same time. All of it hangs from where it is fixed, at rest it is where it always was, and it
+## costs no draw of its own.
+func _wind() -> void:
+	var most := func(weather: int, freely: float) -> float:
+		var far := 0.0
+		for i in 12000:
+			far = maxf(far, rad_to_deg(Wind.tilt(Vector3(120, 0, -40), 2.1, freely, 0.37, Wind.strength(weather, 0.0), i * 0.05).length()))
+		return far
+	var by := [SkyDome.CLEAR, SkyDome.CLOUDY, SkyDome.RAIN, SkyDome.STORM].map(func(w: int) -> float: return most.call(w, 1.0))
+	print("the most a head on a wire leans: clear %.1f, cloudy %.1f, rain %.1f, storm %.1f degrees; in a storm with a tether %.1f" % (by + [most.call(SkyDome.STORM, Wind.TIED)]))
+	check(by[0] > 1.0 and by[0] < 3.0 and by[1] < 4.0 and by[2] > 1.5 * by[1] and by[3] > 1.8 * by[2] and by[3] > 11.0 and by[3] < 16.0, "it swings with the weather: %s" % [by])
+	check(most.call(SkyDome.STORM, Wind.TIED) < 0.45 * by[3], "a tether holds it")
+	for p: float in [0.0, 0.4]:
+		var a := Wind.tilt(Vector3(9, 0, 4), 1.9, 1.0, p, 1.0, 0.0)
+		check(a.distance_to(Wind.tilt(Vector3(9, 0, 4), 1.9, 1.0, p, 1.0, Wind.AGAIN)) < 0.001, "after ten minutes it goes on without a jump")
+	var steady := GameState.steady_view
+	GameState.steady_view = true
+	check(Wind.strength(SkyDome.STORM, 0.0) <= Wind.CALM, "hardly at all for whoever wants a steady view")
+	GameState.steady_view = steady
+	var sky := SkyDome.new()
+	add_child(sky)
+	sky.set_process(false)
+	sky.wind.set_process(false)
+	var tried := 0
+	var tethers := 0
+	var from := "res://maps/merrimack/world.json"
+	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals.filter(func(d: Dictionary) -> bool: return d.style == "span") if FileAccess.file_exists(from) else []
+	for d: Dictionary in list.slice(0, 6):
+		var made := []
+		for on: bool in [false, true]:
+			Wind.on = on
+			var v := SiteView.new(SignalSite.new(d, 0.0))
+			add_child(v)
+			made.append(v)
+		var pair := made.map(func(v: SiteView) -> Array: return v.find_children("*", "MeshInstance3D", true, false))
+		check(pair[0].size() == pair[1].size(), "%s: as many meshes when it swings: %d, %d" % [d.name, pair[0].size(), pair[1].size()])
+		for i in mini(pair[0].size(), pair[1].size()):
+			var a: Mesh = pair[0][i].mesh
+			var b: Mesh = pair[1][i].mesh
+			check(a.get_surface_count() == b.get_surface_count() and a.get_aabb().is_equal_approx(b.get_aabb()), "%s: the same draws, and at rest the same place" % d.name)
+			if not pair[1][i].is_in_group(Wind.GROUP) or not b is ArrayMesh:
+				continue
+			for k in b.get_surface_count():
+				if pair[1][i].material_override == null:
+					check((b.surface_get_material(k) as ShaderMaterial).shader.resource_path.ends_with("hung.gdshader"), "%s: what hangs is drawn as what swings" % d.name)
+				var of: Array = b.surface_get_arrays(k)
+				var n: int = of[Mesh.ARRAY_VERTEX].size()
+				check(of[Mesh.ARRAY_CUSTOM1] != null and of[Mesh.ARRAY_CUSTOM1].size() == n * 4 and of[Mesh.ARRAY_CUSTOM2].size() == n * 4, "%s: each corner knows from where" % d.name)
+				if of[Mesh.ARRAY_CUSTOM1] == null:
+					continue
+				var off := 0.0
+				var tied := false
+				for c in n:
+					var p := Vector3(of[Mesh.ARRAY_CUSTOM1][c * 4], of[Mesh.ARRAY_CUSTOM1][c * 4 + 1], of[Mesh.ARRAY_CUSTOM1][c * 4 + 2])
+					off = maxf(off, p.distance_to(of[Mesh.ARRAY_VERTEX][c]))
+					var free: float = of[Mesh.ARRAY_CUSTOM2][c * 4 + 1]
+					tied = tied or free > 0.0 and free < 0.9
+				check(off < 3.8, "%s: nothing hangs from anywhere but over it: %.1f m" % [d.name, off])
+				tethers += int(tied and pair[1][i].material_override != null)
+		# Somebody comes up to a head, and goes down again.
+		var v: SiteView = made[1]
+		var hi: int = d.heads.find_custom(func(q: Dictionary) -> bool: return q.mount == "span")
+		var held := func() -> int: return get_tree().get_nodes_in_group(Wind.GROUP).filter(func(m: Node) -> bool: return v.is_ancestor_of(m) and m.get_meta(&"held", 0.0) > 0.99).size()
+		for near: bool in [false, true, false]:
+			Wind.people.assign([v.head_at[hi] - Vector3(0, 1.4, 0.9)] if near else [v.head_at[hi] - Vector3(0, 6.0, 0)])
+			for i in 40:
+				sky.wind._hold(0.06)
+			check(held.call() == (2 if near else 0), "%s: what is worked on hangs still, and the rest swings: %d" % [d.name, held.call()])
+		tried += 1
+		for q: SiteView in made:
+			q.free()
+	# Something else that hangs, with one call.
+	var one := Node3D.new()
+	add_child(one)
+	one.position = Vector3(5, 7, 5)
+	var kit := {}
+	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, -1, 0)), Vector3(0.1, 0.1, 0.1))
+	Hardware.box(kit, "yellow", Transform3D(Basis.IDENTITY, Vector3(0, -1.3, 0)), Vector3(0.1, 0.1, 0.1))
+	var body := MeshInstance3D.new()
+	body.mesh = Hardware.commit(kit)
+	var glass := MeshInstance3D.new()
+	glass.mesh = QuadMesh.new()
+	glass.material_override = Hardware.lenses_of()
+	one.add_child(body)
+	one.add_child(glass)
+	Wind.swing(one, 1.3, 77, PackedVector3Array([Vector3(5, 5.7, 5)]))
+	check(range(2).all(func(i: int) -> bool: return (body.get_surface_override_material(i) as ShaderMaterial).shader.resource_path.ends_with("hung.gdshader")) and (glass.material_override as ShaderMaterial).shader.resource_path.ends_with("lens_hung.gdshader"), "one call hangs a thing with its lenses")
+	check(body.get_instance_shader_parameter(&"hang").x > 1.2 and glass.get_instance_shader_parameter(&"hang") == body.get_instance_shader_parameter(&"hang"), "and all of it swings as one")
+	one.free()
+	Wind.people.clear()
+	sky.free()
+	print("wind: %d signals on span wires, %d wires of them with a tether" % [tried, tethers])
+	check(tried > 0, "there are some to try")

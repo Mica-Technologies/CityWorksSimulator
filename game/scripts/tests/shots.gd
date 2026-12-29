@@ -12,6 +12,8 @@ extends Node
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## "strollers": people out along the river, after so many seconds of it.
+## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
+## --still=1 nothing is made to swing, for comparing what that costs.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
 
@@ -227,6 +229,9 @@ func _ready() -> void:
 			_through(to, s.through == "bike", int(s.get("way", 0)))
 		if s.has("lamps"):
 			_lamps(_signal(s.of), str(s.lamps), s)
+		main.sky.wind.set_process(not s.has("wind"))
+		if s.has("wind"):
+			main.sky.wind.settle(float(s.wind))
 		var gpu := 0.0
 		for i in 60:
 			await get_tree().process_frame
