@@ -312,6 +312,8 @@ func _ready() -> void:
 				var box: Transform3D = main.beacons.views[b.id]._box_at()
 				to = box * Vector3(0, 1.55, -0.2)
 				cam.look_at_from_position(box * Vector3(float(s.get("beside", 0.1)), 1.62, -float(s.inside) - 0.2), to)
+		if s.has("solar"):
+			_solar(s.solar, cam)
 		if s.has("hanger"):
 			# Before one hanger of the flasher in "flasher", "off" metres from it and "turn" degrees round it from the approach.
 			var v: BeaconView = main.beacons.views[Beacon.FIRST + int(s.flasher)]
@@ -637,3 +639,21 @@ func _signal(which: Variant) -> SignalSite:
 		var i := all.find_custom(func(q: SignalSite) -> bool: return q.d.name == which)
 		return all[i] if i >= 0 else null
 	return all[int(which)] if int(which) < all.size() else null
+
+
+## A post of a school zone from close by: which `way`, its `state`, the `page` on its screen, and from where to where one looks,
+## in the post's own space. With `ladder` it stands there too.
+func _solar(q: Dictionary, cam: Camera3D) -> void:
+	var zones: SchoolZones = get_tree().root.find_children("*", "SchoolZones", true, false)[0]
+	var w := zones.ways[int(q.get("way", 0))]
+	var state: Dictionary = q.get("state", {}).duplicate(true)
+	if state.has("lamps"):
+		state.lamps = {int(state.lamps.keys()[0]): state.lamps.values()[0]}
+	if state.has("clock"):
+		state.clock = int(state.clock)
+	zones.put(w, state)
+	var box := zones.at_hand(w)
+	box.page = int(q.get("page", 0))
+	box._write()
+	var at := w.post.global_transform
+	cam.look_at_from_position(at * Vector3(q.eye[0], q.eye[1], q.eye[2]), at * Vector3(q.aim[0], q.aim[1], q.aim[2]))
