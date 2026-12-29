@@ -1394,28 +1394,27 @@ func _for_walkers_in(c: Car, l: Lane, s: float) -> float:
 		if g < -0.6:
 			g = q[1] - s - 0.8           # past the line, but there is still the crosswalk
 		var must := w.wants(c.uid, q[4])
-		if c.beacon and must == 1:
-			must = 0                     # people at the curb let a siren by
-		if must == 0:
-			# No room beyond it: then before it. From the line on one goes on.
+		if must == 1:
+			if c.beacon:
+				must = 0                 # people at the curb let a siren by
+			elif c.stopped > Crossings.STAYS and w.over.is_empty():
+				c.gone_by = w.id         # nobody sets out: on they go
+			if c.gone_by == w.id and w.over.is_empty():
+				must = 0
+		if must > 0 and c.v > 4.0 and not w.over.is_empty() and (q[2] - s + c.length) / c.v + 0.8 < w.soonest(q[4]):
+			must = 0                     # through long before they are there
+		# As hard as one brakes for somebody who stands there. For somebody in the road they do what they can.
+		if must == 1 and c.v * c.v > 2.0 * maxf(g, 0.05) * 2.6 * c.grip:
+			must = 0
+		if must > 0:
+			out = minf(out, maxf(0.0, g))
+		elif q[0] - s > -0.3:
+			# No room beyond it for them once whoever is ahead has stopped: then before it. From the line on one goes on.
 			var i := l.cars.find(c) - 1 if c.link.is_empty() and c.lane == l.id else l.cars.size() - 1
 			while i >= 0 and l.cars[i].s <= q[0]:
 				i -= 1
-			if i >= 0 and q[0] - s > -0.3 and l.cars[i].v < 2.5 and l.cars[i].s - l.cars[i].length < q[2] + c.length + GAP:
+			if i >= 0 and l.cars[i].v < 8.0 and l.cars[i].s - l.cars[i].length + l.cars[i].v * l.cars[i].v / 5.0 < q[2] + c.length + GAP + 0.8:
 				out = minf(out, maxf(0.0, g))
-			continue
-		# As hard as one brakes for somebody who stands there, or for somebody who is in the road.
-		if c.v * c.v > 2.0 * maxf(g, 0.05) * ((2.6 if must == 1 else 6.5) * c.grip):
-			if must == 2 and g > 0.0:
-				out = minf(out, g)
-			continue
-		if must == 1:
-			if c.gone_by == w.id:
-				continue
-			if c.stopped > Crossings.STAYS:
-				c.gone_by = w.id         # nobody sets out: on they go
-				continue
-		out = minf(out, maxf(0.0, g))
 	return out
 
 

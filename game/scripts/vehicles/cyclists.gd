@@ -578,9 +578,9 @@ func _think(r: Rider) -> void:
 			if g < -0.3 or g > 40.0:
 				continue
 			var must: int = q[2].wants(r.uid + 500000, q[3])
-			if must == 1 and r.stopped > Crossings.STAYS:
+			if must == 1 and r.stopped > Crossings.STAYS and q[2].over.is_empty():
 				r.gone_by = q[2].id
-			if must == 0 or must == 1 and r.gone_by == q[2].id or r.v * r.v > 2.0 * maxf(g, 0.05) * (2.0 if must == 1 else 3.5) and g > 0.6:
+			if must == 0 or must == 1 and r.gone_by == q[2].id and q[2].over.is_empty() or r.v * r.v > 2.0 * maxf(g, 0.05) * (2.0 if must == 1 else 3.5) and g > 0.6:
 				continue
 			if g < free:
 				free = maxf(g, 0.0)

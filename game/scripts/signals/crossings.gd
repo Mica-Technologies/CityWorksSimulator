@@ -9,8 +9,11 @@ extends Node3D
 
 const DRAW := Signals.DRAW
 const REACH := 170.0                  # m: so far from a player somebody may be at a crossing
+const PAUSE := 4.0                     # s: after somebody has crossed, nobody new sets out for it
+const REST := 9.0                     # s: before somebody presses anew, the cars that waited get to go
 const STAYS := 14.0                   # s: so long a driver waits for somebody who does not set out
-## Out of a hundred drivers those who stop for somebody at the curb: for the signs alone, and while the lamps flash.
+## Out of a hundred drivers those who stop for somebody at the curb: for the signs alone, and while the lamps flash. The longer somebody
+## has stood there the more of them do.
 const SHARE := {"signs": 62, "dark": 30, "flash": 90}
 
 ## One crossing.
@@ -28,6 +31,8 @@ class Walk:
 	var posts: Array[SolarPost] = [] # as long as it is drawn
 	var lamps: ShaderMaterial
 	var pressed := 0.0               # s since the last press
+	var since := 0.0                 # s for which somebody has been waiting
+	var quiet := 60.0                # s since somebody last waited or was in the road
 
 
 	func _init(q: Dictionary) -> void:
@@ -54,9 +59,18 @@ class Walk:
 			soon = soon or how == 1
 		if soon:
 			return 1
-		if waits > 0 and hash(uid * 7919 + id * 131 + fresh) % 100 < int(SHARE["signs" if not beacon else ("flash" if left > 0.0 else "dark")]):
+		if waits > 0 and hash(uid * 7919 + id * 131 + fresh) % 100 < int(SHARE["signs" if not beacon else ("flash" if left > 0.0 else "dark")] + maxf(0.0, since - 12.0) * 2.0):
 			return 1
 		return 0
+
+
+	## In how many seconds the first of those in the road is before this lane: whoever is through by then need not brake.
+	func soonest(o: float) -> float:
+		var out := 99.0
+		for q in over:
+			if _in_way(q, o) > 0:
+				out = minf(out, 0.0 if q.y == 0.0 else maxf(0.0, (o - q.x) * q.y - 1.9) / 1.6)
+		return out
 
 
 	## Whether somebody in the road is before this lane or on the way there: 2, or 1 while they are still on the other side of an island, 0 for not.
@@ -114,6 +128,8 @@ func _process(delta: float) -> void:
 		_look = 0.5
 		refresh()
 	for w in _near:
+		w.quiet += delta
+		w.since = w.since + delta if w.waits > 0 else 0.0
 		if w.left > 0.0:
 			w.pressed += delta
 			w.left = maxf(0.0, w.left - delta)
@@ -156,7 +172,8 @@ func watch() -> void:
 				if p.post != w:
 					continue
 				if p.stage == 1:
-					w.waits += 1
+					if not w.beacon or p.pressed >= 0.0:
+						w.waits += 1
 				elif p.stage == 2:
 					var x := (p.node.position - w.at).dot(w.right)
 					w.over.append(Vector2(x, signf((p.pts[p.cross + 1] - p.pts[p.cross]).dot(w.right))))
@@ -171,6 +188,8 @@ func watch() -> void:
 			elif s < w.half + 0.8 and x > -float(w.d.hl) - 1.6 and x < float(w.d.hr) + 1.6 and (not w.beacon or w.left > 0.0):
 				# Where there is a button, who only passes by does not stop the traffic.
 				w.waits += 1
+		if w.waits + w.over.size() > 0:
+			w.quiet = 0.0
 		if had == 0 and w.waits + w.over.size() > 0:
 			w.fresh += 1
 
