@@ -10,6 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildNetwork, designSignal, width, centre, strip, rightLane, pocket } from './network.mjs';
+import { chooseLefts } from './lefts.mjs';
+import { planLeads, postSigns } from './leads.mjs';
+import { check as checkSignal, checkLead } from './mutcd.mjs';
 import * as bikes from './bikes.mjs';
 import { drawLoops } from './loops.mjs';
 import { findYards, buildGrid, YARD } from './grid.mjs';
@@ -20,6 +23,7 @@ import { layHigh, spreadYards } from './highline.mjs';
 import { dressPoles, clearWires } from './poles.mjs';
 import { columns, COLUMNS } from './pole_prefabs.mjs';
 import { buildWater } from './water.mjs';
+import { findYard, layYard } from './containers.mjs';
 import { layPurple } from './purple.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, cross, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
@@ -41,6 +45,7 @@ import { drawMedians, across } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
 import { planWaters } from './channels.mjs';
 import { backLot, LANE } from './backlots.mjs';
+import { planRiver } from './riverfront.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -263,6 +268,8 @@ for (const n of net.nodes) if (n.ctl !== 'gate') for (const c of n.corners || []
 	});
 }
 // What is laid or put on a lot lies on the land as it is, which by the railroad or a large building is not that of the street.
+// The banks of the river, before anything is laid on them (riverfront.mjs).
+const banks = planRiver({ MAP, net, width, HALF, STEP, NG, HT, sample });
 const land0 = HT.slice(), lieY = (p) => sample(land0, p[0], p[1]);
 for (let k = 0; k < HT.length; k++) if (cover[k] && Math.abs(HT[k] - HR[k]) < 0.6) HT[k] -= 0.45;
 const landY = (x, z) => sample(HT, x, z);
@@ -304,7 +311,7 @@ const put = (name, p, y, front, scale = 1, color = [1, 1, 1], alpha = 1, lie = r
 	const m = [rx * s[0], 0, -fx * s[2], p[0], 0, s[1], 0, y, rz * s[0], 0, -fz2 * s[2], p[1], color[0], color[1], color[2], alpha];
 	// How far the foot is off, for something that does not stand plumb: it is where it belongs at 11 m.
 	if (lean) { m[1] = lean[0] / 11; m[3] -= lean[0]; m[9] = lean[1] / 11; m[11] -= lean[1]; }
-	(c.inst[name] ||= []).push(...(name.startsWith('car_') ? onWheels(m, p, front, lie) : m));
+	(c.inst[name] ||= []).push(...(/^(car_|container)/.test(name) ? onWheels(m, p, front, lie) : m));
 };
 
 // ================================================================ road surfaces
@@ -363,6 +370,7 @@ const band = (e, s0, s1, a, b, mat = 'paint_white', up = 0.012) => {
 };
 
 const drops = new Map();   // kerbs lowered at driveways: edge -> [side, from, to]
+banks?.drops(drops);
 const kerbH = (e, s, side) => {
 	let h = KERB;
 	const dip = (a, b) => { h = Math.min(h, KERB * clamp(Math.max(a - s, s - b) / 1.1, 0, 1) + 0.006); };
@@ -413,7 +421,15 @@ if (fs.existsSync(DPW)) {
 	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
 	lot(m, f, 24, 32, true);
 }
+if (MAP.lefts) {
+	const chosen = chooseLefts(net, roadY, MAP.lefts.protected, { rail: MAP.rail?.x });
+	if (process.argv.includes('--lefts')) for (const a of chosen) console.log(`    ${a.on ? 'protected ' : 'permissive'} ${a.district.padEnd(10)} ${String(a.points).padStart(3)}  ${a.name}: ${a.why.map((w) => w[1]).join('; ') || 'nothing speaks for it'}`);
+}
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
+{
+	const kinds = signals.map((s) => s.approaches.filter((a) => a.leftPhase).map((a) => a.left)).filter((l) => l.length), on = kinds.filter((l) => l.every((k) => k === 'protected'));
+	log(`left turns: ${on.length} of ${kinds.length} signals with a phase for them protected only (${(on.length / (kinds.length || 1) * 100).toFixed(0)}%)`);
+}
 // A mast in a median stands on it: that is as high as the higher edge of the road beside it, and a kerb more.
 for (const s of signals) for (const p of s.poles) if (p.median) {
 	const { e, s: at } = p.median;
@@ -767,6 +783,12 @@ function houseFar(kit, m, f, hw, hd, y, kind) {
 function norm3(v) { const l = Math.hypot(...v); return v.map((x) => x / l); }
 log(`${buildings.length} buildings, ${Object.keys(HOUSES).reduce((n, k) => n + [...chunks.values()].reduce((a, c) => a + (c.inst[k] || []).length / 16, 0), 0)} houses`);
 
+// A small yard of shipping containers in a block that is empty behind its buildings: found here, while the way in can still
+// have its driveway, and laid once the trees stand.
+const depot = MAP.containers ? findYard({ net, want: MAP.containers.near, lot, width, landY: lieY, taken: (e, s, side) => (drops.get(e.id) || []).some(([o, a, b]) => o === side && a < s + 9 && b > s - 9) || !clearOfSigns(e, s, 4.2, 1) }) : null;
+if (MAP.containers && !depot) throw new Error('no room for the yard of containers');
+if (depot) { driveway(depot.e, depot.s, depot.side, 4.2, depot.back + 0.6, 'asphalt'); depot.drive = depot.e.drives.at(-1); log(`containers: a yard behind ${depot.e.name} at ${depot.m.map(Math.round)}, ${depot.fall.toFixed(1)} m from its highest corner to its lowest`); }
+
 // The bus stops come before the paint: nobody parks in them.
 // What is drawn waits on disk from here on, or the squares of a large map would not fit in memory.
 const spill = new Spill(), put_by = (n = 0, every = 1) => { if (n % every === 0) spill.flush(chunks); };
@@ -785,12 +807,13 @@ for (const q of signs) view.watch(q);
 // -------------------------------------------------------------- pavement, kerbs and sidewalks
 const tone = (e) => [e.age, 0];
 for (const e of net.edges) {
-	// Kerbs also bend at driveways.
+	e.st.forEach((q, i) => { q.n = i; });
+	// Kerbs also bend at driveways. The list stays in order: the next one is looked up in it.
 	for (const [, a, b] of drops.get(e.id) || []) for (const s of [a - 1.1, a, b, b + 1.1]) if (s > e.st[0].s + 0.1 && s < e.st[e.st.length - 1].s - 0.1 && !e.st.some((q) => Math.abs(q.s - s) < 0.12)) {
 		const q = stAt(e, s), p = e.path.at(s);
-		e.st.push({ ...q, s, p, r: right(e.path.dir(s)) });
+		e.st.push({ ...q, s, p, r: right(e.path.dir(s)), n: -1 });
+		e.st.sort((a, b) => a.s - b.s);
 	}
-	e.st.sort((a, b) => a.s - b.s);
 	const kerbed = !e.rural && e.cls !== 'ramp' && e.cls !== 'alley';
 	for (let i = 0; i < e.st.length - 1; i++) {
 		const a = e.st[i], b = e.st[i + 1], c = chunkAt(mix(a.p, b.p, 0.5)), S = c.kit.get('asphalt');
@@ -841,7 +864,7 @@ function sideStrips(e, a, b, side, c, kerbed) {
 		const pad = transit?.pad(e, side), t = (s) => Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s || 1))), cut = pad ? [...new Set([0, t(pad[0]), t(pad[1]), 1])].sort((x, y) => x - y) : [0, 1];
 		const p0 = kerbed ? P.k1 : P.g, q0 = kerbed ? Q.k1 : Q.g, along = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
 		for (let i = 0; i < cut.length - 1; i++) {
-			const s = a.s + (b.s - a.s) * (cut[i] + cut[i + 1]) / 2, firm = pad && s > pad[0] && s < pad[1];
+			const s = a.s + (b.s - a.s) * (cut[i] + cut[i + 1]) / 2, firm = (pad && s > pad[0] && s < pad[1]) || banks?.ramped(e, s);
 			face(c.kit.get((paved && walk) || firm ? 'concrete' : 'grass'), along(p0, q0, cut[i]), along(P.v, Q.v, cut[i]), along(P.v, Q.v, cut[i + 1]), along(p0, q0, cut[i + 1]), (paved && walk) || firm ? [0, 0] : bed);
 		}
 	}
@@ -867,7 +890,7 @@ function bridgeDeck(e) {
 				const c = chunkAt(a.p), S = c.kit.get('concrete'), W = e.sec.verge + e.sec.walk + 0.4;
 				for (const side of [1, -1]) {
 					const edge = (q, o, y) => V3(add(q.p, mul(q.r, side * ((side > 0 ? q.hr : q.hl) + W + o))), (side > 0 ? q.yr : q.yl) + y);
-					const n = mul(a.r, side), q = (p0, p1, p2, p3, nn) => { const w = side > 0 ? [p0, p1, p2, p3] : [p1, p0, p3, p2]; S.quad(w[0], w[1], w[2], w[3], w.map((v) => [v[0] + v[2], v[1]]), [0.5, 0], nn); solid(c, w[0], w[1], w[2]); solid(c, w[0], w[2], w[3]); };
+					const n = mul(a.r, side), q = (p0, p1, p2, p3, nn) => { const w = side > 0 ? [p1, p0, p3, p2] : [p0, p1, p2, p3]; S.quad(w[0], w[1], w[2], w[3], w.map((v) => [v[0] + v[2], v[1]]), [0.5, 0], nn); solid(c, w[0], w[1], w[2]); solid(c, w[0], w[2], w[3]); };
 					q(edge(b, 0, 1.15), edge(a, 0, 1.15), edge(a, 0, -1.5), edge(b, 0, -1.5), [n[0], 0, n[1]]);
 					q(edge(a, -0.3, 1.15), edge(b, -0.3, 1.15), edge(b, -0.3, 0), edge(a, -0.3, 0), [-n[0], 0, -n[1]]);
 					q(edge(a, 0, 1.15), edge(b, 0, 1.15), edge(b, -0.3, 1.15), edge(a, -0.3, 1.15), UPN);
@@ -875,10 +898,12 @@ function bridgeDeck(e) {
 				const w = (q, sd) => V3(add(q.p, mul(q.r, sd * ((sd > 0 ? q.hr : q.hl) + W))), (sd > 0 ? q.yr : q.yl) - 1.5);
 				S.quad(w(a, 1), w(b, 1), w(b, -1), w(a, -1), null, [0.5, 0], [0, -1, 0]);
 				const g = landY(a.p[0], a.p[1]);
-				if (k % 4 === 2 && a.yc - g > 4 && Math.abs(fwy.off(a.p)) > 3) {
+				// By the stations the street has of itself, so that a driveway moves no pier.
+				if (a.n >= 0 && a.n % 4 === 2 && !banks?.walked(a.p) && a.yc - g > 4 && Math.abs(fwy.off(a.p)) > 3) {
 					const kit = new Kit(), wd = Math.min(a.hr, a.hl) * 0.8;
 					kit.box([-0.6, 0, -wd], [0.6, a.yc - 1.5 - g + 1, wd], [0.46, 0.45, 0.43], 0.95, 'ut');
 					stamp(c.kit, kit, a.p, g - 1, a.r.map((v) => v));
+					if (banks && Math.abs(a.p[0] - MAP.river.x(a.p[1])) < 100) { const h = (a.yc - 1.5 - g + 1) / 2, d = e.path.dir(a.s); c.boxes.push(a.p[0], g - 1 + h, a.p[1], 0.6, h, wd, Math.atan2(-d[1], d[0])); }
 				}
 			}
 			from = null;
@@ -1243,7 +1268,8 @@ for (const e of net.edges) {
 	// Lamps, poles and trees stand further back at a bus stop: the tail of a bus swings out over the curb as it leaves.
 	const spot = (s, side, o) => { if (o < 1 && transit?.zone(e, s - 4, s + 4, side > 0 ? 0 : 1)) o += 0.9; const w = width(e, s, side), p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (w + o))); return p; };
 	const foot = (s, side) => (e.rural ? 1.6 : 0.6), facing = (s, side) => mul(right(e.path.dir(s)), -side);
-	const free = (s, side, r) => !(e.rail && Math.abs(s - e.rail.s) < 9 + r) && !(e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + r) && !isBridge(e.path.at(s)) && !(e.over || []).some((t) => Math.abs(t - s) < 3 + r);
+	// `dice`: whoever draws from them only where it is free does not count the way into the yard of containers, which clears itself.
+	const free = (s, side, r, dice = false) => !(e.rail && Math.abs(s - e.rail.s) < 9 + r) && !(e.drives || []).some((d) => !(dice && d === depot?.drive) && d.side === side && Math.abs(d.s - s) < d.hw + r) && !isBridge(e.path.at(s)) && !(e.over || []).some((t) => Math.abs(t - s) < 3 + r);
 	const topY = (p) => roadY(p) + (e.rural ? 0 : KERB);
 	/** Where a pole goes that would stand at `s`: a little along the street if it hid a sign there. */
 	const beside = (s, side, o, ok, far = 6) => { const at = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((t) => t * 1.5 <= far).flatMap((t) => [s + t * 1.5, s - t * 1.5]).filter((q) => q >= a - 0.01 && q <= b + 0.01); return at.find((q) => ok(q) && !view.hides(post('pole', spot(q, side, o), topY(spot(q, side, o)), 0.15))) ?? null; };
@@ -1279,7 +1305,7 @@ for (const e of net.edges) {
 		if (ps.length) chains.push({ e, ps });
 	}
 	if (LOOK.avenue) { if (!e.rural && !town) LOOK.avenue(lend, e, a, b, { spot, free, clear, topY }); }
-	else if (!e.rural && !town && e.sec.verge > 0.9) for (const side of [1, -1]) for (let s = a + 12; s < b - 4; s += R.range(16, 34)) if (free(s, side, 2.5) && R() < (D === 'suburb' ? 0.4 : 0.3)) { const p = spot(s, side, e.sec.verge / 2 + 0.15); if (clear(p, 6) && !(chunkAt(p).poles || []).some((q) => dist(q, p) < 5)) tree(p, trees.street, topY(p)); }
+	else if (!e.rural && !town && e.sec.verge > 0.9) for (const side of [1, -1]) for (let s = a + 12; s < b - 4; s += R.range(16, 34)) if (free(s, side, 2.5, true) && R() < (D === 'suburb' ? 0.4 : 0.3)) { const p = spot(s, side, e.sec.verge / 2 + 0.15); if (clear(p, 6) && !(chunkAt(p).poles || []).some((q) => dist(q, p) < 5)) tree(p, trees.street, topY(p)); }
 	if (!e.rural && R() < 0.35 && b > a) { const s = lerp(a, b, 0.5), side = R() < 0.5 ? 1 : -1; if (free(s, side, 1) && !transit?.zone(e, s - 1, s + 1, side > 0 ? 0 : 1)) { put('hydrant', spot(s, side, 0.75), topY(spot(s, side, 0.75)), facing(s, side)); hydrants.push({ e, s, side, p: spot(s, side, 0.75), y: topY(spot(s, side, 0.75)), f: facing(s, side) }); } }
 	if (!e.rural) for (const [s, side] of [[a - 0.5, 1], [b + 0.5, -1]]) if (s > e.st[0].s && s < e.st[e.st.length - 1].s) { const o = side * (width(e, s, side) - 0.36), q = onRoad(e, s, o); put('basin', [q[0], q[2]], q[1], facing(s, side)); }
 	if (R() < 0.55 && e.len > 50) { const s = lerp(a, b, R()), q = onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), R.range(-0.4, 0.4) * e.sec.w + e.sec.w / 2); put('manhole', [q[0], q[2]], q[1], [1, 0]); manholes.push({ e, s: clamp(s, e.st[0].s, e.st[e.st.length - 1].s), q }); }
@@ -1420,6 +1446,16 @@ for (let j = 0; j < NC * 20; j++) for (let i = 0; i < NC * 20; i++) {
 	const p = MAP.trees !== undefined ? MAP.trees : D === 'rural' ? (wood > 0.3 ? 0.62 : 0.03) : D === 'suburb' ? (wood > 0.45 ? 0.5 : 0.1) : ['retail', 'office', 'industrial'].includes(D) ? (wood > 0.56 ? 0.4 : 0.02) : D === 'urban' ? 0.09 : 0.015;
 	if (hash2(i, j, 3) < p && lot([x, z], [1, 0], 1.6, 1.6)) tree([x, z], trees.wood);
 }
+if (depot) {
+	const { m, f, p, back, deep } = depot, r = right(f), inside = (x, z) => { const d = [x - m[0], z - m[1]], u = Math.abs(dot(d, r)), v = dot(d, f); return (u < 40 && Math.abs(v) < 28) || (u < 6.7 && v > 0 && v < 26 + deep + back); };
+	for (const c of chunks.values()) {
+		for (const k of Object.keys(c.inst)) if (/^(tree_|bush)/.test(k)) { const l = c.inst[k], keep = []; for (let i = 0; i < l.length; i += 16) if (!inside(l[i + 3], l[i + 11])) for (let j = 0; j < 16; j++) keep.push(l[i + j]); if (keep.length !== l.length) c.inst[k] = keep; }
+		if (c.far.trees) c.far.trees = c.far.trees.filter(([x, z]) => !inside(x, z));
+	}
+	if (!lot(m, f, 37, 25)) throw new Error('something came to stand where the yard of containers is to be');
+	lot(m, f, 38, 26, true); lot(add(p, mul(f, -(back + deep / 2))), f, 4.2, deep / 2, true);
+	layYard({ ...lend, landY2: lieY, Shape }, { m, f, p, back, deep });
+}
 const wet = (c) => Math.abs((c.i + 0.5) * CHUNK - HALF - riverX((c.j + 0.5) * CHUNK - HALF)) < 330;
 // Their places among the materials of each square; the ground itself comes with `ground`.
 for (const c of chunks.values()) { for (const kit of [c.kit, c.far]) { kit.get('ground'); if (wet(c)) kit.get('water'); } c.far.get('canopy'); }
@@ -1428,9 +1464,10 @@ function ground(c) {
 	const x0 = c.i * CHUNK - HALF, z0 = c.j * CHUNK - HALF, S = c.kit.get('ground'), F = c.far.get('ground');
 	const n = CHUNK / STEP, ids = [];
 	const nrm = (x, z) => { const h = 5, a = landY(x - h, z), b = landY(x + h, z), p = landY(x, z - h), q = landY(x, z + h); return norm3([a - b, 2 * h, p - q]); };
-	const soil = (x, z) => LOOK.soil([x, z], districtAt([x, z]), landAt([x, z]), lend);
+	const plain = (x, z) => LOOK.soil([x, z], districtAt([x, z]), landAt([x, z]), lend), soil = banks ? (x, z) => banks.soil(x, z, plain(x, z)) : plain;
 	for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = x0 + a * STEP, z = z0 + b * STEP; ids.push(S.vert([x, landY(x, z), z], nrm(x, z), [x, z], soil(x, z))); }
 	for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+		if (banks?.cell(x0 + a * STEP, z0 + b * STEP, S, (...t) => solid(c, ...t), soil)) continue;
 		const k = b * (n + 1) + a, q = [k, k + 1, k + n + 2, k + n + 1].map((v) => ids[v]);
 		S.tri(q[0], q[1], q[2]); S.tri(q[0], q[2], q[3]);
 		const P = q.map((v) => S.v.slice(v * 10, v * 10 + 3));
@@ -1440,7 +1477,7 @@ function ground(c) {
 	const m = 8, fi = [];
 	for (let b = 0; b <= m; b++) for (let a = 0; a <= m; a++) { const x = x0 + a * CHUNK / m, z = z0 + b * CHUNK / m, r = Math.max(landY(x, z), Math.abs(landY(x, z) - roadY([x, z])) < 0.6 ? roadY([x, z]) - 0.1 : -99); fi.push(F.vert([x, r, z], nrm(x, z), [x, z], soil(x, z))); }
 	for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const k = b * (m + 1) + a; F.tri(fi[k], fi[k + 1], fi[k + m + 2]); F.tri(fi[k], fi[k + m + 2], fi[k + m + 1]); }
-	if (wet(c)) for (const kit of [c.kit, c.far]) kit.get('water').quad([x0, WATER, z0], [x0 + CHUNK, WATER, z0], [x0 + CHUNK, WATER, z0 + CHUNK], [x0, WATER, z0 + CHUNK], null, [0, 0], UPN);
+	if (banks) { if (wet(c)) for (const kit of [c.kit, c.far]) banks.water(x0, z0, CHUNK, kit, kit === c.far); } else if (wet(c)) for (const kit of [c.kit, c.far]) kit.get('water').quad([x0, WATER, z0], [x0 + CHUNK, WATER, z0], [x0 + CHUNK, WATER, z0 + CHUNK], [x0, WATER, z0 + CHUNK], null, [0, 0], UPN);
 	// Far trees are lumps: enough of them to keep the woods full.
 	const T = c.far.trees || [];
 	delete c.far.trees;
@@ -1491,6 +1528,25 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.fonts
 }
 if (grid) clearWires({ G: grid.data, squares: () => chunks.values(), signals, put, log });
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
+if (banks) {
+	banks.ready(landY, (x, z) => { for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) { const i = oi(x + a), j = oi(z + b); if (i >= 0 && j >= 0 && i < NO && j < NO && occ[j * NO + i] === 2) return true; } return false; });
+	banks.draw({ net, width, put, chunkAt, solid, roadY, occ, oi, NO, stamp, log, rail, cars: CARS, paint: PAINT, chunks, isBridge, holes: metro?.holes || [], stAt, profile, KERB });
+	if (grid) banks.lights(grid);
+}
+{
+	// The last things to go up: what people need who walk before the green.
+	const leads = planLeads(signals, net, premises.filter((p) => /school|hospital/.test(p.plan)).map((p) => [p.origin[0], p.origin[2]]), { ground: roadY, taken: (p, r) => stands(p, r) || view.hides(post('signal pedestal', p, roadY(p) + KERB, 0.06)), keep: parkCtx.keep });
+	const z = signing.SIGNS['R10-11'], inSight = (p, y, f) => !view.hides(post('sign_post', p, y, 0.04)) && !view.hides(slab('R10-11', p, y, f, z.w / 2, 0.02, 2.53 - z.h / 2, 2.53 + z.h / 2));
+	// What stands between a sign and its drivers: poles, posts and lamps along the way they come.
+	const before = (p, f) => [...new Set([0, 20, 40, 60, 80].map((d) => chunkAt(add(p, mul(f, d)))))].flatMap((c) => Object.keys(c.inst).filter((k) => (UPRIGHT.test(k) || k.startsWith('park_')) && !k.startsWith('tree_')).flatMap((k) => { const l = c.inst[k], out = []; for (let i = 0; i < l.length; i += 16) out.push(post(k, [l[i + 3], l[i + 11]], l[i + 7], k.startsWith('light_') ? 0.1 : 0.17)); return out; }));
+	const plain = (p, y, f) => !view.blocked({ code: 'R10-11', p, f, y, up: 2.53, w: z.w, h: z.h }, before(p, f));
+	const [n, none] = postSigns(leads, { net, width, roadY, KERB, inSight, plain, watch: (p, y, f, where) => view.watch({ code: 'R10-11', p, f, y, up: 2.53, w: z.w, h: z.h, where }), put, label: (p, y, f, t) => chunkAt(p).labels.push({ k: 'bike', t, p: [p[0], y, p[1]].map(r2), f: f.map(r3) }), taken: stands, keep: parkCtx.keep });
+	if (none.length) throw new Error(`no room for NO TURN ON RED: ${none.join('; ')}`);
+	const found = leads.flatMap(([s]) => { const legs = net.nodes[s.node].legs; return [...checkSignal({ ...s, legs }, net.pack), ...checkLead(s, legs)]; }), bad = found.filter((f) => f.level === 'must');
+	log(`walks ahead of the green: ${leads.length} of ${signals.length} signals, ${n} signs against turns on red; MUTCD ${JSON.stringify(found.map((f) => `${f.level} ${f.rule}`))}`);
+	for (const f of process.argv.includes('--all') ? found : bad) console.log('   ', f.level, f.rule, f.text);
+	if (bad.length) process.exit(2);
+}
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
 	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
@@ -1619,6 +1675,7 @@ const world = {
 		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.at)), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk, signs: ahead(x) })),
 	} : null,
 	...(waters ? { waters: waters.data() } : {}),
+	...(banks ? { riverwalk: banks.data() } : {}),
 	...(spurs.length ? { spurs: spurs.map((t) => ({ name: t.name, cars: t.cars, pts: Array.from({ length: (t.rail.b - t.rail.a) / 10 + 1 }, (_, k) => t.rail.a + k * 10).flatMap((s) => { const q = t.rail.at(s); return [r2(q[0]), r2(t.railY(s)), r2(q[1])]; }), crossings: t.crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(t.railY(x.at)), r2(x.p[1])], signs: ahead(x) })) })) } : {}),
 };
 const regionBytes = writeRegions(OUT, world);
@@ -1640,6 +1697,7 @@ for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
 }
 const stroke = (p, w, c) => { const r = Math.max(0.5, w * mk / 2), X = (p[0] + HALF) * mk, Y = (p[1] + HALF) * mk; for (let j = Math.floor(Y - r); j <= Y + r; j++) for (let i = Math.floor(X - r); i <= X + r; i++) if (i >= 0 && j >= 0 && i < M && j < M && Math.hypot(i - X, j - Y) <= r + 0.3) img.set(c, (j * M + i) * 3); };
 waters?.paint(stroke);
+banks?.paint(stroke);
 for (const b of buildings) stroke(b.p, 18, [176, 168, 158]);
 if (MAP.freeway) for (let z = fwy.a; z < fwy.b; z += 3) stroke(fwy.at(z), 40, [222, 150, 84]);
 const MW = { main: 26, major: 26, minor: 20, collector: 16, core: 13, side: 11, industrial: 12, local: 9, alley: 5, ramp: 12 };

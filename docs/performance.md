@@ -368,6 +368,14 @@ road makes every number another one.
 Times mean little on a busy computer. Look at the load first, run before and after in turn more than once, and believe a
 difference only when it is larger than the one between two runs of the same code.
 
+## Shipping containers
+
+Mesa Quieta has 80,000, up to 970 in a square. Each square draws its own at once, all sizes and paints, with the frame, the folds, the
+lettering and the rust in the shader: 100 triangles each near by and 10 farther off. Only those within 13 m of you (8 m on Medium,
+none on Low), 30 at most, have real folds and hinges (1,700 triangles), and they share one more draw (`game/scripts/world/containers.gd`).
+In five views of its container yards that is 12 to 20% fewer triangles than the plain boxes of before on Low, but 3% more in the one
+from far off, and 24 to 45% fewer on High.
+
 ## Hydrants
 
 A hydrant is 326 triangles in Merrimack and 323 in Mesa Quieta, about 70 from afar, and one draw to a square like before. All makes,

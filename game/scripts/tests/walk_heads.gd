@@ -255,6 +255,8 @@ func _find(kind: String, colour: String) -> Array:
 func _rules() -> void:
 	var n := 0
 	var speak := 0
+	var early := 0            # beside a walk that comes on before the green
+	var early_speak := 0
 	var wrong := []
 	for s in game.signals.sites:
 		for pj in s.d.peds.size():
@@ -269,13 +271,20 @@ func _rules() -> void:
 				wrong.append("%s %d points the wrong way" % [s.d.name, pj])
 			if b != PushButtons.at(s.id, s.d, pj):
 				wrong.append("%s %d changes" % [s.d.name, pj])
+			var lead: bool = s.d.phases[str(int(s.d.peds[pj].phase))].has("lead")
+			early += int(lead)
 			if b.kind in PushButtons.SPEAKS:
 				speak += 1
+				early_speak += int(lead)
 				if PushButtons.crowded(s.d, pj):
 					wrong.append("%s %d speaks beside another" % [s.d.name, pj])
 	t.ok(wrong.is_empty(), "every button is right: %d are not, %s" % [wrong.size(), wrong.slice(0, 4)])
-	print("push buttons: %d, of which %d speak" % [n, speak])
-	t.ok(n > 0 and speak > n / 20 and speak < n * 2 / 5, "the ones that speak are the fewer: %d of %d" % [speak, n])
+	print("push buttons: %d, of which %d speak; %d at an early walk, of which %d speak" % [n, speak, early, early_speak])
+	t.ok(early_speak == early, "at an early walk every button speaks, or who listens for the traffic never hears of it: %d of %d" % [early_speak, early])
+	if game.signals.sites.any(func(s: SignalSite) -> bool: return s.d.style == "west"):
+		return      # out there all of them speak
+	t.ok(n > 0 and speak - early_speak > (n - early) / 20 and speak - early_speak < (n - early) * 2 / 5, "the ones that speak are the fewer elsewhere: %d of %d" % [speak - early_speak, n - early])
+	t.ok(speak < n / 2, "and in the whole city: %d of %d" % [speak, n])
 
 
 func _button(s: SignalSite, pj: int, name_: String) -> void:

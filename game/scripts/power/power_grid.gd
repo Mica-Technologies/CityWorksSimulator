@@ -668,8 +668,13 @@ func _lamp(i: int, at: Transform3D, q: Array) -> OmniLight3D:
 	l.position = at.origin + (at.basis.z * -0.4 + Vector3(0, -0.45, 0) if int(q[2]) < 2 else Vector3(0, 0.4, 0))
 	l.omni_range = h[4]
 	l.omni_attenuation = 1.1
+	# The low lamps of a walk through a park light their own piece of it, with the dark between them.
+	var park := int(lights[i * LIGHT + 8]) < 0
+	if park:
+		l.omni_range = 14.0
+		l.omni_attenuation = 1.6
 	var full: Color = h[6]
-	var power: float = h[5]
+	var power: float = h[5] * (2.2 if park else 1.0)
 	var wrong: int = q[3]
 	l.light_energy = power * (0.22 if wrong == DIM else 1.0)
 	l.light_color = Color(0.45, 0.30, 1.0) if wrong == VIOLET else Color(full.r, full.g * 1.07, full.b * 1.25).clamp()
