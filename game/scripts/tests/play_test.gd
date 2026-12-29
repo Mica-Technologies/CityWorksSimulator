@@ -546,7 +546,7 @@ func _walk_5() -> void: await _walk(5)
 
 ## Does what the walk-through says, and nothing else, for every kind of call and both controllers.
 func _walk(n: int) -> void:
-	var kinds := Jobs.KINDS.keys()
+	var kinds := Jobs.KINDS.keys() + Jobs.ORDERS.keys()
 	for i in kinds.size():
 		if i % 6 != n or (GameState.args.has("only") and GameState.args.only != kinds[i]):
 			continue
@@ -1059,7 +1059,9 @@ func _obey(st: Dictionary) -> void:
 					if at.distance_to(cab) > 6.0:
 						break
 			else:
-				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[j.site.dead_lamps()[0]].head)
+				# An order has nothing that is dead before it begins: there it is the next bulb.
+				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
+				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
 				var q: Array = j.site.d.heads[hi].h
 				h = Vector3(q[0], 0, q[1])
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0

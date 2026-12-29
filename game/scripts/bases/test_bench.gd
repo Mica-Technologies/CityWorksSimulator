@@ -23,7 +23,7 @@ const FAULTS := {
 	"relay": {"normal": "no contact in normal", "flash": "no contact in flash", "weld": "contacts are welded"},
 	"contactor": {"open": "doesn't pull in"}, "surge": {"short": "burned through, trips the breaker", "dead": "used up"},
 	"detector_card": {"dead": "doesn't see the car", "stuck": "calls with no car"}, "evp_card": {"dead": "no answer to TEST"}, "bbs": {"dead": "31 volts, one battery is dead"}, "rail_relay": {"open": "doesn't close"},
-	"led": {"dead": "no light", "dim": "less than half the light", "nocount": "no numbers", "count": "countdown ends too soon"},
+	"led": {"dead": "no light", "dim": "less than half the light", "few": "some of its LEDs are out", "part": "a good part of it stays dark", "nocount": "no numbers", "count": "countdown ends too soon"},
 }
 
 var signals: Signals

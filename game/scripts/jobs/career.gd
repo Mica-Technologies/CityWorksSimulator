@@ -14,7 +14,7 @@ const OVERTIME := 1.0             # dollars a minute, charged to the shop
 const RUSH := 60.0
 const DAYS := ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 ## A fault that has begun: [what it becomes, what the report calls it].
-const FLAWS := {"weak": "ls_open", "dim": "led", "drift": "clock", "det": "det_card"}
+const FLAWS := {"weak": "ls_open", "dim": "led", "few": "led_part", "drift": "clock", "det": "det_card"}
 
 var game: Game
 var now := START                  # minutes since the first Monday began
@@ -116,8 +116,23 @@ func _grow(s: SignalSite, yes := true) -> void:
 		can.append("drift")
 	if Jobs.suits("det_card", s):
 		can.append("det")
+	if Jobs.suits("led_part", s):
+		can.append("few")
 	c.flaw = can[_rng.randi() % can.size()]
 	c.fails = day() + _rng.randi_range(2, 9)
+	if c.flaw == "few":
+		c.lamp = LampKind.first_to_go(s)
+		_fade(s)
+
+
+## A module that is losing its LEDs shows it in the street, a few more of them every day. One that somebody has changed
+## on the way is no trouble anymore.
+func _fade(s: SignalSite) -> void:
+	var c: Dictionary = care.get(s.id, {})
+	if c.get("flaw", "") == "few" and s.leds.has(int(c.get("lamp", -1))):
+		c.flaw = ""
+		c.fails = -1
+	s.losing = {int(c.lamp): clampi(6 - (int(c.fails) - day()), 1, 5)} if c.get("flaw", "") == "few" and c.has("lamp") else {}
 
 
 # ---------------------------------------------------------------- the clock
@@ -185,6 +200,7 @@ func when(at: float) -> String:
 # ---------------------------------------------------------------- inspections
 
 func inspection(s: SignalSite) -> Dictionary:
+	_fade(s)
 	return {"kind": "inspect", "site": s, "title": "Inspection", "text": "Routine inspection. The last one was %d days ago." % roundi(wear(s) * EVERY), "limit": 40, "pay": 190.0, "deeds": [], "started": false, "info": {"seen": {}, "flaw": care[s.id].flaw if care.has(s.id) else ""}}
 
 
@@ -204,6 +220,7 @@ func _done(r: Dictionary) -> void:
 				c.fails = -1
 			elif c.flaw != "":
 				c.fails = day() + _rng.randi_range(1, 2)
+			_fade(r.site)
 		standing = clampf(standing + 1.0, 0.0, 100.0)
 	else:
 		today.calls += 1
@@ -259,6 +276,7 @@ func sleep() -> Dictionary:
 			var c: Dictionary = care[s.id]
 			c.wear = minf(2.0, c.wear + 1.0 / EVERY)
 			_grow(s, _rng.randf() < 0.10)
+			_fade(s)
 			if game.jobs._busy(s) or game.jobs.open.size() >= 7:
 				continue
 			if c.flaw != "" and c.fails >= 0 and c.fails <= day() + k + 1:
@@ -271,6 +289,7 @@ func sleep() -> Dictionary:
 			# Only now is the small fault a big one. With no room on the board it waits for another night.
 			if b[2].has("flaw"):
 				b[2].flaw = ""
+				_fade(b[1])
 	var ring := on_call and _rng.randf() < 0.6
 	if not ring:
 		return {}
@@ -289,7 +308,7 @@ func sleep() -> Dictionary:
 
 
 func _any(s: SignalSite) -> String:
-	var ids := Jobs.kinds().keys().filter(func(k: String) -> bool: return Jobs.kinds()[k][4] <= game.jobs.level() and Jobs.kinds()[k][4] < 3 and Jobs.suits(k, s))
+	var ids := Jobs.kinds().keys().filter(func(k: String) -> bool: return k not in Jobs.ORDERS and Jobs.kinds()[k][4] <= game.jobs.level() and Jobs.kinds()[k][4] < 3 and Jobs.suits(k, s))
 	return ids[_rng.randi() % ids.size()]
 
 
@@ -346,6 +365,8 @@ func unpack(d: Dictionary) -> void:
 	for k: String in d.get("care", {}):
 		var c: Dictionary = d.care[k]
 		care[int(k)] = {"wear": float(c.wear), "flaw": str(c.flaw), "fails": int(c.fails)}
+		if c.has("lamp"):
+			care[int(k)].lamp = int(c.lamp)
 	orders = []
 	for o: Dictionary in d.get("orders", []):
 		if Kit.PARTS.has(o.type):
@@ -378,3 +399,4 @@ func _relight(d: Dictionary) -> void:
 				s.leds[int(i)] = true
 		if was != s.leds.size():
 			GameState.remake.emit(s)
+		_fade(s)

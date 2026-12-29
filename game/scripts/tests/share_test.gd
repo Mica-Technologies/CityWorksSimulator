@@ -537,6 +537,18 @@ func _signals(dir: String) -> void:
 	old.aps[1] = true
 	var fitted: Dictionary = _wire(Share.site(old))
 	ok(Fit.site(other, fitted) and Share.into_site(other, fitted) and other.aps.has(1), "a button that speaks and was put in later is there for the others, and drawn")
+	# One changes bulbs for LEDs and an LED module has begun to go: the other has the very same lamps.
+	var olds: Array = world.signals.filter(func(d: Dictionary) -> bool: return LampKind.next_head(SignalSite.new(d, 36000.0)) >= 0)
+	var here := SignalSite.new(olds[0], 36000.0)
+	var there := SignalSite.new(olds[0], 36000.0)
+	var bulbs_ := LampKind.bulbs(here, LampKind.next_head(here))
+	for i in bulbs_:
+		here.leds[i] = true
+	here.losing[LampKind.first_to_go(here)] = 3
+	var changed: Dictionary = _wire(Share.site(here))
+	var alike := func() -> bool: return range(here.lamps.size()).all(func(i: int) -> bool: return LampKind.code(here, i) == LampKind.code(there, i))
+	ok(not bulbs_.is_empty() and not alike.call(), "%d bulbs are changed here, and not there yet" % bulbs_.size())
+	ok(Fit.site(there, changed) and Share.into_site(there, changed) and alike.call(), "then both see the same lamps, and the signal is drawn again")
 	ok(whole == 12, "every signal as it really is is let in: %d of 12" % whole)
 	# What is there only at times: a car over a loop, a loop that is broken, a late bus. It comes, and it goes again.
 	var busy := SignalSite.new(world.signals[0], 36000.0)

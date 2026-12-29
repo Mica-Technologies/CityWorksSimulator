@@ -30,6 +30,7 @@ var under := 0.0:
 var snowing := 0.0                  # how hard: 0 is not at all. The snow itself is Winter's
 var slush := 0.0                    # how wet melting snow keeps the ground
 var _snow_shown := 0.0
+var wind := Wind.new(self)
 var _sun := DirectionalLight3D.new()
 var _mat := ShaderMaterial.new()
 var _rain := GPUParticles3D.new()
@@ -84,6 +85,7 @@ func _ready() -> void:
 	add_child(_sun)
 	add_child(_rain_sound)
 	add_child(_thunder)
+	add_child(wind)
 	_make_rain()
 	apply_settings()
 	GameState.changed.connect(apply_settings)
@@ -218,6 +220,7 @@ func _kind() -> float:
 func settle() -> void:
 	wetness = 1.0 if weather >= RAIN else (0.55 if drizzling() else 0.0)
 	_mist = fog_now()
+	wind.settle()
 	refresh()
 
 
