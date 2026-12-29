@@ -1038,7 +1038,12 @@ func _think(c: Car) -> void:
 				gap = g
 				lead_v = 0.0
 			if g < 90.0:
-				_change(c, l, l.left if l.left >= 0 and not closed.has(l.left) else l.right)
+				# Until it opens a turn lane runs along the lane beside it, and whoever went over to it would drive on into what
+				# closes that one. So only when there is no other.
+				var over := l.left
+				if over < 0 or closed.has(over) or l.right >= 0 and c.s < lane(over).starts:
+					over = l.right
+				_change(c, l, over)
 		if rule:
 			var g := rule.gap(c, rule.at(c))
 			if g < 900.0 and g + GAP - 0.4 < gap:
