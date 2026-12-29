@@ -364,7 +364,7 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 		var col: Color = {"R": RED, "Y": YELLOW, "G": GREEN}[shapes[i][0]]
 		_visor(kit, c, look.visor, shade, LENS, null if look.get("empty", false) else lenses, col, first + i, hit and broken == "visor")
 		if hit and broken == "crack":
-			_crack(kit, c)
+			crack(kit, c)
 		for x: float in [-1.0, 1.0]:
 			for y: float in [-0.10, 0.10]:
 				# The lugs of the hinges and latches, a wing nut on each latch, and the tabs that hold the visor.
@@ -386,7 +386,7 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 
 
 ## A cracked lens: thin dark lines from where something hit it.
-static func _crack(kit: Dictionary, c: Transform3D) -> void:
+static func crack(kit: Dictionary, c: Transform3D) -> void:
 	var from := Vector2(0.03, 0.02)
 	for k in 6:
 		var a := TAU * k / 6.0 + 0.3 * sin(k * 2.7)

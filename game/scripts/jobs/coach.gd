@@ -17,6 +17,7 @@ const LESSONS := {
 	"wires": ["All flash: load switch or field wire", "They look the same from the monitor. How to tell them apart.", "splice"],
 	"dark": ["Dark: a breaker that trips", "Finding a wire on ground.", "ground"],
 	"bucket": ["A light out", "Truck, cones and bucket.", "led"],
+	"head": ["A broken signal head", "Lowering the old one, and hanging, wiring and aiming the new one.", "head"],
 	"timing": ["Yellow too short", "Checking the timing and changing it at the panel.", "yellow"],
 	"detection": ["Never get a green", "Loops and detector cards.", "det_card"],
 	"preempt": ["Railroad preemption", "The wire between a crossing and a signal, and what a broken one does.", "rail_stuck"],
@@ -74,6 +75,8 @@ const TELLS := {
 	"relamp": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
 	"relamp_all": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
+	"head": "The timing was right and the wires were good. The housing itself was broken, and no module or bolt mends that. It takes a new head, the same as the old one.",
+	"walk_head": "The timing was right and the wires were good. The box itself was broken, and no module mends that. It takes a new one.",
 	"button_dead": "Pressing it brought no call. The voltage was there at the button and didn't drop when it was pressed, so the wire was good and the contact wasn't.",
 	"button_wire": "The cabinet sent out its voltage for the buttons, and none of it got to this one. The button itself was fine.",
 	"button_stuck": "The PED CALL row showed a call all the time, with nobody at the button. The voltage only came back with that button's wire off.",
@@ -344,7 +347,7 @@ func _make() -> void:
 	if game.jobs.mended(_job) and s.dead_lamps().is_empty() and s.fallen.is_empty() and Jobs._parts_in(s.cab):
 		for pj: int in s.unhooked:
 			_add("hook", false, ["unhook", "view:button:%d" % pj], "Hook this button's wire back up.", "Until then nobody can call the walk with it.")
-		if _job.kind in Jobs.ORDERS:
+		if _job.info.has("lamps"):
 			_new_lights()
 		_finish(s, s.cab)
 		return
@@ -907,9 +910,13 @@ func _new_lights() -> void:
 		if not game.player.perch.is_empty():
 			_add("down", false, ["lower"], "Come down.")
 		_open()
-		_add("after", false, ["look", "cab:mmu"], "Read the monitor.", "LEDs draw very little current. A load switch or a monitor that has only ever known bulbs can take a dark light for a lit one, or the other way around. MONITOR OK now means they get along.")
+		if _job.kind in HeadSwap.KINDS:
+			_lights_back()
+		_add("after", false, ["look", "cab:mmu"], "Read the monitor.", "The lights have been off their wires. MONITOR OK means every channel feeds what it should again." if _job.kind in HeadSwap.KINDS else "LEDs draw very little current. A load switch or a monitor that has only ever known bulbs can take a dark light for a lit one, or the other way around. MONITOR OK now means they get along.")
 	# Nobody else may come along to ask for a walk.
 	var s: SignalSite = _job.site
+	if not seen[0][1] and (s.cab.mode != Cabinet.NORMAL or s.ctl.state != Controller.RUN):
+		_add("run", false, ["wait", "view:near"], "Wait for the signal to run again.", "It flashes for a few seconds as it starts. A button does nothing until it runs.")
 	for i: int in _job.info.lamps:
 		var l_ := s.lamps[i]
 		if l_.head >= 0 or l_.section != 1 or _job.info.seen.has(i) or not s.d.peds[-1 - l_.head].get("button", false):
@@ -925,6 +932,84 @@ func _turned(s: SignalSite, _c: Cabinet) -> void:
 	_reach(_view().head_at[hi], "head")
 	_up(hi)
 	_add("fix", false, ["hold", "view:head:%d" % hi], "Turn it back to face its own approach, and tighten it.", "Point at the top edge of its housing, above the lenses.")
+
+
+func _walk_head(s: SignalSite, c: Cabinet) -> void:
+	_head(s, c)
+
+
+## The old head down, and the new one up. The signal flashes meanwhile and the wires to it are off in the cabinet.
+func _head(s: SignalSite, c: Cabinet) -> void:
+	var h: int = _job.info.hurt.head
+	var at := "view:" + HeadSwap.name_of(h)
+	var st: int = s.broken[h].stage if s.broken.has(h) else -1
+	var want := HeadSwap.right(s, h)
+	var part: String = HeadSwap.PARTS[want.type]
+	var bad := HeadSwap.misfit(s, h)
+	_read("see", at, "Find the broken %s." % ("signal head" if h >= 0 else "walk signal"), {
+		"visor": "Its visor is torn. Without one the sun washes the light out, and drivers from the side can see it.", "door": "The door that holds its lens hangs open. Rain gets in, and the next truck can shake it off.",
+		"crack": "It's cracked through. Water gets in, and pieces come down on the road.", "tilt": "It's hanging by what's left of its bolts. That can come down."}[_job.info.hurt.what] + " The housing can't be mended up there. The whole head gets changed.", "The housing is broken. It needs a new head.")
+	_read("note", at, "Write down what kind it is.", "The new one has to match: %s." % HeadSwap.describe(want), "It takes %s." % HeadSwap.describe(want))
+	var chs := HeadSwap.channels(s, h)
+	if HeadSwap.live(s, h):
+		_open()
+		_add("flash", c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on FLASH.", "Drivers get a flashing light to go by while this head is gone. If it ran, one street would be without a signal.")
+		for ch in chs:
+			_add("lift", c.lifted.has(ch), ["hold", "cab:terms/%d" % ch], "Lift the field wires of channel %d." % ch, "In flash the wires to that head still carry 120 volts. With them off here, they're dead up there. The other heads on this channel go dark too, so don't take longer than you need.")
+	if bad and st < 0:
+		_read("misfit", at, "This isn't the right one.", "It should be: %s. It has to come down again." % HeadSwap.describe(want))
+	if st >= 0 or bad:
+		var have := Kit.carried.any(func(k: Dictionary) -> bool: return k.type == part and k.new and _fits(k, want))
+		if not have and Kit.carried.size() >= Kit.CARRY:
+			_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You need room for the new head.")
+		if not have and int(Kit.stock.get(part, 0)) <= 0:
+			_read("none", "truck:bins", "There's no such head left on the truck.", "Order one at the parts bins, or on the tablet. A courier brings it today.")
+		_add("fetch", have, ["fetch", "truck:bins", part, want], "Get the new head from the truck: %s." % Kit.low(part), "Ask for it the way you wrote it down: %s." % HeadSwap.describe(want))
+	if h >= 0:
+		_reach(_view().head_at[h], "head")
+		_up(h)
+	if st == HeadSwap.HUNG or bad and st < 0:
+		_add("unwire", false, ["hold", at], "Take its wires off.", "Open the back of the top section. Every wire goes to its own terminal, and they're marked by color.")
+	elif st == HeadSwap.LOOSE:
+		_add("lower", false, ["hold", at], "Unbolt it and lower it to the truck.", "Tie the rope on before you take the last bolt out. It weighs as much as a big dog.")
+	elif st == HeadSwap.GONE:
+		_add("hang", false, ["hold", at], "Hang the new head on the bracket.", "Leave the bolts a little loose. You aim it later.")
+	elif s.fresh.has(h):
+		_wires(s, h)
+		_add("aim", absf(HeadSwap.off(s, h)) < 0.01, ["hold", at], "Aim it and tighten the bolts.", "It should face the drivers who wait for it, and no one else." if h >= 0 else "It should face the people across the street.")
+
+
+func _fits(k: Dictionary, want: Dictionary) -> bool:
+	return HeadSwap.clean(k.get("spec"), want.type) == want
+
+
+## Each wire to its own light, from the top.
+func _wires(s: SignalSite, h: int) -> void:
+	var w: Array = s.fresh[h].wires
+	var on := HeadSwap.lamps(s, h)
+	for k in w.size():
+		if w[k] >= 0 and w[k] != k:
+			_add("cross", false, ["hold", "view:mod:%d" % on[k]], "Take the %s wire off again." % HeadSwap.wire(s, h, w[k]), "It's on the wrong light. The cabinet would never notice, but every driver would.")
+			return
+	for k in w.size():
+		if w[k] < 0:
+			var it := HeadSwap.wire(s, h, k)
+			_add("pick%d" % k, HeadSwap.held(s, h) == k, ["use", "view:mod:%d" % on[k]], "Pick the %s wire." % it)
+			_add("join%d" % k, false, ["hold", "view:mod:%d" % on[k]], "Join the %s wire." % it, "Each one goes to the light it's named for, from the top down. Crossed wires show the wrong color, and nothing in the cabinet can tell.")
+			return
+
+
+## The wires go back on in the cabinet before anything can be seen lit.
+func _lights_back() -> void:
+	var c: Cabinet = _job.site.cab
+	for ch: int in c.lifted:
+		_add("land", false, ["hold", "cab:terms/%d" % ch], "Reconnect the field wires of channel %d." % ch, "Do it while the signal is still in flash.")
+	for k: String in ["main", "signal"]:
+		_add("brk", c.breaker[k], ["use", "cab:breaker:" + k], "Turn the %s breaker on." % k.to_upper())
+	_add("sw", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on AUTO.", "It runs again, and you can see the new head work.")
+	if c.m_state == Cabinet.M_FAULT and c.fault in Cabinet.LATCHED:
+		_look_mmu("Read the monitor before you clear it.", "It tripped while the wires were off.")
+		_add("reset", false, ["use", "cab:mmu/reset"], "Press RESET on the monitor.")
 
 
 func _button_dead(s: SignalSite, _c: Cabinet) -> void:

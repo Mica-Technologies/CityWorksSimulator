@@ -15,6 +15,8 @@ static var PARTS := {
 	"led_red_ball": ["Red ball LED module", 62, 3], "led_yellow_ball": ["Yellow ball LED module", 66, 2], "led_green_ball": ["Green ball LED module", 78, 3],
 	"led_red_arrow": ["Red arrow LED module", 64, 2], "led_yellow_arrow": ["Yellow arrow LED module", 66, 2], "led_green_arrow": ["Green arrow LED module", 72, 2],
 	"led_red_bike": ["Red bicycle LED module", 74, 1], "led_yellow_bike": ["Yellow bicycle LED module", 74, 1], "led_green_bike": ["Green bicycle LED module", 82, 1],
+	"head_ball": ["Round-lens signal head", 340, 2], "head_arrow": ["Left arrow signal head", 360, 1], "head_five": ["Five-light signal head", 560, 1], "head_four": ["Four-arrow signal head", 470, 1],
+	"head_flash_left": ["Flashing left arrow signal head", 380, 1], "head_flash_right": ["Flashing right arrow signal head", 380, 1], "head_walk": ["Walk signal head", 290, 1],
 	"ped_module": ["Pedestrian LED module", 140, 2], "push_button": ["Pedestrian push button", 95, 2], "splice": ["Splice kit", 12, 6], "filter": ["Air filter", 9, 6],
 }
 const KEYS := ["No. 2 cabinet key", "Police panel key", "P-17 padlock key"]
@@ -91,11 +93,14 @@ static func title(item: Dictionary) -> String:
 	return PARTS[item.type][0] + ("" if item.new else (" (taken out)" if not item.has("tested") else (" (tested, good)" if item.tested else " (tested, bad)")))
 
 
-static func load_up(type: String) -> bool:
+## `spec`: how a signal head was asked for, see HeadSwap.
+static func load_up(type: String, spec := {}) -> bool:
 	if carried.size() >= CARRY or stock.get(type, 0) <= 0:
 		return false
 	stock[type] -= 1
 	carried.append({"type": type, "new": true, "bad": {}})
+	if HeadSwap.type_of(type) != "":
+		carried[-1].spec = HeadSwap.clean(spec, HeadSwap.type_of(type))
 	chosen = carried.size() - 1
 	return true
 

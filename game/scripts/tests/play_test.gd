@@ -1015,7 +1015,7 @@ func _obey(st: Dictionary) -> void:
 		"key": game.signals.cabs[game.jobs.active.site.id].panel.key(id.get_slice("/", 1))
 		"fetch":
 			if st.act.size() > 2:
-				ok(Kit.load_up(st.act[2]), "takes a %s" % st.act[2])
+				ok(Kit.load_up(st.act[2], st.act[3] if st.act.size() > 3 else {}), "takes a %s" % st.act[2])
 			else:
 				Kit.put_back(0)
 		"cones":
@@ -1057,7 +1057,7 @@ func _obey(st: Dictionary) -> void:
 			else:
 				# An order has nothing that is dead before it begins: there it is the next bulb.
 				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
-				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
+				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else j.info.hurt.head if j.kind == "head" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
 				var q: Array = j.site.d.heads[hi].h
 				h = Vector3(q[0], 0, q[1])
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0

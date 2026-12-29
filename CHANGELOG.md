@@ -21,6 +21,10 @@ What has landed since the fourth pre-release.
   you get another one
 - **From bulbs to LEDs:** a new kind of work order for signal technicians. Change one head from light bulbs to LEDs, or a whole
   signal. The modules are on the truck, and the signal keeps its LEDs from then on, also the ones you finished if you give up halfway
+- **Broken signal heads:** a truck, a storm or plain old age can tear a visor, crack a lens or knock a signal loose, and then it
+  takes a new head. Lower the old one, get one from the truck that matches it, hang it, join its wires and aim it. Get a wire
+  wrong and it shows the wrong color, and the cabinet won't tell you. Walk signals break too. The new head stays, clean and bright among
+  the older ones
 - **LEDs that fail in part:** a signal light can lose some of its LEDs and stay on, with a dark patch, a bite out of the rim or
   whole rows missing. The cabinet doesn't notice, but drivers do. It starts small and grows over days, so you may spot it on
   an inspection before anybody calls

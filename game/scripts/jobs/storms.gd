@@ -152,7 +152,7 @@ func _step(d: float) -> void:
 	if active.damage > 0.0:
 		active.damage -= d
 		if active.damage <= 0.0:
-			_damage(["turned", "controller_dead", "splice"][_rng.randi() % 3], "")
+			_damage(["turned", "head", "controller_dead", "splice"][_rng.randi() % 4], "")
 
 
 func _restore(a: Dictionary) -> void:
