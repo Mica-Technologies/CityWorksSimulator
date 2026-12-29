@@ -62,6 +62,14 @@ func _ready() -> void:
 		var at := Vector3(s.at[0], 0, s.at[2])
 		if s.has("place"):
 			at = main.premises.find(s.place).at(s.at[0], 0, s.at[2])
+		# "out": how far around the power is off, in metres.
+		if main.world.grid:
+			var g: PowerGrid = main.world.grid
+			g.set_out("shot", [], g.within([Vector4(at.x, at.z, s.out, 1.0)]) if s.has("out") else [])
+			for q in main.signals.sites:
+				q.cab.utility = not g.cut_off(q.at)
+				if not q.cab.battery.is_empty():
+					q.cab.battery.left = q.cab.battery.cap if q.cab.utility else 0.0
 		main.focus_on(at)
 		main.world.refresh()
 		var t := Time.get_ticks_msec()
