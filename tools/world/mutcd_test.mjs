@@ -2,7 +2,8 @@
 //   node tools/world/mutcd_test.mjs
 // A broken Standard has to come back as `must`, broken Guidance as `should`, and the good ones as nothing.
 // `house` is Guidance that stops the build all the same, and says that it is.
-import { check, kinematic, HOUSE } from './mutcd.mjs';
+import { check, checkLead, kinematic, HOUSE } from './mutcd.mjs';
+import { leadFor } from './leads.mjs';
 import * as signs from './signs.mjs';
 import * as parking from './parking.mjs';
 import { width, centre } from './network.mjs';
@@ -74,6 +75,24 @@ on('a button in line with its crosswalk', 'must', '4I.05', (s) => { s.poles[1].p
 on('a pole in front of the ramp', 'should', '4A.07', (s) => { s.poles[1].p[2] = 8.2; });
 on('a stop line 2 ft from the crosswalk', 'should', '3B.19', (s) => { s.legs[0].e.ends[0].stop = 10.6; });
 on('a crosswalk 5 ft wide', 'must', '3C.03', (s) => { s.legs[0].e.ends[0].xw = [8.5, 10]; });
+
+/** The same signal where people walk over the street to the right, 4 s before the cars that would turn into it. */
+const early = (what, rule, change) => {
+	const s = signal(), legs = [{ moves: { R: 1 } }, { moves: {} }];
+	Object.assign(s.approaches[0], { moves: 'TR', ntor: true });
+	Object.assign(s, { crosswalks: [{ leg: 1, phase: 2, a: [8, 0, 5], b: [8, 0, -5], w: 3, len: 10 }], peds: [{ leg: 1, phase: 2, pole: 1, face: [0, 1], button: true }] });
+	for (const k of [2, 6]) s.phases[k] = { ...s.phases[2], walk: 7, fdw: 10, lead: 4 };
+	change(s);
+	expect(what, checkLead(s, legs), rule && 'house', rule);
+};
+early('an early walk', null, () => {});
+early('an early walk of 2 s', '4I.06', (s) => { s.phases[2].lead = s.phases[6].lead = 2; });
+early('a walk that is over before the green', '4I.06', (s) => { s.phases[2].lead = s.phases[6].lead = 8; });
+early('an early walk that the cars across do not wait for', '4I.06', (s) => { delete s.phases[6].lead; });
+early('turns on red into an early walk', '2B.60', (s) => { s.approaches[0].ntor = false; });
+early('an early walk nobody can hear of', '4I.06', (s) => { s.peds[0].button = false; });
+n++;
+if (leadFor(8) !== 3 || leadFor(20) !== 5 || leadFor(39) !== 7) { bad++; console.log('FAIL  the length of an early walk by the length of its crosswalk'); }
 
 /** Two streets of 400 m that meet at an all-way stop, one of them over a railroad, with the plan the builder makes. */
 const town = () => {

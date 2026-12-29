@@ -127,6 +127,8 @@ for (const [p, n] of [['downtown', 5], ['blocked', 3], ['corner', 1], ['flash', 
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
 for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'flag', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0], ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
 jobs.push(['hydrants', ['--fixed-fps', '30', '--', '--auto=hydrants']]);
+// The yards of shipping containers, their numbers and what is drawn of them.
+jobs.push(['containers', ['res://scenes/containers_test.tscn', '--', '--test']]);
 jobs.push(['world', ['res://scenes/world_test.tscn', '--', '--test']]);
 jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--test']]);
 jobs.push(['sweep', ['res://scenes/sweep_test.tscn', '--', '--test']]);
@@ -146,6 +148,7 @@ jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
 for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 jobs.push(['sweep_officer', ['--', '--auto=sweep_officer']]);
 jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
+jobs.push(['strollers', ['res://scenes/strollers_test.tscn', '--', '--test']]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
 const DRY = path.join(root, '.tmp', 'dry');
 jobs.push(['dry', ['res://scenes/dry_test.tscn', '--', '--test', '--map=testdry', `--maps=${DRY}`]]);
@@ -236,6 +239,7 @@ jobs.push(['play-police-crash-near', ['--', '--auto=police_b', '--only=crash', '
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
 // Careers of the first pre-release, each left in the middle of a job.
+jobs.push(['old-saves-lefts', ['res://scenes/lefts_saves_test.tscn', '--', '--test']]);
 jobs.push(['old-saves-first', ['--fixed-fps', '30', '--', '--auto=resume', '--old']]);
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
 if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
@@ -251,7 +255,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers']) add(n, jobs.find(([j]) => j === n)[1]);
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {
@@ -328,6 +332,9 @@ const todo = lots[share - 1].jobs;
 if (todo.some(([n]) => n === 'world-testlook' || n === 'maps') && !done.some((r) => r.name === 'map-testlook')) await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] });
 // Nothing in it lies over open air or runs above the road.
 if (todo.some(([n]) => n === 'world-testlook')) await run('map-ground', [path.join(root, 'tools/world/ground_check.mjs'), path.join(TOWN, 'testlook'), ...(process.env.CI ? [path.join(root, 'game/maps/merrimack')] : [])], { program: process.execPath, before: [] });
+// The walks along the river are whole, dry and clear. A city built here before it had them is older than this check; GitHub's never is.
+const city = path.join(root, 'game/maps/merrimack');
+if (todo.some(([n]) => n === 'world-testlook') && (process.env.CI || (fs.existsSync(path.join(city, 'world.json')) && fs.readFileSync(path.join(city, 'world.json'), 'utf8').includes('"riverwalk"')))) await run('map-river', [path.join(root, 'tools/world/river_check.mjs'), city, '--must'], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] })
 	&& await run('map-pack', [path.join(root, 'tools/pack_map.mjs'), 'testflat', '0.0.1', `--from=${path.join(TOWN, 'testflat')}`, `--to=${path.join(root, '.tmp/packs/testflat.citymap')}`], { program: process.execPath, before: [] })
 	// GitHub builds the city from what is there. The one in a working folder may be older, so it is left out here.

@@ -477,10 +477,24 @@ export default {
 	seed: 603,
 	half: HALF,
 	makePlan, districtAt, hill,
+	// Optional: the share of the signals with a phase for lefts where a left goes on a green arrow only. See lefts.mjs.
+	lefts: { protected: 0.5 },
 	// Optional: a north-south river and freeway, each a line x(z) with a half width.
 	river: { x: riverX, half: RIVER_HALF, water: 40, bed: 35.5, bank: 46.4 },
+	// Optional: what is made of its banks (tools/world/riverfront.mjs). The walks run `between` two bridges, on the side of the
+	// `mills` between two others paved and, where `walls` says so, on top of one; `front` is the street in front of the mills.
+	riverfront: {
+		between: ['Webster Street', 'Mill City Avenue'], mills: ['Bridge Street', 'Mill City Avenue'], main: 'Elm Street',
+		walls: [[-1480, -940], [130, 860], [1500, 1990]], front: (z) => lerp(0, riverX(z) + 84, 0.66),
+		park: { z: 330, drive: [-284, 307], lot: [138, 307] }, overlooks: [[1, -1720], [1, -760], [1, 1180], [-1, -1240], [-1, -420], [-1, 640], [-1, 1500], [-1, -2700]],
+		// Where a way comes to a street far from a signal or a corner.
+		crossings: [[-563.1, -3300], [-707.1, -3300], [-651.3, -2200], [-795.3, -2200], [-399.8, 0], [-580.8, 0], [-582.7, 2200], [-726.7, 2200], [-299.3, 602.2], [-42, 1182.5]],
+		rapids: [{ z: -190, long: 55, stones: 150 }], islands: [{ z: -1960, long: 62, off: -14, wide: 11 }, { z: 1330, long: 40, off: 12, wide: 8 }],
+	},
 	// Optional: a north-south railroad, a line x(z). It crosses every street it meets on the level.
 	rail: { x: railX, name: 'Boston & Merrimack' },
+	// Optional: a small yard of shipping containers in an industrial block, as level and as close to `near` as there is room.
+	containers: { near: [-1700, 2900] },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
 	// Optional: flashers over the busier crossings that have STOP signs: how many, and how many of those on a mast arm. See beacons.mjs.
 	beacons: { count: 13, arms: 3 },

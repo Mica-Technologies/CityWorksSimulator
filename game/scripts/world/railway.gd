@@ -84,6 +84,8 @@ func _spur(q: Dictionary) -> void:
 			var n := MeshInstance3D.new()
 			n.mesh = _mesh(kind, i % 4)
 			n.visibility_range_end = 900.0
+			if kind == "flat":
+				_load(n, int(row[0]) + i)
 			n.transform = Transform3D(Basis.looking_at(a - b, Vector3.UP), (a + b) * 0.5)
 			add_child(n)
 			var body := StaticBody3D.new()
@@ -151,6 +153,8 @@ func send(i: int, kind := "", secs := 44.0, way := 0, made := 0) -> Dictionary:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _mesh(k, _rng.randi() % 4)
 		n.add_child(mi)
+		if k == "flat":
+			_load(n, made + t.cars.size())
 		var b := AnimatableBody3D.new()
 		b.sync_to_physics = false
 		b.collision_layer = 2
@@ -543,6 +547,25 @@ func _post(at: Vector3, h: Vector3) -> Node3D:
 
 # ---------------------------------------------------------------- what runs on it
 
+## What a flat car carries: a long container or two short ones. The same number loads it the same way on every computer.
+static func _load(on: Node3D, number: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = number * 7919 + 13
+	var short := r.randf() < 0.45
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = ContainerShape.of(ContainerShape.PLAIN)
+	mm.instance_count = 2 if short else 1
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, PI * (r.randi() % 2)), Vector3(0, 1.26, (i * 2 - 1) * 3.067 if short else 0.0)))
+		mm.set_instance_color(i, Containers.some(r, Containers.SHORT if short else 0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 900.0
+	on.add_child(mmi)
+
+
 static func _mesh(kind: String, shade: int) -> ArrayMesh:
 	var key := "%s%d" % [kind, shade if kind in ["boxcar", "hopper", "tank"] else 0]
 	if _meshes.has(key):
@@ -642,10 +665,5 @@ static func _mesh(kind: String, shade: int) -> ArrayMesh:
 			rings = 0
 		"flat":
 			Vehicles.block(kit, "col:4a3a2c", Vector3(-1.45, 0.95, -l + 0.2), Vector3(1.45, 1.25, l - 0.2))
-			for q: Array in [[-l + 0.7, "col:7c2f22"], [0.35, "col:2d5f86"]]:
-				Vehicles.block(kit, q[1], Vector3(-1.22, 1.27, q[0]), Vector3(1.22, 3.86, q[0] + l - 1.2))
-				for s: float in [-1.0, 1.0]:
-					for i in 11:
-						Vehicles.block(kit, q[1], Vector3(s * 1.23 - 0.03, 1.3, q[0] + 0.25 + i * 0.7), Vector3(s * 1.23 + 0.03, 3.8, q[0] + 0.45 + i * 0.7))
 	_meshes[key] = Vehicles.commit(kit)
 	return _meshes[key]

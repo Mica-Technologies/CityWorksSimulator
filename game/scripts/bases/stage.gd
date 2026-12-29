@@ -73,6 +73,20 @@ func stand(name: String, x: float, z: float, yaw: float, size: Vector3, y := 0.0
 	stood.append([name, Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(x, y, z)), size])
 
 
+## A 20 ft shipping container used as a store, its doors at -Z: its paint by the names in data/containers.json, its number and
+## whose it was. The same shape as those in the city's yards.
+func container(x: float, z: float, yaw: float, paint: String, number: int, owner_ := 0) -> void:
+	var size := Vector3(2.44, 2.6, 6.06)
+	var n := Containers.one(Containers.color(paint, owner_, number, Containers.SHORT | Containers.NAMED))
+	n.name = "Container"
+	n.position = place.at(x, 0, z)
+	n.rotation.y = deg_to_rad(yaw)
+	root.add_child(n)
+	draws += 1
+	block(x, z, yaw, size)
+	stood.append(["container", Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(x, 0, z)), size])
+
+
 func block(x: float, z: float, yaw: float, size: Vector3, y := 0.0) -> void:
 	var s := CollisionShape3D.new()
 	var b := BoxShape3D.new()
