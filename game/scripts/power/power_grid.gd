@@ -20,6 +20,7 @@ const HEADS := [
 	["Old Mill Globe 100", true, 100, 0.0, 22.0, 9.5, Color(1.0, 0.68, 0.12)],
 	["Old Mill Globe LED", false, 42, 0.0, 22.0, 7.0, Color(1.0, 0.88, 0.72)],
 	["Brundholt Yardkeeper 400", true, 400, 0.0, 38.0, 18.0, Color(1.0, 0.67, 0.10)],
+	["Lumenaut Sundial 30", false, 30, 0.0, 26.0, 7.0, Color(1.0, 0.93, 0.82)],      # on the sun and a battery: see tools/world/solar_lights.mjs
 ]
 
 var world: World

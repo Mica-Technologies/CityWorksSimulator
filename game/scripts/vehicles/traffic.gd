@@ -2253,7 +2253,7 @@ func _another_way(c: Car, l: Lane) -> void:
 	if not _full(l.next[c.want], c):
 		return
 	for i in l.next.size():
-		if i != c.want and not _full(l.next[i], c) and not barred(l.next[i].to):
+		if i != c.want and not _full(l.next[i], c) and not barred(l.next[i].to) and not shut(l.next[i]):
 			c.want = i
 			return
 

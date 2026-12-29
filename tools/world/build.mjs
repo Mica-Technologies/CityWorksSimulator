@@ -49,6 +49,7 @@ import { landmarks } from './landmarks.mjs';
 import { planWaters } from './channels.mjs';
 import { backLot, LANE } from './backlots.mjs';
 import { planRiver } from './riverfront.mjs';
+import { solarLights } from './solar_lights.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -1575,6 +1576,13 @@ if (banks) {
 	banks.draw({ net, width, put, chunkAt, solid, roadY, occ, oi, NO, stamp, log, rail, cars: CARS, paint: PAINT, chunks, isBridge, holes: metro?.holes || [], stAt, profile, KERB });
 	if (grid) banks.lights(grid);
 }
+// Behind all other lights, whose numbers stay.
+if (grid && MAP.power?.solar) solarLights({
+	net, G: grid.data, width, roadY, put, log,
+	solid: (p, y) => chunkAt(p).boxes.push(p[0], y + 3, p[1], 0.1, 3, 0.1, 0),
+	room: (e, s, side, p) => !isBridge(p) && occ[oi(p[1]) * NO + oi(p[0])] !== 2 && clear(p, 4) && !hydrants.some((h) => dist(h.p, p) < 4) && !(e.rail && Math.abs(s - e.rail.s) < 20) && !(e.over || []).some((t) => Math.abs(t - s) < 12)
+		&& !(e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + 3) && !view.hides(post('pole', p, roadY(p), 0.1)),
+});
 {
 	// What people need who walk before the green. It goes up among all that stands already.
 	const leads = planLeads(signals, net, premises.filter((p) => /school|hospital/.test(p.plan)).map((p) => [p.origin[0], p.origin[2]]), { ground: roadY, taken: (p, r) => stands(p, r) || view.hides(post('signal pedestal', p, roadY(p) + KERB, 0.06)), keep: parkCtx.keep });

@@ -42,7 +42,7 @@ func _pick(n: int, ok: Callable, at: Callable) -> int:
 
 
 func _light(ok: Callable) -> int:
-	return _pick(g.n_lights, func(i: int) -> bool: return g.fault[i] == PowerGrid.OK and g.head(i) != 6 and not g.is_out(g.light_tx(i)) and not t.moved.has(i) and ok.call(i) and can_light(i), g.light_at)
+	return _pick(g.n_lights, func(i: int) -> bool: return g.fault[i] == PowerGrid.OK and g.head(i) < 6 and not g.is_out(g.light_tx(i)) and not t.moved.has(i) and ok.call(i) and can_light(i), g.light_at)
 
 
 ## A light that a bucket truck can work on.
@@ -93,6 +93,9 @@ func place(j: Dictionary) -> void:
 		return
 	if HighLine.KINDS.has(j.kind):
 		HighLine.place(self, j)
+		return
+	if StreetLed.KINDS.has(j.kind):
+		StreetLed.place(self, j)
 		return
 	var i := -1
 	match j.kind:
@@ -348,6 +351,9 @@ func begin(j: Dictionary) -> void:
 	if j.has("high"):
 		HighLine.begin(self, j)
 		return
+	if StreetLed.KINDS.has(j.kind):
+		StreetLed.begin(self, j)
+		return
 	call("_begin_" + str(j.kind), j)
 
 
@@ -365,6 +371,9 @@ func build(j: Dictionary) -> void:
 		return
 	if j.has("high"):
 		HighLine.build(self, j)
+		return
+	if StreetLed.KINDS.has(j.kind):
+		StreetLed.build(self, j)
 		return
 	call("_build_" + str(j.kind), j)
 
@@ -420,7 +429,7 @@ func _cell_piece() -> void:
 
 
 func _eye_at(i: int) -> Vector3:
-	return [Vector3(0, 0.17, -0.2), Vector3(0, 0.1, -0.3), Vector3(0, 0.055, -0.17), Vector3(0, 0.045, -0.44), Vector3(0, 0.80, 0), Vector3(0, 0.80, 0), Vector3(0, 0.05, -0.05)][g.head(i)]
+	return [Vector3(0, 0.17, -0.2), Vector3(0, 0.1, -0.3), Vector3(0, 0.055, -0.17), Vector3(0, 0.045, -0.44), Vector3(0, 0.80, 0), Vector3(0, 0.80, 0), Vector3(0, 0.05, -0.05), Vector3(0, 0.05, -0.2)][g.head(i)]
 
 
 func _mend(id: String, on: String, hint: String, do: String, part: String, why: String, check: String) -> Dictionary:

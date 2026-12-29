@@ -3,6 +3,7 @@
 import { Kit, made, STEEL, WOOD_UP, WOOD_LYING, SHINGLES } from './mesh.mjs';
 import { rng } from './util.mjs';
 import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
+import { SOLAR } from './solar_lights.mjs';
 import { poles, FAR } from './pole_prefabs.mjs';
 import { riverProps } from './river_props.mjs';
 import { BOXES } from './containers.mjs';
@@ -375,6 +376,7 @@ const only = (MAP) => ({
 	...line(MAP),
 	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
 	...(MAP?.power?.underground ? BURIED : {}),
+	...(MAP?.power?.solar ? SOLAR : {}),
 	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, ['pole_steel']) } : {}),
 	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault, pump_station: pumpStation } : {}),
 	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
