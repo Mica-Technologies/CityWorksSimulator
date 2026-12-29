@@ -18,8 +18,12 @@ const PED := 0.205
 static var _mats := {}
 
 
+## With "~" after its name it is the one for what swings in the wind: see Wind.
 static func mat(key: String) -> Material:
 	if _mats.has(key):
+		return _mats[key]
+	if key.ends_with("~"):
+		_mats[key] = Wind.moving(mat(key.trim_suffix("~")))
 		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.roughness = 0.5
@@ -145,9 +149,9 @@ static func _painted(key: String, shader: String, color: Color, chalk: Color, pr
 
 
 ## What draws the lenses of a signal: one for each signal, which is told what is lit.
-static func lenses_of() -> ShaderMaterial:
+static func lenses_of(hung := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/lens.gdshader")
+	m.shader = load("res://shaders/lens%s.gdshader" % ("_hung" if hung else ""))
 	m.set_shader_parameter("symbols", load(WalkSymbols.PICTURE))
 	return m
 
@@ -204,11 +208,43 @@ static func surfaces(kit: Dictionary) -> Array:
 	return out
 
 
+## Several of these lists as one, so that things that were drawn apart still cost one draw for each material.
+static func joined(lists: Array) -> Array:
+	var by := {}
+	for list: Array in lists:
+		for q: Array in list:
+			if not by.has(q[0]):
+				by[q[0]] = [q[0], q[1].duplicate(), {} if q[2].is_empty() else {FINE: q[2][FINE]}, q[3]]
+				continue
+			var to: Array = by[q[0]]
+			var from: int = to[1][Mesh.ARRAY_VERTEX].size()
+			var near: PackedInt32Array = to[1][Mesh.ARRAY_INDEX]
+			if not to[2].is_empty() or not q[2].is_empty():
+				# One of them may have no simpler version. It is then drawn as it is from afar too.
+				var far: PackedInt32Array = near.duplicate() if to[2].is_empty() else to[2][FINE]
+				far.append_array(moved(q[1][Mesh.ARRAY_INDEX] if q[2].is_empty() else q[2][FINE], from))
+				to[2] = {FINE: far}
+				to[3] = far.size() / 3
+			near.append_array(moved(q[1][Mesh.ARRAY_INDEX], from))
+			for i in Mesh.ARRAY_MAX:
+				if i != Mesh.ARRAY_INDEX and to[1][i] != null:
+					to[1][i].append_array(q[1][i])
+			to[1][Mesh.ARRAY_INDEX] = near
+	return by.values()
+
+
+static func moved(idx: PackedInt32Array, by: int) -> PackedInt32Array:
+	var out := idx.duplicate()
+	for i in out.size():
+		out[i] += by
+	return out
+
+
 static func mesh_of(from: Array) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	var lods := []
 	for q: Array in from:
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1], [], q[2])
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1], [], q[2], Wind.FORMAT if q[1][Mesh.ARRAY_CUSTOM1] != null else 0)
 		m.surface_set_material(m.get_surface_count() - 1, mat(q[0]))
 		lods.append([] if q[2].is_empty() else [[FINE, q[3]]])
 	# For the count of what is drawn: see shots.gd.
@@ -289,6 +325,7 @@ static func layout(type: String) -> Array[Vector2]:
 		"beacon": return [Vector2.ZERO]
 		"bike20", "bike10":
 			s = 0.262 if type == "bike20" else 0.142
+		"oneR", "oneY": return [Vector2.ZERO]
 		"fya4": return [Vector2(0, 1.5 * s), Vector2(0, 0.5 * s), Vector2(0, -0.5 * s), Vector2(0, -1.5 * s)]
 		"doghouse": return [Vector2(0, s), Vector2(0.5 * s, 0), Vector2(0.5 * s, -s), Vector2(-0.5 * s, 0), Vector2(-0.5 * s, -s)]
 	return [Vector2(0, s), Vector2(0, 0), Vector2(0, -s)]

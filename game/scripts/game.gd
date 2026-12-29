@@ -885,6 +885,10 @@ func _process(delta: float) -> void:
 		return
 	var p := truck.global_position if player.truck else player.global_position
 	main.focus_on(p, -player.cam.global_basis.z)
+	Wind.people.assign([player.global_position])
+	for m: Mate in Party.mates.values():
+		if is_instance_valid(m):
+			Wind.people.append(m.place())
 	strollers.hour = main.sky.hour
 	strollers.raining = peds.raining
 	strollers.near(p, delta)

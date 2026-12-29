@@ -13,6 +13,7 @@ import { Path } from './util.mjs';
 import { sight, post as pole, slab, round, girth, check as seen } from './sight.mjs';
 import * as names from './names.mjs';
 import { lettering } from './transit.mjs';
+import * as beacons from './beacons.mjs';
 import { prefabs } from './prefabs.mjs';
 import { styleOf } from './styles.mjs';
 
@@ -366,6 +367,50 @@ for (const word of ['SCHOOL', 'BUS', 'STOP', 'ONLY']) for (const way of [0, 1]) 
 	const lost = all.slice(8, -8).filter((w) => w < 0.09).length, thick = all.filter((w) => w > 0.24).length * 0.005, turned = parts.some(([a, b, l, r]) => b <= a || r((a + b) / 2) <= l((a + b) / 2));
 	n++; if (lost || turned || (/[SCHOLBPT]/.test(c) && thick < 0.25)) { bad++; console.log(`FAIL  the ${c} of ${word} (${i}), way ${way}: ${lost} gaps, bars of ${thick.toFixed(2)} m`); }
 }
+
+// ---------------------------------------------------------------- flashers over a STOP sign
+/** Two streets that cross, one of 35 mph that goes on and one that stops, with four heads under one hanger in the middle. */
+const flasher = (allway = false) => {
+	const legs = [['northbound', [0, -1]], ['eastbound', [1, 0]], ['southbound', [0, 1]], ['westbound', [-1, 0]]];
+	const approaches = legs.map(([bound, heading], leg) => ({ leg, bound, heading, stop: [-heading[0] * 8, 0, -heading[1] * 8], mph: 35, stops: allway || leg % 2 === 1, lanes: [{ o: 1.7 }] }));
+	return {
+		name: 'Test Street at Trial Avenue', rate: 55, lit: 0.5, approaches,
+		poles: [{ p: [-9, 0, -9] }, { p: [9, 0, 9] }],
+		hangers: [{ on: [0, 6.2, 0], drop: 0.7, faces: approaches.map((a) => ({ leg: a.leg, c: a.stops ? 'R' : 'Y', circuit: a.stops ? 1 : 0, size: 12 })) }],
+	};
+};
+const over = (what, level, rule, change, allway = false, ctx = {}) => { const b = flasher(allway); change(b); expect(what, beacons.check(b, ctx), level, rule); };
+expect('a good flasher over a street that stops', beacons.check(flasher()));
+expect('a good flasher over an all-way stop', beacons.check(flasher(true)));
+const face = (b, leg) => b.hangers[0].faces.find((f) => f.leg === leg);
+over('yellow at an all-way stop', 'must', '4S.02', (b) => { face(b, 0).c = 'Y'; }, true);
+over('yellow all round an all-way stop', 'must', '4S.02', (b) => { for (const f of b.hangers[0].faces) f.c = 'Y'; }, true);
+over('yellow toward a street that stops', 'must', '4S.02', (b) => { face(b, 1).c = 'Y'; });
+over('red toward a street that does not stop', 'must', '4S.02', (b) => { face(b, 0).c = 'R'; });
+over('red where the STOP sign is missing', 'must', '4S.02', () => {}, true, { stops: (leg) => leg !== 2 });
+over('yellow toward two streets that cross', 'must', '4S.02', (b) => { b.approaches[1].stops = false; face(b, 1).c = 'Y'; });
+over('an approach without a face', 'must', '4S.02', (b) => { b.hangers[0].faces.pop(); });
+over('green on a flasher', 'must', '4S.02', (b) => { face(b, 0).c = 'G'; });
+over('red and yellow toward one approach', 'must', '4S.02', (b) => { b.hangers[0].faces.push({ leg: 1, c: 'Y', circuit: 0, size: 12 }); });
+const second = (circuit, down = 0) => (b) => { const [x, y, z] = b.hangers[0].on; b.hangers.push({ on: [x, y - down, z - 1.6], drop: 0.7, faces: [{ leg: 1, c: 'R', circuit, size: 12 }] }); };
+over('two reds side by side in turn', 'must', '4S.02', second(0));
+over('two reds side by side together', null, null, second(1));
+over('two reds one over the other in turn', null, null, second(0, -0.7));
+over('a flasher at a signal', 'must', '4S.02', () => {}, false, { control: 'signal' });
+over('45 flashes a minute', 'must', '4S.01', (b) => { b.rate = 45; });
+over('65 flashes a minute', 'must', '4S.01', (b) => { b.rate = 65; });
+over('lit for a third of the time', 'must', '4S.01', (b) => { b.lit = 0.33; });
+over('lit for three quarters of it', 'must', '4S.01', (b) => { b.lit = 0.75; });
+over('lit for two thirds of it', null, null, (b) => { b.lit = 2 / 3; });
+over('a lens of 10 in', 'must', '4S.01', (b) => { face(b, 0).size = 10; });
+over('an 8 in lens on a street of 35 mph', null, null, (b) => { face(b, 0).size = 8; });
+over('an 8 in lens on a street of 45 mph', 'should', '4S.02', (b) => { b.approaches[0].mph = 45; face(b, 0).size = 8; });
+over('an 8 in lens 130 ft on', 'must', '4S.02', (b) => { b.approaches[0].stop[2] = 130 * FT; face(b, 0).size = 8; });
+over('heads 14 ft over the road', 'must', '4D.09', (b) => { b.hangers[0].on[1] = 14 * FT + 0.7 + beacons.HALF; });
+over('heads far too high', 'should', '4D.09', (b) => { b.hangers[0].on[1] = 9; for (const a of b.approaches) a.stop = [-a.heading[0] * 14, 0, -a.heading[1] * 14]; });
+over('a head far beside its lane', 'should', '4D.07', (b) => { for (const a of b.approaches) a.lanes = [{ o: 6 }]; });
+over('a head behind the stop line', 'must', '4S.02', (b) => { b.approaches[0].stop[2] = -1; });
+over('a pole in the road', 'must', '4S.02', () => {}, false, { paved: (p) => (p[0] < 0 ? 0.4 : -1) });
 
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

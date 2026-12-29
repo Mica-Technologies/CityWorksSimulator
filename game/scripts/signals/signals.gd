@@ -127,6 +127,11 @@ func _take_turns(upto: int) -> void:
 			_run(s)
 
 
+## How long ago the last tenth of a second began, for whoever wants the time finer than that.
+func since() -> float:
+	return _acc
+
+
 ## One tenth of a second for everything awake, at once.
 func step() -> void:
 	clock = fposmod(clock + 0.1, 86400.0)
@@ -279,7 +284,8 @@ func _rebuild() -> void:
 	for s: SignalSite in l:
 		if not views.has(s.id):
 			continue
-		views[s.id].queue_free()
-		var v := SiteView.new(s)
+		var before: SiteView = views[s.id]
+		before.queue_free()
+		var v := SiteView.new(s, false, before)
 		add_child(v)
 		views[s.id] = v
