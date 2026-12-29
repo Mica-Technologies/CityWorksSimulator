@@ -79,12 +79,14 @@ func _ready() -> void:
 	signals.setup(world.net, sky.hour * 3600.0)
 	school_zones = SchoolZones.new()
 	add_child(school_zones)
-	school_zones.setup(world.net)
+	school_zones.setup(world.net, signals)
 	Boot.mark("signals")
 	loading.say("Laying out the traffic", 0.46)
 	traffic = Traffic.new()
 	traffic.foci = foci
 	add_child(traffic)
+	traffic.zoned = school_zones.stretches()
+	traffic.schools = school_zones
 	traffic.setup(world.net, signals)
 	Boot.mark("traffic")
 	Boot.breathe()

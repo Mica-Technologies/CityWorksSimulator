@@ -1,7 +1,7 @@
 class_name Look
 extends RefCounted
 ## What one person looks like: age, build, face, hair and clothes, all from one number, so that the same number
-## is always the same person.
+## is always the same person. One below zero is a child on the way to school or home.
 
 const SKIN := ["f3d3bd", "e8bfa2", "dcae8c", "cf9c78", "b98058", "9a6643", "7a4c30", "5a3623", "452a1d"]
 const HAIR := ["15110f", "241812", "3a2617", "553720", "7b5230", "a37a48", "c9a468", "6e3319", "8f4322"]
@@ -44,7 +44,23 @@ static func of(seed_: int, role := "") -> Look:
 	var k := Look.new()
 	k.r.seed = hash("person %d" % seed_)
 	k._draw(role)
+	if seed_ < 0 and role == "":
+		k._pupil(seed_)
 	return k
+
+
+func _pupil(n: int) -> void:
+	age = 0.0
+	tall = 0.74 + 0.03 * (-n % 6)
+	heavy = clampf(heavy, -0.9, 0.3)
+	beard = 0.0
+	glasses = -n % 7 == 0
+	carry = "pack"
+	if hat not in ["", "beanie"]:
+		hat = ""
+	if hair_style in ["none", "ring", "bun", "scarf"]:
+		hair_style = "short"
+	gait.stoop = 0.0
 
 
 func _pick(list: Array) -> Variant:

@@ -61,6 +61,10 @@ serves all; a table says where each goes. Makers' names are invented.
 
 **School zones.** A post with a solar panel, a battery and one or two amber lights stands at each end of a school's street (`SchoolZones`).
 The post itself knows nothing of schools (`SolarKit`), so other lights that run on their own power can use it.
+`SchoolDays` works out weekends, holidays, early release and the bells from the number of the day alone, so all players have the same
+without a word between them, and both ends flash by the one clock. Traffic slows for what drivers see: a way through a zone is slow while its own
+beacon flashes, and at no other time. Drivers ease off well ahead of it. While children come and go, small groups of them walk and
+cross near the school. They count toward the most people there may be.
 
 **Equipment.** A map picks its set (`equipment`, see [maps.md](maps.md#signal-hardware-by-region)). `SignalGear` puts the words of
 the set in place where they are shown, so jobs, coach and guide are written once. A call that only one set can have is in

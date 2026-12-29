@@ -1477,7 +1477,21 @@
 			"world.json.schools[].kind: string",
 			"world.json.schools[].mph: number",
 			"world.json.schools[].name: string",
+			"world.json.schools[].node: number",
 			"world.json.schools[].street: string",
+			"world.json.schools[].walks: list",
+			"world.json.schools[].walks[].a: list",
+			"world.json.schools[].walks[].a[]: number",
+			"world.json.schools[].walks[].b: list",
+			"world.json.schools[].walks[].b[]: number",
+			"world.json.schools[].walks[].on: list",
+			"world.json.schools[].walks[].on[]: list",
+			"world.json.schools[].walks[].on[][]: list",
+			"world.json.schools[].walks[].on[][][]: list",
+			"world.json.schools[].walks[].on[][][][]: number",
+			"world.json.schools[].walks[].w: number",
+			"world.json.schools[].walks[].wide: number",
+			"world.json.schools[].walks[]: table",
 			"world.json.schools[].ways: list",
 			"world.json.schools[].ways[].beacon.f: list",
 			"world.json.schools[].ways[].beacon.f[]: number",
@@ -2482,5 +2496,5 @@
 			"world.json: table"
 		]
 	},
-	"why": "A map without schools has no school zones, and everything else in it is as it was"
+	"why": "a zone without a crossing in it has the beacons and the traffic all the same, and only the children do not come"
 }

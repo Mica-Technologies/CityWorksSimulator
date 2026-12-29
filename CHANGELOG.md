@@ -21,7 +21,8 @@ What has landed since the fourth pre-release.
   you get another one
 - **School zones:** the streets by both cities' schools have them now, with bright yellow-green signs, a lower speed limit, SCHOOL painted
   on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
-  present. The lights over the signs have their own solar panel and battery. They are still dark, and will start to flash soon
+  present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release
+  days and holidays. Traffic slows down while they flash, and you'll see children walk to school and cross the street
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
 ### Better

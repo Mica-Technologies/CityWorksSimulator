@@ -1623,7 +1623,7 @@ const world = {
 		pts: Array.from({ length: (rail.b - rail.a) / 10 + 1 }, (_, k) => rail.a + k * 10).flatMap((z) => { const q = rail.at(z); return [r2(q[0]), r2(railY(z)), rail.path ? r2(q[1]) : z]; }),
 		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.at)), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk, signs: ahead(x) })),
 	} : null,
-	...(zones.length ? { schools: schools.data(zones) } : {}),
+	...(zones.length ? { schools: schools.data(zones, (p, up = 0) => [r2(p[0]), r2(roadY(p) + up), r2(p[1])]) } : {}),
 	...(waters ? { waters: waters.data() } : {}),
 	...(spurs.length ? { spurs: spurs.map((t) => ({ name: t.name, cars: t.cars, pts: Array.from({ length: (t.rail.b - t.rail.a) / 10 + 1 }, (_, k) => t.rail.a + k * 10).flatMap((s) => { const q = t.rail.at(s); return [r2(q[0]), r2(t.railY(s)), r2(q[1])]; }), crossings: t.crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(t.railY(x.at)), r2(x.p[1])], signs: ahead(x) })) })) } : {}),
 };

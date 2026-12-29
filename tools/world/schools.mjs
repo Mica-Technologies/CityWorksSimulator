@@ -3,7 +3,7 @@
 // is yellow. A zone runs from where the lower limit begins to where it ends, for each way of the street: the school's
 // grounds are in it, and the junction beside them where children cross with a signal or an all-way stop.
 import { dot, clamp } from './util.mjs';
-import { centre } from './network.mjs';
+import { centre, crossingAt } from './network.mjs';
 
 const FT = 0.3048, IN = 0.0254;
 
@@ -144,11 +144,13 @@ export function paint({ zones, word, words, pack }) {
 	}
 }
 
-/** What the game has to know: where the limit drops, the beacons and their lamps, and the school. */
-export function data(zones) {
+/** What the game has to know: where the limit drops, the beacons and their lamps, and the school. Where children cross at a signal that has its
+ * crosswalks already; at STOP signs they are here. `P3` as in network.mjs. */
+export function data(zones, P3) {
 	const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 	return zones.map((z) => ({
 		id: z.id, name: z.name, street: z.e.name, kind: z.kind, mph: z.mph,
+		...(z.crossing ? { node: z.crossing.n.id, ...(z.crossing.n.ctl === 'signal' ? {} : { walks: z.crossing.n.legs.map((l, i) => (l.e.ends[l.end].xw ? crossingAt(z.crossing.n, i, P3) : null)).filter(Boolean).map(({ on, wide, a, b, w }) => ({ on, wide, a, b, w })) }) } : {}),
 		ways: z.ways.filter((w) => w.begin && w.end).map((w) => {
 			// The streets of the zone in the order they are driven: [street, which way, from, to].
 			const u0 = Math.min(w.begin.u, w.end.u), u1 = Math.max(w.begin.u, w.end.u);

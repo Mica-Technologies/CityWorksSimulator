@@ -97,6 +97,7 @@ func _ready() -> void:
 	peds.signals = signals
 	peds.world = main.world
 	peds.traffic = main.traffic
+	peds.schools = main.school_zones
 	crashes.traffic = main.traffic
 	crashes.signals = signals
 	crashes.world = main.world
@@ -867,6 +868,7 @@ func practise(kind: String) -> void:
 func _process(delta: float) -> void:
 	main.sky.hour = signals.clock / 3600.0
 	main.traffic.hour = main.sky.hour
+	main.school_zones.day = desk.day() if desk.has_method("day") else 0
 	peds.hour = main.sky.hour
 	peds.raining = main.sky.weather >= SkyDome.RAIN
 	main.traffic.riders.raining = peds.raining

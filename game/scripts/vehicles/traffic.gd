@@ -83,6 +83,7 @@ class Lane:
 	var is_left := false
 	var dets: Array = []
 	var rail: Dictionary = {}      # {x: the level crossing on it, at: where along it the track is}
+	var slow: Array = []           # stretches with a lower limit at some hours: [from, to, SchoolZones.Way]
 
 ## A stretch where one way has the lane of the other, to get round what stands in its own. Those who come wait before it.
 class Pass:
@@ -138,6 +139,8 @@ var _on_node := {}                          # node -> cars on a way across it
 var _stood := {}                            # who drives -> [seconds at a red light, seconds with nothing to wait for, their lane or null, how far to its line, where that is]
 var _pushes := {}                           # who drives -> [where they have been stuck, seconds of pushing on there]
 var wheels: Array[Vector3] = []             # and all they sit in, moving or not, two for each: middle, and way, half its length ahead
+var zoned := {}                              # streets with a school zone: see SchoolZones.stretches
+var schools: SchoolZones
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
@@ -245,6 +248,8 @@ func lane(id: int) -> Lane:
 			l.length += l.pts[i].distance_to(l.pts[i - 1])
 		l.cum[i] = l.length
 	l.speed = float(net.edges[l.edge].mph) * 0.44704
+	for q: Array in zoned.get(l.edge * 2 + int(d.dir), []):
+		l.slow.append(_stretch(l, int(d.dir), q))
 	l.to = int(d.to)
 	l.mv = d.mv
 	l.is_left = l.mv == "L"
@@ -309,6 +314,87 @@ func lane(id: int) -> Lane:
 			if int(leg.e) == l.edge and bool(leg.stops):
 				l.stops = true
 	return l
+
+
+## A stretch of a street, in meters along one of its lanes. One that begins or ends with the street goes on past its end.
+func _stretch(l: Lane, dir: int, q: Array) -> Array:
+	var e: Dictionary = net.edges[l.edge]
+	var out := []
+	for i in 2:
+		# `q` counts along the street, and a lane may run against it.
+		var s: float = q[i] if dir == 0 else q[1 - i]
+		var past: bool = s < 0.6 if dir == 0 else s > float(e.len) - 0.6
+		var end: bool = s > float(e.len) - 0.6 if dir == 0 else s < 0.6
+		out.append(-30.0 if i == 0 and past else (INF if i == 1 and end else _along(l, _street(e, s))))
+	return out + [q[2]]
+
+
+## A place so many meters along the middle of a street.
+static func _street(e: Dictionary, s: float) -> Vector2:
+	var p: Array = e.pts
+	for k in range(2, p.size(), 2):
+		var a := Vector2(p[k - 2], p[k - 1])
+		var b := Vector2(p[k], p[k + 1])
+		var n := a.distance_to(b)
+		if s <= n or k == p.size() - 2:
+			return a.lerp(b, s / maxf(n, 0.01))
+		s -= n
+	return Vector2.ZERO
+
+
+## How far along a lane is beside this place.
+static func _along(l: Lane, at: Vector2) -> float:
+	var best := 0.0
+	var least := INF
+	for k in range(1, l.pts.size()):
+		var a := Vector2(l.pts[k - 1].x, l.pts[k - 1].z)
+		var c := Geometry2D.get_closest_point_to_segment(at, a, Vector2(l.pts[k].x, l.pts[k].z))
+		if c.distance_squared_to(at) < least:
+			least = c.distance_squared_to(at)
+			best = l.cum[k - 1] + a.distance_to(c)
+	return best
+
+
+## The limit at a place in a lane now, in meters a second.
+func limit(l: Lane, s: float) -> float:
+	var out := l.speed
+	for q: Array in l.slow:
+		if q[2].on and s >= q[0] and s <= q[1]:
+			out = minf(out, q[2].speed)
+	return out
+
+
+## How fast a car may be that is put down here: one just before a school zone has slowed down for it already.
+func _sets_in(l: Lane, s: float) -> float:
+	var out := l.speed
+	for q: Array in l.slow:
+		if q[2].on and s <= q[1]:
+			out = minf(out, sqrt(q[2].speed * q[2].speed + EASE * maxf(0.0, q[0] - s)))
+	return out
+
+
+const EASE := 1.1                    # how hard drivers brake for a limit they see coming: they lift their foot early, and in a truck earlier
+
+## How fast a driver goes for the beacons of a school: slow where they flash, and slowing down on the way there.
+func _school(c: Car, l: Lane) -> float:
+	if not c.link.is_empty():
+		return _slow_from(c, lane(c.link.to), c.s - c.link.length)
+	var out := _slow_from(c, l, c.s)
+	if c.want >= 0 and c.want < l.next.size() and l.length - c.s < 110.0:
+		var w: Dictionary = l.next[c.want]
+		if zoned.has(lane(w.to).edge * 2 + int(net.lanes[w.to].dir)):
+			out = minf(out, _slow_from(c, lane(w.to), c.s - l.length - w.length))
+	return out
+
+
+func _slow_from(c: Car, l: Lane, s: float) -> float:
+	var out := INF
+	for q: Array in l.slow:
+		if q[2].on and s <= q[1]:
+			var v: float = q[2].speed * minf(c.pace, 1.08)
+			# A second ahead, for it takes a moment until it slows down.
+			out = minf(out, sqrt(v * v + 2.0 * minf(EASE, c.a_max * 0.75) * maxf(0.0, q[0] - s - c.v)))
+	return out
 
 
 func _side(l: Lane) -> Vector3:
@@ -508,7 +594,7 @@ func _spawn(nearest_allowed: float, o: Foci.Other = null) -> bool:
 			if q != o and not Foci._unseen(at, q.at, q.facing, 150.0, 260.0, 0.35):
 				return false
 	# No faster than it could stop behind whoever is next, or at the line.
-	var v := minf(l.speed * 0.8, sqrt(6.0 * maxf(l.length - s, 1.0)))
+	var v := minf(_sets_in(l, s) * 0.8, sqrt(6.0 * maxf(l.length - s, 1.0)))
 	for c in cars:
 		if c.pos.distance_squared_to(at) < 144.0:
 			return false             # in the lane beside, still half in this one, or just coming into it
@@ -558,7 +644,7 @@ func _seen_too_late(l: Lane, s: float) -> bool:
 func add_car(id: int, s: float, want := -1, v := -1.0) -> Car:
 	var l := lane(id)
 	if v < 0.0:
-		v = minf(l.speed * 0.8, sqrt(6.0 * maxf(l.length - s, 1.0)))
+		v = minf(_sets_in(l, s) * 0.8, sqrt(6.0 * maxf(l.length - s, 1.0)))
 	var c := Car.new()
 	c.lane = id
 	c.s = s
@@ -969,6 +1055,8 @@ func _think(c: Car) -> void:
 	var top := l.speed * c.pace
 	if c.beacon:
 		top = maxf(l.speed * 1.25, 16.0)
+	elif schools != null and schools.on > 0:
+		top = minf(top, _school(c, l))
 	if slick.is_valid():
 		var feel: Vector2 = slick.call(c)
 		top *= feel.x

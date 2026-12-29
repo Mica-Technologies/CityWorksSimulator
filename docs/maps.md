@@ -321,7 +321,8 @@ each lane, and a sign that ends it. A `ma` map has SCHOOL SPEED LIMIT 20 WHEN FL
 PRESENT and yellow words, because California has no WHEN FLASHING. A street of 25 mph there gets only its school signs.
 The zone goes straight on through junctions, so the street needs about 250 m of its own to both sides. The build stops when Part 7 of the
 MUTCD is broken, and when nothing is painted where the children cross. `schools` in `world.json` has each zone for the game: the streets of each way in the
-order they are driven, and where its beacon stands. A map without it has no zones.
+order they are driven, where its beacon stands, the junction where the children cross (`node`) and, where that has STOP signs instead of a
+signal, its crosswalks (`walks`). A map without it has no zones. Hours and holidays are the game's (`SchoolDays`), not the map's.
 
 ## Ramps
 
