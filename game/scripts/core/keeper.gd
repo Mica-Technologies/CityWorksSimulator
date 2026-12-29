@@ -354,8 +354,8 @@ func _finish() -> void:
 		return
 	if _where.get("cones", false) and _spot(_where.get("truck")).size() > 0 and game.truck.global_position.distance_to(_spot(_where.truck)[0]) < 3.0:
 		game.truck.set_cones(true)
-		var z := game.truck.get("_cones") as ZoneSite
-		if z:
+		var z: Variant = game.truck.get("_cones")
+		if z is ZoneSite or z is BucketZone:
 			z.empty_lane(true)
 	_back()
 	work.changed.emit()

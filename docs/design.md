@@ -466,6 +466,25 @@ The sign at each corner is measured by its feet. `ZoneWalk.fit` puts it behind t
 the walk. Downtown has no strip: there it stands on the walk right behind the curb, and at least 48 inches stay free beside it
 (PROWAG R302.2). It moves along a little for a light or a drive, and a sidewalk with no free place at a corner gets no job.
 
+**Cones round the bucket truck.** `BucketZone` lays them from where the truck stands, for every trade that uses the row. It looks
+at each lane and each way across the junction within reach of the truck (and of an open hole), and tries what costs traffic
+least: nothing but the shoulder, then lanes led past it, then a closed turn lane or a closed lane with another beside it, then
+one lane that both directions share, by turns on a quiet street and with flaggers on others. In a junction, ways
+straight across are led round the truck where there is pavement for it, and only turns that it is in the way of are closed. A
+lane is never led with less than 10 feet between its edges. When no lane is left, nothing is closed and the player is told to park
+closer to the curb. `Traffic.lay_way` bends or shuts a lane or a way across, so cars follow it like any other and nothing is
+worked out while they drive. No cone is put down where an open lane runs or where a bus sweeps round a corner. Each waits until
+nobody has to drive over its place any more. A crosswalk with the truck in it is closed with a barricade at each end.
+
+Nobody drives under the bucket either. `Truck._goes_over` asks `BucketZone.keeps_clear` when the bucket is sent somewhere, or has
+been steered a meter and a half, and lays everything out anew when an open lane runs under it or the boom. It goes by where
+the bucket really is and not by how far the boom could reach, so a job at the curb closes no more than the truck does. A way
+straight on may then take the place of a second one the other way. Two directions can share a lane in a street, but not across
+a junction with its signal running: there a direction has to turn off, and the player is told. Where one would have no way at
+all, the cones stay as they are for the truck alone and the player is told to park elsewhere. What was closed for the bucket
+stays closed until the cones are picked up. Where the game brings the truck, and where the walk-through sends the player,
+`BucketSpot` lays the zone out in thought at one place after another and takes the nearest where no car goes under the bucket.
+
 **One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
 the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around
 what stands in a lane works the same way without a zone: whoever has to cross the middle of the street, past a wreck, a

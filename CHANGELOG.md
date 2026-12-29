@@ -19,6 +19,13 @@ What has landed since the fourth pre-release.
   over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
   you get another one
+- **Cones that fit the street:** the cones around the bucket truck used to land in the same row wherever you parked, even right
+  across an intersection. Now they close only what the truck is in the way of, and traffic gets a lane past you in each
+  direction where there's room. In the middle of an intersection, only the turns you're blocking are closed. On a narrow street
+  drivers take turns, or two flaggers let them by. If there's no room at all, you're told to park closer to the curb.
+  When your bucket goes out over a lane, the cones close that one too where they can. Drivers from one side may have to turn off.
+  If you have the truck brought, it's left where cars can be kept out from under the bucket, and the walk-through marks a place like
+  that for you. Where you park yourself, the boom can still end up over every lane there is. Then you're told that cars drive under it
 - **School zones:** the streets by both cities' schools have them now, with bright yellow-green signs, a lower speed limit, SCHOOL painted
   on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
   present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release
@@ -131,6 +138,7 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Nobody drives through the cones around a bucket truck any more, and nobody walks over a crosswalk it's parked in
 - Mesa Quieta: a few parked cars and driveways next to gas stations were half buried, and some ONE WAY signs were hidden behind a
   wall or a building until you were almost there. Walls are low at those corners now.
 - Merrimack: some crosswalk signals hung out over the edge of the street, where a truck would have clipped them.

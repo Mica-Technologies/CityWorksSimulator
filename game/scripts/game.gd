@@ -607,7 +607,12 @@ func go_to_base(driven := false) -> void:
 
 ## Goes to a place in the street and parks at the kerb beside it.
 func reach(name_: String, to: Vector3, driven: bool) -> void:
-	await _travel(name_, to, driven, func() -> Array: return kerbside(to))
+	await _travel(name_, to, driven, func() -> Array:
+		if crew is PowerTrade and truck.kind != "crew" and main.world.ground(to, to.y, to.y) < to.y - 4.0:
+			var at := await BucketSpot.find(truck, to, to, get_tree())
+			if not at.is_empty():
+				return at
+		return kerbside(to))
 
 
 const OUT := 14.0                    # how far past a stop line the bucket truck may stand under a head
@@ -675,13 +680,27 @@ func kerbside(to: Vector3, within := 0.0, room := Vector3(2.5, 1.4, 8.6), over_i
 	return best if tight or not best.is_empty() else [to + Vector3(4, 0, 4), Vector3.FORWARD]
 
 
-## Brings the truck to where its bucket gets to `to`: at the curb, or in the lane right under it.
+## Where the bucket is when somebody works on what hangs there: before the lenses of a signal head.
+func before(to: Vector3) -> Vector3:
+	for v: SiteView in signals.views.values():
+		for i in v.head_at.size():
+			if v.head_at[i].distance_to(to) < 0.1:
+				var q: Array = v.site.d.heads[i].h
+				return to - Vector3(q[0], 0, q[1]) * 0.95
+	return to
+
+
+## Brings the truck to where its bucket gets to `to`: where the cones can keep cars out from under it if there is such a place,
+## at the curb, or in the lane right under it.
 func bring_bucket(name_: String, to: Vector3) -> void:
 	if player.truck:
 		truck.speed = 0.0
 		truck.get_out()
 	truck.be_bucket()
 	await _travel(name_, to, true, func() -> Array:
+		var best := await BucketSpot.find(truck, to, before(to), get_tree())
+		if not best.is_empty():
+			return best
 		for q: Array in [[Truck.REACH - 2.5, false], [Truck.REACH - 0.5, false], [Truck.REACH - 0.5, true]]:
 			var at := kerbside(to, q[0], Vector3(2.5, 1.4, 8.6), q[1])
 			if not at.is_empty():
@@ -939,6 +958,7 @@ func _process(delta: float) -> void:
 		main.traffic.moved(0)
 	for z: float in Traffic.spread(long):
 		list.append([truck.global_transform * Vector3(0, 0, z), 1.35 if truck is CityBus else 1.25, stands])
+	list.append_array(truck.cones_out())
 	list.append_array(crashes.obstacles())
 	list.append_array(Party.obstacles(delta))
 	list.append_array(FuelGuests.obstacles())

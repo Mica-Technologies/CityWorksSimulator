@@ -122,8 +122,9 @@ var riders := Cyclists.new()
 var rails := {}                             # edge -> the level crossing on it
 var bus_lanes := {}                         # lanes for buses, and for whoever turns right out of them
 var closed := {}                            # lane id -> s from which it is closed (cones)
+var laid := {}                              # past a truck with its cones out, see `lay_way`: lane id or name of a way across -> how it runs now
 var officers := {}                          # node -> the Officer who directs traffic there by hand
-var walks := {}                             # street -> [from, to, half its width] of a sidewalk that is closed there
+var walks := {}                             # street -> [from, to, half its width] of a sidewalk that is closed there, and with the crosswalk after them, that
 var paddles := {}                           # lane id -> s where somebody holds a STOP paddle or a hand up
 var flags := {}                             # name -> FlagZone: where people share a lane, or move over, past some work
 var passes: Array[Pass] = []                # where somebody is on the wrong side of the street, to get by something
@@ -686,6 +687,8 @@ func _choose(l: Lane) -> int:
 		var x: float = {"T": 1.0, "L": 0.22, "R": 0.26}.get(q.mv, 0.02)
 		if closed.has(q.to):
 			x *= 0.02
+		if not laid.is_empty() and shut(q):
+			x *= 0.0001
 		w.append(x)
 		sum += x
 	var r := _rng.randf() * sum
@@ -1098,6 +1101,8 @@ func _think(c: Car) -> void:
 					if g < gap:
 						gap = g
 						lead_v = _tail_v
+					if not laid.is_empty() and _easy.has(w.id):
+						top = minf(top, sqrt(pow(_easy[w.id].z, 2.0) + 2.0 * 1.6 * left))
 					if w.mv in ["L", "R"]:
 						top = minf(top, sqrt(pow(5.4 if w.mv == "L" else 4.2, 2.0) + 2.0 * 1.6 * left))
 				elif left + 2.0 < gap:
@@ -1118,8 +1123,12 @@ func _think(c: Car) -> void:
 			if g > maxf(-1.0, c.v * c.v / 9.0 - 1.0) and g + GAP - 0.4 < gap:
 				gap = maxf(g, 0.0) + GAP - 0.4
 				lead_v = 0.0
-		if c.want >= 0 and not closed.is_empty() and not c.beacon and barred(l.next[c.want].to):
+		if c.want >= 0 and not (closed.is_empty() and laid.is_empty()) and not c.beacon and (barred(l.next[c.want].to) or shut(l.next[c.want])):
 			_turn_off(c, l)
+		if not laid.is_empty() and _easy.has(c.lane):
+			var by_: Vector3 = _easy[c.lane]
+			if c.s < by_.y + c.length:
+				top = minf(top, sqrt(by_.z * by_.z + 2.0 * 1.6 * maxf(0.0, by_.x - c.s)))
 		if closed.has(c.lane) and not c.beacon:
 			var g: float = closed[c.lane] - c.s
 			if g > 0.0 and g < gap:
@@ -1156,12 +1165,20 @@ func _think(c: Car) -> void:
 				var a: Car = q.cars[-1]
 				gap = c.link.length - c.s + a.s - a.length
 				lead_v = a.v
+		if closed.has(c.link.to) and not c.beacon:
+			# Closed not far past the junction: it slows down for that while it is still on its way across.
+			var g: float = c.link.length - c.s + closed[c.link.to] - float(c.link.get("enter", 0.0))
+			if g > 0.0 and g < gap:
+				gap = g
+				lead_v = 0.0
 		if not rules.is_empty() and rules.has(c.link.to):
 			after = rules[c.link.to]
 			var g := after.gap(c, c.s - c.link.length)
 			if g < 900.0 and g + GAP - 0.4 < gap:
 				gap = g + GAP - 0.4
 				lead_v = 0.0
+		if not laid.is_empty() and _easy.has(c.link.id):
+			top = minf(top, _easy[c.link.id].z)
 		if c.link.mv in ["L", "R"]:
 			top = 6.2 if c.link.mv == "L" else 4.8
 	if not passes.is_empty():
@@ -1256,6 +1273,7 @@ func _think(c: Car) -> void:
 	c.held = false
 	var bump := 99.0                     # to what it would drive into if it rolled on straight
 	var stays := PackedVector3Array()    # how far to the side each is, its radius, and how far ahead
+	_rows.clear()
 	for o: Array in _standing.get(Vector2i(floori(c.pos.x / CELL), floori(c.pos.z / CELL)), NOTHING):
 		var to: Vector3 = o[0] - c.pos
 		var obstacle_r: float = o[1]
@@ -1266,6 +1284,10 @@ func _think(c: Car) -> void:
 			var across := to.dot(Vector3(-c.course.z, 0, c.course.x))
 			var off := absf(across - aim)
 			var still: bool = o.size() > 2 and o[2]
+			if still and not laid.is_empty() and _leads_past(c, l, o):
+				if absf(ahead) < c.length * 0.5 + 8.0:
+					_rows.append(Vector3(across, obstacle_r, ahead))
+				continue
 			if still and rule and c.s <= rule.a and ahead > rule.a - c.s:
 				continue    # cones past where it swings out
 			# From within a junction nobody goes round what stands in the street beyond, but in that street, when it is free.
@@ -1313,7 +1335,7 @@ func _think(c: Car) -> void:
 				if a != c and a.lat > 0.6 and a.s > c.s - c.length - 3.0 and a.s - a.length < c.s + 25.0:
 					c.dodge = -0.7
 					break
-	elif after and after.a < 0.0 and after.flagged and c.link.length - c.s < maxf(9.0, c.length + 4.0) and after.own and not after.other.own and after.other.let.is_empty():
+	elif after and after.a < 0.0 and after.flagged and not _easy.has(c.link.id) and c.link.length - c.s < maxf(9.0, c.length + 4.0) and after.own and not after.other.own and after.other.let.is_empty():
 		c.dodge = after.lat
 		top = minf(top, 3.6)
 	elif c.link.has("hold"):
@@ -1329,7 +1351,7 @@ func _think(c: Car) -> void:
 			c.dodge = by.z
 			# From a stop close behind them it creeps out first.
 			top = minf(top, 1.2 if c.v < 3.0 and absf(c.lat - by.z) > 0.5 else 11.0)
-		elif c.length > 9.0 and not street and c.link.mv == "L" and c.s < c.link.length * 0.6:
+		elif c.length > 9.0 and not street and c.link.mv == "L" and c.s < c.link.length * 0.6 and not _slim.has(c.link.id):
 			c.dodge = 1.8 if lane(c.link.from).right < 0 else 0.6        # wide, so that its tail does not cut the corner over whoever waits there
 		elif not c.calls.is_empty() and street and rule == null and c.calls[0][0] == c.lane and float(c.calls[0][1]) - c.s < 22.0:
 			c.dodge = 0.7       # in to the kerb
@@ -1503,9 +1525,9 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 		return
 	# A bus or a truck is wider, and stands aslant while it moves over.
 	var wide := 1.55 if c.length > 7.0 and c.link.is_empty() else 1.25
-	if c.dodge < -0.3 and c.link.is_empty() and _fits(stays, c.dodge - mid, wide) and _longer(c):
+	if c.dodge < -0.3 and c.link.is_empty() and _fits(stays, c.dodge - mid, wide) and _fits(_rows, c.dodge - mid, 1.1) and _longer(c):
 		return
-	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - mid, wide)):
+	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - mid, wide)) and _fits(_rows, c.dodge - mid, 1.1):
 		return
 	# The nearest clear path, if it stays on the road and nobody is coming.
 	# Not over the kerb; in the middle of a junction there is more room.
@@ -1516,7 +1538,7 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 		var x := (k + 1) / 2 * (0.4 if k % 2 == 0 else -0.4)
 		if k > 0 and (mid + x < least or mid + x > most):
 			continue
-		if _fits(stays, x, wide):
+		if _fits(stays, x, wide) and (absf(mid + x) < 0.2 or _fits(_rows, x, 1.1)):
 			go = x
 			break
 	if go > 90.0:
@@ -1958,7 +1980,7 @@ func _heeds(c: Car, l: Lane, left: float) -> bool:
 ## What the sign, the signal or whoever stands there tells it, and whoever else is about.
 func _told(c: Car, l: Lane, left: float) -> bool:
 	var w: Dictionary = l.next[c.want]
-	if not closed.is_empty() and not c.beacon and barred(w.to):
+	if not c.beacon and (not closed.is_empty() and barred(w.to) or not laid.is_empty() and shut(w)):
 		return true
 	var brake := c.v * c.v / (2.0 * 3.0 * maxf(c.grip, 0.3)) + c.v * 0.2
 	if officers.has(l.to):
@@ -2194,13 +2216,13 @@ func barred(id: int) -> bool:
 ## turns off from there, across whoever waits beside it.
 func _turn_off(c: Car, l: Lane) -> void:
 	for i in l.next.size():
-		if not barred(l.next[i].to):
+		if not barred(l.next[i].to) and not shut(l.next[i]):
 			c.want = i
 			c.route.erase(l.id)
 			return
 	var left := l.length - c.s
 	for side: int in [l.right, l.left]:
-		if side < 0 or lane(side).next.all(func(w: Dictionary) -> bool: return barred(w.to)):
+		if side < 0 or lane(side).next.all(func(w: Dictionary) -> bool: return barred(w.to) or shut(w)):
 			continue
 		if left > 10.0 and _change(c, l, side):
 			c.want = maxi(c.want, 0)
@@ -2537,6 +2559,9 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	for i in 3:
 		var there: Array = along(o.pts, o.cum, s)
 		s = clampf(s + (nose - there[0]).dot(there[1]), 0.0, o.length - 0.5)
+	# Nobody changes over beside the cones, but for those who have to get out from behind them.
+	if not laid.is_empty() and _easy.has(side) and s > _easy[side].x and s - c.length < _easy[side].y and not closed.has(l.id):
+		return false
 	# Not into a stretch that somebody from the other side has been given.
 	for p in passes:
 		if not p.cars.is_empty() and p.over.any(func(q: Array) -> bool: return q[0] == side and s > float(q[1]) - 4.0 - _stops_in(c, false) and s - c.length < float(q[2])):
@@ -2652,6 +2677,133 @@ func _place(c: Car) -> void:
 		c.course = (tip - point(pts, cum, c.s - half)).normalized()
 	else:
 		c.course = c.dir.lerp(ahead, 0.5).normalized()
+
+
+# ---------------------------------------------------------------- past a truck with its cones out
+
+var _easy := {}                      # a way that is bent -> (from here, to there, how fast)
+var _plain := {}                     # and how it ran before: [its points]
+var _slim := {}                      # those with something so near that nobody can swing out wide there
+var _rows := PackedVector3Array()    # cones beside the way of the car that is thinking, as `stays` in `_think`: not in its way, but nobody swerves over them
+var _past := {}                      # way -> {place of something that stands: whether the way leads past it}
+
+## BucketZone has laid its cones: a lane (by its number) or a way across a junction (by its name) runs by `to` now, is shut
+## when that has no points, or is only known to be clear of them when it is `true`. Whoever is on it already gets over to it.
+func lay_way(k: Variant, to: Variant, fast := 9.0, slim := false) -> void:
+	unlay_way(k)
+	laid[k] = to
+	if slim:
+		_slim[k] = true
+	_past.clear()
+	if to is PackedVector3Array and to.size() > 1 and net.has("lanes"):
+		var pts := _points_of(k)
+		if pts.is_empty():
+			return
+		_plain[k] = pts
+		var span := Vector3(1e9, 0.0, fast)
+		_run(k, to)
+		var s := 0.0
+		for i in to.size():
+			if i > 0:
+				s += (to[i] as Vector3).distance_to(to[i - 1])
+			var off := 1e9
+			for j in pts.size() - 1:
+				off = minf(off, Geometry3D.get_closest_point_to_segment(to[i], pts[j], pts[j + 1]).distance_to(to[i]))
+			if off > 0.2:
+				span.x = minf(span.x, s)
+				span.y = s
+		_easy[k] = span
+
+
+func unlay_way(k: Variant) -> void:
+	if not laid.has(k):
+		return
+	laid.erase(k)
+	_past.clear()
+	_easy.erase(k)
+	_slim.erase(k)
+	if _plain.has(k):
+		_run(k, _plain[k])
+		_plain.erase(k)
+
+
+func shut(w: Dictionary) -> bool:
+	var to: Variant = laid.get(w.id)
+	return to is PackedVector3Array and to.is_empty()
+
+
+## The way across a junction with this name, or nothing.
+func _link(k: String) -> Dictionary:
+	var id := int(k.get_slice(">", 0))
+	if id >= 0 and id < net.lanes.size():
+		for w: Dictionary in lane(id).next:
+			if w.id == k:
+				return w
+	return {}
+
+
+func _points_of(k: Variant) -> PackedVector3Array:
+	return lane(k).pts if k is int else _link(k).get("pts", PackedVector3Array())
+
+
+func _run(k: Variant, pts: PackedVector3Array) -> void:
+	var list: Array = lane(k).cars if k is int else _link(k).cars
+	var noses := list.map(func(c: Car) -> Vector3: return _nose(c))
+	var cum := PackedFloat32Array()
+	var long := 0.0
+	for i in pts.size():
+		if i > 0:
+			long += pts[i].distance_to(pts[i - 1])
+		cum.append(long)
+	if k is int:
+		var l := lane(k)
+		l.pts = pts
+		l.cum = cum
+		l.length = long
+	else:
+		var w := _link(k)
+		w.pts = pts
+		w.cum = cum
+		w.length = long
+		w.n = _ways                      # what it crosses is worked out anew
+		_ways += 1
+	for i in list.size():
+		var c: Car = list[i]
+		var at := along(pts, cum, c.s)
+		for j in 3:
+			c.s = clampf(c.s + (noses[i] - at[0]).dot(at[1]), 0.0, long)
+			at = along(pts, cum, c.s)
+		c.placed = -1.0
+		_hold(c, noses[i])
+
+
+## Whether something that stands there is beside the way a car follows, and not in it. To a driver whose lane bends it looks
+## as if it were straight ahead. Each thing is measured once for each way.
+func _leads_past(c: Car, l: Lane, o: Array) -> bool:
+	var on: Dictionary = c.link
+	if on.is_empty() and c.want >= 0 and c.want < l.next.size():
+		on = l.next[c.want]
+	if not (laid.has(c.lane) and c.link.is_empty() or not on.is_empty() and laid.has(on.id)):
+		return false
+	# Whoever stood here before it was laid gets over to it, but not through a truck.
+	if absf(c.lat) > 0.6 and o[1] > 0.6:
+		var to: Vector3 = o[0] - c.pos
+		if to.dot(c.course) < c.length * 0.5 + 4.0 and absf(to.dot(Vector3(-c.course.z, 0, c.course.x))) < float(o[1]) + 1.0:
+			return false
+	var k: Variant = on.id if not on.is_empty() else c.lane
+	if not _past.has(k):
+		_past[k] = {}
+	var seen: Dictionary = _past[k]
+	var at := Vector4i(roundi(o[0].x * 8.0), roundi(o[0].z * 8.0), roundi(o[1] * 20.0), int(c.link.is_empty()))
+	if not seen.has(at):
+		var near := 1e9
+		for pts: PackedVector3Array in [l.pts if c.link.is_empty() else PackedVector3Array(), on.get("pts", PackedVector3Array()), lane(on.to).pts if not on.is_empty() else PackedVector3Array()]:
+			for i in pts.size() - 1:
+				near = minf(near, Geometry2D.get_closest_point_to_segment(Vector2(o[0].x, o[0].z), Vector2(pts[i].x, pts[i].z), Vector2(pts[i + 1].x, pts[i + 1].z)).distance_to(Vector2(o[0].x, o[0].z)))
+		if seen.size() > 400:
+			seen.clear()
+		seen[at] = near > 1.05 + float(o[1])
+	return seen[at]
 
 
 ## The lanes that come up to a signal, and those that leave it.

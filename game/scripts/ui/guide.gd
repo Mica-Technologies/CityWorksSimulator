@@ -116,7 +116,7 @@ const PAGES := [
 The guided lessons in the main menu start from the beginning: what's in the cabinet, then one kind of problem at a time.
 All flash isn't one single fault. It's what every serious fault looks like from the street. The monitor's screen says which one it is."""],
 	["Every call", """1. Look before you touch. Note what each approach shows.
-2. Park clear of the signal. Set out cones if you'll be in the road or in the bucket.
+2. Park clear of the signal. Set out cones if you'll be in the road or in the bucket. The closer you are to the curb, the more lanes stay open. If your bucket goes out over a lane, the cones close that one too.
 3. Read the monitor first. It stored what tripped it, and RESET wipes the screen.
 4. Read the controller: status, alarms, the log.
 5. Find the cause, then change the part.

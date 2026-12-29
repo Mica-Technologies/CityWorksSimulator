@@ -696,7 +696,7 @@ func _calls(v: VBoxContainer) -> void:
 			row.add_child(_button(game.bikes.skip(), func() -> void:
 				close()
 				game.arrive(j.site, true)))
-		elif game.truck.too_high.distance_to(j.site.at) < 90.0 and not game.truck.can_reach(game.truck.too_high) and not game.bikes.by_bike():
+		elif game.truck.too_high.distance_to(j.site.at) < 90.0 and (not game.truck.can_reach(game.truck.too_high) or game.truck.cars_below()) and not game.bikes.by_bike():
 			row.add_child(_button("Move the truck there" if game.truck.kind != "crew" else "Have the bucket truck brought", func() -> void:
 				close()
 				game.bring_bucket(j.site.d.name, game.truck.too_high)))

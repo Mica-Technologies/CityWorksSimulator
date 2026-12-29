@@ -47,13 +47,13 @@ var _cones: Node3D
 var zone_maker := Callable()                  # lays out a whole work zone instead of the row of cones, or returns null
 var _face := Vector3.FORWARD         # the way the bucket faces
 var _way := Vector3.INF             # where the bucket is going by itself
+var _looked := Vector3.INF          # where it was when somebody last looked what is under it
 var _engine := AudioStreamPlayer3D.new()
 var _beacon := OmniLight3D.new()
 var _heads: Array[SpotLight3D] = []
 var _y := 0.0
 var _basis_y := 0.0
 var _tilt := Basis.IDENTITY
-var _closed := -1
 var kind := "bucket"                # or "crew", the city's pickup, or "service", the van of a trade that stays on the ground
 var plain := false                  # no seal and no lettering: it is not the city's
 var _bays := [false, false]         # the doors of its lockers, left and right
@@ -624,7 +624,7 @@ func _process(_delta: float) -> void:
 
 # ---------------------------------------------------------------- the work zone and the bucket
 
-## Where the street is open: no cone stands in it.
+## Where the street is open: it is part of the work, and no cone stands in it.
 var hole := Vector3.INF
 
 
@@ -636,9 +636,6 @@ func set_cones(on: bool) -> void:
 	elif _cones:
 		_cones.queue_free()
 	_cones = null
-	if _closed >= 0:
-		traffic.closed.erase(_closed)
-		_closed = -1
 	if not on:
 		return
 	GameState.deed.emit("cones", null, true)
@@ -646,40 +643,47 @@ func set_cones(on: bool) -> void:
 		_cones = zone_maker.call()
 		if _cones:
 			return
-	_cones = Node3D.new()
-	_cones.top_level = true
-	add_child(_cones)
-	_cones.global_transform = Transform3D(Basis(Vector3.UP, _basis_y), global_position)
-	var kit := {}
-	for i in 9:
-		var z := 5.0 + i * 3.0
-		var x := -1.5 + maxf(0.0, (z - 14.0)) * 0.2
-		if not hole.is_finite() or _cones.to_global(Vector3(x, 0, z)).distance_to(hole) > 2.4:
-			_cone(kit, Vector3(x, 0, z))
-	for z: float in [2.0, -1.5, -5.0]:
-		if not hole.is_finite() or _cones.to_global(Vector3(-1.75, 0, z)).distance_to(hole) > 2.4:
-			_cone(kit, Vector3(-1.75, 0, z))
-	var mi := MeshInstance3D.new()
-	mi.mesh = Hardware.commit(kit)
-	_cones.add_child(mi)
-	# The lane under the truck closes, and traffic moves over for it.
-	var best := 2.4
-	var from := 0.0
-	for q: Array in traffic._near:
-		var l := traffic.lane(q[0])
-		for i in l.pts.size() - 1:
-			var p := Geometry3D.get_closest_point_to_segment(global_position, l.pts[i], l.pts[i + 1])
-			var far := Vector2(p.x - global_position.x, p.z - global_position.z).length()
-			if far < best:
-				best = far
-				_closed = l.id
-				from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - 24.0)
-	if _closed >= 0:
-		traffic.closed[_closed] = from
+	var z := BucketZone.set_out(self, [GameState.player.perch.at] if raised and driver == null and GameState.player and not GameState.player.perch.is_empty() else [])
+	_cones = z
+	var said := z.words()
+	if not said.is_empty() and not GameState.automated:
+		GameState.toast.emit(said[0], said[1])
 
 
-func _cone(kit: Dictionary, p: Vector3) -> void:
-	p.y = _g(_cones.to_global(p), global_position.y + 2.0) - global_position.y
+## The bucket goes out over that place. If somebody still drives there, the cones are set out anew before it hangs over them.
+func _goes_over(at: Vector3) -> void:
+	_looked = at
+	if not _cones is BucketZone or (_cones as BucketZone).keeps_clear(at):
+		return
+	var old := _cones as BucketZone
+	var had := old._high
+	old.clear()
+	var z := BucketZone.set_out(self, [at], had)
+	_cones = z
+	if z._below:
+		too_high = at                # the Jobs page offers a better place
+	if GameState.automated:
+		return
+	var said := z.words()
+	if said.is_empty():
+		said = ["The bucket goes out over the road here, so the cones now keep cars out from under it.", "info"]
+	GameState.toast.emit(said[0], said[1])
+
+
+func cars_below() -> bool:
+	return _cones is BucketZone and (_cones as BucketZone)._below
+
+
+## What cars keep clear of besides the truck. A trade that lays out a zone of its own sees to that itself.
+func cones_out() -> Array:
+	return (_cones as BucketZone).obstacles() if _cones is BucketZone else []
+
+
+func half_wide() -> float:
+	return _shape.size.x / 2.0 if _shape else 1.1
+
+
+func cone(kit: Dictionary, p: Vector3) -> void:
 	Hardware.box(kit, "dull", Transform3D(Basis.IDENTITY, p + Vector3(0, 0.02, 0)), Vector3(0.18, 0.02, 0.18))
 	Hardware.tube(kit, "w_orange", [p + Vector3(0, 0.03, 0), p + Vector3(0, 0.30, 0)], [0.13, 0.085], 14)
 	Hardware.tube(kit, "white", [p + Vector3(0, 0.30, 0), p + Vector3(0, 0.44, 0)], [0.086, 0.062], 14)
@@ -731,6 +735,7 @@ func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
 	_face = look
 	_way = Vector3.INF
 	_pose()
+	_goes_over(at)
 	GameState.deed.emit("raised", site, null)
 
 
@@ -742,6 +747,7 @@ func bring(p: Vector3, out: Vector3) -> void:
 		raise(global_transform * (Fleet.REST[2] + Vector3(0, 2.2, 0)), global_basis.z, null)
 	_face = -out
 	_way = to
+	_goes_over(to)
 
 
 func moving() -> bool:
@@ -784,6 +790,8 @@ func _ride(delta: float) -> void:
 	at.y = clampf(at.y, global_position.y + 0.7, global_position.y + 13.5)
 	p.perch.at = at
 	_pose()
+	if not moving() and Vector2(at.x - _looked.x, at.z - _looked.z).length() > 1.5:
+		_goes_over(at)
 
 
 ## Sets the boom to where the bucket is: two arms that slide out as far as they have to, and the knuckle between them.
