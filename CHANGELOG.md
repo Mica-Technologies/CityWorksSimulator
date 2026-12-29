@@ -23,11 +23,23 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Starting the game:** a loading screen comes up almost at once, with a bar that moves and a line about what is happening. The window
+  answers while the game loads, and the game leaves part of your processor free for everything else you have open
+- The main menu draws at most 60 frames per second, and far fewer while you're in another window, so it keeps your computer cooler
+- **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
+  above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
+  stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
+- **Backplates:** round corners, louvers, and a stepped shape behind five-light heads. The yellow border shines back at you
+  in your headlights at night and is dark otherwise
+- **Walk signals:** the hand and the walking person now have the shapes of the real ones, on the signals and on the signs at
+  the buttons. Some signals show them in single points of light
+- **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
 - When the power fails, everything on that line goes dark. Signals run on their batteries if they have them and then go out, and so do the lamps on signal poles, at gas stations and at depots. Before, only a storm did that.
 
 ### Fixed
 
+- On Windows, the game could wait for ever for a Discord that did not answer, and your status never showed. Now it tries again, and Settings, Game says whether it is connected.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
@@ -64,17 +76,6 @@ fixes for what an evening of play in the third pre-release turned up.
 
 ### Better
 
-- **Starting the game:** a loading screen comes up almost at once, with a bar that moves and a line about what is happening. The window
-  answers while the game loads, and the game leaves part of your processor free for everything else you have open
-- The main menu draws at most 60 frames per second, and far fewer while you're in another window, so it keeps your computer cooler
-- **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
-  above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
-  stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
-- **Backplates:** round corners, louvers, and a stepped shape behind five-light heads. The yellow border shines back at you
-  in your headlights at night and is dark otherwise
-- **Walk signals:** the hand and the walking person now have the shapes of the real ones, on the signals and on the signs at
-  the buttons. Some signals show them in single points of light
-- **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan
 - **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
   tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand.
   The slider for alarms is silent when it says Off
