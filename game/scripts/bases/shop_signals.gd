@@ -167,7 +167,7 @@ func _yard(s: Stage) -> void:
 	for q: Array in [[8.0, 18.0, 3.6, 0.0], [21.0, 18.0, 5.6, 0.0], [32.9, 25.0, 5.6, -90.0], [26.6, 36.0, 5.75, 180.0]]:
 		s.lamp(q[0], q[1], q[2], q[3])
 	s.fence([Vector2(4.0, 18.3), Vector2(0.5, 18.3), Vector2(0.5, 0.5), Vector2(41.3, 0.5), Vector2(41.3, 36.4)])
-	s.stand("container:yard_blue", 2.4, 9.6, 180.0, Vector3(2.44, 2.6, 6.06))
+	s.container(2.4, 9.6, 180.0, "oxide", 726351, 8)
 	# Cabinets as they come from the maker, on pallets.
 	var list := [["cabinet:1.12:1.42:0.66", 16.2], ["cabinet:1.12:1.72:0.66", 17.9], ["cabinet:0.76:1.22:0.44", 19.4], ["cabinet:1.12:1.42:0.66:hw:green", 20.8]]
 	for q: Array in list:

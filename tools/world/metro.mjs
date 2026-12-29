@@ -204,7 +204,7 @@ export function planMetro(ctx) {
 		for (let s = l.from; s < l.to; s += 5) if (l.kindAt(s) === 'box') { deep = Math.max(deep, l.land(s) - l.y(s)); high = Math.min(high, l.land(s) - l.y(s)); }
 		log(`${l.name}: ${((l.stations[l.stations.length - 1].s - l.stations[0].s) / 1000).toFixed(2)} km between the ends, ${l.stations.length} stations, ${l.stations.map((S) => `${S.name} ${(S.ways.length ? low(S.c) - S.y : 0).toFixed(0)}`).join(', ')}; ${high.toFixed(1)} to ${deep.toFixed(1)} m under the ground`);
 	}
-	return { finish: (out, size) => finish({ ...ctx, lines, holes, ways }, out, size), opener: (size) => opener(holes, HALF, size) };
+	return { holes, finish: (out, size) => finish({ ...ctx, lines, holes, ways }, out, size), opener: (size) => opener(holes, HALF, size) };
 }
 
 /** From a point to the middle of a street. */

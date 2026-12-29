@@ -1047,7 +1047,12 @@ func _think(c: Car) -> void:
 				gap = g
 				lead_v = 0.0
 			if g < 90.0:
-				_change(c, l, l.left if l.left >= 0 and not closed.has(l.left) else l.right)
+				# Until it opens a turn lane runs along the lane beside it, and whoever went over to it would drive on into what
+				# closes that one. So only when there is no other.
+				var over := l.left
+				if over < 0 or closed.has(over) or l.right >= 0 and c.s < lane(over).starts:
+					over = l.right
+				_change(c, l, over)
 		if rule:
 			var g := rule.gap(c, rule.at(c))
 			if g < 900.0 and g + GAP - 0.4 < gap:
@@ -1432,6 +1437,8 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 		return
 	# A bus or a truck is wider, and stands aslant while it moves over.
 	var wide := 1.55 if c.length > 7.0 and c.link.is_empty() else 1.25
+	if c.dodge < -0.3 and c.link.is_empty() and _fits(stays, c.dodge - mid, wide) and _fits(_rows, c.dodge - mid, 1.1) and _longer(c):
+		return
 	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - mid, wide)) and _fits(_rows, c.dodge - mid, 1.1):
 		return
 	# The nearest clear path, if it stays on the road and nobody is coming.
@@ -1472,6 +1479,27 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 	if not c.link.is_empty() and mid + go < -1.0 and not _way_out(c, stays, mid + go):
 		return
 	c.dodge = mid + go
+
+
+## Who is over already asks for more when what stands there has grown, as when a truck pulls up beyond a wreck. Until it is
+## theirs they go no farther than what they have, and whoever waits right there backs up for them. True while they wait for it.
+func _longer(c: Car) -> bool:
+	for p in passes:
+		if p.out or c not in p.cars:
+			continue
+		var l := lane(c.lane)
+		# Once they stand nose to nose, only as much as it takes to get back over.
+		var far := _reach(c, l) - (9.0 if c.v < 0.3 and p.b - c.s < 4.0 else 0.0)
+		var more := c.s + far + c.length * 1.5 + 15.0 - p.b
+		if more < 2.0 or take(c, l, c.dodge, far) and p.b > c.s + far:
+			return false
+		for q: Array in p.over:
+			for e: Car in lane(q[0]).cars:
+				var line := maxf(float(q[1]) - more, 1.0)
+				if e.trouble == 0.0 and e.back <= 0.0 and e.stopped > 2.0 and e.s > line + 0.5 and e.s < float(q[1]) + 2.5:
+					_back_up(e, e.s - line)
+		return true
+	return false
 
 
 ## Whether a car that goes round something in a junction by the left gets back to its own side in time. Where that is only in
@@ -1580,7 +1608,6 @@ func _reach(c: Car, l: Lane) -> float:
 ## that keeps to its own side, or when the other side is free and is now held for it.
 func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 	var here: Array = along(l.pts, l.cum, c.s)
-	var side := Vector3(-here[1].z, 0, here[1].x)
 	var a := c.s - c.length - 2.0
 	var b := c.s + far + c.length * 1.5 + 15.0       # its tail has to be by before it comes back, and that takes a while
 	var rule: FlagZone.Rule = rules.get(l.id)
@@ -1592,14 +1619,20 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 	var from: Vector3 = along(l.pts, l.cum, maxf(a, 0.0))[0]
 	var to: Vector3 = along(l.pts, l.cum, minf(b, l.length))[0]
 	var over := []
+	var there := [here]
+	for k: float in [0.5, 1.0]:
+		there.append(along(l.pts, l.cum, minf(c.s + (far + c.length) * k, l.length)))
 	for k in 2:
 		for id: int in _of_edge.get(l.edge * 2 + k, []):
 			var o := lane(id)
 			if float(net.lanes[id].dir) == float(net.lanes[l.id].dir):
 				continue
-			var p: Vector3 = along(o.pts, o.cum, FlagZone.along(o, here[0]))[0]
-			if x - 1.15 < (p - here[0]).dot(side) + 1.3:
-				over.append([id, FlagZone.along(o, to), FlagZone.along(o, from)])
+			# All along: beside a turn lane the next one is farther off than where that turn lane has not opened yet.
+			for q: Array in there:
+				var p: Vector3 = along(o.pts, o.cum, FlagZone.along(o, q[0]))[0]
+				if x - 1.15 < (p - q[0]).dot(Vector3(-q[1].z, 0, q[1].x)) + 1.3:
+					over.append([id, FlagZone.along(o, to), FlagZone.along(o, from)])
+					break
 	if over.is_empty():
 		return true
 	var mine: Pass = null
@@ -1617,7 +1650,9 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 		mine.over = over
 		passes.append(mine)
 	mine.seen = 0.0
-	if c in mine.cars and b < mine.b + 2.0:
+	# A lane that nobody asked for yet, as where whoever went first kept closer.
+	var more := over.filter(func(q: Array) -> bool: return not mine.over.any(func(r: Array) -> bool: return r[0] == q[0]))
+	if c in mine.cars and b < mine.b + 2.0 and more.is_empty():
 		return true
 	if mine.rest > 0.0:
 		return false
@@ -1626,7 +1661,7 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 		return false             # those who come have it, or have waited longer
 	var i := l.cars.find(c)
 	# One who is out there already asks for more when it takes longer than it looked, and has until near the end without.
-	var no: bool = c in mine.cars and c.s + c.length + 6.0 < mine.b
+	var no: bool = c in mine.cars and c.s + c.length + 6.0 < mine.b and more.is_empty()
 	if c in mine.cars:
 		pass
 	elif i > 0 and l.cars[i - 1] not in mine.cars and l.cars[i - 1].s < c.s + far and (stands or l.cars[i - 1].v < 2.0):
@@ -1683,6 +1718,8 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 			if r[0] == q[0]:
 				r[1] = minf(r[1], q[1])
 				r[2] = maxf(r[2], q[2])
+	if not mine.cars.is_empty():
+		mine.over.append_array(more)
 	if c not in mine.cars:
 		mine.cars.append(c)
 	return true
@@ -1723,7 +1760,11 @@ func _let_by(c: Car) -> float:
 	if c.dodge < -0.3 or c.lat < -0.3:
 		for p in passes:
 			if c in p.cars:
-				return out           # it has the street, and must get back to its own side first
+				# It has the street, and must get back to its own side first, but has no more of it than it was given.
+				var paddles: FlagZone.Rule = rules.get(p.lane)
+				if p.out or c.dodge > -0.3 or not c.link.is_empty() or paddles and paddles.flagged:
+					return out
+				return maxf(p.b - 2.0 - c.s, 0.0)
 	var rule: FlagZone.Rule = rules.get(id)
 	for p in passes:
 		if p.cars.is_empty() and p.asked < Pass.ASK:

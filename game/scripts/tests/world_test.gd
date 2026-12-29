@@ -1034,11 +1034,20 @@ func _on_yellow() -> void:
 				var c := traffic.add_car(l.id, l.length - left, way, v)
 				c.length = 4.6
 				c.pace = maxf(1.0, v / l.speed)
+				var on := l
+				var left_on := false
+				# By the light over the lane it is in: it may move over to turn, and that lane may have an arrow of its own.
+				# Until it is over the line, or stands before a red.
 				var red := 0.0
-				while c.link.is_empty() and red < 3.0:
+				var secs := 0.0
+				while c.link.is_empty() and (red < 3.0 or c.v > 0.5) and secs < 90.0:
 					signals._process(Traffic.STEP)
 					traffic._step()
-					red = red + Traffic.STEP if s.aspect(l.ap, false) == "R" else 0.0
+					secs += Traffic.STEP
+					if c.link.is_empty():
+						on = traffic.lane(c.lane)
+						left_on = on.is_left and c.want >= 0 and on.next[c.want].mv == "L"
+					red = red + Traffic.STEP if s.aspect(on.ap, left_on) == "R" else 0.0
 				if c.link.is_empty():
 					stopped += 1
 				elif red > 1.0:
