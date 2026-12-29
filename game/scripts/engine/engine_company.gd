@@ -545,6 +545,9 @@ func _find_street(j: Dictionary) -> void:
 			var p := grid.pole_at(i)
 			if n < 400 and p.distance_to(from) > 1800.0 or p.distance_to(from) < 80.0:
 				continue
+			# Whoever calls has to say where.
+			if str(t.net.edges[int(grid.poles[i * PowerGrid.POLE + 5])].name) == "":
+				continue
 			j.at = p
 			j.info.front = Vector3(grid.poles[i * PowerGrid.POLE + 3], 0, grid.poles[i * PowerGrid.POLE + 4])
 			j.spot = str(t.net.edges[int(grid.poles[i * PowerGrid.POLE + 5])].name)

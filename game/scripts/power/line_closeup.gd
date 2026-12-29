@@ -46,7 +46,7 @@ func look(from: Vector3) -> void:
 					_stand(i, g.pole_at(i), g.pole_parts(i) + ["line_conduit"])
 			for i: int in g.tall_in(k):
 				if not _on.has(-1 - i) and _far(g.high_at(i).origin, from) < reach:
-					_stand(-1 - i, g.high_at(i).origin, [["", "pole_steel", "", "pole_frame", "pole_tower"][int(g.high.at[i * 6 + 5])]])
+					_stand(-1 - i, g.high_at(i).origin, [g.high_name(i)])
 	for id: int in _on:
 		if id >= 0:
 			_letter(id, _on[id][1], _far(_on[id][0], from) < READ)
@@ -111,7 +111,10 @@ func _letter(i: int, root: Node3D, on: bool) -> void:
 			var mid := Vector3(0.51 if big else 0.445, 9.58 if big else 9.63, 0)
 			var way := Basis(Vector3.UP, 0.75) * Vector3(0, 0, -1)
 			_words(c, str(int(g.tx_kva(g.tx_of_pole(i)))), Transform3D(Basis.looking_at(way, Vector3.UP), mid + way * (r + 0.012)), 0.13, Color(0.03, 0.03, 0.035))
-		elif c.name.begins_with("pole_") and c.name != "pole_high" and c.name != "pole_stub":
+		elif c.name.begins_with("pole_") and not c.name.begins_with("pole_high") and c.name != "pole_stub":
+			# In yellow letters on an arm of wood, on some poles of a line in the desert.
+			if Maps.here().get("power", {}).get("desert", false) and i % 3 == 0 and c.name in ["pole_utility", "pole_double", "pole_dense"]:
+				_words(c, "HIGH VOLTAGE", Transform3D(Basis.looking_at(Vector3.LEFT, Vector3.UP), Vector3(-0.196, 10.81, 0.62)), 0.085, Color(0.80, 0.60, 0.06))
 			var n := g.pole_name(i).trim_prefix("Pole ")
 			for q in 2:
 				_words(c, n.substr(0, 2) if q == 0 else n.substr(2), Transform3D(Basis.IDENTITY, Vector3(0.026 if not c.name.contains("metal") else 0.0, 1.885 - q * 0.15, -0.176)), 0.10, Color(0.80, 0.81, 0.78))

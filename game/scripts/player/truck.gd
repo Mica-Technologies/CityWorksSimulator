@@ -749,11 +749,17 @@ func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
 ## way the thing there faces. The player can take the levers at any time.
 func bring(p: Vector3, out: Vector3) -> void:
 	var to := p + out * 0.95 - Vector3(0, 1.30, 0)
+	# No higher than it goes, or it would be under way forever where the truck stands lower than the pole.
+	to.y = clampf(to.y, global_position.y + LOWEST, global_position.y + HIGHEST)
 	if not raised:
 		raise(global_transform * (Fleet.REST[2] + Vector3(0, 2.2, 0)), global_basis.z, null)
 	_face = -out
 	_way = to
 	_goes_over(to)
+
+
+const LOWEST := 0.7                 # the bucket, over the ground under the truck
+const HIGHEST := 13.5
 
 
 func moving() -> bool:
@@ -793,7 +799,7 @@ func _ride(delta: float) -> void:
 		if moving():
 			_way = Vector3.INF
 		at = foot + arm.normalized() * (ARMS.x + ARMS.y - 0.31) - Vector3(0, 0.5, 0)
-	at.y = clampf(at.y, global_position.y + 0.7, global_position.y + 13.5)
+	at.y = clampf(at.y, global_position.y + LOWEST, global_position.y + HIGHEST)
 	p.perch.at = at
 	_pose()
 	if not moving() and Vector2(at.x - _looked.x, at.z - _looked.z).length() > 1.5:

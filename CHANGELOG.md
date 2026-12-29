@@ -130,6 +130,10 @@ What has landed since the fourth pre-release.
 - **Power lines:** poles, crossarms, insulators and transformers look like the ones on a real street, no two poles quite alike:
   gray and weathered in Merrimack, dark brown in Mesa Quieta. The wires sag, meet their insulators and no longer run through
   signals and trees
+- **Big lines in the desert:** three lines of tall steel towers and poles now run past Mesa Quieta side by side, and you can see
+  them from a long way off. Along the State Highway a small old line leans behind a tall new one, with its transformers up on
+  wooden decks. In town, poles have yellow stripes at the foot and a yellow band up high, and some have new pale crossarms, a
+  weather station or a radio
 - **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
   like real block, and vinyl floors have flecks and a worn wax finish
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
@@ -154,6 +158,8 @@ What has landed since the fourth pre-release.
 - Mesa Quieta: a few parked cars and driveways next to gas stations were half buried, and some ONE WAY signs were hidden behind a
   wall or a building until you were almost there. Walls are low at those corners now.
 - Merrimack: some crosswalk signals hung out over the edge of the street, where a truck would have clipped them.
+- Fire engine: a call about a wire that is down in Mesa Quieta could come without a street. Now it always says where.
+- Power: on some of the tall steel poles the bucket never got up to the broken string, and the walk-through waited for it forever. Now it gets there.
 - After lightning, the walk-through let you leave without putting in the new surge protector. Now it has you fit it, and the call can't be closed without one.
 - A road sensor with a dead battery could be under a car that never left, because the signal couldn't see it. The walk-through now has you put that lane on recall while you work, and take it off again afterwards.
 - When a flash transfer relay failed, the conflict monitor could also name a flashing arrow that was only between two flashes.

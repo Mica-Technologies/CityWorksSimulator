@@ -395,7 +395,14 @@ ones carry it over the wires that are there; elsewhere it stands on steel poles 
 room, and out of town on frames of two wooden poles. The
 build prints the poles and the longest span. A wooden pole that carries it is never the one that burns or gets hit. One more
 kind of power job, a string of insulators that was shot at, happens on the steel ones (`game/scripts/power/high_line.gd`), so
-a map whose high line has only wooden poles doesn't get it.
+a map whose high line has only wooden poles doesn't get it. In a desert the wooden poles come in two builds that share a line.
+
+`power: { towers: { paths, lines } }` puts big lines out in the open, several side by side (`tools/world/towers.mjs`, where every
+kind of tower is). They feed nobody and nobody works on them. A line follows a path of its own, or a street (`along`, `from`,
+`to`), `off` metres to the side of it, with a tower every `span` metres. `kinds` names what stands between one bend and the next,
+`turn` what holds the wires at a bend, `under` the last two of a line that goes on in the ground, and `track` a sandy track beside
+it. They take their places before houses and plants do, and nothing is built under them. The build stops if a wire hangs lower than
+7 m, less than 4 m over a roof, or less than 2 m over another line. The game draws them as models near by and as thin strips far off (`game/scripts/power/towers.gd`).
 
 `power: { solar: true }` puts a street light with its own panel and battery along the rural roads now and then, across from
 the poles (`tools/world/solar_lights.mjs`). Their numbers come behind those of all other lights.

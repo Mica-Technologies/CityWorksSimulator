@@ -14,7 +14,7 @@
 import { add, mul, dist, right, hash2 } from './util.mjs';
 import { ROLE } from './grid.mjs';
 import { HIGH } from './highline.mjs';
-import { SAG, rigOf } from './pole_prefabs.mjs';
+import { SAG, PALE_ARMS, rigOf } from './pole_prefabs.mjs';
 
 const POLE = 10;
 const at = (G, i) => G.poles.slice(i * POLE, i * POLE + 3), front = (G, i) => G.poles.slice(i * POLE + 3, i * POLE + 5);
@@ -28,6 +28,7 @@ export function dressPoles({ G, net, region, put, room, hides, log }) {
 	const n = G.poles.length / POLE, west = region === 'southwest', P = (i, k) => G.poles[i * POLE + k];
 	const three = (i) => G.secs[P(i, 6)].kind !== 'tap', links = Array.from({ length: n }, () => []);
 	const link = (a, b) => { links[a].push(b); links[b].push(a); };
+	const tall = (i) => G.high?.names?.[G.high.at.findIndex((v, k) => k % 6 === 0 && Math.abs(v - P(i, 0)) < 0.02 && Math.abs(G.high.at[k + 2] - P(i, 2)) < 0.02) / 6] || 'pole_high';
 	for (let i = 0; i < n; i++) if (P(i, 9) >= 0) link(i, P(i, 9));
 	for (let i = 0; i < G.spans.length; i += 2) link(G.spans[i], G.spans[i + 1]);
 	const names = [], sets = [], set = [], rigs = [], rig = [], seen = new Map(), known = new Map(), count = {};
@@ -57,9 +58,13 @@ export function dressPoles({ G, net, region, put, room, hides, log }) {
 			else if (west && dense && street < 0.30) { model = 'pole_single_arm'; more = true; }
 			else if (own < (west ? 0.05 : 0.012) && !gear) model = 'pole_metal_one';
 		}
+		// Half of the streets have got arms of today since.
+		if (west && PALE_ARMS.includes(model) && (street * 7.3) % 1 < 0.5) model += '_pale';
 		const parts = [model];
 		if (tx_(tx)) parts.push(kva >= 100 && three(i) && kind === 'arm' ? 'line_bank' : `line_tx${kva > 60 ? '_big' : ''}${other < (west ? 0.10 : 0.36) ? '_old' : ''}`);
-		for (const [r, k] of [[ROLE.light, 'line_arm'], [ROLE.fuse, 'line_fuse'], [ROLE.recloser, 'line_recloser'], [ROLE.tie, 'line_tie'], [ROLE.riser, 'line_riser'], [ROLE.cap, 'line_cap'], [HIGH, 'pole_high']]) if (has(r)) parts.push(k);
+		for (const [r, k] of [[ROLE.light, 'line_arm'], [ROLE.fuse, 'line_fuse'], [ROLE.recloser, 'line_recloser'], [ROLE.tie, 'line_tie'], [ROLE.riser, 'line_riser'], [ROLE.cap, 'line_cap'], [HIGH, tall(i)]]) if (has(r)) parts.push(k);
+		// Here and there the power company measures the wind, or listens to its meters.
+		if (west && !gear && !stop) { if (hash2(i, 13, 60) < 0.006 && !tx_(tx)) parts.push('line_weather'); else if (hash2(i, 14, 60) < 0.02) parts.push('line_radio'); }
 		// A pole that was replaced, and the old one still there for the telephone company to move its cables.
 		const beside = add([x, z], mul(right(f), 0.62)), plain = !gear && !has(HIGH) && !stop && !has(ROLE.light);
 		if (!west && plain && own > 0.955 && room(beside, 1.4, e, 'pole_stub', f, [x, z], [x, z])) parts.push('pole_stub');

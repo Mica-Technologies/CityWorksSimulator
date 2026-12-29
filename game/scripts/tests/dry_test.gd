@@ -733,6 +733,29 @@ func _nowhere() -> void:
 	ok(w.spot(w.make("high_line")).name != "", "with them it has one again")
 
 
+## The big lines out in the open: every tower has a model and wires, and those hang well over its feet. That they keep off the ground and the wires below is for the build to see.
+func _towers(g: PowerGrid) -> void:
+	var t: Dictionary = g.towers
+	ok(t.get("lines", []).size() > 0, "big lines cross the open land")
+	if t.is_empty():
+		return
+	ok(t.kinds.all(func(k: Dictionary) -> bool: return game.main.world._prefabs.has(k.name) and game.main.world._prefabs.has(k.name + "~near") and k.web.size() % 7 == 0 and not k.hooks.is_empty()), "each of their %d kinds has its models, its bars and its hooks" % t.kinds.size())
+	var drawn: Array[Node] = game.main.world.find_children("Towers", "", false, false)
+	ok(drawn.size() == 1 and drawn[0].get_child_count() > t.lines.reduce(func(n: int, l: Dictionary) -> int: return n + l.at.size() / 6 * 3, 0), "and they are drawn")
+	var low := 1000.0
+	for l: Dictionary in t.lines:
+		for i in range(0, l.at.size() - 6, 6):
+			var a: Dictionary = t.kinds[int(l.at[i + 5])]
+			var b: Dictionary = t.kinds[int(l.at[i + 11])]
+			var into: Array = b.get("back", b.hooks)
+			for n in mini(a.hooks.size(), into.size()):
+				var u: Vector3 = drawn[0]._stand(l, i) * Towers._v(a.hooks[n])
+				var v: Vector3 = drawn[0]._stand(l, i + 6) * Towers._v(into[n])
+				var mid := (u + v) * 0.5 - Vector3(0, Towers.deep(u.distance_to(v)), 0)
+				low = minf(low, mid.y - (l.at[i + 1] + l.at[i + 7]) * 0.5)
+	ok(low > 6.0, "their wires hang %.1f m over the feet of their towers at the least" % low)
+
+
 func _high() -> void:
 	var g := game.power.grid()
 	var h: Dictionary = g.high
@@ -757,7 +780,8 @@ func _high() -> void:
 	_nowhere()
 	var tall := range(g.n_poles).filter(func(i: int) -> bool: return g.role(i) & PowerGrid.R_HIGH != 0)
 	ok(tall.size() == range(h.at.size() / 6).filter(func(i: int) -> bool: return int(h.at[i * 6 + 5]) == 0).size() and tall.size() > 5, "%d wooden poles carry it" % tall.size())
-	ok(tall.all(func(i: int) -> bool: return "pole_high" in g.pole_parts(i)), "and are taller for it")
+	ok(tall.all(func(i: int) -> bool: return g.pole_parts(i).any(func(part: String) -> bool: return part.begins_with("pole_high"))), "and are taller for it")
+	_towers(g)
 	for s in h.spans.size() / 2:
 		var p := g.high_hooks(int(h.spans[s * 2]))
 		var q := g.high_hooks(int(h.spans[s * 2 + 1]))

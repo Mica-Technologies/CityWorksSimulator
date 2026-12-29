@@ -4,6 +4,7 @@
 // The game reads it from `high` in grid.json. A map that does not ask for it has none.
 // And `substations: { apart: 1500, names: [...] }`: where they go, when the map does not say it one by one.
 import { add, mul, dist, right, hash2 } from './util.mjs';
+import { HIGH_HOOKS } from './towers.mjs';
 
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 /** The role of a pole that carries it, next to the ones in grid.mjs. */
@@ -53,15 +54,15 @@ function nearS(e, p) {
 
 /** `poles` is the flat list of grid.json. `spot(e, s, side, o, hw)` takes a free place beside the sidewalk or gives null, and `room(p, r)` says if one is free. */
 export function layHigh({ MAP, net, yards, poles, spot, room, put, solid, log }) {
-	const kv = MAP.power?.high?.kv;
+	const kv = MAP.power?.high?.kv, desert = MAP.power?.desert;
 	if (!kv || !yards.length) return null;
-	const legs = net.nodes.map(() => []), at = [], of = [], spans = [], taken = new Map(), byEdge = new Map();
+	const legs = net.nodes.map(() => []), names = [], at = [], of = [], spans = [], taken = new Map(), byEdge = new Map();
 	for (const e of net.edges) if (e.cls !== 'ramp') { legs[e.a].push([e, e.b]); legs[e.b].push([e, e.a]); }
 	for (let i = 0; i < poles.length; i += 10) (byEdge.get(poles[i + 5]) || byEdge.set(poles[i + 5], []).get(poles[i + 5])).push(i);
 	let wood = 0, steel = 0, frames = 0, towers = 0, longest = 0;
 	/** The middle of something wider, `back` metres behind a place, if nothing stands within `r` of there. */
 	const stand = (q, back, r) => { const p = add(q.p, mul(q.f, -back)); return room(p, r) ? p : null; };
-	const point = (p, y, f, kind, e = -1) => of.push(e) && at.push([r2(p[0]), r2(y), r2(p[1]), r3(f[0]), r3(f[1]), kind]) - 1;
+	const point = (p, y, f, kind, e = -1, name = '') => names.push(name) && of.push(e) && at.push([r2(p[0]), r2(y), r2(p[1]), r3(f[0]), r3(f[1]), kind]) - 1;
 	const join = (a, b) => { if (a !== b && !spans.some(([c, d]) => (c === a && d === b) || (c === b && d === a))) { spans.push([a, b]); longest = Math.max(longest, dist([at[a][0], at[a][2]], [at[b][0], at[b][2]])); } };
 	/** The poles of a street, from its first corner to its second. */
 	const along = (e) => {
@@ -75,8 +76,10 @@ export function layHigh({ MAP, net, yards, poles, spot, room, put, solid, log })
 			if (s0 > 0 || s1 < e.len) { const s = nearS(e, [poles[i], poles[i + 2]]); if (s < s0 || s > s1) continue; }
 			const p = [poles[i], poles[i + 2]], f = [poles[i + 3], poles[i + 4]];
 			poles[i + 7] |= HIGH;
-			put('pole_high', p, poles[i + 1], f);
-			out.push(point(p, poles[i + 1], f, 0, e.id)); wood++;
+			// Two builds share a line, as poles were changed one at a time.
+			const name = desert ? (hash2(i, 7, 24) < 0.42 ? 'pole_high_bent' : 'pole_high_swept') : 'pole_high';
+			put(name, p, poles[i + 1], f);
+			out.push(point(p, poles[i + 1], f, 0, e.id, name)); wood++;
 		}
 		if (!out.length) {
 			const lo = Math.max(s0, (e.ends[0].cut || 0) + 8), hi = Math.min(s1, e.len - (e.ends[1].cut || 0) - 8), n = Math.max(1, Math.round((hi - lo) / APART));
@@ -91,10 +94,11 @@ export function layHigh({ MAP, net, yards, poles, spot, room, put, solid, log })
 				if (!q) continue;
 				// Out in the country two poles of wood carry it, and here and there in town a tower of angle iron, where there is room.
 				const x = right(q.f), out_ = e.rural || e.district === 'rural', wide = out_ ? stand(q, 2.3, 2.4) : hash2(e.id, k, 23) < 0.12 ? stand(q, 0.7, 1.2) : null;
-				if (wide && out_) { put('pole_frame', wide, q.y, q.f); for (const o of [-1.9, 1.9]) solid(add(wide, mul(q.f, o)), q.y + 3, 0.2, 3, 0.2, q.f); frames++; }
+				const frame = desert && hash2(e.name.length, e.name.charCodeAt(1), 25) < 0.5 ? 'pole_frame_plain' : 'pole_frame';
+				if (wide && out_) { put(frame, wide, q.y, q.f); for (const o of [-1.9, 1.9]) solid(add(wide, mul(q.f, o)), q.y + 3, 0.2, 3, 0.2, q.f); frames++; }
 				else if (wide) { put('pole_tower', wide, q.y, q.f); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) solid(add(add(wide, mul(q.f, a * 0.9)), mul(x, b * 0.9)), q.y + 1.5, 0.15, 1.5, 0.15, q.f); towers++; }
 				else { put('pole_steel', q.p, q.y, q.f); solid(q.p, q.y + 3, 0.3, 3, 0.3, q.f); steel++; }
-				out.push(point(wide || q.p, q.y, q.f, wide ? (out_ ? 3 : 4) : 1, e.id));
+				out.push(point(wide || q.p, q.y, q.f, wide ? (out_ ? 3 : 4) : 1, e.id, wide ? (out_ ? frame : 'pole_tower') : 'pole_steel'));
 			}
 		}
 		for (let k = 1; k < out.length; k++) join(out[k - 1], out[k]);
@@ -152,5 +156,6 @@ export function layHigh({ MAP, net, yards, poles, spot, room, put, solid, log })
 	}
 	log(`high line: ${kv} kV, ${wood} wooden poles made taller, ${steel} of steel, ${frames} frames of two, ${towers} towers, ${spans.length} spans, the longest ${Math.round(longest)} m`);
 	// `of`: the street each stands in, -1 for the frames in the yards.
-	return { kv, at: at.flat(), of, spans: spans.flat() };
+	const hooks = Object.fromEntries(Object.entries(HIGH_HOOKS).filter(([k]) => names.includes(k)).map(([k, l]) => [k, l.map(([y, z]) => [0, y, z])]));
+	return { kv, names, hooks, at: at.flat(), of, spans: spans.flat() };
 }

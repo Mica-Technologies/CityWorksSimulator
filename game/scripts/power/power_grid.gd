@@ -49,6 +49,7 @@ var _poles_in := {}
 var _lights_in := {}
 var _spans_in := {}
 var _drops_in := {}
+var towers := {}                    # the big lines out in the open, where a map has them: see Towers
 var _high_in := {}
 var _tall_in := {}                  # the poles that carry only the high line, by square
 var _sets: Array = []               # the models of a pole, by the number in _set
@@ -86,6 +87,7 @@ static func open(dir: String, w: World) -> PowerGrid:
 	g.ties = d.ties
 	g.loops = d.get("loops", [])
 	g.high = d.get("high", {})
+	g.towers = d.get("towers", {})
 	for i in g.high.get("spans", []).size() / 2:
 		var q := g.high_at(int(g.high.spans[i * 2])).origin
 		g._file(g._high_in, q.x, q.z, i)
@@ -213,9 +215,19 @@ func tall_in(k: Vector2i) -> PackedInt32Array:
 	return _tall_in.get(k, PackedInt32Array())
 
 
+## The model of one of its poles.
+func high_name(i: int) -> String:
+	if high.has("names"):
+		return high.names[i]
+	return ["pole_high", "pole_steel", "", "pole_frame", "pole_tower"][int(high.at[i * 6 + 5])]
+
+
 ## Its three wires there, the lowest first.
 func high_hooks(i: int) -> Array:
 	var t := high_at(i)
+	var own: Array = high.get("hooks", {}).get(high_name(i), [])
+	if not own.is_empty():
+		return own.map(func(p: Array) -> Vector3: return t * Vector3(p[0], p[1], p[2]))
 	if int(high.at[i * 6 + 5]) == 2:
 		return [t * Vector3(-0.4, 13.3, 0), t * Vector3(0.4, 15.5, 0), t * Vector3(-0.4, 17.7, 0)]
 	if int(high.at[i * 6 + 5]) == 3:
@@ -705,8 +717,8 @@ static func cycle(at: Vector3, t: float) -> float:
 # ---------------------------------------------------------------- wires
 
 ## What a wire is, for wire.gdshader: bare aluminum, covered in black, the twisted ones to the houses, a cable of the telephone,
-## the gray of a spacer, and copper.
-enum {BARE, COVERED, TWISTED, CABLE, SPACER, COPPER}
+## the gray of a spacer, copper, and the bars of a tower far away: of light steel, or dark.
+enum {BARE, COVERED, TWISTED, CABLE, SPACER, COPPER, LATTICE, DARK}
 
 ## Wires as strips that turn to whoever looks at them. `add` takes the points of one.
 class Strands:
@@ -788,7 +800,8 @@ func wires(k: Vector2i) -> ArrayMesh:
 			q = [q[1], q[0], q[2]]
 		for n in 3:
 			_wire(to, p[n], q[n], 0.018 * p[n].distance_to(q[n]), 0.014, BARE, 14 if fine else 8)
-		_wire(to, high_peak(i), high_peak(j), 0.012 * p[0].distance_to(q[0]), 0.006, BARE, 10 if fine else 6)
+		if not high.get("hooks", {}).has(high_name(i)) and not high.get("hooks", {}).has(high_name(j)):
+			_wire(to, high_peak(i), high_peak(j), 0.012 * p[0].distance_to(q[0]), 0.006, BARE, 10 if fine else 6)
 	for d: int in _drops_in.get(k, PackedInt32Array()):
 		if not down.has("drop%d" % d) and not _buried.has(d):
 			var i := int(drops[d * 4])

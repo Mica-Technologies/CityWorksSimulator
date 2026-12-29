@@ -40,6 +40,8 @@ void fragment() {
 	}
 	else if (kind == 3) { ROUGHNESS = 0.6; }
 	else if (kind == 4) { c = vec3(0.36, 0.37, 0.38); }
+	else if (kind == 6) { c = vec3(0.165, 0.173, 0.182); }
+	else if (kind == 7) { c = vec3(0.085, 0.066, 0.052); ROUGHNESS = 0.85; }
 	else if (kind == 5) { c = vec3(0.13, 0.085, 0.055); }
 	ALBEDO = c;
 	SPECULAR = 0.35;
