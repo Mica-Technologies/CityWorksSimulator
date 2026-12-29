@@ -131,7 +131,8 @@ export function plan({ net, crossings, waters = [], zones = [], roadY, isBridge,
 	// Schools: a post for each sign and what hangs with it, before the ordinary speed limits, which leave them their places.
 	schools.plan({
 		zones, signs, SIGNS, ahead: AHEAD, log,
-		put: (e, s, side, facing, wide) => { const q = put('R2-1', e, s, side, facing, { exact: true, wide }); if (q) { signs.splice(signs.indexOf(q), 1); delete q.exact; delete q.wide; } return q; },
+		// A beacon keeps two feet from the curb as the head of a signal does (4D.10), also where a sign may stand nearer.
+		put: (e, s, side, facing, wide, reach) => { const q = put('R2-1', e, s, side, facing, { exact: true, wide, off: Math.max(offset(e, s, side, wide), reach ? 2 * FT + reach + 0.004 : 0) }); if (q) { signs.splice(signs.indexOf(q), 1); delete q.exact; delete q.wide; } return q; },
 	});
 
 	// Speed limits: where the number changes, at the edge of the city, and after each big intersection.
