@@ -1166,6 +1166,9 @@ func _lefts(kind: String) -> void:
 	check(met.is_empty() and turned[0] > 40 and turned[1] > 30, "%s: nobody who turns left touches anybody: %d times: %s" % [kind, met.size(), met.slice(0, 4)])
 	check(by[1].size() * 12 < turned[1], "%s: a bus takes no gap that is too small for it: %d of %d" % [kind, by[1].size(), turned[1]])
 	check(soon[0] * 20 < most, "%s: hardly anybody starts a left turn when the light is red already: %d of %d" % [kind, soon[0], most])
+	var all: Array = by[0] + by[1]
+	all.sort()
+	check(all.size() > 8 and all[int(all.size() * 0.75)] < 3.0, "%s: most of those who come the other way need not brake hard for them" % kind)
 
 
 ## Something long stands in the street from beside a turn lane of the others to where that has not opened yet. Whoever goes

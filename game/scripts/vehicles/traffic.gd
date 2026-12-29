@@ -1065,6 +1065,7 @@ func _think(c: Car) -> void:
 	if rule and rule.swings(c) and not rule.stands(c):
 		# A long one is still on its way over when its nose is there.
 		aim = rule.lat - c.lat - (c.pos - c.steer - c.dir * c.length * 0.18).dot(Vector3(-c.course.z, 0, c.course.x))
+	var ease_ := INF                     # what is enough to let somebody get out of the way
 	var top := l.speed * c.pace
 	if c.beacon:
 		top = maxf(l.speed * 1.25, 16.0)
@@ -1113,6 +1114,12 @@ func _think(c: Car) -> void:
 						lead_v = _tail_v
 					if not laid.is_empty() and _easy.has(w.id):
 						top = minf(top, sqrt(pow(_easy[w.id].z, 2.0) + 2.0 * 1.6 * left))
+					if l.site != null and w.mv != "L" and left < 60.0 and c.v > 4.0 and _on_node.has(w.node):
+						var secs := _clears(c, w)
+						if secs > 0.0:
+							# To be there just after them, and no harder on the brakes than is comfortable.
+							secs += 0.4
+							ease_ = clampf(2.0 * (left / secs - c.v) / secs, -3.0, c.a_max)
 					if w.mv in ["L", "R"]:
 						top = minf(top, sqrt(pow(5.4 if w.mv == "L" else 4.2, 2.0) + 2.0 * 1.6 * left))
 				elif left + 2.0 < gap:
@@ -1379,7 +1386,7 @@ func _think(c: Car) -> void:
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2 * c.grip)))
 	var hold := want / maxf(gap, 0.3) if gap < 200.0 else 0.0
 	hold *= hold
-	c.acc = clampf(c.a_max * (free - hold), -7.5 * maxf(c.grip, 0.3), c.a_max * maxf(c.grip, 0.4))
+	c.acc = minf(clampf(c.a_max * (free - hold), -7.5 * maxf(c.grip, 0.3), c.a_max * maxf(c.grip, 0.4)), ease_)
 	# Room was left to swing out. It takes a slow roll forward to do it.
 	if c.held and not street and c.stopped > 3.0 and bump < 3.0 and c.back <= 0.0:
 		_back_up(c, ROOM - bump)
@@ -2014,9 +2021,7 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 					return true
 				if w.mv == "L":
 					return _yield(c, l, w, left)
-				if w.mv == "R" and left < 25.0:
-					return _blocked(c, w, true)
-				return left < 25.0 and _blocked(c, w, true)
+				return _crossed(c, w, left)
 			"GA":
 				return _full(w, c) or (left < 25.0 and _blocked(c, w, true))
 			"FY":
@@ -2070,6 +2075,37 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 	if w.mv == "L" and (l.next.size() > 1 or net.lanes[l.id].turn):
 		return _yield(c, l, w, left)
 	return left < 20.0 and _blocked(c, w, false)
+
+
+## Whether somebody turns across in front of one who has a green light, and it is time to stop for that. From farther off they
+## only ease up: see _clears.
+func _crossed(c: Car, w: Dictionary, left: float) -> bool:
+	if left >= 25.0:
+		return false
+	if _tails.is_empty() and driven.is_empty() and _on_node.get(w.node, []).all(func(a: Car) -> bool: return a.v > 1.0 or a.link.from == c.lane):
+		if left > maxf(8.0, c.v * c.v / 12.0 + 3.0):
+			return false
+		var secs := _clears(c, w)
+		if secs < 1.0 and secs + 0.2 < left / maxf(c.v, 1.0):
+			return false             # as good as gone
+	return _blocked(c, w, true)
+
+
+const TURNS := 6.0                   # how fast a car goes through a left turn
+
+## Seconds until everybody who turns across this way is off it, as they drive now.
+func _clears(c: Car, w: Dictionary) -> float:
+	var out := 0.0
+	for a: Car in _on_node.get(w.node, []):
+		if a.link.from == c.lane or a.trouble > 0.0 or a.v < 1.0:
+			continue
+		var far: float = a.link.length * (0.8 if a.length < 7.0 else 1.0) + a.length - a.s
+		if far > 0.0 and _cross(w, a.link, c.length > 7.0 or a.length > 7.0):
+			# They get up to the pace of a turn on the way.
+			var v := minf(a.v, TURNS)
+			var up := (TURNS * TURNS - v * v) / 3.2
+			out = maxf(out, (sqrt(v * v + 3.2 * far) - v) / 1.6 if far < up else (TURNS - v) / 1.6 + (far - up) / TURNS)
+	return out
 
 
 ## In how many metres somebody stops who brakes hard.
