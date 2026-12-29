@@ -165,7 +165,7 @@ func _lights() -> void:
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.96, 0.90)
 		l.visible = false
 		add_child(l)

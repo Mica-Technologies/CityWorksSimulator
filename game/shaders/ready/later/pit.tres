@@ -1,0 +1,21 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/pit.gdshader" id="1_8ub8g"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_8ub8g")
+shader_parameter/half_size = null
+shader_parameter/depth = null
+shader_parameter/water = null
+shader_parameter/murk = null
+shader_parameter/pipe_r = null
+shader_parameter/pipe_y = null
+shader_parameter/crack = null
+shader_parameter/clamp_on = null
+shader_parameter/round_ = null
+shader_parameter/sewer = null
+shader_parameter/ragged = null
+shader_parameter/lid = null
+shader_parameter/floor_color = null
+shader_parameter/pipe_color = null

@@ -39,6 +39,7 @@ class Row:
 ## Room for so many of each kind.
 func setup(kinds: Dictionary) -> void:
 	for kind: String in kinds:
+		Boot.breathe()
 		var rows: Array[Row] = []
 		for what in 5:
 			var r := Row.new()

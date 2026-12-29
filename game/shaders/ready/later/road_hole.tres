@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/road_hole.gdshader" id="1_6wabh"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_6wabh")
+shader_parameter/size = null
+shader_parameter/heat = null

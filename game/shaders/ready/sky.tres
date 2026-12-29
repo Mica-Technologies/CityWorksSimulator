@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/sky.gdshader" id="1_aqur0"]
+
+[resource]
+shader = ExtResource("1_aqur0")
+shader_parameter/sun_dir = null
+shader_parameter/day = null
+shader_parameter/dusk = null
+shader_parameter/cover = null
+shader_parameter/gloom = null
+shader_parameter/flash = null
+shader_parameter/drift = null
+shader_parameter/dry = null
+shader_parameter/dust = null
+shader_parameter/steps = null

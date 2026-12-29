@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/road_panel.gdshader" id="1_qcfxo"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_qcfxo")
+shader_parameter/color = null
+shader_parameter/plate = null
+shader_parameter/wet_paint = null
