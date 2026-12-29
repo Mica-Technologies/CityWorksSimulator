@@ -54,6 +54,9 @@ func _ready() -> void:
 		_grows()
 	if only == "bay":
 		_by_a_bay()
+	if only == "laid":
+		_laid()
+		_not_yet()
 	if only == "lifted":
 		_lifted()
 	if only == "mouth":
@@ -68,6 +71,8 @@ func _ready() -> void:
 		_met()
 		_coming()
 		_past_the_tow()
+		_laid()
+		_not_yet()
 		_lifted()
 		_by_a_bay()
 		_grows()
@@ -597,6 +602,143 @@ func _past_the_tow() -> void:
 	check(by == n and n > 40, "a long truck and a bus get by a tow truck near a corner: %d of %d" % [by, n])
 	check(hit.is_empty(), "and their tails are by before they come back: %d times: %s" % [hit.size(), hit.slice(0, 3)])
 	check(met.is_empty(), "nor do they meet whoever waits there: %d times: %s" % [met.size(), met.slice(0, 3)])
+
+
+## A tow truck's cones go down while somebody is on the way round the wreck by themselves already, over on the other side but
+## still short of the line where people stop from now on. They go first: nobody waits on the wrong side of the street.
+func _laid() -> void:
+	var n := 0
+	var met := []
+	var by := 0
+	var waits := []
+	for q: Array in _corners(6, 110.0):
+		var l: Traffic.Lane = q[0]
+		var o: Traffic.Lane = null
+		for id: int in traffic._of_edge.get(l.edge * 2, []) + traffic._of_edge.get(l.edge * 2 + 1, []):
+			if traffic.lane(id).pts[0].distance_to(l.pts[-1]) < 12.0:
+				o = traffic.lane(id)
+		if o == null or o.next.is_empty():
+			continue
+		for short: float in [1.0, 4.0, 8.0]:
+			for off: float in [2.0, 12.0, 25.0]:
+				n += 1
+				traffic.focus = l.pts[-1]
+				traffic.hour = 3.0
+				traffic.clear()
+				watch.again()
+				var end := l.length * 0.5 + 10.0
+				var f := FlagZone.new()
+				var r := f.rules[0]
+				var w := f.rules[1]
+				r.lane = l.id
+				w.lane = o.id
+				for x in f.rules:
+					x.flagged = true
+					x.turns = true
+					x.stop = false
+				r.hold = end - 30.0
+				r.a = r.hold + 0.5
+				r.b = end + 6.0
+				r.out = end + 14.0
+				r.lat = -1.25 - 1.2
+				w.hold = o.length - (end + 15.0)
+				w.out = o.length - (end - 30.0)
+				var there := []
+				for z in 4:
+					there.append([Traffic.along(l.pts, l.cum, end - 7.7 + z * 2.4)[0], 1.25, true])
+				traffic.obstacles = there.duplicate()
+				# The one who comes is asked first in each step, and so has the shared lane first.
+				var a := traffic.add_car(o.id, 5.0, 0, 0.0)
+				a.length = 4.7
+				var c := traffic.add_car(l.id, r.hold - short, q[1], 2.0)
+				c.length = 8.4
+				if not traffic.take(c, l, -2.4, end - c.s):
+					continue
+				c.dodge = -2.4
+				c.lat = -2.4
+				a.s = w.hold - off
+				a.v = 8.0 if off > 10.0 else 0.0
+				# As TowZone does it: whoever cannot stop any more has the road.
+				FlagZone.join(traffic, "tow", f)
+				var past := [false]
+				var stood := [0.0]
+				run(60.0, func(_t: float) -> void:
+					if c in traffic.cars and c.lane == l.id and c.link.is_empty() and c.v < 0.3 and c.lat < -1.0:
+						stood[0] += Traffic.STEP
+					past[0] = past[0] or c not in traffic.cars or c.lane != l.id or c.s - c.length > end and c.lat > -0.3
+					traffic.obstacles = there.duplicate())
+				FlagZone.part(traffic, "tow")
+				by += int(past[0])
+				if stood[0] > 1.5:
+					waits.append("%.0f m short of the line, another %.0f m before theirs, lane %d: %.0f s" % [short, off, l.id, stood[0]])
+				if not watch.bad.is_empty():
+					met.append("%.0f m short of the line, another %.0f m before theirs, lane %d: %s" % [short, off, l.id, watch.bad[0]])
+	traffic.obstacles = []
+	traffic.clear()
+	print("  cones go down with somebody on the way round: %d times, %d got by, %d met another car, %d had to wait on the wrong side" % [n, by, met.size(), waits.size()])
+	check(waits.is_empty(), "nor is told to wait on the wrong side of the street: %d of %d: %s" % [waits.size(), n, waits.slice(0, 3)])
+	check(met.is_empty() and n > 20, "nobody who is on the way round as the cones go down meets those who come: %d of %d: %s" % [met.size(), n, met.slice(0, 3)])
+	check(by == n, "and all of them get by: %d of %d" % [by, n])
+
+
+## The cones are down, but the lane is not shared yet: somebody is still on the way round, and until then only those who come
+## the other way are told to stop, right at the corner. One who is too fast for that has to stop farther on.
+func _not_yet() -> void:
+	var n := 0
+	var met := []
+	var through := []
+	for q: Array in _corners(6, 110.0):
+		var l: Traffic.Lane = q[0]
+		var o: Traffic.Lane = null
+		for id: int in traffic._of_edge.get(l.edge * 2, []) + traffic._of_edge.get(l.edge * 2 + 1, []):
+			if traffic.lane(id).pts[0].distance_to(l.pts[-1]) < 12.0:
+				o = traffic.lane(id)
+		if o == null or o.next.is_empty():
+			continue
+		for v: float in [5.2, 7.0, 9.0]:
+			for from: float in [0.0, 15.0, 30.0]:
+				traffic.focus = l.pts[-1]
+				traffic.hour = 3.0
+				traffic.clear()
+				watch.again()
+				var end := l.length * 0.5 + 10.0
+				var f := FlagZone.new()
+				var w := f.rules[1]
+				w.lane = o.id
+				w.flagged = true
+				w.turns = true
+				w.stop = true
+				w.hold = 4.0
+				w.out = o.length - (end - 60.0)
+				var there := []
+				for z in 8:
+					there.append([Traffic.along(l.pts, l.cum, end - 17.3 + z * 2.4)[0], 1.25, true])
+				traffic.obstacles = there.duplicate()
+				var c := traffic.add_car(l.id, end - 45.0 + from, q[1], 2.0)
+				c.length = 4.7
+				if not traffic.take(c, l, -2.4, end - c.s):
+					continue
+				n += 1
+				c.dodge = -2.4
+				c.lat = -2.4
+				traffic.rules[o.id] = w
+				var a := traffic.add_car(o.id, 2.3, 0, v)
+				a.length = 4.7
+				var past := [false, false]
+				run(40.0, func(_t: float) -> void:
+					past[0] = past[0] or c not in traffic.cars or c.lane != l.id or c.lat > -0.3
+					past[1] = past[1] or not past[0] and a.lane == o.id and a.link.is_empty() and a.s > o.length - end + 3.0
+					traffic.obstacles = there.duplicate())
+				traffic.rules.erase(o.id)
+				if past[1]:
+					through.append("%.1f m/s, lane %d" % [v, l.id])
+				if not watch.bad.is_empty():
+					met.append("%.1f m/s, lane %d: %s" % [v, l.id, watch.bad[0]])
+	traffic.obstacles = []
+	traffic.clear()
+	print("  one comes too fast for the line at the corner while somebody is on the way round: %d times, %d drove on beside the wreck, %d met them" % [n, through.size(), met.size()])
+	check(met.is_empty() and n > 20, "nobody who is too fast for the line at the corner meets somebody on the way round: %d of %d: %s" % [met.size(), n, met.slice(0, 3)])
+	check(through.is_empty(), "they stop before the wreck: %d of %d drove on: %s" % [through.size(), n, through.slice(0, 3)])
 
 
 ## The wreck is on the bed, and what kept the lane for one way at a time is lifted while somebody is still over on the other

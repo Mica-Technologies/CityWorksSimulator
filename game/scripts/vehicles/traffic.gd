@@ -1747,8 +1747,11 @@ func _let_by(c: Car) -> float:
 	for p in passes:
 		if p.cars.is_empty() and p.asked < Pass.ASK:
 			continue
+		# Only when the paddles tell both ways, and have let in everybody who is over there.
+		var theirs: FlagZone.Rule = rules.get(p.lane)
+		var told: bool = theirs != null and p.cars.all(func(a: Car) -> bool: return theirs.let.has(a.uid))
 		for q: Array in p.over:
-			if q[0] != id or rule and rule.flagged and q[1] > rule.hold and q[1] < rule.out - 2.0:
+			if q[0] != id or told and rule and rule.flagged and q[1] > rule.hold and q[1] < rule.out - 2.0:
 				continue         # or it is the paddles that say so there, as for one from before they came
 			var g: float = float(q[1]) - c.s if c.link.is_empty() else c.link.length - c.s + float(q[1])
 			if g > (-2.5 if c.v < 2.0 else -0.5) and (not p.cars.is_empty() or g > c.v * c.v / 5.0 and (p.had < Pass.TURN or not p.others)):

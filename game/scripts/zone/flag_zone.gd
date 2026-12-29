@@ -54,9 +54,10 @@ class Rule:
 	func till(c: Traffic.Car) -> float:
 		return b if not flagged or c.length < 6.0 else maxf(b, minf(b + c.length - 5.0, most))
 
-	## Whether a car is over to the side here, or on its way there. Before the line only when the lane is theirs.
+	## Whether a car is over to the side here, or on its way there. Before the line only when the lane is theirs, and one who
+	## has been let in and is over already stays there.
 	func swings(c: Traffic.Car) -> bool:
-		return c.s > a and c.s < till(c) and (c.s > hold or let.has(c.uid) or own and not other.own and other.let.is_empty())
+		return c.s < till(c) and let.has(c.uid) and flagged and c.lat < -0.3 or c.s > a and c.s < till(c) and (c.s > hold or let.has(c.uid) or own and not other.own and other.let.is_empty())
 
 	func at(c: Traffic.Car) -> float:
 		return c.s if pocket < 0 or c.lane != pocket else c.s + shift
@@ -319,11 +320,17 @@ static func join(traffic: Traffic, key: String, f: FlagZone) -> void:
 		var r := f.rules[i]
 		if r.flagged:
 			for c: Traffic.Car in traffic.lane(r.lane).cars + (traffic.lane(r.pocket).cars if r.pocket >= 0 else []):
-				if r.at(c) > r.hold + 0.4 and r.at(c) - c.length < r.out:
+				if (r.at(c) > r.hold + 0.4 or goes_round(traffic, r, c)) and r.at(c) - c.length < r.out:
 					r.let[c.uid] = true
 					if i == 0 and not r.other.let.is_empty():
 						r.early[c.uid] = true
 			r.own = not r.let.is_empty() and not r.other.own
+
+
+## Whether somebody just before the line is over on the other side already, round what stands there. They cannot wait where
+## they are, and count as in there.
+static func goes_round(traffic: Traffic, r: Rule, c: Traffic.Car) -> bool:
+	return r.flagged and r.at(c) <= r.hold + 0.4 and r.hold - r.at(c) < 20.0 and (c.lat < -0.3 or c.dodge < -0.3) and traffic.passes.any(func(p: Traffic.Pass) -> bool: return c in p.cars)
 
 
 static func part(traffic: Traffic, key: String) -> void:
