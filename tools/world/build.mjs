@@ -40,6 +40,7 @@ import { sight, girth, round, post, slab, check as hidden } from './sight.mjs';
 import * as parking from './parking.mjs';
 import * as names from './names.mjs';
 import * as flashers from './beacons.mjs';
+import * as stopping from './stop_lights.mjs';
 import { line } from './line.mjs';
 import { drawMedians, across } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
@@ -1581,6 +1582,23 @@ const beacons = !MAP.beacons ? [] : (() => {
 	}
 	return b.list;
 })();
+// ================================================================ lights on STOP signs
+const stopLights = !MAP.stopLights ? [] : (() => {
+	const b = stopping.plan({
+		net, want: MAP.stopLights, seed, signs, flashers: beacons, roadY, width, bound, wires: flashers.lowWires(grid?.data),
+		names: named.map((q) => ({ p: q.p, top: q.up + names.tall(q) / 2 })),
+		hides: (p, y, top) => view.hides(post('stop beacon', p, y, 0.04, top)),
+	});
+	const why = {};
+	for (const q of b.list) why[`${q.kind}, ${q.why}`] = (why[`${q.kind}, ${q.why}`] || 0) + 1;
+	log(`lights on STOP signs: ${b.list.length}, asked for by ${JSON.stringify(b.asked)}, placed ${JSON.stringify(why)}; MUTCD ${JSON.stringify(b.found.map((f) => `${f.level} ${f.rule}`))}`);
+	for (const f of b.found) console.log('   ', f.level, f.rule, f.text);
+	if (process.argv.includes('--all')) { for (const t of b.turned) console.log('    passed over', t); for (const q of b.list) console.log('   ', q.kind, q.why, q.name, q.bound, q.leds?.n || '', q.p.map(Math.round).join(' ')); }
+	if (b.found.some((f) => f.level === 'must')) process.exit(2);
+	// The post goes on up behind its sign.
+	for (const q of b.list) chunkAt([q.p[0], q.p[2]]).boxes.push(q.p[0] - q.f[0] * 0.03, q.p[1] + q.high / 2, q.p[2] - q.f[1] * 0.03, 0.04, q.high / 2, 0.04, 0);
+	return b.list;
+})();
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
 	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
@@ -1614,6 +1632,7 @@ const beacons = !MAP.beacons ? [] : (() => {
 	}
 	for (const { ps } of chains) for (const [p, y] of ps) things.push(post('pole', p, y, 0.15));
 	for (const s of beacons) for (const q of s.poles) things.push(post('flasher pole', [q.p[0], q.p[2]], q.p[1], 0.16));
+	for (const q of stopLights) things.push(post('stop beacon', [q.p[0] - q.f[0] * 0.03, q.p[2] - q.f[1] * 0.03], q.p[1], 0.04, q.high));
 	for (const b of buildings) things.push(slab('building', b.p, 0, b.f, b.hw, b.hd, -100, 500));
 	for (const s of signals) {
 		things.push(slab('cabinet', [s.cabinet.p[0], s.cabinet.p[2]], s.cabinet.p[1], s.cabinet.f || [0, 1], 0.45, 0.4, 0, 1.75));
@@ -1703,6 +1722,7 @@ const world = {
 	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]); return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: wayOver(net.nodes[x.node], x.pts, [net.edges[L.edge], net.edges[q.edge]], (t) => lerp(end, y1, t)).flatMap((p) => p.map(r2)) }; }) }; }),
 	signals,
 	...(beacons.length ? { beacons } : {}),
+	...(stopLights.length ? { stop_lights: stopping.data(stopLights) } : {}),
 	premises: premises.map((p) => ({ id: p.id, plan: p.plan, name: p.name, trade: p.trade, address: p.address, origin: p.origin.map(r2), size: p.size, e: p.e.id, s: r2(p.drives[0]?.[0] ?? 0), side: p.side })),
 	...(dumpsters.length ? { dumpsters: dumpsters.map((q) => ({ ...q, p: q.p.map(r2), t: q.t.map(r3), s: r2(q.s) })) } : {}),
 	rail: rail ? {

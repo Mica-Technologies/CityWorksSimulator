@@ -14,6 +14,7 @@ import { sight, post as pole, slab, round, girth, check as seen } from './sight.
 import * as names from './names.mjs';
 import { lettering } from './transit.mjs';
 import * as beacons from './beacons.mjs';
+import * as lights from './stop_lights.mjs';
 import { prefabs } from './prefabs.mjs';
 import { styleOf } from './styles.mjs';
 
@@ -411,6 +412,43 @@ over('heads far too high', 'should', '4D.09', (b) => { b.hangers[0].on[1] = 9; f
 over('a head far beside its lane', 'should', '4D.07', (b) => { for (const a of b.approaches) a.lanes = [{ o: 6 }]; });
 over('a head behind the stop line', 'must', '4S.02', (b) => { b.approaches[0].stop[2] = -1; });
 over('a pole in the road', 'must', '4S.02', () => {}, false, { paved: (p) => (p[0] < 0 ? 0.4 : -1) });
+
+// ---------------------------------------------------------------- lights on a STOP sign of its own
+const IN = FT / 12, R1 = { code: 'R1-1', w: 30 * IN, up: 2.56 };
+const above = () => ({ name: 'Test Street at Trial Avenue', bound: 'northbound', kind: 'above', sign: { ...R1 }, names: 0, rate: 55, lit: 0.5, heads: [{ x: 0, y: 2.56 + (15 + 14 + 6.75) * IN, c: 'R', size: 12, circuit: 0 }] });
+const lined = (n = 16, flat = 14.6 * IN) => ({ name: 'Test Street at Trial Avenue', bound: 'northbound', kind: 'edge', sign: { ...R1 }, names: 3.4, rate: 55, lit: 0.5, leds: { at: lights.ring(n, flat), dia: 0.25 * IN, color: 'R', dims: true } });
+const lamp = (what, level, rule, change, ctx) => { const q = above(); change(q); expect(what, lights.check(q, ctx), level, rule); };
+const rim = (what, level, rule, change, ctx) => { const q = lined(); change(q); expect(what, lights.check(q, ctx), level, rule); };
+expect('a good beacon over a STOP sign', lights.check(above()));
+expect('sixteen LEDs in the border of one', lights.check(lined()));
+expect('forty-eight of them', lights.check(lined(48)));
+lamp('a yellow beacon over a STOP sign', 'must', '4S.05', (q) => { q.heads[0].c = 'Y'; });
+lamp('a STOP beacon over YIELD', 'must', '4S.05', (q) => { q.sign.code = 'R1-2'; });
+lamp('a STOP beacon at a signal', 'must', '4S.05', () => {}, { control: 'signal' });
+lamp('one under a flasher over the junction', 'must', '4S.02', () => {}, { overhead: true });
+lamp('a beacon that touches the sign', 'must', '4S.01', (q) => { q.heads[0].y -= 15 * IN; });
+lamp('a beacon 9 in over the sign', 'should', '4S.05', (q) => { q.heads[0].y -= 5 * IN; });
+lamp('a beacon 26 in over the sign', 'should', '4S.05', (q) => { q.heads[0].y += 12 * IN; });
+lamp('a beacon right over the street names', 'should', '4S.01', (q) => { q.names = 3.2; });
+lamp('a beacon 7 ft up', 'must', '4D.09', (q) => { q.sign.up = 1.3; q.heads[0].y = 1.3 + 35.75 * IN; });
+lamp('a beacon with a lens of 10 in', 'must', '4S.01', (q) => { q.heads[0].size = 10; });
+lamp('a beacon that flashes 65 times a minute', 'must', '4S.01', (q) => { q.rate = 65; });
+lamp('a beacon lit for a third of the time', 'must', '4S.01', (q) => { q.lit = 0.33; });
+const pair = (q, dx, dy, circuit) => { const h = q.heads[0]; h.x = -dx / 2; q.heads.push({ ...h, x: dx / 2, y: h.y + dy, circuit }); };
+lamp('two beacons side by side in turn', 'must', '4S.05', (q) => pair(q, 0.5, 0, 1));
+lamp('two side by side together', null, null, (q) => pair(q, 0.5, 0, 0));
+lamp('two one over the other together', 'must', '4S.05', (q) => pair(q, 0, 0.36, 0));
+rim('yellow LEDs on a STOP sign', 'must', '2A.12', (q) => { q.leds.color = 'Y'; });
+rim('LEDs of half an inch', 'must', '2A.12', (q) => { q.leds.dia = 0.5 * IN; });
+rim('LEDs at the corners alone', 'must', '2A.12', (q) => { q.leds.at = lights.ring(8, 14.6 * IN); });
+rim('a corner without its LED', 'must', '2A.12', (q) => { q.leds.at.shift(); });
+rim('LEDs in the middle of the red', 'must', '2A.12', (q) => { q.leds.at = lights.ring(16, 10 * IN); });
+rim('LEDs that stand out past the edge', 'must', '2A.12', (q) => { q.leds.at = lights.ring(16, 15 * IN); });
+rim('LEDs that are not evenly spaced', 'must', '2A.12', (q) => { const [a, b] = q.leds.at; q.leds.at[1] = [b[0] + (a[0] - b[0]) * 0.5, b[1] + (a[1] - b[1]) * 0.5]; });
+rim('LEDs that chase each other', 'must', '2A.12', (q) => { q.leds.circuits = 2; });
+rim('LEDs that wait for a car', 'must', '2A.12', (q) => { q.leds.actuated = true; });
+rim('LEDs as bright at night as by day', 'must', '2A.12', (q) => { q.leds.dims = false; });
+rim('LEDs that flash 40 times a minute', 'must', '2A.12', (q) => { q.rate = 40; });
 
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);
