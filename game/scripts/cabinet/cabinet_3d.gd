@@ -1646,8 +1646,8 @@ func _refresh(all := false) -> void:
 			_on[(ch - 1) * 3 + c] = 1.0 if ctl_on and dc and b.used[ch] and b.ls[ch].in and site.ctl.out[ch] & (1 << c) else 0.0
 	var live: bool = b.filtered_v() > 80.0
 	var flash := b._flash_t < 0.5
-	_on[LED.flasher] = 1.0 if live and flash and not b.flasher.bad.has("1") else 0.0
-	_on[LED.flasher + 1] = 1.0 if live and not flash and not b.flasher.bad.has("2") else 0.0
+	_on[LED.flasher] = 1.0 if live and (flash or b.flasher.bad.has("stuck1")) and not b.flasher.bad.has("1") else 0.0
+	_on[LED.flasher + 1] = 1.0 if live and (not flash or b.flasher.bad.has("stuck2")) and not b.flasher.bad.has("2") else 0.0
 	for i in 4:
 		_on[LED.supply + i] = 1.0 if live and (i == 3 or dc) else (0.25 if live and b.dc_v() > 4.0 else 0.0)
 	var whole: bool = site.sees in ["fisheye", "puck"]

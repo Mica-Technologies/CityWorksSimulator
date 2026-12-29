@@ -99,6 +99,7 @@ static var _more := {}               # KINDS and those of this map
 var signals: Signals
 var open: Array[Dictionary] = []
 var active := {}
+var beacons: Beacons                # the flashers over STOP signs, which have calls too
 var as_taken := {}                  # the call in hand as it was on the list, for when it has to start over
 var money := 2500.0
 var done_count := 0
@@ -159,10 +160,15 @@ func fill(near: Vector3, count := 4) -> void:
 	var tries := 0
 	while open.size() < count and tries < 80:
 		tries += 1
-		var ids := kinds().keys().filter(func(k: String) -> bool: return kinds()[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		var ids := all_kinds().keys().filter(func(k: String) -> bool: return all_kinds()[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
 		if ids.is_empty():
 			return
 		var kind: String = ids[_rng.randi() % ids.size()]
+		if FlasherJobs.KINDS.has(kind):
+			var some := beacons.list.filter(func(b: Beacon) -> bool: return b.at.distance_squared_to(near) < 2600.0 * 2600.0 and FlasherJobs.suits(kind, b) and not _busy(b)) if beacons else []
+			if not some.is_empty():
+				open.append(make(kind, some[_rng.randi() % some.size()]))
+			continue
 		var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
 		if list.is_empty():
 			continue
@@ -176,7 +182,9 @@ func fill(near: Vector3, count := 4) -> void:
 	changed.emit()
 
 
-func _busy(s: SignalSite) -> bool:
+func _busy(s: Variant) -> bool:
+	if s is Beacon:
+		return not s.powered or not s.fine() or open.any(func(j: Dictionary) -> bool: return j.site == s) or active.get("site") == s
 	return s.cab.m_state == Cabinet.M_FAULT or not s.cab.utility or open.any(func(j: Dictionary) -> bool: return j.site == s) or active.get("site") == s
 
 
@@ -189,11 +197,18 @@ static func kinds() -> Dictionary:
 	return _more
 
 
+## Those, and the ones that a flasher over STOP signs can have.
+static func all_kinds() -> Dictionary:
+	return kinds().merged(FlasherJobs.KINDS)
+
+
 static func causes() -> Dictionary:
 	return CAUSES.merged(SignalGear.CAUSES) if SignalGear.west() else CAUSES
 
 
 static func suits(kind: String, s: SignalSite) -> bool:
+	if FlasherJobs.KINDS.has(kind):
+		return false
 	match kind:
 		"bbs": return s.d.cabinet.get("bbs", false)
 		"button_dead", "button_stuck", "button_wire": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
@@ -228,8 +243,9 @@ static func _loop_of(s: SignalSite) -> int:
 	return -1
 
 
-func make(kind: String, s: SignalSite) -> Dictionary:
-	var k: Array = kinds()[kind]
+## `s`: a SignalSite, or the Beacon for one of the kinds of FlasherJobs.
+func make(kind: String, s: Variant) -> Dictionary:
+	var k: Array = all_kinds()[kind]
 	return {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
 
 
@@ -258,7 +274,7 @@ func take(j: Dictionary) -> void:
 	if keeper:
 		keeper.soon()
 	inject(j)
-	Party.touch(j.site)
+	_touch(j.site)
 	changed.emit()
 
 
@@ -268,11 +284,19 @@ func take_up(j: Dictionary) -> void:
 	active = j
 	j.started = true
 	Kit.begin_job()
-	Party.touch(j.site)
+	_touch(j.site)
+
+
+## A signal is told to the others whole. A flasher is in a table of its own (Beacons.table).
+static func _touch(s: Variant) -> void:
+	if s is SignalSite:
+		Party.touch(s)
 
 
 ## The call in hand as it stands: all there is to know about the signal, and what has been done.
 func pack_job() -> Dictionary:
+	if active.site is Beacon:
+		return {"job": Unfinished.slim(active), "flasher": active.site.state.duplicate(true), "ok": _ok_t}
 	var s: SignalSite = active.site
 	var n := _new_one(s)
 	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, [])}
@@ -336,11 +360,18 @@ func left() -> Dictionary:
 		if not d.is_empty():
 			d.lefts = s.lefts()
 			_left[s.id] = d
+	for b in beacons.list if beacons else []:
+		_left.erase(b.id)
+		if not b.state.is_empty() and not busy.has(b.id):
+			_left[b.id] = {"flasher": b.state.duplicate(true)}
 	return _left
 
 
 func put_left(all: Dictionary) -> void:
 	_left = {}
+	for b in beacons.list if beacons else []:
+		var was: Variant = all[b.id].get("flasher") if all.get(b.id) is Dictionary else {}
+		beacons.put(b, was if b.fits(was) else {})
 	for id: int in all:
 		var s: SignalSite = signals.site(id)
 		if s == null:
@@ -365,6 +396,18 @@ func put_left(all: Dictionary) -> void:
 
 ## The cabinet comes back shut and locked, as everything does that has a door.
 func unpack_job(d: Dictionary) -> bool:
+	if active.site is Beacon:
+		var b: Beacon = active.site
+		if not b.fits(d.get("flasher")):
+			return false
+		Unfinished.lay_over(active, d.job)
+		var state: Dictionary = d.flasher.duplicate(true)
+		state.erase("door")
+		beacons.put(b, state)
+		_ok_t = float(d.ok)
+		if _did("door_open") > 0 and _did("door_closed") == 0:
+			active.deeds.append(["door_closed", null])
+		return true
 	var s: SignalSite = active.site
 	Unfinished.lay_over(active, d.job)
 	s.visited = true
@@ -388,6 +431,9 @@ func built() -> bool:
 
 func inject(j: Dictionary) -> void:
 	if j.get("live", false):
+		return
+	if j.site is Beacon:
+		FlasherJobs.inject(j, _rng)
 		return
 	var s: SignalSite = j.site
 	var c := s.cab
@@ -582,6 +628,8 @@ static func Controller_need(p: Dictionary, q: int) -> float:
 
 ## Whether the thing that was broken is right again.
 func mended(j: Dictionary) -> bool:
+	if j.site is Beacon:
+		return j.site.fine()
 	var s: SignalSite = j.site
 	var c := s.cab
 	var p := s.ctl.prog
@@ -619,6 +667,8 @@ func mended(j: Dictionary) -> bool:
 func checks() -> Array:
 	if active.is_empty():
 		return []
+	if active.site is Beacon:
+		return FlasherJobs.checks(active.site, _ok_t)
 	var s: SignalSite = active.site
 	var c := s.cab
 	var cab: Cabinet3D = signals.cabs.get(s.id)
@@ -737,6 +787,10 @@ func _process(delta: float) -> void:
 	if active.is_empty():
 		return
 	minutes += delta / 60.0
+	if active.site is Beacon:
+		var b: Beacon = active.site
+		_ok_t = _ok_t + delta if b.powered and b.fine() and beacons.views.has(b.id) else 0.0
+		return
 	var s: SignalSite = active.site
 	if active.kind == "inspect":
 		_look()
@@ -757,6 +811,12 @@ func _process(delta: float) -> void:
 	_ok_t = _ok_t + delta if s.awake and s.cab.healthy() and s.ctl.state == Controller.RUN and not s.ctl.stop_time else 0.0
 
 
+## Something was done at a flasher: it counts for the call that is about this one.
+func at_flasher(b: Beacon, what: String, info: Variant) -> void:
+	if active.get("site") == b:
+		active.deeds.append([what, info])
+
+
 func _deed(what: String, site: SignalSite, info: Variant) -> void:
 	if active.is_empty() or (site != null and site != active.site):
 		return
@@ -770,6 +830,8 @@ func choices() -> Array:
 	if active.kind == "inspect":
 		return FOUND.keys()
 	var right: String = active.kind
+	if active.site is Beacon:
+		return FlasherJobs.CAUSES.keys()
 	var out := [right]
 	# Only what this signal has can have failed. Those that look the same come first, then anything else.
 	var rest := causes().keys().filter(func(k: String) -> bool: return k != right and suits(k, active.site))
@@ -789,7 +851,7 @@ static func within(text: String) -> String:
 
 
 static func cause(k: String) -> String:
-	return SignalGear.say(FOUND[k] if FOUND.has(k) else causes()[k])
+	return SignalGear.say(FOUND[k] if FOUND.has(k) else (FlasherJobs.CAUSES[k] if FlasherJobs.CAUSES.has(k) else causes()[k]))
 
 
 ## An inspection: what was looked at, and whether the small fault was found and put right.
@@ -927,7 +989,11 @@ func _date() -> String:
 
 
 ## Puts everything at a signal back as it should be, when a job is given up.
-func heal(s: SignalSite) -> void:
+func heal(at: Variant) -> void:
+	if at is Beacon:
+		FlasherJobs.heal(at)
+		return
+	var s: SignalSite = at
 	Party.touch(s)
 	var c := s.cab
 	c.sw = {"controller": true, "stop_time": "AUTO", "flash": false, "police_flash": false, "police_signals": true, "police_manual": false}

@@ -12,6 +12,14 @@ var b: Beacon
 var hangers: Array[Node3D] = []        # each hangs from its clamp, which is its origin, and may be swung about it
 var drop := PackedFloat32Array()       # from there down to the middle of its heads
 var head_at: Array[Vector3] = []       # the middle of each head's face
+var uses := {}                         # what can be pointed at: "head:<n>", "door", and in the open box "flasher", "line" and "out<n>"
+var open := false                      # the box
+var _door := Node3D.new()
+var _in: Node3D                        # what is in the box, while it is open
+var _flasher: Node3D
+var _leds: Array[StandardMaterial3D] = []
+var _speaker := AudioStreamPlayer3D.new()
+var _beat := 0.0
 var ready_ := false                    # whether it is all there
 var _mat := Hardware.lenses_of()
 var _glow := PackedFloat32Array()
@@ -38,8 +46,8 @@ func _init(of: Beacon) -> void:
 		add_child(n)
 		hangers.append(n)
 		drop.append(h.drop)
-	for l in b.lamps:
-		head_at.append(hangers[l.hanger].position - Vector3(0, drop[l.hanger], 0) - l.way * (OUT if _heads(l.hanger) > 1 else 0.075))
+	head_at.resize(b.lamps.size())
+	_aim()
 	_task = WorkerThreadPool.add_task(First.of("beacon", _draw.bind(_made)))
 
 
@@ -56,19 +64,35 @@ func _heads(h: int) -> int:
 	return b.d.hangers[h].faces.size()
 
 
+## Turns each hanger the way it hangs now, with the heads under it.
+func _aim() -> void:
+	for h in hangers.size():
+		hangers[h].rotation.y = b.turned(h)
+	for i in b.lamps.size():
+		var l := b.lamps[i]
+		head_at[i] = hangers[l.hanger].transform * _face(i)
+
+
+## The middle of a head's face, from its clamp.
+func _face(i: int) -> Vector3:
+	var l := b.lamps[i]
+	return Vector3(0, -drop[l.hanger], 0) - l.way * (OUT if _heads(l.hanger) > 1 else 0.075)
+
+
 ## Shows what is lit so far through a flash. While nothing changes it costs next to nothing.
 func show_at(beat: float, delta: float, near := false) -> void:
 	if not ready_:
 		if not WorkerThreadPool.is_task_completed(_task):
 			return
 		complete()
+	_beat = beat
 	var changed := false
 	for i in b.lamps.size():
 		var on := b.on(b.lamps[i].circuit, beat)
 		var v := 1.0 if on else 0.0
 		if GameState.reduce_flashing:
 			# It swells and fades instead.
-			v = 0.0 if not b.powered else 0.62 - 0.38 * cos(TAU * (beat + 0.5 * int(b.lamps[i].circuit)))
+			v = _soft(b.lamps[i].circuit, beat)
 		elif int(_kind[i]) % 8 == LampKind.BULB:
 			_hot[i] = Filament.after(_hot[i], on, delta if near else 0.3)
 			v = Filament.light(_hot[i], Filament.RED if b.lamps[i].red else Filament.YELLOW)
@@ -79,6 +103,16 @@ func show_at(beat: float, delta: float, near := false) -> void:
 			changed = true
 	if changed:
 		_mat.set_shader_parameter("lit", _glow)
+	for c in _leds.size():
+		_leds[c].emission_enabled = b.on(c, beat)
+
+
+## How bright a lamp is where the player wants no flashing: as much as it would be lit, slowly.
+func _soft(circuit: int, beat: float) -> float:
+	var bad: Dictionary = b.flasher().bad
+	if not b.powered or not b.flasher().in or bad.has(str(circuit + 1)):
+		return 0.0
+	return 1.0 if bad.has("stuck%d" % (circuit + 1)) else 0.62 - 0.38 * cos(TAU * (beat + 0.5 * circuit))
 
 
 ## Waits until it is drawn, and puts it all in place.
@@ -103,13 +137,230 @@ func complete() -> void:
 		li.material_override = _mat
 		li.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hangers[h].add_child(li)
+	_door.transform = _box_at() * Transform3D(Basis.IDENTITY, Vector3(-0.158, 1.55, -_wide(_box_pole()) * 0.94 - 0.241))
+	add_child(_door)
+	_show(_door, _made.door)
 	_made.clear()
+	for i in b.lamps.size():
+		_head_use(i)
+	_speaker.position = _door.position
+	_speaker.unit_size = 2.0
+	_speaker.max_distance = 20.0
+	add_child(_speaker)
+	var u := Usable.make(self, _box_at() * Vector3(0, 1.55, -_wide(_box_pole()) * 0.94 - 0.245), Vector3(0.33, 0.49, 0.03), "Flasher box", _try_door, func() -> String:
+		if open:
+			return "Close the door"
+		return "Unlock with %s" % Kit.KEYS[KEY] if GameState.help >= 1 else "Unlock")
+	u.basis = _box_at().basis
+	uses.door = u
+	follow()
 
 
 func _show(under: Node3D, surfaces: Array) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = Hardware.mesh_of(surfaces)
 	under.add_child(mi)
+
+
+# ---------------------------------------------------------------- what the technician can do
+
+## Which of Kit.KEYS opens the box.
+const KEY := 2
+
+
+func _box_pole() -> Dictionary:
+	return b.d.poles[int(b.d.cabinet.pole)]
+
+
+## The foot of the pole with the box: -Z is away from it, toward whoever opens it.
+func _box_at() -> Transform3D:
+	return Transform3D(Basis.looking_at(Vector3(b.d.cabinet.f[0], 0, b.d.cabinet.f[1]), Vector3.UP), _v(_box_pole().p))
+
+
+## Somewhere at it, for the walk-through: a name from `uses`, or "near" for the nearest head.
+func point(id: String) -> Variant:
+	if id == "near":
+		var from := GameState.player.global_position
+		var best := head_at[0]
+		for h in head_at:
+			if h.distance_to(from) < best.distance_to(from):
+				best = h
+		return best
+	return uses[id].global_position if uses.has(id) else null
+
+
+func _tell(what: String, info: Variant = null) -> void:
+	(get_parent() as Beacons).done.emit(b, what, info)
+
+
+func _change(what: String, v: Variant) -> void:
+	(get_parent() as Beacons).change(b, what, v)
+
+
+## Shows it as `b.state` has it, whoever changed that.
+func follow() -> void:
+	if not ready_:
+		return
+	_aim()
+	var wide: bool = b.state.get("door", false)
+	if wide != open:
+		open = wide
+		_play("door")
+		var tw := create_tween()
+		tw.tween_property(_door, "rotation:y", deg_to_rad(118.0) if open else 0.0, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if open:
+			_build_inside()
+			(uses.door as Usable).transform = _box_at() * Transform3D(Basis(Vector3.UP, deg_to_rad(118.0)), Vector3(-0.158, 1.55, -_wide(_box_pole()) * 0.94 - 0.241)).translated_local(Vector3(0.158, 0, 0))
+		else:
+			(uses.door as Usable).transform = _box_at() * Transform3D(Basis.IDENTITY, Vector3(0, 1.55, -_wide(_box_pole()) * 0.94 - 0.245))
+			tw.tween_callback(_clear_inside)
+	if _flasher:
+		_flasher.visible = b.flasher().in
+
+
+func _play(what: String) -> void:
+	_speaker.stream = Sounds.small(what)
+	_speaker.play()
+
+
+func _try_door() -> void:
+	if not open:
+		var who: Crew = GameState.player.life if GameState.player else null
+		if who:
+			GameState.toast.emit("This box is the signal crew's. You don't have the key.", "warn")
+			_play("rattle")
+			return
+		if GameState.help >= 2:
+			Kit.key = KEY
+		if Kit.key != KEY:
+			GameState.toast.emit("The %s doesn't fit this lock. Press %s for the next key." % [Kit.KEYS[Kit.key], Keys.title("next_key")], "warn")
+			_play("rattle")
+			return
+	_change("door", true if not open else null)
+	_tell("door_open" if open else "door_closed")
+
+
+func _clear_inside() -> void:
+	if _in == null or open:
+		return
+	for k: String in ["flasher", "line", "out1", "out2"]:
+		if uses.has(k):
+			uses[k].retire()
+			uses.erase(k)
+	_in.queue_free()
+	_in = null
+	_flasher = null
+	_leds.clear()
+
+
+## The flasher on its socket, the breaker above it and the terminals under it.
+func _build_inside() -> void:
+	if _in:
+		return
+	_in = Node3D.new()
+	# From here -Z is still toward the player, and +X is on their left.
+	_in.transform = _box_at() * Transform3D(Basis.IDENTITY, Vector3(0, 1.55, -_wide(_box_pole()) * 0.94 - 0.031))
+	add_child(_in)
+	var kit := {}
+	var box := func(key: String, c: Vector3, half: Vector3) -> void: Hardware.box(kit, key, Transform3D(Basis.IDENTITY, c), half)
+	box.call("white", Vector3(0, 0, -0.004), Vector3(0.150, 0.230, 0.003))
+	box.call("dark", Vector3(0.09, 0.15, -0.035), Vector3(0.020, 0.045, 0.028))
+	box.call("ivory", Vector3(0.09, 0.158, -0.067), Vector3(0.006, 0.012, 0.006))
+	box.call("dark", Vector3(0, 0.02, -0.018), Vector3(0.062, 0.030, 0.011))
+	box.call("dark", Vector3(0, -0.15, -0.015), Vector3(0.105, 0.022, 0.009))
+	for i in 5:
+		box.call("bare", Vector3(0.08 - i * 0.04, -0.15, -0.026), Vector3(0.008, 0.010, 0.003))
+	for q: Array in [[Vector3(0.09, 0.105, -0.03), Vector3(0.08, -0.13, -0.022)], [Vector3(0.03, -0.01, -0.022), Vector3(0.0, -0.13, -0.022)], [Vector3(-0.03, -0.01, -0.022), Vector3(-0.04, -0.13, -0.022)]]:
+		Hardware.tube(kit, "cable", [q[0], q[0].lerp(q[1], 0.3) + Vector3(0.02, 0, -0.012), q[0].lerp(q[1], 0.75) + Vector3(0.012, 0, -0.012), q[1]], [0.004, 0.004, 0.004, 0.004], 5, Vector3.BACK)
+	_show(_in, Hardware.surfaces(kit))
+	_flasher = Node3D.new()
+	_in.add_child(_flasher)
+	kit = {}
+	box = func(key: String, c: Vector3, half: Vector3) -> void: Hardware.box(kit, key, Transform3D(Basis.IDENTITY, c), half)
+	box.call("alu", Vector3(0, 0.03, -0.085), Vector3(0.052, 0.062, 0.055))
+	box.call("dark", Vector3(0, 0.03, -0.1415), Vector3(0.046, 0.055, 0.002))
+	_show(_flasher, Hardware.surfaces(kit))
+	for c in 2:
+		var mi := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = 0.006
+		s.height = 0.012
+		s.radial_segments = 10
+		s.rings = 5
+		mi.mesh = s
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.25, 0.02, 0.02)
+		m.emission = Color(1.0, 0.12, 0.08)
+		mi.material_override = m
+		mi.position = Vector3(0.02 - c * 0.04, 0.06, -0.145)
+		_flasher.add_child(mi)
+		_leds.append(m)
+	var u := Usable.make(_in, Vector3(0, 0.03, -0.085), Vector3(0.12, 0.14, 0.12), func() -> String: return "Flasher" if b.flasher().in else "Flasher socket, empty")
+	u.part = "flasher"
+	u.hold = 0.8
+	u.second_hint = func() -> String:
+		if b.flasher().in:
+			return "Pull it out"
+		return "Fit the flasher" if Kit.has("flasher") else "Needs a flasher from the truck"
+	u.second = _swap
+	uses.flasher = u
+	u = Usable.make(_in, Vector3(0.09, 0.15, -0.045), Vector3(0.05, 0.10, 0.06), "Breaker")
+	u.info.point = "fl:line"
+	u.info.reading = func() -> String: return "%.1f volts AC" % (119.6 if b.powered else 0.0)
+	uses.line = u
+	for c in 2:
+		u = Usable.make(_in, Vector3(0.0 - c * 0.04, -0.15, -0.03), Vector3(0.036, 0.05, 0.03), "Wire to the lights, circuit %d" % (c + 1))
+		u.info.point = "fl:out%d" % (c + 1)
+		u.info.reading = func() -> String: return "%.1f volts AC" % (118.9 if b.on(c, _beat) else 0.0)
+		uses["out%d" % (c + 1)] = u
+	for q: String in ["flasher", "line", "out1", "out2"]:
+		(uses[q] as Usable).reach = 2.0
+
+
+func _swap() -> void:
+	var item := b.flasher()
+	if item.in:
+		if not Kit.take_out("flasher", item.bad.duplicate()):
+			GameState.toast.emit("Your hands are full. Put something back in the truck first.", "warn")
+			return
+		_change("flasher", {"in": false, "bad": {}})
+		_tell("pulled", ["flasher", "Flasher", item.bad.duplicate()])
+	else:
+		var got := Kit.draw("flasher")
+		if got.is_empty():
+			GameState.toast.emit("You need a flasher. Get one from the truck.", "warn")
+			return
+		_change("flasher", {"in": true, "bad": got.bad.duplicate()})
+		_tell("fitted", ["flasher", "Flasher", got])
+	_play("click")
+
+
+func _head_use(i: int) -> void:
+	var l := b.lamps[i]
+	var h: int = l.hanger
+	var name_ := "%s flashing light, %s" % ["Red" if l.red else "Yellow", b.d.approaches[l.leg].bound]
+	var u := Usable.make(hangers[h], _face(i), Vector3(0.36, 0.36, 0.17), func() -> String: return name_ + (", turned out of line" if b.turned(h) != 0.0 else ""))
+	u.basis = Basis.looking_at(-(l.way as Vector3), Vector3.UP)
+	u.reach = 22.0
+	u.hint = func() -> String: return GameState.truck.up_hint(head_at[i]) if GameState.player.perch.is_empty() else ""
+	u.act = func() -> void:
+		if not GameState.player.perch.is_empty():
+			return
+		if GameState.truck.can_reach(head_at[i]):
+			GameState.truck.raise(head_at[i], hangers[h].basis * -(l.way as Vector3), null)
+		else:
+			GameState.truck.fall_short(head_at[i])
+	u.hold = 1.5
+	u.second_hint = func() -> String: return "Aim it again" if b.turned(h) != 0.0 and not GameState.player.perch.is_empty() else ""
+	u.second = func() -> void:
+		if b.turned(h) == 0.0 or GameState.player.perch.is_empty():
+			return
+		var left: Dictionary = b.state.turned.duplicate()
+		left.erase(h)
+		_change("turned", left)
+		_tell("aimed", h)
+		GameState.toast.emit("Aimed down the road again and tightened.", "good")
+	uses["head:%d" % i] = u
 
 
 # ---------------------------------------------------------------- the shapes, on another thread
@@ -122,6 +373,11 @@ func _draw(out: Dictionary) -> void:
 		_wire(kit)
 	_box(kit)
 	out.still = Hardware.surfaces(kit)
+	# The door, round its hinge on the right.
+	kit = {}
+	Hardware.box(kit, "alu", Transform3D(Basis.IDENTITY, Vector3(0.158, 0, 0)), Vector3(0.158, 0.238, 0.006))
+	Hardware.box(kit, "dark+", Transform3D(Basis.IDENTITY, Vector3(0.283, 0, -0.011)), Vector3(0.012, 0.035, 0.008))
+	out.door = Hardware.surfaces(kit)
 	var n := 0
 	for h in b.d.hangers.size():
 		kit = {}
@@ -199,17 +455,19 @@ func _wire(kit: Dictionary) -> void:
 
 ## The box with the flasher in it, the meter, and the pipe up the pole. The power comes down from a line close by, or out of the ground.
 func _box(kit: Dictionary) -> void:
-	var p: Dictionary = b.d.poles[int(b.d.cabinet.pole)]
+	var p := _box_pole()
 	var foot := _v(p.p)
-	var f := Vector3(b.d.cabinet.f[0], 0, b.d.cabinet.f[1])
 	var r := _wide(p) * 0.94
-	var at := Transform3D(Basis.looking_at(f, Vector3.UP), foot)
+	var at := _box_at()
 	# In this frame -Z is away from the pole, toward whoever opens it.
 	var box := func(key: String, c: Vector3, half: Vector3) -> void: Hardware.box(kit, key, at * Transform3D(Basis.IDENTITY, c), half)
-	box.call("alu", Vector3(0, 1.55, -r - 0.13), Vector3(0.17, 0.25, 0.105))
-	box.call("alu", Vector3(0, 1.55, -r - 0.241), Vector3(0.158, 0.238, 0.006))
+	# Four sides and a back: the door is drawn by itself.
+	box.call("alu", Vector3(0, 1.55, -r - 0.028), Vector3(0.17, 0.25, 0.003))
+	for x: float in [-0.168, 0.168]:
+		box.call("alu", Vector3(x, 1.55, -r - 0.13), Vector3(0.002, 0.25, 0.105))
+	for y: float in [1.302, 1.798]:
+		box.call("alu", Vector3(0, y, -r - 0.13), Vector3(0.17, 0.002, 0.105))
 	box.call("alu", Vector3(0, 1.812, -r - 0.135), Vector3(0.185, 0.010, 0.125))
-	box.call("dark+", Vector3(-0.125, 1.55, -r - 0.252), Vector3(0.012, 0.035, 0.008))
 	for y: float in [1.36, 1.74]:
 		box.call("galv", Vector3(0, y, -r - 0.012), Vector3(0.13, 0.02, 0.014))
 	# Up to the wire, or into the arm.

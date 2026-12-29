@@ -307,7 +307,7 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 		return false
 	var c: Crew = g.crews.get(trade)
 	if c == null:
-		return trade == "signal" and Jobs.kinds().has(j.kind) and j.get("site") is SignalSite and _in_city(j, trade, g)
+		return trade == "signal" and (Jobs.kinds().has(j.kind) and j.get("site") is SignalSite or j.get("site") is Beacon and FlasherJobs.suits(j.kind, j.site)) and _in_city(j, trade, g)
 	if not (_fire(j) if trade == "fire" else c.kinds().has(j.kind)):
 		return false
 	if not _in_city(j, trade, g):
@@ -378,6 +378,8 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 			return r.dirs[j.dir].stops.size() if not r.is_empty() and _nth(j.get("dir"), r.dirs.size()) else 0
 		"bus.dir", "zone.end", "sweep.side", "parking.side": return 2
 		"signal.card", "signal.det", "signal.sensor", "signal.pole", "signal.phase":
+			if not j.site is SignalSite:
+				return 0
 			var s: SignalSite = j.site
 			return {"card": s.cab.cards.size(), "det": s.ctl.detectors.size(), "sensor": s.sensors.size(), "pole": s.d.poles.size(), "phase": 9}[what.get_slice(".", 1)]
 	if what.get_slice(".", 1) == "edge":

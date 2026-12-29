@@ -836,6 +836,16 @@ func _real() -> void:
 				s.tick()
 			ok(Fit.site(other, bytes_to_var(var_to_bytes(Share.site(s)))), "%s at a signal is taken over" % kind)
 			ok(Fit.job(Party._unwrap(Party._unpack(Party._pack(Party._wrap(j)))), "signal", g), "and the call for it")
+	for kind: String in FlasherJobs.KINDS:
+		var b: Beacon = g.main.beacons.list[i % g.main.beacons.list.size()]
+		var j: Dictionary = g.jobs.make(kind, b)
+		FlasherJobs.inject(j, RandomNumberGenerator.new())
+		ok(b.fits(bytes_to_var(var_to_bytes(b.state))) and not b.fine(), "%s at a flasher is taken over" % kind)
+		var got: Dictionary = Party._unwrap(Party._unpack(Party._pack(Party._wrap(j))))
+		ok(got.site == b and Fit.job(got, "signal", g), "and the call for it")
+		got.site = g.signals.sites[0]
+		ok(not Fit.job(got, "signal", g), "but not at a signal")
+		g.jobs.heal(b)
 	var stood := 0
 	for p in g.main.premises.places:
 		if p.ready:

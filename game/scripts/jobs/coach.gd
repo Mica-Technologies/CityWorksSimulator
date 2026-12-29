@@ -21,6 +21,7 @@ const LESSONS := {
 	"detection": ["Never get a green", "Loops and detector cards.", "det_card"],
 	"preempt": ["Railroad preemption", "The wire between a crossing and a signal, and what a broken one does.", "rail_stuck"],
 	"pole": ["Pole down", "Making it safe, clearing it and setting a new one.", "pole"],
+	"flasher": ["The flasher over the stop signs", "A light that should blink and doesn't. Finding out why with a meter.", "fl_solid"],
 }
 
 
@@ -36,11 +37,15 @@ static func all() -> Dictionary:
 
 
 ## Those that can be had at one of these signals: a city without a railroad beside a signal has none about it.
-static func here(sites: Array) -> Dictionary:
+## `flashers`: whether there are any over STOP signs.
+static func here(sites: Array, flashers := false) -> Dictionary:
 	var out := {}
 	var l := all()
 	for id: String in l:
-		if sites.is_empty() or sites.any(func(s: SignalSite) -> bool: return Jobs.suits(l[id][2], s)):
+		if FlasherJobs.KINDS.has(l[id][2]):
+			if flashers:
+				out[id] = l[id]
+		elif sites.is_empty() or sites.any(func(s: SignalSite) -> bool: return Jobs.suits(l[id][2], s)):
 			out[id] = l[id]
 	return out
 
@@ -167,6 +172,10 @@ func _process(delta: float) -> void:
 
 ## Notes what the player has seen and done, whether or not the walk-through is on.
 func _watch() -> void:
+	if _job.site is Beacon:
+		if game.player.reading != "" and game.player.target and game.player.target.info.has("point"):
+			_seen["v:" + Usable.say(game.player.target.info.point)] = true
+		return
 	var s: SignalSite = _job.site
 	var c := s.cab
 	var pl := game.player
@@ -253,7 +262,7 @@ func where() -> Variant:
 	if at != null or step.act[0] == "report":
 		return at
 	if step.act[0] == "go" or not _here or _cab() == null:
-		return (_job.site as SignalSite).at + Vector3(0, 1.4, 0)
+		return _job.site.at + Vector3(0, 1.4, 0)
 	# A step with no place, from a way off: to the cabinet, where the work begins.
 	var c: Variant = place("cab:door")
 	_off = c != null and game.player.global_position.distance_to(c) > (18.5 if _off else 25.0)
@@ -265,6 +274,9 @@ func place(id: String) -> Variant:
 	var rest := id.trim_prefix(kind + ":")
 	if kind == "cab":
 		return _cab().point(rest) if _cab() else null
+	if kind == "fl":
+		var f: BeaconView = game.main.beacons.views.get(_job.site.id)
+		return f.point(rest) if f else null
 	if kind == "view":
 		return _view().point(rest) if _view() else null
 	if rest == "bag":
@@ -326,6 +338,9 @@ func _read(id: String, at: String, do: String, why: String, know := "") -> void:
 
 
 func _make() -> void:
+	if _job.site is Beacon:
+		FlasherJobs.steps(self)
+		return
 	var s: SignalSite = _job.site
 	var pl := game.player
 	var far := Vector2(s.at.x - pl.global_position.x, s.at.z - pl.global_position.z).length()

@@ -405,12 +405,28 @@ func pic(name_: String) -> void:
 
 
 func fast(seconds: float) -> void:
+	if game.jobs.active.get("site") is Beacon:
+		await frames(int(seconds * 30.0))
+		return
 	for i in int(seconds * 10.0):
 		game.signals.step()
 		game.jobs._ok_t += 0.1 if game.jobs.active.get("site") and game.jobs.active.site.cab.healthy() else -999.0
 		game.jobs._ok_t = maxf(0.0, game.jobs._ok_t)
 		if i % 40 == 0:
 			await get_tree().process_frame
+
+
+## The same at a flasher over STOP signs, for one of its own kinds.
+func _sent_to(kind: String, want: String) -> Variant:
+	if FlasherJobs.KINDS.has(kind):
+		var all: Array = game.main.beacons.list
+		if game.jobs.active.is_empty():
+			game.jobs.take(game.jobs.make(kind, all[int(GameState.args.get("flasher", 1)) % all.size()]))
+		var b: Beacon = game.jobs.active.site
+		await game.arrive(b, true)
+		print(kind, " at ", b.d.name)
+		return b
+	return await call_out(kind, want)
 
 
 func call_out(kind: String, want := "") -> SignalSite:
@@ -633,6 +649,26 @@ func _west(n: int) -> void:
 
 func _west_look() -> void:
 	await WestLook.new(self).run()
+
+
+## Every kind of call to a flasher over STOP signs, by its walk-through, and the lesson about them.
+func _walk_flasher() -> void:
+	if game.main.beacons.list.is_empty():
+		print("no flasher on this map")
+		return
+	for kind: String in FlasherJobs.KINDS:
+		if not GameState.args.has("only") or GameState.args.only == kind:
+			await _follow(kind, "")
+			ok(game.main.beacons.changed().is_empty(), "%s: nothing is left wrong: %s" % [kind, game.main.beacons.changed()])
+	if not GameState.args.has("only"):
+		await game.lesson("flasher")
+		ok(game.coach.lesson == "flasher" and game.jobs.active.get("site") is Beacon, "the lesson about it is on")
+		await _follow("fl_solid", "")
+		game.practise("fl_dead")
+		var b: Beacon = game.jobs.active.site
+		ok(not b.fine(), "one to practice on is broken")
+		game.jobs.give_up()
+		ok(b.fine() and game.jobs.active.is_empty(), "giving up puts it right")
 
 
 ## The railroad lesson, started as a player starts it. On the way ENTER is pressed on something else of the PREEMPT page: a test
@@ -951,12 +987,12 @@ func _follow(kind: String, want: String) -> void:
 	Kit.reset()
 	game.truck.set_cones(false)
 	c.turn(true)
-	var s: SignalSite
+	var s: Variant
 	if kind.begins_with("inspect"):
 		s = await _to_inspect(kind.get_slice(":", 1), want)
 		kind = "inspect"
 	else:
-		s = await call_out(kind, want)
+		s = await _sent_to(kind, want)
 	await frames(3)
 	var was := ""
 	var same := 0
@@ -977,6 +1013,9 @@ func _follow(kind: String, want: String) -> void:
 		# Two seconds a turn. A street of a coordinated signal that just got its power back can wait into the second cycle.
 		if same > {"wait": 130, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
+			if s is Beacon:
+				print("      %s, points at %s, at %s" % [s.state, Usable.say(p.target.label) if p.target else "nothing", p.global_position])
+				break
 			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
 			break
 		if st.act[0] == "report":
@@ -1002,6 +1041,10 @@ func _follow(kind: String, want: String) -> void:
 
 
 func _obey(st: Dictionary) -> void:
+	if st.act[0] == "drive" and game.jobs.active.get("site") is Beacon:
+		var b: Beacon = game.jobs.active.site
+		game.truck.put(b.at + Vector3(0, 0.2, 0) + b.lamps[0].way * -4.0, b.lamps[0].way)
+		return
 	var c := game.coach
 	var verb: String = st.act[0]
 	var id: String = st.act[1] if st.act.size() > 1 else ""
@@ -1076,7 +1119,7 @@ func _obey(st: Dictionary) -> void:
 						await fast(1)
 				"meter": await frames(3)
 				_: p.use()
-			if id in ["cab:door", "cab:police", "cab:bbs_door"]:
+			if id in ["cab:door", "cab:police", "cab:bbs_door", "fl:door"]:
 				# A door takes its time to swing, however many frames that is.
 				var swing := get_tree().create_timer(1.0)
 				await frames(60)
@@ -1109,11 +1152,11 @@ func _road_clear(at: Vector3) -> void:
 ## Stands somewhere a person could, and points at the place the ring is round.
 func _aim_at(id: String) -> Usable:
 	var c := game.coach
-	var s: SignalSite = game.jobs.active.site
+	var s: Variant = game.jobs.active.site
 	var in_cab := id.begins_with("cab:")
-	var key := id.trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
-	var box: Cabinet3D = game.signals.cabs[s.id]
-	var u: Usable = (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
+	var key := id.trim_prefix("fl:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
+	var box: Cabinet3D = game.signals.cabs.get(s.id)
+	var u: Usable = game.main.beacons.views[s.id].uses.get(key) if s is Beacon else (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
 	if u == null:
 		ok(false, "nothing called " + id)
 		return null
@@ -1123,6 +1166,10 @@ func _aim_at(id: String) -> Usable:
 		for q: Array in [[0.72, 0.0], [0.72, -0.35], [0.72, 0.35], [1.0, 0.9], [0.95, -0.9], [1.3, -1.4], [1.7, -0.9], [0.9, 1.4], [1.7, 0.9], [-1.9, 0.0], [0.1, 1.2], [0.1, -1.2]]:
 			stands.append(box.global_position - box.global_basis.z * (q[0] + box._l.d / 2000.0) + box.global_basis.x * q[1])
 	elif p.perch.is_empty():
+		if s is Beacon and not key.begins_with("head"):
+			var foot: Transform3D = game.main.beacons.views[s.id]._box_at()
+			for q: Array in [[1.1, 0.0], [1.0, 0.5], [1.0, -0.5], [1.4, 0.8], [1.4, -0.8], [0.9, 1.0], [0.9, -1.0]]:
+				stands.append(foot * Vector3(q[1], 0, -q[0]))
 		for r: float in ([6.0, 9.0, 13.0] if key.begins_with("head") else [1.1, 1.8, 2.6]):
 			for i in 12:
 				stands.append(at + Vector3(cos(i * TAU / 12.0) * r, 0, sin(i * TAU / 12.0) * r))
@@ -1164,7 +1211,7 @@ func _aim_at(id: String) -> Usable:
 	var ray := PhysicsRayQueryParameters3D.create(from, at + (at - from).normalized() * 0.3, 3 | Usable.LAYER, [p.get_rid()])
 	var hit := p.get_world_3d().direct_space_state.intersect_ray(ray)
 	var what: Variant = null if hit.is_empty() else (hit.collider.name + " " + (Usable.say(hit.collider.label) if hit.collider is Usable else "") + " of " + str(hit.collider.get_parent().name))
-	print("could not point at %s this time: %s, %.1f m from it, which is at %s in the cabinet" % [id, what, hit.position.distance_to(at) if hit else 0.0, box.to_local(at)])
+	print("could not point at %s this time: %s, %.1f m from it, which is at %s in the cabinet" % [id, what, hit.position.distance_to(at) if hit else 0.0, box.to_local(at) if box else at])
 	return null
 
 

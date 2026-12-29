@@ -218,7 +218,7 @@ func _lessons(real: Array) -> void:
 	ok(l.has("backup") and l.size() > 8, "%d lessons here, one about the batteries" % l.size())
 	for id: String in Coach.all():
 		var kind: String = Coach.all()[id][2]
-		ok(Jobs.kinds().has(kind) and l.has(id) == real.any(func(s: SignalSite) -> bool: return Jobs.suits(kind, s)), "lesson %s is offered where there is a signal for it" % id)
+		ok(Jobs.all_kinds().has(kind) and l.has(id) == real.any(func(s: SignalSite) -> bool: return Jobs.suits(kind, s)), "lesson %s is offered where there is a signal for it" % id)
 		ok(not (Coach.all()[id][0] + Coach.all()[id][1]).to_lower().contains("load switch"), "lesson %s says switch pack" % id)
 	ok(l.has("preempt") == real.any(func(s: SignalSite) -> bool: return s.d.has("rail")), "none about a railroad without one")
 
