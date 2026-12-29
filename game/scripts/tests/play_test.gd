@@ -431,7 +431,7 @@ func _sent_to(kind: String, want: String) -> Variant:
 
 func call_out(kind: String, want := "") -> SignalSite:
 	for s in game.signals.sites if game.jobs.active.is_empty() else []:
-		if Jobs.suits(kind, s) and (want == "" or s.d.cabinet.kind == want) and s.d.style != "post":
+		if Jobs.suits(kind, s) and (want == "" or s.d.cabinet.kind == want or want == "hybrid" and Hybrid.is_one(s.d)) and s.d.style != "post":
 			game.jobs.take(game.jobs.make(kind, s))
 			break
 	var s: SignalSite = game.jobs.active.site
@@ -669,6 +669,20 @@ func _walk_flasher() -> void:
 		ok(not b.fine(), "one to practice on is broken")
 		game.jobs.give_up()
 		ok(b.fine() and game.jobs.active.is_empty(), "giving up puts it right")
+
+
+## Every kind of call to a hybrid beacon, by its walk-through, and the lesson about reading one.
+func _walk_hybrid() -> void:
+	if not game.signals.sites.any(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d)):
+		print("no hybrid beacon on this map")
+		return
+	for kind: String in HybridJobs.KINDS:
+		if not GameState.args.has("only") or GameState.args.only == kind:
+			await _follow(kind, "hybrid")
+	if not GameState.args.has("only"):
+		await game.lesson("hybrid")
+		ok(game.coach.lesson == "hybrid" and Hybrid.is_one(game.jobs.active.site.d), "the lesson about it is on")
+		await _follow("ped", "hybrid")
 
 
 ## The railroad lesson, started as a player starts it. On the way ENTER is pressed on something else of the PREEMPT page: a test

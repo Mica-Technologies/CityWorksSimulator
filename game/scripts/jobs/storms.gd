@@ -96,6 +96,11 @@ func _feeder(near: Vector3, away: float, count: int, secs: float) -> Dictionary:
 		a.r = maxf(a.r, Vector2(s.at.x - mid.at.x, s.at.z - mid.at.z).length() + 90.0)
 		s.cab.utility = false
 		active.sites.append({"site": s, "area": a, "ghost": s.cab.battery.get("left", 0.0), "late": 0.0, "bad": 0.0, "was": state(s)})
+	# A hybrid beacon there goes dark as well. That is how it rests, so it needs no STOP signs and nobody has to see to it.
+	a.rest = game.signals.sites.filter(func(s: SignalSite) -> bool:
+		return Hybrid.is_one(s.d) and s.cab.utility and game.jobs.active.get("site") != s and Vector2(s.at.x - mid.at.x, s.at.z - mid.at.z).length() < a.r)
+	for s: SignalSite in a.rest:
+		s.cab.utility = false
 	active.areas.append(a)
 	_blackout()
 	if game.main.sky._boom <= 0.0:
@@ -137,6 +142,8 @@ func _step(d: float) -> void:
 			r.was = now
 			changed.emit()
 	for a: Dictionary in active.areas:
+		for s: SignalSite in a.get("rest", []):
+			s.cab.run_battery(d)
 		if a.on:
 			continue
 		a.left -= d
@@ -157,7 +164,7 @@ func _step(d: float) -> void:
 
 func _restore(a: Dictionary) -> void:
 	a.on = true
-	for s: SignalSite in a.sites:
+	for s: SignalSite in a.sites + a.get("rest", []):
 		s.cab.utility = true
 	_blackout()
 	say("Power is back near %s. The signals start in flash, then run. Pick up your signs once they do." % a.sites[0].d.name, "good")
@@ -320,6 +327,9 @@ func clear() -> void:
 	for r: Dictionary in active.get("sites", []):
 		var s: SignalSite = r.site
 		s.cab.utility = true
+	for a: Dictionary in active.get("areas", []):
+		for s: SignalSite in a.get("rest", []):
+			s.cab.utility = true
 	for s in game.signals.sites:
 		s.cab.generator = false
 		s.cab.inlet = "LINE"

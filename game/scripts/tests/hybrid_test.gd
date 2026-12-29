@@ -20,6 +20,7 @@ func _ready() -> void:
 	_monitor()
 	_outages()
 	_in_step()
+	_jobs()
 	_maps()
 	await _streets()
 	check(seen > 0, "it was seen in traffic")
@@ -177,6 +178,62 @@ func _outages() -> void:
 	s.press_button(0)
 	_run(s, 14.0)
 	check(s.may_walk(4), "and does its work")
+
+
+## Every call there can be about one: it shows, a round proves the repair, and another computer or a save has the same.
+func _jobs() -> void:
+	var signals := Signals.new()
+	var jobs := Jobs.new()
+	jobs.setup(signals)
+	for kind: String in Jobs.kinds():
+		var s := _new()
+		if not Jobs.suits(kind, s):
+			# Bulbs don't go dark in part, and this one may have them.
+			check(not HybridJobs.KINDS.has(kind) or kind == "led_part" and not LampKind.can_fade(s), "%s can be had" % kind)
+			continue
+		check(HybridJobs.KINDS.has(kind), "%s has words of its own" % kind)
+		s.awake = true
+		var j := jobs.make(kind, s)
+		check(j.title == HybridJobs.KINDS[kind][0] and j.text in HybridJobs.KINDS[kind][1], "%s: they are used" % kind)
+		jobs.active = j
+		jobs.inject(j)
+		_run(s, 30.0)
+		check(not (jobs.mended(j) and s.dead_lamps().is_empty()), "%s is something wrong" % kind)
+		var see := s.aspect(s.approaches[0])
+		check(see == ("FYB" if kind in ["ls_open", "police_flash", "controller_dead"] else see), "%s: it flashes: %s" % [kind, see])
+		if kind == "ls_open":
+			check(s.cab.fault == "RED FAIL" and s.cab.fault_ch == [j.info.phase], "one red out is told by its channel: %s %s" % [s.cab.fault, s.cab.fault_ch])
+		if kind == "police_off":
+			check(_lit(s) == ["...", ""], "drivers can't tell, but the hand is dark as well")
+		if kind == "button_stuck":
+			var n := s.ctl.hy_n
+			_run(s, 150.0)
+			check(s.ctl.hy_n >= n + 2, "it stops the cars for nobody")
+		if kind == "button_dead":
+			var n := s.ctl.hy_n
+			s.press_button(s.stuck_button.keys()[0])
+			_run(s, 40.0)
+			check(s.ctl.hy_n == n, "a press brings nothing")
+		var other := SignalSite.new(s.d, 36000.0)
+		Share.into_site(other, bytes_to_var(var_to_bytes(Share.site(s))))
+		var apart := 0
+		for i in 900:
+			s.tick()
+			other.tick()
+			apart += int(s.cab.mode != other.cab.mode or s.cab.lamp != other.cab.lamp or s.ctl.hy != other.ctl.hy)
+		check(apart == 0, "%s: the same on another computer: %d" % [kind, apart])
+		jobs.heal(s)
+		_run(s, 30.0)
+		check(jobs.mended(j) and s.cab.healthy(), "%s: put right" % kind)
+		check(not j.info.has("round"), "%s: at rest nobody has seen it work" % kind)
+		s.press_button(0)
+		for i in 900:
+			s.tick()
+			HybridJobs.watch(j)
+		check(j.info.has("round"), "%s: a round shows that it does" % kind)
+		jobs.active = {}
+	jobs.free()
+	signals.free()
 
 
 func _in_step() -> void:

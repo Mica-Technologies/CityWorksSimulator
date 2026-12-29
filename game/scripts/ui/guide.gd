@@ -175,6 +175,15 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - One light dark while the others blink: that light is bad. Change it from the bucket.
 - Lights that blink but face the wrong way: go up in the bucket and aim them down the road again.
 - If the whole block is dark, the light is too. Wait for the power company."""],
+	["Crosswalk beacons that rest dark", """A pedestrian hybrid beacon hangs over a crosswalk in the middle of a block: two reds side by side, one yellow under them. It has a cabinet, a controller and a monitor like any signal.
+- The round: dark, flashing yellow, steady yellow, both reds while people have their walk, the reds in turn while the hand flashes, dark again.
+- What drivers do: dark means go. Both reds mean stop and stay. Reds in turn work like a STOP sign: stop, then go if your half of the crosswalk is free.
+- Dark is normal, so nobody reports one that has died. Look at the walk signals: the hand should always be lit.
+- It may keep somebody waiting for a while. It rests between two rounds, and it waits for a gap behind the cars from the signal next door.
+- The monitor watches both reds during the walk. RED FAIL there means that one of them had no voltage: look at that channel's load switch.
+- In flash it only shows yellow, and the walk signals are dark. Nobody gets across safely, so don't leave it like that.
+- PED CLR is the time while the hand flashes. When it's over the cars go, so it has to be long enough for the whole width.
+- After any repair, press the button and watch a whole round."""],
 	["Railroad crossings", """A signal within about 200 feet of a crossing is wired to it. Cars waiting at a red must never back up over the track.
 - TRACK CLEAR: about 40 seconds before the train, the street off the track gets a green to empty it. It can cut a walk short. Nothing else can.
 - TRAIN: then only the street beside the track runs, with no turns toward the crossing. When the gates go up, the street that waited goes first.

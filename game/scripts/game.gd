@@ -324,9 +324,9 @@ func lesson(id: String) -> void:
 	if FlasherJobs.KINDS.has(kind):
 		await _flasher_lesson(id, kind)
 		return
-	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and (s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" or s.d.cabinet.kind == "rack_west") and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
+	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Coach.fits(id, kind, s) and (s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" or s.d.cabinet.kind == "rack_west") and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
 	if list.is_empty():
-		list = signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
+		list = signals.sites.filter(func(s: SignalSite) -> bool: return Coach.fits(id, kind, s))
 	if list.is_empty():
 		return                           # no signal here to learn it on
 	var s: SignalSite = list[0 if GameState.automated else randi() % list.size()]

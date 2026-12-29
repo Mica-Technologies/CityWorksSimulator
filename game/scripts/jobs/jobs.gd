@@ -186,6 +186,9 @@ func fill(near: Vector3, count := 4) -> void:
 		var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
 		if list.is_empty():
 			continue
+		var few := list.filter(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d)) if _rng.randf() < HybridJobs.OFTEN else []
+		if not few.is_empty():
+			list = few
 		# The worst kept of three.
 		var s: SignalSite = list[_rng.randi() % list.size()]
 		for i in 2 if weigh.is_valid() else 0:
@@ -224,7 +227,7 @@ static func causes() -> Dictionary:
 
 
 static func suits(kind: String, s: SignalSite) -> bool:
-	if FlasherJobs.KINDS.has(kind) or Hybrid.is_one(s.d) and kind not in Hybrid.KINDS:
+	if FlasherJobs.KINDS.has(kind) or Hybrid.is_one(s.d) and not HybridJobs.suits(kind):
 		return false
 	match kind:
 		"bbs": return s.d.cabinet.get("bbs", false)
@@ -270,6 +273,8 @@ static func _loop_of(s: SignalSite) -> int:
 func make(kind: String, s: Variant) -> Dictionary:
 	var k: Array = all_kinds()[kind]
 	var j := {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}.merged(_order(kind, s, int(k[2] * 0.6), k[3]), true)
+	if s is SignalSite and Hybrid.is_one(s.d):
+		HybridJobs.word(j, _rng)
 	if kind in HeadSwap.KINDS:
 		j.info.hurt = HeadSwap.trouble(kind, s, _rng)
 		j.text = j.info.hurt.said
@@ -528,6 +533,7 @@ func inject(j: Dictionary) -> void:
 		"police_off": c.sw.police_signals = false
 		"controller_off": c.sw.controller = false
 		"card": c.mmu.card = false
+		"ls_open" when Hybrid.is_one(s.d): HybridJobs.one_red(j, _rng)
 		"ls_open": c.ls[ph].bad = {["R", "G"][_rng.randi() % 2]: "open"}
 		"ls_short":
 			# Green stuck on while the other street has its turn.
@@ -802,6 +808,8 @@ func checks() -> Array:
 	# Only once the fault itself is mended, or the list would name a timing fault before it's found.
 	for left: String in left_wrong(s) if mended(active) else []:
 		list.append([left, false])
+	if Hybrid.is_one(s.d):
+		list.append(["Button pressed and a whole round seen", active.info.has("round")])
 	if active.kind in HeadSwap.KINDS:
 		# What is still wrong with the new one is there for all to see.
 		for left: String in HeadSwap.wrong(s, active.info.hurt.head):
@@ -916,6 +924,8 @@ func _process(delta: float) -> void:
 			if s.leds.has(i) and s.lamps[i].bad == "" and s.awake and s.lit(i) and (active.kind in ORDERS or mended(active)):
 				active.info.seen[i] = true
 	elif mended(active):
+		if Hybrid.is_one(s.d):
+			HybridJobs.watch(active)
 		# Long enough in flash to see both halves of it.
 		if active.kind in IN_FLASH and not active.info.has("flashed"):
 			if s.cab.mode != Cabinet.FLASH or float(active.info.get("flash_from", 0.0)) > s.cab.t:

@@ -845,8 +845,8 @@ func _result(r: Dictionary) -> void:
 	v = _scroll_if_long(v)
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
-	if SignalGear.tell(r.kind) != "":
-		v.add_child(_words("What gave it away: " + SignalGear.tell(r.kind), 17))
+	if SignalGear.tell(r.kind, r.site) != "":
+		v.add_child(_words("What gave it away: " + SignalGear.tell(r.kind, r.site), 17))
 	v.add_child(UI.label("Invoice $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % Jobs.LEVELS[r.level], 19, UI.GREEN))

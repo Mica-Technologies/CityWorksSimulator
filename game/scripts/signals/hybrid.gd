@@ -19,8 +19,6 @@ const RIGHT := 6
 const WALKS := 10
 const CHANNELS := [LEFT, RIGHT, WALKS]
 const TYPE := "hybrid"
-## The jobs of a signal that can come up at one.
-const KINDS: Array[String] = []
 const AFTER := 15.0              # and s after the cars of the signal next door have gone by
 const ROOM := 4.0                # s of the plan's cycle in which a round may begin
 
