@@ -127,6 +127,9 @@ What has landed since the fourth pre-release.
   cars and riders beside them in a junction. They see a line of stopped cars sooner. Two who wait halfway through a left turn stand side by side, clear of the cars that turn behind them
 - Cars that turn wait for a player on a bicycle who gets to their way before they are over it. Before, they looked three seconds
   ahead at most, and not at all after a long red light
+- Drivers who go around a crash or a tow truck on the wrong side of the street no longer meet somebody head on, and no longer
+  drive into the wreck from a turn lane that hasn't opened yet. Those who come the other way wait far enough back until
+  everybody is by
 - A driver who has waited to turn left no longer runs the red light at the next signal. Nobody changes into a turn lane too
   fast to slow down for the turn, or stays out in the other lane for a second bicycle when somebody is coming
 
