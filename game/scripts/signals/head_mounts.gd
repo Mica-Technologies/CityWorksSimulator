@@ -14,6 +14,8 @@ const TOP := 2.43               # of a pole that has its head standing on it
 const BESIDE := 0.345
 const CLOSE := 0.272
 const BEFORE := 0.145
+const AROUND := 0.36            # from the middle of a cluster to the fronts of its heads: CLUSTER in tools/world/mutcd.mjs
+const WIDER := 0.17             # and that much more beside one with five sections
 
 
 # ---------------------------------------------------------------- which one
@@ -170,6 +172,23 @@ static func _frame(d: Dictionary, p: Dictionary, pj: int, kind: String) -> Trans
 		"far": at = fwd * maxf(r + BEFORE, 0.38)
 	f.origin = at + fwd * INTO + Vector3(0, UP, 0)
 	return f
+
+
+## The heads that hang from a wire at the same place as `q`, itself among them. More than one of them stand round their
+## hanger, each toward its own drivers.
+static func cluster(d: Dictionary, q: Dictionary) -> Array:
+	return range(d.heads.size()).filter(func(i: int) -> bool:
+		var o: Dictionary = d.heads[i]
+		return o.mount == "span" and q.mount == "span" and int(o.span) == int(q.span) and absf(float(o.u) - float(q.u)) < 0.05)
+
+
+
+## How far before its hanger a head on a wire is: right under it when it is alone.
+static func around(d: Dictionary, q: Dictionary) -> float:
+	var by := cluster(d, q).map(func(i: int) -> Dictionary: return d.heads[i]).filter(func(o: Dictionary) -> bool: return not is_same(o, q))
+	if by.is_empty():
+		return 0.0
+	return AROUND + (WIDER if by.any(func(o: Dictionary) -> bool: return o.type == "doghouse") else 0.0)
 
 
 # ---------------------------------------------------------------- what is in whose way

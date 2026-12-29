@@ -471,7 +471,7 @@ func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
 ## Whether a head has a plate behind it.
 static func plated(d: Dictionary, q: Dictionary) -> bool:
 	var old := SignalSite.generation(int(d.id), d) == 0
-	return d.style != "post" and not (old and int(d.id) % 5 < 2) and (q.mount != "post" or d.style == "west")
+	return d.style != "post" and not (old and int(d.id) % 5 < 2) and HeadMounts.cluster(d, q).size() < 2 and (q.mount != "post" or d.style == "west")
 
 
 ## What is in front of the pedestrian heads of a signal: nothing on most, a short hood on nearly as many, and on one in
@@ -545,7 +545,8 @@ func _spans() -> void:
 		var a := Vector3(pa.p[0], site.at.y + 8.7, pa.p[2])
 		var b := Vector3(pb.p[0], site.at.y + 8.7, pb.p[2])
 		var length := a.distance_to(b)
-		var sag := 0.05 * length
+		# A long one across the junction is drawn tighter, or its middle would be too low.
+		var sag := minf(0.05 * length, 1.4) if d.spans.size() == 1 else 0.05 * length
 		var wire := func(u: float) -> Vector3:
 			var f := u / length
 			return a.lerp(b, f) - Vector3(0, 4.0 * sag * f * (1.0 - f), 0)
@@ -560,6 +561,13 @@ func _spans() -> void:
 			pts.append(wire.call(length * i / 16.0))
 			rs.append(0.011)
 		strand.append(Hardware.tube.bind("cable", pts, rs, 6))
+		# The cable to the heads is lashed along under it.
+		var under: Array = []
+		var thicker: Array = []
+		for i in 17:
+			under.append(wire.call(length * i / 16.0) - Vector3(0, 0.024 + 0.008 * (i % 2), 0))
+			thicker.append(0.014)
+		strand.append(Hardware.tube.bind("cable", under, thicker, 5))
 		var on_it := func(v: Vector3) -> Array:
 			return [v, 0.0, Vector4(give.call(clampf((v - a).dot((b - a) / length), 0.0, length)), 0.0, beat, beat)]
 		parts.append([strand, null, on_it])
@@ -568,29 +576,57 @@ func _spans() -> void:
 			var q: Dictionary = d.heads[hi]
 			if q.mount != "span" or int(q.span) != wi:
 				continue
-			await _breath()
+			var group := HeadMounts.cluster(d, q)
+			if group[0] != hi:
+				continue
 			var on: Vector3 = wire.call(float(q.u))
-			var fwd := Vector3(q.h[0], 0, q.h[1])
-			var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
-			frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hi, 0.0)) + _rng.randf_range(-0.05, 0.05))
-			var spots := Hardware.layout(q.type)
-			var look := _look.duplicate()
-			_as_it_is(look, hi)
-			look.steel = "galv"
 			var plan: Array[Callable] = []
 			var lens := SurfaceTool.new()
 			lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-			plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], 0.0))
-			plan.append(Hardware.tube.bind(_look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8))
-			plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06)))
+			var frames := []
+			var tall := []
+			for hj: int in group:
+				await _breath()
+				var o: Dictionary = d.heads[hj]
+				var fwd := Vector3(o.h[0], 0, o.h[1])
+				var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
+				frame.origin -= fwd * HeadMounts.around(d, o)
+				frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hj, 0.0)) + _rng.randf_range(-0.05, 0.05))
+				var look := _look.duplicate()
+				_as_it_is(look, hj)
+				look.steel = "galv"
+				if group.size() > 1:
+					look.plate = "none"          # there is no room for plates beside each other
+				plan.append(Hardware.head.bind(lens, frame, o.type, look, site.head_lamps[hj][0], 0.0))
+				frames.append(frame)
+				tall.append(Hardware.layout(o.type)[0].y + Hardware.SECTION / 2.0)
+				head_at[hj] = frame.origin
+				heads.append(frame.origin)
+				_head_use(self, hj, frame, fwd)
+			var side: Vector3 = (frames[0] as Transform3D).basis.z if group.size() == 1 else Vector3.ZERO
+			if group.size() == 1:
+				plan.append(Hardware.tube.bind(_look.body, [frames[0] * Vector3(0, tall[0], 0.075), on + side * 0.075], [0.022, 0.022], 8))
+			else:
+				plan.append(Hardware.cluster.bind(frames, tall, on, _look))
+			var level: Basis = (frames[0] as Transform3D).basis
+			plan.append(Hardware.box.bind("galv", Transform3D(level, on + side * 0.04), Vector3(0.05, 0.05, 0.06)))
+			# Some of the cable hangs in a loop beside the hanger, and goes in from there.
+			var ring: Array = []
+			var thin_: Array = []
+			var along := (b - a) / length
+			for i in 9:
+				var turn := TAU * i / 8.0
+				ring.append(on + along * (0.17 + 0.11 * sin(turn)) + side * 0.02 + Vector3(0, -0.135 + 0.11 * cos(turn), 0))
+				thin_.append(0.008)
+			ring.append(on + side * 0.075 - Vector3(0, 0.22, 0))
+			thin_.append(0.008)
+			plan.append(Hardware.tube.bind("cable", ring, thin_, 5))
 			var bounce: float = give.call(float(q.u))
-			# Tied together they swing together, and least by the poles.
-			var how := Vector4(bounce, Wind.TIED * bounce, beat, beat) if tied else Vector4(bounce, 1.0, Wind.phase("%d swing %d" % [site.id, hi]), beat)
-			parts.append([plan, lens, [on, DROP if tied else on.y - frame.origin.y, how]])
-			head_at[hi] = frame.origin
-			heads.append(frame.origin)
-			_head_use(self, hi, frame, fwd)
+			# Tied together they swing together, and least by the poles. A cluster is heavy, and slower.
+			var slow := 1.0 if group.size() == 1 else 1.8
+			var how := Vector4(bounce, Wind.TIED * bounce, beat, beat) if tied else Vector4(bounce, 1.0 if group.size() == 1 else 0.8, Wind.phase("%d swing %d" % [site.id, hi]), beat)
+			parts.append([plan, lens, [on, DROP if tied else (on.y - site.at.y - 6.0) * slow, how]])
 		if tied and not heads.is_empty():
 			var line: Array[Callable] = []
 			var t0 := Vector3(a.x, site.at.y + 5.25, a.z)

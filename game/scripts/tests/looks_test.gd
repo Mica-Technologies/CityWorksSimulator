@@ -616,7 +616,7 @@ func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
 		var w: Dictionary = d.spans[int(q.span)]
 		var a := Vector3(d.poles[int(w.a)].p[0], d.p[1] + 6.0, d.poles[int(w.a)].p[2])
 		var b := Vector3(d.poles[int(w.b)].p[0], d.p[1] + 6.0, d.poles[int(w.b)].p[2])
-		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), a.lerp(b, float(q.u) / a.distance_to(b)))
+		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), a.lerp(b, float(q.u) / a.distance_to(b)) - fwd * HeadMounts.around(d, q))
 	var p: Dictionary = d.poles[int(q.pole)]
 	var foot := Vector3(p.p[0], p.p[1], p.p[2])
 	if q.mount == "post":
@@ -625,6 +625,31 @@ func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
 	var a: Dictionary = p.arms[int(q.arm)]
 	var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
 	return Transform3D(Basis.looking_at(-fwd, Vector3.UP), foot + Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0) - fwd * 0.30)
+
+
+## Signals on one wire from corner to corner: some heads share a hanger, each reaches the hub over it, and a career from when
+## there was a box of wire on four poles still fits.
+func _one_wire(list: Array) -> void:
+	var pairs := 0
+	var few := list.filter(func(d: Dictionary) -> bool: return d.spans.size() == 1)
+	for d: Dictionary in few:
+		var s := SignalSite.new(d, 0.0)
+		check(s.one_wire() and d.poles.filter(func(p: Dictionary) -> bool: return p.kind == "strain").size() == 2, "%s: one wire, on two poles" % d.name)
+		var v := SiteView.new(s)
+		for hi in d.heads.size():
+			var group := HeadMounts.cluster(d, d.heads[hi])
+			check(v.head_at[hi].distance_to(_hung(d, d.heads[hi]).origin) < 0.01, "%s: head %d hangs where the checks look for it" % [d.name, hi])
+			pairs += int(group.size() > 1 and group[0] == hi)
+			for hj: int in group:
+				check(hj == hi or d.heads[hj].leg != d.heads[hi].leg, "%s: two on a hanger look different ways" % d.name)
+		v.free()
+		var foot: int = d.peds[0].pole
+		var st := {"site": {"fallen": {foot + 2: {"way": 1.0, "stage": 1}}, "turned": {3: 0.4}, "sensors": s.sensors.map(func(q: Dictionary) -> Dictionary: return q.merged({"pole": 3}, true))}}
+		s.refit(st)
+		check(st.site.fallen.keys() == [foot] and st.site.turned == {3: 0.4}, "%s: the same pole is down as before, and the same head turned: %s" % [d.name, st.site.fallen])
+		check(range(s.sensors.size()).all(func(i: int) -> bool: return st.site.sensors[i].pole == s.sensors[i].pole), "%s: what sees the cars is on a pole that is there" % d.name)
+	print("one wire: %d signals, %d hangers with more than one head" % [few.size(), pairs])
+	check(few.is_empty() or pairs >= few.size() * 2, "heads share hangers on them")
 
 
 ## Whether the line from `a` to `b` goes through an upright block of HeadMounts.
@@ -1224,6 +1249,7 @@ func _wind() -> void:
 		tried += 1
 		for q: SiteView in made:
 			q.free()
+	_one_wire(list)
 	# Something else that hangs, with one call.
 	var one := Node3D.new()
 	add_child(one)

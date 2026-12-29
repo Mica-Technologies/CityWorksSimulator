@@ -137,6 +137,13 @@ minutes, in which every swing fits a whole number of times, so all players see t
 (`held`). Another node that hangs from its own origin swings after one call of `Wind.swing`. `Wind.tilt` has the sums of the
 shader for tests: change both. Steadier view keeps it at a breeze.
 
+**One wire across.** Most span wire is a box on four poles. A few small junctions have a single wire from corner to corner
+instead, on two (`across` in `network.mjs`): only where every approach has two lanes at most and no lefts on an arrow of their
+own, and only if the MUTCD check finds no more wrong than with the box. Heads of two streets that come near each other then share a
+hanger (`gather`), which the game sees from their place on the wire (`HeadMounts.cluster`). They stand round it without plates,
+`HeadMounts.around` its middle, which `headAt` in `mutcd.mjs` allows for, and swing slower. `SignalSite.refit` fits careers from when
+such a signal had four poles.
+
 **Drawing a signal again.** After a head is aimed or a part is changed, `Signals.rebuild` makes a new `SiteView` that takes over
 the meshes of every pole and wire that would come out the same (`SiteView._again` compares what they are made from). So what
 the drawing of a pole or a wire depends on has to be among the values bound to its plan.

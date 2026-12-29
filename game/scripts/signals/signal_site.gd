@@ -354,7 +354,20 @@ func lefts() -> String:
 		if int(a.leftPhase) > 0:
 			out.append("%d %s" % [int(a.leftPhase), a.left])
 	out.sort()
+	if one_wire():
+		out.append("wire")
 	return " ".join(out)
+
+
+## Whether all its heads hang on one wire from corner to corner.
+func one_wire() -> bool:
+	return d.style == "span" and d.spans.size() == 1
+
+
+## The number a pole had while there was a box of wire on four poles, as it is now that there is one wire on two of them: the
+## four came first. -1 for one of those that are gone.
+func pole_now(pi: int) -> int:
+	return pi - 2 if pi >= 4 else -1
 
 
 ## Makes the state of this signal from a save fit it, where the save is from before its left turns were changed: from a
@@ -363,6 +376,16 @@ func lefts() -> String:
 func refit(st: Dictionary) -> void:
 	var in_: Dictionary = st.get("site", {})
 	var box: Dictionary = st.get("cab", {})
+	if one_wire():
+		if in_.has("fallen"):
+			var to := {}
+			for pi: int in in_.fallen:
+				if pole_now(pi) >= 0:
+					to[pole_now(pi)] = in_.fallen[pi]
+			in_.fallen = to
+		if in_.has("sensors"):
+			for i in mini(in_.sensors.size(), sensors.size()):
+				in_.sensors[i].pole = sensors[i].pole
 	if in_.has("lamps"):
 		var was: Array = in_.lamps
 		var new_: Array = lamps.map(func(l: Dictionary) -> Dictionary: return {"head": l.head, "section": l.section, "circuit": l.circuit, "bad": ""})
@@ -390,10 +413,11 @@ func refit(st: Dictionary) -> void:
 		if in_.fallen[pi].has("torn"):
 			in_.fallen[pi].torn = in_.fallen[pi].torn.map(circuit_now)
 	if in_.has("turned"):
+		# A wire carries the same heads in the same order.
 		var arms := range(d.heads.size()).filter(func(i: int) -> bool: return d.heads[i].mount == "arm")
 		var to := {}
 		for i: int in in_.turned:
-			if i in arms:
+			if i in arms or d.style == "span":
 				to[i] = in_.turned[i]
 			elif not arms.is_empty():
 				to[arms[-1]] = in_.turned[i]

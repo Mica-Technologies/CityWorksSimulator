@@ -2,7 +2,7 @@
 //   node tools/world/mutcd_test.mjs
 // A broken Standard has to come back as `must`, broken Guidance as `should`, and the good ones as nothing.
 // `house` is Guidance that stops the build all the same, and says that it is.
-import { check, checkLead, kinematic, HOUSE } from './mutcd.mjs';
+import { check, checkLead, headAt, kinematic, CLUSTER, HOUSE } from './mutcd.mjs';
 import { leadFor } from './leads.mjs';
 import * as signs from './signs.mjs';
 import * as parking from './parking.mjs';
@@ -44,6 +44,22 @@ const signal = () => {
 const on = (what, level, rule, change) => { const s = signal(); change(s); expect(what, check(s), level, rule); };
 const post = (s, ...poles) => { s.heads = poles.map((pole) => ({ leg: 0, type: 'ball3', phase: 2, mount: 'post', pole, y: 3.6 })); };
 expect('a good signal', check(signal()));
+// One wire from corner to corner. The other head on a hanger is for another street, and brings this one nearer to its drivers.
+const diagonal = (s, z = 0) => {
+	s.poles.push({ kind: 'strain', p: [-12, 0, 12 + z], arms: [] }, { kind: 'strain', p: [12, 0, -12 + z], arms: [] });
+	s.spans = [{ a: s.poles.length - 2, b: s.poles.length - 1, y: 7.6 }];
+	s.heads = [0.6, 3.1].map((x) => ({ leg: 0, type: 'ball3', phase: 2, mount: 'span', span: 0, u: (x + 12) * Math.SQRT2, h: [0, -1] }));
+};
+on('faces 5 ft apart on one wire', 'must', '4D.07', (s) => { diagonal(s); s.heads[1].u = s.heads[0].u + 5 * FT * Math.SQRT2; });
+on('one wire too near the stop line', 'must', '4D.07/08', (s) => diagonal(s, 6));
+{
+	const s = signal();
+	diagonal(s, -1.8);
+	expect('one wire from corner to corner', check(s), undefined, undefined);
+	const alone = headAt(s, s.heads[1]);
+	s.heads.push({ ...s.heads[1], leg: 1, h: [1, 0] });
+	expect('a head toward its own drivers', Math.abs(headAt(s, s.heads[1])[1] - alone[1] - CLUSTER) < 0.001 ? [] : [{ level: 'must', rule: 'cluster', text: 'not where it should be' }]);
+}
 on('one primary face', 'must', '4D.05', (s) => s.heads.pop());
 on('both faces out of the cone', 'must', '4D.07/08', (s) => { s.poles[0].p[0] = 24; s.heads.forEach((h) => { h.u -= 2; }); });
 on('both faces too near', 'must', '4D.07/08', (s) => { s.poles[0].p[2] = 1; });

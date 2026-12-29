@@ -370,6 +370,8 @@ func unpack_job(d: Dictionary) -> bool:
 	s.visited = true
 	if d.get("lefts", "") != s.lefts():
 		s.refit(d.site)
+		if s.one_wire() and active.info.has("pole"):
+			active.info.pole = maxi(s.pole_now(int(active.info.pole)), 0)
 	var n := _new_one(s)
 	var full := {"site": Share.fields(n, Share.SITE_SKIP), "cab": Share.fields(n.cab, Share.CAB_SKIP), "ctl": Share.fields(n.ctl, [])}.duplicate(true)
 	for k: String in full:

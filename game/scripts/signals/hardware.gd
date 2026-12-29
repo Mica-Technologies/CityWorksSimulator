@@ -832,6 +832,27 @@ static func side_mount(kit: Dictionary, f: Transform3D, look: Dictionary, r: flo
 	kit.erase(COAT)
 
 
+## What holds a cluster together: a hub over the middle and one below it, and from both a pipe to each head. `frames`: where
+## the heads are, `tall`: from the middle of each to its top and its foot, `up`: the wire above.
+static func cluster(kit: Dictionary, frames: Array, tall: Array, up: Vector3, look: Dictionary) -> void:
+	var key: String = look.body
+	if look.get("age", 0.0) > 0.0:
+		kit[COAT] = [look.age, look.wear]
+	var most: float = tall.max()
+	var foot := Vector3(up.x, (frames[0] as Transform3D).origin.y, up.z)
+	for s: float in [1.0, -1.0]:
+		var hub := foot + Vector3(0, s * (most + 0.078), 0)
+		tube(kit, key + "+", [hub - Vector3(0, 0.040, 0), hub - Vector3(0, 0.036, 0), hub + Vector3(0, 0.036, 0), hub + Vector3(0, 0.040, 0)], [0.030, 0.046, 0.046, 0.030], 12)
+		tube(kit, key + "-", [hub - Vector3(0, 0.040, 0), hub + Vector3(0, 0.040, 0)], [0.046, 0.046], 6)
+		for i in frames.size():
+			var end: Vector3 = (frames[i] as Transform3D) * Vector3(0, 0, 0.075)
+			end.y = hub.y
+			bent(kit, key, hub, end, -s * (0.078 + most - float(tall[i])), 0.0235, 0.042, look.get("tee", false))
+	var top := foot + Vector3(0, most + 0.10, 0)
+	tube(kit, key, [top, up], [0.024, 0.024], 8)
+	kit.erase(COAT)
+
+
 ## What holds a head before an arm: an upright pipe clamped to it, and from its ends a flat bar over the head and one under
 ## it. `on`: the middle of the arm there, `thick` its half width, `along` its direction.
 static func hanger(kit: Dictionary, key: String, frame: Transform3D, on: Vector3, thick: float, along: Vector3, top: float, bottom: float) -> void:
