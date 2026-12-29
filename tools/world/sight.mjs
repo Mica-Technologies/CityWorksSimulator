@@ -124,8 +124,8 @@ export function sight({ net, roadY, stop }) {
 	const me = {
 		/** From here on nothing is to be put up before this sign. */
 		watch(q) { const s = seen(q); if (!s) return; s.box = boxOf(s); all.push(s); into(watched, s.box, s); },
-		/** Whether something would block a sign that is watched, or nearly. */
-		hides(thing) { return (watched.get(`${Math.floor(thing.p[0] / CELL)},${Math.floor(thing.p[1] / CELL)}`) || []).some((q) => inside(q.box, thing.p) && lost(gone(q, [thing]), 0.5)); },
+		/** Whether something would block a sign that is watched, or nearly, alone or together with what it stands `beside`. */
+		hides(thing, beside = []) { return (watched.get(`${Math.floor(thing.p[0] / CELL)},${Math.floor(thing.p[1] / CELL)}`) || []).some((q) => inside(q.box, thing.p) && lost(gone(q, [thing, ...beside]), 0.5)); },
 		/** Whether one of these things blocks a sign that is to stand here. */
 		blocked(q, things) { const s = seen(q); return !!s && lost(gone(s, things.filter((k) => inside(boxOf(s, 5), k.p))), 0.5); },
 		/** All watched signs that something blocks: [{ q, time, by }], and how many there are. */

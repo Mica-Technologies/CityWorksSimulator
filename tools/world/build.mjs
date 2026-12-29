@@ -20,6 +20,8 @@ import { buried, layLoops } from './ugrid.mjs';
 import { pavement, solidKind } from './kerbs.mjs';
 import { wayOver } from './drawn.mjs';
 import { layHigh, spreadYards } from './highline.mjs';
+import { dressPoles, clearWires } from './poles.mjs';
+import { columns, COLUMNS } from './pole_prefabs.mjs';
 import { buildWater } from './water.mjs';
 import { findYard, layYard } from './containers.mjs';
 import { layPurple } from './purple.mjs';
@@ -313,12 +315,14 @@ const onWheels = (m, p, f, lie) => {
 	for (let i = 0; i < 3; i++) [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]] = [X[i], Y[i], -F[i]];
 	return m;
 };
-const put = (name, p, y, front, scale = 1, color = [1, 1, 1], alpha = 1, lie = roadY) => {
+const put = (name, p, y, front, scale = 1, color = [1, 1, 1], alpha = 1, lie = roadY, lean = null) => {
 	if (solidKind(name)) stood.push([name, p]);
 	const c = chunkAt(p), [fx, fz2] = front, s = Array.isArray(scale) ? scale : [scale, scale, scale];
 	// Columns: x = right of the front, y up, z = back.
 	const rx = -fz2, rz = fx;
 	const m = [rx * s[0], 0, -fx * s[2], p[0], 0, s[1], 0, y, rz * s[0], 0, -fz2 * s[2], p[1], color[0], color[1], color[2], alpha];
+	// How far the foot is off, for something that does not stand plumb: it is where it belongs at 11 m.
+	if (lean) { m[1] = lean[0] / 11; m[3] -= lean[0]; m[9] = lean[1] / 11; m[11] -= lean[1]; }
 	(c.inst[name] ||= []).push(...(/^(car_|container)/.test(name) ? onWheels(m, p, front, lie) : m));
 };
 
@@ -1351,8 +1355,19 @@ const grid = yards.length ? buildGrid({
 		return { p, y: roadY(p) + KERB, f: mul(right(e.path.dir(s)), -side) };
 	},
 }) : null;
-const high = grid ? layHigh({ MAP, net, yards, poles: grid.data.poles, spot: byWalk, put, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) }) : null;
+const high = grid ? layHigh({ MAP, net, yards, poles: grid.data.poles, spot: byWalk, room: (p, r) => { for (let j = oi(p[1] - r); j <= oi(p[1] + r); j++) for (let i = oi(p[0] - r); i <= oi(p[0] + r); i++) if (occ[j * NO + i] === 2 && dist([(i + 0.5) * OS - HALF, (j + 0.5) * OS - HALF], p) > 3.2) return false; return clear(p, r + 1) && Math.abs(roadY(p) - landY(p[0], p[1])) < 0.6; }, put, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) }) : null;
 if (high) grid.data.high = high;
+if (grid) dressPoles({
+	hides: (p, r) => view.hides(post('pole', p, roadY(p) + KERB, r)),
+	G: grid.data, net, region: LOOK.id, put, log,
+	// In the strip that the poles of a street stand in, away from its corners and driveways.
+	room: (p, r, e, name, f, foot, pole) => {
+		let s = 0, d = Infinity;
+		for (let q = 0; q <= e.len; q += 0.5) { const k = dist(e.path.at(q), p); if (k < d) { d = k; s = q; } }
+		const end = (k) => Math.max(e.ends[k].xw?.[1] || 0, e.ends[k].cut || 0) + 1.2;
+		return s > end(0) && s < e.len - end(1) && !isBridge(p) && clear(p, r) && !(e.drives || []).some((q) => Math.abs(q.s - s) < q.hw + r) && !hydrants.some((h) => dist(h.p, p) < r) && !((ks) => ks.some((k) => view.hides(k, [...ks.filter((q) => q !== k), post('pole', pole, roadY(pole) + KERB, 0.165)])))(columns(name, foot, roadY(foot) + KERB, right(f), mul(f, -1)));
+	},
+});
 // Street signs, and street names over the first STOP sign of each corner; and at signals, see names.mjs.
 const paved = pavement(net, medians.islands), over = (p) => paved(p).in, named = [];
 signals.forEach((s, i) => names.overhead(s, net.signals[i].legs));
@@ -1534,6 +1549,7 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.fonts
 	for (const f of found) if ((shown[f.level + f.rule] = (shown[f.level + f.rule] || 0) + 1) <= (f.level === 'must' ? 40 : 6) || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
 	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
+if (grid) clearWires({ G: grid.data, squares: () => chunks.values(), signals, put, log });
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
 if (banks) {
 	banks.ready(landY, (x, z) => { for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) { const i = oi(x + a), j = oi(z + b); if (i >= 0 && j >= 0 && i < NO && j < NO && occ[j * NO + i] === 2) return true; } return false; });
@@ -1609,6 +1625,7 @@ const beacons = !MAP.beacons ? [] : (() => {
 		for (const [k, l] of Object.entries(c.inst)) for (let i = 0; i < l.length; i += 16) {
 			const p = [l[i + 3], l[i + 11]];
 			if (k.startsWith('car_')) cars.push(slab(k, p, l[i + 7], [-l[i + 2], -l[i + 10]], 0.95, 2.3, 0, k === 'car_van' ? 2.1 : k === 'car_suv' ? 1.75 : 1.5));
+			else if (COLUMNS[k]) things.push(...columns(k, p, l[i + 7], [l[i], l[i + 8]], [l[i + 2], l[i + 10]]));
 			else if (girths.get(k)?.some((v, n) => n > 3 && v)) things.push(round(k, p, l[i + 7], girths.get(k), Math.hypot(l[i], l[i + 8]), l[i + 5]));
 		}
 	}

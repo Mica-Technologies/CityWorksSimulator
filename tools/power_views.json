@@ -1,0 +1,20 @@
+[
+	{"name":"tx_close","at":[-56.8,1.7,-2566],"look":[-61.3,9.6,-2571.5],"hour":11,"run":2,"fov":42,"level":true},
+	{"name":"tx_up","at":[-59.3,1.7,-2568.9],"look":[-61.3,10.4,-2571.5],"hour":15,"run":2,"fov":60,"level":true},
+	{"name":"tx_bucket","at":[-59.7,9.6,-2568.3],"look":[-61.3,9.7,-2571.5],"hour":11,"run":2,"fov":60,"level":true},
+	{"name":"arm_close","at":[540.8,1.7,2573.2],"look":[545.8,10.4,2578.7],"hour":11,"run":2,"fov":40,"level":true},
+	{"name":"arm_bucket","at":[543.4,11.6,2576.1],"look":[545.8,10.8,2578.7],"hour":11,"run":2,"fov":60,"level":true},
+	{"name":"big_tx","at":[549.8,1.7,2573.7],"look":[545.8,9.6,2578.7],"hour":11,"run":2,"fov":36,"level":true},
+	{"name":"street3_day","at":[493.7,1.7,2572.7],"look":[565.7,5.5,2578.7],"hour":14,"run":2,"fov":55,"level":true},
+	{"name":"street3_dusk","at":[493.7,1.7,2572.7],"look":[565.7,5.5,2578.7],"hour":19.6,"run":2,"fov":55,"level":true},
+	{"name":"street3_night","at":[493.7,1.7,2572.7],"look":[565.7,5.5,2578.7],"hour":22.5,"run":2,"fov":55,"level":true},
+	{"name":"suburb_day","at":[-4348.9,1.7,37.3],"look":[-4343.9,5.5,-34.7],"hour":10,"run":2,"fov":55,"level":true},
+	{"name":"suburb_night","at":[-4348.9,1.7,37.3],"look":[-4343.9,5.5,-34.7],"hour":22.5,"run":2,"fov":55,"level":true},
+	{"name":"urban1_day","at":[-12.3,1.7,-2566.5],"look":[-82.3,5.5,-2571.5],"hour":16,"run":2,"fov":55,"level":true},
+	{"name":"recloser","at":[458.5,1.7,2572.2],"look":[462.5,8,2578.7],"hour":11,"run":2,"fov":55,"level":true},
+	{"name":"riser","at":[29.5,1.7,-3797.5],"look":[25.8,7,-3804.2],"hour":11,"run":2,"fov":55,"level":true},
+	{"name":"caps","at":[978.4,1.7,1957.6],"look":[972,8,1961.7],"hour":11,"run":2,"fov":55,"level":true},
+	{"name":"fuse","at":[2020.8,1.7,-2810.2],"look":[2016.5,9.8,-2804.9],"hour":11,"run":2,"fov":40,"level":true},
+	{"name":"foot","at":[-59.7,1.6,-2569.3],"look":[-61.3,1.8,-2571.5],"hour":11,"run":2,"fov":60,"level":true},
+	{"name":"retail3","at":[2050.2,1.7,1083.2],"look":[2134.4,6,1089.1],"hour":17,"run":2,"fov":50,"level":true}
+]

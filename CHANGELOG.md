@@ -88,6 +88,9 @@ What has landed since the fourth pre-release.
 - **Streets and houses:** utility poles and benches have wood grain, street light poles and sign posts look like galvanized
   steel, and shingle roofs have shingles. Houses in Merrimack had their roofs on inside out, so you saw the gray underside from
   above
+- **Power lines:** poles, crossarms, insulators and transformers look like the ones on a real street, no two poles quite alike:
+  gray and weathered in Merrimack, dark brown in Mesa Quieta. The wires sag, meet their insulators and no longer run through
+  signals and trees
 - **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
   like real block, and vinyl floors have flecks and a worn wax finish
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
