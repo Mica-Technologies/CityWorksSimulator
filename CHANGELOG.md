@@ -26,6 +26,9 @@ What has landed since the fourth pre-release.
   When your bucket goes out over a lane, the cones close that one too where they can. Drivers from one side may have to turn off.
   If you have the truck brought, it's left where cars can be kept out from under the bucket, and the walk-through marks a place like
   that for you. Where you park yourself, the boom can still end up over every lane there is. Then you're told that cars drive under it
+- **From amber to white:** a new work order for the power company changes a whole street to LED, four to eight lights in a row. You do
+  one after the other, and your cones move along with the truck. At the end the row comes on together. Stop halfway if you like:
+  you're paid for what's done, and the rest of the street comes back as another work order
 - **School zones:** the streets by both cities' schools have them now, with bright yellow-green signs, a lower speed limit, SCHOOL painted
   on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
   present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release

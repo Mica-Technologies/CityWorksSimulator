@@ -7,7 +7,7 @@ extends RefCounted
 
 const PARTS := {
 	"power": ["light_lamp", "light_day", "light_fuse", "light_cycle", "light_ballast", "light_driver"],
-	"power_b": ["light_violet", "light_led", "light_block", "light_move", "light_down", "squirrel"],
+	"power_b": ["light_violet", "light_led", "light_street", "light_block", "light_move", "light_down", "squirrel"],
 	"power_c": ["tx_dead", "tx_over", "neutral", "tree", "recloser", "tie"],
 	"power_d": ["wire_down", "pole_hit", "cable", "vault", "station_fan"],
 }
@@ -36,6 +36,7 @@ func run(part: String) -> void:
 		return
 	if part == "power_e":
 		await wrong_order()
+		await half_a_street()
 		await outage()
 		await days()
 		await pages()
@@ -72,7 +73,7 @@ func follow(kind: String) -> void:
 	var last := ""
 	var same := 0
 	var n := 0
-	while n < 140:
+	while n < (400 if kind == "light_street" else 140):
 		n += 1
 		w.helper.refresh()
 		var st: Dictionary = w.helper.step
@@ -324,6 +325,42 @@ func outage() -> void:
 	t.ok(game.storms._off.is_empty(), "and the batteries charge")
 	lamp.queue_free()
 	late.queue_free()
+
+
+## A street that is changed over two shifts: what hangs stays and is paid for, and the next work order takes up the rest.
+func half_a_street() -> void:
+	Kit.reset()
+	w.swapped.clear()
+	var j := w.make("light_street")
+	t.ok(j.has("row") and j.row.size() >= StreetLed.LEAST and w.grid().amber(j.row[0]), "there is a street to change: %s" % [j.get("spot")])
+	if not j.has("row"):
+		return
+	var street := StreetLed.street_of(w.grid(), j.row[0])
+	w.take(j)
+	await w.go_to(j)
+	await fast(2.0)
+	var stop := func() -> bool: return w.calls().any(func(q: Dictionary) -> bool: return q.id == "stop")
+	w.game.truck.set_cones(true)
+	for id: String in ["ppe", "see", "cell_off0", "dead", "off0"]:
+		w.do(w.act_of(id))
+	t.ok(not stop.call(), "nobody stops with a light off its arm")
+	for id: String in ["fix0", "cell_off1", "off1", "fix1"]:
+		if id.begins_with("fix"):
+			Kit.load_up("head_street")
+		w.do(w.act_of(id))
+	t.ok(stop.call() and w.card_line(j).begins_with("2 of"), "after two lights one may: %s" % w.card_line(j))
+	t.ok(not w.ready_to_close(), "not finished before operations know")
+	for id: String in ["stop", "prove", "box"]:
+		w.do(w.act_of(id))
+	t.ok(w.ready_to_close() and w.next().is_empty(), "then it can be filed")
+	var r := w.close("light_street")
+	t.ok(r.total >= 95 and w.swapped.size() == 2, "two lights were changed: %s" % [r])
+	t.ok(is_equal_approx(float(j.pay), StreetLed.START + 2.0 * StreetLed.EACH), "and paid for: %s" % j.pay)
+	var m := w.make("light_street")
+	t.ok(StreetLed.street_of(w.grid(), m.row[0]) == street and not m.row.any(func(i: int) -> bool: return w.swapped.has(i)), "the next order is for the rest of it: %s, %s" % [street, m.get("spot")])
+	for i: int in w.swapped:
+		w.grid().set_head(i, 0)
+	w.swapped.clear()
 
 
 func days() -> void:

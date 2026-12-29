@@ -94,6 +94,9 @@ func place(j: Dictionary) -> void:
 	if HighLine.KINDS.has(j.kind):
 		HighLine.place(self, j)
 		return
+	if StreetLed.KINDS.has(j.kind):
+		StreetLed.place(self, j)
+		return
 	var i := -1
 	match j.kind:
 		"light_lamp", "light_day", "light_cycle", "light_ballast": i = _light(func(q: int) -> bool: return g.amber(q) and g.mount(q) < 2)
@@ -348,6 +351,9 @@ func begin(j: Dictionary) -> void:
 	if j.has("high"):
 		HighLine.begin(self, j)
 		return
+	if StreetLed.KINDS.has(j.kind):
+		StreetLed.begin(self, j)
+		return
 	call("_begin_" + str(j.kind), j)
 
 
@@ -365,6 +371,9 @@ func build(j: Dictionary) -> void:
 		return
 	if j.has("high"):
 		HighLine.build(self, j)
+		return
+	if StreetLed.KINDS.has(j.kind):
+		StreetLed.build(self, j)
 		return
 	call("_build_" + str(j.kind), j)
 

@@ -409,6 +409,8 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 		"power":
 			if j.get("kind") == "high_line" and not (j.has("high") and HighLine.steel(g.power.grid(), int(j.high))):
 				return _no("Fit._in_city: work on the high line without its steel pole")
+			if j.get("kind") == "light_street" and not StreetLed.sound(g.power.grid(), j):
+				return _no("Fit._in_city: a street to change without its lights")
 			# The cable that comes to a cabinet has one before it, but for the first.
 			return not PowerLoops.KINDS.has(j.get("kind")) or j.has("loop") and num(j.get("bad"), 0 if j.kind == "pad_tx" else 1) and (j.kind != "car_pad" or int(j.bad) < int(g.power.grid().loops[int(j.loop)].open) - 1) or _no("Fit._in_city: a job on a buried loop without its cabinet")
 		"bus":
