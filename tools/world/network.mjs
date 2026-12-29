@@ -3,6 +3,7 @@
 // An edge runs from node a to b. Direction 0 is a to b, on the right of the centre line; direction 1
 // is b to a, on its left. Lateral offsets are measured to the right of a->b.
 import { check, buttonAt, buttonOk } from './mutcd.mjs';
+import { clearSights } from './sights.mjs';
 import { packOf } from './rules.mjs';
 import * as bikes from './bikes.mjs';
 import { detection } from './loops.mjs';
@@ -529,7 +530,11 @@ export function designSignal(n, net, ground, R, force = null) {
 			const opp = legs[l.moves.T];
 			const heavy = opp.e.sec.n > 1 && opp.in;
 			const wide = ls.filter((L) => L.mv === 'L').length > 1 || (e.sec.median && (opp.e.sec.n > 2 || e.sec.n > 2));
-			left = wide ? 'protected' : heavy ? (mph >= 45 || era > 0.8 ? 'protected' : old ? 'doghouse' : 'fya') : e.cls === 'minor' && RANK[e.cls] >= 5 ? (old ? 'doghouse' : 'fya') : 'permissive';
+			const phased = wide || heavy || (e.cls === 'minor' && RANK[e.cls] >= 5);
+			// A map with a share of its own has settled it before: see lefts.mjs.
+			// An old post at the corner has nowhere to hang three arrows over a lane, and keeps its five lights.
+			if (n.lefts) left = !phased ? 'permissive' : wide || (n.lefts === 'protected' && style !== 'post') ? 'protected' : old ? 'doghouse' : 'fya';
+			else left = wide ? 'protected' : heavy ? (mph >= 45 || era > 0.8 ? 'protected' : old ? 'doghouse' : 'fya') : e.cls === 'minor' && RANK[e.cls] >= 5 ? (old ? 'doghouse' : 'fya') : 'permissive';
 		} else if (leftLane && !hasT) left = 'stem';
 		const lp = ['protected', 'fya', 'doghouse'].includes(left) ? leftOf[ph] : 0;
 		const lanes = ls.map((L) => {
@@ -544,6 +549,9 @@ export function designSignal(n, net, ground, R, force = null) {
 		const v = net.pack.left ? 25 + net.pack.over(25) : 25, yellow = net.pack.left ? clearance(v, 0, 0)[0] : 3.0;
 		const over = e.sec.median ? Math.max(...ls.flatMap((L) => L.next.filter((w) => w.mv === 'L').map((w) => w.pts.reduce((t, p, k) => t + (k ? dist(p, w.pts[k - 1]) : 0), 0)))) : 0;
 		if (lp) phases[lp] = { kind: 'left', leg: i, mph: 25, v85: v, width: 0, yellow, red: over ? Math.max(1.5, clearance(25, 0, over)[1]) : 1.5, minGreen: 5, passage: 2.0, max1: 18, recall: 'none', mode: left };
+		// With no gaps to go in, the plans have to give them a green for all who come: cars an hour at the peak, the busier way.
+		// No fewer than 120: a green of five seconds a cycle leaves somebody behind whenever three come at once.
+		if (lp && left === 'protected' && n.lefts) phases[lp].want = Math.max(120, Math.round(l.e.vol * 0.092 * 0.6 * 0.15));
 		// Loops: long ones at the stop line for every lane, and advance ones on faster approaches.
 		const detectors = [];
 		for (const [k, L] of ls.entries()) {
@@ -879,9 +887,13 @@ export function designSignal(n, net, ground, R, force = null) {
 		cab.bbs = hash2(n.id, 23, 41) < 0.67;
 	}
 	const names = [legs[first].e.name, n.crossing || (legs[rest[0]] || legs[second]).e.name];
-	const bad = check({ ...ride, legs, name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow }, net.pack);
+	const whole = { ...ride, legs, name: `${names[0]} at ${names[1]}`, style, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow };
+	clearSights(whole, () => check(whole, net.pack));
+	const bad = check(whole, net.pack);
 	// Where posts at the corners or a box of wire cannot hold the heads properly, arms can.
 	if (style === 'post' && bad.some((b) => b.rule === '4D.07')) return designSignal(n, net, ground, () => 0.5, 'ornamental');
+	// So can they the three arrows of a wide street, each over its own lane.
+	if (style === 'post' && n.lefts && approaches.some((ap) => ap.left === 'protected')) return designSignal(n, net, ground, () => 0.5, 'ornamental');
 	if (style === 'span' && bad.some((b) => b.level === 'must')) return designSignal(n, net, ground, () => 0.5, 'galvanized');
 	return { id: n.sig, node: n.id, mutcd: bad, ...ride, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, detection: detection(n, style, era, Math.max(...approaches.map((a) => a.mph)), district), coordinated: major && district !== 'rural' };
 }

@@ -248,5 +248,7 @@ The timing sheet in the door pouch has the approved values."""],
 - One over or near the center of each through lane where the road is fast or wide.
 - Lenses 12 inches, within 20 degrees to each side of the line of sight, 40 to 180 feet from the stop line.
 - A turn lane with its own phase has its own face, in line with that lane.
-- A flashing yellow arrow is always its own face. It never shares one with a green ball."""],
+- A flashing yellow arrow is always its own face. It never shares one with a green ball.
+- Where cars are fast or the way across is wide, a left turn often has three arrows, red, yellow and green, and goes on the green one only.
+- At some newer signals the walk comes on 3 to 7 seconds before the green (ADV WALK), so people are on their way before cars turn. Red with the walk on is right there, and NO TURN ON RED goes with it."""],
 ]

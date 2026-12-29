@@ -2,6 +2,7 @@
 // warehouses, hotels in towers, palms along the streets and scrub where nothing is watered. All names are made up.
 import { PREFABS, HOMES } from './southwest_prefabs.mjs';
 import { P } from '../prefabs.mjs';
+import { stacks as pile, single } from '../containers.mjs';
 import { faceNormal } from '../mesh.mjs';
 import { add, mul, dist, right, clamp, lerp, smooth, noise, hash2 } from '../util.mjs';
 
@@ -19,7 +20,6 @@ const FRONTS = { urban: ['tree_fig', 'tree_palm_small', 'tree_fig', 'tree_palm_t
 /** Lawn and gravel as land.gdshader has them, for a yard seen from far off. */
 const LAWN = [0.075, 0.095, 0.034], STONE = [[0.255, 0.19, 0.12], [0.20, 0.18, 0.155], [0.245, 0.144, 0.098], [0.158, 0.111, 0.074]];
 const CRANES = [[0.13, 0.30, 0.42], [0.52, 0.36, 0.08], [0.46, 0.46, 0.44], [0.13, 0.30, 0.42], [0.40, 0.13, 0.08]];
-const BOXES = [[0.36, 0.10, 0.07], [0.09, 0.19, 0.33], [0.45, 0.24, 0.07], [0.12, 0.27, 0.19], [0.50, 0.49, 0.46], [0.28, 0.14, 0.10], [0.17, 0.30, 0.36], [0.55, 0.44, 0.16]];
 
 // -------------------------------------------------------------- what is added to the plain walls of a building
 const face = (kit, pts, c, rough, out) => { const n = faceNormal(...pts), q = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts; kit.get('flat').quad(q[0], q[1], q[2], q[3], Array(4).fill([c[0], c[1]]), [c[2], rough]); };
@@ -241,12 +241,14 @@ function shed(q, port) {
 		H.lot(pm, f, hw, front / 2 - 1.6, true);
 		H.patch(pm, f, hw, front / 2 - 1.2, 'concrete', 0.04, 0.3, q.over);
 		H.driveway(e, s + hw * 0.6, side, 5, walk + 1.2, 'concrete');
-		for (let x = 5; x < hw * 1.3; x += 5.4) if (R() < 0.35) { const c = at(front - 7.2, x); H.put('container', c, H.roadY(c) + 0.05, right(f), 1, R.pick(BOXES)); H.box(c, H.roadY(c) + 1.3, right(f), 6.1, 1.3, 1.22); }
+		for (let x = 5; x < hw * 1.3; x += 5.4) if (R() < 0.35) { const c = at(front - 7.2, x); R(); single(H, c, mul(f, -1), H.roadY(c) + 0.05, hash2(Math.round(c[0]), Math.round(c[1]), 9) < 0.7); }
 		for (let k = 0; k < 4; k++) if (R() < 0.6) H.car(at(front - 5, hw * 1.45 + k * 3), f, q.over);
 	}
 	for (let x = 3; x < hw * 2; x += R.range(9, 18)) if (Math.abs(x - hw * 0.6) > 8) planting(H, q, 0.7, x);
 	return hw * 2 + R.range(9, 18);
 }
+/** Draws the dice for what they were once drawn for, so that all that comes after stays where it is. */
+const toss = (R, n) => { for (let i = 0; i < n; i++) R(); };
 /** Shipping boxes in stacks behind a fence, with a gantry over them. */
 function stacks(q) {
 	const { H, e, s, side, at, f, d, walk } = q, { R } = H, cols = R.int(2, 4), hw = cols * 6.6 + 4, hd = 24, m = canDrive(q, hw, 5) && clearOf(q, hw, 5, hd);
@@ -254,12 +256,8 @@ function stacks(q) {
 	H.lot(m, f, hw, hd, true);
 	H.patch(m, f, hw, hd, 'asphalt', 0.045, 0.75);
 	H.driveway(e, s + hw, side, 5, walk + 5.2, 'asphalt');
-	for (let c = 0; c < cols; c++) for (let r = 0; r < 12; r++) {
-		if (r % 6 === 5) continue;
-		const n = Math.round(clamp(noise(c * 0.9 + m[0], r / 3 + m[1], 8) * 6 - 0.8, 0, 4)), p = at(5 + 4 + r * 3.4, 4 + 6.6 + c * 13.2), y = H.roadY(p) + 0.05;
-		for (let k = 0; k < n; k++) H.put('container', p, y + k * 2.6, f, 1, R.pick(BOXES));
-		if (n) { H.box(p, y + n * 1.3, f, 6.1, n * 1.3, 1.22); farBox(H.chunkAt(p).far, p, f, 6.1, 1.22, y, n * 2.6, R.pick(BOXES)); }
-	}
+	const place = (c, r) => (r % 6 === 5 ? null : at(5 + 4 + r * 3.4, 4 + 6.6 + c * 13.2)), many = (c, r) => { const n = Math.round(clamp(noise(c * 0.9 + m[0], r / 3 + m[1], 8) * 6 - 0.8, 0, 4)); if (n) toss(R, n + 1); return n; };
+	pile(H, cols, 12, place, many, right(f));
 	const g = at(26, hw + R.range(-6, 6));
 	if (R() < 0.6) H.put('crane_yard', g, H.roadY(g), d, 1, R.pick(CRANES));
 	for (const [a, b] of [[at(3.6, 0.3), at(3.6, hw - 6)], [at(3.6, hw + 6), at(3.6, hw * 2 - 0.3)]]) wall(H, a, b, 2.2, BLOCK[2]);
@@ -361,12 +359,9 @@ function backyard(H, m, f, hw, hd) {
 function field(H, m, f, hw, hd) {
 	const { R } = H, q = around(H, m, f);
 	H.patch(m, f, hw, hd, 'asphalt', 0.045, 0.75);
-	for (let a = -hw + 7; a <= hw - 7; a += 13.4) for (let b = -hd + 3; b <= hd - 3; b += 2.75) {
-		if (Math.abs(Math.round(b / 2.75)) % 7 === 6) continue;
-		const p = q.at(a, b), n = Math.round(clamp(noise(p[0] / 16, p[1] / 16, 8) * 6.5 - 0.6, 0, 5)), y = H.roadY(p) + 0.05;
-		for (let k = 0; k < n; k++) H.put('container', p, y + k * 2.6, f, 1, R.pick(BOXES));
-		if (n) { H.box(p, y + n * 1.3, f, 6.1, n * 1.3, 1.22); farBox(H.chunkAt(p).far, p, f, 6.1, 1.22, y, n * 2.6, R.pick(BOXES)); }
-	}
+	const cols = Math.floor((hw * 2 - 14) / 13.4 + 1e-6) + 1, rows = Math.floor((hd * 2 - 6) / 2.75 + 1e-6) + 1;
+	const place = (c, r) => { const b = -hd + 3 + r * 2.75; return Math.abs(Math.round(b / 2.75)) % 7 === 6 ? null : q.at(-hw + 7 + c * 13.4, b); };
+	pile(H, cols, rows, place, (c, r) => { const p = place(c, r), n = Math.round(clamp(noise(p[0] / 16, p[1] / 16, 8) * 6.5 - 0.6, 0, 5)); if (n) toss(R, n + 1); return n; }, right(f));
 	// One color to a yard, and not a crane over every row.
 	const own = R.pick(CRANES);
 	for (let a = -hw + 13; a < hw; a += 26.8) if (R() < 0.45) { const g = q.at(a, R.range(-0.7, 0.7) * hd); H.put('crane_yard', g, H.roadY(g), right(f), 1, own); }
@@ -386,7 +381,7 @@ function tanks(H, m, f, hw, hd) {
 function plainShed(H, m, f, hw, hd) {
 	const { R } = H, h = R.range(8, 12), top = H.building(m, f, hw - 2, hd - 6, h, 9, {}), q = around(H, m, f);
 	H.dress(m, f, top, (k) => coping(k, hw - 2, hd - 6, h, [0.44, 0.42, 0.38], 0.05, 0.1));
-	for (let a = -hw + 5; a < hw - 4; a += 5.4) if (R() < 0.35) { const c = q.at(a, hd + 0.4); H.put('container', c, H.roadY(c) + 0.05, right(f), 1, R.pick(BOXES)); H.box(c, H.roadY(c) + 1.3, right(f), 6.1, 1.3, 1.22); }
+	for (let a = -hw + 5; a < hw - 4; a += 5.4) if (R() < 0.35) { const c = q.at(a, hd + 0.4); R(); single(H, c, mul(f, -1), H.roadY(c) + 0.05, hash2(Math.round(c[0]), Math.round(c[1]), 9) < 0.7); }
 }
 function store(H, m, f) { const h = H.R.range(8, 10.5), top = H.building(m, f, 40, 26, h, 10, { name: H.R.pick(BIG), sign: h - 1.6 }); H.dress(m, f, top, (k) => { coping(k, 40, 26, h); k.b(-9, 4.2, -29.4, 9, 4.8, -26, CREAM, 0.9, ''); for (const x of [-8, 8]) k.b(x - 0.8, 0, -29.2, x + 0.8, h + 1, -26, CAP, 0.9, 'u'); }, true); }
 function tallOffice(H, m, f) { const h = H.R.int(4, 9) * 3.7 + 1; H.dress(m, f, H.building(m, f, 22, 9.5, h, 11, {}), (k) => coping(k, 22, 9.5, h, CREAM, 0.35, 0.5), true); }

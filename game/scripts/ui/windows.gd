@@ -1000,11 +1000,11 @@ func _sheet(v: VBoxContainer) -> void:
 	var p := SignalSite.new(_site.d, game.signals.clock).ctl.prog
 	var b := _scroll(v)
 	var use := range(1, 9).filter(func(q: int) -> bool: return p.in_use[q])
-	var rows := [["Phase"], ["Movement"], ["Speed, 85th (mph)"], ["Min green"], ["Min green, bicycles"], ["Passage"], ["Max 1"], ["Yellow"], ["All red"], ["Walk"], ["Ped clearance"], ["Crossing (ft)"], ["Recall"]]
+	var rows := [["Phase"], ["Movement"], ["Speed, 85th (mph)"], ["Min green"], ["Min green, bicycles"], ["Passage"], ["Max 1"], ["Yellow"], ["All red"], ["Walk"], ["Walk before green"], ["Ped clearance"], ["Crossing (ft)"], ["Recall"]]
 	for q: int in use:
 		var ph: Dictionary = _site.d.phases[str(q)]
 		var ped: bool = p.ped_use[q]
-		var vals := [str(q), "Left" if q % 2 else "Through", str(int(p.speed[q])), "%.0f" % p.min_green[q], "%.0f" % p.bike_min[q] if p.bike_need[q] > 0.0 else "", "%.1f" % p.passage[q], "%.0f" % p.max1[q], "%.1f" % p.yellow[q], "%.1f" % p.red[q], "%.0f" % p.walk[q] if ped else "", "%.0f" % p.ped_clear[q] if ped else "", "%.0f" % p.crossing_ft[q] if ped else "", "Min" if p.recall[q] else ""]
+		var vals := [str(q), "Left" if q % 2 else "Through", str(int(p.speed[q])), "%.0f" % p.min_green[q], "%.0f" % p.bike_min[q] if p.bike_need[q] > 0.0 else "", "%.1f" % p.passage[q], "%.0f" % p.max1[q], "%.1f" % p.yellow[q], "%.1f" % p.red[q], "%.0f" % p.walk[q] if ped else "", "%.0f" % p.adv_walk[q] if p.adv_walk[q] > 0.0 else "", "%.0f" % p.ped_clear[q] if ped else "", "%.0f" % p.crossing_ft[q] if ped else "", "Min" if p.recall[q] else ""]
 		for i in rows.size():
 			rows[i].append(vals[i])
 	b.add_child(UI.label("Phase timing (seconds)", 20, UI.TEXT, true))

@@ -32,7 +32,7 @@ static func setup() -> void:
 	_m.paint_blue.set_shader_parameter("color", Color(0.02, 0.17, 0.46))
 	_m.sealant = _shader("paint")
 	_m.sealant.set_shader_parameter("color", Color(0.022, 0.022, 0.024))
-	for k in ["facade", "water", "metro", "lamp", "canopy", "flat", "leaf", "bark", "mountain"]:
+	for k in ["facade", "water", "river", "stone", "metro", "lamp", "canopy", "flat", "leaf", "bark", "mountain"]:
 		_m[k] = _shader(k)
 	_m.house = _shader("flat")
 	_m.house.set_shader_parameter("siding", true)

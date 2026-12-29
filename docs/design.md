@@ -55,6 +55,11 @@ the group `hud_corner`, `hud_low` or `hud_marks`, and `--auto=hour --only=hud` c
 
 **Signals.** Mast arms are the rule. Span wire is for older signals and the outskirts, posts for small
 downtown corners. Lefts are protected, flashing-arrow or doghouse by the road and its age.
+In the first city about half the signals that have a phase for lefts give them a green arrow only: first where cars are
+fast, the way across is wide, a bend or a crest hides who comes, people cross beside the turn or a railroad is close, and
+then by the place itself, a share in every district (`tools/world/lefts.mjs`). One signal has one kind for all its phased
+lefts. The plans give a left without gaps to go in a green for all who come (`want`), and `SignalSite.refit` fits a save
+from before a signal changed its kind.
 
 **Cabinets.** Four kinds: a large and a small NEMA cabinet, a 332 rack, and the tall rack of the Southwest. One set of parts
 serves all; a table says where each goes. Makers' names are invented.
@@ -86,7 +91,9 @@ does. Traffic writes what is really there to `seen`, and only `Sensors.filter()`
 **A head start for the walk.** `ADV WALK` on the pedestrian page is a leading pedestrian interval: the walk comes on and the
 cars beside it keep their red for that long (`Controller.lead_t`). None of the green is used up meanwhile, the time a plan has
 to leave for the phase grows with it, and an engine or a train ends it at once. MUTCD, 11th edition, section 4I.06, has at
-least 3 seconds for one. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
+least 3 seconds for one. Where both ways of a street have one they wait for each other (`_paired`), or those who come the other
+way would turn left into the walk. Some newer signals come with it set, by the map (docs/maps.md, "Walks ahead of the green").
+A save keeps the value it was made with. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
 reached the stop line. It holds a green and never calls for one, as NTCIP 1202 has it.
 
 **How a signal looks.** The tone mapper turns a light paler the brighter it is, so a lamp's colour depends on its energy: at
