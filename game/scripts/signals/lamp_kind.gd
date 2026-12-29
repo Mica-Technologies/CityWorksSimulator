@@ -92,6 +92,16 @@ static func bulbs(s: SignalSite, head := 9999) -> Array[int]:
 	return out
 
 
+## Whether there is a lamp for first_to_go, without a look at all of them.
+static func can_fade(s: SignalSite) -> bool:
+	if most(s.id, s.d) in [FEW, EVEN]:
+		return false
+	for i in s.lamps.size():
+		if s.lamps[i].head >= 0 and dotted(of(s, i)):
+			return true
+	return false
+
+
 ## The lamp of a signal whose LEDs go first, or -1 where none can be seen to go: those of traffic with LEDs that show. It is the
 ## same one when some are out and later when many are.
 static func first_to_go(s: SignalSite) -> int:
@@ -107,15 +117,17 @@ static func first_to_go(s: SignalSite) -> int:
 	return best
 
 
-## How the LEDs of a lamp go: [pattern, how much of it from 0 to 15]. `bad` as in `lamps`: "few" is where it starts, "part" is
-## up to nearly half of it. Beyond that a module cuts itself off and is dark. Without either, one in twenty-five has lost a
+## How the LEDs of a lamp go: [pattern, how much of it from 0 to 15]. `bad` as in `lamps`: "few" is where it starts, in the
+## street already before anybody is asked about it (`SignalSite.losing`), and "part" is up to nearly half of it. Beyond that a module cuts itself off and is dark. Without either, one in twenty-five has lost a
 ## point or two, which is nobody's fault to mend.
 static func gone(s: SignalSite, i: int) -> Array:
 	var bad: String = s.lamps[i].bad
 	var words := "%d gone %d" % [s.id, i]
-	if bad == "few" or bad == "part":
+	if bad in ["few", "part"] or bad == "" and s.losing.has(i):
 		var how: int = [SCATTERED, RIM, RIM, MIDDLE, BLOCK, BLOCK, STRINGS, LOOSE][_of(words, 8)]
-		return [how, (3 if bad == "few" else 11) + _of(words + " much", 3 if bad == "few" else 4)]
+		if bad == "part":
+			return [how, 11 + _of(words + " much", 4)]
+		return [how, clampi(1 + int(s.losing.get(i, 3)), 2, 6)]
 	return [SCATTERED, 1] if _of(words) < 4 else [0, 0]
 
 

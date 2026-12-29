@@ -228,6 +228,7 @@ The timing sheet in the door pouch has the approved values."""],
 - Green boxes ahead of the cars let riders wait in front. Nobody turns right on red there. A box off to the side is for a left turn in two stages: over with one green, on with the next."""],
 	["In the bucket", """- Put the truck within 40 feet of the head and set out cones first.
 - Aim at a lens and hold {work} to take a module out. Put the new one in the same way.
+- An LED module can go dark in part: single points, a piece of the rim or whole rows. It still counts as lit for the monitor, which only measures voltage, so nobody finds it but people. Change the module. A point or two missing is harmless.
 - If a head gets knocked around, you can aim it again by hand: hold {work} on its body.
 - Red modules get reported first, and they matter most."""],
 	["Crashes", """You may see one happen. They happen far more at a signal that's dark or flashing, or one whose yellow is too short.

@@ -109,6 +109,32 @@ func _game() -> Game:
 	return g
 
 
+## A module that has begun to lose its LEDs shows it, more of it every day and after a save as well, until it is changed.
+func _fading(c: Career) -> void:
+	var s: SignalSite = null
+	for q: SignalSite in c.district:
+		if Jobs.suits("led_part", q):
+			s = q
+			break
+	ok(s != null, "the shop has a signal whose LEDs can go")
+	if s == null:
+		return
+	var i := LampKind.first_to_go(s)
+	c.care[s.id] = {"wear": 1.0, "flaw": "few", "fails": c.day() + 6, "lamp": i}
+	c._fade(s)
+	var was: int = LampKind.gone(s, i)[1]
+	ok(s.losing.has(i) and s.dead_lamps().is_empty(), "it shows, and is nobody's call yet")
+	c.care[s.id].fails = c.day() + 1
+	c.unpack(JSON.parse_string(JSON.stringify(c.pack())))
+	ok(LampKind.gone(s, i)[1] > was and LampKind.gone(s, i)[1] < 8, "it grows: %d, and was %d" % [LampKind.gone(s, i)[1], was])
+	var j := c.inspection(s)
+	ok(j.info.flaw == "few", "an inspection can find it")
+	s.leds[i] = true
+	j = c.inspection(s)
+	ok(j.info.flaw == "" and s.losing.is_empty() and int(LampKind.code(s, i)) == LampKind.NEW, "and one that was changed on the way is well again")
+	s.leds.erase(i)
+
+
 ## A bulb changed for an LED is an LED the next time the career is opened.
 func _lights() -> void:
 	var g := _game()
@@ -123,6 +149,7 @@ func _lights() -> void:
 	c.unpack(kept)
 	ok(s.leds.size() == 2 and s.leds.has(2) and s.leds.has(4), "changed lights come back from the file: %s" % s.leds)
 	ok(signals.sites[5].leds.is_empty(), "and those of another career do not stay")
+	_fading(c)
 	c.unpack({"now": 430.0})
 	ok(s.leds.is_empty() and c.now == 430.0, "an older file without them opens too")
 	c.begin(true)

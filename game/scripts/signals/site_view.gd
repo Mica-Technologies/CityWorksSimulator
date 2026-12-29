@@ -20,6 +20,8 @@ var _lit := PackedFloat32Array()
 var _kind := PackedFloat32Array()      # what each lamp is, for the shader: LampKind.code
 var _hot := PackedFloat32Array()       # how hot the filament of a bulb is
 var _glow := PackedFloat32Array()      # and what is seen of it: as _lit, but a bulb takes a moment
+var _wrong: Array[String] = []         # what was wrong with each lamp when that was worked out
+var _losing := {}
 var _calm := false                      # whether less flashing was asked for when that was worked out
 var _fades: Array[int] = []             # bulbs that are neither quite lit nor quite dark
 var _digits := PackedFloat32Array()
@@ -637,13 +639,16 @@ func update() -> void:
 		_boards[i][2].visible = dark and not out and GameState.help > 0
 		_boards[i][1].collision_layer = Usable.LAYER if out or dark else 0
 	var changed := false
-	if _calm != GameState.reduce_flashing:
+	# In a game for two the other one may have broken or mended it.
+	if _calm != GameState.reduce_flashing or _losing != site.losing:
 		_lamp_kinds()
 	# Near by a bulb comes on and goes out smoothly, and farther off in the steps of the signal itself.
 	var near := GameState.quality > 0 and is_inside_tree() and GameState.player != null and GameState.player.global_position.distance_squared_to(site.at) < 90.0 * 90.0
 	if not near:
 		_fades.clear()
 	for i in mini(site.lamps.size(), MAX):
+		if site.lamps[i].bad != _wrong[i]:
+			_lamp_kinds()
 		var v := 1.0 if site.lit(i) else 0.0
 		var full := 0.3 if site.lamps[i].bad == "dim" else 1.0
 		_lit[i] = v * full
@@ -711,7 +716,10 @@ func is_bulb(i: int) -> bool:
 ## Tells the lenses what is behind them. Call it when a lamp has been changed or goes bad in part.
 func _lamp_kinds() -> void:
 	_calm = GameState.reduce_flashing
+	_losing = site.losing.duplicate()
+	_wrong.clear()
 	for i in mini(site.lamps.size(), MAX):
+		_wrong.append(site.lamps[i].bad)
 		_kind[i] = LampKind.code(site, i, _calm)
 	_mat.set_shader_parameter("kind", _kind)
 
@@ -801,7 +809,7 @@ func _module(m: Usable, i: int) -> void:
 	var twin: int = i + 1 if site.lamps[i].head < 0 else -1
 	if twin >= 0:
 		uses["mod:%d" % twin] = m
-	m.label = func() -> String: return (name_ if not is_bulb(i) else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, "") if twin < 0 or site.lamps[i].bad == site.lamps[twin].bad else "")
+	m.label = func() -> String: return (name_ if not is_bulb(i) else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim", "few": ", some LEDs out", "part": ", partly dark"}.get(site.lamps[i].bad, "") if twin < 0 or site.lamps[i].bad == site.lamps[twin].bad else "")
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
 			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
@@ -817,8 +825,10 @@ func _module(m: Usable, i: int) -> void:
 			if twin >= 0:
 				site.lamps[twin].bad = str(got.bad.get("person", l.bad))
 			# What comes from the truck is an LED, also where a bulb was.
-			for k: int in [i, twin] if twin >= 0 else [i]:
-				site.leds[k] = true
+			# One that was only taken out and goes back in is what it was.
+			if got.new:
+				for k: int in [i, twin] if twin >= 0 else [i]:
+					site.leds[k] = true
 			_lamp_kinds()
 			GameState.deed.emit("fitted", site, [type, name_, got])
 		else:

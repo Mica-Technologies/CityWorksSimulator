@@ -19,6 +19,9 @@ What has landed since the fourth pre-release.
   over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
   you get another one
+- **LEDs that fail in part:** a signal light can lose some of its LEDs and stay on, with a dark patch, a bite out of the rim or
+  whole rows missing. The cabinet doesn't notice, but drivers do. It starts small and grows over days, so you may spot it on
+  an inspection before anybody calls
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
 ### Better

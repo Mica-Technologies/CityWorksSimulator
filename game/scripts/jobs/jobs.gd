@@ -13,7 +13,7 @@ const CAUSES := {
 	"controller_off": "The controller's switch had been left off", "supply": "The 24 volt supply had failed", "contactor": "The signal contactor wouldn't close",
 	"monitor": "The monitor itself had failed", "card": "The monitor's program card was not seated", "splice": "A bad splice in a handhole joined two wires",
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
-	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "walk_led": "A walk signal's module had failed", "walk_half": "Half of a walk signal's module had failed", "count_dark": "The countdown in a walk signal had gone dark", "count_wrong": "The countdown in a walk signal counted wrong", "turned": "A signal head had been knocked out of line",
+	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "led_part": "Part of an LED module had gone dark", "walk_led": "A walk signal's module had failed", "walk_half": "Half of a walk signal's module had failed", "count_dark": "The countdown in a walk signal had gone dark", "count_wrong": "The countdown in a walk signal counted wrong", "turned": "A signal head had been knocked out of line",
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "button_wire": "The wire to a push button had broken", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
 	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "relay_flash": "A flash transfer relay made no contact in flash", "relay_open": "A flash transfer relay had burned contacts",
 	"supply_weak": "The 24 volt supply sagged as it warmed up", "surge": "Lightning had burned out the surge protector",
@@ -31,6 +31,7 @@ const KINDS := {
 	"card": ["Flash after maintenance", ["It's been flashing ever since the contractor packed up."], 30, 260, 0],
 	"ls_open": ["All flash", ["It's flashing red all ways. People are being polite, for now.", "The light is flashing. It was fine at breakfast."], 45, 420, 0],
 	"led": ["Light out", ["One of the lights is out. The others on that side still work.", "There's a dark signal over my lane."], 50, 380, 0],
+	"led_part": ["Light half dark", ["One of the lights has a big black patch in it. It still comes on, but from down the street you can hardly tell what it is.", "Part of a light is missing. It looks like somebody took a bite out of it."], 50, 380, 0],
 	"button_dead": ["Walk button does nothing", ["I pushed it. I pushed it again. It never gives me the walk sign."], 40, 260, 0],
 	"police_off": ["Signals dark", ["The whole intersection is dark. The street lights and shops are fine."], 25, 240, 1],
 	"ls_short": ["All flash", ["It was green both ways for a second, then it all went to flashing red."], 50, 450, 1],
@@ -83,13 +84,15 @@ const ALIKE := [
 	["button_stuck", "loop", "cam_dirty", "cam_dead", "radar_dead", "fish_dead", "puck_hub", "evp_stuck"],
 	["det_card", "cam_aim", "zones", "radar_aim", "puck_flat", "button_dead", "button_wire", "split", "rail_stuck", "stop_time"],
 	["clock", "yellow", "ped", "split", "bike_min", "rail_short"],
-	["led", "walk_led", "walk_half", "turned", "flasher", "relay_flash"],
+	["led", "led_part", "walk_led", "walk_half", "turned", "flasher", "relay_flash"],
 	["walk_half", "count_dark", "count_wrong", "ped"],
 	["evp_dead", "evp_stuck"], ["rail_stuck", "rail_short"],
 ]
+## Where one is the cause, the other would be true as well, so the report never offers both.
+const SAME := ["led", "led_part"]
 ## What an inspection may turn up.
 const FOUND := {
-	"none": "Nothing was wrong", "weak": "A load switch output was low: it is failing", "dim": "An LED module had gone dim",
+	"none": "Nothing was wrong", "weak": "A load switch output was low: it is failing", "dim": "An LED module had gone dim", "few": "Some of the LEDs in a module had gone out",
 	"drift": "The controller's clock had drifted", "det": "A detector card had stopped working",
 }
 const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Signal engineer"]
@@ -199,6 +202,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"button_dead", "button_stuck", "button_wire": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
 		"ped": return s.d.crosswalks.any(func(c: Dictionary) -> bool: return c.len > 14.0)
 		"walk_led", "walk_half", "count_dark", "count_wrong": return s.lamps.any(func(q: Dictionary) -> bool: return q.head < 0)
+		"led_part": return LampKind.can_fade(s)
 		"relay_open": return not s.cab.red_pairs().is_empty()
 		"turned": return s.d.heads.any(func(q: Dictionary) -> bool: return q.mount == "arm")
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
@@ -397,6 +401,12 @@ func inject(j: Dictionary) -> void:
 				"dim":
 					var n := s.lamps.filter(func(l: Dictionary) -> bool: return l.head >= 0)
 					n[_rng.randi() % n.size()].bad = "dim"
+				"few":
+					var i := LampKind.first_to_go(s)
+					if i < 0:
+						j.info.flaw = ""
+					else:
+						s.lamps[i].bad = "few"
 				"drift": s.ctl.clock_error = [-430.0, -260.0, 260.0, 430.0][_rng.randi() % 4]
 				"det":
 					for i in s.carded():
@@ -458,6 +468,7 @@ func inject(j: Dictionary) -> void:
 			n[_rng.randi() % n.size()].bad = "dead"
 			if rides:
 				j.text = "One of the lights on the bicycle signal by the path is out. The riders are guessing."
+		"led_part": s.lamps[LampKind.first_to_go(s)].bad = "part"
 		"walk_led":
 			# The hand and the walking person are one module, and go together.
 			for i: int in s.ped_lamps[_rng.randi() % s.ped_lamps.size()]:
@@ -766,7 +777,7 @@ func choices() -> Array:
 	var right: String = active.kind
 	var out := [right]
 	# Only what this signal has can have failed. Those that look the same come first, then anything else.
-	var rest := causes().keys().filter(func(k: String) -> bool: return k != right and suits(k, active.site))
+	var rest := causes().keys().filter(func(k: String) -> bool: return k != right and not (k in SAME and right in SAME) and suits(k, active.site))
 	var near := rest.filter(func(k: String) -> bool: return ALIKE.any(func(l: Array) -> bool: return right in l and k in l))
 	for from: Array in [near, rest]:
 		while out.size() < 4 and not from.is_empty():
@@ -828,7 +839,7 @@ func _settle(s: SignalSite) -> void:
 	for i in range(1, 9):
 		s.cab.cards[i].bad.clear()
 	for q in s.lamps:
-		if q.bad == "dim":
+		if q.bad in ["dim", "few"]:
 			q.bad = ""
 	s.ctl.clock_error = 0.0
 

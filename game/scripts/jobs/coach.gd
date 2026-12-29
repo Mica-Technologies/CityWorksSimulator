@@ -70,6 +70,7 @@ const TELLS := {
 	"count_dark": "The hand flashed and the numbers beside it stayed dark. Nothing in the cabinet runs the numbers: they come from the module itself.",
 	"count_wrong": "The controller's time to cross was right, and the numbers ran out before it. The module counts by itself, and this one counted wrong.",
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
+	"led_part": "The light still came on, and the monitor had stored nothing: it only checks for voltage, and the voltage was right. LEDs hang on strings, and some of the strings in this module had died.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
 	"button_dead": "Pressing it brought no call. The voltage was there at the button and didn't drop when it was pressed, so the wire was good and the contact wasn't.",
 	"button_wire": "The cabinet sent out its voltage for the buttons, and none of it got to this one. The button itself was fine.",
@@ -754,7 +755,7 @@ func _inspect(s: SignalSite, c: Cabinet) -> void:
 	var seen: Dictionary = _job.info.seen
 	var flaw: String = _job.info.flaw
 	var early := not game.jobs.mended(_job)
-	if flaw == "dim" and early:
+	if flaw in ["dim", "few"] and early:
 		_led(s, c)
 		return
 	if not game.player.perch.is_empty():
@@ -824,6 +825,10 @@ func _ground(s: SignalSite, c: Cabinet) -> void:
 
 # ---------------------------------------------------------------- out in the street
 
+func _led_part(s: SignalSite, c: Cabinet) -> void:
+	_led(s, c)
+
+
 func _led(s: SignalSite, _c: Cabinet) -> void:
 	var i := s.dead_lamps()[0] if not s.dead_lamps().is_empty() else 0
 	var l := s.lamps[i]
@@ -835,12 +840,15 @@ func _led(s: SignalSite, _c: Cabinet) -> void:
 		_add("pull", l.bad == "out", ["hold", "view:mod:%d" % i], "Take the dead module out.")
 		_add("fit", false, ["hold", "view:mod:%d" % i], "Put in the new one.")
 		return
-	_read("see", "view:mod:%d" % i, "Find the dark one.", "Watch a full cycle. One light never comes on, while the others of the same color on that approach do. They share one circuit, so the load switch and the wires are good. It's the module: a %s." % name_.trim_suffix(" module"), "One %s is dead. The rest of its circuit works." % name_)
+	if _job.kind == "led_part" or _job.kind == "inspect" and _job.info.flaw == "few":
+		_read("see", "view:mod:%d" % i, "Find the light with dark patches in it.", "The LEDs in a module hang on strings. When a string dies, its LEDs go dark and the others stay on. The cabinet can't tell: the voltage is still right, so the monitor is happy. You can't mend it up here. The whole module gets changed: a %s." % name_.trim_suffix(" module"), "One %s is dark in part. The cabinet hasn't noticed." % name_)
+	else:
+		_read("see", "view:mod:%d" % i, "Find the dark one.", "Watch a full cycle. One light never comes on, while the others of the same color on that approach do. They share one circuit, so the load switch and the wires are good. It's the module: a %s." % name_.trim_suffix(" module"), "One %s is dead. The rest of its circuit works." % name_)
 	_fetch(type, false, "Read the label: the color has to match, and so does ball, arrow or bicycle.")
 	if not SignalSite.is_bike(s.d.heads[l.head]):
 		_reach(_view().head_at[l.head], "head")
 		_up(l.head)
-	_add("pull", l.bad == "out", ["hold", "view:mod:%d" % i], "Take the dead module out.", "The signal can keep running. Point at the lens itself.")
+	_add("pull", l.bad == "out", ["hold", "view:mod:%d" % i], "Take the bad module out.", "The signal can keep running. Point at the lens itself.")
 	_add("fit", false, ["hold", "view:mod:%d" % i], "Put in the new module.")
 
 

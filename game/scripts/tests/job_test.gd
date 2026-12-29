@@ -496,6 +496,19 @@ func _counts(kind: String, s: SignalSite) -> bool:
 	return s.dead_lamps().size() == 1 and hand > 0 and (numbers == 0 if kind == "count_dark" else early > 5)
 
 
+## One lamp with a good part of it dark. It still lights in its turn, and the monitor has nothing to say about it.
+func _part_dark(s: SignalSite) -> bool:
+	var bad_ := s.dead_lamps()
+	if bad_.size() != 1 or s.lamps[bad_[0]].bad != "part" or not LampKind.dotted(LampKind.of(s, bad_[0])):
+		return false
+	var lit := 0
+	for k in 6000:
+		_drive(s, k)
+		s.tick()
+		lit += int(s.lit(bad_[0]))
+	return lit > 0 and s.cab.healthy() and LampKind.gone(s, bad_[0])[1] >= 11
+
+
 ## What the caller complains of must be there to see.
 func _shows(kind: String, s: SignalSite) -> bool:
 	match kind:
@@ -504,6 +517,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
+		"led_part": return _part_dark(s)
 		"walk_half":
 			# One half of it dark, and the other half has to light still.
 			var i := s.dead_lamps()[0]
@@ -582,7 +596,7 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			ok(not c.breaker.main, "MAIN will not hold on a burnt surge protector")
 			c.surge.bad = {}
 			c.breaker.main = true
-		"led", "walk_led", "walk_half", "count_dark", "count_wrong":
+		"led", "led_part", "walk_led", "walk_half", "count_dark", "count_wrong":
 			for i in s.dead_lamps():
 				s.lamps[i].bad = ""
 		"flasher": c.flasher.bad = {}

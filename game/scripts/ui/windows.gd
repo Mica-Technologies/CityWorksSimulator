@@ -772,11 +772,11 @@ func _calls(v: VBoxContainer) -> void:
 			go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			b.add_child(go)
 		b.add_child(UI.label("Practice an inspection", 20, UI.TEXT, true))
-		b.add_child(_words("A signal that seems to be running fine. One in five really is.", 17, UI.MUTED))
+		b.add_child(_words("A signal that seems to be running fine. Now and then one really is.", 17, UI.MUTED))
 		var ins := _button("Inspect a signal", func() -> void:
 			var near := game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("det_card", q) and q.d.coordinated and _far(q) < 1500.0)
 			var j := game.career.inspection(near[randi() % near.size()] if not near.is_empty() else game.signals.nearest(game.player.global_position))
-			j.info.flaw = ["", "weak", "dim", "drift", "det"][randi() % 5]
+			j.info.flaw = (["", "weak", "dim", "drift", "det"] + (["few"] if Jobs.suits("led_part", j.site) else [])).pick_random()
 			j.text = "Routine inspection."
 			jobs.take(j)
 			show_("tablet"))
