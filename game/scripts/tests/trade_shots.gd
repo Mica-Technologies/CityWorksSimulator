@@ -129,6 +129,8 @@ func _item(what: String) -> MeshInstance3D:
 			mi.mesh = Catalogue.mesh(a[1])
 		"street" when a[1] in GearCloseup.SIZES:
 			mi.mesh = GearCloseup.shut(a[1])
+		"street" when a[1] in StreetShape.KINDS:
+			mi.mesh = StreetShape.of(a[1])
 		"street":
 			var dir := "res://maps/%s" % GameState.args.get("map", "merrimack")
 			var net: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/world.json"))

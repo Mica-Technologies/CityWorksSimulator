@@ -126,6 +126,10 @@ func setup(map: Dictionary) -> void:
 			_prefabs[kind] = GearCloseup.shut(kind)
 			_prefabs[kind + "~far"] = GearCloseup.shut(kind, true)
 			Boot.breathe()
+	for kind: String in StreetShape.KINDS:
+		if _prefabs.has(kind):
+			_prefabs[kind] = StreetShape.of(kind)
+			Boot.breathe()
 	if _prefabs.has("container"):
 		containers = Containers.new(self)
 		add_child(containers)

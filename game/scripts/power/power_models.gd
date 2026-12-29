@@ -181,10 +181,7 @@ static func glove(k: Dictionary) -> void:
 
 ## The open handhole of a steel pole: the wires, the fuse holder, and what the mice left.
 static func handhole(k: Dictionary, nest: bool) -> void:
-	_box(k, "dull", Vector3(0, 0.87, -0.088), Vector3(0.05, 0.125, 0.006))
-	_rod(k, "charcoal", Vector3(-0.015, 0.80, -0.105), Vector3(-0.015, 0.94, -0.105), 0.014, 10)
-	Hardware.tube(k, "black", [Vector3(-0.015, 0.94, -0.105), Vector3(0.0, 1.0, -0.10), Vector3(0.02, 0.98, -0.085)], [0.005, 0.005, 0.005], 6)
-	Hardware.tube(k, "white", [Vector3(0.025, 0.75, -0.095), Vector3(0.03, 0.88, -0.115), Vector3(0.02, 1.0, -0.09)], [0.005, 0.005, 0.005], 6)
+	GearCloseup.give(k, ToolCloseup.handhole())
 	if nest:
 		_rod(k, "copper", Vector3(0.028, 0.83, -0.114), Vector3(0.03, 0.88, -0.116), 0.003, 5)
 		for i in 26:
@@ -218,37 +215,11 @@ static func bare_wires(k: Dictionary) -> void:
 
 ## A small steel box: the hand box in the sidewalk, or a lighting cabinet standing up.
 static func hand_box(k: Dictionary, open: bool) -> void:
-	_box(k, "concrete", Vector3(0, 0.0, 0), Vector3(0.36, 0.02, 0.26))
-	if open:
-		_box(k, "dull", Vector3(0, 0.022, 0), Vector3(0.28, 0.002, 0.18))
-		_box(k, "charcoal", Vector3(0.0, 0.04, 0.46), Vector3(0.30, 0.02, 0.20))
-		_rod(k, "charcoal", Vector3(-0.10, 0.035, -0.05), Vector3(0.05, 0.035, -0.05), 0.016, 10)
-		Hardware.tube(k, "black", [Vector3(-0.25, 0.01, 0.05), Vector3(-0.16, 0.05, -0.03), Vector3(-0.10, 0.035, -0.05)], [0.008, 0.008, 0.008], 6)
-		Hardware.tube(k, "black", [Vector3(0.05, 0.035, -0.05), Vector3(0.16, 0.05, 0.0), Vector3(0.25, 0.01, 0.07)], [0.008, 0.008, 0.008], 6)
-	else:
-		_box(k, "charcoal", Vector3(0, 0.026, 0), Vector3(0.29, 0.008, 0.19))
+	GearCloseup.give(k, ToolCloseup.hand_box(open))
 
 
 static func light_cabinet(k: Dictionary, open: bool) -> void:
-	_box(k, "concrete", Vector3(0, 0.05, 0), Vector3(0.36, 0.05, 0.26))
-	_box(k, "galv", Vector3(0, 0.70, 0.17), Vector3(0.30, 0.60, 0.012))
-	for x: float in [-0.29, 0.29]:
-		_box(k, "galv", Vector3(x, 0.70, 0.0), Vector3(0.012, 0.60, 0.18))
-	_box(k, "galv", Vector3(0, 1.30, 0), Vector3(0.33, 0.015, 0.21))
-	_box(k, "galv", Vector3(0, 0.11, 0), Vector3(0.30, 0.012, 0.18))
-	if open:
-		_box(k, "galv", Vector3(-0.56, 0.70, -0.27), Vector3(0.29, 0.59, 0.01), Basis(Vector3.UP, 0.75))
-		_box(k, "white", Vector3(0, 0.72, 0.145), Vector3(0.26, 0.54, 0.006))
-		_box(k, "charcoal", Vector3(-0.12, 0.95, 0.10), Vector3(0.07, 0.09, 0.04))
-		_box(k, "dull", Vector3(0.12, 0.95, 0.11), Vector3(0.05, 0.10, 0.03))
-		for x: float in [-0.16, -0.12, -0.08]:
-			Hardware.tube(k, "black", [Vector3(x, 1.04, 0.09), Vector3(x, 1.16, 0.11), Vector3(0.12, 1.18, 0.12), Vector3(0.12, 1.05, 0.10)], [0.006, 0.006, 0.006, 0.006], 6)
-			Hardware.tube(k, "red", [Vector3(x, 0.86, 0.09), Vector3(x, 0.45, 0.11), Vector3(x * 0.6, 0.14, 0.11)], [0.006, 0.006, 0.006], 6)
-		_box(k, "charcoal", Vector3(0.12, 0.66, 0.12), Vector3(0.05, 0.05, 0.02))
-		_rod(k, "red", Vector3(0.12, 0.66, 0.10), Vector3(0.12, 0.69, 0.085), 0.008, 8)
-	else:
-		_box(k, "galv", Vector3(0, 0.70, -0.185), Vector3(0.295, 0.59, 0.01))
-		_box(k, "bare", Vector3(0.20, 0.70, -0.20), Vector3(0.015, 0.05, 0.01))
+	GearCloseup.give(k, PanelCloseup.light_cabinet(open))
 
 
 ## The doors of a green cabinet, open, with the elbows on their bushings. `off` elbows stand parked beside.
@@ -266,20 +237,11 @@ static func flag(k: Dictionary, tripped: bool) -> void:
 
 
 static func thumper(k: Dictionary) -> void:
-	_box(k, "w_orange", Vector3(0, 0.55, 0), Vector3(0.34, 0.35, 0.28))
-	_box(k, "charcoal", Vector3(0, 0.75, -0.285), Vector3(0.26, 0.11, 0.008))
-	Hardware.tube(k, "white", [Vector3(-0.1, 0.77, -0.295), Vector3(-0.1, 0.77, -0.30)], [0.07, 0.07], 18)
-	_rod(k, "red", Vector3(0.13, 0.77, -0.29), Vector3(0.13, 0.77, -0.32), 0.025, 12)
-	for x: float in [-0.36, 0.36]:
-		Hardware.tube(k, "dull", [Vector3(x, 0.17, 0.12), Vector3(x + 0.05 * signf(x), 0.17, 0.12)], [0.17, 0.17], 16)
-	Hardware.tube(k, "bare", [Vector3(-0.25, 0.9, 0.26), Vector3(-0.25, 1.05, 0.5), Vector3(0.25, 1.05, 0.5), Vector3(0.25, 0.9, 0.26)], [0.014, 0.014, 0.014, 0.014], 8)
+	GearCloseup.give(k, ToolCloseup.thumper())
 
 
 static func blower(k: Dictionary) -> void:
-	Hardware.tube(k, "yellow", [Vector3(-0.22, 0.28, 0), Vector3(0.22, 0.28, 0)], [0.26, 0.26], 20)
-	Hardware.tube(k, "dull", [Vector3(0.23, 0.28, 0), Vector3(0.225, 0.28, 0)], [0.22, 0.22], 20)
-	_box(k, "charcoal", Vector3(0, 0.03, 0), Vector3(0.24, 0.02, 0.2))
-	Hardware.tube(k, "yellow", [Vector3(-0.2, 0.28, 0), Vector3(-0.6, 0.30, 0.1), Vector3(-1.0, 0.22, 0.35), Vector3(-1.2, -0.05, 0.6)], [0.12, 0.12, 0.12, 0.12], 14)
+	GearCloseup.give(k, ToolCloseup.blower())
 
 
 static func barrier(k: Dictionary) -> void:
@@ -294,14 +256,7 @@ static func barrier(k: Dictionary) -> void:
 
 ## The panel of a recloser with its door open.
 static func recloser_panel(k: Dictionary) -> void:
-	_box(k, "inner", Vector3(0, 0, -0.004), Vector3(0.23, 0.39, 0.004))
-	_box(k, "conduit", Vector3(-0.42, 0, -0.16), Vector3(0.20, 0.39, 0.01), Basis(Vector3.UP, 0.8))
-	_box(k, "dark", Vector3(0, 0.19, -0.012), Vector3(0.17, 0.10, 0.006))
-	for i in 3:
-		_box(k, ["red", "green", "yellow"][i], Vector3(-0.12 + i * 0.12, 0.02, -0.014), Vector3(0.03, 0.02, 0.008))
-	_box(k, "charcoal", Vector3(0, -0.24, -0.05), Vector3(0.15, 0.09, 0.045))
-	_rod(k, "red", Vector3(-0.09, -0.14, -0.05), Vector3(-0.09, -0.12, -0.05), 0.012, 8)
-	_rod(k, "dull", Vector3(0.09, -0.14, -0.05), Vector3(0.09, -0.12, -0.05), 0.012, 8)
+	GearCloseup.give(k, PanelCloseup.recloser())
 
 
 ## A meter on the wall of a house, or its empty socket.

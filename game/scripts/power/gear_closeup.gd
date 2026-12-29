@@ -233,7 +233,7 @@ static func pad(three: bool, lines_left: bool, loose := false) -> ArrayMesh:
 		# Its plate: what the maker says about it.
 		var np := Vector3(-hv * w * 0.62, 0.1 + h * 0.87, plate - 0.003)
 		s.box(np, Vector3(0.070, 0.043, 0.0015), TIN, 0.001)
-		var rows := [["HALLORAN TRANSFORMER", 0.0085, 0.030], ["300 KVA  3 PHASE  60 HZ" if three else "50 KVA  1 PHASE  60 HZ", 0.007, 0.014], ["12470 - 208Y/120" if three else "7200 - 240/120", 0.007, 0.001], ["OIL 212 GAL" if three else "OIL 41 GAL", 0.006, -0.012], ["LESS THAN 1 PPM PCB", 0.006, -0.025]]
+		var rows := [["OSSERLY TRANSFORMER", 0.0085, 0.030], ["300 KVA  3 PHASE  60 HZ" if three else "50 KVA  1 PHASE  60 HZ", 0.007, 0.014], ["12470 - 208Y/120" if three else "7200 - 240/120", 0.007, 0.001], ["OIL 212 GAL" if three else "OIL 41 GAL", 0.006, -0.012], ["LESS THAN 1 PPM PCB", 0.006, -0.025]]
 		for r: Array in rows:
 			s.text(INK, r[0], r[1], np + Vector3(0, r[2], -0.0024), 0.128)
 		for x: float in [-0.064, 0.064]:
@@ -481,7 +481,7 @@ static func gear() -> ArrayMesh:
 			_insulator(s, Vector3(x, 1.24, plate), Vector3.FORWARD, 0.15, 0.036)
 		for x: float in [-0.68, -0.10]:
 			s.box(Vector3(x, 0.80, live + 0.01), Vector3(0.0025, 0.46, 0.11), GLASTIC, 0.001)
-		s.label(Vector3(-0.80, 0.62, plate - 0.003), Vector2(0.075, 0.055), PAPER, [["FUSE THE SAME SIZE ONLY", 0.012, 0.028, INK], ["40E  15.5 KV", 0.018, -0.004, "#a81410:0.5:0.0:0.3"], ["LEARY SWITCHGEAR", 0.009, -0.036, INK]])
+		s.label(Vector3(-0.80, 0.62, plate - 0.003), Vector2(0.075, 0.055), PAPER, [["FUSE THE SAME SIZE ONLY", 0.012, 0.028, INK], ["40E  15.5 KV", 0.018, -0.004, "#a81410:0.5:0.0:0.3"], ["TARNWICK SWITCHGEAR", 0.009, -0.036, INK]])
 		s.box(Vector3(0, 0.150, plate - 0.022), Vector3(0.90, 0.014, 0.004), COPPER, 0.001)
 		for i in 11:
 			s.bolt(Vector3((i - 5) * 0.165, 0.150, plate - 0.026), Vector3.FORWARD, 0.0065))
@@ -494,7 +494,7 @@ static func fuse(blown: bool) -> ArrayMesh:
 		for y: float in [-0.235, 0.235]:
 			s.turned(Vector3(0, y - 0.045, z), Vector3.UP, [Vector2(0.024, 0.0), Vector2(0.031, 0.003), Vector2(0.031, 0.087), Vector2(0.024, 0.090), Vector2(0.0, 0.090)] if y > 0.0 else [Vector2(0.0, 0.0), Vector2(0.024, 0.0), Vector2(0.031, 0.003), Vector2(0.031, 0.087), Vector2(0.024, 0.090)], TIN, 18)
 			s.turned(Vector3(0, y, z), Vector3.UP, [Vector2(0.0322, -0.020), Vector2(0.0322, 0.020)], COPPER, 18)
-		s.label(Vector3(0, 0.02, z - 0.0285), Vector2(0.018, 0.075), PAPER, [["40E", 0.016, 0.045, "#a81410:0.5:0.0:0.2"], ["15.5 KV", 0.009, 0.015, INK], ["LEARY", 0.009, -0.035, INK]])
+		s.label(Vector3(0, 0.02, z - 0.0285), Vector2(0.018, 0.075), PAPER, [["40E", 0.016, 0.045, "#a81410:0.5:0.0:0.2"], ["15.5 KV", 0.009, 0.015, INK], ["TARNWICK", 0.009, -0.035, INK]])
 		# The ring for the stick.
 		s.tube([Vector3(0, 0.27, z - 0.02), Vector3(-0.018, 0.282, z - 0.045), Vector3(-0.012, 0.292, z - 0.068), Vector3(0.012, 0.292, z - 0.068), Vector3(0.018, 0.282, z - 0.045), Vector3(0, 0.27, z - 0.02)], 0.0042, STEEL, 7)
 		if blown:
