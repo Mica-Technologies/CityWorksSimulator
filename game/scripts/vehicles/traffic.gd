@@ -2026,7 +2026,8 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 				if c.v > 0.5 and left < _hard(c) + 0.3 or c.v > 3.0 and left < brake and left < c.v * (_yellow_left(l, w) + 0.2):
 					# But a left turn that is slowing down for somebody goes on doing that.
 					return w.mv == "L" and left > c.v * c.v / 13.0 + c.v * 0.1 and _too_late(c, l, w)
-				return not (w.mv == "L" and left < 3.0 and c.stopped > 2.0) or _coming(c, l, w)
+				# One who has set off stands no longer, and is still owed the turn.
+				return not (w.mv == "L" and left < 3.0 and (c.stopped > 2.0 or c.owed > 0.0)) or _coming(c, l, w)
 			"R":
 				# Caught ahead of the cones, with the lane closed behind: waved on when there is a gap.
 				if closed.has(l.id) and c.s > closed[l.id] + 20.0 and left < 40.0:
@@ -2035,7 +2036,8 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 					return c.waited < 2.0 or _anyone(l, w) or _blocked(c, w, false)
 				if c.owed > 0.0:
 					c.owed -= STEP
-					return _coming(c, l, w) or left > _hard(c) and not _over_in_time(c, l, w, left)
+					# Not when the others get green before they are over the line, nor before one who rolls up to that. A bus not from a stop.
+					return c.v < 0.5 and c.length > 7.0 or _coming(c, l, w) or _rolls_up(l, w) or left > _hard(c) and not _over_in_time(c, l, w, left)
 				# It has only just turned, and nobody stops in that.
 				if c.v > 3.0 and left < _hard(c) and _just_red(l, w):
 					return false
@@ -2075,32 +2077,34 @@ func _hard(c: Car) -> float:
 	return c.v * c.v / (11.0 * maxf(c.grip, 0.3)) + c.v * 0.1
 
 
+## The phase that goes for this way just now. A left turn through gaps goes until those opposite have red: theirs is the next
+## phase in the same ring.
+func _phase(l: Lane, w: Dictionary) -> int:
+	if w.mv != "L" or not l.is_left or int(l.ap.leftPhase) == 0:
+		return int(l.ap.phase)
+	var ctl := l.site.ctl
+	var p := int(l.ap.leftPhase)
+	return p + 1 if l.ap.left != "protected" and ctl.phase[ctl.RING[p]] == p + 1 else p
+
+
 ## Seconds until the yellow over this lane is red.
 func _yellow_left(l: Lane, w: Dictionary) -> float:
 	var ctl := l.site.ctl
-	var p := int(l.ap.leftPhase) if w.mv == "L" and l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase)
+	var p := _phase(l, w)
 	return ctl.left_of(ctl.RING[p]) if ctl._is_yellow(p) else 9.0
 
 
 ## Whether the yellow over this lane has only just ended: everybody has red then.
 func _just_red(l: Lane, w: Dictionary) -> bool:
 	var ctl := l.site.ctl
-	var p := int(l.ap.leftPhase) if w.mv == "L" and l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase)
+	var p := _phase(l, w)
 	var r: int = ctl.RING[p]
 	return ctl.phase[r] == p and ctl.iv[r] == Controller.RED_CLR
 
 
 ## Whether one who may still finish a left turn is over the line before the others get green. Whoever is not stays behind it.
 func _over_in_time(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
-	var ctl := l.site.ctl
-	var p := int(l.ap.phase)
-	if w.mv == "L" and l.is_left and int(l.ap.leftPhase) > 0:
-		p = int(l.ap.leftPhase)
-		# Through gaps it goes until those opposite have red: theirs is the next phase in the same ring.
-		if l.ap.left != "protected" and ctl.phase[ctl.RING[p]] == p + 1:
-			p += 1
-	var r: int = ctl.RING[p]
-	return ctl.phase[r] == p and ctl.iv[r] == Controller.RED_CLR and (sqrt(c.v * c.v + 2.0 * c.a_max * left) - c.v) / c.a_max < ctl.left_of(r)
+	return _just_red(l, w) and (sqrt(c.v * c.v + 2.0 * c.a_max * left) - c.v) / c.a_max < l.site.ctl.left_of(l.site.ctl.RING[_phase(l, w)])
 
 
 ## Somebody first in another line who is on the way over already, though not yet past it.
@@ -2155,7 +2159,33 @@ func _coming(c: Car, l: Lane, w: Dictionary) -> bool:
 		var a: Car = o.cars[0]
 		if a.want >= 0 and a.want < o.next.size() and o.site != null and o.length - a.s < 8.0 + a.v * 4.0 and _shown(o) in ["G", "GA"] and _cross(w, o.next[a.want]):
 			return true              # theirs has just turned green
-		if a.want >= 0 and a.v > 3.0 and (a.run >= 0.0 or o.length - a.s < a.v * a.v / 6.0 + a.v * 0.5 + 3.0) and _cross(w, o.next[a.want]):
+		if a.want >= 0 and a.v > 3.0 and (a.run >= 0.0 or o.length - a.s < a.v * a.v / 6.0 + a.v * 0.5 + 3.0 and not _pulls_up(a, o)) and _cross(w, o.next[a.want]):
+			return true
+	return false
+
+
+## Whether somebody brakes for a yellow or red light as hard as it takes to stop at the line, so that all can see it, and is too
+## far from it to think again and go through.
+func _pulls_up(a: Car, o: Lane) -> bool:
+	var left := o.length - a.s
+	if a.acc > -1.2 or a.run >= 0.0 or o.site == null or a.v * a.v / (-2.0 * a.acc) > left + 0.5:
+		return false
+	match _shown(o):
+		"Y":
+			return left > a.v * (_yellow_left(o, o.next[a.want]) + 0.4)
+		"R":
+			return left > _hard(a) + 1.0
+	return false
+
+
+## Whether somebody who still has red rolls up to it fast enough to be there as it turns green.
+func _rolls_up(l: Lane, w: Dictionary) -> bool:
+	for id: int in _into[l.to]:
+		var o := lane(id)
+		if o.edge == l.edge or o.cars.is_empty():
+			continue
+		var a: Car = o.cars[0]
+		if a.want >= 0 and a.want < o.next.size() and a.v > 3.0 and o.length - a.s < 8.0 + a.v * 4.0 and _cross(w, o.next[a.want]):
 			return true
 	return false
 
