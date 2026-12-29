@@ -29,6 +29,9 @@ What has landed since the fourth pre-release.
 - **Hydrants:** they look like the real thing now, with bolts, chains, rust and faded paint, red in Merrimack and yellow in Mesa
   Quieta. The color of the top and the caps shows how much water each one can give, and a flow test agrees with it. The gauge,
   the diffuser, the wrench and the hose coupling are there to see while you work
+- **Shipping containers:** short, long and tall ones now, with folded walls, corner castings, lock bars and hinges, and paint
+  that has seen some weather. Many carry the name of a shipping line, and every one has its own number. You'll find them at the
+  docks in Mesa Quieta, on trailers and flat cars, behind a few shops, and in a new little yard on the industrial side of Merrimack
 - **Real sounds:** engines, air brakes, skids, crashes, breaking glass, footsteps, vehicle doors, the saw, the leaf blower, the
   trash compactor, water, thunder and rain are real recordings now. Cab doors shut with a thump when you get in or out. The
   people who recorded them are named under Credits

@@ -20,6 +20,7 @@ var far_distance := 3200.0
 var grass := Grass.new()
 var grid: PowerGrid                 # the power company's, where the map has one
 var hydrants: Hydrants              # how they look, where the map has any
+var containers: Containers          # those by the docks and in the yards, likewise
 
 
 ## Lamps under a feeder that is down are out.
@@ -119,6 +120,12 @@ func setup(map: Dictionary) -> void:
 		_prefabs["hydrant"] = HydrantShape.of(hydrants.wet, HydrantShape.PLAIN)
 		_prefabs["hydrant~far"] = HydrantShape.of(hydrants.wet, HydrantShape.FAR)
 		_prefabs["valve_box"] = HydrantShape.lid()
+		Boot.breathe()
+	if _prefabs.has("container"):
+		containers = Containers.new(self)
+		add_child(containers)
+		_prefabs["container"] = ContainerShape.of(ContainerShape.PLAIN)
+		_prefabs["container~far"] = ContainerShape.of(ContainerShape.FAR)
 		Boot.breathe()
 	if _prefabs.has("backdrop"):
 		_beyond(_prefabs.backdrop)
@@ -780,6 +787,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		if not _prefabs.has(name):
 			continue
 		var data: PackedFloat32Array = inst[name] if name != "hydrant" else hydrants.fit(inst[name])
+		if name == "container":
+			data = Containers.fit(data)
 		var mm := _many(_prefabs[name], data)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
@@ -800,6 +809,10 @@ func _near_node(k: Vector2i) -> Node3D:
 				mmi.visibility_range_end = TREES_PLAINER[clampi(GameState.g_detail, 0, TREES_PLAINER.size() - 1)] + spread(data)
 				# The middles of the two are not quite the same: for a step both are there, and never neither.
 				off.visibility_range_begin = mmi.visibility_range_end - 2.0
+			elif name == "container":
+				# Hundreds to a square, and the plain one has the same picture on it.
+				mmi.visibility_range_end = Containers.PLAINER[clampi(GameState.g_detail, 0, 2)] + spread(data)
+				off.visibility_range_begin = mmi.visibility_range_end
 			if far > 0.0:
 				off.visibility_range_end = far + 140.0
 			root.add_child(off)
@@ -821,6 +834,9 @@ func _near_node(k: Vector2i) -> Node3D:
 		if name.begins_with("car_"):
 			mmi.name = name
 			mmi.set_meta("data", data)
+		if name == "container":
+			mmi.name = name
+			Containers.sort(mmi, data)
 		if name in POSTS:
 			mmi.name = name
 			mmi.set_meta("data", data)

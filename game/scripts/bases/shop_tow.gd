@@ -23,7 +23,7 @@ func fit(s: Stage) -> void:
 	# Along the back of the shop, out of the way of whoever unloads.
 	s.stand("pallets:6", 6.4, 30.6, 3.0, Vector3(1.2, 0.85, 1.0))
 	s.stand("pipes:3.6:0.05:8:3:galv", 10.6, 30.7, 0.0, Vector3(3.6, 0.5, 1.2))
-	s.stand("container:yard_blue", 18.2, 27.4, 90.0, Vector3(2.5, 2.6, 6.1))
+	s.container(18.2, 27.4, 90.0, "blue", 318204, 1)
 	s.stand("vehicle:pickup:#3a4a5a", 2.6, 26.4, 180.0, Vector3(2.0, 1.7, 5.6))
 	for x: float in [28.0, 36.6]:
 		s.stand("bollard", x, 31.3, 0.0, Vector3(0.2, 1.05, 0.2))
