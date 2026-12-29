@@ -148,7 +148,10 @@ func _mark(m: Dictionary) -> void:
 				if ZonePlan.gates(z.g) > 1:
 					do = "Set two barricades across the sidewalk, side by side. %d to go." % z.missing("walk").size()
 					why = "This walk is too wide for one: people would go around it. The second stands a step behind and overlaps the first."
-			"cross": why = "At the corner, where people can still cross. Beside the walk, not on it."
+			"cross":
+				why = "At the corner, where people can still cross. On the strip beside the walk, past the ramp and clear of the curb."
+				if ZonePlan.strip(z.g) < ZonePlan.FOOT.x * 2.0:
+					why = "At the corner, where people can still cross. There's no strip beside the walk here, so it stands right behind the curb. That leaves %s to walk past it." % ZonePlan.feet(float(z.g.wide) - ZonePlan.FOOT.x * 2.0)
 			"flagger": why = "The last sign before the flagger."
 			"end": why = "Past everything, for the people who are driving away from it."
 	elif float(m.u) < ZonePlan.start(z.g) + float(z.g.slant) + 0.1:

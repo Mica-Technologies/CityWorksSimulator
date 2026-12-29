@@ -14,6 +14,9 @@ const AHEAD := 1.08                  # how far in front of the player a machine 
 const WORKS := ["striper", "saw", "plate", "shovel", "blower", "tack", "sealer", "gun", "wire", "driver"]
 const FULL := {"cone": 6, "ahead": 2, "right": 1, "drum": 3, "walk": 1, "shoulder": 2, "onelane": 2, "flagger": 2, "merge": 2, "shiftl": 2, "shiftr": 2, "cross": 2, "end": 2}
 const LONG := {"shovel": [-0.52, 0.92], "blower": [-0.40, 0.18], "tack": [-0.48, 0.26], "sealer": [-0.52, 0.34], "gun": [-0.36, 0.30], "wire": [-0.62, 0.50], "driver": [-0.30, 0.60], "template": [-0.60, 0.55], "post": [-0.35, 0.45], "face": [-0.50, 0.55], "scrap": [-0.60, 0.60], "cone": [-0.78, 0.55], "ahead": [-0.50, 0.50], "right": [-0.50, 0.50]}
+## Big things are carried low at the right side, the long way along, as [turned by, place]: right, down from the eye and
+## ahead. The middle of the view stays free for the place they go to.
+const LOW := {"cone": [0.0, Vector3(0.56, -1.20, 0.42)], "walk": [1.42, Vector3(0.62, -1.38, 0.30)], "drum": [0.0, Vector3(0.66, -1.50, 0.42)], "face": [1.1, Vector3(0.52, -0.95, 0.45)], "scrap": [0.5, Vector3(0.60, -1.0, 0.45)], "template": [0.0, Vector3(0.62, -0.98, 0.45)]}
 const SHARE := {"striper": [0.62, 0.46], "saw": [0.55, 0.175], "plate": [0.50, 0.22]}
 const NOISE := {"striper": "spray", "saw": "saw", "plate": "plate", "blower": "blower", "tack": "spray", "gun": "spray", "sealer": "pour"}
 
@@ -281,6 +284,10 @@ func _physics_process(delta: float) -> void:
 		elif held == "driver":
 			at.y += 0.30 * absf(sin(_swing * PI))
 		_node.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP), at)
+		if LOW.has(held):
+			var level := Basis(Vector3.UP, player.global_rotation.y)
+			var p: Vector3 = LOW[held][1]
+			_node.global_transform = Transform3D(level * Basis(Vector3.UP, LOW[held][0]), player.cam.global_position + level * Vector3(p.x, p.y, -p.z))
 		if held == "paddle":
 			# Out at arm's length, where whoever comes sees one face of it.
 			_node.global_transform = Transform3D(player.global_basis.orthonormalized() * Basis(Vector3.UP, turned), player.cam.global_position - player.global_basis.z * 0.55 + player.global_basis.x * 0.46 + Vector3(0, 0.02, 0))
