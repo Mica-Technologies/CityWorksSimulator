@@ -509,6 +509,9 @@ func _again() -> void:
 		_staged = false
 
 
+const BACK := 34.0                    # m behind the stop line, where a whole row of cars ran into each other
+
+
 ## At a signal the car stands at the curb of an approach; at a crash it stands between the crash and the traffic.
 func _by_signal(s: SignalSite) -> Array:
 	if active.get("kind", "") == "crash" and not event.is_empty():
@@ -520,7 +523,7 @@ func _by_signal(s: SignalSite) -> Array:
 				best = d
 				a = q
 		var h := Vector3(a.heading[0], 0, a.heading[1])
-		var at := Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * (34.0 if active.truth == "too_close" else 15.0)
+		var at := Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * (BACK if active.truth == "too_close" else 15.0)
 		# Nobody is left standing where the car goes, nor right behind it.
 		var t: Traffic = game.main.traffic
 		for i in range(t.cars.size() - 1, -1, -1):

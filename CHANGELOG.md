@@ -72,6 +72,7 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Police: skipping the drive to a crash at a wide intersection could leave you just out of reach of the scene, and you were told to drive there over and over.
 - In Mesa Quieta, many of the signals on the side of a mast were dark to drivers because two of them stood in the same spot,
   back to back. Now they hang clear of each other, and every light can be seen.
 - On Windows, the game could wait for ever for a Discord that did not answer, and your status never showed. Now it tries again, and Settings, Game says whether it is connected.
