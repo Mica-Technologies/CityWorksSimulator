@@ -205,7 +205,7 @@ func setup(n: Dictionary, s: Signals) -> void:
 		l.spot_range = 45.0
 		l.spot_angle = 34.0
 		l.spot_angle_attenuation = 1.6
-		l.light_energy = 11.0
+		Headlamps.lit(l, false)
 		l.light_color = Color(1.0, 0.95, 0.86)
 		l.visible = false
 		add_child(l)

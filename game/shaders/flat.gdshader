@@ -61,7 +61,7 @@ void fragment() {
 		float c = texture(noise_tex, (o.y > 0.6 ? own.xz : (o.x > o.z ? own.zy : own.xy)) * 1.7).b;
 		col *= 0.84 + 0.16 * smoothstep(0.0, 0.3, c);
 		rough = clamp(rough + (0.14 - c) * 0.35, 0.35, 0.9);
-		metal = 0.5;
+		metal = 0.62;
 	} else if (rough > 5.5) {
 		// Concrete blocks laid in courses, under a flat cap.
 		rough -= 6.0;

@@ -197,7 +197,7 @@ metal, chrome and stainless steel nearly all. Shine belongs to glass, water, gla
 the map many times over is one surface in `flat.gdshader`, and the roughness of a corner also says what it is made of: `made` in
 `tools/world/mesh.mjs` gives a color its material (zinc, wood, shingles). Signs and road paint shine back only at whoever sits
 behind the lamp (`sheeting.gdshaderinc`), and never more than lets one read them, however many lamps are on them; nothing of them glows by
-itself. `tools/polish_views.json` has the pictures for it.
+itself. All headlights come from `Headlamps.lit`. `tools/polish_views.json` has the pictures for it.
 
 **Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
 turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
