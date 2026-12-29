@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildNetwork, designSignal, width, centre, strip, rightLane, pocket } from './network.mjs';
+import { chooseLefts } from './lefts.mjs';
 import * as bikes from './bikes.mjs';
 import { drawLoops } from './loops.mjs';
 import { findYards, buildGrid, YARD } from './grid.mjs';
@@ -407,7 +408,15 @@ if (fs.existsSync(DPW)) {
 	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
 	lot(m, f, 24, 32, true);
 }
+if (MAP.lefts) {
+	const chosen = chooseLefts(net, roadY, MAP.lefts.protected, { rail: MAP.rail?.x });
+	if (process.argv.includes('--lefts')) for (const a of chosen) console.log(`    ${a.on ? 'protected ' : 'permissive'} ${a.district.padEnd(10)} ${String(a.points).padStart(3)}  ${a.name}: ${a.why.map((w) => w[1]).join('; ') || 'nothing speaks for it'}`);
+}
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
+{
+	const kinds = signals.map((s) => s.approaches.filter((a) => a.leftPhase).map((a) => a.left)).filter((l) => l.length), on = kinds.filter((l) => l.every((k) => k === 'protected'));
+	log(`left turns: ${on.length} of ${kinds.length} signals with a phase for them protected only (${(on.length / (kinds.length || 1) * 100).toFixed(0)}%)`);
+}
 // A mast in a median stands on it: that is as high as the higher edge of the road beside it, and a kerb more.
 for (const s of signals) for (const p of s.poles) if (p.median) {
 	const { e, s: at } = p.median;

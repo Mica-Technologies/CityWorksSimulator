@@ -30,6 +30,10 @@ What has landed since the fourth pre-release.
 - The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.
   Before, they stood with their feet over the curb or in the way
 - A sidewalk job never picks a side of the street that has no sidewalk
+- **Left turns in Merrimack:** about half the signals with a left-turn arrow now let you turn on the green arrow only. Before,
+  nearly all of them also let you turn through gaps. The rest still do, with a flashing yellow arrow or a five-light head, and
+  both directions of a street now always match. Fast and wide streets come first, and the green arrow lasts long enough for
+  those who wait. Saved jobs carry on
 - A crash of your own shows one message, not "You hit something" as well
 
 ## Fourth pre-release, on the way to 0.1.0

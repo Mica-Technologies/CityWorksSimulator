@@ -237,11 +237,12 @@ func _plans(_rng: RandomNumberGenerator) -> void:
 		if int(a.phase) == 2:
 			along = at.x * a.heading[0] + at.z * a.heading[1]
 	p.patterns = []
+	var want := wants()
 	for spec: Array in [[100.0, 1.0], [80.0, 0.0], [110.0, -1.0]]:
 		var n := needs(p)
 		var cycle: float = maxf(spec[0], ceilf((n[1] + n[2]) / 10.0) * 10.0)
-		var g0: float = n[1] + (roundf((cycle - n[1] - n[2]) * 0.62) if n[2] > 0.0 else cycle - n[1])
-		var sp := lay_out(p, cycle, g0)
+		var g0 := _main_of(p, cycle)
+		var sp := lay_out(p, cycle, g0, want)
 		var mps := 15.6
 		p.patterns.append({"cycle": cycle, "splits": sp, "offset": roundf(fposmod(along / mps * (spec[1] if spec[1] != 0.0 else 1.0), cycle))})
 	p.day_plan = [[0, 0], [360, 1], [570, 2], [900, 3], [1140, 0]]
@@ -249,6 +250,21 @@ func _plans(_rng: RandomNumberGenerator) -> void:
 	for n: int in filed:
 		if n <= p.patterns.size():
 			p.patterns[n - 1] = filed[n].duplicate(true)
+
+
+## The seconds of a cycle for the main street, where no timing study has said otherwise.
+static func _main_of(p: Dictionary, cycle: float) -> float:
+	var n := needs(p)
+	return n[1] + (roundf((cycle - n[1] - n[2]) * 0.62) if n[2] > 0.0 else cycle - n[1])
+
+
+## Left turns with a green of their own only, by phase: how many want one in an hour, where the map says so.
+func wants() -> Dictionary:
+	var out := {}
+	for k: String in d.phases:
+		if d.phases[k].has("want"):
+			out[int(k)] = float(d.phases[k].want)
+	return out
 
 
 ## What each phase must have, and what that comes to for the main street and for the side: [splits, main, side].
@@ -323,6 +339,113 @@ func _wire() -> void:
 			lamps.append({"head": -1 - pi, "section": list.size() - 1, "circuit": c, "bad": ""})
 			cab.load_n[c] += 1
 		ped_lamps.append(list)
+
+
+## How its left turns are signaled, as a save remembers it: "1 fya 5 fya", and "" where none has a phase.
+func lefts() -> String:
+	var out := []
+	for a: Dictionary in approaches:
+		if int(a.leftPhase) > 0:
+			out.append("%d %s" % [int(a.leftPhase), a.left])
+	out.sort()
+	return " ".join(out)
+
+
+## Makes the state of this signal from a save fit it, where the save is from before its left turns were changed: from a
+## flashing arrow to a green one only, say. What was wrong or taken out stays so, on the light or the load switch that does
+## the same work now. `st` is {site, cab, ctl}, with only what differed from the signal as it was built.
+func refit(st: Dictionary) -> void:
+	var in_: Dictionary = st.get("site", {})
+	var box: Dictionary = st.get("cab", {})
+	if in_.has("lamps"):
+		var was: Array = in_.lamps
+		var new_: Array = lamps.map(func(l: Dictionary) -> Dictionary: return {"head": l.head, "section": l.section, "circuit": l.circuit, "bad": ""})
+		var nth := {}
+		for l: Dictionary in was:
+			var c := int(l.circuit)
+			nth[c] = nth.get(c, -1) + 1
+			if l.bad == "":
+				continue
+			var on := range(new_.size()).filter(func(i: int) -> bool: return new_[i].circuit == circuit_now(c) and (new_[i].head < 0) == (int(l.head) < 0))
+			var free := on.filter(func(i: int) -> bool: return new_[i].bad == "")
+			if not free.is_empty():
+				new_[on[nth[c]] if nth[c] < on.size() and new_[on[nth[c]]].bad == "" else free[0]].bad = l.bad
+		if not in_.get("fallen", {}).is_empty():
+			# What hung on a pole that is down is dark with it, and that is not always the same faces now.
+			for i in new_.size():
+				var down: bool = in_.fallen.has(pole_of(i))
+				if down or new_[i].bad == "dead":
+					new_[i].bad = "dead" if down else ""
+		in_.lamps = new_
+		in_.erase("leds")
+	for k: String in ["head_lamps", "ped_lamps", "_good"]:
+		in_.erase(k)
+	for pi: int in in_.get("fallen", {}):
+		if in_.fallen[pi].has("torn"):
+			in_.fallen[pi].torn = in_.fallen[pi].torn.map(circuit_now)
+	if in_.has("turned"):
+		var arms := range(d.heads.size()).filter(func(i: int) -> bool: return d.heads[i].mount == "arm")
+		var to := {}
+		for i: int in in_.turned:
+			if i in arms:
+				to[i] = in_.turned[i]
+			elif not arms.is_empty():
+				to[arms[-1]] = in_.turned[i]
+		in_.turned = to
+	for k: String in ["load_n", "flash_prog", "bike_ch"]:
+		box.erase(k)
+	for k: String in ["grounded", "open_wire"]:
+		if box.has(k):
+			var to := {}
+			for c: int in box[k]:
+				to[circuit_now(c)] = box[k][c]
+			box[k] = to
+	if box.has("shorts"):
+		box.shorts = box.shorts.map(func(q: Array) -> Array: return q.map(circuit_now))
+	if box.has("lifted"):
+		var to := {}
+		for ch: int in box.lifted:
+			to[channel_now(ch)] = box.lifted[ch]
+		box.lifted = to
+	if box.has("ls"):
+		for ch in range(13, 17):
+			var to := channel_now(ch)
+			if to != ch and ch < box.ls.size() and (not box.ls[ch].in or not box.ls[ch].bad.is_empty()):
+				if box.ls[to].in and box.ls[to].bad.is_empty():
+					box.ls[to] = box.ls[ch]
+				box.ls[ch] = {"in": true, "bad": {}}
+	var p: Dictionary = st.get("ctl", {}).get("prog", {})
+	if p.is_empty() or not p.in_use.any(func(v: bool) -> bool: return v):
+		return
+	# What follows from the lights themselves is as the new timing sheet has it, and so are the plans nobody has changed.
+	var sheet := SignalSite.new(d, 0.0).ctl.prog
+	p.fya = sheet.fya
+	p.no_backup = sheet.no_backup
+	for i in mini(p.patterns.size(), sheet.patterns.size()):
+		var plain := lay_out(sheet, sheet.patterns[i].cycle, _main_of(sheet, sheet.patterns[i].cycle))
+		if p.patterns[i].get("splits", []) == plain:
+			p.patterns[i] = sheet.patterns[i]
+
+
+## The channel that does now what this one did before: an arrow's own is in use only where it flashes.
+func channel_now(ch: int) -> int:
+	return ch if ch < 13 or cab.used[ch] else Cabinet.phase_of(ch)
+
+
+func circuit_now(c: int) -> int:
+	if cab.load_n[c] > 0:
+		return c
+	var ch := c / 3
+	var k := c % 3
+	var lp := Cabinet.phase_of(ch) if ch >= 13 else ch
+	if ch in [9, 10, 11, 12] or not ARROW_CH.has(lp):
+		return c
+	if ch >= 13 and k == 2:
+		k = 1            # it was the flashing arrow, which is a yellow one
+	for to: int in [lp * 3 + k, ARROW_CH[lp] * 3 + k, {1: 6, 5: 2, 3: 8, 7: 4}[lp] * 3 + k]:
+		if cab.load_n[to] > 0:
+			return to
+	return c
 
 
 ## The circuit of each section of a head, top to bottom.

@@ -655,9 +655,40 @@ func _every_cycle(s: SignalSite) -> void:
 			check(worst[p] < c.cycle * 2.2, "%s: phase %d waits %.0f s of a %.0f s cycle while it gets back into step" % [s.d.name, p, worst[p], c.cycle])
 
 
+## How the left turns with a phase of their own are signaled. One signal has one kind, and in the first city about half of
+## them, in every larger district, go on a green arrow only.
+func _lefts(m: Dictionary, w: Dictionary) -> void:
+	var all := [0, 0]
+	var by := {}
+	for d: Dictionary in w.signals:
+		var kinds := {}
+		for a: Dictionary in d.approaches:
+			if int(a.leftPhase) > 0:
+				kinds[a.left] = true
+				var heads: Array = d.heads.filter(func(h: Dictionary) -> bool: return int(h.phase) == int(a.leftPhase))
+				var type: String = {"protected": "arrow3", "fya": "fya4", "doghouse": "doghouse"}[a.left]
+				check(not heads.is_empty() and heads.all(func(h: Dictionary) -> bool: return h.type == type), "%s: a %s left has heads of its kind" % [d.name, a.left])
+				check(d.phases[str(int(a.leftPhase))].mode == a.left, "%s: and its phase is timed as one" % d.name)
+		if kinds.is_empty():
+			continue
+		var row: Array = by.get_or_add(d.district, [0, 0])
+		for q: Array in [all, row]:
+			q[0] += int(kinds.has("protected") and kinds.size() == 1)
+			q[1] += 1
+		if m.id == "merrimack":
+			check(kinds.size() == 1, "%s: one kind of left turn, not %s" % [d.name, kinds.keys()])
+	print("%s: lefts on a green arrow only at %d of %d signals: %s" % [m.name, all[0], all[1], by])
+	if m.id != "merrimack":
+		return
+	check(all[0] >= all[1] * 0.45 and all[0] <= all[1] * 0.55, "%s: about half of the signals have lefts on a green arrow only, not %d of %d" % [m.name, all[0], all[1]])
+	for k: String in by:
+		check(by[k][1] < 10 or by[k][0] >= by[k][1] * 0.35 and by[k][0] <= by[k][1] * 0.7, "%s, %s: both kinds, not %d of %d" % [m.name, k, by[k][0], by[k][1]])
+
+
 func _map() -> void:
 	for m: Dictionary in Maps.all(true):
 		var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.dir + "/world.json"))
+		_lefts(m, w)
 		var bad := 0
 		var bikes := 0
 		var traps := {}

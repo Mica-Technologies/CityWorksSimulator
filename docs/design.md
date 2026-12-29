@@ -55,6 +55,11 @@ the group `hud_corner`, `hud_low` or `hud_marks`, and `--auto=hour --only=hud` c
 
 **Signals.** Mast arms are the rule. Span wire is for older signals and the outskirts, posts for small
 downtown corners. Lefts are protected, flashing-arrow or doghouse by the road and its age.
+In the first city about half the signals that have a phase for lefts give them a green arrow only: first where cars are
+fast, the way across is wide, a bend or a crest hides who comes, people cross beside the turn or a railroad is close, and
+then by the place itself, a share in every district (`tools/world/lefts.mjs`). One signal has one kind for all its phased
+lefts. The plans give a left without gaps to go in a green for all who come (`want`), and `SignalSite.refit` fits a save
+from before a signal changed its kind.
 
 **Cabinets.** Four kinds: a large and a small NEMA cabinet, a 332 rack, and the tall rack of the Southwest. One set of parts
 serves all; a table says where each goes. Makers' names are invented.

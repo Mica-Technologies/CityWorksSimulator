@@ -1554,6 +1554,7 @@
 			"world.json.signals[].phases.*.red: number",
 			"world.json.signals[].phases.*.v85: number",
 			"world.json.signals[].phases.*.walk: number",
+			"world.json.signals[].phases.*.want: number",
 			"world.json.signals[].phases.*.width: number",
 			"world.json.signals[].phases.*.yellow: number",
 			"world.json.signals[].phases.*: table",
@@ -2370,5 +2371,5 @@
 			"world.json: table"
 		]
 	},
-	"why": "a map without parking.json has no parking officers and no curb signs, and everything else in it works: the small town built without them passes the maps test; a map without the newer houses and trees of the Southwest has none of them standing either: the game draws only the models that a map's own list has, and asks for none of these by name; where the pavement of a junction is not written down, riders take their height from the nearest lane, as before"
+	"why": "a map without parking.json has no parking officers and no curb signs, and everything else in it works: the small town built without them passes the maps test; a map without the newer houses and trees of the Southwest has none of them standing either: the game draws only the models that a map's own list has, and asks for none of these by name; where the pavement of a junction is not written down, riders take their height from the nearest lane, as before; where a signal does not say how many want its green arrow, its plans give the arrow the least it needs, as before"
 }

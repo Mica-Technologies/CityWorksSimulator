@@ -540,6 +540,15 @@ Guidance in the 11th Edition, held as a must here. The build stops on these too,
 | 4I.06 | A walk of at least 7 s |
 | 9E.09 | A shared-lane mark well clear of the curb, and none at 40 mph or more |
 
+## Left turns
+
+By itself a map gives lefts a green arrow only, or gaps as well, by the street and the age of the signal: the rule is in
+`network.mjs`. `lefts: { protected: 0.5 }` in the map's settings asks for a share instead. `tools/world/lefts.mjs` weighs
+the reasons an engineer would have and fills up to about that share in each district, always the same way, and both ways of
+a street get the same kind. `node tools/world/build.mjs <id> --check --lefts` lists every signal with its reasons. The
+`map` part of the engine tests holds the first map to 45 to 55 in a hundred. How long the queues get is told by
+`res://scenes/queue_bench.tscn`; how to run it is written at the top of its script.
+
 ## Signal hardware by region
 
 `equipment: 'southwest'` in a map's settings gives it the hardware usual in California and Nevada. Without it a map has the first
