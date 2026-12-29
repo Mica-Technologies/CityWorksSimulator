@@ -26,6 +26,10 @@ What has landed since the fourth pre-release.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
+- A car that stops half in front of you as you swing wide for a turn no longer holds you there: after a few seconds you can
+  drive on. And if you're nose to nose with somebody and keep your foot down, they back up and go around you
+- **Tow truck:** cars parked right beside the place where your truck stops for a call have moved, so you can always get to the
+  lockers
 
 ## Fourth pre-release, on the way to 0.1.0
 
@@ -91,8 +95,7 @@ fixes for what an evening of play in the third pre-release turned up.
 - Drivers turning left at a wide junction leave more room, and one who has started to turn no longer stops at the line and then
   goes after all. New cars no longer appear right in front of somebody who is already turning
 - **Bus driver:** a bus that goes around yours at a stop leaves more room, and no car or bus in traffic can push yours over the
-  curb any more. The same goes for every truck you drive. A car that stops half in front of you as you swing wide for a turn
-  no longer holds you there: after a few seconds you can drive on
+  curb any more. The same goes for every truck you drive.
 - The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
   stuck behind the sidewalk
 - Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it

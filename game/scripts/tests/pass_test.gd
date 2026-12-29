@@ -2,7 +2,7 @@ extends Node
 ## No two cars in one place, anywhere: the traffic of the city by itself, without a window or the city around it.
 ##   godot --headless --path game res://scenes/pass_test.tscn -- --test
 ## Downtown for minutes on several seeds, and streets where something stands in the way (a wreck, a parked truck, a tow
-## scene) and cars from both ends have to get by. --only=downtown, blocked or corner, --seeds=, --minutes=, --say lists each.
+## scene) and cars from both ends have to get by. --only=downtown, blocked, corner or met, --seeds=, --minutes=, --say lists each.
 
 var fails := 0
 var checks := 0
@@ -46,6 +46,10 @@ func _ready() -> void:
 		await _never_pushed()
 		await _lets_go()
 		_pushes_on()
+	if only == "met":
+		for k in int(GameState.args.get("seeds", 4)):
+			_dice(k + int(GameState.args.get("first", 1)))
+			_met()
 	if only == "mouth":
 		_out_of_the_corner()
 	if only in ["", "corner", "boxes"]:
@@ -53,14 +57,9 @@ func _ready() -> void:
 		await _boxes_slow()
 	if only in ["", "corner"]:
 		_corner()
-		_nose_to_nose(3, 5.6, 0.28)
-		_nose_to_nose(9, 6.8, 0.28)
-		_nose_to_nose(9, 6.8, 0.68)
-		_nose_to_nose(9, 6.8, 0.68, 10.0)
-		_nose_to_nose(14, 6.8, 0.28)
-		_nose_to_nose(14, 6.8, 0.28, 10.0)
-		_across_the_lane(15.0)
-		_across_the_lane(10.0)
+		# The same cars each time, whatever came before. --only=met --seeds= tries others.
+		_dice(1)
+		_met()
 		_coming()
 		_past_the_tow()
 		_out_of_the_corner()
@@ -68,6 +67,24 @@ func _ready() -> void:
 		_last_left()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _met() -> void:
+	_nose_to_nose(3, 5.6, 0.28)
+	_nose_to_nose(9, 6.8, 0.28)
+	_nose_to_nose(9, 6.8, 0.68)
+	_nose_to_nose(9, 6.8, 0.68, 10.0)
+	_nose_to_nose(14, 6.8, 0.28)
+	_nose_to_nose(14, 6.8, 0.28, 10.0)
+	_across_the_lane(15.0)
+	_across_the_lane(10.0)
+
+
+## Other cars and riders, the same ones each time for the same number.
+func _dice(n: int) -> void:
+	print("  -- the dice: %d" % n)
+	traffic._rng.seed = n
+	traffic.riders._rng.seed = n
 
 
 func start(at: Vector3, seed_: int, hour := 17.0) -> void:
