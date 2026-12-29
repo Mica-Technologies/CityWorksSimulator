@@ -370,6 +370,6 @@ func shine(pos: Vector3, dir: Vector3) -> Array:
 				continue
 			if s.evp.has(q):
 				s.evp_seen[q] = 1.5
-			if ahead < 1.0:
+			if ahead < 1.0 and not Hybrid.is_one(s.d):
 				at.append([s, s.aspect(a) in ["G", "GA"]])
 	return at

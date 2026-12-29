@@ -57,7 +57,7 @@ func _ready() -> void:
 	traffic.setup(world.net, signals)
 	traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	traffic.hour = 17.0
-	var sites := signals.sites.filter(func(x: SignalSite) -> bool: return only == "" or x.d.name.contains(only))
+	var sites := signals.corners.filter(func(x: SignalSite) -> bool: return only == "" or x.d.name.contains(only))
 	if sites.size() > MOST:
 		print("  only the first %d of %d signals" % [MOST, sites.size()])
 	for s: SignalSite in sites.slice(0, MOST):

@@ -249,6 +249,7 @@ export function planRiver({ MAP, net, width, HALF, STEP, NG, HT, sample }) {
 				prev = row;
 			}
 		},
+		crosses,
 		/** Whether a curb ramp to a way is at this place on a street: the verge is paved there. */
 		ramped: (e, s) => crosses.some((x) => x.e === e && Math.abs(x.s - s) < CROSS + 0.05),
 		/** Whether a walk along the river passes here: no pier of a bridge may stand there. */

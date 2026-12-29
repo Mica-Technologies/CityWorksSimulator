@@ -24,6 +24,10 @@ extends Node
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## "flash": 1 or 2, the beacons of the school zones at work whatever the light, with their first or second lamp lit, and children among
 ## the "walkers".
+## "crossing": a crossing in the middle of a block by its number, from the seat of a driver "back" meters before it, "dir" 0 or 1, or with
+## "post" from "off" meters before one of its posts, "turn" degrees round it. "press": its button has just been pressed. With "walkers"
+## the people come to this one. "state": what is wrong with the post, and "ladder". "film" is then so many frames of its lamps as they come, "crop" pixels wide.
+## "round": how far a hybrid beacon there is, a number of Hybrid's and the seconds since that began; it stands still then.
 ## "stoplight": the STOP sign with lights of that number, from "back" meters before it, or from "eye" to "see" in its post's own space. With "strip" too, as it flashes.
 ## "strollers": people out along the river, after so many seconds of it.
 ## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
@@ -120,6 +124,15 @@ func _ready() -> void:
 			var t := q + h * (float(s.get("back", 25.0)) + 30.0)
 			s.look = [t.x, s.get("aim", 3.0), t.y]
 			print(s.name, "  ", g.d.name, "  ", ap.bound, "  ", g.d.style)
+		if s.has("crossing"):
+			var w: Crossings.Walk = main.crossings.list[int(s.crossing)]
+			var h := w.right.cross(Vector3.UP) * (-1.0 if int(s.get("dir", 0)) == 0 else 1.0)
+			var r := h.cross(Vector3.UP)
+			var q := w.at - h * float(s.get("back", 25.0)) + r * float(s.get("side", 1.4))
+			s.at = [q.x, s.get("up", 1.25), q.z]
+			var t := w.at + h * 10.0 + r * float(s.get("to", 0.0))
+			s.look = [t.x, s.get("aim", 1.6), t.z]
+			print(s.name, "  ", w.d.street, "  ", w.d.level, "  ", "trail" if w.d.has("trail") else "")
 	var beams := _beams()
 	cam.add_child(beams)
 	for s: Dictionary in list:
@@ -363,11 +376,26 @@ func _ready() -> void:
 			pd.world = main.world
 			pd.traffic = main.traffic
 			pd.schools = main.school_zones
+			main.crossings.peds = pd
 			pd.hour = main.sky.hour
 			pd.raining = main.sky.weather >= SkyDome.RAIN
 			add_child(pd)
+			if s.has("crossing"):
+				for i in 4:
+					pd.crossings = main.crossings
+					pd._between(main.crossings.list[int(s.crossing)].at)
 			for i in int(float(s.walkers) * 10.0):
-				pd._process(0.1)
+				if s.has("crossing"):
+					# Until somebody is in the road: with the cars, who have to stop for them.
+					var w: Crossings.Walk = main.crossings.list[int(s.crossing)]
+					main.traffic.obstacles = pd.in_road()
+					main.traffic._step()
+					main.crossings._process(1.0 / 15.0)
+					pd._process(1.0 / 15.0)
+					if w.over.any(func(q: Vector2) -> bool: return absf(q.x) < 4.0):
+						break
+				else:
+					pd._process(0.1)
 				if i % 3 < 2:
 					main.signals.step()
 			print("walkers ", pd.list.size())
@@ -386,6 +414,33 @@ func _ready() -> void:
 			_through(to, s.through == "bike", int(s.get("way", 0)))
 		if s.has("lamps"):
 			_lamps(_signal(s.of), str(s.lamps), s)
+		if s.has("crossing"):
+			var w: Crossings.Walk = main.crossings.list[int(s.crossing)]
+			main.crossings.refresh()
+			main.signals.set_process(not s.has("round"))
+			if s.has("round"):
+				w.site.catch_up = 0
+				Hybrid.rest(w.site.ctl)
+				w.site.ctl.hy_t = 99.0
+				w.site.press_button(0)
+				for i in 900:
+					if w.site.ctl.hy == int(s.round[0]) and w.site.ctl.hy_t >= float(s.round[1]) - 0.05:
+						break
+					main.signals._run(w.site)
+			if s.has("state"):
+				# As SolarPost.state has it, for the post in "post". With "ladder" there is one against it.
+				var e: CrossingEnds.End = w.ends[int(s.get("post", 0))]
+				main.crossings.ends.put(e, s.state)
+				var box: SolarBox = main.crossings.ends.at_hand(e)
+				if s.get("ladder", false):
+					box.lean(box._side(), SolarKit.panel_at(e.post.spec, 0.0).origin)
+			if s.get("press", false):
+				main.crossings.press(w)
+			if s.has("post"):
+				var p := w.posts[int(s.post)]
+				to = p.position + Vector3(0, float(s.get("up", 2.3)), 0)
+				var way := (-p.basis.z).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
+				cam.look_at_from_position(to + way * float(s.get("off", 4.0)) + Vector3(0, float(s.get("over", -0.7)), 0), to)
 		main.school_zones.set_process(not s.has("flash"))
 		for w: SchoolZones.Way in main.school_zones.ways if s.has("flash") else []:
 			w.post.show_(0.2 if int(s.flash) == 1 else 0.2 + 0.5 / SolarPost.RATE)
@@ -443,6 +498,9 @@ func _ready() -> void:
 			continue
 		if s.has("strip"):
 			await _strip(s, cam)
+			continue
+		if s.has("film") and s.has("crossing"):
+			await _rapid(s, cam)
 			continue
 		if s.has("film"):
 			await _film(s, cam)
@@ -512,6 +570,29 @@ func _strip(s: Dictionary, cam: Camera3D) -> void:
 		says.append(line)
 	out.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
 	print("strip ", s.name, "  ", v.b.d.name, "  ", v.b.d.rate, " a minute, lamps ", LampKind.NAMES[int(v._kind[0]) % 8], ":  ", ", ".join(says))
+
+
+## The lamps of a crossing while they flash: "film" frames one after another as they come, side by side, and when each came.
+func _rapid(s: Dictionary, cam: Camera3D) -> void:
+	var w: Crossings.Walk = main.crossings.list[int(s.crossing)]
+	var p := w.posts[int(s.get("post", 0))]
+	var c := int(s.get("crop", 200))
+	var all: Array[Image] = []
+	var says := []
+	var from := Time.get_ticks_msec()
+	for i in int(s.film):
+		await RenderingServer.frame_post_draw
+		says.append(Time.get_ticks_msec() - from)
+		var im := get_viewport().get_texture().get_image()
+		var m := cam.unproject_position(p.position + Vector3(0, float(w.d.posts[int(s.get("post", 0))].bar), 0))
+		all.append(im.get_region(Rect2i(clampi(int(m.x) - c / 2, 0, im.get_width() - c), clampi(int(m.y) - c / 4, 0, im.get_height() - c / 2), c, c / 2)))
+		await get_tree().process_frame
+	var out := Image.create(200 * 8, 100 * ceili(all.size() / 8.0), false, all[0].get_format())
+	for i in all.size():
+		all[i].resize(200, 100, Image.INTERPOLATE_BILINEAR)
+		out.blit_rect(all[i], Rect2i(0, 0, 200, 100), Vector2i(i % 8 * 200, i / 8 * 100))
+	out.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
+	print("film ", s.name, "  at ms ", says)
 
 
 ## Vehicles to look at, instead of whatever drives by: {kind, at: [to the right of what is looked at, away from the camera],

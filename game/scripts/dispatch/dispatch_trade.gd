@@ -170,7 +170,7 @@ func _muster() -> void:
 			var kind: String = "Police" if c == "Police" else n.get_slice(" ", 0)
 			if c == "Police":
 				# Each patrols a part of the city.
-				var s: SignalSite = game.signals.sites[(beat * 23 + 7) % game.signals.sites.size()]
+				var s: SignalSite = game.signals.corners[(beat * 23 + 7) % game.signals.corners.size()]
 				beat += 1
 				board.add_unit(n, kind, c, s.at)
 			elif Incidents.serves(kind):
@@ -214,7 +214,7 @@ func _follow(delta: float) -> void:
 
 ## Whether this city has crews and places for a kind of call: some have no signal beside a railroad crossing.
 func can_be(kind: String) -> bool:
-	return Incidents.fits(kind) and (kind not in ["rail", "crash_train"] or game.signals.sites.any(func(s: SignalSite) -> bool: return not s.rail.is_empty())) and (kind not in ["beacon", "school", "stop_light"] or not Roadside.fit_for({"beacon": "fl_dead", "school": "sz_battery", "stop_light": "st_battery"}[kind]).is_empty())
+	return Incidents.fits(kind) and (kind not in ["rail", "crash_train"] or game.signals.sites.any(func(s: SignalSite) -> bool: return not s.rail.is_empty())) and (kind not in ["beacon", "school", "stop_light", "crossing"] or not Roadside.fit_for({"beacon": "fl_dead", "school": "sz_battery", "stop_light": "st_battery", "crossing": "rb_battery"}[kind]).is_empty())
 
 
 ## Kinds of call that may come in now: one group of trades is as likely as another.
@@ -259,7 +259,7 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 				board.add_step(c, {"Safety": 1}, 12.0, {"Safety": j})
 		return c
 	if kind in ["none", "crash_rear", "crash_angle", "crash_one", "crash_train"]:
-		var sites: Array = game.signals.sites
+		var sites: Array = game.signals.corners
 		if kind == "crash_train":
 			sites = sites.filter(func(s: SignalSite) -> bool: return not s.rail.is_empty())
 			if sites.is_empty():

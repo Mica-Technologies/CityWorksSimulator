@@ -119,8 +119,10 @@ static func pages(all: Array) -> Array:
 	return out
 
 
-## What gave a fault away, or nothing where there is nothing to tell.
-static func tell(kind: String) -> String:
+## What gave a fault away, or nothing where there is nothing to tell. `s`: the SignalSite or Beacon it was at.
+static func tell(kind: String, s: Variant = null) -> String:
+	if s is SignalSite and Hybrid.is_one(s.d) and HybridJobs.TELLS.has(kind):
+		return say(HybridJobs.TELLS[kind])
 	if west() and TELLS.has(kind):
 		return TELLS[kind]
 	return say(Coach.TELLS.get(kind, Roadside.all("TELLS").get(kind, "")))

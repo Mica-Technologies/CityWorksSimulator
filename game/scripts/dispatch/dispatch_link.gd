@@ -324,7 +324,7 @@ func ask_for(trade: String) -> void:
 		place = g.spot(j).name
 	if place == "":
 		var s: SignalSite = null
-		for q in g.signals.sites:
+		for q in g.signals.corners:
 			if s == null or q.at.distance_squared_to(at) < s.at.distance_squared_to(at):
 				s = q
 		place = "near " + str(s.d.name) if s else "on the street"

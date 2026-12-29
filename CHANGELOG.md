@@ -38,6 +38,15 @@ What has landed since the fourth pre-release.
 - **School beacons, for the signal technician:** twelve new calls, from an old battery or a dirty, cracked or crooked solar panel to a
   dead light. Most of all it's the clock: an hour off after the time change, the wrong plan, a missing holiday, or two ends that don't
   agree. There's a box to open, a ladder to climb, two lessons, a walk-through for each call and a page in the guide
+- **Crossings with flashing lights:** some long blocks now have a crosswalk in the middle, near schools, parks, bus stops and stores, and so do
+  the streets that Merrimack's river trail crosses. At the busier ones, press the button and bright amber lights flash on both sides. Most drivers stop for
+  you then, but not all, so look first. Quiet streets have just the crosswalk and its signs
+- **Crosswalk signals that sleep:** the widest and fastest streets have a new kind of crosswalk light, with two reds over one yellow. It stays dark until
+  somebody presses the button. Then it flashes yellow, turns yellow, and shows two steady reds while people walk. When the reds flash back and
+  forth, stop first, then go if nobody is in your way. Dark just means drive on. There are six in Merrimack and eight in Mesa Quieta
+- **Work on those signals:** signal technicians get fifteen kinds of calls to them, from a dead button or a light that points the wrong way
+  to one that's been dead for days. Drivers never noticed, because it's always dark when nobody walks. After a repair you press the
+  button and watch it go all the way through. There's a lesson on reading one and a page in the guide. When a storm takes out the power, they go dark too
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta
@@ -47,6 +56,9 @@ What has landed since the fourth pre-release.
 - **Work on STOP signs that flash:** signal technicians now get called to those too. The battery, the solar panel or the flasher
   can fail, the light can go dark, half dark or stay on, and sometimes somebody bumps the post and the sign looks the wrong way.
   The box is up by the panel, so bring the ladder. Drivers stop there whatever the light does
+- **Work on crossings with flashing lights:** seven new calls for signal technicians. A battery, a solar panel or half of the light bar
+  can fail, a button can be dead or stuck, the lights may never stop, or the two sides don't hear each other because one radio is on the
+  wrong channel. There's a lesson about that last one. While a post is dark, fewer drivers stop, so look before you cross
 - **STOP signs that flash:** a few STOP signs where people tend to miss them now have a red light flashing on top, or a ring of
   small lights around the edge. They run on a little solar panel, so they keep going when the power is out. There are sixteen
   in Merrimack and eight in Mesa Quieta

@@ -150,6 +150,8 @@ jobs.push(['district-world', ['res://scenes/world_test.tscn', '--', '--test', ..
 for (let p = 0; p < 3; p++) jobs.push(['district-walk-' + p, ['--fixed-fps', '30', '--', `--auto=west_${p}`, ...west]]);
 jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
 jobs.push(['school', ['res://scenes/school_test.tscn', '--', '--test']]);
+jobs.push(['crossing', ['res://scenes/crossing_test.tscn', '--', '--test']]);
+jobs.push(['hybrid', ['res://scenes/hybrid_test.tscn', '--', '--test']]);
 for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 jobs.push(['sweep_officer', ['--', '--auto=sweep_officer']]);
 jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
@@ -181,8 +183,10 @@ for (const s of ['span', 'arm']) jobs.push(['walk-signal-housings-' + s, ['--fix
 jobs.push(['walk-signal-left', ['--fixed-fps', '30', '--', '--auto=walk_left']]);
 jobs.push(['walk-signal-rail', ['--fixed-fps', '30', '--', '--auto=walk_rail']]);
 jobs.push(['walk-signal-flasher', ['--fixed-fps', '30', '--', '--auto=walk_flasher']]);
+jobs.push(['walk-signal-hybrid', ['--fixed-fps', '30', '--', '--auto=walk_hybrid']]);
 jobs.push(['walk-signal-school', ['--fixed-fps', '30', '--', '--auto=walk_school']]);
 jobs.push(['walk-signal-stop', ['--fixed-fps', '30', '--', '--auto=walk_stop']]);
+jobs.push(['walk-signal-crossing', ['--fixed-fps', '30', '--', '--auto=walk_crossing']]);
 jobs.push(['signal-pole-far', ['--fixed-fps', '30', '--', '--auto=pole_far']]);
 for (const p of ['heads', 'buttons']) jobs.push(['walk-' + p, ['--fixed-fps', '30', '--', '--auto=walk_' + p]]);
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.
@@ -271,7 +275,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing', 'hybrid', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city']) add(n, jobs.find(([j]) => j === n)[1]);
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {

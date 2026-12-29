@@ -157,6 +157,10 @@ func program() -> void:
 			# Drivers turning left here on a plain green are trapped if their light goes yellow for the
 			# left turn that shares their ring while the other direction stays green.
 			p.no_backup[int(a.phase) - 1] = true
+	if Hybrid.is_one(d):
+		p.hybrid = d.hybrid.duplicate()
+		p.crossing_ft[Hybrid.PEOPLE] = maxf(p.crossing_ft[Hybrid.PEOPLE], 1.0)
+		p.ped_recall[Hybrid.PEOPLE] = false
 	var all_red: bool = rng.randf() < 0.25 or d.style == "post"
 	for q in range(1, 9):
 		p.flash_color[q] = 2 if q in [2, 6] and not all_red else 1
@@ -324,7 +328,10 @@ static func lay_out(p: Dictionary, cycle: float, main: float, want := {}) -> Arr
 
 func _wire() -> void:
 	cab.used.fill(0)
-	for q in range(1, 9):
+	for ch: int in Hybrid.CHANNELS if Hybrid.is_one(d) else []:
+		cab.used[ch] = 1
+		cab.flash_prog[ch] = 2 if ch == Hybrid.LEFT else 0
+	for q in range(1, 9) if not Hybrid.is_one(d) else []:
 		if ctl.prog.in_use[q]:
 			cab.used[q] = 1
 			cab.flash_prog[q] = ctl.prog.flash_color[q]
@@ -502,6 +509,8 @@ func circuit_now(c: int) -> int:
 static func circuits(h: Dictionary) -> Array[int]:
 	var p := int(h.phase)
 	var t := int(h.thru)
+	if h.type == Hybrid.TYPE:
+		return [Hybrid.LEFT * 3, Hybrid.RIGHT * 3, Hybrid.LEFT * 3 + 1]
 	if is_bike(h):
 		return [int(h.ch) * 3, int(h.ch) * 3 + 1, int(h.ch) * 3 + 2]
 	match h.type:
@@ -523,6 +532,7 @@ static func sections(type: String) -> Array:
 		"fya4": return [["R", true], ["Y", true], ["Y", true], ["G", true]]
 		"doghouse": return [["R", false], ["Y", false], ["G", false], ["Y", true], ["G", true]]
 		"beacon": return [["Y", false]]
+		"hybrid": return [["R", false], ["R", false], ["Y", false]]
 		"oneR": return [["R", false]]
 		"oneY": return [["Y", false]]
 	return [["R", false], ["Y", false], ["G", false]]
@@ -559,6 +569,8 @@ func pole_down(i: int) -> bool:
 ## What a driver bound for one phase sees: "G", "Y", "R", "FY" (flashing arrow), "FR", "FYB"
 ## (flashing yellow ball) or "" for dark. `left` is for the lane that turns left.
 func aspect(ap: Dictionary, left := false) -> String:
+	if Hybrid.is_one(d):
+		return Hybrid.aspect(self)
 	var ph := int(ap.phase)
 	var lp := int(ap.leftPhase) if left else 0
 	if cab.mode == Cabinet.DARK:

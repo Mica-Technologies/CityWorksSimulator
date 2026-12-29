@@ -80,7 +80,7 @@ func dark(s: SignalSite) -> Officer:
 	traffic.hour = 10.0
 	traffic._rng.seed = 7
 	signals.awake.clear()
-	for q in signals.sites:
+	for q in signals.corners:
 		if q.at.distance_to(s.at) < 450.0:
 			signals.awake.append(q)
 	PoliceTrade.darken(s)
@@ -322,7 +322,7 @@ func _radar() -> void:
 func _arrived() -> void:
 	var most := 0.0
 	var where := ""
-	for s: SignalSite in signals.sites:
+	for s: SignalSite in signals.corners:
 		for a: Dictionary in s.approaches:
 			var far := Vector2(a.stop[0] - a.heading[0] * PoliceTrade.BACK - s.at.x, a.stop[2] - a.heading[1] * PoliceTrade.BACK - s.at.z).length()
 			if far > most:
@@ -424,7 +424,7 @@ func _siren() -> void:
 	# The same with the siren on another player's computer.
 	var host := PoliceShare.new()
 	host.traffic = traffic
-	host.sites = signals.sites
+	host.sites = signals.corners
 	host.details = PoliceDetails.new()
 	host.me = func() -> int: return 1
 	host.leads = func(id: int) -> bool: return id == 2
@@ -465,7 +465,7 @@ func _together() -> void:
 		var p: PoliceShare = q[0]
 		var n: int = q[1]
 		p.traffic = traffic
-		p.sites = signals.sites
+		p.sites = signals.corners
 		p.me = func() -> int: return n
 		p.leads = func(id: int) -> bool: return n == 1 and id == 2
 		p.details = PoliceDetails.new()
@@ -684,7 +684,7 @@ func _dead_gates(r: Railway, x: Dictionary) -> HandPost:
 	traffic.focus = x.at
 	traffic.hour = float(GameState.args.get("hour", "17"))
 	signals.awake.clear()
-	for q in signals.sites:
+	for q in signals.corners:
 		if q.at.distance_to(x.at) < 600.0:
 			signals.awake.append(q)
 	for q in r.crossings:

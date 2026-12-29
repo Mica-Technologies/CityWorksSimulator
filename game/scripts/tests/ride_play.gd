@@ -139,7 +139,7 @@ func call_() -> void:
 func _way() -> Array:
 	var riders: Cyclists = game.main.traffic.riders
 	for symbol: bool in [true, false]:
-		for s in game.signals.sites:
+		for s in game.signals.corners:
 			if s.d.style == "post" or not Jobs.suits("ls_open", s):
 				continue
 			for leg: Dictionary in game.main.traffic.net.nodes[int(s.d.node)].legs:

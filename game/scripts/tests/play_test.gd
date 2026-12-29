@@ -435,7 +435,7 @@ func _sent_to(kind: String, want: String) -> Variant:
 
 func call_out(kind: String, want := "") -> SignalSite:
 	for s in game.signals.sites if game.jobs.active.is_empty() else []:
-		if Jobs.suits(kind, s) and (want == "" or s.d.cabinet.kind == want or want in ["span", "arm"] and (s.d.style == "span") == (want == "span")) and s.d.style != "post":
+		if Jobs.suits(kind, s) and (want == "" or s.d.cabinet.kind == want or want in ["span", "arm"] and (s.d.style == "span") == (want == "span") or want == "hybrid" and Hybrid.is_one(s.d)) and s.d.style != "post":
 			game.jobs.take(game.jobs.make(kind, s))
 			break
 	var s: SignalSite = game.jobs.active.site
@@ -668,6 +668,10 @@ func _walk_stop() -> void:
 	await _walk_places(StopJobs, [], "st_lamp")
 
 
+func _walk_crossing() -> void:
+	await _walk_places(CrossingJobs, ["rapid"], "rb_half")
+
+
 func _walk_places(sort: Variant, lessons: Array, one: String) -> void:
 	if Roadside.of_sort(sort).is_empty():
 		print("no such place on this map")
@@ -689,6 +693,34 @@ func _walk_places(sort: Variant, lessons: Array, one: String) -> void:
 		ok(not b.fine(), "one to practice on is broken")
 		game.jobs.give_up()
 		ok(b.fine() and game.jobs.active.is_empty(), "giving up puts it right")
+
+
+## Every kind of call to a hybrid beacon, by its walk-through, and the lesson about reading one.
+func _walk_hybrid() -> void:
+	if not game.signals.sites.any(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d)):
+		print("no hybrid beacon on this map")
+		return
+	for kind: String in HybridJobs.KINDS:
+		if not GameState.args.has("only") or GameState.args.only == kind:
+			await _follow(kind, "hybrid")
+	if not GameState.args.has("only"):
+		await game.lesson("hybrid")
+		ok(game.coach.lesson == "hybrid" and Hybrid.is_one(game.jobs.active.site.d), "the lesson about it is on")
+		await _follow("ped", "hybrid")
+		# A lost feeder takes those near it as well, and its return brings them back.
+		var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return Hybrid.is_one(q.d))[0]
+		seed(3)
+		ok(game.storms.start(s.at), "a storm")
+		for a: Dictionary in game.storms.active.areas:
+			game.storms._restore(a)
+		var out: Dictionary = game.storms._feeder(s.at, 0.0, 8, 900.0)
+		ok(not out.is_empty() and s in out.rest and not s.cab.utility and not game.storms.active.sites.any(func(r: Dictionary) -> bool: return r.site == s), "it has no power, and isn't on the list")
+		if s.cab.battery.is_empty():
+			await fast(3)
+			ok(s.cab.mode == Cabinet.DARK and s.aspect(s.approaches[0]) == "" and not s.may_walk(Hybrid.PEOPLE), "it is dark: drivers go on")
+		game.storms._restore(out)
+		ok(s.cab.utility, "it has power again")
+		game.storms.clear()
 
 
 ## The railroad lesson, started as a player starts it. On the way ENTER is pressed on something else of the PREEMPT page: a test
@@ -1290,7 +1322,7 @@ func _obey(st: Dictionary) -> void:
 	var verb: String = st.act[0]
 	var id: String = st.act[1] if st.act.size() > 1 else ""
 	if id.begins_with("sz:") and verb in ["go", "key"]:
-		var e := SchoolJobs._end(game.jobs.active)
+		var e: Variant = SchoolJobs._end(game.jobs.active) if game.jobs.active.site is SchoolZones.Way else CrossingJobs.end_of(game.jobs.active)
 		if verb == "go":
 			await game.arrive(e, true)
 		else:
@@ -1444,7 +1476,7 @@ func _aim_at(id: String) -> Usable:
 	var in_cab := id.begins_with("cab:")
 	var key := id.trim_prefix("fl:").trim_prefix("sz:").trim_prefix("st:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
 	var box: Cabinet3D = game.signals.cabs.get(s.id)
-	var post: SolarPost = SchoolJobs._end(game.jobs.active).post if s is SchoolZones.Way else s.post if s is StopLights.Light else null
+	var post: SolarPost = SchoolJobs._end(game.jobs.active).post if s is SchoolZones.Way else CrossingJobs.end_of(game.jobs.active).post if s is CrossingEnds.End else s.post if s is StopLights.Light else null
 	var u: Usable = post.box.uses.get(key) if post else game.main.beacons.views[s.id].uses.get(key) if s is Beacon else (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
 	if u == null:
 		ok(false, "nothing called " + id)
@@ -1457,7 +1489,7 @@ func _aim_at(id: String) -> Usable:
 	elif p.perch.is_empty():
 		if post:
 			for q: Array in [[1.3, 0.0], [1.1, 0.4], [1.1, -0.4], [1.0, 0.0], [1.6, 0.5], [1.6, -0.5]]:
-				stands.append(post.global_transform * Vector3(q[1], 0, q[0]))
+				stands.append(post.global_transform * SolarKit.facing(post.spec) * Vector3(q[1], 0, q[0]))
 		if s is Beacon and not key.begins_with("head"):
 			var foot: Transform3D = game.main.beacons.views[s.id]._box_at()
 			for q: Array in [[1.1, 0.0], [1.0, 0.5], [1.0, -0.5], [1.4, 0.8], [1.4, -0.8], [0.9, 1.0], [0.9, -1.0]]:
@@ -1511,7 +1543,7 @@ func _aim_at(id: String) -> Usable:
 ## there what the cabinet says it is. One cabinet of each kind.
 func _probes() -> void:
 	var done := {}
-	for s in game.signals.sites:
+	for s in game.signals.corners:
 		if done.has(s.d.cabinet.kind):
 			continue
 		done[s.d.cabinet.kind] = true
@@ -2044,7 +2076,7 @@ func _flow_c() -> void: await _flow(6)
 
 func _flow(n: int) -> void:
 	game.crashes.set_process(false)
-	var list: Array = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
+	var list: Array = game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
 	var q: SignalSite = list[n]
 	await game.arrive(q, true)
 	var tr: Traffic = game.main.traffic
@@ -2449,7 +2481,7 @@ func _touch(a: Traffic.Car, b: Traffic.Car) -> bool:
 ## Cars move as cars do: they turn only as they roll, along the way they point, and never jump.
 func _cars(n: int, wreck: bool) -> void:
 	game.crashes.set_process(false)
-	var list: Array = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
+	var list: Array = game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
 	var q: SignalSite = list[n]
 	await game.arrive(q, true)
 	var tr: Traffic = game.main.traffic
@@ -2528,7 +2560,7 @@ func _crash_auto() -> void:
 	GameState.crashes = 3
 	c.by_chance = true
 	c.set_process(false)
-	var q: SignalSite = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)[0]
+	var q: SignalSite = game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)[0]
 	await game.arrive(q, true)
 	var waits := []
 	var t0 := Time.get_ticks_msec()
@@ -2591,7 +2623,7 @@ func _crash_a3() -> void: await _crash(["angle"])
 func _pp() -> void:
 	var hit := 0
 	var n := 0
-	var list: Array = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x))
+	var list: Array = game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x))
 	var from: int = int(GameState.args.get("from", "0"))
 	for q: SignalSite in list.slice(from, from + 9):
 		await game.arrive(q, true)
@@ -2630,7 +2662,7 @@ func _crash(sorts: Array) -> void:
 		var c := game.crashes
 		var s: SignalSite = null
 		var tries := 0
-		for q in game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x)):
+		for q in game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x)):
 			tries += 1
 			if tries > 6:
 				break
@@ -3099,7 +3131,7 @@ func _bikes() -> void:
 	tr.set_process(false)
 	var near := 0
 	var ways := 0
-	for s: SignalSite in game.signals.sites:
+	for s: SignalSite in game.signals.corners:
 		var poles: Array = s.d.poles.filter(func(q: Dictionary) -> bool: return q.kind != "wood").map(func(q: Dictionary) -> Vector2: return Vector2(q.p[0], q.p[2]))
 		for leg: Dictionary in game.main.world.net.nodes[int(s.d.node)].legs:
 			var t := ri.track(int(leg.e) * 2 + 1 - int(leg.end))

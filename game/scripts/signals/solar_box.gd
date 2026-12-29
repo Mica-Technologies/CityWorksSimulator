@@ -6,6 +6,7 @@ extends Node3D
 const KEY := 2                    # which of Kit.KEYS opens it
 const SWING := 118.0              # degrees
 const KEYS := ["PAGE", "SET", "TEST"]
+const OUTSIDE := ["door", "ladder", "panel", "bar", "button"]      # and the lamps: what is there with the door shut
 const COMPASS := ["south", "southeast", "east", "northeast", "north", "northwest", "west", "southwest"]
 
 var p: SolarPost
@@ -33,7 +34,8 @@ func _ready() -> void:
 	_room.transform = _in
 	add_child(_room)
 	_room.add_child(_door)
-	SolarKit.show_(_door, SolarKit.shared("door", func(kit: Dictionary) -> void: SolarKit._door(kit, Vector3.ZERO)))
+	var paint := SolarKit.coat(p.spec)
+	SolarKit.show_(_door, SolarKit.shared("door " + paint, func(kit: Dictionary) -> void: SolarKit._door(kit, Vector3.ZERO, paint)))
 	_speaker.position = _in * SolarKit.MIDDLE
 	_speaker.unit_size = 2.0
 	_speaker.max_distance = 20.0
@@ -51,6 +53,17 @@ func _ready() -> void:
 	u.hold = 2.5
 	u.second_hint = _panel_hint
 	u.second = _panel_work
+	if p.spec.has("bar"):
+		# The end of it that is seen past the post from the ladder.
+		u = _use("bar", Vector3(0.19 * _side(), p.spec.bar, -0.05), Vector3(0.24, 0.15, 0.20), func() -> String:
+			return "Light bar" + ("" if p.item("bar").in else ", taken off") + (", half of it stays dark" if p.item("bar").bad.has("half") else ""))
+		u.reach = 12.0
+		u.hold = 1.5
+		u.part = SolarPost.NAMES.bar
+		u.second_hint = func() -> String: return _part_hint("bar") if up() else ""
+		u.second = func() -> void:
+			if up():
+				_swap("bar")
 	for i in p.lamps():
 		if p.spec.has("edge"):
 			# The side of the sign that is seen past the box from the ladder.
@@ -77,7 +90,14 @@ func _use(id: String, at: Vector3, size: Vector3, name_: Variant, act := Callabl
 
 ## The same for something in the box, by where it is in a large one.
 func _inside(id: String, at: Vector3, size: Vector3, name_: Variant, act := Callable(), hint: Variant = "") -> Usable:
-	return _use(id, _in * at, size * _in.basis.x.x, name_, act, hint)
+	var u := _use(id, _in * at, size * _size(), name_, act, hint)
+	u.basis = _in.basis.orthonormalized()
+	return u
+
+
+## How large the box is, of the large one.
+func _size() -> float:
+	return _in.basis.get_scale().x
 
 
 ## On which side of the post the ladder stands: the one from which the glass of the panel can be seen.
@@ -93,6 +113,11 @@ func _exit_tree() -> void:
 func play(what: String) -> void:
 	_speaker.stream = Sounds.small(what)
 	_speaker.play()
+
+
+## Whether whoever is here looks after it.
+static func mine() -> bool:
+	return GameState.player != null and not GameState.player.life
 
 
 static func toast(says: String, how := "warn") -> void:
@@ -131,10 +156,10 @@ func follow() -> void:
 		if _open:
 			create_tween().tween_property(_door, "rotation:y", deg_to_rad(SWING), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			var turn := Basis(Vector3.UP, deg_to_rad(SWING))
-			u.transform = Transform3D(turn, _in * (SolarKit.HINGE + turn * Vector3(-SolarKit.BOX.x - 0.01, 0, 0.006)))
+			u.transform = Transform3D(_in.basis.orthonormalized() * turn, _in * (SolarKit.HINGE + turn * Vector3(-SolarKit.BOX.x - 0.01, 0, 0.006)))
 			_fill()
 		else:
-			u.transform = Transform3D(Basis.IDENTITY, _in * _shut_at())
+			u.transform = Transform3D(_in.basis.orthonormalized(), _in * _shut_at())
 			_clear()
 	for k: String in _parts:
 		_parts[k].visible = p.item(k).in
@@ -149,7 +174,7 @@ func _clear() -> void:
 	if pl and pl.close_up and uses.get("unit") == pl.close_up:
 		pl.step_back()
 	for k: String in uses.keys():
-		if k not in ["door", "ladder", "panel"] and not k.begins_with("lamp"):
+		if k not in OUTSIDE and not k.begins_with("lamp"):
 			uses[k].retire()
 			uses.erase(k)
 	for k: String in _parts:
@@ -179,20 +204,20 @@ func _fill() -> void:
 	u = _part("unit", mid + SolarKit.UNIT, Vector3(0.26, 0.21, 0.092), "Beacon controller")
 	u.hint = func() -> String: return "Look closely" if p.item("unit").in else ""
 	u.act = _look
-	u.view = Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.36 * _in.basis.x.x))
+	u.view = Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.36 * _size()))
 	for i in 3:
 		u = _inside("key%d" % i, mid + SolarKit.UNIT + SolarKit.button_at(i), Vector3(0.054, 0.032, 0.018), KEYS[i], _press.bind(i), _key_hint.bind(i))
 	u = _inside("sun", mid + Vector3(0, SolarKit.STRIP, -0.07), Vector3(0.062, 0.03, 0.016), "Wires from the solar panel")
 	u.info.point = "sz:sun"
 	u.info.reading = _sun_reads
-	var n := p.lamps()
+	var n := p.wires()
 	for i in n:
-		u = _inside("out%d" % i, mid + Vector3(0.085 + 0.034 * i, SolarKit.STRIP, -0.07), Vector3(0.030, 0.03, 0.016), "Wire to the beacon" + ("" if n == 1 else ", light %d" % (i + 1)))
+		u = _inside("out%d" % i, mid + Vector3(0.085 + 0.034 * i, SolarKit.STRIP, -0.07), Vector3(0.030, 0.03, 0.016), ("Wire to the light bar, %s half" % ["left", "right"][i]) if p.spec.has("bar") else "Wire to the beacon" + ("" if n == 1 else ", light %d" % (i + 1)))
 		u.info.point = "sz:out%d" % i
 		u.info.reading = func() -> String: return "%.1f volts DC, %s" % [p.volts() - 0.2, "all the time" if p.stuck() else "on and off"] if p.stuck() or p.asked() else "0.0 volts DC"
 	for k: String in uses:
-		if k not in ["door", "ladder", "panel"] and not k.begins_with("lamp"):
-			uses[k].reach = 2.0 if _in.basis.x.x == 1.0 else 2.6
+		if k not in OUTSIDE and not k.begins_with("lamp"):
+			uses[k].reach = 2.0 if _size() > 0.99 else 2.6
 
 
 func _words(on: Node3D, says: String, at: Vector3, size: float, ink: Color) -> Label3D:
@@ -233,12 +258,16 @@ func _part(k: String, at: Vector3, size: Vector3, name_: String) -> Usable:
 	var u := _inside(k, at, size, func() -> String: return name_ if p.item(k).in else name_ + ", taken out")
 	u.hold = 1.0
 	u.part = type
-	u.second_hint = func() -> String:
-		if p.item(k).in:
-			return "Take it out"
-		return "Put the new one in" if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
+	u.second_hint = _part_hint.bind(k)
 	u.second = _swap.bind(k)
 	return u
+
+
+func _part_hint(k: String) -> String:
+	if p.item(k).in:
+		return "Take it out" if k not in ["bar", "button"] else "Take it off"
+	var type: String = SolarPost.NAMES[k]
+	return ("Put the new one in" if k not in ["bar", "button"] else "Put the new one on") if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
 
 
 func _swap(k: String) -> void:
@@ -377,8 +406,14 @@ func lean(x: float, panel: Vector3) -> void:
 	SolarKit.ladder(kit, panel.y - 0.35)
 	_ladder = SolarKit.show_(self, Hardware.commit(kit), 120.0)
 	var foot := Vector3(0.85 * x, 0.0, 0.85)
-	var up_ := (Vector3(0.05 * x, panel.y - 0.55, 0.05) - foot).normalized()
+	var top := Vector3(0.05 * x, panel.y - 0.55, 0.05)
 	var side := Vector3(1, 0, -x).normalized()
+	if p.spec.has("bar"):
+		# The signs there are as wide as the ladder: it leans on the back of them instead of going through.
+		foot = Vector3(0.25 * x, 0.0, 1.25)
+		top = Vector3(0.25 * x, panel.y - 0.55, 0.20)
+		side = Vector3.RIGHT
+	var up_ := (top - foot).normalized()
 	_ladder.transform = Transform3D(Basis(side, up_, side.cross(up_)), foot)
 
 
@@ -490,5 +525,5 @@ func _swap_lamp(i: int) -> void:
 ## Somewhere at it, for the walk-through: a name from `uses`, or "near" for the lamps.
 func point(id: String) -> Variant:
 	if id == "near":
-		return p.global_transform * Vector3(0, float(p.spec.edge.up) if p.spec.has("edge") else p.spec.heads[0].y, 0)
+		return p.global_transform * Vector3(0, float(p.spec.bar) if p.spec.has("bar") else float(p.spec.edge.up) if p.spec.has("edge") else p.spec.heads[0].y, 0)
 	return uses[id].global_position if uses.has(id) else null

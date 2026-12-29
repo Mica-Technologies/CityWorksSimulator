@@ -3,6 +3,7 @@ class_name Share
 ## Lists and tables are changed in place, never replaced: the models hold on to the very ones they show.
 
 const SITE_SKIP := ["d", "at", "id", "ctl", "cab", "approaches", "awake", "catch_up", "visited", "rail", "cars_waiting"]
+const CTL_SKIP: Array[String] = ["mate"]      # the signal next door is there on both sides already
 const CAB_SKIP := ["ctl", "events", "family", "used", "unit_kind"]
 ## What a street or a cabinet has to be built again for.
 const BUILT := ["aps", "fallen", "turned", "leds", "broken", "fresh", "renew", "beside", "masts", "raising", "crane", "strips", "sensors", "generator"]
@@ -40,7 +41,7 @@ static func fields(o: Object, skip: Array) -> Dictionary:
 
 
 static func site(s: SignalSite) -> Dictionary:
-	return {"site": fields(s, SITE_SKIP), "cab": fields(s.cab, CAB_SKIP), "ctl": fields(s.ctl, [])}
+	return {"site": fields(s, SITE_SKIP), "cab": fields(s.cab, CAB_SKIP), "ctl": fields(s.ctl, CTL_SKIP)}
 
 
 ## What of a thing is not as it is in another of the same make: far less than all of it, and sooner found.
