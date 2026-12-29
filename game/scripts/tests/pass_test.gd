@@ -50,6 +50,8 @@ func _ready() -> void:
 		for k in int(GameState.args.get("seeds", 4)):
 			_dice(k + int(GameState.args.get("first", 1)))
 			_met()
+	if only == "lifted":
+		_lifted()
 	if only == "mouth":
 		_out_of_the_corner()
 	if only in ["", "corner", "boxes"]:
@@ -62,6 +64,7 @@ func _ready() -> void:
 		_met()
 		_coming()
 		_past_the_tow()
+		_lifted()
 		_out_of_the_corner()
 		_dark()
 		_last_left()
@@ -588,6 +591,74 @@ func _past_the_tow() -> void:
 	check(by == n and n > 40, "a long truck and a bus get by a tow truck near a corner: %d of %d" % [by, n])
 	check(hit.is_empty(), "and their tails are by before they come back: %d times: %s" % [hit.size(), hit.slice(0, 3)])
 	check(met.is_empty(), "nor do they meet whoever waits there: %d times: %s" % [met.size(), met.slice(0, 3)])
+
+
+## The wreck is on the bed, and what kept the lane for one way at a time is lifted while somebody is still over on the other
+## side, and others wait at the line for them. Nobody meets anybody, whether the truck still stands there or not.
+func _lifted() -> void:
+	var n := 0
+	var met := []
+	var kept := 0
+	for q: Array in _corners(6, 110.0):
+		var l: Traffic.Lane = q[0]
+		var o: Traffic.Lane = null
+		for id: int in traffic._of_edge.get(l.edge * 2, []) + traffic._of_edge.get(l.edge * 2 + 1, []):
+			if traffic.lane(id).pts[0].distance_to(l.pts[-1]) < 12.0:
+				o = traffic.lane(id)
+		if o == null or o.next.is_empty():
+			continue
+		for far: float in [6.0, 14.0, 22.0, 30.0]:
+			for stands: bool in [true, false]:
+				traffic.focus = l.pts[-1]
+				traffic.hour = 3.0
+				traffic.clear()
+				watch.again()
+				var end := l.length * 0.5 + 10.0
+				var f := FlagZone.new()
+				var r := f.rules[0]
+				var w := f.rules[1]
+				r.lane = l.id
+				w.lane = o.id
+				for x in f.rules:
+					x.flagged = true
+					x.turns = true
+					x.stop = false
+				r.hold = end - 30.0
+				r.a = r.hold + 0.5
+				r.b = end + 6.0
+				r.out = end + 14.0
+				r.lat = -1.25 - 1.2
+				w.hold = o.length - (end + 15.0)
+				w.out = o.length - (end - 30.0)
+				var at: Array = Traffic.along(l.pts, l.cum, end - 4.3)
+				var there := []
+				for z: float in [-3.4, -1.0, 1.4, 3.05]:
+					there.append([at[0] + at[1] * z, 1.25, true])
+				var c := traffic.add_car(l.id, r.hold - 6.0, q[1], 6.0)
+				FlagZone.join(traffic, "tow", f)
+				var a := traffic.add_car(o.id, w.hold - 0.5, 0, 0.0)
+				a.length = 4.7
+				traffic.add_car(o.id, w.hold - 9.0, 0, 0.0).length = 4.7
+				c.length = 4.7
+				r.own = true
+				r.let[c.uid] = true
+				var on := [true]
+				run(60.0, func(_t: float) -> void:
+					if on[0] and c.link.is_empty() and c.s > r.hold + far:
+						on[0] = false
+						FlagZone.part(traffic, "tow")
+					traffic.obstacles = there.duplicate() if stands or on[0] else [])
+				n += 1
+				if on[0]:
+					FlagZone.part(traffic, "tow")
+				if not watch.bad.is_empty():
+					met.append("%.0f m past the line, %s, lane %d: %s" % [far, "the truck stands" if stands else "all gone", l.id, watch.bad[0]])
+				kept += int(not on[0] and (a not in traffic.cars or a.lane != o.id) and (c not in traffic.cars or c.lane != l.id))
+	traffic.obstacles = []
+	traffic.clear()
+	print("  a shared lane is given back with somebody still in it: %d of %d times all got by, %d met another car" % [kept, n, met.size()])
+	check(met.is_empty() and n > 40, "nobody meets those who are still over when a shared lane is given back: %d of %d times: %s" % [met.size(), n, met.slice(0, 3)])
+	check(kept == n, "and all of them drive on: %d of %d" % [kept, n])
 
 
 ## A tow truck at work right behind a corner. Whoever comes out of the corner there is over on the other side already, and

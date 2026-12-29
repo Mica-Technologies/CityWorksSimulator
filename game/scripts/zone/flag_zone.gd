@@ -332,10 +332,35 @@ static func part(traffic: Traffic, key: String) -> void:
 		return
 	traffic.flags.erase(key)
 	for r in f.rules:
+		_let_out(traffic, r)
+	for r in f.rules:
 		if traffic.rules.get(r.lane) == r:
 			traffic.rules.erase(r.lane)
 		if r.pocket >= 0 and traffic.rules.get(r.pocket) == r:
 			traffic.rules.erase(r.pocket)
+
+
+## Whoever is still over on the other side when all this is taken away has that stretch until it is back, as one who goes
+## round something by itself has. Those at the line would drive into it otherwise.
+static func _let_out(traffic: Traffic, r: Rule) -> void:
+	if not r.flagged or traffic.led:
+		return
+	var o := r.other
+	for id: int in [r.lane, r.pocket]:
+		if id < 0:
+			continue
+		var over := traffic.lane(id).cars.filter(func(c: Traffic.Car) -> bool: return r.let.has(c.uid) and (c.lat < -0.3 or c.dodge < -0.3))
+		if over.is_empty():
+			continue
+		var p := Traffic.Pass.new()
+		p.lane = id
+		p.a = r.hold - (r.shift if id == r.pocket else 0.0)
+		p.b = r.out - (r.shift if id == r.pocket else 0.0)
+		p.over = [[o.lane, o.hold, o.out]]
+		if o.pocket >= 0:
+			p.over.append([o.pocket, o.hold - o.shift, o.out - o.shift])
+		p.cars = over
+		traffic.passes.append(p)
 
 
 static func describe(c: Traffic.Car) -> String:
