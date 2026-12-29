@@ -96,7 +96,9 @@ mirrors the sky softly in upright streaks on every setting) or painted, as `Cabi
 **Signal heads.** `SiteView.casing` says how the backs of a signal's heads are cast, by its age, its paint and its number:
 "round" (a ball behind each section), "grooved" or "faceted"; and whether its doors or visors have another paint than the
 body and whether some of it has flaked off. All the heads of a signal are alike. `Hardware._case` draws the backs, none
-deeper than 155 mm: the pipe that holds a head before its arm (`Hardware.hanger`) stands right behind it. A piece of the
+deeper than 155 mm: the pipe that holds a head before its arm (`Hardware.hanger`) stands right behind it. Two heads
+on the same side of a pole that look opposite ways are held apart by `HeadMounts.beside`, and `looks_test` follows the sight
+lines from every lane to every face, so that none is behind another head. A piece of the
 shop asks for one in its seventh word: `head:ball3:black:none:cut::grooved`. The flakes are in `housing.gdshader`, by the
 green of the corners' color.
 

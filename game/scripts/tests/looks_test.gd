@@ -37,6 +37,7 @@ func _ready() -> void:
 		_lights()
 		_walk_heads()
 		_heads()
+		_seen()
 		_mounts()
 		_limb()
 		await _walls()
@@ -411,6 +412,119 @@ func _heads() -> void:
 			of["worn"] += 1 if look.wear else 0
 		print("%s: backs of signal heads %s of %d signals" % [id, of, list.size()])
 		check(of.round > 8 and of.grooved > 8 and of.faceted > of.grooved, "%s has every kind: %s" % [id, of])
+
+
+## Signals where the map has two masts so placed that a head on one is behind those on the other from some places. They
+## wait for a change of the map. None may join them.
+const CROSSED := ["Mill City Avenue at Tri-City Turnpike ramp", "Lowell Street at North Beech Street", "Union Street at South Calef Street",
+	"Union Street at East Milton Street", "Union Street at East Parker Avenue", "Belcourt Road at West Hanover Road",
+	"Ocotillo Road at Exit 6", "Ocotillo Road at Smoketree Freeway ramp", "Paloverde Road at Exit 4", "Paloverde Road at Smoketree Freeway ramp"]
+
+
+## Every signal head of the maps can be seen by whoever it is for: nothing of another head of that signal stands between its
+## lenses and the eyes of the drivers in the lanes of its approach, from the stop line to 90 m back, wherever they look at
+## its face no more than 20 degrees aside. And no two heads on a pole are in each other.
+func _seen() -> void:
+	for id: String in DirAccess.get_directories_at("res://maps"):
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		var hidden := []
+		var crossed := []
+		var inside := []
+		var looked := 0
+		var all := 0
+		var unseen := 0
+		for d: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(from)).signals:
+			var frames := []
+			var blocks := []
+			for q: Dictionary in d.heads:
+				var f := _hung(d, q)
+				frames.append(f)
+				blocks.append(HeadMounts.solid(f, q, SiteView.plated(d, q)))
+			for i in d.heads.size():
+				all += 1
+				var q: Dictionary = d.heads[i]
+				var near := range(d.heads.size()).filter(func(j: int) -> bool: return j != i and (frames[j].origin as Vector3).distance_to(frames[i].origin) < 12.0)
+				for j: int in near:
+					if j < i and HeadMounts.meets(blocks[i], blocks[j]):
+						inside.append("%s, heads %d and %d" % [d.name, i, j])
+				var views := 0
+				var blocked := 0
+				var by := {}
+				for ap: Dictionary in d.approaches:
+					if int(ap.leg) != int(q.leg):
+						continue
+					var h := Vector3(ap.heading[0], 0, ap.heading[1])
+					for lane: Dictionary in ap.lanes:
+						for back: float in [2.0, 15.0, 40.0, 90.0]:
+							var eye := Vector3(ap.stop[0], ap.stop[1] + 1.15, ap.stop[2]) - h * back + Vector3(-h.z, 0, h.x) * float(lane.o)
+							var way: Vector3 = (eye - frames[i].origin) * Vector3(1, 0, 1)
+							if way.normalized().dot(-(frames[i] as Transform3D).basis.z) < cos(deg_to_rad(20.0)):
+								continue
+							var whole := true
+							for spot: Vector2 in Hardware.layout(q.type):
+								# The middle of the lens and four points halfway to its rim.
+								var free := 0
+								for c: Vector2 in [Vector2.ZERO, Vector2(0.075, 0), Vector2(-0.075, 0), Vector2(0, 0.075), Vector2(0, -0.075)]:
+									var at: Vector3 = frames[i] * Vector3(c.x - spot.x, spot.y + c.y, -0.022)
+									var over := near.filter(func(j: int) -> bool: return blocks[j].any(func(b: Array) -> bool: return _through(at, eye, b)))
+									free += 1 if over.is_empty() else 0
+									for j: int in over:
+										by[j] = true
+								whole = whole and free > 2
+							views += 1
+							blocked += 0 if whole else 1
+				looked += views
+				if views == 0:
+					unseen += 1
+				elif blocked > 0:
+					var line := "%s, head %d (%s, %s): %d of %d views, behind %s" % [d.name, i, q.type, q.mount, blocked, views, by.keys().map(func(j: int) -> String: return "%d %s %s %.1f m off" % [j, d.heads[j].mount, d.heads[j].type, (frames[j].origin as Vector3).distance_to(frames[i].origin)])]
+					var arms: bool = q.mount == "arm" and by.keys().all(func(j: int) -> bool: return d.heads[j].mount == "arm" and int(d.heads[j].pole) != int(q.pole))
+					(crossed if arms and d.name in CROSSED else hidden).append(line)
+		print("%s: %d signal heads, %d looks at a face; %d heads face nobody within 20 degrees" % [id, all, looked, unseen])
+		for l: String in crossed:
+			print("  behind the heads of another mast from some places: ", l)
+		check(looked > all, "%s: the faces were looked at" % id)
+		check(inside.is_empty(), "%s: %d pairs of signal heads are in each other: %s" % [id, inside.size(), inside.slice(0, 5)])
+		check(hidden.is_empty(), "%s: %d signal heads are covered by another: %s" % [id, hidden.size(), hidden.slice(0, 8)])
+
+
+## Where a signal head is in the world, as SiteView hangs it.
+func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
+	var fwd := Vector3(q.h[0], 0, q.h[1])
+	if q.mount == "span":
+		var w: Dictionary = d.spans[int(q.span)]
+		var a := Vector3(d.poles[int(w.a)].p[0], d.p[1] + 6.0, d.poles[int(w.a)].p[2])
+		var b := Vector3(d.poles[int(w.b)].p[0], d.p[1] + 6.0, d.poles[int(w.b)].p[2])
+		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), a.lerp(b, float(q.u) / a.distance_to(b)))
+	var p: Dictionary = d.poles[int(q.pole)]
+	var foot := Vector3(p.p[0], p.p[1], p.p[2])
+	if q.mount == "post":
+		var f := HeadMounts.beside(d, q, HeadMounts.thick(d, p, q.y))
+		return Transform3D(f.basis, f.origin + foot)
+	var a: Dictionary = p.arms[int(q.arm)]
+	var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
+	return Transform3D(Basis.looking_at(-fwd, Vector3.UP), foot + Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0) - fwd * 0.30)
+
+
+## Whether the line from `a` to `b` goes through an upright block of HeadMounts.
+func _through(a: Vector3, b: Vector3, box: Array) -> bool:
+	var u: Vector2 = box[1]
+	var lo := 0.0
+	var hi := 1.0
+	for k: Array in [[Vector2(a.x, a.z).dot(u) - box[0].dot(u), Vector2(b.x - a.x, b.z - a.z).dot(u), -box[2].x, box[2].x],
+			[Vector2(a.x, a.z).dot(u.orthogonal()) - box[0].dot(u.orthogonal()), Vector2(b.x - a.x, b.z - a.z).dot(u.orthogonal()), -box[2].y, box[2].y],
+			[a.y, b.y - a.y, box[3], box[4]]]:
+		if absf(k[1]) < 1e-9:
+			if k[0] < k[2] or k[0] > k[3]:
+				return false
+			continue
+		var s: float = (k[2] - k[0]) / k[1]
+		var t: float = (k[3] - k[0]) / k[1]
+		lo = maxf(lo, minf(s, t))
+		hi = minf(hi, maxf(s, t))
+	return lo < hi
 
 
 ## How many triangles a kit has near by, and from farther off.

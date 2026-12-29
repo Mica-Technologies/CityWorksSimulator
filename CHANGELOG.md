@@ -54,6 +54,8 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- In Mesa Quieta, many of the signals on the side of a mast were dark to drivers because two of them stood in the same spot,
+  back to back. Now they hang clear of each other, and every light can be seen.
 - On Windows, the game could wait for ever for a Discord that did not answer, and your status never showed. Now it tries again, and Settings, Game says whether it is connected.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn

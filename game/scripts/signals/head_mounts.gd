@@ -53,8 +53,37 @@ static func thick(d: Dictionary, p: Dictionary, y: float) -> float:
 	return lerpf(r, 0.09, y / 9.6) if p.get("lum", false) else lerpf(r, r * 0.72, y / h)
 
 
-## Where a signal head on the side of a pole is, in the pole's own space.
+## Where a signal head on the side of a pole is, in the pole's own space. Two that look opposite ways can be on the same
+## side. The later one is then held forward, toward its own drivers, on longer pipes, until it is clear behind the first.
 static func beside(d: Dictionary, q: Dictionary, r: float) -> Transform3D:
+	var f := _aside(d, q, r)
+	for o: Dictionary in d.heads:
+		if is_same(o, q):
+			break
+		if o.mount != "post" or int(o.pole) != int(q.pole):
+			continue
+		var there := solid(beside(d, o, r), o, d.style == "west")
+		for i in 40:
+			if not meets(solid(f, q, d.style == "west", 0.02), there):
+				break
+			f.origin -= f.basis.z * 0.02
+	return f
+
+
+## What a signal head fills in its frame `f`, as upright blocks `room` larger all round: the housing, the visors, the plate.
+static func solid(f: Transform3D, q: Dictionary, plate: bool, room := 0.0) -> Array:
+	var wide := 0.345 if q.type == "doghouse" else 0.175
+	var tall := 0.69 if q.type == "fya4" else 0.52
+	var y := f.origin.y
+	var out := [
+		_block(f, Vector2(0, 0.068), Vector2(wide + room, 0.090 + room), y - tall, y + tall),
+		_block(f, Vector2(0, -0.147), Vector2(wide - 0.010 + room, 0.125 + room), y - tall, y + tall)]
+	if plate:
+		out.append(_block(f, Vector2(0, 0.022), Vector2(wide + 0.127 + room, 0.004 + room), y - tall - 0.125, y + tall + 0.125))
+	return out
+
+
+static func _aside(d: Dictionary, q: Dictionary, r: float) -> Transform3D:
 	var fwd := Vector3(q.h[0], 0, q.h[1])
 	var f := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3.ZERO)
 	# On the side away from the traffic.

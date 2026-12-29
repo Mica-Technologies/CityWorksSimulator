@@ -426,6 +426,12 @@ func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
 	root.add_child(holder)
 
 
+## Whether a head has a plate behind it.
+static func plated(d: Dictionary, q: Dictionary) -> bool:
+	var old := SignalSite.generation(int(d.id), d) == 0
+	return d.style != "post" and not (old and int(d.id) % 5 < 2) and (q.mount != "post" or d.style == "west")
+
+
 ## The paint of a signal's housings, the same for all its heads.
 static func paint(id: int, d: Dictionary) -> String:
 	var rng := RandomNumberGenerator.new()
