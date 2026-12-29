@@ -155,6 +155,8 @@ The column before was counted while the people were still on their way: a school
 the last one is made. The count waits for all of them now, and there are the same people each time. With them the school was at
 1,928 until people indoors stopped throwing shadows farther than 25 metres off. No view may have more than 1,800.
 
+- **School zones** cost nothing that can be measured. `school_zone` stands beside a beacon while children come, `school_zone_dark` in the
+  same place without any of it: 3.6 ms a frame on Low both ways, and on High less apart than two runs of the same.
 - **Trees** have a `name~far` as well, with half the leaf cards, each larger. A school at the edge of the woods has four thousand of them.
   All of a kind in a square change at once, so the way is measured from the outermost of them: none that is nearer than 100, 230 or 300 metres
   (by the setting for detail) loses its leaves.

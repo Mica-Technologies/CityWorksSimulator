@@ -156,7 +156,8 @@ const LOOSE := {
 	"rail_omit": [null, 0], "bike": [null, 0], "day_plan": [null, [0, 0]], "events": [null, ""],
 	"patterns": [null, {"cycle": 0.0, "splits": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "offset": 0.0}],
 	"filed": [0, {"cycle": 0.0, "splits": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "offset": 0.0}],
-	"bad": ["", null], "fallen": [0, {"way": 0.0, "stage": 1}], "turned": [0, 0.0], "stuck_button": [0, ""], "unhooked": [0, true], "pressed": [0, 0.0], "aps": [0, true], "evp_seen": [0, 0.0], "sent_for": [0, 0.0], "tsp_seen": [0, 0.0], "evp_bad": [0, ""], "leds": [0, true],
+	"bad": ["", null], "fallen": [0, {"way": 0.0, "stage": 1}], "turned": [0, 0.0], "stuck_button": [0, ""], "unhooked": [0, true], "pressed": [0, 0.0], "aps": [0, true], "evp_seen": [0, 0.0], "sent_for": [0, 0.0], "tsp_seen": [0, 0.0], "evp_bad": [0, ""], "losing": [0, 0], "leds": [0, true],
+	"broken": [0, {"what": "", "part": 0, "stage": 0}], "fresh": [0, {"type": "", "body": "", "plate": "", "off": 0.0, "wires": []}], "wires": [null, 0],
 	"open_wire": [0, true], "lifted": [0, true], "grounded": [0, true], "permit": ["", true], "_timer": ["", 0.0],
 	"controls": [null, 0.0], "groups": [null, {"id": 0, "name": "", "scan": true}], "keys": ["", ""],
 	"plain": [null, {"name": "", "receive": 0.0, "send": 0.0, "code": null, "width": 0.0, "power": 0.0, "time_out": 0}],
@@ -170,7 +171,7 @@ const RANGE := {
 	"phase": [0, 8], "next": [0, 8], "prev": [0, 8], "preempt": [0, 8], "evp_in": [0, 8], "stage": [0, 5], "pre": [0, 8], "_pre_was": [0, 8], "rail_phase": [0, 8], "rail_omit": [0, 8], "bike": [0, 8], "coordinated": [0, 8],
 	"iv": [0, 4], "ended": [0, 6], "group": [0, 1], "pending": [-1, 1], "coord": [0, 3], "rail_st": [0, 2], "state": [0, 4], "ped": [0, 2], "mode": [0, 2], "m_state": [0, 3], "bike_show": [0, 7],
 	"pattern": [0, 255], "manual_pattern": [0, 255], "day_plan": [0, 1440], "bike_ch": [0, 16], "flash_color": [0, 2], "fault_ch": [0, 16], "shorts": [0, 50], "voice_evac_index": [0, 50], "lead": [1, 2],
-	"fallen": [0, 200], "turned": [0, 200], "stuck_button": [0, 200], "unhooked": [0, 200], "pressed": [0, 200], "aps": [0, 200], "evp_seen": [0, 8], "sent_for": [0, 8], "tsp_seen": [0, 8], "evp_bad": [0, 8], "leds": [0, 1000], "filed": [0, 255], "open_wire": [0, 50], "lifted": [0, 16], "grounded": [0, 50],
+	"fallen": [0, 200], "turned": [0, 200], "stuck_button": [0, 200], "unhooked": [0, 200], "pressed": [0, 200], "aps": [0, 200], "evp_seen": [0, 8], "sent_for": [0, 8], "tsp_seen": [0, 8], "evp_bad": [0, 8], "leds": [0, 1000], "broken": [-200, 200], "fresh": [-200, 200], "part": [0, 4], "wires": [-1, 4], "losing": [0, 1000], "filed": [0, 255], "open_wire": [0, 50], "lifted": [0, 16], "grounded": [0, 50],
 }
 ## What the map gives and nobody changes.
 const SAME := ["lamps.head", "lamps.section", "lamps.circuit", "head_lamps", "ped_lamps", "card_lights", "sensors.type", "sensors.approach", "sensors.phase", "sensors.pole", "sensors.arm", "sensors.card",
@@ -377,9 +378,9 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 			var r: Dictionary = g.bus.net.route(j.route if j.get("route") is String else "")
 			return r.dirs[j.dir].stops.size() if not r.is_empty() and _nth(j.get("dir"), r.dirs.size()) else 0
 		"bus.dir", "zone.end", "sweep.side", "parking.side": return 2
-		"signal.card", "signal.det", "signal.sensor", "signal.pole", "signal.phase":
+		"signal.card", "signal.det", "signal.sensor", "signal.pole", "signal.phase", "signal.head":
 			var s: SignalSite = j.site
-			return {"card": s.cab.cards.size(), "det": s.ctl.detectors.size(), "sensor": s.sensors.size(), "pole": s.d.poles.size(), "phase": 9}[what.get_slice(".", 1)]
+			return {"card": s.cab.cards.size(), "det": s.ctl.detectors.size(), "sensor": s.sensors.size(), "pole": s.d.poles.size(), "phase": 9, "head": s.d.heads.size()}[what.get_slice(".", 1)]
 	if what.get_slice(".", 1) == "edge":
 		return g.main.world.net.edges.size()
 	return null

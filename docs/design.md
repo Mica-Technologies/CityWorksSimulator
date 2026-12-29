@@ -64,6 +64,13 @@ from before a signal changed its kind.
 **Cabinets.** Four kinds: a large and a small NEMA cabinet, a 332 rack, and the tall rack of the Southwest. One set of parts
 serves all; a table says where each goes. Makers' names are invented.
 
+**School zones.** A post with a solar panel, a battery and one or two amber lights stands at each end of a school's street (`SchoolZones`).
+The post itself knows nothing of schools (`SolarKit`), so other lights that run on their own power can use it.
+`SchoolDays` works out weekends, holidays, early release and the bells from the number of the day alone, so all players have the same
+without a word between them, and both ends flash by the one clock. Traffic slows for what drivers see: a way through a zone is slow while its own
+beacon flashes, and at no other time. Drivers ease off well ahead of it. While children come and go, small groups of them walk and
+cross near the school. They count toward the most people there may be.
+
 **Equipment.** A map picks its set (`equipment`, see [maps.md](maps.md#signal-hardware-by-region)). `SignalGear` puts the words of
 the set in place where they are shown, so jobs, coach and guide are written once. A call that only one set can have is in
 `SignalGear.KINDS`; ask `Jobs.kinds()`, not `Jobs.KINDS`, for all there are on this map.
@@ -103,7 +110,10 @@ mirrors the sky softly in upright streaks on every setting) or painted, as `Cabi
 **Lamps.** `LampKind` says what each lamp is: a bulb, or an LED module with its LEDs in rings, in rows, a few strong ones or
 an even face. It follows from the signal's number and age and the map alone, so nothing of it is saved; only a lamp that has
 become an LED since is, in `SignalSite.leds`. The lamps of a signal are mostly alike, with replaced ones among them. The lens
-gets it as one number per lamp (`LampKind.pack`), with how its LEDs have failed. A bulb follows its wire (`Filament`): it heats
+gets it as one number per lamp (`LampKind.pack`), with how its LEDs have failed. A module with some of its LEDs out has `bad` "few" or
+"part" and still counts as lit, as the monitor measures voltage alone; `LampKind.first_to_go` picks which, so a small start found on an
+inspection and the call it becomes are the same lamp, and `Career._fade` shows it growing before that. `Jobs.ORDERS` are the orders to change bulbs for LEDs; the shop puts the
+modules on the truck and takes the rest back (`_hand_in`). A bulb follows its wire (`Filament`): it heats
 fast, cools faster at first and then slowly, and is redder when it isn't hot. `SiteView` works that out per frame only while a
 bulb near the camera changes; farther off, and on Low, it goes in tenths of a second. The lens has its own `light()`, which is
 the engine's formula plus what the mirror behind a bulb sends back of a low sun. In `shots.gd`, "as", "gone" and "warm" show any
@@ -126,6 +136,20 @@ lines from every lane to every face, so that none is behind another head. A piec
 shop asks for one in its seventh word: `head:ball3:black:none:cut::grooved`. Dull and flaking
 paint is in `paint_wear.gdshaderinc`, by the color of the corners, for the three shaders of housings. What is drawn while
 a kit has `Hardware.COAT` is that old. Paint goes from edges, seams and tops first and stays on the faces.
+
+**Wind.** Heads on a span wire, their hangers, plates and lenses, the wire and the tether swing in the vertex shader
+(`wind.gdshaderinc`), and no script moves any of them. `SiteView._spans` stamps each corner with where it hangs, the length
+of its pendulum and its place in the swing (`Wind.hung`, `Wind.strung`), and joins it all into one mesh for each wire, so it
+costs no draw. `Wind` sends one global value a frame: the way the wind blows, how hard, and the city's clock within ten
+minutes, in which every swing fits a whole number of times, so all players see the same. The weather sets the strength
+(`FORCE`). `Hardware.mat("yellow~")` is the hanging twin of a material; what does not hang keeps the plain one. Usables,
+`head_at` and the bucket keep the place at rest, and a wire comes to rest while a player is within `Wind.NEAR` of one of its heads
+(`held`). Another node that hangs from its own origin swings after one call of `Wind.swing`. `Wind.tilt` has the sums of the
+shader for tests: change both. Steadier view keeps it at a breeze.
+
+**Drawing a signal again.** After a head is aimed or a part is changed, `Signals.rebuild` makes a new `SiteView` that takes over
+the meshes of every pole and wire that would come out the same (`SiteView._again` compares what they are made from). So what
+the drawing of a pole or a wire depends on has to be among the values bound to its plan.
 
 **Pedestrian heads.** `HeadMounts` says what each hangs on: left or right of its pole between two pipes, before it, in a
 clamp along its side, or on top of a pedestal. All the heads of a signal hang alike, by its number; where one would be in

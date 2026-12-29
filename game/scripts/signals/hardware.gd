@@ -18,8 +18,12 @@ const PED := 0.205
 static var _mats := {}
 
 
+## With "~" after its name it is the one for what swings in the wind: see Wind.
 static func mat(key: String) -> Material:
 	if _mats.has(key):
+		return _mats[key]
+	if key.ends_with("~"):
+		_mats[key] = Wind.moving(mat(key.trim_suffix("~")))
 		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.roughness = 0.5
@@ -63,6 +67,11 @@ static func mat(key: String) -> Material:
 			m.emission_enabled = true
 			m.emission = Color(0.0, 0.30, 0.14)
 			m.emission_energy_multiplier = 0.55
+		"cells":
+			# A solar panel: cells of dark blue under glass.
+			m.albedo_color = Color(0.012, 0.018, 0.045)
+			m.metallic_specular = 0.7
+			m.roughness = 0.16
 		"concrete": m.albedo_color = Color(0.36, 0.355, 0.34); m.roughness = 0.95
 		"wood": m.albedo_color = Color(0.155, 0.115, 0.08); m.roughness = 0.95
 		"cable": m.albedo_color = Color(0.018, 0.018, 0.019); m.roughness = 0.75
@@ -140,9 +149,9 @@ static func _painted(key: String, shader: String, color: Color, chalk: Color, pr
 
 
 ## What draws the lenses of a signal: one for each signal, which is told what is lit.
-static func lenses_of() -> ShaderMaterial:
+static func lenses_of(hung := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/lens.gdshader")
+	m.shader = load("res://shaders/lens%s.gdshader" % ("_hung" if hung else ""))
 	m.set_shader_parameter("symbols", load(WalkSymbols.PICTURE))
 	return m
 
@@ -199,11 +208,43 @@ static func surfaces(kit: Dictionary) -> Array:
 	return out
 
 
+## Several of these lists as one, so that things that were drawn apart still cost one draw for each material.
+static func joined(lists: Array) -> Array:
+	var by := {}
+	for list: Array in lists:
+		for q: Array in list:
+			if not by.has(q[0]):
+				by[q[0]] = [q[0], q[1].duplicate(), {} if q[2].is_empty() else {FINE: q[2][FINE]}, q[3]]
+				continue
+			var to: Array = by[q[0]]
+			var from: int = to[1][Mesh.ARRAY_VERTEX].size()
+			var near: PackedInt32Array = to[1][Mesh.ARRAY_INDEX]
+			if not to[2].is_empty() or not q[2].is_empty():
+				# One of them may have no simpler version. It is then drawn as it is from afar too.
+				var far: PackedInt32Array = near.duplicate() if to[2].is_empty() else to[2][FINE]
+				far.append_array(moved(q[1][Mesh.ARRAY_INDEX] if q[2].is_empty() else q[2][FINE], from))
+				to[2] = {FINE: far}
+				to[3] = far.size() / 3
+			near.append_array(moved(q[1][Mesh.ARRAY_INDEX], from))
+			for i in Mesh.ARRAY_MAX:
+				if i != Mesh.ARRAY_INDEX and to[1][i] != null:
+					to[1][i].append_array(q[1][i])
+			to[1][Mesh.ARRAY_INDEX] = near
+	return by.values()
+
+
+static func moved(idx: PackedInt32Array, by: int) -> PackedInt32Array:
+	var out := idx.duplicate()
+	for i in out.size():
+		out[i] += by
+	return out
+
+
 static func mesh_of(from: Array) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	var lods := []
 	for q: Array in from:
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1], [], q[2])
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1], [], q[2], Wind.FORMAT if q[1][Mesh.ARRAY_CUSTOM1] != null else 0)
 		m.surface_set_material(m.get_surface_count() - 1, mat(q[0]))
 		lods.append([] if q[2].is_empty() else [[FINE, q[3]]])
 	# For the count of what is drawn: see shots.gd.
@@ -281,8 +322,10 @@ static func box(kit: Dictionary, key: String, at: Transform3D, half: Vector3) ->
 static func layout(type: String) -> Array[Vector2]:
 	var s := SECTION
 	match type:
+		"beacon": return [Vector2.ZERO]
 		"bike20", "bike10":
 			s = 0.262 if type == "bike20" else 0.142
+		"oneR", "oneY": return [Vector2.ZERO]
 		"fya4": return [Vector2(0, 1.5 * s), Vector2(0, 0.5 * s), Vector2(0, -0.5 * s), Vector2(0, -1.5 * s)]
 		"doghouse": return [Vector2(0, s), Vector2(0.5 * s, 0), Vector2(0.5 * s, -s), Vector2(-0.5 * s, 0), Vector2(-0.5 * s, -s)]
 	return [Vector2(0, s), Vector2(0, 0), Vector2(0, -s)]
@@ -328,7 +371,7 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 		var col: Color = {"R": RED, "Y": YELLOW, "G": GREEN}[shapes[i][0]]
 		_visor(kit, c, look.visor, shade, LENS, null if look.get("empty", false) else lenses, col, first + i, hit and broken == "visor")
 		if hit and broken == "crack":
-			_crack(kit, c)
+			crack(kit, c)
 		for x: float in [-1.0, 1.0]:
 			for y: float in [-0.10, 0.10]:
 				# The lugs of the hinges and latches, a wing nut on each latch, and the tabs that hold the visor.
@@ -349,8 +392,8 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 	kit.erase(COAT)
 
 
-## A cracked lens: thin dark lines from where something hit it.
-static func _crack(kit: Dictionary, c: Transform3D) -> void:
+## A cracked lens: thin lines from where something hit it, dark on a light one and bright on a dark one.
+static func crack(kit: Dictionary, c: Transform3D, key := "dull") -> void:
 	var from := Vector2(0.03, 0.02)
 	for k in 6:
 		var a := TAU * k / 6.0 + 0.3 * sin(k * 2.7)
@@ -360,7 +403,7 @@ static func _crack(kit: Dictionary, c: Transform3D) -> void:
 			if to.length() > LENS - 0.004:
 				break
 			var side := (to - p).normalized().orthogonal() * 0.0016
-			Vehicles.quad(kit, "dull", c * Vector3(p.x - side.x, p.y - side.y, -0.024), c * Vector3(p.x + side.x, p.y + side.y, -0.024), c * Vector3(to.x + side.x, to.y + side.y, -0.024), c * Vector3(to.x - side.x, to.y - side.y, -0.024))
+			Vehicles.quad(kit, key, c * Vector3(p.x - side.x, p.y - side.y, -0.024), c * Vector3(p.x + side.x, p.y + side.y, -0.024), c * Vector3(to.x + side.x, to.y + side.y, -0.024), c * Vector3(to.x - side.x, to.y - side.y, -0.024))
 			p = to
 
 

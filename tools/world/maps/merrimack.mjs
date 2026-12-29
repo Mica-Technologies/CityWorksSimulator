@@ -496,10 +496,14 @@ export default {
 	// Optional: a small yard of shipping containers in an industrial block, as level and as close to `near` as there is room.
 	containers: { near: [-1700, 2900] },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
+	// Optional: flashers over the busier crossings that have STOP signs: how many, and how many of those on a mast arm. See beacons.mjs.
+	beacons: { count: 13, arms: 3 },
 	// Optional: underground lines. See merrimack_metro.mjs.
 	metro: metro({ NS, EW, nsX, ewZ, railX }),
 	// Buildings that can be gone into. Each finds a level lot on a street running east and west, close to `near`,
 	// in one of these districts. `size` is its plan's, and `door` where its drive meets the street.
+	// Children cross to the school on Candia Road here: a crosswalk at each STOP sign.
+	schools: [[-2733, -2721]],
 	premises: [
 		{ id: 'office', plan: 'small_office', name: 'Harwell Associates', near: [900, 500], districts: ['urban', 'office', 'suburb'], number: 140 },
 		// Where each trade works from.

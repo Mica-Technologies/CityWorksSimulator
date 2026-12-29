@@ -145,6 +145,7 @@ jobs.push(['district-signals', ['res://scenes/swsignal_test.tscn', '--', '--test
 jobs.push(['district-world', ['res://scenes/world_test.tscn', '--', '--test', ...west]]);
 for (let p = 0; p < 3; p++) jobs.push(['district-walk-' + p, ['--fixed-fps', '30', '--', `--auto=west_${p}`, ...west]]);
 jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
+jobs.push(['school', ['res://scenes/school_test.tscn', '--', '--test']]);
 for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 jobs.push(['sweep_officer', ['--', '--auto=sweep_officer']]);
 jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
@@ -166,6 +167,8 @@ for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn
 // Every kind of signal call, done in the city by its own walk-through and by nothing else.
 for (let p = 0; p < 6; p++) jobs.push(['walk-signal-' + p, ['--fixed-fps', '30', '--', `--auto=walk_${p}`]]);
 jobs.push(['walk-signal-bike', ['--fixed-fps', '30', '--', '--auto=walk_bike']]);
+jobs.push(['walk-signal-swap', ['--fixed-fps', '30', '--', '--auto=walk_swap']]);
+jobs.push(['walk-signal-quiet', ['--fixed-fps', '30', '--', '--auto=walk_quiet']]);
 jobs.push(['walk-signal-left', ['--fixed-fps', '30', '--', '--auto=walk_left']]);
 jobs.push(['walk-signal-rail', ['--fixed-fps', '30', '--', '--auto=walk_rail']]);
 jobs.push(['signal-pole-far', ['--fixed-fps', '30', '--', '--auto=pole_far']]);
@@ -180,6 +183,7 @@ jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
 jobs.push(['ready', ['res://scenes/ready_test.tscn', '--', '--test']]);
 jobs.push(['start', ['res://scenes/start_test.tscn', '--', '--test']]);
 jobs.push(['kept', ['res://scenes/kept_test.tscn', '--', '--test']]);
+jobs.push(['flashers', ['res://scenes/flasher_test.tscn', '--', '--test']]);
 jobs.push(['looks', ['res://scenes/looks_test.tscn', '--', '--test']]);
 jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--city']]);
 jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
@@ -254,7 +258,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school']) add(n, jobs.find(([j]) => j === n)[1]);
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {

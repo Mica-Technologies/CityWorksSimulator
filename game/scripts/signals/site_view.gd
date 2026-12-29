@@ -13,13 +13,17 @@ var sensor_at := {}                     # by device that watches the traffic: {a
 var puck_at := {}                       # by detector: the lid in the road
 var button_at: Array[Vector3] = []
 var speaking: Array[int] = []           # the push buttons that make themselves heard
+var _kept := {}                         # the shapes of each pole and wire: [what they were made from, the mesh, that of the lenses]
+var _old := {}
 var _pilots: Array = []                 # the lamp of each push button: [what is drawn near by, phase, head, lit]
 var uses := {}                          # the things to point at, by name, for the walk-through
-var _mat := Hardware.lenses_of()
+var _mat: ShaderMaterial
 var _lit := PackedFloat32Array()
 var _kind := PackedFloat32Array()      # what each lamp is, for the shader: LampKind.code
 var _hot := PackedFloat32Array()       # how hot the filament of a bulb is
 var _glow := PackedFloat32Array()      # and what is seen of it: as _lit, but a bulb takes a moment
+var _wrong: Array[String] = []         # what was wrong with each lamp when that was worked out
+var _losing := {}
 var _calm := false                      # whether less flashing was asked for when that was worked out
 var _fades: Array[int] = []             # bulbs that are neither quite lit nor quite dark
 var _digits := PackedFloat32Array()
@@ -28,7 +32,6 @@ var _key := "galv"
 var _look := {}
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
-var _sway: Array = []
 var _todo := 0                           # poles still to put up, when they go up a piece at a time
 var _waits := false                      # in the middle of one, until the next frame
 var _hurry := false
@@ -41,8 +44,12 @@ var _boards: Array = []                  # a portable stop sign for each approac
 
 
 ## Far away it goes up a pole at a time, by `more`: a whole intersection at once is a frame everybody notices.
-func _init(s: SignalSite, slowly := false) -> void:
+## `before`: the one it takes the place of. What has not changed since is taken over from there.
+func _init(s: SignalSite, slowly := false, before: SiteView = null) -> void:
 	site = s
+	if before:
+		_old = before._kept
+	_mat = Hardware.lenses_of(s.d.style == "span" and Wind.on)
 	_rng.seed = s.id * 31 + 5
 	_lit.resize(MAX)
 	_glow.resize(MAX)
@@ -68,7 +75,6 @@ func build() -> void:
 	_count_of.clear()
 	speaking.clear()
 	_pilots.clear()
-	_sway.clear()
 	_boards.clear()
 	head_at.resize(site.d.heads.size())
 	button_at.resize(site.d.peds.size())
@@ -79,7 +85,7 @@ func build() -> void:
 	_rng.seed = site.id * 77 + 5
 	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv", "west": "galv"}[d.style]
 	_look = {
-		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
+		"plate": _plates(site.id, d),
 		"visor": "cut" if old or d.style == "post" else "tunnel",
 		"walk": walk_style(site.id)}
 	# Its housings, by how long ago all this was put up. What each of them has been through comes with each.
@@ -147,6 +153,21 @@ func _breath() -> void:
 	if not _hurry and Time.get_ticks_usec() - _from > PIECE:
 		_waits = true
 		await _go_on
+
+
+## The shapes of a pole or a wire from the signal that was here before, if they would come out the same.
+func _again(what: String, plan: Array[Callable]) -> bool:
+	var parts := [Wind.on]
+	for c in plan:
+		parts.append(c.get_method())
+		# Not what they are drawn into, which is another one each time.
+		parts.append(c.get_bound_arguments().filter(func(v: Variant) -> bool: return not v is Object))
+	var key := hash(parts)
+	_kept[what] = [key, null, null]
+	if not _old.has(what) or _old[what][0] != key or _old[what][1] == null:
+		return false
+	_kept[what] = _old[what]
+	return true
 
 
 var _task := -1
@@ -287,15 +308,15 @@ func _pole(pi: int) -> void:
 			var along := Vector3(a.dir[0], 0, a.dir[1])
 			var thick: float = Hardware.arm_thick(d.style == "ornamental", q.u, a.len)
 			plan.append(Hardware.hanger.bind("galv" if _key == "galv" else "black", frame, on, thick, along, spots[0].y + 0.20, spots[-1].y - 0.20))
-		var turn: float = site.turned.get(hi, 0.0)
+		var turn: float = site.turned.get(hi, 0.0) + HeadSwap.off(site, hi)
 		frame.basis = frame.basis.rotated(Vector3.UP, turn + _rng.randf_range(-0.02, 0.02))
 		var look := _look.duplicate()
-		_as_it_is(look, hi)
 		look.steel = steel
-		if q.mount == "post" and d.style != "west":
-			look.plate = "none"
-		plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], 0.0))
-		lenses += 1
+		look.plate = plate(site.id, d, q)
+		_as_it_is(look, hi)
+		if not HeadSwap.gone(site, hi):
+			plan.append(Hardware.head.bind(lens, frame, HeadSwap.type_at(site, hi), look, site.head_lamps[hi][0], 0.0))
+			lenses += 1
 		head_at[hi] = root.position + frame.origin
 		_head_use(root, hi, frame, fwd)
 	for m: Dictionary in held:
@@ -303,15 +324,24 @@ func _pole(pi: int) -> void:
 		var q: Dictionary = d.peds[pj]
 		await _breath()
 		var frame: Transform3D = m.frame
-		var coat := Housings.state(site.id, d, "ped:%d" % pj)
-		plan.append(Hardware.ped_head.bind(lens, frame, coat.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id), steel, coat))
+		var coat := {"body": Housings.state(site.id, d, "ped:%d" % pj).body}
+		coat.merge(Housings.look(site.id, d, "ped:%d" % pj), false)
+		HeadSwap.dress(site, -1 - pj, coat)
+		var broken: String = coat.get("damage", "")
+		frame.basis = frame.basis.rotated(Vector3.UP, HeadSwap.off(site, -1 - pj))
+		if broken == "tilt":
+			frame.basis = frame.basis * Basis(Vector3.BACK, 0.24) * Basis(Vector3.RIGHT, 0.12)
+		if not HeadSwap.gone(site, -1 - pj):
+			plan.append(Hardware.ped_head.bind(lens, frame, coat.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id), steel, coat))
+			lenses += 1
+			if broken == "crack":
+				plan.append(Hardware.crack.bind(frame, "alu"))
 		_count_of.append(pj)
 		ped_at[pj] = root.position + frame.origin
 		plan.append(Hardware.ped_mount.bind(m, hang, HeadMounts.thick(d, p, HeadMounts.UP)))
 		if hang.banded:
 			for y: float in ([-0.10, 0.10] if str(m.kind).begins_with("clamp") else [-0.318, -0.226, 0.226, 0.318]):
 				bands[HeadMounts.UP + y] = true
-		lenses += 1
 		_ped_use(root, pj, frame)
 		if q.get("button", false):
 			# It stands square to the crosswalk, for whoever waits there, and its arrow points across.
@@ -328,12 +358,17 @@ func _pole(pi: int) -> void:
 		plan.append(Hardware.band.bind(steel, y, HeadMounts.thick(d, p, y)))
 	await _breath()
 	var mi := MeshInstance3D.new()
-	mi.mesh = await _drawn(plan)
+	var part := "pole%d" % pi
+	if not _again(part, plan):
+		_kept[part][1] = await _drawn(plan)
+		if lenses > 0:
+			_kept[part][2] = lens.commit()
+	mi.mesh = _kept[part][1]
 	mi.visibility_range_end = 900.0
 	root.add_child(mi)
 	await _breath()
 	if lenses > 0:
-		_add_lenses(root, lens)
+		_show_lenses(root, _kept[part][2])
 	if site.fallen.has(pi):
 		root.basis = lying(p, site.fallen[pi].way)
 		root.position.y += 0.22
@@ -361,6 +396,7 @@ func _as_it_is(look: Dictionary, hi: int) -> void:
 	for k: String in ["case", "door", "shade"]:
 		look.erase(k)
 	look.merge(Housings.look(site.id, site.d, "head:%d" % hi), true)
+	HeadSwap.dress(site, hi, look)
 
 
 ## A bicycle face strapped to the front of its pipe, with the sign that says whose it is.
@@ -416,13 +452,14 @@ func topple(pi: int) -> void:
 	t.tween_callback(func() -> void: _fallen_use(root, pi))
 
 
-func _add_lenses(root: Node3D, lens: SurfaceTool) -> void:
+func _show_lenses(root: Node3D, m: ArrayMesh) -> MeshInstance3D:
 	var li := MeshInstance3D.new()
-	li.mesh = lens.commit()
+	li.mesh = m
 	li.material_override = _mat
 	li.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	li.visibility_range_end = 1100.0
 	root.add_child(li)
+	return li
 
 
 func _inward(p: Dictionary) -> Vector3:
@@ -441,6 +478,16 @@ func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
 	l.distance_fade_length = 60.0
 	holder.add_child(l)
 	root.add_child(holder)
+
+
+## The plates of a signal, and what one of its heads has.
+static func _plates(id: int, d: Dictionary) -> String:
+	var made := SignalSite.generation(id, d)
+	return "none" if d.style == "post" or (made == 0 and id % 5 < 2) else ("border" if made == 2 else "plain")
+
+
+static func plate(id: int, d: Dictionary, q: Dictionary) -> String:
+	return "none" if q.mount == "post" and d.style != "west" else _plates(id, d)
 
 
 ## Whether a head has a plate behind it.
@@ -511,6 +558,8 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 
 func _spans() -> void:
 	var d := site.d
+	# Many have a light tether below the heads, from pole to pole, which keeps them from swinging much.
+	var tied := hash("%d tether" % site.id) % 100 < 55
 	for wi in d.spans.size():
 		var w: Dictionary = d.spans[wi]
 		var pa: Dictionary = d.poles[int(w.a)]
@@ -522,17 +571,21 @@ func _spans() -> void:
 		var wire := func(u: float) -> Vector3:
 			var f := u / length
 			return a.lerp(b, f) - Vector3(0, 4.0 * sag * f * (1.0 - f), 0)
-		var plan: Array[Callable] = []   # what it is made of: drawn all at once, on another thread
-		var lens := SurfaceTool.new()
-		lens.begin(Mesh.PRIMITIVE_TRIANGLES)
-		lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		var beat := Wind.phase("%d wire %d" % [site.id, wi])
+		# 1 in the middle of the wire and 0 at its poles.
+		var give := func(u: float) -> float: return 4.0 * u / length * (1.0 - u / length)
+		var parts: Array[Array] = []     # what it is made of, by what hangs together: [what draws it, its lenses, where it hangs]
+		var strand: Array[Callable] = []
 		var pts: Array = []
 		var rs: Array = []
 		for i in 17:
 			pts.append(wire.call(length * i / 16.0))
 			rs.append(0.011)
-		plan.append(Hardware.tube.bind("cable", pts, rs, 6))
-		var n := 0
+		strand.append(Hardware.tube.bind("cable", pts, rs, 6))
+		var on_it := func(v: Vector3) -> Array:
+			return [v, 0.0, Vector4(give.call(clampf((v - a).dot((b - a) / length), 0.0, length)), 0.0, beat, beat)]
+		parts.append([strand, null, on_it])
+		var heads := PackedVector3Array()
 		for hi in d.heads.size():
 			var q: Dictionary = d.heads[hi]
 			if q.mount != "span" or int(q.span) != wi:
@@ -541,31 +594,97 @@ func _spans() -> void:
 			var on: Vector3 = wire.call(float(q.u))
 			var fwd := Vector3(q.h[0], 0, q.h[1])
 			var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
-			frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hi, 0.0)) + _rng.randf_range(-0.05, 0.05))
+			frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hi, 0.0)) + HeadSwap.off(site, hi) + _rng.randf_range(-0.05, 0.05))
 			var spots := Hardware.layout(q.type)
 			var look := _look.duplicate()
 			_as_it_is(look, hi)
 			look.steel = "galv"
-			plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], 0.0))
+			var plan: Array[Callable] = []
+			var lens := SurfaceTool.new()
+			lens.begin(Mesh.PRIMITIVE_TRIANGLES)
+			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+			if HeadSwap.gone(site, hi):
+				lens = null
+			else:
+				plan.append(Hardware.head.bind(lens, frame, HeadSwap.type_at(site, hi), look, site.head_lamps[hi][0], 0.0))
 			plan.append(Hardware.tube.bind(_look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8))
 			plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06)))
+			var bounce: float = give.call(float(q.u))
+			# Tied together they swing together, and least by the poles.
+			var how := Vector4(bounce, Wind.TIED * bounce, beat, beat) if tied else Vector4(bounce, 1.0, Wind.phase("%d swing %d" % [site.id, hi]), beat)
+			parts.append([plan, lens, [on, DROP if tied else on.y - frame.origin.y, how]])
 			head_at[hi] = frame.origin
+			heads.append(frame.origin)
 			_head_use(self, hi, frame, fwd)
-			n += 1
-		# A light tether keeps the heads from swinging.
-		if n > 0:
+		if tied and not heads.is_empty():
+			var line: Array[Callable] = []
 			var t0 := Vector3(a.x, site.at.y + 5.25, a.z)
 			var t1 := Vector3(b.x, site.at.y + 5.25, b.z)
-			plan.append(Hardware.tube.bind("cable", [t0, (t0 + t1) / 2.0 - Vector3(0, 0.12, 0), t1], [0.004, 0.004, 0.004], 5))
+			var low: Array = []
+			var thin: Array = []
+			for i in 13:
+				var f := i / 12.0
+				low.append(t0.lerp(t1, f) - Vector3(0, 0.48 * f * (1.0 - f), 0))
+				thin.append(0.004)
+			line.append(Hardware.tube.bind("cable", low, thin, 5))
+			var below := func(v: Vector3) -> Array:
+				var u := clampf(((v - a) * Vector3(1, 0, 1)).dot((b - a) / length), 0.0, length)
+				var g: float = give.call(u)
+				return [wire.call(u), DROP, Vector4(g, Wind.TIED * g, beat, beat)]
+			parts.append([line, null, below])
 		await _breath()
 		var root := Node3D.new()
 		add_child(root)
+		var part := "wire%d" % wi
+		var made: Array[Callable] = []
+		for q: Array in parts:
+			made.append_array(q[0])
+		if not _again(part, made):
+			var out := []
+			var lit := []
+			if _hurry:
+				_draw_span(parts, out, lit)
+			else:
+				_task = WorkerThreadPool.add_task(First.of("signal", _draw_span.bind(parts, out, lit)))
+				_waits = true
+				await _go_on
+			_kept[part][1] = Hardware.mesh_of(out)
+			if not lit.is_empty():
+				var m := ArrayMesh.new()
+				m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lit, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | (Wind.FORMAT if Wind.on else 0))
+				_kept[part][2] = m
 		var mi := MeshInstance3D.new()
-		mi.mesh = await _drawn(plan)
+		mi.mesh = _kept[part][1]
 		root.add_child(mi)
+		Wind.watch(mi, heads)
 		await _breath()
-		if n > 0:
-			_add_lenses(root, lens)
+		if _kept[part][2]:
+			Wind.watch(_show_lenses(root, _kept[part][2]), heads)
+
+
+const DROP := 2.0                        # of heads that are tied together, for how long they take to swing
+
+## The meshes of a span: everything on it knows from where it hangs. The lenses are one list of arrays.
+static func _draw_span(parts: Array[Array], out: Array, lit: Array) -> void:
+	var lists := []
+	for p: Array in parts:
+		var kit := {}
+		for c: Callable in p[0]:
+			c.call(kit)
+		var all := Hardware.surfaces(kit)
+		lists.append(Wind.strung(all, p[2]) if p[2] is Callable else Wind.hung(all, p[2][0], p[2][1], p[2][2]))
+		if p[1] == null:
+			continue
+		var a: Array = (p[1] as SurfaceTool).commit_to_arrays()
+		if Wind.on:
+			Wind.stamp(a, p[2][0], p[2][1], p[2][2])
+		if lit.is_empty():
+			lit.append_array(a)
+		else:
+			for i in a.size():
+				if lit[i] != null:
+					lit[i].append_array(a[i])
+	out.append_array(Hardware.joined(lists))
 
 
 ## Shows what is lit now. Call after the site has ticked.
@@ -637,13 +756,16 @@ func update() -> void:
 		_boards[i][2].visible = dark and not out and GameState.help > 0
 		_boards[i][1].collision_layer = Usable.LAYER if out or dark else 0
 	var changed := false
-	if _calm != GameState.reduce_flashing:
+	# In a game for two the other one may have broken or mended it.
+	if _calm != GameState.reduce_flashing or _losing != site.losing:
 		_lamp_kinds()
 	# Near by a bulb comes on and goes out smoothly, and farther off in the steps of the signal itself.
 	var near := GameState.quality > 0 and is_inside_tree() and GameState.player != null and GameState.player.global_position.distance_squared_to(site.at) < 90.0 * 90.0
 	if not near:
 		_fades.clear()
 	for i in mini(site.lamps.size(), MAX):
+		if site.lamps[i].bad != _wrong[i]:
+			_lamp_kinds()
 		var v := 1.0 if site.lit(i) else 0.0
 		var full := 0.3 if site.lamps[i].bad == "dim" else 1.0
 		_lit[i] = v * full
@@ -711,7 +833,10 @@ func is_bulb(i: int) -> bool:
 ## Tells the lenses what is behind them. Call it when a lamp has been changed or goes bad in part.
 func _lamp_kinds() -> void:
 	_calm = GameState.reduce_flashing
+	_losing = site.losing.duplicate()
+	_wrong.clear()
 	for i in mini(site.lamps.size(), MAX):
+		_wrong.append(site.lamps[i].bad)
 		_kind[i] = LampKind.code(site, i, _calm)
 	_mat.set_shader_parameter("kind", _kind)
 
@@ -741,6 +866,8 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 				GameState.truck.raise(head_at[hi], -fwd, site)
 			else:
 				GameState.truck.fall_short(head_at[hi])
+	if not rides and _swap_use(root, u, hi, frame, name_):
+		return
 	if absf(site.turned.get(hi, 0.0)) > 0.01:
 		u.label = name_ + ", turned out of line"
 		u.second_hint = func() -> String: return "Aim it again" if not GameState.player.perch.is_empty() else ""
@@ -754,7 +881,7 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 			GameState.remake.emit(site)
 		# The whole face is the head until it is straight. Its lenses would be in the way.
 		return
-	var spots := Hardware.layout(q.type)
+	var spots := Hardware.layout(HeadSwap.type_at(site, hi))
 	for s in spots.size():
 		var i: int = site.head_lamps[hi][s]
 		var m := Usable.make(root, frame * Vector3(-spots[s].x, spots[s].y, -0.03), Vector3(0.31, 0.31, 0.09) if not rides else Vector3(0.24, spots[0].y * 0.94, 0.09), "")
@@ -762,6 +889,137 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 		m.reach = 2.2 if not rides else 2.8
 		m.fallback = u
 		_module(m, i)
+
+
+## A head that is broken, off its bracket or new and not done yet: what the next hand on it does. False where it is like any
+## other. `h` as in HeadSwap.
+func _swap_use(root: Node3D, u: Usable, h: int, frame: Transform3D, name_: String) -> bool:
+	var left := HeadSwap.wrong(site, h)
+	if not site.broken.has(h) and left.is_empty():
+		return false
+	var up := func() -> bool: return h < 0 or not GameState.player.perch.is_empty()
+	var note := func() -> void:
+		var r := HeadSwap.describe(HeadSwap.right(site, h))
+		GameState.deed.emit("noted", site, r)
+		GameState.toast.emit("You write down what goes here: %s." % r, "info")
+	if h < 0:
+		u.hint = "Write down what kind it is"
+		u.act = note
+	var stage: int = site.broken[h].stage if site.broken.has(h) else -1
+	var again := HeadSwap.misfit(site, h)
+	if stage == HeadSwap.HUNG:
+		u.label = name_ + ", " + str(HeadSwap.HURT.get(site.broken[h].what, "wires off"))
+	elif stage == HeadSwap.LOOSE:
+		u.label = name_ + ", wires off"
+	elif stage == HeadSwap.GONE:
+		u.label = "Empty bracket"
+	else:
+		u.label = name_ + (", not the right one" if again else ", not aimed yet" if absf(HeadSwap.off(site, h)) > 0.01 else ", wires not right yet")
+	u.hold = 2.5
+	u.second_hint = func() -> String:
+		if not up.call():
+			return "Write down what kind it is"
+		if stage == HeadSwap.HUNG or stage < 0 and again:
+			return "Take its wires off"
+		if stage == HeadSwap.LOOSE:
+			return "Unbolt it and lower it to the truck"
+		if stage == HeadSwap.GONE:
+			return "Hang the new head" if _spare() >= 0 else "Needs a new head from the truck"
+		return "Aim it and tighten the bolts" if absf(HeadSwap.off(site, h)) > 0.01 else ""
+	u.second = func() -> void:
+		if not up.call():
+			note.call()
+			return
+		if stage == HeadSwap.HUNG or stage < 0 and again:
+			_shock(h, u)
+			HeadSwap.unwire(site, h)
+			GameState.deed.emit("unwired", site, h)
+		elif stage == HeadSwap.LOOSE:
+			var part: String = HeadSwap.PARTS[HeadSwap.type_at(site, h)]
+			if site.fresh.has(h):
+				Kit.give_back(part)
+				GameState.toast.emit("That one goes back on the truck. Ask for the right one.", "info")
+			else:
+				GameState.toast.emit("The old head is down on the truck.", "good")
+			HeadSwap.lower(site, h)
+			GameState.deed.emit("pulled", site, [part, "Signal head", {"broken": true}])
+		elif stage == HeadSwap.GONE:
+			var i := _spare()
+			if i < 0:
+				GameState.toast.emit("You need a new head from the truck.", "warn")
+				return
+			var type: String = Kit.carried[i].type
+			var q := HeadSwap.clean(Kit.carried[i].get("spec"), HeadSwap.type_of(type))
+			var no := HeadSwap.refuses(site, h, q)
+			if no != "":
+				GameState.toast.emit(no, "warn")
+				return
+			Kit.chosen = i
+			var got := Kit.draw(type)
+			HeadSwap.hang(site, h, q)
+			GameState.deed.emit("fitted", site, [type, Kit.PARTS[type][0], got])
+			GameState.toast.emit("It's on the bracket. Now its wires, then aim it.", "good")
+		elif absf(HeadSwap.off(site, h)) > 0.01:
+			HeadSwap.aim(site, h)
+			GameState.deed.emit("aimed", site, h)
+			GameState.toast.emit("Head aimed and tightened.", "good")
+		else:
+			return
+		_noise("unplug" if stage == HeadSwap.HUNG else "wrench", u.global_position)
+		GameState.remake.emit(site)
+	if stage < 0 and not again and not site.fresh[h].wires.is_empty():
+		_wire_use(root, u, h, frame)
+	return true
+
+
+## The new head among what is carried: the one in the hand first.
+func _spare() -> int:
+	var l := range(Kit.carried.size()).filter(func(i: int) -> bool: return Kit.carried[i].new and HeadSwap.type_of(Kit.carried[i].type) != "")
+	return -1 if l.is_empty() else (Kit.chosen if Kit.chosen in l else l[0])
+
+
+func _shock(h: int, u: Usable) -> void:
+	if HeadSwap.live(site, h):
+		GameState.deed.emit("live_wire", site, h)
+		GameState.toast.emit("Those wires were live at 120 V. In the cabinet, switch to flash and lift them first.", "danger")
+		_noise("zap", u.global_position)
+
+
+## The lights of a new head, each with a place for its wire.
+func _wire_use(root: Node3D, u: Usable, h: int, frame: Transform3D) -> void:
+	var spots: Array[Vector2] = [Vector2(0, 0.11), Vector2(0, -0.11)]
+	if h >= 0:
+		spots = Hardware.layout(HeadSwap.type_at(site, h))
+	for k in spots.size():
+		var m := Usable.make(root, frame * Vector3(-spots[k].x, spots[k].y, -0.03), Vector3(0.31, 0.31, 0.09) if h >= 0 else Vector3(0.44, 0.2, 0.09), "")
+		m.basis = frame.basis
+		m.reach = 2.2 if h >= 0 else 3.0
+		m.fallback = u
+		m.hold = 1.0
+		uses["mod:%d" % HeadSwap.lamps(site, h)[k]] = m
+		var on := func() -> int: return site.fresh[h].wires[k] if site.fresh.has(h) and k < site.fresh[h].wires.size() else -1
+		m.label = func() -> String:
+			var at: String = "Light %d from the top" % (k + 1) if h >= 0 else ["Terminal for the hand", "Terminal for the walking person"][k]
+			return at + (", no wire yet" if on.call() < 0 else ", on the %s wire" % HeadSwap.wire(site, h, on.call()))
+		m.hint = func() -> String: return "Pick another wire" if on.call() < 0 and HeadSwap.spare_wires(site, h).size() > 1 else ""
+		m.act = func() -> void:
+			if on.call() < 0:
+				HeadSwap.next_wire(site, h)
+		m.second_hint = func() -> String: return "Take that wire off" if on.call() >= 0 else ("Join the %s wire" % HeadSwap.wire(site, h, HeadSwap.held(site, h)) if HeadSwap.held(site, h) >= 0 else "")
+		m.second = func() -> void:
+			if not site.fresh.has(h) or k >= site.fresh[h].wires.size():
+				return
+			_shock(h, m)
+			if on.call() >= 0:
+				HeadSwap.take_off(site, h, k)
+				GameState.deed.emit("unjoined", site, h)
+			else:
+				HeadSwap.join(site, h, k)
+				GameState.deed.emit("joined", site, h)
+			_noise("unplug", m.global_position)
+			update()
+			if site.fresh[h].wires.is_empty():
+				GameState.remake.emit(site)
 
 
 ## Where something is, for the walk-through: a name from `uses`, "pole:<n>", or "near" for the nearest head.
@@ -795,17 +1053,19 @@ func _module(m: Usable, i: int) -> void:
 	var type := site.part_of(i)
 	var name_: String = Kit.PARTS[type][0]
 	m.part = type
-	m.hold = 1.2
 	uses["mod:%d" % i] = m
+	# A bulb comes out with its mirror and its lens, and goes in the scrap. An LED takes the place of all three.
+	var old := func() -> bool: return LampKind.of(site, i) == LampKind.BULB
+	m.hold = 2.2 if old.call() else 1.2
 	# The hand and the walking person are one module: either can fail, and both are changed.
 	var twin: int = i + 1 if site.lamps[i].head < 0 else -1
 	if twin >= 0:
 		uses["mod:%d" % twin] = m
-	m.label = func() -> String: return (name_ if not is_bulb(i) else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, "") if twin < 0 or site.lamps[i].bad == site.lamps[twin].bad else "")
+	m.label = func() -> String: return (name_ if not is_bulb(i) else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim", "few": ", some LEDs out", "part": ", partly dark"}.get(site.lamps[i].bad, "") if twin < 0 or site.lamps[i].bad == site.lamps[twin].bad else "")
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
-			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
-		return "Take the module out"
+			return ("Connect its two wires and fit the %s" if old.call() else "Fit the %s") % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
+		return "Take out the bulb, mirror and lens" if old.call() else "Take the module out"
 	m.second = func() -> void:
 		var l := site.lamps[i]
 		if l.bad == "out":
@@ -817,15 +1077,20 @@ func _module(m: Usable, i: int) -> void:
 			if twin >= 0:
 				site.lamps[twin].bad = str(got.bad.get("person", l.bad))
 			# What comes from the truck is an LED, also where a bulb was.
-			for k: int in [i, twin] if twin >= 0 else [i]:
-				site.leds[k] = true
+			# One that was only taken out and goes back in is what it was.
+			if got.new or old.call():
+				for k: int in [i, twin] if twin >= 0 else [i]:
+					site.leds[k] = true
+			m.hold = 1.2
 			_lamp_kinds()
 			GameState.deed.emit("fitted", site, [type, name_, got])
 		else:
 			var bad := {} if l.bad == "" else {"lamp": l.bad}
 			if twin >= 0 and site.lamps[twin].bad != l.bad:
 				bad = {"lamp": l.bad, "person": site.lamps[twin].bad}
-			if not Kit.take_out(type, bad):
+			if old.call():
+				bad.bulb = true
+			elif not Kit.take_out(type, bad):
 				GameState.toast.emit("Your hands are full. Put something back in the truck first.", "warn")
 				return
 			l.bad = "out"
@@ -995,6 +1260,13 @@ func evp_head(q: int) -> int:
 
 
 func _ped_use(root: Node3D, pj: int, frame: Transform3D) -> void:
+	if site.broken.has(-1 - pj) or not HeadSwap.wrong(site, -1 - pj).is_empty():
+		var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.49, 0.48, 0.2), "")
+		u.basis = frame.basis
+		u.reach = 3.0
+		uses["ped:%d" % pj] = u
+		_swap_use(root, u, -1 - pj, frame, "Walk signal")
+		return
 	var m := Usable.make(root, frame * Vector3(0, 0, 0.07), Vector3(0.49, 0.48, 0.25), "")
 	m.basis = frame.basis
 	m.reach = 3.0
