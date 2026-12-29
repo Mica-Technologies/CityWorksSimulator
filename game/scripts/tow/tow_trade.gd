@@ -644,7 +644,7 @@ func _drive_off(at: Vector3, far_ := 9.0) -> void:
 func _uncase(q: Dictionary) -> void:
 	var at: Transform3D = q.at
 	var wr := _car(q.kind, at.origin, -at.basis.z)
-	wr.view.set_instance_color(0, q.paint)
+	wr.painted(q.paint)
 	wr.global_transform = at
 	wr.bend(q.bends)
 	var c := _take(wr, q.papers.goal)
@@ -924,7 +924,7 @@ func _as_told(wr: Wreck) -> void:
 	var at: Vector3 = active.car.at
 	at.y = game.main.world.ground(at, at.y - 1.0, at.y + 2.0) + 0.05
 	wr.global_transform = Transform3D(Basis.looking_at(active.car.way), at)
-	wr.view.set_instance_color(0, active.car.paint)
+	wr.painted(active.car.paint)
 	game.enforcement.street.take(str(active.car.plate))
 	_tell_caller("hooked")
 
@@ -942,10 +942,10 @@ func _take(w: Wreck, goal: String) -> Casualty:
 	cases.append(c)
 	# What drives by moves as it is told, and nothing stops it: one that cuts the corner would shove the car off its line.
 	game.main.traffic.let_be(w)
-	var i := Vehicles.PAINT.find(w.view.get_instance_color(0))
+	var i := Vehicles.PAINT.find(w.paint)
 	var colour := 0
 	for k in Vehicles.PAINT.size():
-		if Vector3(Vehicles.PAINT[k].r, Vehicles.PAINT[k].g, Vehicles.PAINT[k].b).distance_to(Vector3(w.view.get_instance_color(0).r, w.view.get_instance_color(0).g, w.view.get_instance_color(0).b)) < 0.01:
+		if Vector3(Vehicles.PAINT[k].r, Vehicles.PAINT[k].g, Vehicles.PAINT[k].b).distance_to(Vector3(w.paint.r, w.paint.g, w.paint.b)) < 0.01:
 			colour = k
 			break
 	papers[c] = {"plate": active.car.plate if active.has("car") and active.car.plate != "" else _plate(), "vin": _vin(), "seen": {}, "goal": goal, "colour": COLOURS[colour if i < 0 else i], "paint": Vehicles.PAINT[colour if i < 0 else i], "keys": active.kind not in ["illegal", "bike", "blocking"], "stored": false}

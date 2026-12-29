@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/dpw_hopper.gdshader" id="1_04tr1"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_04tr1")
+shader_parameter/h_origin = null
+shader_parameter/h_basis = null
+shader_parameter/h_blade = null
+shader_parameter/h_trough = null
+shader_parameter/h_box = null
+shader_parameter/h_ram = null
+shader_parameter/h_rear = null
+shader_parameter/h_push = null

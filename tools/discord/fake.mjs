@@ -3,11 +3,12 @@
 // where: a folder, or on Windows how the pipe's name begins. The game looks there with --discord-at=<where>.
 // log: gets a line of JSON for each message: {op, body, raw}, raw in hexadecimal. It begins with {"op":"ready"}.
 //   --refuse   knows no application, and says so
+//   --deaf     takes the call and says nothing
 //   --ping     asks after the game before each answer
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-const [where, log] = process.argv.slice(2).filter((a) => !a.startsWith('--')), refuse = process.argv.includes('--refuse'), ping = process.argv.includes('--ping');
+const [where, log] = process.argv.slice(2).filter((a) => !a.startsWith('--')), refuse = process.argv.includes('--refuse'), deaf = process.argv.includes('--deaf'), ping = process.argv.includes('--ping');
 const at = process.platform === 'win32' ? `\\\\.\\pipe\\${where}discord-ipc-0` : path.join(where, 'discord-ipc-0');
 const note = (what) => fs.appendFileSync(log, JSON.stringify(what) + '\n');
 const frame = (op, what) => {
@@ -27,7 +28,7 @@ net.createServer((s) => {
 			const op = had.readUInt32LE(0), raw = had.subarray(0, 8 + had.readUInt32LE(4)), body = JSON.parse(raw.subarray(8));
 			had = had.subarray(raw.length);
 			note({ op, body, raw: raw.toString('hex') });
-			if (op === 4) continue;
+			if (op === 4 || deaf) continue;
 			if (ping) s.write(frame(3, { asked: true }));
 			if (op === 0 && refuse) { s.end(frame(2, { code: 4000, message: 'Invalid Client ID' })); continue; }
 			if (op === 0) s.write(frame(1, { cmd: 'DISPATCH', evt: 'READY', data: { v: 1 }, nonce: null }));

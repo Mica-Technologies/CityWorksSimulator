@@ -56,6 +56,7 @@ class Car:
 	var lit := -1                  # the step in which its lamps were last seen to
 	var lamps := Color(0, 0, 0, 0)  # headlights, brake lights, left and right blinker
 	var back := 0.0                 # how far it still means to back up, from nose to nose with somebody
+	var wheels := Rolling.new()     # how far round they have come, as it is drawn
 	var looked := false            # a bus that has stopped, looked and listened
 
 	func _init() -> void:
@@ -209,7 +210,7 @@ func setup(n: Dictionary, s: Signals) -> void:
 		l.spot_range = 45.0
 		l.spot_angle = 34.0
 		l.spot_angle_attenuation = 1.6
-		l.light_energy = 11.0
+		Headlamps.lit(l, false)
 		l.light_color = Color(1.0, 0.95, 0.86)
 		l.visible = false
 		add_child(l)
@@ -442,9 +443,11 @@ func populate() -> void:
 		if cars.size() >= wanted():
 			break
 		_spawn(0.0)
+		Boot.breathe()
 	riders.populate()
 	for i in 90:
 		_step()
+		Boot.breathe()
 	_draw(1.0)
 
 
@@ -2760,7 +2763,7 @@ func _in_player(at: Transform3D, size: Vector3) -> float:
 func _draw(f: float) -> void:
 	_part = f
 	_view.begin(focus)
-	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
+	var dark := GameState.night > 0.3 or GameState.mist > 0.2 or (signals and GameState.night > 0.05)
 	# Those within 90 metres: how far, so that they can be put in order, and then where each stands.
 	var order := PackedVector2Array()
 	var near: Array[Car] = []
@@ -2776,7 +2779,7 @@ func _draw(f: float) -> void:
 			c.lit = _steps
 			_light(c)
 		c.lamps.r = 1.0 if dark else 0.0
-		_view.add(c.kind, at, c.paint, c.lamps)
+		_view.add(c.kind, at, c.paint, c.lamps, c.wheels)
 		if far < 8100.0:
 			order.append(Vector2(far, near.size()))
 			near.append(c)

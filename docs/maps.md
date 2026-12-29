@@ -152,6 +152,8 @@ itself; then it is what `PushButtons.SHARES` has. The numbers are shares, and ne
 ```js
 crosswalks: {
 	heads: { bare: 60, hood: 40, crate: 0 },   // before the pedestrian heads: nothing, a short hood, a lattice of slats
+	mounts: { left: 26, right: 26, front: 22, clamp: 26 },   // where those hang on their poles: see HeadMounts
+	tops: 35,                                  // of a hundred signals, those with heads standing on their pedestals
 	old: { dome: 1 },                          // buttons by the age of the signal, old, middle and new
 	middle: { flat: 55, large: 45 },
 	new: { large: 20, drop: 50, slab: 30 },    // `drop` and `slab` speak

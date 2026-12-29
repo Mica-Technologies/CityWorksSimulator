@@ -460,7 +460,7 @@ func _weather(v: VBoxContainer) -> void:
 	_title(v, "Weather")
 	var sky: SkyDome = game.main.sky
 	var c := _card(v)
-	c.add_child(UI.label("Snow" if sky.snowing > 0.0 else "Drizzle" if sky.drizzling() else ["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
+	c.add_child(UI.label("Snow" if sky.snowing > 0.0 else "Drizzle" if sky.drizzling() else "Fog" if GameState.mist > 0.2 else ["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
 	_say(c, "%s, now" % game.main.map.name, 17, UI.MUTED)
 	if game.roaming:
 		(game.crew.pages as RoamPages).sky(_scroll(v), _roam_say, _roam_press)

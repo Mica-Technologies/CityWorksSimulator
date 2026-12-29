@@ -25,6 +25,7 @@ func setup(g: Game) -> void:
 	if not ready_:
 		return
 	for s in net.sites:
+		Boot.breathe()
 		var a := CellArt.stand(net as CellNet, s.id)
 		add_child(a)
 		sites[s.id] = a

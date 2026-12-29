@@ -128,9 +128,7 @@ func lamp(x: float, z: float, y: float, yaw: float) -> void:
 	put(x, z, yaw, y)
 	k.box("dark", Vector3(-0.17, -0.10, -0.32), Vector3(0.17, 0.12, -0.10), 0.02)
 	k.box("collar", Vector3(-0.14, -0.105, -0.30), Vector3(0.14, -0.098, -0.14), 0.0)
-	var holder := Node3D.new()
-	holder.add_to_group("street_light")
-	holder.visible = GameState.night > 0.05
+	var holder := World.street_lamps()
 	var l := SpotLight3D.new()
 	l.position = place.at(0, 0, 0) + k.at * Vector3(0, -0.12, -0.35)
 	l.rotation = Vector3(deg_to_rad(-52.0), deg_to_rad(yaw), 0)
@@ -149,6 +147,7 @@ func lamp(x: float, z: float, y: float, yaw: float) -> void:
 
 ## Gives the picture its share while a building goes up beside the player. False: the building is gone.
 func breathe() -> bool:
+	Boot.breathe()
 	if place.builder.patient and Time.get_ticks_usec() - _since > 3500:
 		await root.get_tree().process_frame
 		_since = Time.get_ticks_usec()

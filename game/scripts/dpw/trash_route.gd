@@ -154,6 +154,19 @@ static func houses(world_: Node3D, key: Vector2i) -> Array:
 	return out
 
 
+## What stands within `far` of a place: [[where, half its width, name]].
+static func standing(world_: Node3D, at: Vector2, far: float) -> Array:
+	_index(world_.net, world_.info.get("id", world_.info.dir))
+	var out := []
+	var keys := {}
+	for q: Vector2 in [Vector2(-far, -far), Vector2(far, -far), Vector2(-far, far), Vector2(far, far)]:
+		keys[world_.key_at(Vector3(at.x + q.x, 0, at.y + q.y))] = true
+	for key: Vector2i in keys:
+		houses(world_, key)
+		out.append_array(_things[key].filter(func(q: Array) -> bool: return (q[0] as Vector2).distance_to(at) < far))
+	return out
+
+
 func _on_edge(e: int, side: float) -> Array:
 	var ed: Dictionary = net.edges[e]
 	var keys := {}

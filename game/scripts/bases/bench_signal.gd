@@ -9,7 +9,7 @@ const RED := 11.0
 
 var stage: Stage
 var bench: TestBench
-var _mat := ShaderMaterial.new()
+var _mat := Hardware.lenses_of()
 var _t := 0.0
 var _last := -1
 var _lit := PackedFloat32Array()
@@ -23,7 +23,6 @@ func setup(s: Stage, face: Transform3D, ped: Transform3D) -> BenchSignal:
 	_digits.resize(160)
 	var bulb := PackedFloat32Array()
 	bulb.resize(160)
-	_mat.shader = load("res://shaders/lens.gdshader")
 	_mat.set_shader_parameter("bulb", bulb)
 	var spare := {}
 	var lens := SurfaceTool.new()

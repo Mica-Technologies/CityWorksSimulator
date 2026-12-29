@@ -1,6 +1,7 @@
 # Sound
 
-Nearly every sound is made in code when it is first needed. The radio's voices are recordings (`tools/voice`). All of them
+Most sounds are made in code when they are first needed. The radio's voices are recordings (`tools/voice`), and so are
+engines, footsteps, saws, water, thunder and what crashes and breaks (see "Recordings" below). All of them
 are leveled in one place, so none has to be turned up or down where it is played.
 
 ## How loud things are
@@ -37,6 +38,23 @@ here.
 
 `volume_db` is for making a sound quieter than its tier: far from its work, or idling. The test fails if the code sets one
 above 0. A sound placed in the world grows no louder than its tier, however close the ear is.
+
+## Recordings
+
+[`game/data/recordings.json`](../game/data/recordings.json) lists them: `from` says where each is from, who recorded it and
+under which license, and `cuts` which stretch of it each sound is. All are in the public domain (CC0), and nothing else goes
+in. The Credits page in the game is made from the same list, so whoever is in it is thanked there.
+
+`tools/sounds/build.mjs` cuts them out of the originals, joins the ends of those that go on, and brings each to the level of
+its tier. So a recording has 0 for its gain in `loudness.json`, and `--set` leaves it alone. To add one:
+
+1. Read its page. The license has to be CC0, and it has to be the uploader's own: something cut from a video is not.
+2. Put the original in `.tmp/originals` under its number, and add it to `from` and `cuts`. `--steady=<number>` finds where it
+   is the most even, for a loop.
+3. Give the sound a tier, run the tool, and set `compress/mode=0` in the new `.import` file: the sound test reads samples.
+
+An engine is two recordings that play at once, one idling and one at work (`Motor`). How hard it works says how much of each
+is heard. The exact tones stay made in code: walk signals, alarms, beepers, sirens.
 
 ## The net under it
 

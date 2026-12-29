@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/brushed.gdshader" id="1_xfc3p"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_xfc3p")
+shader_parameter/color = null

@@ -11,19 +11,27 @@ enum {HELLO, FRAME, CLOSE, PING, PONG}
 const PIPES := 10                    # Discord takes the first of discord-ipc-0 to 9 that is free
 const LONGEST := 1 << 20             # a longer answer is not one of Discord's
 const PATIENCE := 3000               # milliseconds for an answer
+const DEAF := 12000                  # milliseconds after which one that has not answered is given up
 const WRONG_ID := 4000               # Discord knows no application by this id
 
 var id := ""
 var at := ""                         # where to look instead, for the tests: a folder, or on Windows how the pipe's name begins
 var up := false                      # there is a Discord, and it has let us in
 var loud := false                    # prints what Discord answers, for a try by hand
+var patience := PATIENCE
+var give_up := DEAF
+var deaf := {}                       # places where somebody listens and never answers -> when to try them again
+var silent := false                  # somebody was there the last time, and gave no answer
 var refused := false                 # it does not know the id: asking again would not help
+static var _left: Array[DiscordLine] = []       # those that still wait: a thread must not lose what it works on
 var _want := {}                      # the activity, {} for none
 var _turn := 0                       # counts them
 var _stop := false
 var _thread: Thread
 var _lock := Mutex.new()
 var _wake := Semaphore.new()
+var _asked := 0                      # when the thread began to talk to somebody, 0 while it does not
+var _asked_at := ""                  # and where
 # Used by the thread only.
 var _end: End
 var _told := -1
@@ -49,8 +57,44 @@ func knock() -> void:
 	_wake.post()
 
 
+## Somebody took the call and says nothing. On Windows the thread cannot stop waiting for them by itself.
+func stuck() -> bool:
+	return _asked > 0 and Time.get_ticks_msec() - _asked > give_up
+
+
+## Another line that says the same and leaves out where this one got no answer. This one is left to wait.
+func anew() -> DiscordLine:
+	var l := DiscordLine.new()
+	l.id = id
+	l.at = at
+	l.loud = loud
+	l.patience = patience
+	l.deaf = deaf.duplicate()
+	l.deaf[_asked_at] = Time.get_ticks_msec() + 60000 * (_left.size() + 1)      # each try can cost a thread, so ever fewer
+	l.silent = true
+	_lock.lock()
+	_stop = true
+	l._want = _want
+	l._turn = _turn
+	_lock.unlock()
+	_left.append(self)
+	_wake.post()
+	return l
+
+
+## Lets go of those that have been answered after all.
+static func sweep() -> void:
+	for l: DiscordLine in _left.duplicate():
+		if l._thread == null or not l._thread.is_alive():
+			if l._thread:
+				l._thread.wait_to_finish()
+				l._thread = null
+			_left.erase(l)
+
+
 ## Takes the activity away and hangs up. A Discord that has stopped answering does not hold up the player who leaves.
 func stop(wait := 500) -> void:
+	sweep()
 	_lock.lock()
 	_stop = true
 	_lock.unlock()
@@ -132,17 +176,28 @@ func _run() -> void:
 				_end.write(activity({}, turn + 1, OS.get_process_id()))
 			_hang_up()
 			return
-		if refused or (_end == null and not _call()):
+		if refused:
+			continue
+		_asked = Time.get_ticks_msec()
+		if _end == null and not _call():
+			_asked = 0
 			continue
 		var fine := _ask(activity(want, turn, OS.get_process_id())) if _told != turn else _ask(frame(PING, {}))
 		if fine:
 			_told = turn
 		else:
 			_hang_up()
+		_asked = 0
 
 
 func _call() -> bool:
+	var quiet := not deaf.is_empty()
 	for p in places(at):
+		if deaf.get(p, 0) > Time.get_ticks_msec():
+			continue
+		deaf.erase(p)
+		_asked_at = p
+		_asked = Time.get_ticks_msec()
 		var end: End = PipeEnd.new() if OS.get_name() == "Windows" else SocketEnd.new()
 		end.owner = self
 		if OS.get_name() != "Windows":
@@ -157,10 +212,13 @@ func _call() -> bool:
 		_told = -1
 		if _ask(hello(id)):
 			up = true
+			silent = false
 			return true
+		quiet = true
 		_hang_up()
 		if refused:
 			return false
+	silent = quiet
 	return false
 
 
@@ -233,7 +291,7 @@ class SocketEnd extends End:
 		var out := PackedByteArray()
 		var t := Time.get_ticks_msec()
 		# An answer that is on its way is still heard when the player leaves, so that the goodbye can follow it.
-		while out.size() < n and Time.get_ticks_msec() - t < (300 if owner._stop else PATIENCE):
+		while out.size() < n and Time.get_ticks_msec() - t < (300 if owner._stop else owner.patience):
 			_s.poll()
 			if _s.get_status() != StreamPeerSocket.STATUS_CONNECTED:
 				break

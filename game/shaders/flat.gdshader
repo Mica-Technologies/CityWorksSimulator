@@ -1,6 +1,8 @@
 shader_type spatial;
 // Colour from the vertices: uv = red, green; uv2 = blue, roughness (2 + roughness: the instance's
-// own colour, drawn as lap siding on walls; 4 + roughness: roof tiles; 6 + roughness: blocks of the instance's colour).
+// own colour, drawn as lap siding on walls; 4 + roughness: roof tiles; 6 + roughness: blocks of the instance's colour;
+// 8 + roughness: bare galvanized steel; 10 and 12 + roughness: weathered wood, its grain upright or along x; 14 + roughness:
+// asphalt shingles). See `made` in tools/world/mesh.mjs.
 #include "common.gdshaderinc"
 uniform bool siding = false;
 uniform bool plaster = false;     // walls of the instance's color are plaster, not boards
@@ -8,7 +10,11 @@ varying vec3 wp;
 varying vec3 wn;
 varying vec4 tint;
 varying flat float lit;
+varying vec3 own;          // in the model's own space, for what goes along with it
+varying vec3 own_n;
 void vertex() {
+	own = VERTEX;
+	own_n = NORMAL;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	tint = COLOR;
@@ -22,7 +28,41 @@ void vertex() {
 void fragment() {
 	vec3 col = vec3(UV, UV2.x);
 	float rough = UV2.y;
-	if (rough > 5.5) {
+	float metal = 0.0;
+	if (rough > 13.5) {
+		// Shingles in courses up the slope, each a little lighter or darker, with the shadow of the one above on it.
+		rough -= 14.0;
+		vec3 n = normalize(wn);
+		vec2 down = length(n.xz) > 0.02 ? normalize(n.xz) : vec2(0.0, 1.0);
+		vec2 q = vec2(dot(wp.xz, vec2(-down.y, down.x)) / 0.305, dot(wp.xz, down) / max(n.y, 0.3) / 0.143);
+		q.x += 0.5 * mod(floor(q.y), 2.0);
+		float sharp = smoothstep(0.075, 0.018, max(fwidth(q.x) * 0.305, fwidth(q.y) * 0.143));
+		float lap = fract(q.y);
+		float slot = smoothstep(0.475, 0.492, abs(fract(q.x) - 0.5));
+		col *= mix(0.97, (0.80 + 0.42 * hash(floor(q))) * (1.0 - 0.42 * max(smoothstep(0.88, 0.98, lap), slot * step(lap, 0.9))), sharp);
+		col *= 0.86 + 0.28 * texture(noise_tex, wp.xz * 0.09).r;
+	} else if (rough > 9.5) {
+		// Wood that has stood in the weather: gray streaks along the grain, and checks where it has dried open.
+		bool lying = rough > 11.5;
+		rough -= lying ? 12.0 : 10.0;
+		vec3 o = abs(own_n);
+		vec2 g = lying ? vec2(o.y > 0.6 ? own.z : own.y, own.x) : (o.y > 0.6 ? own.xz : vec2(o.x > o.z ? own.z : own.x, own.y));
+		vec2 o2 = MODEL_MATRIX[3].xz * 0.37;       // no two poles are the same tree
+		float streak = texture(noise_tex, vec2(g.x * 2.4, g.y * 0.07) + o2).r;
+		float fine = texture(noise_tex, vec2(g.x * 9.0, g.y * 0.22) + o2).g;
+		float open_ = texture(noise_tex, vec2(g.x * 3.1, g.y * 0.10) + o2).b;
+		col *= 0.62 + 0.52 * streak + 0.28 * fine;
+		col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * 1.12, 0.35 * smoothstep(0.35, 0.75, streak));
+		col *= 1.0 - 0.45 * smoothstep(0.05, 0.0, open_) * (1.0 - smoothstep(8.0, 30.0, -VERTEX.z));
+	} else if (rough > 7.5) {
+		// Zinc, dull after some years: its spangles show in how they shine more than in their color.
+		rough -= 8.0;
+		vec3 o = abs(own_n);
+		float c = texture(noise_tex, (o.y > 0.6 ? own.xz : (o.x > o.z ? own.zy : own.xy)) * 1.7).b;
+		col *= 0.84 + 0.16 * smoothstep(0.0, 0.3, c);
+		rough = clamp(rough + (0.14 - c) * 0.35, 0.35, 0.9);
+		metal = 0.62;
+	} else if (rough > 5.5) {
 		// Concrete blocks laid in courses, under a flat cap.
 		rough -= 6.0;
 		vec2 q = vec2(abs(wn.x) > abs(wn.z) ? wp.z : wp.x, wp.y) / vec2(0.40, 0.20);
@@ -63,7 +103,7 @@ void fragment() {
 	if (snow > 0.0) snowed(wp.xz, wn.y, col, rough);
 	ALBEDO = clamp(col * 0.82, 0.0, 1.0);
 	ROUGHNESS = clamp(rough, 0.02, 1.0);
-	METALLIC = 0.0;
+	METALLIC = metal;
 	if (siding && rough < 0.2 && abs(wn.y) < 0.5) EMISSION = mix(vec3(1.0, 0.66, 0.34), vec3(1.0, 0.85, 0.62), hash(floor(wp.xz / 5.0))) * lit * night * 0.55;
 	SPECULAR = rough < 0.2 ? 0.7 : 0.35;
 }

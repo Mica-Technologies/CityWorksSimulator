@@ -367,7 +367,7 @@ func _stage_at(s: SignalSite, rng: RandomNumberGenerator, where: Dictionary) -> 
 ## and who stands beside them.
 func kept_as(e: Dictionary) -> Dictionary:
 	return {"how": e.how, "why": e.why, "at": e.at, "lifted": e.lifted,
-		"wrecks": e.wrecks.filter(is_instance_valid).map(func(w: Wreck) -> Dictionary: return {"kind": w.kind, "paint": w.view.get_instance_color(0), "at": w.global_transform, "bends": w.bends(), "marks": w.marks.map(func(m: PackedVector3Array) -> Array: return Array(m))}),
+		"wrecks": e.wrecks.filter(is_instance_valid).map(func(w: Wreck) -> Dictionary: return {"kind": w.kind, "paint": w.paint, "at": w.global_transform, "bends": w.bends(), "marks": w.marks.map(func(m: PackedVector3Array) -> Array: return Array(m))}),
 		"people": e.people.filter(is_instance_valid).map(func(n: Node3D) -> Array: return [n.global_transform, n.visible])}
 
 
