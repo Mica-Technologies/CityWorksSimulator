@@ -735,6 +735,28 @@ func _walk_swap() -> void:
 	between = Callable()
 
 
+## New arrows in lanes that nobody drives in: they are called for from the controller, and it goes back to how it was.
+func _walk_quiet() -> void:
+	var did := {}
+	var was := []
+	between = func(step: String) -> bool:
+		var s: SignalSite = game.jobs.active.site
+		for d: Dictionary in s.ctl.detectors if was.is_empty() else []:
+			if int(d.phase) % 2:
+				was.append([d, d.delay])
+				d.delay = 1e6
+		if "on MIN RECALL" in step:
+			did.on = true
+		if "off MIN RECALL" in step:
+			did.off = true
+		return false
+	await _follow("relamp_all", "nema_p")
+	between = Callable()
+	for q: Array in was:
+		q[0].delay = q[1]
+	ok(did.has("on") and did.has("off"), "recall was needed, and came off again: %s" % did)
+
+
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
 func _walk_bike() -> void:
 	for id: int in [117, 71]:
@@ -1026,6 +1048,10 @@ func _follow(kind: String, want: String) -> void:
 		if same > {"wait": 130, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
 			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
+			for i: int in game.jobs.active.info.get("lamps", []):
+				if not game.jobs.active.info.get("seen", {}).has(i):
+					var l: Dictionary = s.lamps[i]
+					print("      never lit: %s of %s, calls %s, walks called %s, green %s" % [l, s.d.heads[l.head].type if l.head >= 0 else "a walk signal with button %s" % s.d.peds[-1 - l.head].get("button", false), s.ctl.call, s.ctl.ped_call, s.ctl.phase])
 			break
 		if st.act[0] == "report":
 			break

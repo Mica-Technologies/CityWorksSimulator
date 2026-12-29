@@ -9,6 +9,7 @@ extends Node
 ## `know` is what is learned by it. Places are "cab:<part>", "view:<thing>" and "truck:<thing>".
 
 ## id: [title, what it teaches, kind of call]
+const QUIET := 90.0                  # seconds to wait for a car that calls for a new light, before recall does it
 const LESSONS := {
 	"cabinet": ["The cabinet", "What everything in it is for. A signal left in flash after a crash.", "police_flash"],
 	"red_fail": ["All flash: a channel with no light", "Reading the monitor, and changing a load switch.", "ls_open"],
@@ -120,6 +121,7 @@ var _fault_ch: Array = []
 var _was_on := false                # the player has turned the signal breaker on
 var _held := -1.0                   # since when it has run with field wires lifted
 var _sheet: Dictionary = {}         # the approved timing
+var _watched := -1.0                 # since when the new lights are waited for, by the cabinet's clock
 var _plan: Array = []
 
 
@@ -157,6 +159,7 @@ func _process(delta: float) -> void:
 		_was_on = false
 		_held = -1.0
 		_sheet = {}
+		_watched = -1.0
 		known = []
 		step = {}
 		if j.is_empty():
@@ -923,7 +926,36 @@ func _new_lights() -> void:
 			continue
 		var ph := int(s.d.peds[-1 - l_.head].phase)
 		_add("press%d" % i, s.ctl.ped_call[ph] == 1 or s.ctl.ped[ph] != Controller.DONT_WALK, ["use", "view:button:%d" % (-1 - l_.head)], "Press the button for the new walk signal.", "The walking person only lights when somebody asks for it.")
+	if seen[0][1] or s.cab.mode != Cabinet.NORMAL or s.ctl.state != Controller.RUN:
+		_watched = -1.0
+	elif _watched < 0.0 or _watched > s.cab.t:
+		_watched = s.cab.t
+	elif s.cab.t - _watched > QUIET:
+		for i: int in _job.info.lamps:
+			var ph := _phase_of(s, i)
+			if ph == 0 or _job.info.seen.has(i):
+				continue
+			if not (s.ctl.prog.recall[ph] or s.ctl.prog.max_recall[ph]):
+				_open()
+			_enter("rec%d" % ph, "options", "MIN RECALL %d" % ph, "", s.ctl.prog.recall[ph] or s.ctl.prog.max_recall[ph], "Put phase %d on MIN RECALL." % ph, "Nobody has come along to call for it. On recall it gets its turn every cycle, and you see the new light without waiting for a car.")
 	_add("lit", seen[0][1], ["wait", "view:near"], "Watch until every new light has come on once.", "A wire that isn't seated shows up now, and not on the way home. An arrow may have to wait for a car.")
+
+
+## The phase that has to run for a light for traffic to come on, or 0. A flashing arrow comes with the green across from it.
+static func _phase_of(s: SignalSite, i: int) -> int:
+	var ch := int(s.lamps[i].circuit) / 3
+	var ph := ch if ch < 9 else (ch - 13) * 2 + 2 if ch in range(13, 17) else 0
+	return ph if s.lamps[i].head >= 0 and ph > 0 and s.ctl.prog.in_use[ph] else 0
+
+
+## Recall that was only for the work comes off again, unless the timing sheet has it.
+func _recall_off(s: SignalSite, phases: Array, why: String) -> void:
+	if _sheet.is_empty():
+		_sheet = SignalSite.new(s.d, game.signals.clock).ctl.prog
+	for ph: int in phases:
+		if ph > 0 and s.ctl.prog.recall[ph] and not _sheet.recall[ph]:
+			_add("open", _cab().open, ["use", "cab:door"], "Go back to the cabinet and open it.")
+			_enter("rec_off%d" % ph, "options", "MIN RECALL %d" % ph, "", false, "Take phase %d off MIN RECALL." % ph, why)
 
 
 func _turned(s: SignalSite, _c: Cabinet) -> void:
@@ -1352,12 +1384,9 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 		_add("brk", c.breaker[k], ["use", "cab:breaker:" + k], "Turn the %s breaker on." % k.to_upper())
 	_add("sw", c.sw.controller, ["use", "cab:sw:CONTROLLER"], "Turn the CONTROLLER switch on.")
 	if _job.kind == "puck_flat":
-		if _sheet.is_empty():
-			_sheet = SignalSite.new(s.d, game.signals.clock).ctl.prog
-		var ph := int(s.ctl.detectors[_job.info.det].phase)
-		if s.ctl.prog.recall[ph] and not _sheet.recall[ph]:
-			_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
-			_enter("rec_off", "options", "MIN RECALL %d" % ph, "", false, "Take phase %d off MIN RECALL." % ph, "The new sensor calls for its green when somebody is there. On recall it would get one with nobody waiting.")
+		_recall_off(s, [int(s.ctl.detectors[_job.info.det].phase)], "The new sensor calls for its green when somebody is there. On recall it would get one with nobody waiting.")
+	elif _job.info.has("lamps"):
+		_recall_off(s, _job.info.lamps.map(func(i: int) -> int: return _phase_of(s, i)), "You've seen its lights. From here on it should only get a green when somebody is there.")
 	_add("sw", c.sw.stop_time == "AUTO", ["use", "cab:sw:STOP TIME"], "Switch STOP TIME to AUTO.")
 	if _job.kind not in Jobs.IN_FLASH or _job.info.has("flashed"):
 		_add("sw", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on AUTO.")
