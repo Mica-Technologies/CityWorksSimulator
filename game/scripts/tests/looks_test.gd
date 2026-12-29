@@ -1208,6 +1208,19 @@ func _wind() -> void:
 			for i in 40:
 				sky.wind._hold(0.06)
 			check(held.call() == (2 if near else 0), "%s: what is worked on hangs still, and the rest swings: %d" % [d.name, held.call()])
+		# It is drawn again when a head has been aimed, and only that wire. The rest is taken over, and all is as if made anew.
+		v.site.turned[hi] = 0.4
+		var again := SiteView.new(v.site, false, v)
+		var anew := SiteView.new(v.site)
+		var other: Array = again._kept.keys().filter(func(k: String) -> bool: return again._kept[k][1] != v._kept[k][1])
+		check(other == ["wire%d" % int(d.heads[hi].span)], "%s: one head aimed, and only its wire is drawn again: %s" % [d.name, other])
+		for k: String in anew._kept:
+			for i: int in [1, 2]:
+				var p: Mesh = again._kept[k][i]
+				var q: Mesh = anew._kept[k][i]
+				check((p == null) == (q == null) and (p == null or range(p.get_surface_count()).all(func(n: int) -> bool: return p.surface_get_arrays(n)[Mesh.ARRAY_VERTEX] == q.surface_get_arrays(n)[Mesh.ARRAY_VERTEX])), "%s, %s: what was taken over is what would be made" % [d.name, k])
+		again.free()
+		anew.free()
 		tried += 1
 		for q: SiteView in made:
 			q.free()

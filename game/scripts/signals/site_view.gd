@@ -13,6 +13,8 @@ var sensor_at := {}                     # by device that watches the traffic: {a
 var puck_at := {}                       # by detector: the lid in the road
 var button_at: Array[Vector3] = []
 var speaking: Array[int] = []           # the push buttons that make themselves heard
+var _kept := {}                         # the shapes of each pole and wire: [what they were made from, the mesh, that of the lenses]
+var _old := {}
 var _pilots: Array = []                 # the lamp of each push button: [what is drawn near by, phase, head, lit]
 var uses := {}                          # the things to point at, by name, for the walk-through
 var _mat: ShaderMaterial
@@ -40,8 +42,11 @@ var _boards: Array = []                  # a portable stop sign for each approac
 
 
 ## Far away it goes up a pole at a time, by `more`: a whole intersection at once is a frame everybody notices.
-func _init(s: SignalSite, slowly := false) -> void:
+## `before`: the one it takes the place of. What has not changed since is taken over from there.
+func _init(s: SignalSite, slowly := false, before: SiteView = null) -> void:
 	site = s
+	if before:
+		_old = before._kept
 	_mat = Hardware.lenses_of(s.d.style == "span" and Wind.on)
 	_rng.seed = s.id * 31 + 5
 	_lit.resize(MAX)
@@ -146,6 +151,21 @@ func _breath() -> void:
 	if not _hurry and Time.get_ticks_usec() - _from > PIECE:
 		_waits = true
 		await _go_on
+
+
+## The shapes of a pole or a wire from the signal that was here before, if they would come out the same.
+func _again(what: String, plan: Array[Callable]) -> bool:
+	var parts := [Wind.on]
+	for c in plan:
+		parts.append(c.get_method())
+		# Not what they are drawn into, which is another one each time.
+		parts.append(c.get_bound_arguments().filter(func(v: Variant) -> bool: return not v is Object))
+	var key := hash(parts)
+	_kept[what] = [key, null, null]
+	if not _old.has(what) or _old[what][0] != key or _old[what][1] == null:
+		return false
+	_kept[what] = _old[what]
+	return true
 
 
 var _task := -1
@@ -327,12 +347,17 @@ func _pole(pi: int) -> void:
 		plan.append(Hardware.band.bind(steel, y, HeadMounts.thick(d, p, y)))
 	await _breath()
 	var mi := MeshInstance3D.new()
-	mi.mesh = await _drawn(plan)
+	var part := "pole%d" % pi
+	if not _again(part, plan):
+		_kept[part][1] = await _drawn(plan)
+		if lenses > 0:
+			_kept[part][2] = lens.commit()
+	mi.mesh = _kept[part][1]
 	mi.visibility_range_end = 900.0
 	root.add_child(mi)
 	await _breath()
 	if lenses > 0:
-		_add_lenses(root, lens)
+		_show_lenses(root, _kept[part][2])
 	if site.fallen.has(pi):
 		root.basis = lying(p, site.fallen[pi].way)
 		root.position.y += 0.22
@@ -413,10 +438,6 @@ func topple(pi: int) -> void:
 	for b: Array in [[0.965, 0.10], [1.0, 0.09]]:
 		t.tween_method(func(f: float) -> void: root.basis = lying(p, way, f), 1.0 if b[0] < 1.0 else 0.965, b[0], b[1])
 	t.tween_callback(func() -> void: _fallen_use(root, pi))
-
-
-func _add_lenses(root: Node3D, lens: SurfaceTool) -> void:
-	_show_lenses(root, lens.commit())
 
 
 func _show_lenses(root: Node3D, m: ArrayMesh) -> MeshInstance3D:
@@ -589,23 +610,31 @@ func _spans() -> void:
 		await _breath()
 		var root := Node3D.new()
 		add_child(root)
-		var out := []
-		var lit := []
-		if _hurry:
-			_draw_span(parts, out, lit)
-		else:
-			_task = WorkerThreadPool.add_task(First.of("signal", _draw_span.bind(parts, out, lit)))
-			_waits = true
-			await _go_on
+		var part := "wire%d" % wi
+		var made: Array[Callable] = []
+		for q: Array in parts:
+			made.append_array(q[0])
+		if not _again(part, made):
+			var out := []
+			var lit := []
+			if _hurry:
+				_draw_span(parts, out, lit)
+			else:
+				_task = WorkerThreadPool.add_task(First.of("signal", _draw_span.bind(parts, out, lit)))
+				_waits = true
+				await _go_on
+			_kept[part][1] = Hardware.mesh_of(out)
+			if not lit.is_empty():
+				var m := ArrayMesh.new()
+				m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lit, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | (Wind.FORMAT if Wind.on else 0))
+				_kept[part][2] = m
 		var mi := MeshInstance3D.new()
-		mi.mesh = Hardware.mesh_of(out)
+		mi.mesh = _kept[part][1]
 		root.add_child(mi)
 		Wind.watch(mi, heads)
 		await _breath()
-		if not lit.is_empty():
-			var m := ArrayMesh.new()
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lit, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT | (Wind.FORMAT if Wind.on else 0))
-			Wind.watch(_show_lenses(root, m), heads)
+		if _kept[part][2]:
+			Wind.watch(_show_lenses(root, _kept[part][2]), heads)
 
 
 const DROP := 2.0                        # of heads that are tied together, for how long they take to swing

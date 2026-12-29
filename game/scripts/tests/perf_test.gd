@@ -868,6 +868,20 @@ func _swing() -> Dictionary:
 			SiteView.new(most).free()
 		r["build_ms_%s" % ("swings" if on else "still")] = (Time.get_ticks_usec() - from) / 6000.0
 	Wind.on = true
+	# And drawing it again because a head on a wire was aimed.
+	var hi: int = most.d.heads.find_custom(func(q: Dictionary) -> bool: return q.mount == "span")
+	var v := SiteView.new(most)
+	var us := 0
+	for i in 6:
+		most.turned[hi] = 0.3 if i % 2 == 0 else 0.0
+		var from := Time.get_ticks_usec()
+		var to := SiteView.new(most, false, v)
+		us += Time.get_ticks_usec() - from
+		v.free()
+		v = to
+	v.free()
+	most.turned.erase(hi)
+	r.aim_ms = us / 6000.0
 	print("SWING ", r)
 	return r
 

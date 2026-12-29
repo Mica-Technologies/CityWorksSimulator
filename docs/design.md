@@ -137,6 +137,10 @@ minutes, in which every swing fits a whole number of times, so all players see t
 (`held`). Another node that hangs from its own origin swings after one call of `Wind.swing`. `Wind.tilt` has the sums of the
 shader for tests: change both. Steadier view keeps it at a breeze.
 
+**Drawing a signal again.** After a head is aimed or a part is changed, `Signals.rebuild` makes a new `SiteView` that takes over
+the meshes of every pole and wire that would come out the same (`SiteView._again` compares what they are made from). So what
+the drawing of a pole or a wire depends on has to be among the values bound to its plan.
+
 **Pedestrian heads.** `HeadMounts` says what each hangs on: left or right of its pole between two pipes, before it, in a
 clamp along its side, or on top of a pedestal. All the heads of a signal hang alike, by its number; where one would be in
 the way of another head or its pipes it takes the nearest place that is free. On the hardware of the Southwest none hangs to
