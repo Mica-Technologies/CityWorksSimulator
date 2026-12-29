@@ -127,6 +127,8 @@ for (const [p, n] of [['downtown', 5], ['blocked', 3], ['corner', 1], ['flash', 
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
 for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'flag', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0], ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
 jobs.push(['hydrants', ['--fixed-fps', '30', '--', '--auto=hydrants']]);
+// The yards of shipping containers, their numbers and what is drawn of them.
+jobs.push(['containers', ['res://scenes/containers_test.tscn', '--', '--test']]);
 jobs.push(['world', ['res://scenes/world_test.tscn', '--', '--test']]);
 jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--test']]);
 jobs.push(['sweep', ['res://scenes/sweep_test.tscn', '--', '--test']]);
@@ -250,7 +252,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers']) add(n, jobs.find(([j]) => j === n)[1]);
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {

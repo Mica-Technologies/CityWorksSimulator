@@ -1,0 +1,25 @@
+{
+	"about": "Shipping containers: who they belong to and how they are painted. All of it is invented. A real owner code ends in U, J or Z; these end in Q, so none can be anybody's. Read by tools/world/containers.mjs, tools/containers_art.mjs and game/scripts/world/containers.gd.",
+	"paints": {
+		"oxide": [0.225, 0.052, 0.032], "brown": [0.14, 0.056, 0.038], "red": [0.37, 0.042, 0.032], "blue": [0.024, 0.095, 0.27], "navy": [0.016, 0.040, 0.115], "sky": [0.095, 0.26, 0.42],
+		"green": [0.018, 0.155, 0.078], "forest": [0.024, 0.078, 0.052], "orange": [0.54, 0.155, 0.022], "gray": [0.30, 0.315, 0.32], "white": [0.54, 0.54, 0.51], "beige": [0.49, 0.41, 0.27], "mint": [0.15, 0.40, 0.31]
+	},
+	"owners": [
+		{"name": "", "code": "WBLQ", "paints": ["oxide", "brown", "blue", "gray"]},
+		{"name": "NORRAVANE", "code": "NVNQ", "mark": "wave", "paints": ["blue", "blue", "sky"]},
+		{"name": "BRAMBLESEA", "code": "BSEQ", "mark": "leaf", "paints": ["green", "green", "forest"]},
+		{"name": "PELLORWICK", "code": "PLKQ", "mark": "star", "paints": ["gray", "gray", "white"]},
+		{"name": "ORRINDALE", "code": "ORDQ", "mark": "bars", "paints": ["red", "red", "oxide"]},
+		{"name": "VANTERHOLT", "code": "VTHQ", "mark": "ring", "paints": ["orange"]},
+		{"name": "MOORGANNET", "code": "MGTQ", "mark": "bird", "paints": ["navy", "navy", "blue"]},
+		{"name": "TESSAWICK", "code": "TSKQ", "mark": "diamond", "paints": ["white", "beige"]},
+		{"name": "", "code": "LQRQ", "paints": ["oxide", "oxide", "brown"]},
+		{"name": "", "code": "KDWQ", "paints": ["oxide", "brown", "brown"]},
+		{"name": "", "code": "HXFQ", "paints": ["blue", "navy"]},
+		{"name": "", "code": "YPBQ", "paints": ["gray", "white"]},
+		{"name": "", "code": "GZMQ", "paints": ["oxide", "red", "orange"]},
+		{"name": "", "code": "CVQQ", "paints": ["green", "forest", "mint"]},
+		{"name": "", "code": "RJNQ", "paints": ["beige", "beige", "white"]},
+		{"name": "", "code": "DWTQ", "paints": ["brown", "blue", "oxide"]}
+	]
+}

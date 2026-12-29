@@ -481,6 +481,8 @@ export default {
 	river: { x: riverX, half: RIVER_HALF, water: 40, bed: 35.5, bank: 46.4 },
 	// Optional: a north-south railroad, a line x(z). It crosses every street it meets on the level.
 	rail: { x: railX, name: 'Boston & Merrimack' },
+	// Optional: a small yard of shipping containers in an industrial block, as level and as close to `near` as there is room.
+	containers: { near: [-1700, 2900] },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
 	// Optional: underground lines. See merrimack_metro.mjs.
 	metro: metro({ NS, EW, nsX, ewZ, railX }),

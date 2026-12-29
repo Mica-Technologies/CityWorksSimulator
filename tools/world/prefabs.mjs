@@ -3,6 +3,7 @@
 import { Kit, made, STEEL, WOOD_UP, WOOD_LYING, SHINGLES } from './mesh.mjs';
 import { rng } from './util.mjs';
 import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
+import { BOXES } from './containers.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
@@ -301,6 +302,7 @@ class Rough extends Kit {
 const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, (kit) => { const t = new Rough(); from[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
 /** What stands in any region, unless a style has its own by the same name. */
 const COMMON = {
+	...BOXES,
 	...LINE, ...rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']),
 	// It only stands in: the game draws its own (game/scripts/world/hydrant_shape.gd), and wetHydrant's too.
 	hydrant: (k) => {
