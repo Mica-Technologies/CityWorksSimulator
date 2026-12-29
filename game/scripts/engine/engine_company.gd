@@ -422,7 +422,7 @@ func _mate_there(m: EngineMate) -> void:
 	var l := _line("supply")
 	if not l.out:
 		l.pull()
-	l.join(net().hydrant_at(h) + Vector3(0, 0.6, 0))
+	l.join(HydrantGear.outlet(game.main.world, h, 0.09))
 	info().hyd = h
 	_open(h)
 	if truck.pump.main_gpm > 5.0:
@@ -1008,7 +1008,7 @@ func _couple(h: int) -> void:
 	if not l.out or not l.nozzle_held:
 		GameState.toast.emit("Bring the supply line from the back of the engine.", "warn")
 		return
-	l.join(net().hydrant_at(h) + Vector3(0, 0.6, 0))
+	l.join(HydrantGear.outlet(game.main.world, h, 0.09))
 	info().hyd = h
 	_noise(net().hydrant_at(h), "clunk")
 
@@ -1086,6 +1086,22 @@ func _open(h: int) -> void:
 	else:
 		deed("hydrant", h)
 		GameState.toast.emit("Water. %d psi at the hydrant." % roundi(truck.pump.main_psi), "good")
+
+
+## The line on its hydrant, the wrench on its nut, and the cap off one that is being flushed.
+func _show_gear() -> void:
+	var looks: Hydrants = game.main.world.hydrants
+	if looks == null or Engine.get_process_frames() % 4:
+		return
+	var all := {}
+	if not active.is_empty():
+		var h: int = info().get("hyd", -1)
+		if h >= 0:
+			all[h] = {"hose": true, "wrench": float(net().hyd_open.get(h, 0.0))}
+		for k: String in things:
+			if k.begins_with("flush") and is_instance_valid(things[k]) and (things[k] as Gush).power > 0.0:
+				all.get_or_add(int(k.substr(5)), {}).merge({"off": true, "wrench": 1.0})
+	looks.gear.put(id, all)
 
 
 func _open_hydrant() -> int:
@@ -1474,6 +1490,7 @@ func _work(delta: float) -> void:
 	var p := game.player
 	if truck == null:
 		return
+	_show_gear()
 	var on_foot := p.truck == null and not p.frozen and p.close_up == null
 	if on_foot and not GameState.automated and Input.is_action_just_pressed("down"):
 		_mask()
@@ -1809,6 +1826,8 @@ func _clear_the_scene() -> void:
 		net().hyd_open.erase(h)
 	if i.has("planted_dead"):
 		net().hyd_shut.erase(i.planted_dead)
+	if game.main.world.hydrants:
+		game.main.world.hydrants.gear.put(id, {})
 	truck.pump = EnginePump.new()
 	if truck.driver == null:
 		truck.set_cones(false)
