@@ -1423,6 +1423,15 @@ func _for_walkers_in(c: Car, l: Lane, s: float) -> float:
 				i -= 1
 			if i >= 0 and l.cars[i].v < 8.0 and l.cars[i].s - l.cars[i].length + l.cars[i].v * l.cars[i].v / 5.0 < q[2] + c.length + GAP + 0.8:
 				out = minf(out, maxf(0.0, g))
+			# So does one that changes lanes there and still stands half in this one.
+			for id: int in [l.left, l.right]:
+				if id < 0 or q[0] - s > 60.0:
+					continue
+				for a in lane(id).cars:
+					if a.v < 3.0 and (a.lat < -0.8 if id == l.right else a.lat > 0.8) and (a.pos - c.pos).dot(c.dir) > 0.0:
+						var tail: float = s + (a.pos - c.pos).dot(c.dir) - (a.length + c.length) * 0.5
+						if tail + a.length > q[0] and tail < q[2] + c.length + GAP + 0.8:
+							out = minf(out, maxf(0.0, g))
 	return out
 
 
