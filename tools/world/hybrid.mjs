@@ -18,7 +18,7 @@ export const ARM = 6.0;
 const TALL = 2 * 14 * IN;
 const OVER = [15 * FT, 25.6 * FT];
 const POLE = 0.62 + 2 * FT;
-const SIGN = { code: 'R10-23', w: 24 * IN, h: 30 * IN }, HERE = { code: 'R10-6', w: 24 * IN, h: 36 * IN };
+const SIGN = { code: 'R10-23', w: 24 * IN, h: 30 * IN }, HERE = { code: 'R10-6a', w: 24 * IN, h: 30 * IN };
 export const SPACE = 8 * FT;
 
 const bound = (h) => (Math.abs(h[0]) > Math.abs(h[1]) ? (h[0] > 0 ? 'eastbound' : 'westbound') : h[1] > 0 ? 'southbound' : 'northbound');
@@ -74,7 +74,7 @@ export function signal(x, id, P3, west = false) {
 	const heads = [], poles = [], approaches = [], peds = [];
 	for (const m of x.masts) {
 		const sgn = m.dir === 0 ? 1 : -1, go = mul(e.path.dir(m.at), sgn), r = right(go), i = poles.length, stop = x.lines.find((l) => l.dir === m.dir).s;
-		poles.push({ p: P3(m.p, 0.15), kind: 'mast', corner: null, arms: [{ dir: mul(r, -1).map(r4), len: r2(m.len), y: ARM, phase: 2, street: e.name, sign: null }], extras: [], h: 7.4 });
+		poles.push({ p: P3(m.p, 0.15), kind: 'mast', corner: null, arms: [{ dir: mul(r, -1).map(r4), len: r2(m.len), y: ARM, phase: 2, street: e.name, sign: null, boards: [{ code: SIGN.code, u: r2(m.pole - (m.over[0] + m.over[1]) / 2) }] }], extras: [], h: 7.4 });
 		for (const o of m.over) heads.push({ o: r2(o), type: 'hybrid', phase: 2, thru: 2, leg: m.dir, h: go.map(r4), mount: 'arm', pole: i, arm: 0, u: r2(m.pole - o) });
 		approaches.push({ leg: m.dir, phase: 2, leftPhase: 0, left: 'none', heading: go.map(r4), stop: P3(e.path.at(stop), 0), mph, street: e.name, bound: bound(go), lanes: [], detectors: [], moves: 'T', thru: true, stem: '' });
 		peds.push({ phase: 4, pole: i, face: mul(r, -1).map(r4), leg: 0, button: true });

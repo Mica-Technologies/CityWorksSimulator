@@ -314,6 +314,7 @@ CELLS = {
     'R9-11:R': lambda: drawn('R9-11', (24, 18), fine=12, pick=1),
     'R10-6a': lambda: drawn('R10-6a', (24, 30)),
     'R10-11a': lambda: drawn('R10-11a', (24, 30)),
+    'R10-23': lambda: drawn('R10-23', (24, 30), fine=8),
     'R10-22': lambda: drawn('R10-22', (12, 18), fine=16),
     'R10-40a': lambda: drawn('R10-40a', (12, 21), fine=14),
     'R11-2': lambda: drawn('R11-2', (48, 30), fine=7),
