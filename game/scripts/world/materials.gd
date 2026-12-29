@@ -47,10 +47,8 @@ static func setup() -> void:
 	_m.board_lit = SignBoard.material(true)
 	SignBoard.dress()
 	# Its picture comes with the map: see parking_signs.
-	var p := StandardMaterial3D.new()
-	p.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	p.roughness = 0.5
-	_m.parking = p
+	_m.parking = _shader("sign")
+	_m.parking.set_shader_parameter("papered", true)
 
 
 ## The faces of a map's parking signs, one picture for all of them. A map without parking has none.
@@ -59,7 +57,7 @@ static func parking_signs(dir: String) -> void:
 	var im := Image.load_from_file(file) if FileAccess.file_exists(file) else null
 	if im:
 		im.generate_mipmaps()
-	(_m.parking as StandardMaterial3D).albedo_texture = ImageTexture.create_from_image(im) if im else null
+	_m.parking.set_shader_parameter("face", ImageTexture.create_from_image(im) if im else null)
 
 
 ## The ground and the houses as they are where the map is. For every map that is opened: the materials are the same ones.

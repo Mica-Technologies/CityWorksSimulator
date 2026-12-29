@@ -34,6 +34,7 @@ What has landed since the fourth pre-release.
 - Road signs look like the real ones: every sign is made from the official federal drawings, with the right shapes, borders and
   arrows, and is lettered in the alphabets real road signs use. That goes for street names, speed limits, work zones, parking
   signs, bus stops, detours and railroad crossings, in both cities
+- Signs at night: they light up in your headlights and stay easy to read, instead of turning into a white blur
 - END ROAD WORK is a rectangle, as it should be, not a diamond
 - Barricades, drums and cones are carried low and at your side, so you can see where you're going with them
 - The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.
