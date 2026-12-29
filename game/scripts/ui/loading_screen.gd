@@ -28,6 +28,12 @@ func _process(_delta: float) -> void:
 		picture.draw(size, get_viewport().get_screen_transform().get_scale().x, UI.light)
 
 
+## The front page is already behind it while the graphics get ready, and no key is to reach that.
+func _input(_event: InputEvent) -> void:
+	if Boot.on:
+		get_viewport().set_input_as_handled()
+
+
 ## There is nothing to open: says why, with a way out.
 func stop(why: String) -> void:
 	if Boot.on:

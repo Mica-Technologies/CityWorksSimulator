@@ -45,7 +45,7 @@ func _look() -> void:
 	for q: Array in [[OpeningPicture.DARK, UI.DARK], [OpeningPicture.LIGHT, UI.LIGHT]]:
 		ok(q[0].back == q[1].BG and q[0].rail == q[1].RAISED and q[0].text == q[1].TEXT and q[0].muted == q[1].MUTED and q[0].accent == q[1].ACCENT, "it wears the colours of the menus")
 	ok(ProjectSettings.get_setting("application/boot_splash/bg_color").is_equal_approx(OpeningPicture.DARK.back), "and so does what the engine shows before it")
-	ok(not Boot.on, "a test goes without it")
+	ok(not Boot.on and Boot.hands() > 1000, "a test goes without it, and in play all the work is handed out at once")
 	var l := LoadingScreen.new()
 	add_child(l)
 	l.say("Filling the streets", 0.5)

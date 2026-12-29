@@ -1,8 +1,10 @@
 // How long the game takes to start, and how busy it keeps the computer meanwhile and at the title:
 //   node tools/startup.mjs [the Godot program, or a built game] [--quality=0..3] [--idle=8] [--headless] [--cold] [--game=folder]
 // The game prints START lines with the milliseconds since it was begun. This watches its processor time beside them, in
-// cores: 1.00 is one core kept fully busy. --cold puts the prepared shaders aside first, as on a computer that has
-// never run the game, and back afterwards.
+// cores: 1.00 is one core kept fully busy. --cold puts the prepared shaders and the number of threads aside first, as on a computer that has
+// never run the game, and back afterwards. (A Mac keeps some of that itself, where this does not reach.)
+//   node tools/startup.mjs --against=<folder of an older game> [--quality=0]
+// starts both the older game and this one, each as for the first time and then again, and prints one table.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,10 +13,37 @@ import { findGodot } from './godot.mjs';
 const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const given = process.argv.slice(2).find((a) => !a.startsWith('--')), program = given && !/godot/i.test(path.basename(given)) ? given : null;
 const root = path.resolve(import.meta.dirname, '..'), exe = program ?? findGodot(given), idle = Number(flags.idle ?? 8) * 1000, cores = os.availableParallelism();
+if (flags.against) {
+	const cases = [];
+	for (const cold of [true, false]) for (const [who, dir] of [['older', flags.against], ['this one', flags.game ?? path.join(root, 'game')]]) {
+		const opts = Object.entries(flags).filter(([k]) => !['against', 'game', 'cold'].includes(k)).map(([k, v]) => `--${k}=${v}`);
+		const r = spawnSync(process.execPath, [process.argv[1], ...(given ? [given] : []), ...opts, `--game=${path.resolve(dir)}`, '--json', ...(cold ? ['--cold'] : [])], { encoding: 'utf8' });
+		const l = r.stdout.split('\n').find((q) => q.startsWith('{'));
+		if (!l) { console.error(r.stdout, r.stderr); process.exit(1); }
+		console.error(`${who}, ${cold ? 'first' : 'later'} start: done`);
+		cases.push({ who, cold, ...JSON.parse(l) });
+	}
+	console.log(`${cores} cores, load ${os.loadavg()[0].toFixed(0)}, quality ${flags.quality ?? 'as it comes'}${flags.map ? `, ${flags.map}` : ''}${flags.headless ? ', no window' : ''}`);
+	const row = (name, f) => console.log(name.padEnd(34) + cases.map((c) => String(f(c) ?? '-').padStart(18)).join(''));
+	row('', (c) => `${c.who}, ${c.cold ? 'first' : 'later'}`);
+	row('first picture, s', (c) => c.first);
+	row('title, s', (c) => c.title);
+	row('cores while loading, average', (c) => c.busy);
+	row('cores while loading, most', (c) => c.most);
+	row('longest without a picture, ms', (c) => c.info.map((l) => l.match(/^WAIT .* (\d+) ms/)?.[1]).find(Boolean));
+	row('pipelines made', (c) => c.info.map((l) => l.match(/^MADE (\d+)/)?.[1]).find(Boolean));
+	row('cores at the title', (c) => c.idle);
+	row('frames a second at the title', (c) => c.info.map((l) => l.match(/^IDLE (?:fps )?(\d+)/)?.[1]).find(Boolean));
+	const names = [...new Set(cases.flatMap((c) => c.stages.map((q) => q[0])))];
+	console.log('\nseconds, and cores on average, for each stage');
+	for (const n of names) row(n, (c) => { const q = c.stages.find((x) => x[0] === n); return q && `${q[1]} (${q[2]})`; });
+	for (const c of cases) for (const l of c.info.filter((q) => /^SLOW/.test(q))) console.log(`${c.who}, ${c.cold ? 'first' : 'later'}: ${l}`);
+	process.exit(0);
+}
 const args = [...(program ? [] : ['--path', path.resolve(flags.game ?? path.join(root, 'game'))]), ...(flags.headless ? ['--headless'] : []), '--', '--marks', ...(flags.quality ? [`--quality=${flags.quality}`] : []), ...(flags.map ? [`--map=${flags.map}`] : [])];
 const name = 'City Works Simulator', home = os.homedir();
 const data = { win32: path.join(process.env.APPDATA ?? '', 'Godot/app_userdata', name), darwin: path.join(home, 'Library/Application Support/Godot/app_userdata', name) }[process.platform] ?? path.join(process.env.XDG_DATA_HOME ?? path.join(home, '.local/share'), 'godot/app_userdata', name);
-const kept = flags.cold ? ['shader_cache', 'vulkan'].map((d) => path.join(data, d)).filter((d) => fs.existsSync(d)) : [];
+const kept = flags.cold ? ['shader_cache', 'vulkan', 'start.cfg'].map((d) => path.join(data, d)).filter((d) => fs.existsSync(d)) : [];
 for (const d of kept) { if (fs.existsSync(d + '.aside')) { console.error(`${d}.aside is there already, from a run that was cut short. Put it back first.`); process.exit(1); } }
 for (const d of kept) fs.renameSync(d, d + '.aside');
 const back = () => { while (kept.length) { const d = kept.pop(); fs.rmSync(d, { recursive: true, force: true }); fs.renameSync(d + '.aside', d); } };
@@ -45,7 +74,7 @@ const read = (d) => {
 		const l = text.slice(0, i).trim(); text = text.slice(i + 1);
 		if (/SCRIPT ERROR|Parse Error/.test(l)) console.error(l);
 		const m = l.match(/^START (.+) (\d+)$/);
-		if (!m) { if (/^(IDLE|WAIT|MADE) /.test(l)) (stages.info ??= []).push(l); continue; }
+		if (!m) { if (/^(IDLE|WAIT|MADE|SLOW) /.test(l)) (stages.info ??= []).push(l); continue; }
 		stages.push([m[1], Number(m[2]), Date.now() - began]);
 		if (m[1] === 'title') { clearTimeout(limit); setTimeout(stop, idle + 1500); }
 	}
@@ -56,12 +85,19 @@ child.on('close', () => {
 	ended = true; clearTimeout(limit); back();
 	const last = stages.at(-1);
 	if (last?.[0] !== 'title' || cpu.length < 3) { console.error('No title was reached.', stages); process.exit(1); }
+	const end = cpu.at(-1)[0], done = last[2];
+	if (flags.json) {
+		let was = 0;
+		const each = stages.map(([n, , t]) => { const q = [n, ((t - was) / 1000).toFixed(2), busy(was, t).toFixed(1)]; was = t; return q; });
+		const first = stages.find((q) => q[0] === 'first picture') ?? stages[0];
+		console.log(JSON.stringify({ first: (first[2] / 1000).toFixed(2), title: (done / 1000).toFixed(2), busy: busy(0, done).toFixed(2), most: peak(0, done).toFixed(1), idle: busy(done + 1500, end).toFixed(2), stages: each, info: stages.info ?? [] }));
+		process.exit(0);
+	}
 	console.log(`${cores} cores, load ${os.loadavg()[0].toFixed(0)}, ${flags.headless ? 'no window' : 'window'}, quality ${flags.quality ?? 'as it comes'}${flags.cold ? ', nothing prepared' : ''}`);
 	console.log('stage                        at s   took s   cores   most');
 	let from = 0;
 	for (const [n, , t] of stages) { console.log(`${n.padEnd(26)} ${(t / 1000).toFixed(2).padStart(6)} ${((t - from) / 1000).toFixed(2).padStart(8)} ${busy(from, t).toFixed(2).padStart(7)} ${peak(from, t).toFixed(1).padStart(6)}`); from = t; }
 	console.log(`${'in all'.padEnd(26)} ${''.padStart(6)} ${(from / 1000).toFixed(2).padStart(8)} ${busy(0, from).toFixed(2).padStart(7)} ${peak(0, from).toFixed(1).padStart(6)}`);
-	const end = cpu.at(-1)[0];
 	console.log(`${'the title by itself'.padEnd(26)} ${''.padStart(6)} ${((end - from - 1500) / 1000).toFixed(2).padStart(8)} ${busy(from + 1500, end).toFixed(2).padStart(7)} ${peak(from + 1500, end).toFixed(1).padStart(6)}`);
 	for (const l of stages.info ?? []) console.log(l);
 	process.exit(0);

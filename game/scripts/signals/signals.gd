@@ -179,6 +179,8 @@ func finish() -> void:
 	refresh(true)
 	var tasks: Array[int] = []
 	for s in _pending:
+		if tasks.size() >= Boot.hands():
+			Boot.wait([tasks.pop_front()] as Array[int])
 		var luck := RandomNumberGenerator.new()
 		luck.seed = randi()
 		tasks.append(WorkerThreadPool.add_task(First.of("ahead", run_ahead.bind(s, 5000, luck)), true))
@@ -248,15 +250,16 @@ func refresh(all := false) -> void:
 				cabs.erase(s.id)
 		if views.has(s.id) and not views[s.id].loose.is_empty():
 			views[s.id].set_down()
-	# All of them at once, each drawn on a thread of its own, and none left half done.
+	# Side by side, each drawn on a thread of its own, and none left half done.
 	while not going_up.is_empty():
 		var before := going_up.size()
-		for i in range(before - 1, -1, -1):
+		for i in range(before - 1, maxi(-1, before - 1 - Boot.hands()), -1):
 			if going_up[i].more():
 				going_up.remove_at(i)
 				Boot.breathe()
 		if going_up.size() == before:
 			OS.delay_usec(200)
+			Boot.breathe()
 
 
 var _anew := {}                          # sites to draw again when this frame is done

@@ -229,7 +229,8 @@ three frames over 33 ms the first time and one the second, the longest 49 and 52
 `node tools/startup.mjs` starts the game, prints how long each stage took and how many cores it kept busy, watches the title for a
 while and ends it. `--headless` leaves out the window and with it everything about shaders, `--quality=0` to `3` picks a
 preset, and `--cold` puts the prepared shaders aside for that run, as on a computer that has never run the game.
-Give it a built game as the first argument to measure that.
+Give it a built game as the first argument to measure that. `--against=` a folder with an older `game` runs both,
+each as for the first time and again, and prints one table.
 
 Without a window, at a load of 15 to 19 on 18 cores, the title is there after 7 to 8 seconds:
 
@@ -239,15 +240,16 @@ Without a window, at a load of 15 to 19 on 18 cores, the title is there after 7 
 | reading every script | 3.5 | 1 |
 | the map, its signals, traffic and trains | 1.2 | 1 |
 | the game with all its trades | 1.1 | 1 |
-| the city around the title scene | 0.7 to 1.3 | 3 to 8 for the signals that run ahead |
-| traffic and the view | 0.3 | 2 |
+| the city around the title scene | 0.6 to 1.3 | 3 to 6 |
+| traffic, the view and opening it up | 0.5 | 1 to 2 |
 
 **The opening picture.** The engine reads every script of the game before it draws anything. So the first autoload,
 `start/boot.gd`, puts the picture up and has another thread do the reading. It and `start/opening_picture.gd` must not name another of the
 game's classes, or that one is read first with all it names in turn; the `start` test looks for that. While the city is put together,
 long loops call `Boot.breathe()`: at most every 40 ms it lets the window answer and draws the picture again. It costs nothing
 once the title is there. `WAIT` in the output of `startup.mjs` says how long the window went without a
-picture: 150 to 430 ms at that load. A new loop that takes longer than 100 ms at the start needs a call of its own.
+picture: 130 to 170 ms at a load of 5 to 12. `SLOW` names each wait over 200 ms.
+The signals run ahead three at a time while the game opens (`Boot.hands`), and all at once in play. A new loop that takes longer than 100 ms at the start needs a call of its own.
 
 **Cores left to others.** The engine takes a thread for every core unless `threading/worker_pool/max_threads` says otherwise. It reads that
 only as it begins, so `Graphics.share` works out the number and writes it to `user://start.cfg`, which project.godot names as its
@@ -259,8 +261,11 @@ the four from project.godot. On 18 cores, five threads and not eighteen cost 0.1
 **Prepared shaders.** The engine keeps what it has compiled in `shader_cache` in the game's data folder, and what the graphics driver has made
 of it beside that in `vulkan` (on a Mac the system keeps that part itself). Both are on by default, in a finished build too. The folder is
 `%APPDATA%\Godot\app_userdata\City Works Simulator` on Windows, `~/.local/share/godot/app_userdata/City Works Simulator` on Linux
-and `~/Library/Application Support/Godot/app_userdata/City Works Simulator` on a Mac. The city is drawn behind the opening picture until no
-new pipeline has come up for twelve frames, or for 30 seconds at most. Godot can compile shaders during an export (`shader_baker/enabled`), but
+and `~/Library/Application Support/Godot/app_userdata/City Works Simulator` on a Mac. The engine asks for the shaders of a
+thing the first time any view is drawn while it is there, seen or not, and then makes them on other threads. So a camera that sees nothing (`_blind`
+in `main.gd`) is there while the city is put together, or the first picture would want all of them and stand still for seconds. When
+the city is there, the loading screen waits until those are done, 30 seconds at most, and then opens the view from 10 m to its full depth, a little farther
+with every second picture. Half of the engine's threads may work on pipelines (`low_priority_thread_ratio`). Godot can compile shaders during an export (`shader_baker/enabled`), but
 not with `--headless`, which is how our builds are made: it then bakes nothing and doesn't say so.
 
 At a load of about 100 the squares and signals around the player used to take 4 to 4.7 seconds, and take 2. The signals now run forward side by

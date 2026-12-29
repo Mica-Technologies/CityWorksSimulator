@@ -110,3 +110,4 @@ noise_tex={
 [threading]
 
 worker_pool/max_threads=4
+worker_pool/low_priority_thread_ratio=0.5

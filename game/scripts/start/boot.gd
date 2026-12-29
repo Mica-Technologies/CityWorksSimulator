@@ -8,6 +8,7 @@ extends Node
 
 const REST := "res://scenes/main.tscn"
 const READ := 0.3                    # how much of the bar the reading gets
+const HANDS := 3
 const EVERY := 40                    # ms from one picture to the next
 
 var on := false                      # until the front page is there
@@ -15,11 +16,13 @@ var picture: OpeningPicture
 var marks := false                   # --marks: for tools/startup.mjs
 var longest := 0                     # ms, the longest the window has gone without a picture, and during what
 var during := ""
+var step := ""                       # what part of it, for the marks
 var _light := false
 var _scale := 1.0
 var _canvas := RID()
 var _window := RID()
-var _drawn := 0
+var _drawn := 0                      # when the last picture was finished,
+var _begun := 0                      # and when it was begun
 var _rest: Resource                  # held until it is in use
 
 
@@ -101,6 +104,12 @@ func breathe(now := false) -> void:
 	_drawn = Time.get_ticks_msec()
 
 
+## How many pieces of work are handed to other threads at a time where a lot of them come at once: a few while the game
+## opens, as nobody is waiting to play yet, and all of them in play.
+func hands() -> int:
+	return HANDS if on else 1 << 30
+
+
 ## Waits for work on other threads, with the window alive.
 func wait(tasks: Array[int]) -> void:
 	for id in tasks:
@@ -125,9 +134,8 @@ func draw() -> void:
 
 func _process(_delta: float) -> void:
 	if on:
-		var t := Time.get_ticks_msec()
-		_gap(t)
-		_drawn = t
+		_gap(Time.get_ticks_msec())
+		_drawn = _begun
 		draw()
 
 
@@ -143,9 +151,13 @@ func over() -> void:
 
 
 func _gap(t: int) -> void:
-	if _drawn > 0 and t - _drawn > longest:
-		longest = t - _drawn
+	var took := t - _begun if _begun > 0 else 0
+	_begun = t
+	if took > longest:
+		longest = took
 		during = picture.what
+	if marks and took > 200:
+		print("SLOW %d ms, up to %d: %s%s" % [took, t, picture.what, step])
 
 
 func mark(stage: String) -> void:
