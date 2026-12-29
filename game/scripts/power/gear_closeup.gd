@@ -22,17 +22,35 @@ const PAPER := "#dcdcd4:0.45:0.0:0.6"
 const DEEP := 0.16
 
 static var _made := {}
+static var _drafts := {}             # worked out beside the game, not yet a mesh
+static var _shut := {}
 static var _lock := Mutex.new()
 static var _task := -1
 
 
+## The mesh of something, made once. Beside the game only its corners are worked out: letters and meshes belong to the
+## renderer, which may want the main thread. So nobody ever holds the lock while something is made, and the game doesn't wait.
 static func _of(key: Variant, build: Callable) -> ArrayMesh:
+	var beside := OS.get_thread_caller_id() != OS.get_main_thread_id()
 	_lock.lock()
-	if not _made.has(key):
-		var s := FineSolid.new()
+	var m: ArrayMesh = _made.get(key)
+	var s: FineSolid = _drafts.get(key)
+	_lock.unlock()
+	if m or beside and s:
+		return m
+	if s == null:
+		s = FineSolid.new()
+		s.letters_later = beside
 		build.call(s)
-		_made[key] = s.whole()
-	var m: ArrayMesh = _made[key]
+	if beside:
+		_lock.lock()
+		_drafts[key] = s
+		_lock.unlock()
+		return null
+	m = s.whole()
+	_lock.lock()
+	_made[key] = m
+	_drafts.erase(key)
 	_lock.unlock()
 	return m
 
@@ -84,7 +102,7 @@ const SIZES := {
 
 static func shut(kind: String, far := false) -> ArrayMesh:
 	var key := [kind, far]
-	if not _made.has(key):
+	if not _shut.has(key):
 		var s := FineSolid.new()
 		var q: Array = SIZES[kind]
 		_slab(s, q)
@@ -94,9 +112,9 @@ static func shut(kind: String, far := false) -> ArrayMesh:
 			s.at = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 			_front(s, kind, q)
 			s.at = Transform3D.IDENTITY
-		_made[[kind, false]] = s.whole()
-		_made[[kind, true]] = s.plain()
-	return _made[key]
+		_shut[[kind, false]] = s.whole()
+		_shut[[kind, true]] = s.plain()
+	return _shut[key]
 
 
 static func _slab(s: FineSolid, q: Array) -> void:

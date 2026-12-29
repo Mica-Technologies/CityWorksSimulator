@@ -164,11 +164,9 @@ func _one_front(w: PowerTrade, k: String, after: String) -> void:
 		var square: Variant = world._near.get(world.key_at(q[2]))
 		if not square is Node3D or not square.has_node(NodePath(q[1])):
 			continue
-		var many: MultiMeshInstance3D = square.get_node(NodePath(q[1]))
-		var shown := false
-		for m in many.multimesh.instance_count:
-			var at := many.multimesh.get_instance_transform(m).origin
-			shown = shown or absf(at.x - q[2].x) < 0.3 and absf(at.z - q[2].z) < 0.3 and absf(at.y - q[2].y) < 5.0
+		# Without a window nobody can ask where one of many was drawn, so what the world wrote down about it counts.
+		var many: Node = square.get_node(NodePath(q[1]))
+		var shown: bool = not many.has_meta("data") or not world.grid.hidden.has(world.gone_key(q[1], q[2]))
 		fronts += 1
 		if shown == w.pieces.has(q[0]):
 			ok(false, "%s: after %s the front of %s is drawn %s" % [k, after, q[0], "twice" if shown else "not at all"])

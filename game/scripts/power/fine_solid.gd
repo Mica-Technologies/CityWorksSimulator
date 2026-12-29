@@ -12,6 +12,8 @@ static var _face: Font
 
 var level := ALL                     # what comes next is for both versions, or for one of them
 var rust := Vector2.ZERO             # up to which height it rusts, and over how many metres that fades out
+var letters_later := false           # beside the game: letters wait until it is made into a mesh
+var _letters := []
 var _near := PackedInt32Array()
 var _far := PackedInt32Array()
 
@@ -39,6 +41,10 @@ func tri(a: Vector3, b: Vector3, d: Vector3, na: Vector3, nb: Vector3, nd: Vecto
 
 ## Lettering that faces -Z, its middle at `p`, `cap` metres high and never wider than `most`.
 func text(what: String, t: String, cap: float, p: Vector3, most := 0.0) -> void:
+	if letters_later:
+		use(what)
+		_letters.append([at, what, t, cap, p, most])
+		return
 	if not _type.has(t):
 		if _face == null:
 			var f := SystemFont.new()
@@ -119,6 +125,11 @@ func bolt(p: Vector3, way: Vector3, r := 0.008, what := "#8f9396:0.45:0.7:0.8", 
 
 ## The mesh, with the simpler version for the renderer.
 func whole() -> ArrayMesh:
+	letters_later = false
+	for q: Array in _letters:
+		at = q[0]
+		text(q[1], q[2], q[3], q[4], q[5])
+	_letters.clear()
 	var m := ArrayMesh.new()
 	if v.is_empty():
 		return m
