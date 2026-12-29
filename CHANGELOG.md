@@ -19,6 +19,10 @@ What has landed since the fourth pre-release.
   over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
   you get another one
+- **School zones:** the streets by both cities' schools have them now, with bright yellow-green signs, a lower speed limit, SCHOOL painted
+  on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
+  present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release
+  days and holidays. Traffic slows down while they flash, and you'll see children walk to school and cross the street
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta
@@ -36,6 +40,8 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Road paint:** words like BUS ONLY have the letters of real pavement markings, and you can read them from the driver's seat. Old paint
+  loses flakes now, and no longer half a line or the middle of a letter
 - **Hydrants:** they look like the real thing now, with bolts, chains, rust and faded paint, red in Merrimack and yellow in Mesa
   Quieta. The color of the top and the caps shows how much water each one can give, and a flow test agrees with it. The gauge,
   the diffuser, the wrench and the hose coupling are there to see while you work
