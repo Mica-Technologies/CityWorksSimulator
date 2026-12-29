@@ -253,30 +253,16 @@ static func light_cabinet(k: Dictionary, open: bool) -> void:
 
 ## The doors of a green cabinet, open, with the elbows on their bushings. `off` elbows stand parked beside.
 ## `lines_left`: the high side is on the left as one stands before it, and the house side on the right.
-static func pad_open(k: Dictionary, three: bool, lines_left := false) -> void:
-	var w := 0.88 if three else 0.44
-	var sg := -1.0 if lines_left else 1.0
-	var h := 1.2 if three else 0.72
-	var z := -0.80 if three else -0.40
-	for s: float in [-1.0, 1.0]:
-		_box(k, "green", Vector3(s * (w + w * 0.42), 0.1 + h / 2.0, z - w * 0.24), Vector3(w * 0.48, h / 2.0, 0.012), Basis(Vector3.UP, s * 0.55))
-	_box(k, "inner", Vector3(0, 0.1 + h / 2.0, z - 0.004), Vector3(w * 0.98, h / 2.0 - 0.01, 0.003))
-	_box(k, "charcoal", Vector3(0, 0.1 + h / 2.0, z - 0.008), Vector3(0.006, h / 2.0 - 0.01, 0.003))
-	for i in 3:
-		_box(k, "copper", Vector3(sg * w * (0.25 + 0.25 * i), 0.1 + h * 0.62, z - 0.03), Vector3(0.035, 0.05, 0.03))
-		Hardware.tube(k, "black", [Vector3(sg * w * (0.25 + 0.25 * i), 0.1 + h * 0.55, z - 0.05), Vector3(sg * w * (0.25 + 0.25 * i), 0.12, z - 0.04)], [0.018, 0.018], 8)
+static func pad_open(k: Dictionary, three: bool, lines_left := false, loose := false) -> void:
+	GearCloseup.give(k, GearCloseup.pad(three, lines_left, loose))
 
 
 static func elbow(k: Dictionary, on: bool, down: float) -> void:
-	var z := 0.0 if on else -0.05
-	_rod(k, "red", Vector3(0, 0, 0), Vector3(0, 0, -0.05), 0.030, 12)
-	Hardware.tube(k, "charcoal", [Vector3(0, 0, -0.02 + z), Vector3(0, 0, -0.13 + z), Vector3(0, -0.05, -0.16 + z), Vector3(0, -down, -0.06)], [0.034, 0.034, 0.030, 0.018], 10)
-	Hardware.tube(k, "bare", [Vector3(-0.015, 0.02, -0.15 + z), Vector3(0, 0.02, -0.19 + z), Vector3(0.015, 0.02, -0.15 + z)], [0.004, 0.004, 0.004], 6)
+	GearCloseup.give(k, GearCloseup.elbow(on, down))
 
 
 static func flag(k: Dictionary, tripped: bool) -> void:
-	_rod(k, "clear", Vector3(0, 0, 0), Vector3(0, 0, -0.05), 0.022, 12)
-	_rod(k, "red" if tripped else "white", Vector3(0, 0, 0.0), Vector3(0, 0, -0.035), 0.016, 12)
+	GearCloseup.give(k, GearCloseup.flag(tripped))
 
 
 static func thumper(k: Dictionary) -> void:
@@ -320,17 +306,7 @@ static func recloser_panel(k: Dictionary) -> void:
 
 ## A meter on the wall of a house, or its empty socket.
 static func house_meter(k: Dictionary, in_: bool) -> void:
-	_box(k, "conduit", Vector3(0, 1.45, 0), Vector3(0.13, 0.20, 0.06))
-	_rod(k, "conduit", Vector3(0, 1.65, 0), Vector3(0, 3.0, 0.02), 0.03, 10)
-	if in_:
-		_rod(k, "white", Vector3(0, 1.48, -0.06), Vector3(0, 1.48, -0.10), 0.085, 20)
-		_rod(k, "clear", Vector3(0, 1.48, -0.10), Vector3(0, 1.48, -0.17), 0.088, 20)
-		_box(k, "dark", Vector3(0, 1.50, -0.102), Vector3(0.04, 0.015, 0.002))
-	else:
-		_rod(k, "dull", Vector3(0, 1.48, -0.06), Vector3(0, 1.48, -0.064), 0.085, 20)
-		for x: float in [-0.035, 0.035]:
-			for y: float in [1.44, 1.52]:
-				_box(k, "copper", Vector3(x, y, -0.075), Vector3(0.006, 0.016, 0.012))
+	GearCloseup.give(k, PanelCloseup.house_meter(in_))
 
 
 ## A splice hanging from the house wires: burned, or new.
@@ -380,17 +356,8 @@ static func vault(k: Dictionary) -> void:
 
 
 static func gauge_panel(k: Dictionary) -> void:
-	_box(k, "inner", Vector3(0.01, 0, 0), Vector3(0.004, 0.62, 0.47))
-	for y: float in [0.25, -0.12]:
-		_rod(k, "white", Vector3(0.015, y, -0.2), Vector3(0.04, y, -0.2), 0.11, 20)
-		_box(k, "red", Vector3(0.043, y + 0.03, -0.17), Vector3(0.002, 0.045, 0.006), Basis(Vector3.RIGHT, 0.7))
-	for i in 6:
-		_box(k, "charcoal", Vector3(0.03, 0.35 - i * 0.12, 0.2), Vector3(0.02, 0.04, 0.05))
+	GearCloseup.give(k, PanelCloseup.gauges())
 
 
 static func fan(k: Dictionary, good: bool) -> void:
-	Hardware.tube(k, "bare" if good else "charcoal", [Vector3(0, 0, 0.0), Vector3(0, 0, -0.06)], [0.38, 0.38], 22)
-	Hardware.tube(k, "dull", [Vector3(0, 0, -0.061), Vector3(0, 0, -0.064)], [0.34, 0.34], 22)
-	for i in 5:
-		_box(k, "conduit" if good else "w_brown", Basis(Vector3.BACK, i * TAU / 5.0) * Vector3(0, 0.18, 0) + Vector3(0, 0, -0.07), Vector3(0.07, 0.15, 0.004), Basis(Vector3.BACK, i * TAU / 5.0) * Basis(Vector3.UP, 0.4))
-	_rod(k, "dull", Vector3(0, 0, -0.06), Vector3(0, 0, -0.09), 0.07, 12)
+	GearCloseup.give(k, PanelCloseup.fan(good))

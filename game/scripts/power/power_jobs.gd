@@ -1181,6 +1181,7 @@ func _build_station_fan(j: Dictionary) -> void:
 func _begin_cable(j: Dictionary) -> void:
 	j.ring = _ring(j.tx)
 	var r: Array = j.ring
+	GearCloseup.ready([_pad_kind(r[0]), _pad_kind(r[1])], false, false)
 	_out(j, [], [r[0], r[1], r[2]])
 	var nm := r.map(func(q: int) -> String: return "cabinet %d" % (400 + q % 500))
 	j.names = nm
@@ -1191,7 +1192,7 @@ func _begin_cable(j: Dictionary) -> void:
 		j.where["spot%d" % n] = j.spots[n]
 	var hear := ["A dull knock, 38", "A hard thump underfoot, 94: it's here", "A dull knock, 41"]
 	j.acts = [GEAR,
-		_a("a_open", "a_door", "hands", "Unlock the cabinet", "Unlock %s and open its doors." % nm[0], {"why": "A five-sided bolt and a padlock. Inside, everything on the left is %s volts and everything on the right 120." % PowerLoops.volts(), "fx": func() -> void: _open_pad(j, 0)}),
+		_a("a_open", "a_door", "hands", "Unlock the cabinet", "Unlock %s and open its doors." % nm[0], {"why": "A five-sided bolt and a padlock. Inside, everything on the right is %s volts and everything on the left 120." % PowerLoops.volts(), "fx": func() -> void: _open_pad(j, 0)}),
 		_a("a_flag", "a_flag", "hands", "Look at the fault indicator", "Look at the little window on the cable that leaves it.", {"needs": ["a_open"], "say": "RED. The fault current went through here.", "know": "The fault went past the first cabinet", "why": "It turns red when more than 450 amps have passed."}),
 		_a("b_open", "b_door", "hands", "Unlock the cabinet", "Now %s, the next one along." % nm[1], {"needs": ["a_flag"], "place": nm[1], "fx": func() -> void: _open_pad(j, 1)}),
 		_a("b_flag", "b_flag", "hands", "Look at the fault indicator", "Now check its window.", {"needs": ["b_open"], "place": nm[1], "say": "White. Nothing went through here.", "know": "It didn't reach the second, so it's between them", "why": "Red here and white there: the bad piece is in between."}),
@@ -1223,12 +1224,23 @@ func _pad_front(i: int) -> Dictionary:
 func _open_pad(j: Dictionary, n: int) -> void:
 	var i: int = j.ring[n]
 	t.piece("pad%d" % n, PowerModels.pad_open.bind(_pad_kind(i)), _at_tx(i))
+	stand_in(i, true)
 	_elbow(j, n, true)
 	var q := _pad_front(i)
 	t.piece("flag%d" % n, PowerModels.flag.bind(n == 0), _by(_at_tx(i), Vector3(-q.w * 0.2, 0.1 + q.h * 0.72, q.z - 0.02)))
 
 
-func _shut_pad(_j: Dictionary, n: int) -> void:
+## The open cabinet takes the place of the shut one in the street, or gives it back.
+func stand_in(i: int, open: bool) -> void:
+	var kind := "pad_three" if _pad_kind(i) else "pad_one"
+	if open:
+		t.hide_(kind, g.tx_at(i))
+	else:
+		t.game.main.world.set_shown(kind, g.tx_at(i), true)
+
+
+func _shut_pad(j: Dictionary, n: int) -> void:
+	stand_in(j.ring[n], false)
 	for q: String in ["pad%d", "flag%d", "elbow%d", "other%d", "tag%d"]:
 		t.gone(q % n)
 
