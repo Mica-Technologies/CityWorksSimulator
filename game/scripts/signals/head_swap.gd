@@ -74,6 +74,25 @@ static func sane(kind: String, s: SignalSite, v: Variant, rng: RandomNumberGener
 	return trouble(kind, s, rng)
 
 
+## Takes out what cannot be, when the state of a signal has come from somebody else: heads that it doesn't have,
+## damage and paint that nobody knows, wires of lights that aren't there.
+static func tidy(s: SignalSite) -> void:
+	for h: int in s.broken.keys():
+		var b: Dictionary = s.broken[h]
+		if not there(s, h) or b.what not in (SAID if h >= 0 else SAID_WALK) or b.part < 0 or b.part >= lamps(s, h).size() or b.stage < HUNG or b.stage > GONE:
+			s.broken.erase(h)
+	for h: int in s.fresh.keys():
+		var f: Dictionary = s.fresh[h]
+		if not there(s, h):
+			s.fresh.erase(h)
+			continue
+		var n := lamps(s, h).size()
+		var r := right(s, h)
+		if f.type != type_at(s, h) or f.body != r.body and not PAINTS.has(f.body) or f.plate != r.plate and not PLATES.has(f.plate) or absf(f.off) > 1.0 \
+				or f.wires.size() not in [0, n] or f.wires.any(func(w: int) -> bool: return w < -1 or w >= n):
+			s.fresh.erase(h)
+
+
 static func damage(s: SignalSite, h: int, what: String, part: int) -> void:
 	s.broken[h] = {"what": what, "part": part, "stage": HUNG}
 	if what == "crack" and h >= 0:

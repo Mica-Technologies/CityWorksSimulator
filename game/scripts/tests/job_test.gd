@@ -649,6 +649,18 @@ func _swaps(jobs: Jobs, signals: Signals) -> void:
 		Fit.why = ""
 		ok(Fit.site(twin, st), "%s: it is let in: %s" % [name_, Fit.why])
 		ok(Share.into_site(twin, st) and twin.fresh == s.fresh and twin.lit(on[0]) == s.lit(on[0]), "%s: and is the same there" % name_)
+		# What is made like it and cannot be is let in by nobody.
+		for bad: Array in [["fresh", 150, {}], ["fresh", -150, {}], ["fresh", h, {"type": "x"}], ["fresh", h, {"type": "ped" if h >= 0 else "ball3"}], ["fresh", h, {"body": "x"}], ["fresh", h, {"plate": "x"}], ["fresh", h, {"off": 9.0}],
+				["fresh", h, {"wires": [0]}], ["fresh", h, {"wires": range(on.size()).map(func(_k: int) -> int: return 4 if on.size() < 5 else -2)}],
+				["broken", 150, {}], ["broken", h, {"what": "x"}], ["broken", h, {"part": 4 if on.size() < 5 else -1}], ["broken", h, {"stage": 5}]]:
+			var odd: Dictionary = bytes_to_var(var_to_bytes(st))
+			var whole: Dictionary = s.fresh[h] if bad[0] == "fresh" else {"what": "tilt", "part": 0, "stage": 0}
+			odd.site.fresh = {}
+			odd.site.broken = {}
+			odd.site[bad[0]] = {bad[1]: whole.merged(bad[2], true)}
+			var other := SignalSite.new(s.d, 36000.0)
+			Share.into_site(other, odd)
+			ok(other.fresh.is_empty() and other.broken.is_empty(), "%s: %s is passed over: %s %s" % [name_, bad, other.fresh, other.broken])
 		for k in on.size():
 			HeadSwap.take_off(s, h, k)
 		HeadSwap.pick = 0

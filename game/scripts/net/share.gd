@@ -69,6 +69,7 @@ static func into_site(s: SignalSite, st: Dictionary) -> bool:
 	pour(s, st.site)
 	pour(s.cab, st.cab)
 	pour(s.ctl, st.ctl)
+	HeadSwap.tidy(s)
 	return _built(s) != was
 
 
