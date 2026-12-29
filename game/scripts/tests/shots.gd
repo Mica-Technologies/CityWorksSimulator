@@ -24,7 +24,7 @@ extends Node
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## "flash": 1 or 2, the beacons of the school zones at work whatever the light, with their first or second lamp lit, and children among
 ## the "walkers".
-## "stoplight": the STOP sign with lights of that number, from "back" meters before it. With "strip" too, as it flashes.
+## "stoplight": the STOP sign with lights of that number, from "back" meters before it, or from "eye" to "see" in its post's own space. With "strip" too, as it flashes.
 ## "strollers": people out along the river, after so many seconds of it.
 ## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
 ## --still=1 nothing is made to swing, for comparing what that costs.
@@ -86,6 +86,21 @@ func _ready() -> void:
 			s.at = [from.x, s.get("up", 1.4), from.z]
 			s.look = [l.at.x, s.get("aim", 3.0), l.at.z]
 			print(s.name, "  ", l.d.name, "  ", l.d.kind, "  ", l.d.why)
+			if s.has("state"):
+				# As SolarPost.state has it. With "ladder" there is one against the post.
+				var st: Dictionary = s.state.duplicate(true)
+				if st.has("lamps"):
+					st.lamps = {0: st.lamps["0"]}
+				main.stop_lights.put(l, st)
+				var box: SolarBox = main.stop_lights.at_hand(l)
+				if s.get("ladder", false):
+					box.lean(box._side(), box._in * SolarKit.MIDDLE + Vector3(0, 0.35, 0))
+				if s.has("eye"):
+					var o: Transform3D = l.post.global_transform
+					var a: Vector3 = o * Vector3(s.eye[0], s.eye[1], s.eye[2])
+					var b: Vector3 = o * Vector3(s.see[0], s.see[1], s.see[2])
+					s.at = [a.x, a.y - l.at.y, a.z]
+					s.look = [b.x, b.y - l.at.y, b.z]
 		if s.has("mast"):
 			# The corner of a mast arm: "eye" is meters along the arm, to its right and up from the new foundation, "aim" the same.
 			var g: SignalSite = _signal(s.of)
@@ -374,7 +389,7 @@ func _ready() -> void:
 		main.school_zones.set_process(not s.has("flash"))
 		for w: SchoolZones.Way in main.school_zones.ways if s.has("flash") else []:
 			w.post.show_(0.2 if int(s.flash) == 1 else 0.2 + 0.5 / SolarPost.RATE)
-		if s.has("state"):
+		if s.has("state") and s.has("flasher"):
 			# What is wrong with the flasher in "flasher", as Beacon.state has it, with whole numbers for the hangers.
 			var b: Beacon = main.beacons.list[int(s.flasher)]
 			var st: Dictionary = s.state.duplicate(true)

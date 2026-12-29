@@ -142,6 +142,7 @@ func _ready() -> void:
 	jobs.setup(signals)
 	main.beacons.done.connect(jobs.at_place)
 	main.school_zones.done.connect(jobs.at_place)
+	main.stop_lights.done.connect(jobs.at_place)
 	add_child(projects)
 	projects.setup(self)
 	projects.changed.connect(windows.studied)

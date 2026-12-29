@@ -11,6 +11,8 @@ const COMPASS := ["south", "southeast", "east", "northeast", "north", "northwest
 var p: SolarPost
 var uses := {}                    # by name: Usable
 var page := 0
+var _in := Transform3D.IDENTITY   # where its inside is: see SolarKit.box_frame
+var _room := Node3D.new()
 var _door := Node3D.new()
 var _parts := {}                  # "battery" and "unit": what is drawn of them
 var _open := false
@@ -22,30 +24,40 @@ var _t := 0.0
 
 func _init(post: SolarPost) -> void:
 	p = post
+	_in = SolarKit.box_frame(post.spec)
 
 
 func _ready() -> void:
 	_door.position = SolarKit.HINGE
 	_door.visible = false
-	add_child(_door)
+	_room.transform = _in
+	add_child(_room)
+	_room.add_child(_door)
 	SolarKit.show_(_door, SolarKit.shared("door", func(kit: Dictionary) -> void: SolarKit._door(kit, Vector3.ZERO)))
-	_speaker.position = SolarKit.MIDDLE
+	_speaker.position = _in * SolarKit.MIDDLE
 	_speaker.unit_size = 2.0
 	_speaker.max_distance = 20.0
 	add_child(_speaker)
-	_use("door", _shut_at(), Vector3(0.38, 0.54, 0.03), "Solar box", _try_door, func() -> String:
+	_inside("door", _shut_at(), Vector3(0.38, 0.54, 0.03), "Solar box", _try_door, func() -> String:
 		if _open:
 			return "Close the door"
 		return "Unlock with %s" % Kit.KEYS[KEY] if GameState.help >= 1 else "Unlock")
-	_use("ladder", Vector3(0, 0.62, 0), Vector3(0.34, 0.95, 0.34), "Beacon post", climb, "Set up the ladder and climb")
-	var u := _use("panel", SolarKit.panel_at(p.spec, 0.0).origin, Vector3(0.7, 0.5, 0.7), _panel_says)
+	var u := _use("ladder", Vector3(0, 0.62, 0), Vector3(0.34, 0.95, 0.34), func() -> String: return "Beacon post, knocked round" if p.state.has("twist") else "Beacon post", climb, "Set up the ladder and climb")
+	u.hold = 2.5
+	u.second_hint = func() -> String: return "Turn it back and tighten the bolts" if p.state.has("twist") else ""
+	u.second = _straighten
+	u = _use("panel", SolarKit.panel_at(p.spec, 0.0).origin, Vector3(0.7, 0.5, 0.7), _panel_says)
 	u.reach = 12.0
 	u.hold = 2.5
 	u.second_hint = _panel_hint
 	u.second = _panel_work
-	for i in (p.spec.heads as Array).size():
-		var at: Vector2 = p.spec.heads[i]
-		u = _use("lamp%d" % i, Vector3(-at.x, at.y, 0.0 if absf(at.x) > 0.01 else -0.18), Vector3(0.36, 0.36, 0.40), _lamp_says.bind(i))
+	for i in p.lamps():
+		if p.spec.has("edge"):
+			# The side of the sign that is seen past the box from the ladder.
+			u = _use("lamp0", Vector3(0.24 * _side(), float(p.spec.edge.up) + 0.08, -float(p.spec.edge.ahead) * 0.5), Vector3(0.26, 0.50, 0.05), _lamp_says.bind(0))
+		else:
+			var at: Vector2 = p.spec.heads[i]
+			u = _use("lamp%d" % i, Vector3(-at.x, at.y, 0.0 if absf(at.x) > 0.01 else -0.18), Vector3(0.36, 0.36, 0.40), _lamp_says.bind(i))
 		u.reach = 12.0
 		u.hold = 1.5
 		u.second_hint = _lamp_hint.bind(i)
@@ -61,6 +73,16 @@ func _use(id: String, at: Vector3, size: Vector3, name_: Variant, act := Callabl
 	var u := Usable.make(self, at, size, name_, act, hint)
 	uses[id] = u
 	return u
+
+
+## The same for something in the box, by where it is in a large one.
+func _inside(id: String, at: Vector3, size: Vector3, name_: Variant, act := Callable(), hint: Variant = "") -> Usable:
+	return _use(id, _in * at, size * _in.basis.x.x, name_, act, hint)
+
+
+## On which side of the post the ladder stands: the one from which the glass of the panel can be seen.
+func _side() -> float:
+	return 1.0 if (p.spec.south as Vector3).x >= 0.0 else -1.0
 
 
 func _exit_tree() -> void:
@@ -108,10 +130,11 @@ func follow() -> void:
 		var u: Usable = uses.door
 		if _open:
 			create_tween().tween_property(_door, "rotation:y", deg_to_rad(SWING), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-			u.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(SWING)), SolarKit.HINGE) * Transform3D(Basis.IDENTITY, Vector3(-SolarKit.BOX.x - 0.01, 0, 0.006))
+			var turn := Basis(Vector3.UP, deg_to_rad(SWING))
+			u.transform = Transform3D(turn, _in * (SolarKit.HINGE + turn * Vector3(-SolarKit.BOX.x - 0.01, 0, 0.006)))
 			_fill()
 		else:
-			u.transform = Transform3D(Basis.IDENTITY, _shut_at())
+			u.transform = Transform3D(Basis.IDENTITY, _in * _shut_at())
 			_clear()
 	for k: String in _parts:
 		_parts[k].visible = p.item(k).in
@@ -141,7 +164,7 @@ func _fill() -> void:
 		return
 	var mid := SolarKit.MIDDLE
 	for k: String in ["battery", "unit"]:
-		var n := SolarKit.show_(self, SolarKit.shared(k, SolarKit._battery if k == "battery" else SolarKit._unit))
+		var n := SolarKit.show_(_room, SolarKit.shared(k, SolarKit._battery if k == "battery" else SolarKit._unit))
 		n.position = mid + (SolarKit.CELL if k == "battery" else SolarKit.UNIT)
 		_parts[k] = n
 	_text = _words(_parts.unit, "", Vector3(-0.106, 0.083, SolarKit.FACE + 0.0025), 0.00029, Color(0.55, 1.0, 0.62))
@@ -156,20 +179,20 @@ func _fill() -> void:
 	u = _part("unit", mid + SolarKit.UNIT, Vector3(0.26, 0.21, 0.092), "Beacon controller")
 	u.hint = func() -> String: return "Look closely" if p.item("unit").in else ""
 	u.act = _look
-	u.view = Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.36))
+	u.view = Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.36 * _in.basis.x.x))
 	for i in 3:
-		u = _use("key%d" % i, mid + SolarKit.UNIT + SolarKit.button_at(i), Vector3(0.054, 0.032, 0.018), KEYS[i], _press.bind(i), _key_hint.bind(i))
-	u = _use("sun", mid + Vector3(0, SolarKit.STRIP, -0.07), Vector3(0.062, 0.03, 0.016), "Wires from the solar panel")
+		u = _inside("key%d" % i, mid + SolarKit.UNIT + SolarKit.button_at(i), Vector3(0.054, 0.032, 0.018), KEYS[i], _press.bind(i), _key_hint.bind(i))
+	u = _inside("sun", mid + Vector3(0, SolarKit.STRIP, -0.07), Vector3(0.062, 0.03, 0.016), "Wires from the solar panel")
 	u.info.point = "sz:sun"
 	u.info.reading = _sun_reads
-	var n: int = p.spec.heads.size()
+	var n := p.lamps()
 	for i in n:
-		u = _use("out%d" % i, mid + Vector3(0.085 + 0.034 * i, SolarKit.STRIP, -0.07), Vector3(0.030, 0.03, 0.016), "Wire to the beacon" + ("" if n == 1 else ", light %d" % (i + 1)))
+		u = _inside("out%d" % i, mid + Vector3(0.085 + 0.034 * i, SolarKit.STRIP, -0.07), Vector3(0.030, 0.03, 0.016), "Wire to the beacon" + ("" if n == 1 else ", light %d" % (i + 1)))
 		u.info.point = "sz:out%d" % i
-		u.info.reading = func() -> String: return "%.1f volts DC, on and off" % (p.volts() - 0.2) if p.asked() else "0.0 volts DC"
+		u.info.reading = func() -> String: return "%.1f volts DC, %s" % [p.volts() - 0.2, "all the time" if p.stuck() else "on and off"] if p.stuck() or p.asked() else "0.0 volts DC"
 	for k: String in uses:
 		if k not in ["door", "ladder", "panel"] and not k.begins_with("lamp"):
-			uses[k].reach = 2.0
+			uses[k].reach = 2.0 if _in.basis.x.x == 1.0 else 2.6
 
 
 func _words(on: Node3D, says: String, at: Vector3, size: float, ink: Color) -> Label3D:
@@ -207,7 +230,7 @@ func _sun_reads() -> String:
 
 func _part(k: String, at: Vector3, size: Vector3, name_: String) -> Usable:
 	var type: String = SolarPost.NAMES[k]
-	var u := _use(k, at, size, func() -> String: return name_ if p.item(k).in else name_ + ", taken out")
+	var u := _inside(k, at, size, func() -> String: return name_ if p.item(k).in else name_ + ", taken out")
 	u.hold = 1.0
 	u.part = type
 	u.second_hint = func() -> String:
@@ -249,7 +272,7 @@ func _swap(k: String) -> void:
 func _pages() -> Array:
 	return p.pages + [
 		["POWER", _power_page, Callable(), ""],
-		["SWITCH", func() -> Array: return ["RUNS: " + {"AUTO": "BY THE CLOCK", "ON": "ALWAYS ON", "OFF": "ALWAYS OFF"}[p.state.get("mode", "AUTO")]], _switch, "Change it"]]
+		["SWITCH", func() -> Array: return ["RUNS: " + {"AUTO": p.spec.get("auto", "BY THE CLOCK"), "ON": "ALWAYS ON", "OFF": "ALWAYS OFF"}[p.state.get("mode", "AUTO")]], _switch, "Change it"]]
 
 
 func _now() -> Array:
@@ -330,10 +353,15 @@ func climb() -> void:
 		toast("The signal crew looks after this one.")
 		return
 	# Behind the post, on the side from which the glass of the panel can be seen, with it and the lamps within arm's reach.
-	var x := 1.0 if (p.spec.south as Vector3).x >= 0.0 else -1.0
+	var x := _side()
 	var panel := SolarKit.panel_at(p.spec, 0.0).origin
-	var eye := p.global_transform * (panel + Vector3(0.62 * x, 0.42, 0.62))
-	lean(x, panel)
+	var stand := panel + Vector3(0.62 * x, 0.42, 0.62)
+	if p.spec.get("slim", false):
+		# There the box is up here too, and it is what one works at.
+		panel = _in * SolarKit.MIDDLE
+		stand = panel + Vector3(0.35 * x, 0.55, 0.80)
+	var eye := p.global_transform * stand
+	lean(x, panel + Vector3(0, 0.35, 0) if p.spec.get("slim", false) else panel)
 	pl.perch = {"at": eye - Vector3(0, Player.EYE, 0), "site": null, "post": p, "lower": come_down}
 	pl.global_position = pl.perch.at
 	pl.velocity = Vector3.ZERO
@@ -403,16 +431,29 @@ func _panel_work() -> void:
 		_swap("panel")
 
 
+func _straighten() -> void:
+	if not p.state.has("twist"):
+		return
+	p.change("twist", null)
+	p.done.emit("straightened", null)
+	play("wrench")
+	toast("It faces the drivers again, and the bolts are tight.", "good")
+
+
 func _lamp_says(i: int) -> String:
-	return "Amber beacon" + {"few": ", part of it stays dark", "out": ", empty"}.get(p.lamp(i), "")
+	return p.spec.get("lamp", "Amber beacon") + {"few": ", part of it stays dark", "out": ", empty"}.get(p.lamp(i), "")
 
 
 func _lamp_hint(i: int) -> String:
 	if not up():
 		return ""
+	var type := p.lamp_part()
+	var needs := "Needs %s from the truck" % Kit.a(type)
+	if p.spec.has("edge"):
+		return "Change the sign" if Kit.has(type) else needs
 	if p.lamp(i) != "out":
 		return "Take the module out"
-	return "Fit the new module" if Kit.has("led_beacon") else "Needs an amber beacon module from the truck"
+	return "Fit the new module" if Kit.has(type) else needs
 
 
 func _swap_lamp(i: int) -> void:
@@ -420,23 +461,28 @@ func _swap_lamp(i: int) -> void:
 		return
 	var all: Dictionary = p.state.get("lamps", {}).duplicate()
 	var bad := p.lamp(i)
-	var name_: String = Kit.PARTS.led_beacon[0]
+	var type := p.lamp_part()
+	var name_: String = Kit.PARTS[type][0]
+	if p.spec.has("edge") and not Kit.has(type):
+		# The LEDs are sealed into the sign. The street is never without it: the old one comes off when the new one is there.
+		toast("You need %s. Get one from the truck." % Kit.a(type))
+		return
 	if bad != "out":
 		var gone := {"lamp": bad} if bad != "" else {}
-		if not Kit.take_out("led_beacon", gone):
+		if not Kit.take_out(type, gone):
 			toast("Your hands are full. Put something back in the truck first.")
 			return
 		all[i] = "out"
-		p.done.emit("pulled", ["led_beacon", name_, gone])
-	else:
-		var got := Kit.draw("led_beacon")
+		p.done.emit("pulled", [type, name_, gone])
+	if bad == "out" or p.spec.has("edge"):
+		var got := Kit.draw(type)
 		if got.is_empty():
-			toast("You need an amber beacon module. Get one from the truck.")
+			toast("You need %s. Get one from the truck." % Kit.a(type))
 			return
 		all.erase(i)
 		if got.bad.has("lamp"):
 			all[i] = got.bad.lamp
-		p.done.emit("fitted", ["led_beacon", name_, got])
+		p.done.emit("fitted", [type, name_, got])
 	p.change("lamps", all)
 	play("click")
 
@@ -444,5 +490,5 @@ func _swap_lamp(i: int) -> void:
 ## Somewhere at it, for the walk-through: a name from `uses`, or "near" for the lamps.
 func point(id: String) -> Variant:
 	if id == "near":
-		return p.global_transform * Vector3(0, p.spec.heads[0].y, 0)
+		return p.global_transform * Vector3(0, float(p.spec.edge.up) if p.spec.has("edge") else p.spec.heads[0].y, 0)
 	return uses[id].global_position if uses.has(id) else null

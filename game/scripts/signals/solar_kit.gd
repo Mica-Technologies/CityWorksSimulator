@@ -13,6 +13,7 @@ const STEEP := 0.82              # how far the panel leans back, in radians from
 const REACH := 420.0
 const SLIM := 0.032              # half of a square post of 2 1/2 inches
 const THIN := 0.012
+const HALF := 0.5                # the size of the box on such a post, of the large one
 const BESIDE := 0.020            # how far to one side of the middle the pipe is, so that a plate fits beside it
 const SMALL := Vector2(0.42, 0.40)
 const LED := 0.0032              # half of an LED: a quarter of an inch
@@ -40,7 +41,7 @@ static func build(root: Node3D, spec: Dictionary) -> ShaderMaterial:
 		# Where names of streets are on the sign the post ends below them, and a thin pipe goes on up beside them.
 		var neck: float = spec.get("neck", 0.0)
 		_slim_post(kit, neck if neck > 0.0 else high)
-		_small_box(kit, neck - 0.30 if neck > 0.0 else high - 0.42)
+		_small_straps(kit, neck - 0.30 if neck > 0.0 else high - 0.42)
 		if neck > 0.0:
 			Hardware.tube(kit, "galv", [Vector3(BESIDE, neck - 0.02, 0), Vector3(BESIDE, high, 0)], [THIN, THIN], 10)
 	else:
@@ -65,11 +66,10 @@ static func build(root: Node3D, spec: Dictionary) -> ShaderMaterial:
 	return glass.material_override
 
 
-## The box and the panel are the same on every post of a kind, and each can change by itself: [mesh, where].
+## The box and the panel are the same on every post of a kind, and each can change by itself: [mesh, where], the box first.
 static func parts(spec: Dictionary) -> Array:
 	var thick := POLE if not spec.get("slim", false) else THIN if spec.has("neck") else SLIM
-	var out := [] if spec.get("slim", false) else [[case_of(false), Transform3D.IDENTITY]]
-	return out + [[shared("panel %s" % thick, _panel.bind(size_of(spec), thick)), panel_at(spec, 0.0)]]
+	return [[case_of(false), box_frame(spec)], [shared("panel %s" % thick, _panel.bind(size_of(spec), thick)), panel_at(spec, 0.0)]]
 
 
 ## All of a post in one mesh, as it is for everybody who only drives by: one draw for each material, and no more.
@@ -310,36 +310,48 @@ static func _slim_post(kit: Dictionary, high: float) -> void:
 		Hardware.box(kit, "dull+", Transform3D(Basis.IDENTITY, Vector3(0, 0.15 + i * 0.0508, 0)), Vector3(0.0055, 0.0055, SLIM + 0.0006))
 
 
-## The battery and the flasher in a box behind the post, held by two bands.
-static func _small_box(kit: Dictionary, up: float) -> void:
+## What holds the small box to such a post, and its wire: two bands. The box itself is the large one at half the size.
+static func _small_straps(kit: Dictionary, up: float) -> void:
 	var c := Transform3D(Basis.IDENTITY, Vector3(0, up, SLIM + 0.064))
-	Hardware.box(kit, "alu", c, Vector3(0.095, 0.125, 0.060))
-	Hardware.box(kit, "alu", c * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.064)), Vector3(0.101, 0.131, 0.004))
-	Hardware.box(kit, "dull+", c * Transform3D(Basis.IDENTITY, Vector3(-0.078, 0, 0.071)), Vector3(0.008, 0.018, 0.004))
 	for y: float in [-0.08, 0.08]:
 		Hardware.box(kit, "alu+", c * Transform3D(Basis.IDENTITY, Vector3(0, y, -0.064)), Vector3(SLIM + 0.004, 0.009, 0.068))
 	Hardware.tube(kit, "dull+", [c * Vector3(0.05, 0.12, 0.0), c * Vector3(0.05, 0.19, -0.02), Vector3(0.02, up + 0.25, SLIM - 0.005)], [0.008, 0.008, 0.008], 6)
 
 
+## Where the box is: what is drawn for the one on a thick post, moved and made smaller for a slim one.
+static func box_frame(spec: Dictionary) -> Transform3D:
+	if not spec.get("slim", false):
+		return Transform3D.IDENTITY
+	var neck: float = spec.get("neck", 0.0)
+	var up := neck - 0.30 if neck > 0.0 else top(spec) - 0.42
+	return Transform3D(Basis.from_scale(Vector3.ONE * HALF), Vector3(0, up, SLIM + 0.002 + BOX.z * HALF) - MIDDLE * HALF)
+
+
 ## The LEDs in the border of a sign of eight sides, all in one mesh: the first on a corner, and so on round it. `on` lights them.
 static func edge(spec: Dictionary) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _edge_mesh(spec, false)
+	mi.material_override = _led()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 700.0
+	mi.set_instance_shader_parameter("on", 0.0)
+	return mi
+
+
+## `few`: a good part of them is burned out, all on one side.
+static func _edge_mesh(spec: Dictionary, few: bool) -> ArrayMesh:
 	var e: Dictionary = spec.edge
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for p in around(int(e.n), float(e.flat)):
+	var all := around(int(e.n), float(e.flat))
+	for p in all.slice(0, all.size() * 5 / 8) if few else all:
 		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 			st.set_uv(q)
 			st.set_normal(Vector3.FORWARD)
 			st.set_color(Color(0.85, 0.92, 1.0) if e.white else Hardware.RED)
 			# The shader spreads them: from far off they are drawn larger than they are, or none would be left.
 			st.add_vertex(Vector3(-p.x, float(e.up) + p.y, -float(e.ahead) - 0.002))
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = _led()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visibility_range_end = 700.0
-	mi.set_instance_shader_parameter("on", 0.0)
-	return mi
+	return st.commit()
 
 
 static func around(n: int, flat: float) -> PackedVector2Array:

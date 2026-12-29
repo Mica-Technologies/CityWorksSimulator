@@ -44,6 +44,9 @@ What has landed since the fourth pre-release.
 - **Work on the flashing lights:** as a signal technician you now get calls about them: one that stays on, one that's gone dark, a single
   light that has burned out, or one that got knocked around and faces the wrong way. Those on a wire sway in the wind. There's a small box on the pole with a plug-in flasher to meter and change, a new
   guided lesson, and a page in the guide
+- **Work on STOP signs that flash:** signal technicians now get called to those too. The battery, the solar panel or the flasher
+  can fail, the light can go dark, half dark or stay on, and sometimes somebody bumps the post and the sign looks the wrong way.
+  The box is up by the panel, so bring the ladder. Drivers stop there whatever the light does
 - **STOP signs that flash:** a few STOP signs where people tend to miss them now have a red light flashing on top, or a ring of
   small lights around the edge. They run on a little solar panel, so they keep going when the power is out. There are sixteen
   in Merrimack and eight in Mesa Quieta
