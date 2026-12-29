@@ -1097,6 +1097,9 @@ func in_way(c: Traffic.Car, l: Traffic.Lane, left: float) -> bool:
 		if not r.go or r.want.is_empty() or not crosses(w, _part(r)):
 			continue
 		var on := r.track.length - r.s
+		# One who stands in line behind a car does not come before that car does.
+		if r.stopped > 2.0 and on > 2.5:
+			continue
 		var q := _where(w, _part(r), c.length)
 		if _until(r, on + q[0]) < maxf(3.4, _over(c, w, left + q[3])) and (on < 30.0 or _may(r, on)):
 			return true

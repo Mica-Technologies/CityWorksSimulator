@@ -2059,7 +2059,8 @@ func _started(c: Car, l: Lane, w: Dictionary) -> bool:
 		if id == c.lane or not _lanes.has(id):
 			continue
 		var o: Lane = _lanes[id]
-		if not o.cars.is_empty() and o.cars[0].goes and o.cars[0].want >= 0 and o.cars[0].want < o.next.size() and _cross(w, o.next[o.cars[0].want], c.length > 7.0 or o.cars[0].length > 7.0):
+		# One who has come to a stand again, for whatever it is, has not.
+		if not o.cars.is_empty() and o.cars[0].goes and o.cars[0].stopped < 2.0 and o.cars[0].want >= 0 and o.cars[0].want < o.next.size() and _cross(w, o.next[o.cars[0].want], c.length > 7.0 or o.cars[0].length > 7.0):
 			return true
 	return false
 
