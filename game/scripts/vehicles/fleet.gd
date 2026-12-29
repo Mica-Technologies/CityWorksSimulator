@@ -44,7 +44,7 @@ const DOORS := {
 ## The cab: that of the pickup with four doors, or the higher one of a chassis, which ends behind its two doors.
 static func shape(crew: bool) -> Dictionary:
 	if not crew:
-		return {"l": 1.5, "w": 1.02, "sill": 0.50, "r": 0.42, "axles": [-0.40], "lean": 0.13, "taper": 0.07, "solid": true, "cab": true, "masked": true,
+		return {"l": 1.5, "w": 1.02, "sill": 0.50, "r": 0.42, "axles": [-0.40], "lean": 0.13, "taper": 0.07, "solid": true, "cab": true, "masked": true, "seat": 0.15,
 			"belt": [[-1.5, 1.15], [-1.40, 1.26], [-1.0, 1.31], [-0.10, 1.36], [1.5, 1.37]],
 			"roof": [[-0.14, 1.35], [0.25, 1.67], [0.70, 1.99], [1.02, 2.08], [1.35, 2.075], [1.5, 2.03]],
 			"screen": [-0.14, 0.70], "back": [1.46, 1.5], "glass": [0.24, 1.22], "posts": [], "seams": [[0.12, 0.0], [1.28, -0.14]]}
@@ -52,7 +52,7 @@ static func shape(crew: bool) -> Dictionary:
 	return {"l": l, "w": 1.0, "sill": 0.44, "r": 0.40, "axles": [-l + 0.95, 1.68], "lean": 0.13, "taper": 0.07,
 		"belt": [[-l, 1.03], [-l + 0.10, 1.13], [-l + 0.50, 1.175], [-l + 1.40, 1.22], [l, 1.23]],
 		"roof": [[-l + 1.36, 1.21], [-l + 1.75, 1.52], [-l + 2.20, 1.84], [-l + 2.55, 1.925], [0.55, 1.92], [0.80, 1.86], [0.96, 1.22]],
-		"mirrors": "trim", "masked": true, "screen": [-l + 1.36, -l + 2.22], "back": [0.80, 0.96], "glass": [-l + 1.74, 0.78], "posts": [0.06], "seams": [[-l + 1.62, 0.0], [0.06, -0.14], [0.90, -0.14], [1.02, 0.0]]}
+		"mirrors": "trim", "masked": true, "seat": 0.11, "screen": [-l + 1.36, -l + 2.22], "back": [0.80, 0.96], "glass": [-l + 1.74, 0.78], "posts": [0.06], "seams": [[-l + 1.62, 0.0], [0.06, -0.14], [0.90, -0.14], [1.02, 0.0]]}
 
 
 ## Parking enforcement's: short, upright and easy to leave at a curb.
@@ -130,6 +130,9 @@ static func _join(sum: Dictionary, key: String, a: Array) -> void:
 	o[Mesh.ARRAY_VERTEX] = (o[Mesh.ARRAY_VERTEX] as PackedVector3Array) + (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
 	o[Mesh.ARRAY_NORMAL] = (o[Mesh.ARRAY_NORMAL] as PackedVector3Array) + (a[Mesh.ARRAY_NORMAL] as PackedVector3Array)
 	o[Mesh.ARRAY_COLOR] = (o[Mesh.ARRAY_COLOR] as PackedColorArray) + (a[Mesh.ARRAY_COLOR] as PackedColorArray)
+	for uv: int in [Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+		if o[uv] != null:            # glass and wheels
+			o[uv] = (o[uv] as PackedVector2Array) + (a[uv] as PackedVector2Array)
 	o[Mesh.ARRAY_INDEX] = index
 
 
@@ -161,7 +164,7 @@ static func part(kind: String, name_: String) -> Dictionary:
 static func _arrays(kit: Dictionary) -> Dictionary:
 	var out := {}
 	for key: String in kit:
-		if key != Vehicles.SHIFT:
+		if not key.begins_with("_"):
 			var st: SurfaceTool = kit[key]
 			st.generate_normals()
 			var a := Vehicles.arrays(st)
@@ -445,7 +448,7 @@ static func _parking(kit: Dictionary) -> void:
 	var l: float = p.l
 	Vehicles.body(kit, p)
 	_nose(kit, l, 0.83, 0.50, 0.80, 0.36, false, "paint")
-	Vehicles._wheels(kit, 0.735, p.r, p.axles, 0.20)
+	Vehicles._wheels(kit, 0.735, p.r, p.axles, 0.20, Vehicles.STYLES.parking)
 	for s: float in [-1.0, 1.0]:
 		for z: float in p.axles:
 			Coachwork._flare(kit, s * 0.836, 0.31, z, 0.362)
@@ -639,7 +642,7 @@ static func _bucket(kit: Dictionary) -> void:
 		Vehicles.block(kit, "trim", Vector3(s * 1.06 - 0.09, 1.74, z0 + 0.02), Vector3(s * 1.06 + 0.09, 1.748, z1 - 0.02))
 		Coachwork._flare(kit, s * 1.15, 0.42, ax[1], 0.51)
 		Hardware.tube(kit, "steel", [Vector3(s * 0.74, 1.72, z0 + 0.95), Vector3(s * 0.74, 1.86, z0 + 0.99), Vector3(s * 0.74, 1.86, z1 - 0.10), Vector3(s * 0.74, 1.72, z1 - 0.06)], [0.016, 0.016, 0.016, 0.016], 6)
-		Vehicles.block(kit, "rubber", Vector3(s * 0.93 - 0.16, 0.24, ax[1] + 0.56), Vector3(s * 0.93 + 0.16, 0.80, ax[1] + 0.575))
+		Vehicles.block(kit, "trim", Vector3(s * 0.93 - 0.16, 0.24, ax[1] + 0.56), Vector3(s * 0.93 + 0.16, 0.80, ax[1] + 0.575))
 		for q: Array in [[0.98, "tail"], [0.80, "amber"], [0.65, "white"]]:
 			Coachwork.lathe(kit, q[1], Vector3(s * float(q[0]), 0.57, l + 0.05), Vector3(0, 0, 1), [[0.06, 0.0], [0.055, 0.010], [0.0, 0.014]], 12)
 		Coachwork.pillow(kit, "tail", Vector3(s * 1.09 - 0.03, 1.56, z1 - 0.012), Vector3(s * 1.09 + 0.03, 1.66, z1 + 0.014), 0.012, 0.008, 2)
@@ -807,7 +810,7 @@ static func _stack(kit: Dictionary, at: Vector3, n: int, k := 1.0) -> void:
 	Vehicles.block(kit, "trim", at + Vector3(-0.17, -0.03, -0.17) * k, at + Vector3(0.17, 0.0, 0.19) * k)
 	for i in n:
 		var y := at.y + i * 0.045 * k
-		Vehicles.block(kit, "rubber", Vector3(at.x - 0.15 * k, y, at.z - 0.15 * k), Vector3(at.x + 0.15 * k, y + 0.018 * k, at.z + 0.15 * k))
+		Vehicles.block(kit, "trim", Vector3(at.x - 0.15 * k, y, at.z - 0.15 * k), Vector3(at.x + 0.15 * k, y + 0.018 * k, at.z + 0.15 * k))
 		Coachwork.lathe(kit, "stripe", Vector3(at.x, y + 0.018 * k, at.z), Vector3.UP, [[0.115 * k, 0.0], [0.103 * k, 0.05 * k]] if i < n - 1 else [[0.115 * k, 0.0], [0.075 * k, 0.24 * k]], 12)
 	var top := at + Vector3(0, ((n - 1) * 0.045 + 0.258) * k, 0)
 	Coachwork.lathe(kit, "white", top, Vector3.UP, [[0.075 * k, 0.0], [0.055 * k, 0.12 * k]], 12)
@@ -972,7 +975,7 @@ static func _basket(kit: Dictionary) -> void:
 	for w: Array in [[0.0, -0.40, 0.42, 0.014], [0.0, 0.40, 0.42, 0.014], [-0.42, 0.0, 0.014, 0.40], [0.42, 0.0, 0.014, 0.40]]:
 		Vehicles.block(kit, "white", Vector3(w[0] - w[2], 0.0, w[1] - w[3]), Vector3(w[0] + w[2], 0.98, w[1] + w[3]))
 		Coachwork.pillow(kit, "white", Vector3(w[0] - w[2] - 0.022, 0.945, w[1] - w[3] - 0.022), Vector3(w[0] + w[2] + 0.022, 0.995, w[1] + w[3] + 0.022), 0.02, 0.012, 2)
-	Vehicles.block(kit, "rubber", Vector3(-0.42, -0.02, -0.40), Vector3(0.42, 0.02, 0.40))
+	Vehicles.block(kit, "trim", Vector3(-0.42, -0.02, -0.40), Vector3(0.42, 0.02, 0.40))
 	Vehicles.block(kit, "trim", Vector3(-0.12, 0.30, 0.41), Vector3(0.12, 0.72, 0.60))
 	Vehicles.block(kit, "trim", Vector3(0.21, 0.96, -0.40), Vector3(0.39, 1.05, -0.26))
 	for x: float in [0.25, 0.30, 0.35]:

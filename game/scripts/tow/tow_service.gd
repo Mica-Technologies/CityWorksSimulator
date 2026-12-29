@@ -337,7 +337,7 @@ func _load(r: Dictionary) -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = one
 		add_child(mi)
-		r.cargo.append([mi, float(Vehicles.LENGTH[r.car.kind])])
+		r.cargo.append([mi, float(Vehicles.LENGTH[r.car.kind]), r.car.kind, Rolling.new(), r.car.paint, Color(0, 0, 0, 0)])
 		_leave(r)
 		_say(r.from, r.car.nr, "done")
 		return
@@ -351,7 +351,7 @@ func _load(r: Dictionary) -> void:
 			var v := MultiMeshInstance3D.new()
 			v.multimesh = best.view
 			add_child(v)
-			r.cargo.append([v, best.length])
+			r.cargo.append([v, best.length, best.kind, Rolling.new(), best.paint, best.lit])
 		game.crashes.haul(e, best)
 		best.queue_free()
 	if e.wrecks.is_empty():
@@ -375,7 +375,7 @@ func _drop(r: Dictionary) -> void:
 
 
 ## The load and the amber light go where the truck goes.
-func _follow(r: Dictionary, _delta: float) -> void:
+func _follow(r: Dictionary, delta: float) -> void:
 	var c: Traffic.Car = r.truck
 	var at: Transform3D = game.main.traffic.shown_at(c)
 	var b := at.basis
@@ -394,6 +394,13 @@ func _follow(r: Dictionary, _delta: float) -> void:
 			v.global_transform = Transform3D(b, at.origin + b.y * 1.07 + b.z * (-Vehicles.LENGTH.tow / 2.0 + 2.6 + l / 2.0))
 		else:
 			v.global_transform = Transform3D(b * Basis(Vector3.RIGHT, 0.10), at.origin + b.y * 0.22 + b.z * (Vehicles.LENGTH.tow / 2.0 + 0.6 + l / 2.0))
+			# Its front end hangs, and the back wheels roll along.
+			var g: Rolling = r.cargo[i][3]
+			var mm := (v as MultiMeshInstance3D).multimesh
+			g.go(r.cargo[i][2], v.global_transform, delta, true)
+			g.steer = 0.0
+			mm.set_instance_color(0, g.coat(r.cargo[i][4], false))
+			mm.set_instance_custom_data(0, g.lamps(r.cargo[i][5]))
 
 
 func _send(to: Vector3) -> Traffic.Car:

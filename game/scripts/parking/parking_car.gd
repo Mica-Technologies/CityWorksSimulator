@@ -41,7 +41,7 @@ func _ready() -> void:
 	_view.mesh = Vehicles.mesh(kind)
 	_view.instance_count = 1
 	_view.set_instance_transform(0, Transform3D.IDENTITY)
-	_view.set_instance_color(0, Fleet.colour(kind))
+	painted(Fleet.colour(kind))
 	mi.multimesh = _view
 	add_child(mi)
 	var cs := CollisionShape3D.new()

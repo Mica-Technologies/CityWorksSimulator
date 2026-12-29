@@ -83,9 +83,8 @@ func _shot(name_: String) -> void:
 	t.get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_heads_%s.jpg" % name_, 0.92)
 
 
-static func _middle(s: SignalSite, pj: int) -> Vector3:
-	var pole: Array = s.d.poles[int(s.d.peds[pj].pole)].p
-	return Vector3(pole[0], pole[1] + 2.72, pole[2]) + _way(s, pj) * 0.3
+func _middle(s: SignalSite, pj: int) -> Vector3:
+	return (game.signals.views[s.id] as SiteView).ped_at[pj]
 
 
 static func _way(s: SignalSite, pj: int) -> Vector3:
@@ -102,6 +101,10 @@ func _close(s: SignalSite, style: String) -> void:
 	eye.fov = 30.0
 	eye.look_at_from_position(mid + f * 1.8 - Vector3(0, 0.12, 0), mid)
 	await t.frames(20)
+	# Whoever stands before it on the walk can point at it, wherever on its pole it hangs, and take its module out.
+	var from := mid + f * 1.4 - Vector3(0, 1.05, 0)
+	var hit := v.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, mid, Usable.LAYER | 2))
+	t.ok(hit.get("collider") == v.uses["mod:%d" % hand] and from.distance_to(hit.position) < v.uses["mod:%d" % hand].reach, "%s: it can be worked on from the walk" % style)
 	t.ok(_shown(v, hand) == v._digits[hand], "%s: what is drawn is what is meant from the start" % style)
 	_front(s, pj, style)
 	eye.look_at_from_position(mid + (f * cos(PI / 6.0) + f.cross(Vector3.UP) * 0.5) * 1.8 - Vector3(0, 0.12, 0), mid)

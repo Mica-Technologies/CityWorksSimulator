@@ -995,7 +995,7 @@ func _streets() -> void:
 		for e in game.crashes.events:
 			for w: Variant in e.wrecks:
 				if is_instance_valid(w):
-					r.append([w.get_instance_id(), w.kind, w.length, w.view.get_instance_color(0), w.global_transform])
+					r.append([w.get_instance_id(), w.kind, w.length, w.paint, w.global_transform])
 		for id: int in followers:
 			if not mates.has(id):
 				continue
