@@ -67,6 +67,7 @@ var upkeep := Upkeep.new()
 var fueling := Fueling.new()
 var keeper := Keeper.new()
 var rescue := Rescue.new()
+var wreck := PlayerCrash.new()
 var first := FirstSteps.new()
 var pad := Pad.new()
 var music := MenuMusic.new()
@@ -180,6 +181,8 @@ func _ready() -> void:
 	add_child(keeper)
 	rescue.game = self
 	add_child(rescue)
+	wreck.game = self
+	add_child(wreck)
 	Party.game = self
 	if first_parts.is_empty():
 		first_parts = Kit.PARTS
@@ -696,6 +699,7 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 		pass_time(2.0 + miles * 5.0 if by_bike else 3.0 + miles * 2.6)
 		if not jobs.active.is_empty():
 			jobs.minutes += 2.0
+	wreck.clear()
 	crashes.clear()
 	main.railway.clear()
 	fire.clear()
@@ -785,6 +789,7 @@ func next_day() -> void:
 	bikes.bring_home()
 	upkeep.morning()
 	fueling.morning()
+	wreck.morning()
 	if crew:
 		await go_to_base()
 	elif shop_day.from_shop:
@@ -864,7 +869,7 @@ func _process(delta: float) -> void:
 		list.append([p, 0.5])
 	list.append_array(bikes.obstacles())
 	var long: float = truck.half() if truck is CityBus else 3.6
-	var working: bool = truck.cones or truck is CityBus and truck.sys.hazards
+	var working: bool = truck.cones or truck is CityBus and truck.sys.hazards or truck.broken
 	# Asked while it drives too, or where it stood last would count for the next place.
 	var waits: bool = player.truck != null and main.traffic.in_line(0, truck.global_position, -truck.global_basis.z * long, truck.speed, delta)
 	var stands: bool = absf(truck.speed) < 0.3 and (working or not waits)

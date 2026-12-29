@@ -2,7 +2,7 @@ class_name ResponderLooks
 extends RefCounted
 ## What the emergency trades and a building's people look like at the moments that matter, with pictures in .tmp/a:
 ## `look_siren` cars ahead of a patrol car pulling over, `look_flush` a hydrant flushed before the line goes on, and
-## `look_people` people who leave on an alarm and step round a player who stands in their way. With --headless the same
+## `look_crash` a player's own crash, `look_people` people who leave on an alarm and step round a player who stands in their way. With --headless the same
 ## is checked and no pictures are taken. (The crash report is in `police_b --only=crash`.)
 
 var t: Node
@@ -60,6 +60,108 @@ func look_siren() -> void:
 	t.ok(most > 1.2, "they pull over for the siren: %.1f m" % most)
 	car.set_lights("off")
 	car.set_physics_process(true)
+
+
+## The player runs a pickup into the back of a car at 30 mph, from the seat and from the street, until the units have gone.
+func look_crash() -> void:
+	var w := game.wreck
+	var tr: Traffic = game.main.traffic
+	var car := game.truck
+	car.be_pickup()
+	game.crashes.by_chance = false
+	w.on = true
+	car.get_in(p)
+	await t.frames(30)
+	var c: Traffic.Car = null
+	for i in 900:
+		for o: Traffic.Car in tr.cars:
+			if o.link.is_empty() and o.v < 0.5 and o.s > 40.0 and o.length < 6.0 and not o.beacon and o.pos.distance_to(p.global_position) < 250.0:
+				c = o
+		if c:
+			break
+		await t.frames(1)
+	t.ok(c != null, "somebody waits at a light")
+	if c == null:
+		return
+	c.trouble = 1.0
+	car.put(c.pos - c.dir * (c.length / 2.0 + 9.0), c.dir)
+	for i in 10:
+		await t.get_tree().physics_frame
+	for i in 180:
+		if not w.now.is_empty():
+			break
+		car.speed = 13.4
+		await t.get_tree().physics_frame
+	t.ok(not w.now.is_empty(), "a crash at 30 mph")
+	if w.now.is_empty():
+		return
+	await t.pic("look_crash_seat")
+	var b := car.global_transform
+	for i in 40:
+		await t.frames(1)
+	await police.view("look_crash_dent", b * Vector3(-4.5, 2.0, -7.0), b * Vector3(0, 0.6, -2.5))
+	for i in 9000:
+		if w.now.is_empty() or w.now.arrived.size() > 0:
+			break
+		await t.get_tree().physics_frame
+	t.ok(w.may_go_on(), "somebody has come")
+	await police.view("look_crash_units", b * Vector3(-9.0, 7.0, -6.0), b * Vector3(0, 0.5, 16.0), 65.0)
+	var talks := func(k: String) -> bool: return w.now.is_empty() or w.now.told.has(k)
+	for q: Array in [["ambulance1", "medic", Vector3(-5.0, 1.9, -3.5), Vector3(-1.4, 1.1, -0.9)], ["engine1", "engine", Vector3(4.0, 1.9, -7.5), Vector3(0.4, 0.9, -3.0)]]:
+		for i in 6000:
+			if talks.call(q[0]):
+				break
+			await t.get_tree().physics_frame
+		t.ok(not w.now.is_empty(), "%s talks" % q[1])
+		await police.view("look_crash_" + q[1], b * q[2], b * q[3], 60.0)
+	for i in 9000:
+		if w.now.is_empty():
+			break
+		await t.get_tree().physics_frame
+	t.ok(w.now.is_empty() and not car.held_still(), "it is over, and the pickup is free")
+	await t.pic("look_crash_after")
+
+
+## A pickup and a bus thrown round with the handbrake at 40 mph on a street kept clear, with the marks they leave, and the
+## pickup across the grass from the seat.
+func look_slide() -> void:
+	var tr: Traffic = game.main.traffic
+	var car := game.truck
+	car.be_pickup()
+	game.crashes.by_chance = false
+	var best: Traffic.Lane = null
+	for q: Array in tr._near:
+		var l := tr.lane(q[0])
+		if l.right < 0 and (best == null or l.length > best.length):
+			best = l
+	t.ok(best != null and best.length > 90.0, "a street to slide on")
+	if best == null:
+		return
+	for c: Traffic.Car in tr.cars.duplicate():
+		if c.pos.distance_to(best.pts[0]) < best.length + 60.0:
+			tr.pull(c)
+	car.get_in(p)
+	await t.frames(5)
+	var a := best.pts[0]
+	var way := (best.pts[1] - a).normalized()
+	car.put(a + way * 6.0, way)
+	for i in 10:
+		await t.get_tree().physics_frame
+	car.speed = 17.9
+	Input.action_press("handbrake")
+	Input.action_press("left")
+	var most := 0.0
+	for i in 50:
+		await t.get_tree().physics_frame
+		most = maxf(most, absf(car.skid.side))
+		if i == 34:
+			await t.pic("look_slide_seat")
+	for k in ["handbrake", "left"]:
+		Input.action_release(k)
+	t.ok(most > 2.0, "the back end steps out: %.1f m/s sideways" % most)
+	var b := car.global_transform
+	await police.view("look_slide_marks", b.origin - way * 16.0 + Vector3(4.0, 6.0, 0), b.origin - way * 3.0, 60.0)
+	await police.view("look_slide_car", b * Vector3(5.0, 1.8, -5.0), b * Vector3(0, 0.6, 0), 55.0)
 
 
 func look_flush() -> void:

@@ -106,6 +106,9 @@ func _unhandled_input(e: InputEvent) -> void:
 				show_("pause")
 		elif e.is_action("coach") and not game.work.active.is_empty():
 			game.helper.turn(not game.helper.on)
+		elif e.is_action("go_on") and game.wreck.may_go_on():
+			game.wreck.carry_on()
+			game.hud._t = 0.0
 		elif e.is_action("go_on") and game.first.leads():
 			game.first.skip()
 			game.hud._t = 0.0
@@ -549,6 +552,7 @@ func _day_done(r: Dictionary) -> void:
 		])
 	game.upkeep.day_done(r, v)
 	game.fueling.day_done(v)
+	game.wreck.day_done(r, v)
 	if r.on_call:
 		v.add_child(_words("You're on call tonight. Keep the phone by the bed.", 17, UI.AMBER))
 	foot.add_child(_button("Go home", func() -> void: game.go_home(), true))

@@ -258,7 +258,7 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 			if not j.is_empty():
 				board.add_step(c, {"Safety": 1}, 12.0, {"Safety": j})
 		return c
-	if kind in ["none", "crash_rear", "crash_angle", "crash_train"]:
+	if kind in ["none", "crash_rear", "crash_angle", "crash_one", "crash_train"]:
 		var sites: Array = game.signals.sites
 		if kind == "crash_train":
 			sites = sites.filter(func(s: SignalSite) -> bool: return not s.rail.is_empty())
@@ -425,7 +425,7 @@ func _city() -> void:
 			var line := job("power", ["wire_down"], s.at)
 			if not line.is_empty():
 				jobs.Line = line
-		var c := _new("crash_angle" if e.how == "angle" else ("crash_rear" if e.how == "rear" else ("crash_pole" if e.how == "pole" else "crash_train")), s.at, s.d.name, false, jobs)
+		var c := _new("crash_angle" if e.how == "angle" else ("crash_rear" if e.how == "rear" else ("crash_pole" if e.how == "pole" else ("crash_one" if e.how == "one" else "crash_train"))), s.at, s.d.name, false, jobs)
 		c.real = e
 	for p: Premises.Place in game.main.premises.places:
 		if p.ready and game.watch.state(p.id) == "asked" and not _near.has("p" + p.id):

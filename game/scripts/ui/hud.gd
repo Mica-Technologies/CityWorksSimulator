@@ -790,7 +790,7 @@ func _slow() -> void:
 	var s := []
 	if GameState.help >= 1:
 		if pl.truck:
-			s = [[Keys.both("forward", "back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), game.devices.at_hand()]]
+			s = [[Keys.both("forward", "back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("handbrake"), "handbrake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), game.devices.at_hand()]]
 			if pl.truck is EngineTruck or pl.truck is PoliceCar:
 				s = pl.truck.hints()
 		elif pl.bike:
@@ -809,6 +809,9 @@ func _slow() -> void:
 				s.remove_at(1)
 		if not j.is_empty() and not game.helper.on:
 			s.push_front([Keys.title("coach"), "walk me through it"])
+	if game.wreck.may_go_on():
+		s = s.duplicate()
+		s.push_front([Keys.title("go_on"), "carry on"])
 	if s != _hints:
 		_hints = s
 		for c in _keys.get_children():

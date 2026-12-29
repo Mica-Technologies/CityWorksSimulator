@@ -93,6 +93,8 @@ static func title(action: String) -> String:
 		return "Left stick"
 	if action == "tablet":
 		return called(JOY_BUTTON_BACK)
+	if action == "handbrake":
+		return called(JOY_BUTTON_RIGHT_SHOULDER)
 	if action in TOOLS:
 		return "%s %s" % [called(JOY_BUTTON_LEFT_SHOULDER), called(JOY_BUTTON_RIGHT_SHOULDER)]
 	for q: Array in FREE:
@@ -235,7 +237,11 @@ func _button(b: int, down: bool) -> void:
 		JOY_BUTTON_START: game.windows.show_("pause")
 		JOY_BUTTON_BACK: _press(b, Keys.of("tablet"))
 		JOY_BUTTON_LEFT_SHOULDER: _tool(-1)
-		JOY_BUTTON_RIGHT_SHOULDER: _tool(1)
+		JOY_BUTTON_RIGHT_SHOULDER:
+			if game.player.truck:
+				_press(b, Keys.of("handbrake"))
+			else:
+				_tool(1)
 		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT: _click(MOUSE_BUTTON_WHEEL_UP if b == JOY_BUTTON_DPAD_LEFT else MOUSE_BUTTON_WHEEL_DOWN, true)
 		MORE: _open(true)
 		_:

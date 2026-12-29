@@ -2,6 +2,31 @@
 
 What changed for players, newest first.
 
+## Next, on the way to 0.1.0
+
+What has landed since the fourth pre-release.
+
+### New
+
+- **Handbrake:** hold Shift, or the right shoulder button on a controller, and the back end steps out. Steer the other way to
+  catch it, or keep the pedal down to hold the slide. A pickup or a patrol car slides easily, a bus or a garbage truck just
+  plows on. It's easier to lose grip in rain and snow. Riders and patients don't enjoy it. Turn it off under Sliding in Settings
+- **Rough ground:** a lawn, a dirt lot or the open desert is no longer as good as a street. You go slower, take longer to stop
+  and get shaken about, more so in sand, in deep snow and on wet grass, and heavy trucks feel it most. You can always
+  crawl back to the road. Turn it off under Rough ground in Settings
+- **Crashes of your own:** drive into something at more than about 17 mph and it's a crash. You're shaken but never badly hurt.
+  A patrol car, an ambulance and a fire engine come right away, with the lights turned green for them. They check on you, look
+  over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
+  on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
+  you get another one
+- **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
+
+### Fixed
+
+- At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
+  through a whole green for a gap to turn
+- A fire engine can now start out on a long road with no junctions. Before, none came to a call there
+
 ## Fourth pre-release, on the way to 0.1.0
 
 A second city to look around early, music and three scenes on the title screen, sounds brought to sensible levels, and
