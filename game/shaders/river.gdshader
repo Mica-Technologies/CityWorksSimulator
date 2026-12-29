@@ -68,6 +68,8 @@ void fragment() {
 		spec *= 1.0 - 0.92 * hidden * cover;
 		glow += leaf * hidden * cover * fres * (1.0 - night) * (1.0 - 0.45 * wet) * 1.6;
 	}
+	// At night the sky is too dim to come back by itself, and the river would be a black hole between its banks.
+	glow += mix(vec3(0.034, 0.030, 0.030), vec3(0.010, 0.014, 0.026), smoothstep(0.0, 0.5, r.y)) * fres * night * (1.0 - 0.85 * hidden) * (1.0 - 0.4 * wet);
 	if (lit * night > 0.01) {
 		// The lamps of the walk stand in the water as long trembling streaks.
 		float w2 = (LAMP_AT - o) / max(over, 0.02);

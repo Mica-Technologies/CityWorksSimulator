@@ -63,12 +63,14 @@ var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
 const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "park_post": 130.0, "park_meter": 90.0, "park_station": 160.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0,
-	"river_rail": 210.0, "river_table": 160.0, "river_reeds": 90.0, "river_rock_a": 114.0, "river_rock_b": 114.0, "river_rock_c": 114.0, "river_shrub_a": 170.0, "river_shrub_b": 170.0,
+	"river_rail": 210.0, "river_table": 160.0, "river_reeds": 70.0, "river_rock_a": 90.0, "river_rock_b": 90.0, "river_rock_c": 90.0, "river_shrub_a": 170.0, "river_shrub_b": 170.0,
 	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
 ## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
 const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 ## Trees change all at once in a square as well, but one of them would be seen to: none does that is nearer than this.
 const TREES_PLAINER: Array[float] = [100.0, 230.0, 300.0]
+## Rocks, reeds, brush and railing by a river are small and many: they turn plain at this on every setting.
+const RIVER_PLAINER := 170.0
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
 ## What the power company and the other crews can take down or put up.
 const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
@@ -777,6 +779,9 @@ func _near_node(k: Vector2i) -> Node3D:
 			mmi.set_meta("far", mm2)
 			mmi.visibility_range_end = PLAINER[clampi(GameState.g_detail, 0, PLAINER.size() - 1)]
 			off.visibility_range_begin = mmi.visibility_range_end
+			if name.begins_with("river_"):
+				mmi.visibility_range_end = RIVER_PLAINER
+				off.visibility_range_begin = RIVER_PLAINER
 			if name.begins_with("tree_"):
 				mmi.visibility_range_end = TREES_PLAINER[clampi(GameState.g_detail, 0, TREES_PLAINER.size() - 1)] + spread(data)
 				# The middles of the two are not quite the same: for a step both are there, and never neither.
