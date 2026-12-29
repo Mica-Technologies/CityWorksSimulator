@@ -11,6 +11,8 @@ void vertex() {
 	float a = COLOR.a;
 	burn.rgb = COLOR.rgb;
 	burn.a = a < 0.5 ? 0.0 : (a < 1.5 ? night : (a < 2.5 ? max(night, 0.8) : night * smoothstep(0.30, 0.62, u) * (1.0 - smoothstep(0.93, 0.95, u))));
+	// A sodium lamp comes on dim and pink at dusk, and takes minutes to turn amber.
+	if (a > 0.5 && a < 1.5 && COLOR.g < COLOR.r * 0.75) burn.rgb = mix(COLOR.r * vec3(0.42, 0.24, 0.20), COLOR.rgb, smoothstep(0.15, 0.7, night));
 	if (by_place) burn.a *= powered((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz);
 }
 void fragment() {

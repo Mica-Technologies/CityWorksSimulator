@@ -337,7 +337,7 @@ func _drive(on: bool) -> void:
 			# Two circuits that alternate: yellow with red, so half the lamps are always lit.
 			var side := flash_side(ch)
 			var lit := _flash_t < 0.5 if side == "1" else _flash_t >= 0.5
-			if lit and not flasher.bad.has(side):
+			if (lit or flasher.bad.has("stuck" + side)) and not flasher.bad.has(side):
 				volts[ch * 3 + flash_prog[ch] - 1] = LINE
 		if r.bad.has("weld") and mode == NORMAL and flash_prog[ch] > 0:
 			volts[ch * 3 + flash_prog[ch] - 1] = LINE if _flash_t < 0.5 else 0.0
@@ -361,7 +361,7 @@ func flash_side(ch: int) -> String:
 ## Whether a channel's lamps get their turn in flash: its relay hands them over, and its side of the flasher works.
 func flashes(ch: int) -> bool:
 	var r := ftr[relay_of(ch)]
-	return flash_prog[ch] > 0 and flasher.in and r.in and not r.bad.has("flash") and not flasher.bad.has(flash_side(ch))
+	return flash_prog[ch] > 0 and flasher.in and r.in and not r.bad.has("flash") and not flasher.bad.has(flash_side(ch)) and not flasher.bad.has("stuck" + flash_side(ch))
 
 
 ## The channels that go over to the flasher with one relay.

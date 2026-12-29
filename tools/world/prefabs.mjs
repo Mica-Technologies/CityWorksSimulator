@@ -3,6 +3,8 @@
 import { Kit, made, STEEL, WOOD_UP, WOOD_LYING, SHINGLES } from './mesh.mjs';
 import { rng } from './util.mjs';
 import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
+import { SOLAR } from './solar_lights.mjs';
+import { poles, FAR } from './pole_prefabs.mjs';
 import { riverProps } from './river_props.mjs';
 import { BOXES } from './containers.mjs';
 
@@ -292,6 +294,7 @@ Object.assign(NEWENGLAND, riverProps({ leaves }));
 Object.assign(NEWENGLAND, Object.fromEntries(Object.entries(NEWENGLAND).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [`${k}~far`, (kit) => { kit.simple = true; make(kit); }])));
 /** Draws what it is asked to for somebody far off: four sides to a pole, no bolts, no wires as thin as a finger. */
 class Rough extends Kit {
+	plain = true;       // for those who draw without `box` and `tube`
 	box(lo, hi, ...how) { if (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 0.25) super.box(lo, hi, ...how); }
 	tube(pts, radii, c, rough, sides, cap, mat) {
 		const r = pts.map((_, i) => Array.isArray(radii) ? radii[i] : radii), most = Math.max(...r), end = pts.length - 1;
@@ -305,7 +308,7 @@ const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, 
 /** What stands in any region, unless a style has its own by the same name. */
 const COMMON = {
 	...BOXES,
-	...LINE, ...rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']),
+	...LINE, ...rough(LINE, ['line_arm']),
 	// It only stands in: the game draws its own (game/scripts/world/hydrant_shape.gd), and wetHydrant's too.
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
@@ -366,11 +369,15 @@ const COMMON = {
 	},
 };
 
+/** The poles of the map's region, with a plainer one of those there are many of. */
+const line = (MAP) => { const all = poles(MAP?.style, MAP?.power?.high, MAP?.power?.towers); return { ...all, ...rough(all, FAR.filter((k) => k in all)) }; };
 /** What only some maps have, by their settings. A wet-barrel hydrant goes by the name of the other kind: a map has one or the other. */
 const only = (MAP) => ({
+	...line(MAP),
 	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
 	...(MAP?.power?.underground ? BURIED : {}),
-	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, ['pole_high', 'pole_steel']) } : {}),
+	...(MAP?.power?.solar ? SOLAR : {}),
+	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, ['pole_steel']) } : {}),
 	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault, pump_station: pumpStation } : {}),
 	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
 });

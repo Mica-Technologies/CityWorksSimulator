@@ -15,15 +15,19 @@ extends Node
 ## "part" for a call; "head" -1 is the head it is in.
 ## "swap": a head of the signal "of" by its number in HeadSwap, and how it is: "tilt" and the like, "gone", "new", "crossed", or
 ## what a new one is instead of the right thing, as {"body": "gray"}.
+## "strips": how far the reflective border of each plate of the signal "of" is, {"0": 2}, as in Strips.
+## "set": new heads for the signal "of", {"0": 1}, as far as Renewal has them, and 4 for one that has taken over. "body": their paint.
 ## "film": this many frames in a row, as they come, from the moment a bulb of that head comes on or goes out.
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
+## "board": a road sign next to that head, by its number in the manual, to compare the two.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## "flash": 1 or 2, the beacons of the school zones at work whatever the light, with their first or second lamp lit, and children among
 ## the "walkers".
 ## "crossing": a crossing in the middle of a block by its number, from the seat of a driver "back" meters before it, "dir" 0 or 1, or with
 ## "post" from "off" meters before one of its posts, "turn" degrees round it. "press": its button has just been pressed. With "walkers"
 ## the people come to this one. "film" is then so many frames of its lamps as they come, "crop" pixels wide.
+## "stoplight": the STOP sign with lights of that number, from "back" meters before it. With "strip" too, as it flashes.
 ## "strollers": people out along the river, after so many seconds of it.
 ## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
 ## --still=1 nothing is made to swing, for comparing what that costs.
@@ -77,6 +81,23 @@ func _ready() -> void:
 			var t := q + h * 60.0
 			s.look = [t.x, s.get("aim", 5.0), t.y]
 			print(s.name, "  ", g.d.name, "  ", g.d.style, "  ", ap.left, "  ", ap.lanes.size(), " lanes")
+		if s.has("stoplight"):
+			# Before the STOP sign with lights of that number, "back" meters from it and "side" to the left of who looks at it.
+			var l: StopLights.Light = main.stop_lights.list[int(s.stoplight)]
+			var f := Vector3(l.d.f[0], 0, l.d.f[1])
+			var from := l.at + f * float(s.get("back", 12.0)) + f.cross(Vector3.UP) * float(s.get("side", 2.4))
+			s.at = [from.x, s.get("up", 1.4), from.z]
+			s.look = [l.at.x, s.get("aim", 3.0), l.at.z]
+			print(s.name, "  ", l.d.name, "  ", l.d.kind, "  ", l.d.why)
+		if s.has("mast"):
+			# The corner of a mast arm: "eye" is meters along the arm, to its right and up from the new foundation, "aim" the same.
+			var g: SignalSite = _signal(s.of)
+			var p: Dictionary = g.d.poles[int(s.mast)]
+			var o := MastWork.place(p)
+			var b := Basis(MastWork.dir(p), Vector3.UP, MastWork.dir(p).cross(Vector3.UP))
+			for q: Array in [["at", s.eye], ["look", s.aim]]:
+				var v := o + b * Vector3(q[1][0], q[1][2], q[1][1])
+				s[q[0]] = [v.x, v.y - o.y, v.z]
 		if s.has("flasher"):
 			var g: Beacon = main.beacons.list[int(s.flasher)]
 			var ap: Dictionary = g.d.approaches[int(s.get("approach", 0))]
@@ -152,6 +173,8 @@ func _ready() -> void:
 		for i in 40:
 			main.signals.refresh()
 		main.beacons.refresh()
+		for i in main.stop_lights.list.size():
+			main.stop_lights.refresh()
 		main.signals.clock = main.sky.hour * 3600.0
 		main.traffic.hour = main.sky.hour
 		main.signals.finish()
@@ -184,6 +207,62 @@ func _ready() -> void:
 				g.losing = {i: int(s.fault)}
 			if int(s.get("head", 0)) < 0:
 				s.head = g.lamps[i].head
+		if s.has("set"):
+			var g: SignalSite = _signal(s.of)
+			g.beside.clear()
+			g.fresh.clear()
+			g.renew = {"body": s.get("body", "black"), "plate": "border", "wait": false}
+			for h: String in s.set:
+				Renewal.hang(g, int(h), HeadSwap.right(g, int(h)))
+				g.beside[int(h)].stage = mini(int(s.set[h]), Renewal.OPEN)
+				if int(s.set[h]) > Renewal.OPEN:
+					Renewal.swap(g, int(h))
+					HeadSwap.aim(g, int(h))
+			main.signals.rebuild(g)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			main.signals.finish()
+		if s.has("mast"):
+			# "stage" and "step" as in MastWork. With "lift" the crane has something in the air for so many seconds.
+			var g: SignalSite = _signal(s.of)
+			var pi := int(s.mast)
+			if GameState.truck == null:
+				# What lies on the ground asks it where that is.
+				GameState.truck = Truck.new()
+				GameState.truck.world = main.world
+			g.raising.clear()
+			g.crane = []
+			MastWork.apply(g)
+			g.masts = MastWork.blank(s.get("finish", "galv")) if s.has("stage") else {}
+			if s.has("stage"):
+				g.masts.stage = int(s.stage)
+			MastWork.surveying = -1 if s.has("stage") else g.id
+			if s.has("step"):
+				g.raising[pi] = MastWork.OLD if int(s.step) >= MastWork.OLD else int(s.step)
+				while MastWork.at(g, pi) < int(s.step) and int(s.step) >= MastWork.OLD:
+					MastWork.step(g, pi)
+			if s.has("crane"):
+				var o := MastWork.place(g.d.poles[pi])
+				var d := MastWork.dir(g.d.poles[pi])
+				var h := d.cross(Vector3.UP)
+				var c := o + d * float(s.crane[0]) + h * float(s.crane[1])
+				g.crane = [c.x, main.world.ground(c, o.y, o.y + 2.0), c.z, atan2(-h.x, -h.z)]
+			main.signals.rebuild(g)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			main.signals.finish()
+			if s.has("lift"):
+				MastView._lift(main.signals.views[g.id], pi, int(s.step), func() -> void: pass)
+				await get_tree().create_timer(float(s.lift)).timeout
+		if s.has("strips"):
+			var g: SignalSite = _signal(s.of)
+			g.strips.clear()
+			for h: String in s.strips:
+				g.strips[int(h)] = int(s.strips[h])
+			main.signals.rebuild(g)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			main.signals.finish()
 		if s.has("swap"):
 			var g: SignalSite = _signal(s.of)
 			var h := int(s.swap[0])
@@ -215,6 +294,10 @@ func _ready() -> void:
 			to = (main.signals.views[g.id] as Node3D).to_global(to) + Vector3(0, float(s.get("up", 0.0)), 0)
 			var way := Vector3(q.h[0], 0, q.h[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
 			at = to - way * float(s.get("off", 4.0)) + Vector3(0, float(s.get("over", -0.12 * float(s.get("off", 4.0)))), 0)
+			if s.has("board"):
+				var b := SignBoard.sign_(s.board)
+				main.add_child(b)
+				b.look_at_from_position(to + way.cross(Vector3.UP).normalized() * 0.95, at, Vector3.UP, true)
 		if s.has("button"):
 			# Before the push button of a pedestrian head, by its number.
 			var g: SignalSite = _signal(s.of)
@@ -328,9 +411,32 @@ func _ready() -> void:
 		main.school_zones.set_process(not s.has("flash"))
 		for w: SchoolZones.Way in main.school_zones.ways if s.has("flash") else []:
 			w.post.show_(0.2 if int(s.flash) == 1 else 0.2 + 0.5 / SolarPost.RATE)
+		if s.has("state"):
+			# What is wrong with the flasher in "flasher", as Beacon.state has it, with whole numbers for the hangers.
+			var b: Beacon = main.beacons.list[int(s.flasher)]
+			var st: Dictionary = s.state.duplicate(true)
+			if st.has("turned"):
+				st.turned = {0: float(st.turned)}
+			for k: String in ["lamps", "leds"]:
+				if st.has(k):
+					var by := {}
+					for n: String in st[k]:
+						by[int(n)] = st[k][n]
+					st[k] = by
+			main.beacons.views[b.id].complete()
+			main.beacons.put(b, st)
+			print("flasher ", b.d.name, ": ", range(b.lamps.size()).map(func(q: int) -> String: return LampKind.NAMES[b.kind(q)]))
+			await get_tree().create_timer(1.0).timeout
+			if s.has("inside"):
+				# Before its box, so many metres off, and to the side.
+				var box: Transform3D = main.beacons.views[b.id]._box_at()
+				to = box * Vector3(0, 1.55, -0.2)
+				cam.look_at_from_position(box * Vector3(float(s.get("beside", 0.1)), 1.62, -float(s.inside) - 0.2), to)
+		if s.has("solar"):
+			_solar(s.solar, cam)
 		if s.has("hanger"):
 			# Before one hanger of the flasher in "flasher", "off" metres from it and "turn" degrees round it from the approach.
-			var v: BeaconView = main.beacons.views[int(s.flasher)]
+			var v: BeaconView = main.beacons.views[Beacon.FIRST + int(s.flasher)]
 			var h: Array = v.b.d.approaches[int(s.get("approach", 0))].heading
 			var way := Vector3(h[0], 0, h[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
 			to = v.hangers[int(s.hanger)].position - Vector3(0, v.drop[int(s.hanger)] * 0.75, 0)
@@ -374,10 +480,38 @@ func _ready() -> void:
 	get_tree().quit(1 if over else 0)
 
 
+## The same of a STOP sign with lights of its own.
+func _strip_stop(s: Dictionary, cam: Camera3D) -> void:
+	var l: StopLights.Light = main.stop_lights.list[int(s.stoplight)]
+	var n := int(s.strip)
+	var c := int(s.get("crop", 200))
+	var out: Image
+	var says := []
+	var from: float = main.signals.clock + main.signals.since()
+	for i in n:
+		while main.signals.clock + main.signals.since() < from + i * 0.1:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var im := get_viewport().get_texture().get_image()
+		var p := cam.unproject_position(l.at + Vector3(0, float(l.d.heads[0][1]) - 0.4 if l.d.has("heads") else float(l.d.up), 0))
+		var piece := im.get_region(Rect2i(clampi(int(p.x) - c / 2, 0, im.get_width() - c), clampi(int(p.y) - c / 2, 0, im.get_height() - c), c, c))
+		piece.resize(200, 200, Image.INTERPOLATE_NEAREST)
+		if out == null:
+			out = Image.create(200 * mini(n, 8), 200 * ceili(n / 8.0), false, piece.get_format())
+		out.blit_rect(piece, Rect2i(0, 0, 200, 200), Vector2i(i % 8 * 200, i / 8 * 200))
+		says.append("%.2f %s" % [main.signals.clock + main.signals.since() - from, "lit" if l.post.lit() else "dark"])
+	main.signals.process_mode = PROCESS_MODE_INHERIT
+	out.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.92)
+	print("strip ", s.name, "  ", ", ".join(says))
+
+
 ## A flasher over STOP signs as it runs: "strip" pictures of it a tenth of a second apart, "crop" pixels of each round its heads, side
 ## by side, and what its first lamp of each color does in them.
 func _strip(s: Dictionary, cam: Camera3D) -> void:
-	var v: BeaconView = main.beacons.views[int(s.flasher)]
+	if s.has("stoplight"):
+		await _strip_stop(s, cam)
+		return
+	var v: BeaconView = main.beacons.views[Beacon.FIRST + int(s.flasher)]
 	var n := int(s.strip)
 	var c := int(s.get("crop", 200))
 	var out: Image
@@ -679,3 +813,23 @@ func _signal(which: Variant) -> SignalSite:
 		var i := all.find_custom(func(q: SignalSite) -> bool: return q.d.name == which)
 		return all[i] if i >= 0 else null
 	return all[int(which)] if int(which) < all.size() else null
+
+
+## A post of a school zone from close by: which `way`, its `state`, the `page` on its screen, and from where to where one looks,
+## in the post's own space. With `ladder` it stands there too.
+func _solar(q: Dictionary, cam: Camera3D) -> void:
+	var zones: SchoolZones = get_tree().root.find_children("*", "SchoolZones", true, false)[0]
+	var w := zones.ways[int(q.get("way", 0))]
+	var state: Dictionary = q.get("state", {}).duplicate(true)
+	if state.has("lamps"):
+		state.lamps = {int(state.lamps.keys()[0]): state.lamps.values()[0]}
+	if state.has("clock"):
+		state.clock = int(state.clock)
+	zones.put(w, state)
+	var box := zones.at_hand(w)
+	box.page = int(q.get("page", 0))
+	box._write()
+	if q.get("ladder", false):
+		box.lean(1.0 if w.post.spec.south.x >= 0.0 else -1.0, SolarKit.panel_at(w.post.spec, 0.0).origin)
+	var at := w.post.global_transform
+	cam.look_at_from_position(at * Vector3(q.eye[0], q.eye[1], q.eye[2]), at * Vector3(q.aim[0], q.aim[1], q.aim[2]))

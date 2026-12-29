@@ -52,7 +52,7 @@ static func mat(key: String) -> Material:
 		"yellow": return _painted(key, "housing", Color(0.70, 0.435, 0.03), Color(0.58, 0.43, 0.17), Color(0.47, 0.45, 0.36))
 		"gray": return _painted(key, "housing", Color(0.385, 0.40, 0.405), Color(0.49, 0.50, 0.495), Color(0.56, 0.55, 0.52))
 		"border":
-			return _shaded(key, "retro", Color(0.73, 0.455, 0.03))
+			return _shaded(key, "retro", Color8(252, 196, 8))        # the yellow of the warning signs, which are of the same sheeting
 		"brushed":
 			# The outside of a signal cabinet that nobody painted.
 			return _shaded(key, "brushed", Color(0.57, 0.575, 0.58))
@@ -95,7 +95,8 @@ static func mat(key: String) -> Material:
 		"w_red": m.albedo_color = Color(0.62, 0.02, 0.02); m.roughness = 0.5
 		"leaf": m.albedo_color = Color(0.075, 0.135, 0.03); m.roughness = 0.8
 		"w_brown": m.albedo_color = Color(0.20, 0.10, 0.065); m.roughness = 0.35
-		"pole": m.albedo_color = Color(0.225, 0.18, 0.14); m.roughness = 0.95
+		"pole": m.albedo_color = Color(0.52, 0.485, 0.45); m.roughness = 0.95        # gray with age, like the ones that stand
+		"pole_dark": m.albedo_color = Color(0.385, 0.315, 0.27); m.roughness = 0.95
 		"w_orange": m.albedo_color = Color(0.85, 0.27, 0.01); m.roughness = 0.5
 		"w_green": m.albedo_color = Color(0.01, 0.32, 0.08); m.roughness = 0.5
 		"w_white": m.albedo_color = Color(0.8, 0.8, 0.78); m.roughness = 0.5
@@ -385,7 +386,7 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 		# Sheet keeps its paint, which only turns dull.
 		kit[COAT] = [age, 0.0]
 	if plate != "none":
-		_plate(kit, at, type, body, plate == "border")
+		_plate(kit, at, type, body, plate)
 	# Plugs top and bottom where the mounting goes.
 	for y: float in [1.0, -1.0]:
 		tube(kit, body + "+", [at * Vector3(0, y * (spots[0].y + SECTION * 0.5 - 0.004), 0.075), at * Vector3(0, y * (spots[0].y + SECTION * 0.5 + 0.020), 0.075)], [0.042, 0.037], 10)
@@ -593,9 +594,11 @@ static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String,
 		_quad(kit, body + "+", ps[1], qs[1], qs[3], ps[3])
 
 
+## The Manual lets the strip along the edge of a backplate be one to three inches wide, and only yellow.
+const STRIP := 2.0
 ## The backplate: a thin dull sheet with round corners, a rectangle or the stepped outline of a doghouse, with pairs of
 ## louvres round the head and, on newer ones, a band of yellow sheeting along its edge.
-static func _plate(kit: Dictionary, at: Transform3D, type: String, body: String, border: bool) -> void:
+static func _plate(kit: Dictionary, at: Transform3D, type: String, body: String, plate: String) -> void:
 	var s := SECTION
 	var b := 5.0 * INCH
 	var x := s * 0.5 + b
@@ -610,10 +613,26 @@ static func _plate(kit: Dictionary, at: Transform3D, type: String, body: String,
 	for i in range(0, ix.size(), 3):
 		var p := at * Vector3(edge[ix[i]].x, edge[ix[i]].y, 0.022)
 		_quad(kit, "dull", p, at * Vector3(edge[ix[i + 1]].x, edge[ix[i + 1]].y, 0.022), at * Vector3(edge[ix[i + 2]].x, edge[ix[i + 2]].y, 0.022), p)
-	if border:
-		var inner := _rounded(corners, 2.0 * INCH, 0.045)
+	if plate != "plain":
+		var inner := _rounded(corners, STRIP * INCH, 0.045)
+		var side_ := 0
 		for i in edge.size():
 			var n := (i + 1) % edge.size()
+			if plate != "border":
+				# Still being put on: the corners aren't closed, and on a dirty plate the first strip comes off again.
+				if edge[i].distance_to(edge[n]) < 0.1:
+					continue
+				side_ += 1
+				if plate == "loose" and side_ == 1:
+					var a := edge[i] if edge[i].y > edge[n].y else edge[n]
+					var way := Vector2(0.35, -1.0).normalized() * edge[i].distance_to(edge[n]) * 0.8
+					var wide := Vector2(STRIP * INCH, 0.0)
+					var w := PackedVector3Array()
+					for q: Vector2 in [a, a + way, a + way - wide, a - wide]:
+						w.append(at * Vector3(q.x, q.y, 0.012))
+					_quad(kit, "border", w[0], w[1], w[2], w[3])
+					_quad(kit, "border", w[3], w[2], w[1], w[0])
+					continue
 			var v := PackedVector3Array()
 			for q: Vector2 in [edge[i], edge[n], inner[n], inner[i]]:
 				v.append(at * Vector3(q.x, q.y, 0.0195))
@@ -836,6 +855,29 @@ static func side_mount(kit: Dictionary, f: Transform3D, look: Dictionary, r: flo
 	if look.get("age", 0.0) > 0.0 and look.arms != "galv":
 		kit[COAT] = [look.age, look.wear]
 	_pipes(kit, f * Vector3(0, 0, 0.075), HeadMounts.SIGNAL_PIPE, look, r, 0.040)
+	kit.erase(COAT)
+
+
+## What holds a cluster together: a hub over the middle and one below it, and from both a pipe to each head. `frames`: where
+## the heads are, `tall`: from the middle of each to its top and its foot, `up`: the wire above, `r`: half of the
+## pole that goes up through the middle, if there is one.
+static func cluster(kit: Dictionary, frames: Array, tall: Array, up: Vector3, look: Dictionary, r := 0.034) -> void:
+	var key: String = look.body
+	if look.get("age", 0.0) > 0.0:
+		kit[COAT] = [look.age, look.wear]
+	var most: float = tall.max()
+	var foot := Vector3(up.x, (frames[0] as Transform3D).origin.y, up.z)
+	for s: float in [1.0, -1.0]:
+		var hub := foot + Vector3(0, s * (most + 0.078), 0)
+		tube(kit, key + "+", [hub - Vector3(0, 0.040, 0), hub - Vector3(0, 0.036, 0), hub + Vector3(0, 0.036, 0), hub + Vector3(0, 0.040, 0)], [r - 0.004, r + 0.012, r + 0.012, r - 0.004], 12)
+		tube(kit, key + "-", [hub - Vector3(0, 0.040, 0), hub + Vector3(0, 0.040, 0)], [r + 0.012, r + 0.012], 6)
+		for i in frames.size():
+			var end: Vector3 = (frames[i] as Transform3D) * Vector3(0, 0, 0.075)
+			end.y = hub.y
+			bent(kit, key, hub, end, -s * (0.078 + most - float(tall[i])), 0.0235, 0.042, look.get("tee", false))
+	var top := foot + Vector3(0, most + 0.10, 0)
+	if up.y > top.y:
+		tube(kit, key, [top, up], [0.024, 0.024], 8)
 	kit.erase(COAT)
 
 

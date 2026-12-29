@@ -50,7 +50,9 @@ static func _add(s: SignalSite, type: String, ap: Dictionary, share: float) -> v
 		var best := -1.0
 		for pi in s.d.poles.size():
 			var p: Dictionary = s.d.poles[pi]
-			var worth: float = {"mast": 60.0, "strain": 50.0}.get(p.kind, 0.0) + float(p.get("h", 3.0)) - Vector2(p.p[0] - s.at.x, p.p[2] - s.at.z).length() * 0.5
+			# By where the old pole stood, where there is a new one: the same corner has it.
+			var from: Array = p.old[0] if p.has("old") else p.p
+			var worth: float = {"mast": 60.0, "strain": 50.0}.get(p.kind, 0.0) + float(p.get("h", 3.0)) - Vector2(from[0] - s.at.x, from[2] - s.at.z).length() * 0.5
 			if best < 0.0 or worth > best:
 				best = maxf(0.001, worth)
 				q.pole = pi
@@ -74,15 +76,16 @@ static func _add(s: SignalSite, type: String, ap: Dictionary, share: float) -> v
 		var p: Dictionary = s.d.poles[pi]
 		for ai in p.arms.size():
 			var a: Dictionary = p.arms[ai]
-			if int(a.phase) == q.phase and (q.arm < 0 or a.len > s.d.poles[q.pole].arms[q.arm].len):
+			if int(a.phase) == q.phase and (q.arm < 0 or _long(p, a) > _long(s.d.poles[q.pole], s.d.poles[q.pole].arms[q.arm])):
 				q.pole = pi
 				q.arm = ai
 	if q.arm >= 0:
 		var p: Dictionary = s.d.poles[q.pole]
 		var a: Dictionary = p.arms[q.arm]
-		var u: float = a.len * share
+		var u := _long(p, a) * share
 		var y: float = Hardware.swept_y(u, a.len, a.y) if s.d.style == "ornamental" else a.y
-		q.foot = Vector3(p.p[0], p.p[1] + y + 0.07, p.p[2]) + Vector3(a.dir[0], 0, a.dir[1]) * u
+		var from: Array = p.old[0] if p.has("old") else p.p
+		q.foot = Vector3(from[0], from[1] + y + 0.07, from[2]) + Vector3(a.dir[0], 0, a.dir[1]) * u
 		q.at = q.foot + Vector3(0, {"radar": 0.55, "advance": 0.55}.get(type, 1.45), 0)
 	else:
 		# No arm faces it: the pole farthest ahead of the cars, near their side of the road.
@@ -90,7 +93,8 @@ static func _add(s: SignalSite, type: String, ap: Dictionary, share: float) -> v
 		var best := -1e9
 		for pi in s.d.poles.size():
 			var p: Dictionary = s.d.poles[pi]
-			var to := Vector3(p.p[0], stop.y, p.p[2]) - stop
+			var from: Array = p.old[0] if p.has("old") else p.p
+			var to := Vector3(from[0], stop.y, from[2]) - stop
 			var worth: float = to.dot(head) - absf(to.dot(head.cross(Vector3.UP))) * 0.7 + (30.0 if p.kind in ["mast", "strain"] else 0.0)
 			if worth > best:
 				best = worth
@@ -98,6 +102,11 @@ static func _add(s: SignalSite, type: String, ap: Dictionary, share: float) -> v
 		var p: Dictionary = s.d.poles[q.pole]
 		q.at = Vector3(p.p[0], p.p[1] + (6.3 if p.kind in ["mast", "strain"] else 3.4), p.p[2]) - head * 0.42
 	s.sensors.append(q)
+
+
+## How far an arm reaches from where the pole of the map stands. A new pole is farther back, and its arm longer by as much.
+static func _long(p: Dictionary, a: Dictionary) -> float:
+	return p.old[1] if p.has("old") else a.len
 
 
 ## Which device a detector's calls come from, or -1 for a loop.

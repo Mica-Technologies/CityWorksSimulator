@@ -325,6 +325,11 @@ func _shut() -> void:
 					FlagZone.join(traffic, "%s%d" % [KEY, index], flags)
 					if staffed:
 						empty_lane()
+		# Nobody crosses in the middle of the block between the cones.
+		for w in traffic.crosswalks(index):
+			var u := (float(w.d.s) - from) * side
+			if u > ZonePlan.start(g) - 4.0 and u < ZonePlan.finish(g) + 4.0:
+				traffic.walks["%d block %d" % [index, w.id]] = [Vector3(w.d.walk.a[0], w.d.walk.a[1], w.d.walk.a[2]), Vector3(w.d.walk.b[0], w.d.walk.b[1], w.d.walk.b[2]), 0.3, w.d.walk]
 	elif not is_closed and lane >= 0:
 		_open()
 
@@ -365,6 +370,8 @@ func _open() -> void:
 	lane = -1
 	if g.app == "walk":
 		traffic.walks.erase(index)
+	for w in traffic.crosswalks(index):
+		traffic.walks.erase("%d block %d" % [index, w.id])
 	if flags:
 		FlagZone.part(traffic, "%s%d" % [KEY, index])
 		flags = null

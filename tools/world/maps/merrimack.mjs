@@ -478,7 +478,8 @@ export default {
 	half: HALF,
 	makePlan, districtAt, hill,
 	// Optional: the share of the signals with a phase for lefts where a left goes on a green arrow only. See lefts.mjs.
-	lefts: { protected: 0.5 },
+	// `arrows` has the side streets whose lefts found too few gaps and get an arrow as well.
+	lefts: { protected: 0.5, arrows: { 'Second Street at Pond Road': ['eastbound'] } },
 	// Optional: a north-south river and freeway, each a line x(z) with a half width.
 	river: { x: riverX, half: RIVER_HALF, water: 40, bed: 35.5, bank: 46.4 },
 	// Optional: what is made of its banks (tools/world/riverfront.mjs). The walks run `between` two bridges, on the side of the
@@ -500,6 +501,8 @@ export default {
 	beacons: { count: 13, arms: 3 },
 	// Optional: crossings in the middle of a block, how many of each kind besides those of the trails. See midblock.mjs.
 	midblock: { signs: 2, rrfb: 5, hybrid: 4 },
+	// Lights of their own on some STOP signs: how many, and how many of those have a head over the sign. See stop_lights.mjs.
+	stopLights: { count: 16, above: 9 },
 	// Optional: underground lines. See merrimack_metro.mjs.
 	metro: metro({ NS, EW, nsX, ewZ, railX }),
 	// Buildings that can be gone into. Each finds a level lot on a street running east and west, close to `near`,

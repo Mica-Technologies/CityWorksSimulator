@@ -297,7 +297,7 @@ func _signal() -> void:
 	await game.begin("continue")
 	ok(jobs.active.is_empty() and jobs.open.slice(0, waiting.size()).map(_plain) == waiting and jobs.open[0].site.id == id, "signal: a call that cannot be put back as it was is on top of the list again")
 	ok(BikeBag.kept() == whole and Kit.used.is_empty() and Kit.spent == 0.0, "signal: with the parts that went into it")
-	ok(Jobs._parts_good(jobs.open[0].site.cab), "signal: and nothing is left broken by it")
+	ok(jobs.open[0].site.fine() if not jobs.open[0].site is SignalSite else Jobs._parts_good(jobs.open[0].site.cab), "signal: and nothing is left broken by it")
 	# With no working day at the shop, as in a test, the start is at a signal: the way back is asked for here.
 	game.keeper._where = {"truck": [at.x, at.y, at.z, 0.0]}
 	ok(await game.keeper.go_back() and Vector2(game.truck.global_position.x - at.x, game.truck.global_position.z - at.z).length() < 1.0, "signal: the truck is where it was left")

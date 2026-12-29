@@ -248,8 +248,8 @@ func settled() -> bool:
 
 
 ## Turns the flashlight on or off.
-func light() -> void:
-	_torch.visible = not _torch.visible
+func light(on := not _torch.visible) -> void:
+	_torch.visible = on
 
 
 func step_back() -> void:

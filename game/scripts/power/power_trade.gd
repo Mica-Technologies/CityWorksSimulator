@@ -50,10 +50,13 @@ func _init() -> void:
 	helper = PowerCoach.new()
 	jobs.t = self
 	jobs.loops.jobs = jobs
+	parts = parts.merged(StreetLed.PARTS)
+	guide = guide + [StreetLed.GUIDE]
+	helper.tells = helper.tells.merged(StreetLed.TELLS)
 	if PowerLoops.here():
-		parts = PowerKit.PARTS.merged(PowerLoops.PARTS)
-		guide = PowerKit.GUIDE + [PowerLoops.GUIDE]
-		helper.tells = PowerKit.TELLS.merged(PowerLoops.TELLS)
+		parts = parts.merged(PowerLoops.PARTS)
+		guide = guide + [PowerLoops.GUIDE]
+		helper.tells = helper.tells.merged(PowerLoops.TELLS)
 	if DesertFaults.here():
 		parts = parts.merged(DesertFaults.PARTS)
 		guide = guide + [DesertFaults.GUIDE]
@@ -75,7 +78,9 @@ func _wire() -> void:
 
 
 func kinds() -> Dictionary:
-	var all: Dictionary = PowerKit.KINDS.merged(PowerLoops.KINDS) if PowerLoops.here() else PowerKit.KINDS
+	var all: Dictionary = PowerKit.KINDS.merged(StreetLed.KINDS)
+	if PowerLoops.here():
+		all = all.merged(PowerLoops.KINDS)
 	if HighLine.here():
 		all = all.merged(HighLine.KINDS)
 	return all.merged(DesertFaults.KINDS).merged(DesertFaults.TOLD, true) if DesertFaults.here() else all
@@ -137,6 +142,8 @@ func marks() -> Array:
 func card_line(_j: Dictionary) -> String:
 	if active.is_empty():
 		return ""
+	if active.kind == "light_street":
+		return StreetLed.line(self)
 	var n: int = active.get("dark", 0)
 	return ("One customer without power" if n == 1 else "%d customers without power" % n) if n > 0 and not active.info.get("back", false) else ("Everybody has power" if n > 0 else "")
 
@@ -249,7 +256,7 @@ func _craft(notes: Array) -> int:
 func calls() -> Array:
 	var out := []
 	for q: Dictionary in acts():
-		if q.tool == "call" and not did_act(q.id) and q.get("needs", []).all(did_act):
+		if q.tool == "call" and not did_act(q.id) and q.get("needs", []).all(did_act) and (not q.has("only") or q.only.call()):
 			out.append(q)
 	return out
 
@@ -492,7 +499,7 @@ func piece(name_: String, make_: Callable, frame: Transform3D) -> MeshInstance3D
 	var kit := {}
 	make_.call(kit)
 	var mi := MeshInstance3D.new()
-	mi.mesh = Hardware.commit(kit)
+	mi.mesh = GearCloseup.finish(kit)
 	root.add_child(mi)
 	mi.global_transform = frame
 	pieces[name_] = mi
@@ -570,6 +577,8 @@ func _work(delta: float) -> void:
 		if q[0] <= 0.0:
 			_later.erase(q)
 			q[1].call()
+	if active.get("kind") == "light_street":
+		StreetLed.along(self)
 	_hold(delta)
 
 

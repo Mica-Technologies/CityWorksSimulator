@@ -23,6 +23,9 @@ const LESSONS := {
 	"detection": ["Never get a green", "Loops and detector cards.", "det_card"],
 	"preempt": ["Railroad preemption", "The wire between a crossing and a signal, and what a broken one does.", "rail_stuck"],
 	"pole": ["Pole down", "Making it safe, clearing it and setting a new one.", "pole"],
+	"beacon_power": ["A dark school beacon", "It makes its own power. Panel, battery and controller, with a meter and a ladder.", "sz_battery"],
+	"beacon_clock": ["A school beacon's clock", "An hour off, at both ends of the zone. Reading the controller and setting it right.", "sz_clock"],
+	"flasher": ["The flasher over the stop signs", "A light that should blink and doesn't. Finding out why with a meter.", "fl_solid"],
 }
 
 
@@ -38,11 +41,15 @@ static func all() -> Dictionary:
 
 
 ## Those that can be had at one of these signals: a city without a railroad beside a signal has none about it.
+## The lessons that this map has a place for.
 static func here(sites: Array) -> Dictionary:
 	var out := {}
 	var l := all()
 	for id: String in l:
-		if sites.is_empty() or sites.any(func(s: SignalSite) -> bool: return Jobs.suits(l[id][2], s)):
+		if Roadside.of_kind(l[id][2]):
+			if not Roadside.fit_for(l[id][2]).is_empty():
+				out[id] = l[id]
+		elif sites.is_empty() or sites.any(func(s: SignalSite) -> bool: return Jobs.suits(l[id][2], s)):
 			out[id] = l[id]
 	return out
 
@@ -74,6 +81,9 @@ const TELLS := {
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
 	"led_part": "The light still came on, and the monitor had stored nothing: it only checks for voltage, and the voltage was right. LEDs hang on strings, and some of the strings in this module had died.",
 	"relamp": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
+	"housings": "Nothing had failed yet. Once the paint is gone the housing goes next, and then the lens falls out. Beside the old one, the new one could prove itself first.",
+	"masts": "Nothing had fallen yet. But a mast arm is held up by its weld, and once that begins to crack, the wind does the rest.",
+	"borders": "Nothing had failed. At night, or in a power failure, headlights light up the border and drivers can still see where the signal is.",
 	"relamp_all": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
 	"head": "The timing was right and the wires were good. The housing itself was broken, and no module or bolt mends that. It takes a new head, the same as the old one.",
@@ -176,6 +186,10 @@ func _process(delta: float) -> void:
 
 ## Notes what the player has seen and done, whether or not the walk-through is on.
 func _watch() -> void:
+	if not _job.site is SignalSite:
+		if game.player.reading != "" and game.player.target and game.player.target.info.has("point"):
+			_seen["v:" + Usable.say(game.player.target.info.point)] = true
+		return
 	var s: SignalSite = _job.site
 	var c := s.cab
 	var pl := game.player
@@ -262,7 +276,7 @@ func where() -> Variant:
 	if at != null or step.act[0] == "report":
 		return at
 	if step.act[0] == "go" or not _here or _cab() == null:
-		return (_job.site as SignalSite).at + Vector3(0, 1.4, 0)
+		return _job.site.at + Vector3(0, 1.4, 0)
 	# A step with no place, from a way off: to the cabinet, where the work begins.
 	var c: Variant = place("cab:door")
 	_off = c != null and game.player.global_position.distance_to(c) > (18.5 if _off else 25.0)
@@ -274,6 +288,8 @@ func place(id: String) -> Variant:
 	var rest := id.trim_prefix(kind + ":")
 	if kind == "cab":
 		return _cab().point(rest) if _cab() else null
+	if not _job.site is SignalSite and kind == Roadside.of(_job.site).PLACE:
+		return Roadside.of(_job.site).point(_job, rest)
 	if kind == "view":
 		return _view().point(rest) if _view() else null
 	if rest == "bag":
@@ -285,6 +301,8 @@ func place(id: String) -> Variant:
 		if absf(x) > 0.5:
 			_side = signf(x)
 		return tr.global_transform * Vector3(1.12 * _side, 1.25, 1.2)
+	if rest == "spot":
+		return _spot + Vector3(0, 1.4, 0)
 	return game.truck.global_transform * Vector3(0, 1.2, 3.75)
 
 
@@ -298,10 +316,10 @@ func how() -> String:
 	if verb == "read":
 		return "{go_on}  continue"
 	if pl.close_up and is_instance_valid(pl.close_up):
-		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor"
+		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor" or id.begins_with("sz:key")
 		if not mine and verb != "wait":
 			return "{step_back} to step back first"
-	if not pl.perch.is_empty() and verb in ["fetch", "cones", "drive"]:
+	if not pl.perch.is_empty() and verb in ["fetch", "order", "cones", "drive"]:
 		return "{down} to come down first"
 	match verb:
 		"use": return "Point at it, {use}" if pl.close_up == null else "Click it"
@@ -311,7 +329,7 @@ func how() -> String:
 		"meter": return "{meter} for the meter, then point at it"
 		"key": return "Click the key, or use the keyboard"
 		"fetch" when id == "truck:bag": return "Point at the bike, hold {work}"
-		"fetch", "drive", "cones": return "" if pl.truck else "Point at it, {use}"
+		"fetch", "order", "drive", "cones": return "" if pl.truck else "Point at it, {use}"
 		"lower": return "{down}"
 		"zones": return "Point at the card, {use}"
 		"report": return "{tablet}"
@@ -335,6 +353,9 @@ func _read(id: String, at: String, do: String, why: String, know := "") -> void:
 
 
 func _make() -> void:
+	if not _job.site is SignalSite:
+		Roadside.of(_job.site).steps(self)
+		return
 	var s: SignalSite = _job.site
 	var pl := game.player
 	var far := Vector2(s.at.x - pl.global_position.x, s.at.z - pl.global_position.z).length()
@@ -352,6 +373,7 @@ func _make() -> void:
 			_add("hook", false, ["unhook", "view:button:%d" % pj], "Hook this button's wire back up.", "Until then nobody can call the walk with it.")
 		if _job.info.has("lamps"):
 			_new_lights()
+		_shine(s)
 		_finish(s, s.cab)
 		return
 	if lesson == "cabinet":
@@ -517,8 +539,27 @@ func _reach(at: Vector3, what: String, else_ := "") -> void:
 		tr.too_high = at
 		_add("reach", false, ["drive", "truck:bins"], "Get the bucket truck.", "The pickup doesn't have a bucket. On the Jobs page you can have the bucket truck brought, or swap at the shop.")
 		return
-	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it." + else_)
+	var there := tr.can_reach(at)
+	if not there:
+		_find_spot(at)
+	var marked: bool = not there and _spot.is_finite()
+	_add("reach", there, ["drive", "truck:spot" if marked and game.player.truck else "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it." + (" The marker shows a good place, where the bucket hangs over as little traffic as possible." if marked else "") + else_)
 	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.")
+
+
+var _spot := Vector3.INF             # where to park for `_spot_for`
+var _spot_for := Vector3.INF
+
+
+## Looks for it once, as soon as the player is near enough that the lanes there are known.
+func _find_spot(at: Vector3) -> void:
+	if _spot_for.distance_to(at) < 0.5 or game.truck.cones or game.player.global_position.distance_to(at) > 90.0:
+		return
+	_spot_for = at
+	_spot = Vector3.INF
+	var q := await BucketSpot.find(game.truck, at, game.before(at), game.get_tree(), 0.3)
+	if not q.is_empty() and _spot_for == at:
+		_spot = q[0]
 
 
 func _up(hi: int) -> void:
@@ -905,6 +946,174 @@ func _relamp(s: SignalSite, _c: Cabinet) -> void:
 	_add("fit", false, ["hold", "view:mod:%d" % i], "Fit the %s." % Kit.low(s.part_of(i)), "Seat its gasket in the door, and connect its two wires where the bulb's were.")
 
 
+## The first visit is for the list and the order. Later ones change one approach: always the new one up before the old one down.
+func _housings(s: SignalSite, _c: Cabinet) -> void:
+	if _job.info.first:
+		_read("see", "view:near", "Look at the signal heads.", "The paint is coming off in flakes, and what's under it has begun to rust. One new head would only stand out. This signal gets a whole new set, and first the yard has to know what to order.")
+		var have := game.jobs.listed()
+		for g: Array in Renewal.groups(s):
+			if not g[0] in have and g[1][0] >= 0:
+				_add("list%d" % g[0], false, ["hold", "view:head:%d" % g[1][0]], "Write down what hangs over this approach.", "How many heads there are, which lights each one has, and the walk signals that go with it.")
+				return
+		_add("order", false, ["order", "truck:bins"], "Order the set at the truck.", "Add up what you wrote down. All the housings get the same color. A reflective border on the backplates costs little when they're new anyway.")
+		return
+	if _job.info.get("crate", false):
+		_add("crate", false, ["crate", "truck:bins"], "Load the new heads.", "They're in the parts room at the shop. If you're already out here, the yard can bring them to the truck.")
+		return
+	var todo: Array = _job.info.heads.filter(func(k: int) -> bool: return Renewal.todo(s, k))
+	var h: int = todo[0]
+	for k: int in todo:
+		if Renewal.at(s, k) != Renewal.TODO:
+			h = k
+			break
+	var at := "view:" + HeadSwap.name_of(h)
+	var st := Renewal.at(s, h)
+	var want := HeadSwap.right(s, h)
+	var part: String = HeadSwap.PARTS[want.type]
+	var held := Kit.carried.any(func(k: Dictionary) -> bool: return k.type == part and k.new and _fits(k, want))
+	var perch := game.player.perch
+	if not perch.is_empty() and (h < 0 or st == Renewal.TODO and not held or perch.at.distance_to(_view().head_at[h]) >= 3.0):
+		_add("down", false, ["lower"], "Come down.")
+	if st == Renewal.TODO:
+		if not held and Kit.carried.size() >= Kit.CARRY:
+			_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You need both hands for the new head.")
+		_add("fetch", held, ["fetch", "truck:bins", part, want], "Get the new head from the truck: %s." % Kit.low(part), "Ask for it the way it was ordered: %s." % HeadSwap.describe(want))
+	if h >= 0:
+		_reach(_view().head_at[h], "head")
+		_up(h)
+	if Renewal.misfit(s, h):
+		_add("wrong", false, ["hold", at], "Take the wrong one down again.", "Side by side you can see it. It should be: %s." % HeadSwap.describe(want))
+	elif st == Renewal.TODO:
+		_add("hang", false, ["hold", at], "Hang the new head beside the old one.", "The signal keeps running. Every approach needs at least two faces for its main movement, so the old one stays until the new one can take over.")
+	elif st == Renewal.HUNG:
+		_add("plug", false, ["hold", at], "Plug its wires in at the old one.", "The plugs are covered, so nothing live is in your hand. Then both get the same wires, and show the same.")
+	elif st == Renewal.PLUGGED:
+		_add("bare", false, ["hold", at], "Take the cover off.", "Watch both of them for a moment.")
+	elif st == Renewal.OPEN:
+		_add("old", false, ["hold", at], "Take the old one down.", "The new one shows the same, so nobody misses the old one. Then the new one moves over to its place.")
+	else:
+		_add("aim", false, ["hold", at], "Aim it and tighten the bolts.", "It should face the people who wait for it, and no one else.")
+
+
+func _masts(s: SignalSite, c: Cabinet) -> void:
+	var all := MastWork.masts(s)
+	if _job.info.survey:
+		_read("see", "view:near", "Look at the mast arms.", "Each one carries the heads for one approach, and all of its weight hangs on one weld. These have had their years of wind. The new poles go four feet behind the old ones, so the signal can stay in service while the concrete hardens.")
+		var checked := game.jobs.corners("surveyed")
+		var marked := game.jobs.corners("marked")
+		for pi: int in _near_first(s, all):
+			_add("measure", pi in checked, ["hold", "view:mast:%d" % pi], "Check this pole and measure its arm.", "Look at the weld, measure out to the end of the arm, and look up: a crane has to stay ten feet away from power lines.")
+			_add("mark", pi in marked, ["hold", "view:spot:%d" % pi], "Mark where the new foundation goes.", "White paint tells the utilities where somebody is going to dig. They mark what they have there in their own colors.")
+		_add("order", false, ["order", "truck:bins"], "Order the new arms at the truck.", "They come in steps of five feet. Take the shortest one that reaches as far as you measured.")
+		return
+	if not _job.info.has("corner"):
+		_read("see", "view:near", "Look at the marks around the holes.", "Red is electric, yellow is gas, orange is telephone. The drill kept clear of all of them. Now it's about the holes: once the concrete is in, nothing can be changed.")
+		for pi: int in _near_first(s, all.filter(func(q: int) -> bool: return MastWork.at(s, q) < MastWork.FULL)):
+			var at := "view:spot:%d" % pi
+			var st := MastWork.at(s, pi)
+			_add("depth", st > MastWork.HOLE, ["hold", at], "Measure how deep the hole is.", "The foundation is all that keeps a pole with a long arm from tipping over. The plan wants 12 feet.")
+			_add("deeper", st != MastWork.SHALLOW, ["use", at], "Send the crew back to digging.", "It isn't deep enough yet.")
+			_add("turn", st >= MastWork.TURNED, ["hold", at], "Turn the bolts in line with the arm.", "The pole stands on these four bolts, and they decide which way the arm points.")
+			_add("pour", st >= MastWork.FULL, ["hold", at], "Have the concrete poured.")
+		return
+	var pi: int = _job.info.corner
+	var st := MastWork.at(s, pi)
+	var at := "view:mast:%d" % pi
+	var foot := MastWork.place(s.d.poles[pi])
+	_read("see", "view:pole:%d" % pi, "Look at the corner.", "Today this arm comes down and the new one goes up behind it. The approach it stands for has no signal in the meantime, so it gets STOP signs, and the rest of the intersection flashes.")
+	if st < MastWork.WIRED and MastWork.live(s, pi) or st == MastWork.OLD:
+		_open()
+		_add("flash", c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on FLASH.", "With one approach dark, the signal can't take turns any more.")
+	_add("stop", st > MastWork.OLD, ["hold", at], "Have STOP signs put out for this approach.", "They go out before its heads go dark. Drivers must never come up to nothing at all.")
+	if st < MastWork.WIRED:
+		for ch: int in _channels(s, pi):
+			if not c.lifted.has(ch) and MastWork.live(s, pi):
+				_open()
+				_add("lift", false, ["hold", "cab:terms/%d" % ch], "Lift the field wires of channel %d." % ch, "In flash the wires to this arm still carry 120 volts.")
+	_add("apart", st > MastWork.SIGNED, ["hold", at], "Take the wires of the arm apart at the foot of the pole.", "Every one gets a cap and a tag with its color.")
+	if st < MastWork.HUNG:
+		_reach(foot, "new foundation", " The crane truck parks in line with yours.")
+		if _view().crane == null and game.truck.cones:
+			_add("again", false, ["cones", "truck:cones"], "Pick the cones up and set them out again closer to the corner.", "The crane comes when there's room for it inside the cones.")
+	_add("down", st > MastWork.LOOSE, ["hold", at], "Have the crane take the arm down.", "Stay out from under it. Nobody walks below a load.")
+	_add("pole", st > MastWork.NO_ARM, ["hold", at], "Have the crane take the pole down.")
+	_add("stand", st > MastWork.BARE, ["hold", at], "Have the crane set the new pole.", "It comes down over the four bolts, and the nuts underneath level it.")
+	_add("nuts", st > MastWork.STOOD, ["hold", at], "Tighten the nuts, corner to corner.", "Going around in a circle would pull the pole to one side.")
+	_add("arm", st > MastWork.TIGHT, ["hold", at], "Have the crane hang the new arm.", "Its heads, the street name sign and whatever watches the traffic were put on while it lay on the ground.")
+	if st == MastWork.HUNG and MastWork.live(s, pi):
+		_read("live", "cab:terms", "Somebody has connected the wires again.", "Lift them before you touch the other end.")
+	_add("join", st > MastWork.HUNG, ["hold", at], "Join the wires at the foot of the new pole.")
+	for h: int in MastWork.heads(s, pi):
+		if absf(HeadSwap.off(s, h)) > 0.01:
+			if not game.player.perch.is_empty() and game.player.perch.at.distance_to(_view().head_at[h]) >= 3.0:
+				_add("down", false, ["lower"], "Come down.")
+			_reach(_view().head_at[h], "head")
+			_up(h)
+			_add("aim", false, ["hold", "view:head:%d" % h], "Aim it and tighten the bolts.", "It was put on lying down. It should face the drivers who wait for it, and no one else.")
+			return
+
+
+static func _channels(s: SignalSite, pi: int) -> Array:
+	var out := []
+	for h: int in MastWork.heads(s, pi):
+		for ch: int in HeadSwap.channels(s, h):
+			if not ch in out:
+				out.append(ch)
+	return out
+
+
+## The one that was begun stays the next, and else the nearest one is.
+func _near_first(s: SignalSite, l: Array) -> Array:
+	var from := game.player.global_position
+	var out := l.duplicate()
+	out.sort_custom(func(a: int, b: int) -> bool: return MastWork.place(s.d.poles[a]).distance_squared_to(from) < MastWork.place(s.d.poles[b]).distance_squared_to(from))
+	return out
+
+
+## Plate by plate, one approach after another. What was begun comes first.
+func _borders(s: SignalSite, _c: Cabinet) -> void:
+	var todo: Array = _job.info.plates.filter(func(h: int) -> bool: return not Strips.done(s, h))
+	var h: int = todo[0]
+	for k: int in todo:
+		if Strips.at(s, k) != Strips.TODO:
+			h = k
+			break
+	var at := "view:head:%d" % h
+	var st := Strips.at(s, h)
+	_read("see", at, "Look at the backplate. It's plain black.", "By day it sets the lights off against a bright sky. At night it disappears. If the power is out as well, nothing tells a driver that there's a signal here.")
+	var perch := game.player.perch
+	var mine := todo.filter(func(k: int) -> bool: return s.d.heads[k].leg == s.d.heads[h].leg and Strips.at(s, k) != Strips.LAID).size()
+	var have := Kit.carried.filter(func(k: Dictionary) -> bool: return k.type == Strips.PART and k.new).size()
+	var need := have > 0 or st == Strips.LAID
+	if not perch.is_empty() and (not need or perch.at.distance_to(_view().head_at[h]) >= 3.0):
+		_add("down", false, ["lower"], "Come down.", "The next one is out of reach from here.")
+	if not need and Kit.carried.size() >= Kit.CARRY:
+		_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You need room for the strips.")
+	# Down here one takes them for all the heads that can be reached in one go.
+	var want := mini(mine, Kit.CARRY - Kit.carried.size() + have) if perch.is_empty() else mini(have, 1)
+	_add("fetch", need and have >= want, ["fetch", "truck:bins", Strips.PART], "Get %s from the parts bins on the truck." % ("a set of backplate strips" if want < 2 else "%d sets of backplate strips" % want), "One set goes around one plate: two inches wide, yellow, and it throws light back to where it came from.")
+	_reach(_view().head_at[h], "head")
+	_up(h)
+	if st == Strips.LOOSE:
+		_add("peel", false, ["hold", at], "Pull the strips off again.", "They went on over dirt, and they won't hold.")
+	elif st == Strips.TODO:
+		_add("wipe", false, ["hold", at], "Wipe the edge of the plate clean.", "Years of soot and road salt. Tape sticks to the dirt, and the dirt to nothing. The signal keeps running the whole time.")
+	elif st == Strips.CLEAN:
+		_add("lay", false, ["hold", at], "Put the yellow strips on, all four sides.", "Right along the edge, so that drivers see a clean rectangle at night.")
+	else:
+		_add("press", false, ["hold", at], "Press the strips down and close the corners.", "A gap or a lifted corner lets the water in, and the first winter takes it off.")
+
+
+## The borders are on. Do they do at night what they are there for?
+func _shine(s: SignalSite) -> void:
+	for h: int in _job.info.get("plates", []):
+		if Strips.at(s, h) == Strips.ON:
+			if not game.player.perch.is_empty():
+				_add("down", false, ["lower"], "Come down.")
+			_add("shine%d" % h, false, ["hold", "view:head:%d" % h], "Shine your light on the new borders of this approach.", "Hold it next to your eye, the way headlights are to a driver's. It should shine back bright and even all the way around, also in daylight.")
+			return
+
+
 ## After the last one: do they all light, and does the cabinet get along with them?
 func _new_lights() -> void:
 	var l: Array = game.jobs.checks()
@@ -913,9 +1122,9 @@ func _new_lights() -> void:
 		if not game.player.perch.is_empty():
 			_add("down", false, ["lower"], "Come down.")
 		_open()
-		if _job.kind in HeadSwap.KINDS:
+		if _job.kind in HeadSwap.KINDS or _job.kind == "masts":
 			_lights_back()
-		_add("after", false, ["look", "cab:mmu"], "Read the monitor.", "The lights have been off their wires. MONITOR OK means every channel feeds what it should again." if _job.kind in HeadSwap.KINDS else "LEDs draw very little current. A load switch or a monitor that has only ever known bulbs can take a dark light for a lit one, or the other way around. MONITOR OK now means they get along.")
+		_add("after", false, ["look", "cab:mmu"], "Read the monitor.", "The lights have been off their wires. MONITOR OK means every channel feeds what it should again." if _job.kind in HeadSwap.KINDS or _job.kind == "masts" else "LEDs draw very little current. A load switch or a monitor that has only ever known bulbs can take a dark light for a lit one, or the other way around. MONITOR OK now means they get along.")
 	# Nobody else may come along to ask for a walk.
 	var s: SignalSite = _job.site
 	if not seen[0][1] and (s.cab.mode != Cabinet.NORMAL or s.ctl.state != Controller.RUN):

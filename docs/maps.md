@@ -83,6 +83,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `schools` | where children cross to a school at STOP signs, as points: the junction gets crosswalks in the suburbs too. The build asks for it when it is missing |
 | `signStreets` | four street names for the signs in the sign shop |
 | `beacons` | how many crossings with STOP signs have a flasher overhead: `{ count: 13, arms: 3 }`, below. Without it, none |
+| `stopLights` | how many STOP signs have lights of their own: `{ count: 16, above: 9 }`, below. Without it, none |
 | `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
 | `fuel` | the fuel brands' colors, by the first word of a station's name |
 | `signs` of one of the `premises` | the words on its signs, in the order they have in its plan |
@@ -225,7 +226,9 @@ what takes the place of the brick in its plan. The signals and what is in their 
 
 A model called `name~far` in a style's list is drawn in place of `name` in the squares that are not close by, sooner with less surface
 detail in the settings. Give one to what stands about in hundreds and costs the most triangles. The houses of both styles have them,
-and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`). The game makes its own
+and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`).
+A model called `name~near` is drawn only within 45 or 65 m of the eye, and never on Low: `LineCloseup` stands it in the place of the
+plain one. The poles and what hangs on them have one (`tools/world/pole_prefabs.mjs`). The game makes its own
 for parked cars. The trees have them as well. A shape gets `kit.far` when it is made for far off, and leaves out what nobody sees from there.
 
 A plant or any other thing that stands goes nowhere near a street without asking `H.paved(p)`: the build stops when something is left on
@@ -393,16 +396,30 @@ is left out if no lot fits. `trade` names the crew that works out of it.
 `substations`, a list of `{ id, name, near }`, says where the power company takes its power. The build finds a lot
 for each and lays the grid from there: feeders along the main streets on poles, or under them in the center, a fuse
 where each street leaves the line, transformers, and a wire to each house. Every window, signal and street light
-knows its transformer. With no list there is one substation. Instead of the list, `{ apart: 1300, names: [...] }` spreads
+knows its transformer. `tools/world/poles.mjs` then dresses each pole for its place: arms, ends, a guy, a transformer or a bank
+of three, chosen from its number, so it is the same on every machine. It works out every wire as the game will hang it, and
+where one would go through a signal, a trunk, a street light or a house, it moves the wire or takes the tree away. The build
+prints what it moved, and between the braces what is left, which should be nothing. With no list there is one substation. Instead of the list, `{ apart: 1300, names: [...] }` spreads
 them over the streets, about that many metres from each other, and the build stops if there are too few names. Around
 1,000 to 1,500 m suits a city and 2,500 m a suburb. Where no lot is free, one is left out, and the build says so.
 
 `power: { high: { kv: 69 } }` brings the power to the substations on a line of its own (`tools/world/highline.mjs`): from the
 edge of the map to the nearest, and from each to the next, along the big streets. Where a street has wooden poles, taller
-ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart. The
+ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart, with a lattice tower here and there where there is
+room, and out of town on frames of two wooden poles. The
 build prints the poles and the longest span. A wooden pole that carries it is never the one that burns or gets hit. One more
 kind of power job, a string of insulators that was shot at, happens on the steel ones (`game/scripts/power/high_line.gd`), so
-a map whose high line has only wooden poles doesn't get it.
+a map whose high line has only wooden poles doesn't get it. In a desert the wooden poles come in two builds that share a line.
+
+`power: { towers: { paths, lines } }` puts big lines out in the open, several side by side (`tools/world/towers.mjs`, where every
+kind of tower is). They feed nobody and nobody works on them. A line follows a path of its own, or a street (`along`, `from`,
+`to`), `off` metres to the side of it, with a tower every `span` metres. `kinds` names what stands between one bend and the next,
+`turn` what holds the wires at a bend, `under` the last two of a line that goes on in the ground, and `track` a sandy track beside
+it. They take their places before houses and plants do, and nothing is built under them. The build stops if a wire hangs lower than
+7 m, less than 4 m over a roof, or less than 2 m over another line. The game draws them as models near by and as thin strips far off (`game/scripts/power/towers.gd`).
+
+`power: { solar: true }` puts a street light with its own panel and battery along the rural roads now and then, across from
+the poles (`tools/world/solar_lights.mjs`). Their numbers come behind those of all other lights.
 
 `power: { underground: ['suburb'], volts: 7200 }` buries the lines of the streets in those districts
 (`tools/world/ugrid.mjs`). `overhead`, a list of street names, keeps the older ones among them on poles. Each such street gets loops of four to seven green cabinets behind the sidewalk, about 60 m
@@ -634,6 +651,12 @@ a street get the same kind. `node tools/world/build.mjs <id> --check --lefts` li
 `map` part of the engine tests holds the first map to 45 to 55 in a hundred. How long the queues get is told by
 `res://scenes/queue_bench.tscn`; how to run it is written at the top of its script.
 
+`lefts.arrows` names side streets that get a phase for their lefts, by the name of the signal and the way they are bound:
+`{ 'Second Street at Pond Road': ['eastbound'] }`. It is of the same kind as the other lefts there. It takes 11 seconds or more
+of a cycle from the traffic across from it, so measure with `queue_bench.tscn` before and after. In the first city it paid at
+that one signal, where some waited nine minutes. At Granite Street and Quarry Road, and at Mill City Avenue and East Lincoln
+Road, where the lefts go on an arrow only, all drivers together waited longer with it, and those were left as they were.
+
 Where heads on two masts hang in one line of sight, `tools/world/sights.mjs` moves them a little along their arms, so that
 no driver has one covered by another. The `looks` test sees to it that none is.
 
@@ -687,6 +710,33 @@ stop line; the height over the road of 4D. The state's own version of these sect
 
 They have a list of their own in `world.json`, `beacons`, which a map may be without. Traffic does not look at them: the STOP signs decide. In each,
 `hangers[].on` is the point a hanger swings about, and `drop` how far below it its heads are.
+
+## Lights on STOP signs
+
+`stopLights` in a map's settings gives some STOP signs lights of their own (`tools/world/stop_lights.mjs`): `count` is how many, and
+`above` how many of those have a red head over the sign. The others have small LEDs in the border. Each runs on a solar panel and a battery,
+so a power outage does not put it out.
+
+An approach gets one for a reason, and the kinds of reason take turns:
+
+- `fast`: the street that stops has 35 mph or more
+- `hidden`: past a bend or a crest the sign is seen later than decision sight distance, 2.4 times what it takes to stop
+- `crashes`: a made-up history, from the traffic on both streets and the seed
+
+They are at least 520 m apart, one to a junction, never where a flasher hangs overhead or within 260 m of one, nor near a railroad
+crossing. At most one in five is at the end of a dead end. A head goes only over a sign without street names, which would be in
+its place; with LEDs a thin pipe carries the panel up past the names. All of this comes last and without the build's dice, so nothing else on
+the map changes with it.
+
+`check` in the same file holds them to the MUTCD, 11th Edition, and the build stops on a broken Standard. 4S.01 and 4S.05 for a head: red, 8 or 12
+inches, 50 to 60 flashes a minute, lit for a half to two thirds of each, two side by side together and two one over the other in turn, and as
+Guidance 12 to 24 inches from the sign. 2A.12 for LEDs: red or white, a quarter of an inch at most, in the border or as far in
+again, one at each corner and at least one along each side, evenly spaced, all together, never waiting for a car, and dimmed at night.
+So eight at the corners alone are not enough.
+
+`stop_lights` in `world.json` has them for the game: the junction and leg (`node`, `leg`), the reason (`why`), the `kind` (`above` or `edge`), the foot of
+the post and the way the sign looks (`p`, `f`), how high its middle is and how wide it is (`up`, `w`), how high the post is (`high`), where the
+street names begin if it has any (`neck`), and `heads` or `leds`. A map may be without the list. Traffic does not look at it: the STOP signs decide.
 
 ## A larger map
 

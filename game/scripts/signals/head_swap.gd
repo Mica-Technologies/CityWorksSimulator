@@ -103,11 +103,14 @@ static func damage(s: SignalSite, h: int, what: String, part: int) -> void:
 
 ## What a new head has to be to match: {type, body, plate, mount}.
 static func right(s: SignalSite, h: int) -> Dictionary:
-	var body: String = Housings.casing(s.id, s.d).body
+	var body: String = s.renew.get("body", Housings.casing(s.id, s.d).body)
 	if h < 0:
 		return {"type": "ped", "body": body, "plate": "none", "mount": "post"}
 	var q: Dictionary = s.d.heads[h]
-	return {"type": q.type, "body": body, "plate": SiteView.plate(s.id, s.d, q), "mount": q.mount}
+	var plate := SiteView.plate(s.id, s.d, q)
+	if plate != "none" or SiteView.room(s.d, q):
+		plate = s.renew.get("plate", plate)
+	return {"type": q.type, "body": body, "plate": "border" if plate == "plain" and Strips.done(s, h) else plate, "mount": q.mount}
 
 
 ## One as it can be asked for: whatever is not known is as it comes from the factory.
@@ -162,6 +165,8 @@ static func dress(s: SignalSite, h: int, look: Dictionary) -> void:
 			look.erase("door")
 		if PLATES.has(f.get("plate")):
 			look.plate = f.plate
+	if h >= 0 and s.strips.has(h):
+		look.plate = Strips.plate(s, h, look.plate)
 
 
 ## What stands between a new head and one that is done, in words for the list of what is left.
