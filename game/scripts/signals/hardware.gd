@@ -6,11 +6,12 @@ extends RefCounted
 const INCH := 0.0254
 const SECTION := 13.5 * INCH
 const LENS := 0.149
-const RED := Color(1.0, 0.045, 0.02)
-const YELLOW := Color(1.0, 0.50, 0.0)
-const GREEN := Color(0.0, 1.0, 0.42)
-## Portland orange as light. With more green in it, it looks yellow once the picture is toned.
-const HAND := Color(1.0, 0.135, 0.008)
+## The colours as light, each as bright as it can be and keep its colour once the picture is toned, which draws every one
+## of them toward white and orange toward yellow. So they hold less of a second colour than a lamp is measured to have.
+const RED := Color(0.92, 0.0, 0.015)
+const YELLOW := Color(1.0, 0.31, 0.0)
+const GREEN := Color(0.0, 0.80, 0.36)
+const HAND := Color(0.95, 0.08, 0.0)
 ## Half as wide as the face of a pedestrian head. The lens shader has it as well.
 const PED := 0.205
 
@@ -24,28 +25,37 @@ static func mat(key: String) -> Material:
 	m.roughness = 0.5
 	match key:
 		"galv":
-			m.albedo_color = Color(0.50, 0.52, 0.53)
-			m.metallic = 0.35
-			m.roughness = 0.58
+			# Its spangle is in the colour as well.
+			m.albedo_color = Color(0.49, 0.51, 0.52)
+			m.albedo_texture = Mats.grain()
+			m.metallic = 0.30
+			m.metallic_specular = 0.4
+			m.roughness = 0.84
 			m.roughness_texture = Mats.grain()
 			m.uv1_triplanar = true
 			m.uv1_scale = Vector3(1.4, 1.4, 1.4)
-		"alu": m.albedo_color = Color(0.62, 0.63, 0.63); m.metallic = 0.55; m.roughness = 0.42
-		"black": m.albedo_color = Color(0.020, 0.020, 0.022); m.roughness = 0.38
-		"green": m.albedo_color = Color(0.025, 0.055, 0.04); m.roughness = 0.45
-		"dull": m.albedo_color = Color(0.012, 0.012, 0.013); m.roughness = 0.95; m.metallic_specular = 0.2; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"alu":
+			# Weathered, like most of it in a street: it takes the light of the sky and mirrors nothing.
+			m.albedo_color = Color(0.60, 0.61, 0.61)
+			m.metallic = 0.40
+			m.roughness = 0.74
+			m.roughness_texture = Mats.grain()
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(1.4, 1.4, 1.4)
+		"black": m.albedo_color = Color(0.028, 0.028, 0.029); m.roughness = 0.60; m.metallic_specular = 0.4
+		"green": m.albedo_color = Color(0.025, 0.055, 0.04); m.roughness = 0.65; m.metallic_specular = 0.35
+		"dull": m.albedo_color = Color(0.022, 0.022, 0.023); m.roughness = 1.0; m.metallic_specular = 0.1; m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		"yellow":
-			var y := ShaderMaterial.new()
-			y.shader = load("res://shaders/housing.gdshader")
-			y.set_shader_parameter("color", Color(0.86, 0.56, 0.035))
-			_mats[key] = y
-			return y
+			return _shaded(key, "housing", Color(0.70, 0.435, 0.03))
 		"border":
-			m.albedo_color = Color(0.95, 0.72, 0.02)
-			m.roughness = 0.5
-			m.emission_enabled = true
-			m.emission = Color(0.95, 0.72, 0.02)
-			m.emission_energy_multiplier = 0.10
+			return _shaded(key, "retro", Color(0.73, 0.455, 0.03))
+		"brushed":
+			# The outside of a signal cabinet that nobody painted.
+			return _shaded(key, "brushed", Color(0.57, 0.575, 0.58))
+		"paint_black": m.albedo_color = Color(0.05, 0.05, 0.053); m.roughness = 0.42
+		"paint_bronze": m.albedo_color = Color(0.215, 0.16, 0.115); m.roughness = 0.42
+		"paint_green": m.albedo_color = Color(0.055, 0.20, 0.13); m.roughness = 0.42
+		"paint_tan": m.albedo_color = Color(0.46, 0.38, 0.26); m.roughness = 0.46
 		"lit_green":
 			# A street-name sign with a lamp in it.
 			m.albedo_color = Color(0.0, 0.22, 0.11)
@@ -56,15 +66,15 @@ static func mat(key: String) -> Material:
 		"concrete": m.albedo_color = Color(0.36, 0.355, 0.34); m.roughness = 0.95
 		"wood": m.albedo_color = Color(0.155, 0.115, 0.08); m.roughness = 0.95
 		"cable": m.albedo_color = Color(0.018, 0.018, 0.019); m.roughness = 0.75
-		"white": m.albedo_color = Color(0.80, 0.80, 0.78); m.roughness = 0.4
+		"white": m.albedo_color = Color(0.80, 0.80, 0.78); m.roughness = 0.55
 		"dark": m.albedo_color = Color(0.03, 0.03, 0.033); m.roughness = 0.25
 		"inner": m.albedo_color = Color(0.66, 0.67, 0.67); m.metallic = 0.3; m.roughness = 0.5
-		"bare": m.albedo_color = Color(0.72, 0.73, 0.73); m.metallic = 0.4; m.roughness = 0.38
+		"bare": m.albedo_color = Color(0.72, 0.73, 0.73); m.metallic = 0.4; m.roughness = 0.52
 		"face": m.albedo_color = Color(0.56, 0.57, 0.56); m.metallic = 0.1; m.roughness = 0.62
 		"charcoal": m.albedo_color = Color(0.075, 0.077, 0.085); m.roughness = 0.55
 		"blue": m.albedo_color = Color(0.02, 0.16, 0.55); m.roughness = 0.4
 		"ivory": m.albedo_color = Color(0.82, 0.77, 0.62); m.roughness = 0.6
-		"red": m.albedo_color = Color(0.60, 0.02, 0.02); m.roughness = 0.4
+		"red": m.albedo_color = Color(0.60, 0.02, 0.02); m.roughness = 0.55
 		"pcb": m.albedo_color = Color(0.02, 0.17, 0.07); m.roughness = 0.4
 		"copper": m.albedo_color = Color(0.72, 0.38, 0.20); m.metallic = 0.7; m.roughness = 0.35
 		"conduit": m.albedo_color = Color(0.45, 0.46, 0.47); m.roughness = 0.6
@@ -106,6 +116,22 @@ static func mat(key: String) -> Material:
 			m.emission = Color(1.0, 0.97, 0.9) if key == "bike_white" else Color(1.0, 0.03, 0.02)
 			m.emission_energy_multiplier = 6.0
 	_mats[key] = m
+	return m
+
+
+static func _shaded(key: String, shader: String, color: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % shader)
+	m.set_shader_parameter("color", color)
+	_mats[key] = m
+	return m
+
+
+## What draws the lenses of a signal: one for each signal, which is told what is lit.
+static func lenses_of() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/lens.gdshader")
+	m.set_shader_parameter("symbols", load(WalkSymbols.PICTURE))
 	return m
 
 
@@ -174,7 +200,8 @@ static func layout(type: String) -> Array[Vector2]:
 
 
 ## One signal face in the frame `at`: -Z toward the driver, X to the driver's left.
-## `look`: {body: "black"|"yellow", plate: "border"|"plain"|"none", visor: "tunnel"|"cut"}.
+## `look`: {body: "black"|"yellow", plate: "border"|"plain"|"none", visor: "tunnel"|"cut"}, and `empty` for one that is
+## drawn without its lenses.
 static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: String, look: Dictionary, first: int, dots: float) -> void:
 	var spots := layout(type)
 	var body: String = look.body
@@ -187,14 +214,14 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 		box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.075)), Vector3(h, h, 0.075))
 		box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.008)), Vector3(h - 0.007, h - 0.007, 0.010))
 		_ring(kit, c, body)
-		_visor(kit, c, look.visor, body)
+		var col: Color = {"R": RED, "Y": YELLOW, "G": GREEN}[shapes[i][0]]
+		_visor(kit, c, look.visor, body, LENS, null if look.get("empty", false) else lenses, col, first + i)
 		for s: float in [-1.0, 1.0]:
 			box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(h + 0.006, s * 0.10, 0.0)), Vector3(0.008, 0.018, 0.013))
-		var col: Color = {"R": RED, "Y": YELLOW, "G": GREEN}[shapes[i][0]]
 		_lens(lenses, c, LENS, col, arrow if shapes[i][1] else 0.0, first + i, dots)
 	var plate: String = look.plate
 	if plate != "none":
-		_plate(kit, at, type, plate == "border")
+		_plate(kit, at, type, body, plate == "border")
 	# Plugs top and bottom where the mounting goes.
 	tube(kit, body, [at * Vector3(0, spots[0].y + SECTION * 0.5, 0.075), at * Vector3(0, spots[0].y + SECTION * 0.5 + 0.03, 0.075)], [0.04, 0.035], 10)
 
@@ -223,7 +250,7 @@ static func bike_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, typ
 		box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.008)), Vector3(h - 0.006, h - 0.006, 0.010))
 		_ring(kit, c, body, r)
 		if big:
-			_visor(kit, c, "tunnel", body, r)
+			_visor(kit, c, "tunnel", body, r, lenses, [RED, YELLOW, GREEN][i], first + i)
 		_lens(lenses, c, r, [RED, YELLOW, GREEN][i], 4.0, first + i, 1.0)
 
 
@@ -236,8 +263,9 @@ static func _ring(kit: Dictionary, at: Transform3D, _body: String, lens := LENS)
 		Vehicles.quad(kit, "dull", p.call(a, lens, -0.021), p.call(b, lens, -0.021), p.call(b, lens + 0.012, -0.028), p.call(a, lens + 0.012, -0.028), 1)
 
 
-## A visor of thin sheet: a tunnel open at the bottom, or cut back in a curve.
-static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String, lens := LENS) -> void:
+## A visor of thin sheet: a tunnel open at the bottom, or cut back in a curve. Its inside is drawn with the lenses, where
+## there are any, so that the lamp can colour it.
+static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String, lens := LENS, lenses: SurfaceTool = null, col := Color.BLACK, lamp := 0) -> void:
 	var n := 22
 	var span := deg_to_rad(300.0 if kind == "tunnel" else 250.0)
 	var tilt := tan(deg_to_rad(7.0))
@@ -254,39 +282,91 @@ static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String,
 			ps.append(at * Vector3(cos(a) * r, sin(a) * r - l * tilt, -0.022 - l))
 			qs.append(at * Vector3(cos(a) * (r + 0.003), sin(a) * (r + 0.003), -0.022))
 			qs.append(at * Vector3(cos(a) * (r + 0.003), sin(a) * (r + 0.003) - l * tilt, -0.022 - l))
-		Vehicles.quad(kit, "dull", ps[0], ps[1], ps[3], ps[2], 1)
+		if lenses == null:
+			Vehicles.quad(kit, "dull", ps[0], ps[1], ps[3], ps[2], 1)
+		else:
+			for k: int in [0, 1, 3, 0, 3, 2]:
+				var a := PI / 2.0 + span * (float(i + k / 2) / n - 0.5)
+				lenses.set_color(col)
+				lenses.set_custom(0, Color(6.0, lamp, 0.0, 0.0))
+				lenses.set_uv(Vector2(0.0, k % 2))
+				lenses.set_normal((at.basis * Vector3(-cos(a), -sin(a), 0)).normalized())
+				lenses.add_vertex(ps[k])
 		Vehicles.quad(kit, body, qs[2], qs[3], qs[1], qs[0], 1)
 		Vehicles.quad(kit, body, ps[1], qs[1], qs[3], ps[3])
 
 
-## The backplate: a rectangle (or the stepped outline of a doghouse) with rounded corners.
-static func _plate(kit: Dictionary, at: Transform3D, type: String, border: bool) -> void:
+## The backplate: a thin dull sheet with round corners, a rectangle or the stepped outline of a doghouse, with pairs of
+## louvres round the head and, on newer ones, a band of yellow sheeting along its edge.
+static func _plate(kit: Dictionary, at: Transform3D, type: String, body: String, border: bool) -> void:
 	var s := SECTION
 	var b := 5.0 * INCH
-	var rects: Array[Vector4]      # left, bottom, right, top
+	var x := s * 0.5 + b
+	var y := (2.0 if type == "fya4" else 1.5) * s + b
+	var corners := PackedVector2Array([Vector2(x, -y), Vector2(x, y), Vector2(-x, y), Vector2(-x, -y)])
 	if type == "doghouse":
-		rects = [Vector4(-s * 0.5 - b, 0.0, s * 0.5 + b, 1.5 * s + b), Vector4(-s - b, -1.5 * s - b, s + b, 0.5 * s + b)]
-	else:
-		var h := (2.0 if type == "fya4" else 1.5) * s
-		rects = [Vector4(-s * 0.5 - b, -h - b, s * 0.5 + b, h + b)]
-	for k in rects.size():
-		var r: Vector4 = rects[k]
-		var c := at * Transform3D(Basis.IDENTITY, Vector3((r.x + r.z) / 2.0, (r.y + r.w) / 2.0, 0.022))
-		var hx := (r.z - r.x) / 2.0
-		var hy := (r.w - r.y) / 2.0
-		box(kit, "dull", c, Vector3(hx, hy, 0.0016))
-		if border:
-			var t := 1.0 * INCH
-			var z := -0.0026
-			for e: Vector4 in [Vector4(0, hy - t, hx, t), Vector4(0, -hy + t, hx, t), Vector4(hx - t, 0, t, hy - 2 * t), Vector4(-hx + t, 0, t, hy - 2 * t)]:
-				if type == "doghouse" and ((k == 0 and e.y < 0.0) or (k == 1 and e.y > 0.0 and e.x == 0.0)):
-					continue
-				box(kit, "border", c * Transform3D(Basis.IDENTITY, Vector3(e.x, e.y, z)), Vector3(e.z, e.w, 0.0008))
-	# Louvres: rows of slots, as lighter lips on the back.
+		var wide := s + b
+		var step := 0.5 * s + b
+		corners = PackedVector2Array([Vector2(wide, -y), Vector2(wide, step), Vector2(x, step), Vector2(x, y), Vector2(-x, y), Vector2(-x, step), Vector2(-wide, step), Vector2(-wide, -y)])
+	var edge := _rounded(corners, 0.0, 0.045)
+	var ix := Geometry2D.triangulate_polygon(edge)
+	for i in range(0, ix.size(), 3):
+		var p := at * Vector3(edge[ix[i]].x, edge[ix[i]].y, 0.022)
+		Vehicles.quad(kit, "dull", p, at * Vector3(edge[ix[i + 1]].x, edge[ix[i + 1]].y, 0.022), at * Vector3(edge[ix[i + 2]].x, edge[ix[i + 2]].y, 0.022), p)
+	if border:
+		var inner := _rounded(corners, 2.0 * INCH, 0.045)
+		for i in edge.size():
+			var n := (i + 1) % edge.size()
+			var v := PackedVector3Array()
+			for q: Vector2 in [edge[i], edge[n], inner[n], inner[i]]:
+				v.append(at * Vector3(q.x, q.y, 0.0195))
+			Vehicles.quad(kit, "border", v[0], v[1], v[2], v[3])
+	# Louvres, two by two: lips that stand out of the sheet on both of its sides.
+	var lip := body if body == "black" else "dull"
+	var half := x if type != "doghouse" else s + b
+	var rows := roundi((y - b) * 2.0 / s) * 2
+	var low := -(y - b)
+	for i in rows:
+		var v := low + (i + 0.5) * s * 0.5
+		var out := half if type != "doghouse" or v < 0.5 * s else x
+		for side: float in [-1.0, 1.0]:
+			for k in 2:
+				_lip(kit, lip, at, Vector2(side * (out - b + 0.022 + k * 0.022), v), Vector2(0.0, 0.052), side)
 	for side: float in [-1.0, 1.0]:
-		for i in 9:
-			var y := -1.2 * s + i * 0.3 * s
-			box(kit, "dull", at * Transform3D(Basis(Vector3.UP, 0.5 * side), Vector3(side * (s * 0.5 + b * 0.42), y, 0.030)), Vector3(0.030, 0.004, 0.004))
+		for u: float in [-0.085, 0.085]:
+			for k in 2:
+				_lip(kit, lip, at, Vector2(u, side * (y - b + 0.022 + k * 0.022)), Vector2(0.052, 0.0), side)
+
+
+## One louvre: a strip along `half` that leans out of the plate in front and behind.
+static func _lip(kit: Dictionary, key: String, at: Transform3D, c: Vector2, half: Vector2, side: float) -> void:
+	var over := (Vector2(1, 0) if half.x == 0.0 else Vector2(0, 1)) * side * 0.009
+	var a := c - half
+	var b := c + half
+	for z: float in [-0.007, 0.007]:
+		var v := [at * Vector3(a.x, a.y, 0.022), at * Vector3(b.x, b.y, 0.022), at * Vector3(b.x + over.x, b.y + over.y, 0.022 + z), at * Vector3(a.x + over.x, a.y + over.y, 0.022 + z)]
+		# Its face is to the outside, whichever way round it was drawn.
+		if (z < 0.0) == (((half.x + half.y) * side > 0.0) == (half.x == 0.0)):
+			v.reverse()
+		Vehicles.quad(kit, key, v[0], v[1], v[2], v[3])
+
+
+## An outline of upright and level edges, round to the left, drawn in by `by`, with its outward corners rounded.
+static func _rounded(corners: PackedVector2Array, by: float, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in corners.size():
+		var a := (corners[i] - corners[i - 1]).normalized()
+		var b := (corners[(i + 1) % corners.size()] - corners[i]).normalized()
+		var c := corners[i] + (a.orthogonal() + b.orthogonal()) * -by
+		if a.cross(b) < 0.0:
+			out.append(c)
+			continue
+		var k := maxf(r - by, 0.004)
+		for q in 3:
+			var turn := (1.0 - sin(q * PI / 4.0)) * k
+			var on := (1.0 - cos(q * PI / 4.0)) * k
+			out.append(c - a * turn + b * on)
+	return out
 
 
 ## The outline of an upright plate with round corners, from the lower right round over the top to the lower left.
@@ -309,8 +389,8 @@ static func _band(kit: Dictionary, key: String, a: Array[Vector3], b: Array[Vect
 
 ## A pedestrian head: the hand and the walking person on one face, with the countdown beside. A shallow box with round
 ## corners and a raised door frame. `style`: "bare", "hood" for a short sheet over the top and down the sides, or "crate"
-## for a lattice of slats, which the lens draws, in a rim.
-static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body: String, first: int, style := "bare") -> void:
+## for a lattice of slats, which the lens draws, in a rim. With `points` one sees each lamp of its symbols from near by.
+static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body: String, first: int, style := "bare", points := false) -> void:
 	# A yellow box has a black door where it has something in front of it.
 	var door := "dull" if body == "yellow" and style != "bare" else body
 	var back := _plate_ring(at, Vector2(0.205, 0.210), 0.02, 0.125)
@@ -347,7 +427,12 @@ static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body
 			_band(kit, door, a, b, 4)
 			_band(kit, door, b, c)
 			_band(kit, "dull", c, _plate_ring(at, Vector2(0.207, 0.207), 0.016, -0.024), 5)
-	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.010)), PED, HAND, 5.0 if style == "crate" else 3.0, first, 1.0)
+	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.010)), PED, HAND, 5.0 if style == "crate" else 3.0, first, 1.0 if points else 0.0)
+	# The lugs that the door hangs from, above with the wing nuts that hold it shut.
+	for x: float in [-0.13, 0.13]:
+		box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(x, 0.243, -0.004)), Vector3(0.013, 0.012, 0.016))
+		box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(x, 0.260, -0.010)), Vector3(0.013, 0.006, 0.003))
+		box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(x, -0.243, -0.004)), Vector3(0.018, 0.010, 0.014))
 
 
 # ---------------------------------------------------------------- supports
@@ -444,9 +529,9 @@ static func damper(kit: Dictionary, on: Vector3, dir: Vector3, r: float) -> void
 
 
 static func evp(kit: Dictionary, at: Transform3D) -> void:
-	tube(kit, "dark", [at.origin, at.origin + Vector3(0, 0.10, 0)], [0.018, 0.018], 6)
+	tube(kit, "black", [at.origin, at.origin + Vector3(0, 0.10, 0)], [0.018, 0.018], 6)
 	var c := at * Transform3D(Basis.IDENTITY, Vector3(0, 0.14, 0))
-	tube(kit, "dark", [c * Vector3(0, 0, 0.06), c * Vector3(0, 0, -0.09)], [0.045, 0.04], 10)
+	tube(kit, "black", [c * Vector3(0, 0, 0.06), c * Vector3(0, 0, -0.09)], [0.045, 0.04], 10)
 
 
 ## A loose push button on the bench in the shop. Those in the street are in PushButtons.
