@@ -53,7 +53,6 @@ func _ready() -> void:
 		_radar()
 		_together()
 		_beside()
-		_off_the_track(300.0)
 		_siren()
 		_names()
 		_arrived()
@@ -654,7 +653,8 @@ func _trains(many: int) -> void:
 
 
 ## Where the gates are dead nobody comes to a stand on the track, or a red light at the next junction could hold them there
-## until the train comes, whatever the officer does. --track=<seconds at each>.
+## until the train comes, whatever the officer does. --track=<seconds at each>, in a run of its own: a lane that was made
+## before the railroad does not know of it.
 func _off_the_track(seconds: float) -> void:
 	var r := _railway()
 	for x: Dictionary in r.crossings:
