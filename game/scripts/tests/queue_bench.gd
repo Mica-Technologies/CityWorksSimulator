@@ -1,10 +1,11 @@
 extends Node3D
 ## How long the queues get at signals, by themselves and without a window:
 ##   godot --headless --path game res://scenes/queue_bench.tscn -- --test --hour=17.25 [--map=merrimack] [--maps=<folder>]
-##         [--signals=3,14,15] [--minutes=7] [--density=1.0]
+##         [--signals=3,14,15] [--minutes=7] [--density=1.0] [--moves]
 ## The same drivers come every time, so two builds of a map can be laid side by side. For each signal it prints the lanes
 ## for lefts and the others by themselves: cars that went through, the longest queue, how much of the time the queue
-## reached back to the start of its lane, and the seconds a car stood, in the mean and at most.
+## reached back to the start of its lane, and the seconds a car stood, in the mean and at most. --moves has a line for each
+## lane as well: which way it goes, its phase and its turns.
 
 const WARM := 150.0          # seconds before anything is counted
 const CLOSE := 230.0         # metres from the middle of a run
@@ -59,7 +60,7 @@ func _measure(at: Vector3, sites: Array, minutes: float) -> void:
 			for q: Dictionary in a.lanes:
 				var t: Dictionary = sums[s.id][int(q.mv == "L" and a.leftPhase > 0)]
 				t.lanes += 1
-				lanes.append([traffic.lane(int(q.id)), t, {}])
+				lanes.append([traffic.lane(int(q.id)), t, {}, _none(), "%d %s phase %d %s" % [s.id, a.bound, a.leftPhase if q.mv == "L" and a.leftPhase > 0 else a.phase, q.mv]])
 	for i in int((WARM + minutes * 60.0) * 15.0):
 		if i % 15 == 0:
 			traffic._find_near()
@@ -78,6 +79,9 @@ func _measure(at: Vector3, sites: Array, minutes: float) -> void:
 			var t: Dictionary = sums[id][k]
 			said += "  %s n %d most %d back %.3f mean %.0f wait %d" % [["others", "lefts"][k], t.n, t.most, t.back / maxf(1.0, minutes * 60.0 * t.lanes), float(t.stood) / maxf(1.0, t.n), t.wait]
 		print("QUEUE %d%s" % [id, said])
+	if GameState.args.has("moves"):
+		for q: Array in lanes:
+			print("MOVE %s: n %d most %d mean %.0f wait %d" % [q[4], q[3].n, q[3].most, float(q[3].stood) / maxf(1.0, q[3].n), q[3].wait])
 
 
 func _none() -> Dictionary:
@@ -87,7 +91,6 @@ func _none() -> Dictionary:
 ## Once a second: who stands in this lane, and for how long they have in all.
 func _look(q: Array, counts: bool) -> void:
 	var l: Traffic.Lane = q[0]
-	var t: Dictionary = q[1]
 	var now := {}
 	var stood := 0
 	var last := INF
@@ -97,7 +100,7 @@ func _look(q: Array, counts: bool) -> void:
 		if still:
 			stood += 1
 			last = minf(last, c.s - c.length)
-	if counts:
+	for t: Dictionary in [q[1], q[3]] if counts else []:
 		for uid: int in now:
 			t.stood += int(now[uid] > q[2].get(uid, 0))
 			t.wait = maxi(t.wait, now[uid])

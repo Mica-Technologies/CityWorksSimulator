@@ -707,17 +707,22 @@ func _leads(m: Dictionary, w: Dictionary) -> void:
 		for q: int in with:
 			if p.ped_use[q]:
 				check(early.has(q) and early[q] >= p.adv_walk[q] - 0.15 and early[q] <= 7.15, "%s: the walk on %d is %.1f s early, for %.0f" % [d.name, q, early.get(q, 0.0), p.adv_walk[q]])
-		# Against the same signal without it: the wait grows by no more than the head starts of both streets.
 		var plain := _waits(d, false)
 		var with_it := _waits(d, true)
-		var more := 0.0
-		for q in with:
-			if q in [2, 4] or not Controller.across(q) in with:
-				more += p.adv_walk[q]
-		for q: int in plain:
-			check(with_it[q] <= plain[q] + more + 0.5, "%s: phase %d waits %.0f s, and %.0f without the early walk" % [d.name, q, with_it[q], plain[q]])
 		if d.coordinated:
-			check(with_it.values().max() <= p.patterns[1].cycle, "%s: everyone has a turn in each cycle of %d s: %s" % [d.name, p.patterns[1].cycle, with_it])
+			# It corrects its clock by 17 seconds in 100, so it takes a cycle / 0.17 at most, a little under six cycles, and no
+			# longer for the early walk. From then on nobody waits longer than a cycle less their own least green.
+			var cycle: float = c.cycle
+			check(with_it.step <= cycle / 0.17 + 15.0 and with_it.step <= plain.step + 1.0, "%s: in step after %.0f s, and after %.0f without the early walk, in a cycle of %.0f" % [d.name, with_it.step, plain.step, cycle])
+			for q: int in with_it.waits:
+				check(with_it.waits[q] <= cycle - p.min_green[q] + 0.5, "%s: phase %d waits %.0f s in a cycle of %.0f with %.0f s of green at the least" % [d.name, q, with_it.waits[q], cycle, p.min_green[q]])
+		else:
+			# Running free, the limit is the old wait and the head starts of its own two streets, half a second for rounding.
+			var more := 0.0
+			for q: int in [2, 4]:
+				more += maxf(p.adv_walk[q], p.adv_walk[Controller.across(q)])
+			for q: int in plain.waits:
+				check(with_it.waits[q] <= plain.waits[q] + more + 0.5, "%s: phase %d waits %.1f s, and %.1f without the early walk of %.0f s in all" % [d.name, q, with_it.waits[q], plain.waits[q], more])
 		check(s.cab.healthy(), "%s: and the monitor finds nothing: %s" % [d.name, s.cab.fault])
 		for i in p.patterns.size():
 			check(p.patterns[i].cycle <= 130.0, "%s: plan %d is no longer than its neighbors': %d s" % [d.name, i + 1, p.patterns[i].cycle])
@@ -727,30 +732,35 @@ func _leads(m: Dictionary, w: Dictionary) -> void:
 		check(by.get("downtown", 0) >= 3, "%s: downtown first: %s" % [m.name, by])
 
 
-## The longest that each phase of a busy signal waits for its green, with the early walk or without: everyone who has red
-## stays there, and somebody always wants to cross. It is measured once the signal has fallen in step with its neighbors.
+## A busy signal, with the early walk or without: cars at every detector and somebody who wants to cross every half minute.
+## {step: seconds until it is in step with its neighbors, waits: the longest each phase waits for its green after that}
 func _waits(d: Dictionary, early: bool) -> Dictionary:
-	var s := SignalSite.new(d, 43000.0)
-	var c := s.ctl
+	var c := SignalSite.new(d, 43000.0).ctl
 	if not early:
 		c.prog.adv_walk.fill(0.0)
+	for q in c.detectors:
+		q.on = true
 	var last := {}
 	var worst := {}
-	for i in 12000:
-		for q in c.detectors:
-			q.on = not c._is_green(q.phase) or i % 90 < 60
+	var step := -1
+	var i := 0
+	# Two cycles to be served in once it is in step, and then five that count.
+	while i < 12000 and (step < 0 or i < step + 7000):
 		if i % 300 == 0:
 			for q: int in Controller.PEDS:
 				if c.prog.ped_use[q]:
 					c.ped_button[q] = 1
-		s.tick()
+		c.tick()
+		if step < 0 and i > 0 and (c.coord == 1 or not d.coordinated):
+			step = i
 		for q in range(1, 9):
 			if c.prog.in_use[q]:
 				if c.out[q] == Controller.G:
 					last[q] = i
-				if i >= 6000:
+				if step >= 0 and i >= step + 2000:
 					worst[q] = maxf(worst.get(q, 0.0), (i - last.get(q, 0)) / 10.0)
-	return worst
+		i += 1
+	return {"step": step / 10.0 if step >= 0 else INF, "waits": worst}
 
 
 ## How the left turns with a phase of their own are signaled. One signal has one kind, and in the first city about half of

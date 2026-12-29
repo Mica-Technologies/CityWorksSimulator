@@ -3,6 +3,7 @@
 // An edge runs from node a to b. Direction 0 is a to b, on the right of the centre line; direction 1
 // is b to a, on its left. Lateral offsets are measured to the right of a->b.
 import { check, buttonAt, buttonOk } from './mutcd.mjs';
+import { clearSights } from './sights.mjs';
 import { packOf } from './rules.mjs';
 import * as bikes from './bikes.mjs';
 import { detection } from './loops.mjs';
@@ -877,7 +878,9 @@ export function designSignal(n, net, ground, R, force = null) {
 		cab.bbs = hash2(n.id, 23, 41) < 0.67;
 	}
 	const names = [legs[first].e.name, n.crossing || (legs[rest[0]] || legs[second]).e.name];
-	const bad = check({ ...ride, legs, name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow }, net.pack);
+	const whole = { ...ride, legs, name: `${names[0]} at ${names[1]}`, style, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow };
+	clearSights(whole, () => check(whole, net.pack));
+	const bad = check(whole, net.pack);
 	// Where posts at the corners or a box of wire cannot hold the heads properly, arms can.
 	if (style === 'post' && bad.some((b) => b.rule === '4D.07')) return designSignal(n, net, ground, () => 0.5, 'ornamental');
 	// So can they the three arrows of a wide street, each over its own lane.

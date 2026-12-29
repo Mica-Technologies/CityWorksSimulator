@@ -282,6 +282,11 @@ static func needs(p: Dictionary) -> Array:
 	return [sp, maxf(need[0][0], need[1][0]), maxf(need[0][1], need[1][1])]
 
 
+## Cars an hour that a lane turns left on a green arrow, once the first is moving: what drivers here do (queue_bench.gd), not what
+## the books have. At 1750 the arrows were so short that some waited for a third one.
+const LEFTS_PASS := 1100.0
+
+
 ## Splits that fill a cycle, with `main` seconds for the main street. Left turns get what their traffic
 ## (`want`, vehicles an hour by phase) needs where there is room; the through phases have the rest.
 static func lay_out(p: Dictionary, cycle: float, main: float, want := {}) -> Array:
@@ -300,7 +305,7 @@ static func lay_out(p: Dictionary, cycle: float, main: float, want := {}) -> Arr
 				continue
 			for q: int in Controller.SEQ[r]:
 				if Controller.GROUP[q] == g and p.in_use[q] and q != thru and want.has(q):
-					var more := clampf(ceilf(want[q] / 1750.0 * cycle / 0.9 + p.yellow[q] + p.red[q] + 1.0) - sp[q], 0.0, maxf(0.0, (total - used) * 0.6))
+					var more := clampf(ceilf(want[q] / LEFTS_PASS * cycle / 0.9 + p.yellow[q] + p.red[q] + 4.0) - sp[q], 0.0, maxf(0.0, (total - used) * 0.6))
 					sp[q] += floorf(more)
 					used += floorf(more)
 			sp[thru] += total - used

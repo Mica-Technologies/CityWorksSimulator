@@ -464,23 +464,16 @@ func _ages(id: String, list: Array) -> void:
 	check(replaced > 5 and replaced < 0.05 * heads and odd < 0.01 * heads, "%s: a few heads were changed: %d, %d" % [id, replaced, odd])
 
 
-## Signals where the map has two masts so placed that a head on one is behind those on the other from some places. They
-## wait for a change of the map. None may join them.
-const CROSSED := ["Mill City Avenue at Tri-City Turnpike ramp", "Lowell Street at North Beech Street", "Union Street at South Calef Street",
-	"Union Street at East Milton Street", "Union Street at East Parker Avenue", "Belcourt Road at West Hanover Road",
-	"Ocotillo Road at Exit 6", "Ocotillo Road at Smoketree Freeway ramp", "Paloverde Road at Exit 4", "Paloverde Road at Smoketree Freeway ramp"]
-
-
 ## Every signal head of the maps can be seen by whoever it is for: nothing of another head of that signal stands between its
 ## lenses and the eyes of the drivers in the lanes of its approach, from the stop line to 90 m back, wherever they look at
-## its face no more than 20 degrees aside. And no two heads on a pole are in each other.
+## its face no more than 20 degrees aside. The map keeps the heads of two masts apart for it (tools/world/sights.mjs).
+## And no two heads on a pole are in each other.
 func _seen() -> void:
 	for id: String in DirAccess.get_directories_at("res://maps"):
 		var from := "res://maps/%s/world.json" % id
 		if not FileAccess.file_exists(from):
 			continue
 		var hidden := []
-		var crossed := []
 		var inside := []
 		var looked := 0
 		var all := 0
@@ -530,11 +523,8 @@ func _seen() -> void:
 					unseen += 1
 				elif blocked > 0:
 					var line := "%s, head %d (%s, %s): %d of %d views, behind %s" % [d.name, i, q.type, q.mount, blocked, views, by.keys().map(func(j: int) -> String: return "%d %s %s %.1f m off" % [j, d.heads[j].mount, d.heads[j].type, (frames[j].origin as Vector3).distance_to(frames[i].origin)])]
-					var arms: bool = q.mount == "arm" and by.keys().all(func(j: int) -> bool: return d.heads[j].mount == "arm" and int(d.heads[j].pole) != int(q.pole))
-					(crossed if arms and d.name in CROSSED else hidden).append(line)
+					hidden.append(line)
 		print("%s: %d signal heads, %d looks at a face; %d heads face nobody within 20 degrees" % [id, all, looked, unseen])
-		for l: String in crossed:
-			print("  behind the heads of another mast from some places: ", l)
 		check(looked > all, "%s: the faces were looked at" % id)
 		check(inside.is_empty(), "%s: %d pairs of signal heads are in each other: %s" % [id, inside.size(), inside.slice(0, 5)])
 		check(hidden.is_empty(), "%s: %d signal heads are covered by another: %s" % [id, hidden.size(), hidden.slice(0, 8)])

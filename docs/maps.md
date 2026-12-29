@@ -551,6 +551,9 @@ a street get the same kind. `node tools/world/build.mjs <id> --check --lefts` li
 `map` part of the engine tests holds the first map to 45 to 55 in a hundred. How long the queues get is told by
 `res://scenes/queue_bench.tscn`; how to run it is written at the top of its script.
 
+Where heads on two masts hang in one line of sight, `tools/world/sights.mjs` moves them a little along their arms, so that
+no driver has one covered by another. The `looks` test sees to it that none is.
+
 ## Walks ahead of the green
 
 `tools/world/leads.mjs` gives some of the newer signals a leading pedestrian interval, and it does so by itself in every map:
