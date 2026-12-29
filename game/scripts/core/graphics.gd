@@ -13,6 +13,7 @@ const LEVELS := {
 	"g_bounce": [0, 0, 1, 2],
 	"g_reflections": [0, 0, 1, 2],
 	"g_haze": [0, 0, 1, 1],
+	"g_halos": [0, 0, 1, 1],
 	"g_grass": [0, 1, 2, 3],
 	"g_clouds": [0, 1, 2, 3],
 	"g_detail": [0, 1, 2, 2],

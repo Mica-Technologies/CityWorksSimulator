@@ -184,6 +184,7 @@ func _graphics() -> void:
 	_level("Bounced light", "A sunlit wall lights the ground in front of it with its own color.", "g_bounce", ["Off", "On", "Fine"])
 	_level("Reflections", "Reflections on wet roads and in glass.", "g_reflections", ["Off", "On", "Fine"])
 	_level("Haze", "Beams of light in fog and rain.", "g_haze", ["Off", "On"])
+	_level("Halos in fog", "Signals and street lamps glow through the fog at night.", "g_halos", ["Off", "On"])
 	_level("Glow", "A soft glow around the brightest lights.", "g_bloom", ["Off", "On"])
 	_level("Eyes adjust", "The view takes a moment to adjust to dark and bright, like your eyes do.", "g_eye", ["Off", "On"])
 	_head("The city")

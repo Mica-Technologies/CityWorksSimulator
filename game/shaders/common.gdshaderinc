@@ -5,6 +5,8 @@ global uniform sampler2D noise_n : filter_linear_mipmap_anisotropic, repeat_enab
 // How much is worked out up close: 0 plain, 1 relief and rooms behind the windows, 2 all of it.
 global uniform float detail;
 global uniform float night;
+// How thick the fog is where lights are to glow through it.
+global uniform float mist;
 global uniform float wet;
 // How white the city is in a winter job: 0 on every other day.
 global uniform float snow;

@@ -8,9 +8,9 @@ extends RefCounted
 ## brick. Its rooms are the same everywhere.
 ## dust: the color of the air when it is dull without rain, or null. weather: what the days are drawn from.
 const LOOKS := {
-	"newengland": {"dry": 0.0, "haze": [0.00030, 0.00040, 0.0011, 0.0019], "cover": [0.42, 0.80, 1.0, 1.15], "sun": 1.0, "dust": null, "weather": [0, 0, 0, 1, 1, 2, 2, 3],
+	"newengland": {"dry": 0.0, "haze": [0.00030, 0.00040, 0.0011, 0.0019], "cover": [0.42, 0.80, 1.0, 1.15], "sun": 1.0, "dust": null, "weather": [0, 0, 0, 1, 1, 2, 2, 3], "fog": 0.30,
 		"outside": {}, "edge": {}},
-	"southwest": {"dry": 1.0, "haze": [0.00007, 0.00042, 0.0009, 0.0016], "cover": [0.16, 0.50, 1.0, 1.15], "sun": 1.0, "dust": Color(0.66, 0.56, 0.44), "weather": [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 3],
+	"southwest": {"dry": 1.0, "haze": [0.00007, 0.00042, 0.0009, 0.0016], "cover": [0.16, 0.50, 1.0, 1.15], "sun": 1.0, "dust": Color(0.66, 0.56, 0.44), "weather": [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 3], "fog": 0.03,
 		"outside": {"brick": "stucco_sand", "brick_tan": "stucco_cream", "brick_brown": "stucco_clay", "block": "stucco_cream"},
 		"edge": {"brick": "stucco_trim", "brick_tan": "stucco_trim", "brick_brown": "stucco_trim", "block": "stucco_trim", "precast": "stucco_trim"}},
 }
@@ -27,6 +27,11 @@ static func look() -> Dictionary:
 
 static func dry() -> bool:
 	return look().dry > 0.0
+
+
+## How thick the next fog gets, or 0 for none. A desert hardly ever has any.
+static func fog() -> float:
+	return randf_range(0.45, 1.0) if randf() < look().fog else 0.0
 
 
 ## The weather that comes next.

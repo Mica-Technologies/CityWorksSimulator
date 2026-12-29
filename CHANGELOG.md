@@ -24,6 +24,7 @@ What has landed since the fourth pre-release.
 ### Better
 
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
+- Fog is weather now. It rolls in at night, is thickest before sunrise and burns off by the middle of the morning, and drivers turn their headlights on in it. Merrimack has it often, Mesa Quieta hardly ever, and free roam lets you ask for it. "Halos in fog" in the settings makes signals and street lamps glow through it.
 - When the power fails, everything on that line goes dark. Signals run on their batteries if they have them and then go out, and so do the lamps on signal poles, at gas stations and at depots. Before, only a storm did that.
 
 ### Fixed

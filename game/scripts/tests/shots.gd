@@ -57,6 +57,7 @@ func _ready() -> void:
 		beams.visible = s.get("beams", false)
 		main.sky.hour = s.get("hour", 14.0)
 		main.sky.weather = int(s.get("weather", 0))
+		main.sky.fog = float(s.get("fog", 0.0))
 		main.sky.settle()
 		cam.fov = s.get("fov", 65.0)
 		var at := Vector3(s.at[0], 0, s.at[2])
