@@ -958,8 +958,9 @@ func _head(s: SignalSite, c: Cabinet) -> void:
 			_add("lift", c.lifted.has(ch), ["hold", "cab:terms/%d" % ch], "Lift the field wires of channel %d." % ch, "In flash the wires to that head still carry 120 volts. With them off here, they're dead up there. The other heads on this channel go dark too, so don't take longer than you need.")
 	if bad and st < 0:
 		_read("misfit", at, "This isn't the right one.", "It should be: %s. It has to come down again." % HeadSwap.describe(want))
-	if st >= 0 or bad:
-		var have := Kit.carried.any(func(k: Dictionary) -> bool: return k.type == part and k.new and _fits(k, want))
+	var have := Kit.carried.any(func(k: Dictionary) -> bool: return k.type == part and k.new and _fits(k, want))
+	# The only one of its kind may be the wrong one up there: then it comes down first, and can be asked for again.
+	if st >= 0 and not s.fresh.has(h) or bad and (have or int(Kit.stock.get(part, 0)) > 0):
 		if not have and Kit.carried.size() >= Kit.CARRY:
 			_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You need room for the new head.")
 		if not have and int(Kit.stock.get(part, 0)) <= 0:
@@ -989,13 +990,13 @@ func _wires(s: SignalSite, h: int) -> void:
 	var on := HeadSwap.lamps(s, h)
 	for k in w.size():
 		if w[k] >= 0 and w[k] != k:
-			_add("cross", false, ["hold", "view:mod:%d" % on[k]], "Take the %s wire off again." % HeadSwap.wire(s, h, w[k]), "It's on the wrong light. The cabinet would never notice, but every driver would.")
+			_add("cross", false, ["hold", "view:mod:%d" % on[k]], "Take the %s wire off again." % HeadSwap.wire(s, h, w[k]), "It's on the wrong light. The cabinet would never notice, but every driver would." if h >= 0 else "It's on the wrong one. People would get the walk when they should wait, and the cabinet would never notice.")
 			return
 	for k in w.size():
 		if w[k] < 0:
 			var it := HeadSwap.wire(s, h, k)
 			_add("pick%d" % k, HeadSwap.held(s, h) == k, ["use", "view:mod:%d" % on[k]], "Pick the %s wire." % it)
-			_add("join%d" % k, false, ["hold", "view:mod:%d" % on[k]], "Join the %s wire." % it, "Each one goes to the light it's named for, from the top down. Crossed wires show the wrong color, and nothing in the cabinet can tell.")
+			_add("join%d" % k, false, ["hold", "view:mod:%d" % on[k]], "Join the %s wire." % it, "Each one goes to the light it's named for, from the top down. Crossed wires show the wrong color, and nothing in the cabinet can tell." if h >= 0 else "The hand and the walking person each have their own. Crossed, they'd send people out in front of cars, and nothing in the cabinet can tell.")
 			return
 
 

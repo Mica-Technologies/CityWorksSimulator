@@ -659,8 +659,9 @@ func _swaps(jobs: Jobs, signals: Signals) -> void:
 		jobs.active.deeds.append(["fitted", ["head_ball", "", {"type": "head_ball", "new": true, "bad": {}}]])
 		s.awake = true
 		for k in 6000:
-			_drive(s, k)
 			if k % 50 == 0:
+				for q in s.ctl.detectors:
+					q.on = true
 				for pj in s.d.peds.size():
 					s.press_button(pj)
 			s.tick()

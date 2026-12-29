@@ -687,6 +687,54 @@ func _walk_left() -> void:
 	between = Callable()
 
 
+## A new head of the wrong color, and then a wire on the wrong light: the walk-through has both put right.
+func _walk_swap() -> void:
+	for kind: String in HeadSwap.KINDS:
+		var did := {}
+		between = func(step: String) -> bool:
+			var s: SignalSite = game.jobs.active.site
+			var h: int = game.jobs.active.info.hurt.head
+			var st := game.coach.step
+			if step.begins_with("Get the new head") and not did.has("paint"):
+				did.paint = true
+				var want: Dictionary = st.act[3].duplicate()
+				want.body = "gray" if want.body != "gray" else "black"
+				# Asked for at the bins, on the page that a head has there.
+				game.windows.show_("bins")
+				ok(game.windows._ask_head(st.act[2]) and game.windows.open_ == "head", "the truck asks what kind of head")
+				game.windows._spec = want
+				game.windows.show_("head")
+				if GameState.args.has("pics"):
+					await pic("ask_%s" % kind)
+				for b: Button in game.windows.find_children("*", "Button", true, false):
+					if b.text == "Take it" and not b.is_queued_for_deletion():
+						b.pressed.emit()
+						break
+				game.windows.close()
+				ok(Kit.in_hand() == st.act[2] and Kit.carried[Kit.chosen].spec == want, "%s: it comes as it was asked for: %s" % [kind, Kit.carried])
+				# Up it goes, as if nobody had looked.
+				HeadSwap.unwire(s, h)
+				HeadSwap.lower(s, h)
+				HeadSwap.hang(s, h, HeadSwap.clean(Kit.draw(st.act[2]).spec, want.type))
+				GameState.remake.emit(s)
+				return true
+			if step.begins_with("Join the") and not did.has("wire"):
+				did.wire = true
+				HeadSwap.next_wire(s, h)
+			if step.begins_with("Pick the") and not did.has("crossed"):
+				did.crossed = true
+				await _obey({"act": ["hold", st.act[1]]})
+				return true
+			if step.begins_with("Take the") and "wire off again" in step:
+				did.off = true
+			if step.begins_with("Unbolt"):
+				did.down = true
+			return false
+		await _follow(kind, "")
+		ok(did.has("off") and did.has("down") and did.has("crossed"), "%s: it was wrong twice, and put right: %s" % [kind, did])
+	between = Callable()
+
+
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
 func _walk_bike() -> void:
 	for id: int in [117, 71]:

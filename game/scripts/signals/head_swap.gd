@@ -188,7 +188,7 @@ static func circuit(s: SignalSite, i: int) -> int:
 ## What the wire is called that was on this section, from the top.
 static func wire(s: SignalSite, h: int, k: int) -> String:
 	if h < 0:
-		return ["hand", "walking person"][k]
+		return ["hand", "walk"][k]
 	return {"ball3": ["red", "yellow", "green"], "arrow3": ["red arrow", "yellow arrow", "green arrow"], "doghouse": ["red", "yellow", "green", "yellow arrow", "green arrow"],
 		"fya4": ["red arrow", "yellow arrow", "flashing arrow", "green arrow"]}.get(s.d.heads[h].type, ["red arrow", "yellow arrow", "flashing arrow"])[k]
 

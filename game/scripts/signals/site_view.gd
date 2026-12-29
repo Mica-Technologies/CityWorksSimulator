@@ -335,7 +335,7 @@ func _pole(pi: int) -> void:
 			plan.append(Hardware.ped_head.bind(lens, frame, coat.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id), steel, coat))
 			lenses += 1
 			if broken == "crack":
-				plan.append(Hardware.crack.bind(frame))
+				plan.append(Hardware.crack.bind(frame, "alu"))
 		_count_of.append(pj)
 		ped_at[pj] = root.position + frame.origin
 		plan.append(Hardware.ped_mount.bind(m, hang, HeadMounts.thick(d, p, HeadMounts.UP)))
@@ -935,9 +935,14 @@ func _swap_use(root: Node3D, u: Usable, h: int, frame: Transform3D, name_: Strin
 			HeadSwap.unwire(site, h)
 			GameState.deed.emit("unwired", site, h)
 		elif stage == HeadSwap.LOOSE:
+			var part: String = HeadSwap.PARTS[HeadSwap.type_at(site, h)]
+			if site.fresh.has(h):
+				Kit.give_back(part)
+				GameState.toast.emit("That one goes back on the truck. Ask for the right one.", "info")
+			else:
+				GameState.toast.emit("The old head is down on the truck.", "good")
 			HeadSwap.lower(site, h)
-			GameState.deed.emit("pulled", site, [HeadSwap.PARTS[HeadSwap.right(site, h).type], "Signal head", {"broken": true}])
-			GameState.toast.emit("The old head is down on the truck.", "good")
+			GameState.deed.emit("pulled", site, [part, "Signal head", {"broken": true}])
 		elif stage == HeadSwap.GONE:
 			var i := _spare()
 			if i < 0:

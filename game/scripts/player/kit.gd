@@ -53,6 +53,13 @@ static func use_up(type: String, n := 1) -> void:
 	used[type] = int(used.get(type, 0)) + n
 
 
+## A new part that went in and came out again as good as it was: it goes back on the truck, and nobody pays for it.
+static func give_back(type: String) -> void:
+	stock[type] = int(stock.get(type, 0)) + 1
+	spent = maxf(0.0, spent - PARTS[type][1])
+	used[type] = maxi(0, int(used.get(type, 0)) - 1)
+
+
 ## What comes by the can or the pair, inside a sentence.
 const BY := {"tack_can": "can of tack coat", "hot_mix": "load of hot mix", "joint_seal": "can of joint sealer", "crack_seal": "block of crack sealer",
 	"r_cable": "reel of main antenna cable", "panel_battery": "pair of panel batteries",
@@ -90,7 +97,7 @@ static func a(type: String) -> String:
 
 
 static func title(item: Dictionary) -> String:
-	return PARTS[item.type][0] + ("" if item.new else (" (taken out)" if not item.has("tested") else (" (tested, good)" if item.tested else " (tested, bad)")))
+	return PARTS[item.type][0] + (", " + HeadSwap.PAINTS[item.spec.body].to_lower() if item.has("spec") else "") + ("" if item.new else (" (taken out)" if not item.has("tested") else (" (tested, good)" if item.tested else " (tested, bad)")))
 
 
 ## `spec`: how a signal head was asked for, see HeadSwap.
