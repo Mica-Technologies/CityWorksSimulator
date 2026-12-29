@@ -66,8 +66,8 @@ func setup(k: String, l: Lay, t: Node, at: float, off := 0.0) -> void:
 		_heap.visible = false
 		add_child(_heap)
 	_station()
-	_noise.stream = Sounds.motor()
-	_noise.pitch_scale = {"mill": 0.55, "broom": 1.0, "tack": 0.7, "paver": 0.6, "roller": 0.85}[k]
+	_noise.stream = Motor.turning("m_truck")
+	_noise.pitch_scale = {"mill": 0.75, "broom": 1.0, "tack": 0.85, "paver": 0.8, "roller": 0.92}[k]
 	_noise.unit_size = 7.0
 	_noise.max_distance = 90.0
 	_noise.position.y = 1.4

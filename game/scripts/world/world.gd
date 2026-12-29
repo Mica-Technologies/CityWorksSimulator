@@ -84,11 +84,15 @@ func setup(map: Dictionary) -> void:
 		_upright = BoxShape3D.new()
 		_upright.size = Vector3(0.07, 3.0, 0.07)
 	Mats.parking_signs(map.dir)
+	Boot.breathe()
 	Mats.dress()
 	add_child(grass)
 	UI.warm()
+	Boot.breathe()
 	net = Streets.read(map.dir)
+	Boot.breathe()
 	grid = PowerGrid.open(map.dir, self)
+	Boot.breathe()
 	if grid:
 		var close := LightCloseup.new()
 		close.grid = grid
@@ -103,11 +107,13 @@ func setup(map: Dictionary) -> void:
 		pf.seek(int(at[0]))
 		var m := PackFile.open(pf.get_buffer(int(at[1]))).mesh([], {"flat": "house"} if name.begins_with("house") else {})
 		_prefabs[name] = m
+		Boot.breathe()
 	if _prefabs.has("backdrop"):
 		_beyond(_prefabs.backdrop)
 	for kind in PARKED:
 		_prefabs["car_" + kind] = Vehicles.plain(kind)
 		_prefabs["car_%s~far" % kind] = Vehicles.plain(kind, true)
+		Boot.breathe()
 
 
 ## The land past the edge of the map. Its shader draws it nearer than it is, so it is never to be left out for being far away.
@@ -576,7 +582,7 @@ func _add_some(n: int) -> void:
 	var some := []
 	var waited := Engine.get_process_frames() - _awaited <= 2
 	if waited:
-		n = 24
+		n = 3 if Boot.on else 24      # the loading screen goes on moving meanwhile
 	while some.size() < n and not _done.is_empty():
 		some.append(_done.pop_front())
 		if some[-1][1] and not waited:

@@ -1,6 +1,6 @@
 class_name TrashSounds
 extends RefCounted
-## The noises of the work, made in code: oil under pressure, plates on steel, bags, cardboard, glass and wood.
+## The noises of the work, most of them made in code: oil under pressure, plates on steel, bags, cardboard, glass and wood.
 
 const RATE := 22050
 static var _c := {}
@@ -77,10 +77,7 @@ static func pump() -> AudioStreamWAV:
 
 ## Steel plates dragging in their slides under load.
 static func groan() -> AudioStreamWAV:
-	var h := Hiss.new(8)
-	return _one("groan", 2.0, func(t: float) -> float:
-		var w := 0.6 + 0.4 * sin(TAU * 0.5 * t)
-		return tanh(2.2 * (sin(TAU * 58.0 * t + 3.0 * sin(TAU * 1.0 * t)) + 0.6 * sin(TAU * 87.0 * t + 2.0 * sin(TAU * 1.5 * t)) + 0.35 * sin(TAU * 211.0 * t + 5.0 * sin(TAU * 2.0 * t)))) * w * 0.6 + h.low(0.10) * 0.8, true)
+	return Recordings._of("groan", true)
 
 
 ## The same oil with a load on it: a whine that climbs. Its pitch is turned up as the plates slow.
@@ -95,8 +92,7 @@ static func relief() -> AudioStreamWAV:
 
 
 static func air() -> AudioStreamWAV:
-	var h := Hiss.new(3)
-	return _one("air", 0.55, func(t: float) -> float: return h.band(0.9) * minf(1.0, t * 60.0) * exp(-t * 7.0))
+	return Recordings._of("air")
 
 
 static func reverse() -> AudioStreamWAV:
@@ -122,12 +118,7 @@ static func thud() -> AudioStreamWAV:
 
 
 static func clang() -> AudioStreamWAV:
-	var h := Hiss.new(7)
-	return _one("clang", 1.0, func(t: float) -> float:
-		var v := 0.0
-		for q: Vector3 in [Vector3(143.0, 5.0, 0.7), Vector3(331.0, 6.0, 0.5), Vector3(527.0, 7.5, 0.4), Vector3(893.0, 9.0, 0.3), Vector3(1410.0, 14.0, 0.2)]:
-			v += sin(TAU * q.x * t) * exp(-t * q.y) * q.z
-		return v + h.low(0.5) * exp(-t * 40.0))
+	return Recordings._of("clang")
 
 
 ## A grain of noises scattered in time: `each` makes one, given its age and a number of its own.
@@ -155,11 +146,11 @@ static func smash(how: String, turn := 0) -> AudioStreamWAV:
 	var n := str(turn % 3)
 	match how:
 		"bag":
-			return _one("bag" + n, 0.5, func(t: float) -> float: return h.band(0.7) * (exp(-t * 60.0) * 2.4 + 0.5 * exp(-t * 7.0) * (0.5 + 0.5 * signf(sin(TAU * (31.0 + turn) * t + 6.0 * sin(TAU * 9.0 * t))))) + sin(TAU * 120.0 * t) * exp(-t * 26.0))
+			return Recordings._of("bag" + n)
 		"card":
 			return _many("card" + n, 0.8, 26, 40 + turn, func(a: float, q: float) -> float: return h.band(0.35 + 0.3 * q) * exp(-a * 55.0) * (0.5 + q) + 0.3 * sin(TAU * (150.0 + 160.0 * q) * a) * exp(-a * 40.0))
 		"glass":
-			return _many("glass" + n, 1.1, 34, 60 + turn, func(a: float, q: float) -> float: return sin(TAU * (2300.0 + 5200.0 * q) * a) * exp(-a * (22.0 + 30.0 * q)) * 0.7 + h.band(0.95) * exp(-a * 120.0) * 0.5)
+			return Recordings._of("glass" + n)
 		"wood":
 			return _many("wood" + n, 0.9, 11, 80 + turn, func(a: float, q: float) -> float: return (h.low(0.7) * 1.6 * exp(-a * 90.0) + sin(TAU * (260.0 + 420.0 * q) * a) * exp(-a * 38.0) + 0.5 * sin(TAU * (900.0 + 700.0 * q) * a) * exp(-a * 70.0)) * (0.4 + q))
 		"tin":
@@ -184,8 +175,8 @@ static func smash(how: String, turn := 0) -> AudioStreamWAV:
 static func drop(how: String) -> AudioStreamWAV:
 	var h := Hiss.new(33)
 	match how:
-		"bag": return _one("d_bag", 0.35, func(t: float) -> float: return h.band(0.5) * exp(-t * 16.0) + 1.2 * sin(TAU * 70.0 * t) * exp(-t * 22.0))
-		"glass": return _many("d_glass", 0.6, 9, 5, func(a: float, q: float) -> float: return sin(TAU * (1900.0 + 2600.0 * q) * a) * exp(-a * 34.0))
+		"bag": return Recordings._of("d_bag")
+		"glass": return Recordings._of("d_glass")
 		"wood": return _one("d_wood", 0.3, func(t: float) -> float: return sin(TAU * 230.0 * t) * exp(-t * 30.0) + 0.6 * sin(TAU * 510.0 * t) * exp(-t * 40.0) + h.low(0.6) * exp(-t * 80.0))
 		"metal", "gas", "acid", "paint": return clang()
 		"plastic": return _one("d_plastic", 0.4, func(t: float) -> float: return sin(TAU * 165.0 * t) * exp(-t * 16.0) + 0.6 * sin(TAU * 298.0 * t) * exp(-t * 22.0) + h.low(0.5) * exp(-t * 50.0))

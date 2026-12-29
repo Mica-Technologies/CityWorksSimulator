@@ -6,10 +6,11 @@ extends Node3D
 
 const NEAR := 20.0
 const LEAVE := 23.0
-## [red, green, blue, roughness], as flat.gdshader takes them; the same tones as in tools/world/line_prefabs.mjs.
+## [red, green, blue, roughness], as flat.gdshader takes them (8 more is galvanized steel); the same tones as in
+## tools/world/line_prefabs.mjs.
 const TONES := {
 	"pale": [0.58, 0.60, 0.61, 0.45], "grey": [0.46, 0.48, 0.49, 0.42], "slate": [0.16, 0.165, 0.17, 0.4], "black": [0.022, 0.022, 0.024, 0.45],
-	"galv": [0.56, 0.58, 0.59, 0.42], "bolt": [0.40, 0.41, 0.42, 0.35], "seam": [0.05, 0.052, 0.055, 0.7], "cell": [0.30, 0.33, 0.36, 0.5],
+	"galv": [0.56, 0.58, 0.59, 8.45], "bolt": [0.40, 0.41, 0.42, 8.40], "seam": [0.05, 0.052, 0.055, 0.7], "cell": [0.30, 0.33, 0.36, 0.5],
 	"amber": [0.85, 0.62, 0.05, 0.5], "white": [0.80, 0.80, 0.78, 0.45]}
 
 static var _heads := {}

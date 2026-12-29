@@ -1,13 +1,13 @@
 // Things that stand in the world many times over: houses, trees, poles, lamps and street furniture.
 // Each is modelled about its foot with its front to -Z. A colour of null takes the instance's own.
-import { Kit } from './mesh.mjs';
+import { Kit, made, STEEL, WOOD_UP, WOOD_LYING, SHINGLES } from './mesh.mjs';
 import { rng } from './util.mjs';
 import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
 import { riverProps } from './river_props.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
-const WOOD = [0.235, 0.185, 0.14], GALV = [0.56, 0.58, 0.59], BLACK = [0.022, 0.022, 0.024];
+const WOOD = made([0.235, 0.185, 0.14], WOOD_UP), SLAT = made([0.3, 0.19, 0.1], WOOD_LYING), GALV = made([0.56, 0.58, 0.59], STEEL), BLACK = [0.022, 0.022, 0.024];
 
 export class P extends Kit {
 	/** For a model that is only seen from far off: windows, doors and railings are then flat or left out. */
@@ -45,12 +45,12 @@ export class P extends Kit {
 		const uv = (c) => [[c[0], c[1]], [c[0], c[1]], [c[0], c[1]], [c[0], c[1]]];
 		const X0 = x0 - over, X1 = x1 + over, e0 = z0 - over, e1 = z1 + over, ye = y - over * k, th = 0.16;
 		const top = y + rise + th, l = Math.hypot(1, k);
-		s.quad([X0, top, zm], [X1, top, zm], [X1, ye + th, e0], [X0, ye + th, e0], uv(roof), [roof[2], 0.95], [0, 1 / l, -k / l]);
-		s.quad([X1, top, zm], [X0, top, zm], [X0, ye + th, e1], [X1, ye + th, e1], uv(roof), [roof[2], 0.95], [0, 1 / l, k / l]);
-		s.quad([X0, ye + th, e0], [X1, ye + th, e0], [X1, ye, e0], [X0, ye, e0], uv(WHITE), [WHITE[2], 0.6], [0, 0, -1]);
-		s.quad([X1, ye + th, e1], [X0, ye + th, e1], [X0, ye, e1], [X1, ye, e1], uv(WHITE), [WHITE[2], 0.6], [0, 0, 1]);
-		s.quad([X0, ye, e0], [X1, ye, e0], [X1, y + rise, zm], [X0, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
-		s.quad([X1, ye, e1], [X0, ye, e1], [X0, y + rise, zm], [X1, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
+		s.quad([X1, top, zm], [X0, top, zm], [X0, ye + th, e0], [X1, ye + th, e0], uv(roof), [roof[2], SHINGLES + 0.95], [0, 1 / l, -k / l]);
+		s.quad([X0, top, zm], [X1, top, zm], [X1, ye + th, e1], [X0, ye + th, e1], uv(roof), [roof[2], SHINGLES + 0.95], [0, 1 / l, k / l]);
+		s.quad([X1, ye + th, e0], [X0, ye + th, e0], [X0, ye, e0], [X1, ye, e0], uv(WHITE), [WHITE[2], 0.6], [0, 0, -1]);
+		s.quad([X0, ye + th, e1], [X1, ye + th, e1], [X1, ye, e1], [X0, ye, e1], uv(WHITE), [WHITE[2], 0.6], [0, 0, 1]);
+		s.quad([X1, ye, e0], [X0, ye, e0], [X0, y + rise, zm], [X1, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
+		s.quad([X0, ye, e1], [X1, ye, e1], [X1, y + rise, zm], [X0, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
 		const w = wall || [1, 1, 1], wr = wall ? 0.85 : 2.85;
 		for (const [x, n] of [[x0, -1], [x1, 1]]) {
 			const a = s.vert([x, y, z0], [n, 0, 0], [w[0], w[1]], [w[2], wr]), b = s.vert([x, y, z1], [n, 0, 0], [w[0], w[1]], [w[2], wr]), c = s.vert([x, y + rise, zm], [n, 0, 0], [w[0], w[1]], [w[2], wr]);
@@ -306,7 +306,11 @@ const COMMON = {
 	...LINE, ...rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']),
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
-		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 10);
+		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 14);
+		// The nut that opens it, and the square ones on its caps.
+		k.tube([[0, 0.755, 0], [0, 0.80, 0]], [0.026, 0.021], c, 0.5, 5);
+		for (const s of [-1, 1]) k.b(s < 0 ? -0.225 : 0.2, 0.425, -0.015, s < 0 ? -0.2 : 0.225, 0.455, 0.015, [0.75, 0.74, 0.7], 0.5);
+		k.b(-0.017, 0.383, -0.23, 0.017, 0.417, -0.2, [0.75, 0.74, 0.7], 0.5);
 		k.tube([[-0.2, 0.44, 0], [0.2, 0.44, 0]], 0.055, [0.75, 0.74, 0.7], 0.5, 8);
 		k.tube([[0, 0.4, 0], [0, 0.4, -0.2]], 0.075, [0.75, 0.74, 0.7], 0.5, 8);
 	},
@@ -345,7 +349,7 @@ const COMMON = {
 	basin: (k) => { k.b(-0.55, -0.05, -0.32, 0.55, 0.018, 0.32, [0.1, 0.095, 0.09], 0.7); for (let i = 0; i < 9; i++) k.b(-0.47 + i * 0.105, 0, -0.26, -0.41 + i * 0.105, 0.026, 0.26, [0.17, 0.16, 0.15], 0.5); },
 	manhole: (k) => { k.tube([[0, -0.05, 0], [0, 0.014, 0]], 0.47, [0.16, 0.155, 0.15], 0.75, 20); k.tube([[0, 0.0, 0], [0, 0.02, 0]], 0.33, [0.105, 0.1, 0.095], 0.45, 20); },
 	mailbox: (k) => { k.b(-0.05, -0.2, -0.05, 0.05, 1.0, 0.05, WOOD, 0.9); k.b(-0.09, 1.0, -0.3, 0.09, 1.22, 0.24, [0.07, 0.07, 0.075], 0.4, ''); k.b(0.09, 1.1, 0.0, 0.1, 1.3, 0.05, [0.6, 0.05, 0.04], 0.5, ''); },
-	bench: (k) => { for (const x of [-0.7, 0.7]) k.b(x - 0.03, 0, -0.25, x + 0.03, 0.42, 0.25, BLACK, 0.5); for (const z of [-0.2, -0.06, 0.08]) k.b(-0.9, 0.42, z - 0.05, 0.9, 0.46, z + 0.05, [0.3, 0.19, 0.1], 0.8, ''); for (const y of [0.6, 0.76]) k.b(-0.9, y, 0.2, 0.9, y + 0.11, 0.24, [0.3, 0.19, 0.1], 0.8, ''); },
+	bench: (k) => { for (const x of [-0.7, 0.7]) k.b(x - 0.03, 0, -0.25, x + 0.03, 0.42, 0.25, BLACK, 0.5); for (const z of [-0.2, -0.06, 0.08]) k.b(-0.9, 0.42, z - 0.05, 0.9, 0.46, z + 0.05, SLAT, 0.8, ''); for (const y of [0.6, 0.76]) k.b(-0.9, y, 0.2, 0.9, y + 0.11, 0.24, SLAT, 0.8, ''); },
 	bin: (k) => k.tube([[0, 0, 0], [0, 0.9, 0], [0, 0.92, 0], [0, 1.02, 0]], [0.25, 0.29, 0.31, 0.16], [0.04, 0.09, 0.07], 0.5, 12),
 	/** The wood strain pole's cousin: a bus stop with its shelter. */
 	shelter: (k) => {

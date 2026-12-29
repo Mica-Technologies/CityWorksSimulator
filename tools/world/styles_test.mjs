@@ -53,8 +53,7 @@ for (const [name, own] of Object.entries(STYLES)) {
 	}
 	ok(broken === 0, `${name}: ${broken} triangles are not made of numbers`);
 	ok(under === 0, `${name}: ${under} pieces of tiled roof look down`);
-	// The gables of the first map's houses are lit from their own hand-set normals.
-	if (name !== FIRST) ok(turned === 0, `${name}: ${turned} triangles show their back`);
+	ok(turned === 0, `${name}: ${turned} triangles show their back`);
 }
 
 for (const dir of process.argv.slice(2)) {

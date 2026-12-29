@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/dpw.gdshader" id="1_slj5k"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_slj5k")

@@ -1,6 +1,6 @@
 class_name Sounds
 extends RefCounted
-## Sounds made in code (no recordings): the fire department's siren, an extinguisher's
+## Sounds made in code, and a few recordings (Recordings): the fire department's siren, an extinguisher's
 ## discharge and a hose stream. Each is built once and kept.
 
 const RATE := 22050
@@ -99,6 +99,8 @@ static func horn(deep: float) -> AudioStreamWAV:
 ## The rush of an extinguisher: broad noise with a low "whump" under it. `bright` (0-1) is how
 ## hissy it is: CO2 hisses, dry chemical and water are duller.
 static func discharge(bright: float) -> AudioStreamWAV:
+	if bright < 0.05:
+		return Recordings._of("discharge0.0", true)
 	var key := "discharge%.1f" % bright
 	if _cache.has(key):
 		return _cache[key]
@@ -158,19 +160,9 @@ static func hose() -> AudioStreamWAV:
 	return discharge(0.0)
 
 
-## Water from a sprinkler head: a finer rush than a hose's.
+## Water from a nozzle or a sprinkler head: a finer rush than what runs out of an open hydrant.
 static func spray() -> AudioStreamWAV:
-	if _cache.has("spray"):
-		return _cache.spray
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var x := PackedFloat32Array()
-	x.resize(RATE + 1600)
-	var low := 0.0
-	for i in x.size():
-		low += (rng.randf_range(-1.0, 1.0) - low) * 0.35
-		x[i] = low * 0.6
-	return _finish_loop("spray", x, 1600)
+	return Recordings._of("spray", true)
 
 
 static func _wav(data: PackedByteArray, frames: int, key: String) -> AudioStreamWAV:
@@ -185,10 +177,15 @@ static func _wav(data: PackedByteArray, frames: int, key: String) -> AudioStream
 	return s
 
 
-## Rain on the ground and on a roof: a steady wash with a patter of drops in it. Loops.
+## Rain on the ground. Loops.
 static func rain() -> AudioStreamWAV:
-	if _cache.has("rain"):
-		return _cache.rain
+	return Recordings._of("rain", true)
+
+
+## A train rolling by: a low rush with a patter in it. Loops.
+static func rolling() -> AudioStreamWAV:
+	if _cache.has("rolling"):
+		return _cache.rolling
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var frames := RATE * 3
@@ -207,35 +204,12 @@ static func rain() -> AudioStreamWAV:
 		var a := rng.randf_range(0.02, 0.12)
 		for j in 160:
 			x[at + j] += sin(j * f) * a * exp(-j * 0.04)
-	return _finish_loop("rain", x, 2400)
+	return _finish_loop("rolling", x, 2400)
 
 
 ## A roll of thunder, far or near.
 static func thunder(near: bool) -> AudioStreamWAV:
-	var key := "thunder near" if near else "thunder"
-	if _cache.has(key):
-		return _cache[key]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5 if near else 9
-	var frames := RATE * 5
-	var data := PackedByteArray()
-	data.resize(frames * 2)
-	var low := 0.0
-	var lower := 0.0
-	var swell := 0.0
-	var g := Loudness.gain(key)
-	for i in frames:
-		var t := float(i) / RATE
-		if i % 2200 == 0:
-			swell = rng.randf_range(0.35, 1.0)
-		var env := minf(t / (0.02 if near else 0.4), 1.0) * exp(-t * 0.75)
-		var n := rng.randf_range(-1.0, 1.0)
-		low += (n - low) * (0.06 if near else 0.025)
-		lower += (low * swell - lower) * 0.05
-		var crack := low * exp(-t * 7.0) * 1.6 if near else 0.0
-		data.encode_s16(i * 2, int(clampf((lower * 7.0 + crack) * env * g, -1.0, 1.0) * 32000.0))
-	_cache[key] = _wav(data, frames, key)
-	return _cache[key]
+	return Recordings._of("thunder near" if near else "thunder")
 
 
 ## Joins a sound's end to its start and stores it as a loop.
@@ -286,9 +260,10 @@ static func small(what: String) -> AudioStreamWAV:
 			var u := fmod(t, 0.07)
 			return ((randf() * 2.0 - 1.0) * exp(-u * 330.0) * 0.12 + sin(TAU * 1100.0 * u) * exp(-u * 150.0) * 0.07) * minf(1.0, (0.42 - t) / 0.1))
 		"zap": return _shot("s_zap", 0.35, func(t: float) -> float: return (randf() * 2.0 - 1.0) * signf(sin(TAU * 120.0 * t)) * exp(-t * 9.0) * 0.8)
-		"crash": return _shot("s_crash", 1.5, func(t: float) -> float: return (randf() * 2.0 - 1.0) * (exp(-t * 14.0) * 0.9 + exp(-t * 4.0) * 0.16) + sin(TAU * (70.0 - 25.0 * t) * t) * exp(-t * 11.0) * 0.9 + sin(TAU * 410.0 * t) * sin(TAU * 233.0 * t) * exp(-t * 9.0) * 0.35 + (sin(TAU * (3100.0 + 900.0 * sin(t * 90.0)) * t) * 0.12 * exp(-fmod(t * 11.0, 1.0) * 5.0) * exp(-t * 2.6) if t > 0.09 else 0.0))
+		"crash": return Recordings._of("s_crash")
+		"car_door", "truck_door": return Recordings._of(what)
 		"fall": return _shot("s_fall", 1.2, func(t: float) -> float: return sin(TAU * 62.0 * t) * exp(-t * 9.0) * 0.8 + (sin(TAU * 247.0 * t) + sin(TAU * 391.0 * t) * 0.7 + sin(TAU * 683.0 * t) * 0.4) * exp(-t * 4.5) * 0.28 + (randf() * 2.0 - 1.0) * exp(-t * 28.0) * 0.7)
-		"skid": return _shot("s_skid", 1.3, func(t: float) -> float: return tanh(3.0 * (sin(TAU * (760.0 - 120.0 * t) * t + 2.0 * sin(TAU * 31.0 * t)) + 0.5 * sin(TAU * 1190.0 * t + 3.0 * sin(TAU * 23.0 * t)) + (randf() - 0.5) * 0.9)) * 0.28 * minf(1.0, minf(t / 0.05, (1.3 - t) / 0.35)))
+		"skid": return Recordings._of("s_skid")
 		"ring": return _shot("s_ring", 2.6, func(t: float) -> float: return (sin(TAU * 2310.0 * t) * 0.6 + sin(TAU * 2352.0 * t) * 0.4) * minf(1.0, t / 0.15) * exp(-t * 1.5) * 0.5)
 		"tick": return _shot("s_tick", 0.03, func(t: float) -> float: return sin(TAU * 990.0 * t) * exp(-t * 180.0) * 0.5)
 	return chirp()
@@ -330,19 +305,11 @@ static func bell() -> AudioStreamWAV:
 	return _cache.bell
 
 
-## A step: the dull thud of a heel, and right after it the sole with a little scuff. No note rings in it. Three of each, and
-## different by what it falls on.
+## A step. Three of each, by what it falls on.
 static func step(on: String, i: int) -> AudioStreamWAV:
-	# How bright the scuff is, how strong, how long it lasts, and how deep the thud goes, in Hz.
-	var q: Array = {"pavement": [0.16, 0.55, 0.020, 92.0], "grass": [0.10, 1.10, 0.026, 60.0], "gravel": [0.30, 1.60, 0.022, 70.0],
-		"snow": [0.22, 1.30, 0.030, 55.0], "floor": [0.12, 0.60, 0.014, 105.0], "metal": [0.20, 0.45, 0.018, 128.0]}[on]
-	var h := TrashSounds.Hiss.new(hash(on) + i)
-	var sole := 0.030 + 0.006 * i
-	var body := func(t: float, by: float) -> float: return smoothstep(0.0, 0.006, t) * exp(-t / by) if t > 0.0 else 0.0
-	return TrashSounds._one("step_%s%d" % [on, i], 0.09, func(t: float) -> float:
-		h.kept += (h.low(q[0]) - h.kept) * 0.35
-		var thud: float = sin(TAU * q[3] * t * (1.0 - 2.2 * t)) * body.call(t, 0.016) * 0.13
-		return (thud + h.kept * q[1] * (0.8 * body.call(t, q[2]) + 0.6 * body.call(t - sole, q[2]))) * smoothstep(0.09, 0.07, t))
+	match on:
+		"pavement", "grass", "gravel", "snow", "metal": return Recordings._of("step_%s%d" % [on, i])
+	return Recordings._of("step_floor%d" % i)
 
 
 ## The hum of a live cabinet: 120 hertz and its overtones. Loops.

@@ -39,11 +39,9 @@ static func setup() -> void:
 	_m.leaf.set_shader_parameter("leaf_tex", _leaves(false))
 	_m.leaf.set_shader_parameter("pine_tex", _leaves(true))
 	_m.wire = _shader("wire")
-	var s := StandardMaterial3D.new()
-	s.albedo_texture = _stop_sign()
-	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	s.roughness = 0.45
-	_m.sign = s
+	_m.sign = _shader("sign")
+	_m.sign.set_shader_parameter("pictured", true)
+	_m.sign.set_shader_parameter("face", _stop_sign())
 	# Its picture comes with the map: see parking_signs.
 	var p := StandardMaterial3D.new()
 	p.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -73,6 +71,7 @@ static func of(name: String) -> Material:
 
 
 static func _shader(name: String) -> ShaderMaterial:
+	Boot.breathe()
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/%s.gdshader" % name)
 	return m
@@ -92,6 +91,7 @@ static func _noise() -> ImageTexture:
 		var im := f.get_seamless_image(N, N, false, false, 0.12, true)
 		im.convert(Image.FORMAT_L8)
 		parts.append(im)
+		Boot.breathe()
 	var data := PackedByteArray()
 	data.resize(N * N * 4)
 	var d: Array[PackedByteArray] = []
@@ -121,9 +121,11 @@ static func _relief() -> ImageTexture:
 		var im := f.get_seamless_image(N, N, true, false, 0.12, true)
 		im.convert(Image.FORMAT_L8)
 		h.append(im.get_data())
+		Boot.breathe()
 	var data := PackedByteArray()
 	data.resize(N * N * 4)
 	for y in N:
+		Boot.breathe()
 		for x in N:
 			var i := y * N + x
 			var r := y * N + (x + 1) % N
@@ -145,6 +147,7 @@ static func _leaves(pine: bool) -> ImageTexture:
 	r.seed = 4
 	if pine:
 		for k in 1500:
+			Boot.breathe()
 			var y := r.randf_range(0.02, 0.98)
 			var w := 0.06 + 0.42 * y
 			var x := 0.5 + r.randf_range(-w, w)
@@ -158,6 +161,7 @@ static func _leaves(pine: bool) -> ImageTexture:
 						im.set_pixelv(q, Color(c, c, c, 1.0))
 	else:
 		for k in 2100:
+			Boot.breathe()
 			var at := Vector2(r.randf_range(-1, 1), r.randf_range(-1, 1))
 			if at.length() > 0.96:
 				continue
