@@ -74,7 +74,7 @@ func _ready() -> void:
 		l.visible = false
 		add_child(l)
 		_heads.append(l)
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "car")
 	_engine.unit_size = 4.0
 	_engine.max_distance = 60.0
 	add_child(_engine)

@@ -113,7 +113,7 @@ func _ready() -> void:
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
 	_beacon.visible = false
 	add_child(_beacon)
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "car")
 	_engine.unit_size = 5.0
 	_engine.max_distance = 60.0
 	add_child(_engine)
@@ -429,6 +429,7 @@ func get_in(p: Player) -> void:
 	_bays_shut()
 	driver = p
 	p.truck = self
+	Motor.door(self, "car_door")
 	p.face(0.0, -0.06)
 	p.collision_layer = 0
 	p.collision_mask = 0
@@ -446,6 +447,7 @@ func get_out() -> void:
 	driver = null
 	speed = 0.0
 	p.truck = null
+	Motor.door(self, "car_door")
 	p.collision_layer = 4
 	p.collision_mask = 3
 	p.global_position = at
@@ -552,7 +554,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			say_bump()
 		speed *= 0.2
 		skid.stop()
-	_engine.pitch_scale = 0.75 + absf(speed) / 17.0
+	Motor.run(_engine, absf(speed) / 27.0)
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3)
 	_view.set_instance_custom_data(0, Color(1.0 if GameState.night > 0.1 else 0.0, 1.0 if brake or speed == 0.0 else 0.0, 1.0 if turn > 0.1 else 0.0, 1.0 if turn < -0.1 else 0.0))
 

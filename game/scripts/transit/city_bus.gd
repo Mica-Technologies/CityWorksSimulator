@@ -124,7 +124,7 @@ static func paid(coins: bool) -> AudioStreamWAV:
 
 
 func _sounds() -> void:
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "bus")
 	_engine.unit_size = 5.0
 	_engine.max_distance = 80.0
 	_engine.position = Vector3(0, 1.0, half() - 0.5)
@@ -542,7 +542,7 @@ func _process(delta: float) -> void:
 	_run("beep", backing, -3.0)
 	_run("ramp", sys.ramp > 0.01 and sys.ramp < 0.99, -10.0)
 	_run("buzzer", on and sys.air < BusSystems.LOW_AIR, -8.0)
-	_engine.pitch_scale = 0.60 + absf(speed) / 24.0 + maxf(0.0, felt) * 0.10
+	Motor.run(_engine, absf(speed) / 30.0 + maxf(0.0, felt) * 0.10)
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3) + maxf(0.0, felt) * 2.0
 	if driver:
 		eyes = rig.transform * rig.eye()

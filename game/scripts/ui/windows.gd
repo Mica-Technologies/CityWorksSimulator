@@ -1504,6 +1504,10 @@ func _credits() -> void:
 	for p: Array in Guide.CREDITS:
 		b.add_child(UI.label(p[0], 22, UI.TEXT, true))
 		b.add_child(_words(p[1].replace("{city}", Maps.city()), 18, UI.MUTED))
+	b.add_child(UI.label("Recorded sounds", 22, UI.TEXT, true))
+	b.add_child(_words("Most sounds in the game are made by the game itself. These were recorded by people who gave them to everybody (CC0). Thank you!", 18, UI.MUTED))
+	for q: Array in Recordings.thanks():
+		b.add_child(_words("%s: %s" % [q[0], ", ".join(q[1].map(func(s: Dictionary) -> String: return "\u201c%s\u201d" % s.name))], 18, UI.MUTED))
 
 
 func _confirm_new() -> void:

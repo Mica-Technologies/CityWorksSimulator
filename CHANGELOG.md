@@ -23,6 +23,9 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Real sounds:** engines, air brakes, skids, crashes, breaking glass, footsteps, vehicle doors, the saw, the leaf blower, the
+  trash compactor, water, thunder and rain are real recordings now. Cab doors shut with a thump when you get in or out. The
+  people who recorded them are named under Credits
 - **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
   above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
   stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too

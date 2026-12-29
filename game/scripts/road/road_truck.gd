@@ -144,7 +144,7 @@ func _ready() -> void:
 	_lights()
 	_racks()
 	_words()
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "truck")
 	_engine.unit_size = 6.0
 	_engine.max_distance = 80.0
 	_engine.position = Vector3(0, 1.0, -3.0)
@@ -484,6 +484,7 @@ func get_in(pl: Player) -> void:
 		GameState.toast.emit("Your hands are full. Put it back on the truck.", "warn")
 		return
 	GameState.truck = self
+	Motor.door(self)
 	driver = pl
 	pl.truck = self
 	pl.face(0.0, -0.08)
@@ -506,6 +507,7 @@ func get_out() -> void:
 	speed = 0.0
 	_cab_light.visible = false
 	pl.truck = null
+	Motor.door(self)
 	pl.collision_layer = 4
 	pl.collision_mask = 3
 	pl.global_position = at
@@ -612,7 +614,7 @@ func _process(delta: float) -> void:
 		_engine.play()
 	elif not live and _engine.playing:
 		_engine.stop()
-	_engine.pitch_scale = 0.66 + absf(speed) / 21.0
+	Motor.run(_engine, absf(speed) / 27.0)
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3)
 	if _backing != _beep.playing:
 		if _backing:

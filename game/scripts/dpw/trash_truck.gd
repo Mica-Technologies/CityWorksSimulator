@@ -221,7 +221,7 @@ func _sound(name_: String, stream: AudioStream, at: Vector3, unit := 5.0, far :=
 
 
 func _build_sounds() -> void:
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "truck")
 	_engine.unit_size = 6.0
 	_engine.max_distance = 80.0
 	_engine.position = Vector3(0, 1.0, -float(p.l) + 1.2)
@@ -946,6 +946,7 @@ func get_in(pl: Player) -> void:
 		_tell("The tipper is still up. " + ("Pull the red button out first, so it can come down." if packer.stop else ("Switch the pump on first, so it can come down." if not packer.pto else "Wait for it to come down.")))
 		return
 	GameState.truck = self
+	Motor.door(self)
 	driver = pl
 	pl.truck = self
 	pl.face(0.0, -0.08)
@@ -972,6 +973,7 @@ func get_out() -> void:
 	driver = null
 	speed = 0.0
 	pl.truck = null
+	Motor.door(self)
 	pl.collision_layer = 4
 	pl.collision_mask = 3
 	pl.global_position = at
@@ -1188,7 +1190,7 @@ func _process(delta: float) -> void:
 		_engine.play()
 	elif not running and _engine.playing:
 		_engine.stop()
-	_engine.pitch_scale = 0.62 + absf(speed) / 22.0 + (packer.rpm - Packer.IDLE) / 1500.0
+	Motor.run(_engine, absf(speed) / 28.0 + (packer.rpm - Packer.IDLE) / 1900.0)
 	_engine.volume_db = -7.0 + minf(5.0, absf(speed) * 0.3) + (packer.rpm - Packer.IDLE) / 180.0
 	var works := packer.pto and not packer.stop and (packer.cycle != "" or not packer.held.is_empty() or packer.tip > 0.0)
 	_run("pump", packer.pto, -20.0 if not works else -9.0, 0.7 + packer.rpm / 2000.0 - 0.12 * clampf(packer.res, 0.0, 1.0))
