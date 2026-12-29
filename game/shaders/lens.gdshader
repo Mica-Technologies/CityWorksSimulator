@@ -15,6 +15,7 @@ uniform sampler2D symbols : filter_linear, repeat_disable;
 varying flat vec4 what;
 varying vec4 sunny;            // for the sun: which way the lens looks, and how much of it a mirror behind sends back
 varying vec3 tint;
+varying float shine;           // of the smooth cover, looked at straight
 
 varying vec3 eye;              // from a pedestrian face to whoever looks: along its right, up, and out of it, in metres
 const float FACE = 0.205;      // half as wide as a pedestrian face: Hardware.PED
@@ -164,6 +165,7 @@ float strength() { return mix(0.52, 0.83, smoothstep(0.15, 0.9, day_in)); }
 void fragment() {
 	sunny = vec4(NORMAL, 0.0);
 	tint = vec3(0.0);
+	shine = 0.0016;
 	if (what.x > 5.5) {
 		// The inside of a visor: dull black, and coloured by its own lamp, most of all beside the lens. UV.y is how far out.
 		ALBEDO = vec3(0.016);
@@ -260,14 +262,21 @@ void fragment() {
 		}
 		float glow = face * alive * mix(1.0, 0.24 + 1.50 * dots, close);
 		// The others have their LEDs far back behind a cover with a weave molded into it, fine or coarse.
-		float weave = 0.0;
+		float weave = 0.0, spots = 0.0;
 		if (round_lens && !dotted && !filament) {
 			vec2 w = p * (make == FEW ? 21.0 : 34.0);
 			w.x += 0.5 * mod(floor(w.y), 2.0);
 			weave = smoothstep(0.55, 0.15, length(fract(w) - 0.5)) * smoothstep(make == FEW ? 0.035 : 0.022, 0.008, px);
 			glow *= mix(1.0, make == FEW ? 0.72 + 0.60 * weave : 0.80 + 0.42 * weave, smoothstep(make == FEW ? 0.035 : 0.022, 0.008, px));
-			// A few strong ones: a hot middle that runs out toward the rim.
-			if (make == FEW && shape == 0) glow *= 0.62 + 0.66 * exp(-2.6 * r * r);
+			// A few strong ones, one in the middle and six round it: a soft spot of light for each, in a glow that runs out
+			// toward the rim.
+			if (make == FEW && shape == 0) {
+				float turn = (fract(atan(p.y, p.x) / TAU * 6.0 + 0.5) - 0.5) * TAU / 6.0;
+				vec2 q = r * vec2(cos(turn), sin(turn)) - vec2(0.44, 0.0);
+				spots = (exp(-32.0 * r * r) + exp(-32.0 * dot(q, q))) * smoothstep(0.09, 0.025, px);
+				glow *= mix(0.62 + 0.42 * exp(-2.4 * r * r) + 0.42 * spots, 1.0, smoothstep(0.03, 0.12, px));
+				core = 0.30 * spots;
+			}
 		}
 		// The picture takes the colour out of a bright green sooner than out of the others. So a green ball is hot only in its
 		// middle and falls off to a deep green, and from down the street it is all of one brightness, enough to show through
@@ -306,7 +315,7 @@ void fragment() {
 		vec3 off = round_lens ? c * mix(0.20, 0.05, night) * mix(1.0, 0.65 + 0.7 * cut, smoothstep(0.05, 0.015, px)) + 0.004 : vec3(0.008);
 		// LEDs that show do so when they are out as well, dull behind the clear cover, on a dark board.
 		if (dotted && round_lens) off = c * mix(1.0, 0.45 + 1.7 * dots, close) * mix(0.16, 0.04, night) + 0.004;
-		if (!dotted && round_lens) off *= 1.0 + 0.5 * weave;
+		if (!dotted && round_lens) off *= 1.0 + 0.5 * weave + 0.6 * spots;
 		if (filament && !ped) off = shape == 0 ? c * mix(0.17 + 0.12 * ribs, 0.04, night) : mix(vec3(0.008), c * 0.16, face);
 		// The cover of an arrow is black but for the arrow, which can just be made out when it is dark.
 		if (shape == 1 || shape == 2) off = mix(vec3(0.006), c * mix(0.10, 0.03, night) * mix(1.0, 0.45 + 1.7 * dots, close), face);
@@ -318,11 +327,12 @@ void fragment() {
 		// street lights off it, and more so toward the top. An unlit lens that shines looks like a lit one.
 		ROUGHNESS = mix(0.45, 0.9, behind);
 		SPECULAR = mix(round_lens ? mix(0.40, 0.12, smoothstep(-0.6, 0.3, p.y)) : 0.25, 0.15, behind);
+		shine = 0.16 * SPECULAR * SPECULAR;
 		AO = round_lens ? mix(0.55, 0.25, 0.5 + 0.5 * p.y) : 0.7;
 		AO_LIGHT_AFFECT = 0.5;
 		if (round_lens) {
 			// The sun low behind whoever looks: the mirror behind a bulb sends it back through the colored glass, as if it were lit.
-			sunny = vec4(NORMAL, filament ? 1.0 : (dotted ? 0.10 : 0.16));
+			sunny = vec4(NORMAL, filament ? 1.0 : (dotted ? 0.05 : 0.08));
 			tint = COLOR.rgb * face * (filament ? 0.75 + 0.5 * ribs : 1.0);
 		}
 		if (round_lens) NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(-p.x, p.y, 0.0, 0.0)).xyz * 0.35);
@@ -339,15 +349,21 @@ void fragment() {
 	}
 }
 
+// As the engine lights everything else, and the mirror behind a bulb on top of it.
 void light() {
-	float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
-	vec3 come = d * ATTENUATION * LIGHT_COLOR / PI;
-	DIFFUSE_LIGHT += come;
-	float a = mix(120.0, 6.0, ROUGHNESS);
-	SPECULAR_LIGHT += pow(clamp(dot(NORMAL, normalize(VIEW + LIGHT)), 0.0, 1.0), a) * (a + 8.0) / 8.0 * 0.02 * SPECULAR_AMOUNT * come;
+	vec3 h = normalize(VIEW + LIGHT);
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0), nv = max(abs(dot(NORMAL, VIEW)), 0.0001);
+	float nh = clamp(dot(NORMAL, h), 0.0, 1.0), lh = clamp(dot(LIGHT, h), 0.0, 1.0);
+	vec3 come = ATTENUATION * LIGHT_COLOR;
+	float grazing = 2.0 * lh * lh * ROUGHNESS - 0.5;
+	DIFFUSE_LIGHT += (1.0 + grazing * pow(1.0 - nv, 5.0)) * (1.0 + grazing * pow(1.0 - nl, 5.0)) * nl / PI * come;
+	float a = ROUGHNESS * ROUGHNESS;
+	float k = nh * nh * (a * a - 1.0) + 1.0;
+	float f = shine + (clamp(50.0 * shine, 0.0, 1.0) - shine) * pow(1.0 - lh, 5.0);
+	SPECULAR_LIGHT += nl * a * a / (PI * k * k) * 0.5 / mix(2.0 * nl * nv, nl + nv, a) * f * SPECULAR_AMOUNT * come;
 	if (LIGHT_IS_DIRECTIONAL && sunny.w > 0.0) {
 		float in_ = smoothstep(0.84, 0.98, dot(sunny.xyz, LIGHT));
 		float out_ = smoothstep(0.90, 0.99, dot(LIGHT, VIEW)) * 0.6 + smoothstep(0.82, 0.98, dot(sunny.xyz, VIEW)) * 0.4;
-		SPECULAR_LIGHT += tint * sunny.w * in_ * out_ * ATTENUATION * LIGHT_COLOR / PI * 0.16;
+		SPECULAR_LIGHT += tint * sunny.w * in_ * out_ * come / PI * 0.45;
 	}
 }
