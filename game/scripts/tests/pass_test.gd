@@ -45,6 +45,7 @@ func _ready() -> void:
 		_beside_the_bus()
 		await _never_pushed()
 		await _lets_go()
+		_pushes_on()
 	if only == "mouth":
 		_out_of_the_corner()
 	if only in ["", "corner", "boxes"]:
@@ -911,6 +912,34 @@ func _lets_go() -> void:
 		bus.free()
 		traffic.wheels.clear()
 		traffic.clear()
+
+
+## Out in a junction with the nose against somebody, on the gas: that counts as standing after a while, and those who come
+## the other way go round. One who drives, or sets off, does not.
+func _pushes_on() -> void:
+	var l: Traffic.Lane = _corners(1, 110.0)[0][0]
+	var h := (l.pts[-1] - l.pts[-2]).normalized()
+	traffic.clear()
+	traffic.moved(0)
+	var out := l.pts[-1] + h * 12.0
+	traffic.focus = out
+	traffic._find_near()
+	var after := -1.0
+	for i in 60 * 40:
+		# The speed goes up and down as it pushes.
+		var speed := 0.1 + 1.0 * fmod(i / 60.0, 1.0)
+		if not traffic.in_line(0, out + h * 0.1 * sin(i * 0.1), h * 6.1, speed, 1.0 / 60.0) and traffic.pinned(0):
+			after = i / 60.0
+			break
+	print("  a player's bus pushes on against a car: after %.0f s it counts as standing" % after)
+	check(after > 5.0 and after < 30.0, "others go round one who is held out in a junction with the gas down: after %.0f s" % after)
+	traffic.moved(0)
+	var ever := false
+	for i in 60 * 20:
+		traffic.in_line(0, l.pts[-1] - h * (60.0 - i / 60.0 * 1.0), h * 6.1, 1.0, 1.0 / 60.0)
+		ever = ever or traffic.pinned(0)
+	check(not ever, "one who only drives slowly does not count as standing")
+	traffic.moved(0)
 
 
 func _solid() -> int:

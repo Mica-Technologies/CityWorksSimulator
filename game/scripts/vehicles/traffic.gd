@@ -134,6 +134,7 @@ var _edges_at := {}                         # map square -> edges
 var _tails: Array[Car] = []                  # long ones that are out of a junction but for their tail
 var _on_node := {}                          # node -> cars on a way across it
 var _stood := {}                            # who drives -> [seconds at a red light, seconds with nothing to wait for, their lane or null, how far to its line, where that is]
+var _pushes := {}                           # who drives -> [where they have been stuck, seconds of pushing on there]
 var wheels: Array[Vector3] = []             # and all they sit in, moving or not, two for each: middle, and way, half its length ahead
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
@@ -2474,6 +2475,10 @@ func _sense(s: SignalSite) -> void:
 ## moment at a green one or a stop sign. Nobody goes round one who does, as they go round a truck that is parked.
 func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -> bool:
 	if absf(speed) >= 0.3:
+		if not _pushes.has(who) or (_pushes[who][0] as Vector3).distance_squared_to(at) > 1.0:
+			_pushes[who] = [at, 0.0]
+		_pushes[who][1] += delta
+	if absf(speed) >= 0.3 and not pinned(who):
 		_stood.erase(who)
 		return false
 	if not _stood.has(who) or (_stood[who][4] as Vector3).distance_squared_to(at) > 4.0:
@@ -2507,6 +2512,12 @@ func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -
 	return q[1] < 6.0            # those in front have only just moved off
 
 
+## Whether a player steps on the gas and gets nowhere, as with the nose against a car: that is standing, whatever the
+## engine does, and others may go round.
+func pinned(who: int) -> bool:
+	return _pushes.has(who) and _pushes[who][1] > 5.0
+
+
 ## Whether somebody at the line of this lane has others to wait for: on a way across, or about to be on one. Going straight
 ## or right on green, only somebody who stands in the junction counts.
 func _held_up(l: Lane) -> bool:
@@ -2529,6 +2540,7 @@ func _held_up(l: Lane) -> bool:
 ## Whoever it was has got out, or gone.
 func moved(who: int) -> void:
 	_stood.erase(who)
+	_pushes.erase(who)
 
 
 ## Where along something this long from its middle to either end others have to mind it, a circle at each.
