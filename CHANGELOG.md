@@ -23,7 +23,8 @@ What has landed since the fourth pre-release.
 
 ### Better
 
-- Nights are darker. Street lamps no longer light up the haze over the whole street, the sky is black with stars, and the pavement under a lamp keeps its color.
+- Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
+- When the power fails, everything on that line goes dark. Signals run on their batteries if they have them and then go out, and so do the lamps on signal poles, at gas stations and at depots. Before, only a storm did that.
 
 ### Fixed
 

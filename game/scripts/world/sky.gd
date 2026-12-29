@@ -42,7 +42,7 @@ func _ready() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	we.camera_attributes = lens
-	lens.auto_exposure_min_sensitivity = 55.0
+	lens.auto_exposure_min_sensitivity = 20.0
 	lens.auto_exposure_max_sensitivity = 170.0
 	lens.auto_exposure_scale = 0.22
 	lens.auto_exposure_speed = 1.4
@@ -230,7 +230,7 @@ func refresh() -> void:
 	_mat.set_shader_parameter("drift", hour * 6.0)
 	env.ambient_light_sky_contribution = lerpf(0.25, 0.55, day)
 	env.ambient_light_color = Color(0.30, 0.33, 0.44).lerp(Color(0.88, 0.89, 0.92), day)
-	env.ambient_light_energy = lerpf(0.40, 0.24, night()) + 0.32 * daylight
+	env.ambient_light_energy = lerpf(0.40, 0.17, night()) + 0.32 * daylight
 	env.fog_density = air.haze[weather] + 0.0062 * snowing
 	env.fog_light_color = Color(0.030, 0.034, 0.048).lerp(Color(0.50, 0.62, 0.78), day).lerp(Color(0.95, 0.62, 0.44), dusk * 0.45) * (0.4 + 0.6 * SKY[weather])
 	env.fog_light_energy = 0.9
@@ -244,7 +244,9 @@ func refresh() -> void:
 	RenderingServer.global_shader_parameter_set("night", GameState.night)
 	RenderingServer.global_shader_parameter_set("day_in", daylight)
 	# At night the eye opens only so far: dark stays dark, and a lit signal stays plain.
-	lens.auto_exposure_max_sensitivity = lerpf(170.0, 76.0, GameState.night)
+	lens.auto_exposure_max_sensitivity = lerpf(170.0, 60.0, GameState.night)
+	# The eye brings every picture to one brightness, and at night that has to be a dark one.
+	lens.auto_exposure_scale = lerpf(0.22, 0.05, GameState.night)
 	get_tree().call_group("street_light", "set_visible", GameState.night > 0.05)
 	RenderingServer.global_shader_parameter_set("wet", wetness)
 	_rain.emitting = weather >= RAIN or drizzling()

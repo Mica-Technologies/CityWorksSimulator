@@ -26,7 +26,17 @@ static func black_out(lamps: Node) -> void:
 	if lamps.has_meta("grid"):
 		return
 	for l: Node3D in lamps.get_children():
-		l.visible = not GameState.outages.any(func(o: Vector4) -> bool: return Vector2(l.position.x - o.x, l.position.z - o.y).length() < o.z)
+		var p := l.global_position if l.is_inside_tree() else l.position
+		l.visible = not GameState.outages.any(func(o: Vector4) -> bool: return Vector2(p.x - o.x, p.z - o.y).length() < o.z) and not (PowerGrid.here and PowerGrid.here.is_out(PowerGrid.here.feeds(p)))
+
+
+## Lamps that belong to a building or a signal: lit at night, while there is power where they are.
+static func street_lamps() -> Node3D:
+	var n := Node3D.new()
+	n.add_to_group("street_light")
+	n.visible = GameState.night > 0.05
+	n.ready.connect(black_out.bind(n))
+	return n
 
 
 var deep := false                   # nobody up here to see it: only what is right around is kept

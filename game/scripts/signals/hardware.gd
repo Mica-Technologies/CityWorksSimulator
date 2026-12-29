@@ -101,7 +101,10 @@ static func mat(key: String) -> Material:
 			_mats[key] = b
 			return b
 		"globe":
-			return Mats.of("lamp")
+			var lit: ShaderMaterial = Mats.of("lamp").duplicate()
+			lit.set_shader_parameter("by_place", true)
+			_mats[key] = lit
+			return lit
 		"far_top": m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.9
 		"far_leg": m.albedo_color = Color(0.055, 0.065, 0.10); m.roughness = 0.9
 		"far_skin": m.albedo_color = Color(0.42, 0.27, 0.19); m.roughness = 0.8
