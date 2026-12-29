@@ -33,8 +33,8 @@ PAD = 8               # round every cell, in the color of its edge: so much that
 FINE = 4              # drawn so many times larger, then averaged
 
 # The colors of the sheeting in daylight. The drawings are in printer's approximations of them.
-RED, INK, WHITE, GREEN, YELLOW, ORANGE, BLUE = (170, 22, 36), (20, 20, 20), (238, 238, 234), (0, 98, 66), (252, 196, 8), (238, 106, 16), (0, 66, 142)
-PRINTED = {(0.75, 0.19, 0.10): RED, (0.14, 0.12, 0.13): INK, (1, 1, 1): WHITE, (0, 0.43, 0.33): GREEN, (1, 0.82, 0.28): YELLOW, (0.97, 0.57, 0.12): ORANGE, (0, 0.36, 0.63): BLUE}
+RED, INK, WHITE, GREEN, YELLOW, ORANGE, BLUE, LIME = (170, 22, 36), (20, 20, 20), (238, 238, 234), (0, 98, 66), (252, 196, 8), (238, 106, 16), (0, 66, 142), (190, 226, 22)
+PRINTED = {(0.75, 0.19, 0.10): RED, (0.14, 0.12, 0.13): INK, (1, 1, 1): WHITE, (0, 0.43, 0.33): GREEN, (1, 0.82, 0.28): YELLOW, (0.97, 0.57, 0.12): ORANGE, (0, 0.36, 0.63): BLUE, (0.746, 0.843, 0.239): LIME}
 
 
 def color(c):
@@ -117,10 +117,15 @@ class Face:
         self.size, self.sheet, self.shapes, self.edge, self.fine, self.turn = size, sheet, shapes, edge, fine, turn
 
 
-def drawn(code, size, sheet=1, pick=None, fine=10.0, orange=False, flip=False, small=False):
+def drawn(code, size, sheet=1, pick=None, fine=10.0, orange=False, flip=False, small=False, lime=False, change=None, edged=None):
     """A sign as the book has it. One that stands on its point is kept lying flat, which takes half the room."""
     s = shs.Sign(code, sheet, pick, small)
-    diamond = code[0] == 'W' and code not in ('W10-1',)
+    diamond = code[0] == 'W' and code not in ('W10-1', 'W16-9P') or code == 'S4-5'
+    if code[0] == 'S':
+        # Behind the letters that name a measure these pages have a patch, which would show on another color.
+        s.shapes = [q for q in s.shapes if not q[2].get('even_odd')]
+    if change:
+        s.shapes = change(s.shapes)
     a = math.radians(45) if diamond else 0.0
     turn = lambda p: (p[0] * math.cos(a) - p[1] * math.sin(a), p[0] * math.sin(a) + p[1] * math.cos(a))
     edge = [turn(p) for p in max(s.outline, key=lambda c: shs.area([c]))]
@@ -134,7 +139,7 @@ def drawn(code, size, sheet=1, pick=None, fine=10.0, orange=False, flip=False, s
         # In the picture the point at the top of a diamond is its upper right corner, so its mirror image is about that diagonal.
         return [((size[0] - y, size[1] - x) if diamond else (size[0] - x, y)) for x, y in out] if flip else out
     shapes = []
-    tone = lambda c: ORANGE if orange and color(c) == YELLOW else color(c)
+    tone = lambda c: ORANGE if orange and color(c) == YELLOW else LIME if lime and color(c) == YELLOW else color(c)
     for c, lines, d in s.shapes:
         if lines is None:
             raise SystemExit(f'{code}: a line where a shape was expected')
@@ -142,10 +147,10 @@ def drawn(code, size, sheet=1, pick=None, fine=10.0, orange=False, flip=False, s
         # The hairline round the plate is there for the printer.
         if len(lines) == 2 and abs(r.width - s.rect.width) < 2 and abs(r.height - s.rect.height) < 2 and abs(shs.area(lines[:1]) - shs.area(lines[1:])) < 0.02 * shs.area(lines[:1]):
             continue
-        # Nothing on a diamond is white: those are marks of the page.
-        if not (diamond and color(c) == WHITE):
+        # Nothing on a yellow or orange diamond is white: those are marks of the page.
+        if not (diamond and code[0] == 'W' and color(c) == WHITE):
             shapes.append((tone(c), [put(q) for q in lines], bool(d.get('even_odd'))))
-    return Face(size, tone(s.sheet), shapes, put([(p[0], p[1]) for p in max(s.outline, key=lambda c: shs.area([c]))]), fine, 45 if diamond else 0)
+    return Face(size, edged or tone(s.sheet), shapes, put([(p[0], p[1]) for p in max(s.outline, key=lambda c: shs.area([c]))]), fine, 45 if diamond else 0)
 
 
 def box(shape):
@@ -170,6 +175,23 @@ def speed_large(mph):
     ring = (INK, [inset(30, 36, 0.5, 1.375), inset(30, 36, 1.25, 0.625)], True)
     words = [line('SPEED', 'E', 5, 15, 4.5), line('LIMIT', 'E', 5, 15, 12), line(mph, 'E', 12, 15, 19.5)]
     return Face((30, 36), WHITE, [ring, *words], rounded(30, 36, 1.875), 8)
+
+
+def school_ahead(mph):
+    """S4-5, whose small sign has the number of the zone it stands before. The page has 20."""
+    def other(shapes):
+        old = [q for q in shapes if q[1] and q[2]['rect'].y0 > 300 and q[2]['rect'].y1 < 387 and q[2]['rect'].width < 60 and color(q[0]) == INK]
+        if len(old) != 2:
+            raise SystemExit('S4-5: the number is not where it was')
+        ink, lines, odd = line(mph, 'D', 79.3, sum(q[2]['rect'].x0 + q[2]['rect'].x1 for q in old) / 4, 304.4)
+        return [q for q in shapes if q not in old] + [(old[0][0], lines, {'rect': old[0][2]['rect'], 'even_odd': odd})]
+    return drawn('S4-5', (36, 36), fine=8, change=None if mph == '20' else other)
+
+
+def other_size(size, margin, border, radius, sheet, words, fine=8):
+    """The size of a sign that its page does not draw, with the numbers of its table: words as (text, series, capitals, top, spacing)."""
+    ring = (INK, [inset(*size, margin, radius - margin), inset(*size, margin + border, max(radius - margin - border, 0.5))], True)
+    return Face(size, sheet, [ring, *(line(t, s, cap, size[0] / 2, top, space=space) for t, s, cap, top, space in words)], rounded(*size, radius), fine)
 
 
 def bus_lane():
@@ -319,6 +341,19 @@ CELLS = {
     'M4-9:R': lambda: drawn('M4-9', (30, 24)),
     'M4-9:L': lambda: drawn('M4-9', (30, 24), pick=1),
     'OM3-L': lambda: drawn('OM3-L', (12, 36)),
+    # Schools: fluorescent yellow-green. In California the speed limit of a zone hangs between two plaques; elsewhere one sign says it all.
+    'S1-1': lambda: drawn('S1-1', (36, 35.07), fine=8),
+    'S4-2P': lambda: drawn('S4-2P', (24, 12)),
+    'S4-3P': lambda: other_size((24, 9), 0.375, 0.625, 1.5, LIME, [('SCHOOL', 'D', 4, 2.5, 1.0)], 10),
+    'S4-3P 36': lambda: drawn('S4-3P', (36, 12), fine=8),
+    'S4-5:20': lambda: school_ahead('20'),
+    'S4-5:25': lambda: school_ahead('25'),
+    'S5-1:20': lambda: drawn('S5-1', (24, 48), fine=8, edged=WHITE),
+    'S5-3': lambda: drawn('S5-3', (24, 30), fine=8),
+    'S5-3 36': lambda: other_size((36, 48), 0.625, 0.875, 2.25, WHITE, [('END', 'D', 6, 6, 1.0), ('SCHOOL', 'D', 6, 16, 0.8), ('SPEED', 'D', 6, 26, 1.0), ('LIMIT', 'D', 6, 36, 1.0)], 7),
+    'R2-1:25 48': lambda: other_size((36, 48), 0.625, 0.875, 2.25, WHITE, [('SPEED', 'E', 6, 6, 1.0), ('LIMIT', 'E', 6, 17, 1.0), ('25', 'E', 14, 28, 1.0)], 7),
+    'W16-9P': lambda: drawn('W16-9P', (24, 12), lime=True),
+    'W16-9P 30': lambda: other_size((30, 18), 0.375, 0.625, 1.5, LIME, [('AHEAD', 'C', 7, 5.5, 1.0)]),
 }
 # What is over the button at a crosswalk: a picture of its own, four times as sharp, since it is read from an arm's length.
 BUTTONS = {

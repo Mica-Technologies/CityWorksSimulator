@@ -17,6 +17,8 @@ export const PACKS = {
 		// How high a mast arm hangs, m: 17 ft clear under the lowest face.
 		armH: 6.0,
 		slowWalk: WALK, railStop: 0.6, walkLine: 0.3, schoolWalk: null,
+		// A school's street: 20 mph while the beacons flash, and the word SCHOOL in white like any other (7B.05, 3B.20).
+		school: { mph: 20, kind: 'flash', paint: 'paint_white' },
 		rules: { 'MA 4D.05 (unverified)': 'should', 'MA 4D.07 (unverified)': 'must', 'MA 4H.01 (unverified)': 'must' },
 		unread: [],
 	},
@@ -31,6 +33,8 @@ export const PACKS = {
 		// Stop lines at a railroad crossing 24 in wide (8C.03), the lines of a crosswalk at least 12 in (7C.01).
 		railStop: 0.61, walkLine: 0.305,
 		schoolWalk: 'paint_yellow',
+		// 25 mph when children are present, never WHEN FLASHING, and the word in yellow beside such signs (7B.05, 7C.02).
+		school: { mph: 25, kind: 'present', paint: 'paint_yellow' },
 		rules: { 'CA 4F.17': 'must', 'CA 4F.01': 'must', 'CA 4D.09': 'should', 'CA 4I.06': 'should', 'CA 3C.02': 'should', 'CA 7C.01': 'must', 'CA 7B.03': 'must', 'CA 8B.04': 'must', 'CA 8C.03': 'must' },
 		unread: [
 			'2B.04, 2B.06, 2B.21: STOP on both sides of a wide one-way street, none at signals, limits from measured speeds (draft)',

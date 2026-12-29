@@ -40,6 +40,8 @@ export default {
 	// No recorded street names: the dispatcher's own words are all there is.
 	voice: '',
 	middle: [400, 0], climate: { low: 75, high: 108 },
+	// A school zone without its school.
+	zones: [{ id: 'zone', name: 'Tarrowby Primary', street: 'Third Avenue', near: [-600, -400], long: 60 }],
 	premises: [
 		{ id: 'headquarters', plan: 'public_safety', name: 'Tarrowby Public Safety', near: [-200, 200], districts: ['urban', 'downtown', 'industrial', 'suburb'], number: 10 },
 		{ id: 'signals', plan: 'base_signals', name: 'Tarrowby Signal Shop', near: [200, 400], districts: ['urban', 'downtown', 'industrial', 'suburb'], number: 20 },
