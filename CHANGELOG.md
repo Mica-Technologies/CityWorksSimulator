@@ -23,6 +23,9 @@ What has landed since the fourth pre-release.
   on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
   present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release
   days and holidays. Traffic slows down while they flash, and you'll see children walk to school and cross the street
+- **Crossings with flashing lights:** some long blocks now have a crosswalk in the middle, near schools, parks, bus stops and stores, and so do
+  the streets that Merrimack's river trail crosses. At the busier ones, press the button and bright amber lights flash on both sides. Most drivers stop for
+  you then, but not all, so look first. Quiet streets have just the crosswalk and its signs
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta

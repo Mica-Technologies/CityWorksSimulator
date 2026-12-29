@@ -38,6 +38,11 @@
 		"last": "This is the last stop. Thank you for riding.",
 		"long": { "St": "Street", "Ave": "Avenue", "Rd": "Road", "Dr": "Drive", "Ln": "Lane", "Ct": "Court", "Pl": "Place", "Blvd": "Boulevard" }
 	},
+	"crossing": {
+		"about": "What the post at a crossing with warning lights says, twice, when somebody has pressed its button.",
+		"voice": "works",
+		"lights": "Warning lights are flashing."
+	},
 	"every_desk": {
 		"place": ["{place}."],
 		"street": ["{street},"],

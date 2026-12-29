@@ -12,12 +12,15 @@ var wanted := false
 var flashing := false             # and drivers see it
 var _mat: ShaderMaterial
 var _lit := PackedFloat32Array()
+var _bar := -1.0
 
 
 ## `spec` as SolarKit.build has it, and `lamps`: a number that says which build its LEDs are.
 func setup(s: Dictionary) -> void:
 	spec = s
 	_mat = SolarKit.build(self, s)
+	if s.has("bar"):
+		return
 	_lit.resize(160)
 	# Nothing here was ever a bulb: a battery could not feed one.
 	var kinds := PackedFloat32Array()
@@ -32,6 +35,13 @@ func setup(s: Dictionary) -> void:
 ## Shows it as it is at this second of the clock. Costs nothing as long as nothing changes.
 func show_(clock: float) -> void:
 	flashing = wanted
+	if spec.has("bar"):
+		# The pattern is in the shader: here it is only on or off.
+		if float(flashing) != _bar:
+			_bar = float(flashing)
+			_mat.set_shader_parameter("on", _bar)
+			_mat.set_shader_parameter("calm", GameState.reduce_flashing)
+		return
 	var turn := fposmod(clock * RATE, 1.0)
 	var changed := false
 	for i in (spec.heads as Array).size():
