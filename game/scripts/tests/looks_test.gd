@@ -38,6 +38,7 @@ func _ready() -> void:
 		_walk_heads()
 		_signs()
 		_heads()
+		_solar()
 		_filament()
 		_seen()
 		_mounts()
@@ -372,6 +373,45 @@ func _walk_heads() -> void:
 	kept.convert(Image.FORMAT_RGB8)
 	check(kept.get_data() == WalkSymbols.picture().get_data(), "the picture of the hand and the walking person is that of their outlines")
 	check(of.size() == 3 and of.crate > 80 and of.crate < 250 and of.bare > 300 and of.hood > 300, "a lattice on the fewest: %s" % of)
+
+
+## The post with a panel: whole faces and few of them, its heads where they are asked for, and the panel to the south
+## whichever way it stands. And in the maps every beacon hangs clear of its sign and as high as the manual wants it.
+func _solar() -> void:
+	for heads: Array in [[Vector2(0, 4.6)], [Vector2(-0.34, 4.4), Vector2(0.34, 4.4)]]:
+		for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD]:
+			var root := Node3D.new()
+			root.basis = Basis.looking_at(way, Vector3.UP)
+			SolarKit.build(root, {"heads": heads, "south": root.basis.inverse() * Vector3(0, 0, 1), "body": "yellow"})
+			var what := "solar post, %d heads, looks %s" % [heads.size(), way]
+			var body: Mesh = (root.get_child(0) as MeshInstance3D).mesh
+			var n := sound(what, body)
+			check(n < 2600, "%s: %d triangles" % [what, n])
+			var box := (root.get_child(1) as MeshInstance3D).mesh.get_aabb()
+			check(absf(box.get_center().y - heads[0].y) < 0.03, "%s: its lenses are at %.2f m" % [what, box.get_center().y])
+			for s in body.get_surface_count():
+				if body.surface_get_material(s) != Hardware.mat("cells"):
+					continue
+				var a := body.surface_get_arrays(s)
+				var most := Vector3.ZERO
+				for i in a[Mesh.ARRAY_NORMAL].size():
+					var up: Vector3 = root.basis * a[Mesh.ARRAY_NORMAL][i]
+					if up.y > 0.5:
+						most = up
+				check(most.z > 0.6 and absf(most.x) < 0.01, "%s: the panel looks south and up: %s" % [what, most])
+			root.free()
+	for id in DirAccess.get_directories_at("res://maps"):
+		var net: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s/world.json" % id))
+		for z: Dictionary in net.get("schools", []):
+			for w: Dictionary in z.ways:
+				var last := {}
+				for q: Dictionary in w.run:
+					var e: Dictionary = net.edges[int(q.e)]
+					check(q.s[0] >= 0.0 and q.s[1] <= float(e.len) + 0.01 and float(e.mph) > float(z.mph), "%s, %s: its streets are faster and long enough" % [id, z.name])
+					check(last.is_empty() or int(last[["b", "a"][last.dir]]) == int(e[["a", "b"][int(q.dir)]]), "%s, %s: one street leads to the next" % [id, z.name])
+					last = {"a": e.a, "b": e.b, "dir": int(q.dir)}
+				var low: float = w.beacon.heads[0][1] - Hardware.SECTION / 2.0
+				check(low - float(w.beacon.top) > 0.30 and low > 2.438, "%s, %s: a beacon %.2f m up, over a sign of %.2f" % [id, z.name, low, w.beacon.top])
 
 
 ## A signal head in every style: whole faces, not too many, none farther back than the pipe behind it leaves room for, and

@@ -7,7 +7,7 @@ Administration that goes with the 11th edition of the MUTCD. Both cities follow 
 
 | | |
 | --- | --- |
-| `game/textures/signs.png` | all faces, the letters and the bus, 2048 by 3072 |
+| `game/textures/signs.png` | all faces, the letters and the bus, 2048 by 3584 |
 | `game/textures/buttons.png` | the signs at push buttons, 2048 by 1792 |
 | `game/data/signs.json` | where each face is in it, how large the sign is, the outline of its plate; where each letter is and how far it reaches |
 | `game/scripts/world/sign_board.gd` | puts a sign together: face, plate, edges, bare back, bolts, or words on a panel |
@@ -26,7 +26,7 @@ beams at most. So a white face stays below white, red stays red, and a legend ca
 With no light on it a sign is dark. The sun has no limit. `Solid.banded` gives such bands to a thing made of `Solid`.
 
 With graphics on Low the game keeps only the picture's first mipmap, a quarter of the memory. On the others it takes
-8.4 MB, and that of the push buttons 4.9 MB.
+9.8 MB, and that of the push buttons 4.9 MB.
 
 ## Making the faces again
 
@@ -73,6 +73,9 @@ and only says whether it differs.
 - **The board with the railroad's number to call** (I-13) is not in the book. It is set in Series C.
 - **R2-1 comes in two sizes**, 24 by 30 in and, for streets of more lanes, 30 by 36 in. The second has a table of its own in
   the book; it is not the first one stretched.
+- **School signs** (Part 7) come in two sizes by Table 7B-1, and where these have different proportions each is a face of its own:
+  `S4-3P`, `S5-3`, `W16-9P`. The page draws one of the two and `other_size()` sets the other from its table. S4-5 is drawn with 20;
+  `school_ahead()` puts in another number. W16-9P is yellow in the book and yellow-green at a school.
 - **BUS LANE ENDS** is R3-12g. R3-12a to 12d have the diamond of a lane for shared cars, which a bus lane does not have.
 - **Street cleaning** is an R7-2a on a narrow plate, with the day and the hours of the street.
 - **R7-8** has its words 2 in tall and in Series B, where the drawing has 1.75 in and C, for `mutcd.mjs` asks for 2 in.

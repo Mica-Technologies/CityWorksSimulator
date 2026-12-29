@@ -31,6 +31,7 @@ import * as buses from './transit.mjs';
 import { Spill } from './spill.mjs';
 import { writeRegions } from './regions.mjs';
 import * as signing from './signs.mjs';
+import * as schools from './schools.mjs';
 import { sight, girth, round, post, slab, check as hidden } from './sight.mjs';
 import * as parking from './parking.mjs';
 import * as names from './names.mjs';
@@ -52,7 +53,7 @@ const LOOK = styleOf(MAP.style), HOUSES = LOOK.homes, landAt = MAP.landAt || dis
 const CHUNK = 200, NC = (HALF * 2) / CHUNK, KERB = 0.15, WATER = MAP.river?.water;
 
 const plan = MAP.makePlan(seed);
-const net = buildNetwork({ ...plan, bikes: MAP.bikes, pack: MAP.pack });
+const net = buildNetwork({ ...plan, bikes: MAP.bikes, pack: MAP.pack, schools: MAP.schools });
 // Beside a school every crosswalk of the junction may have to be yellow, and people walk slowly where a map says so.
 for (const n of net.nodes) {
 	n.school = (MAP.schools || []).some((q) => dist(q, n.p) < 130);
@@ -239,8 +240,18 @@ for (const want of MAP.premises || []) {
 	}
 	const box = [1e9, 1e9, -1e9, -1e9, 0];
 	for (const q of drawn.roofs) { box[0] = Math.min(box[0], q.rect[0]); box[1] = Math.min(box[1], q.rect[1]); box[2] = Math.max(box[2], q.rect[2]); box[3] = Math.max(box[3], q.rect[3]); box[4] = Math.max(box[4], q.y); }
-	premises.push({ id: want.id, plan: want.plan, trade: drawn.base?.trade, name: want.name, origin: [x, y, z], size: [W, D], drives: drives.map(([c, hw]) => [s + (c - W / 2) * Math.sign(e.path.dir(s)[0]), hw]), north, box, e, side, back, address: `${want.number} ${e.name}` });
+	premises.push({ id: want.id, plan: want.plan, trade: drawn.base?.trade, name: want.name, origin: [x, y, z], size: [W, D], drives: drives.map(([c, hw]) => [s + (c - W / 2) * Math.sign(e.path.dir(s)[0]), hw]), north, box, e, side, back, at: s, address: `${want.number} ${e.name}` });
 	log(`${want.name}: ${want.number} ${e.name}, ${e.district}, at ${cx.toFixed(0)}, ${cz.toFixed(0)}`);
+}
+// The zone of each school, along its street. A map may have one for a school that nobody has built (`zones`).
+const zones = [...premises.filter((p) => /school/.test(p.plan)).map((p) => ({ id: p.id, name: p.name, e: p.e, a: p.at - p.size[0] / 2, b: p.at + p.size[0] / 2 })), ...(MAP.zones || []).map((q) => {
+	const e = net.edges.filter((k) => k.name === q.street).sort((p, k) => dist(p.path.at(p.len / 2), q.near) - dist(k.path.at(k.len / 2), q.near))[0], s = e.path.stations(0, e.len, 2).sort((p, k) => dist(e.path.at(p), q.near) - dist(e.path.at(k), q.near))[0];
+	return { id: q.id, name: q.name, e, a: s - q.long / 2, b: s + q.long / 2 };
+})].map((site) => schools.zoneOf(net, net.pack, site));
+for (const z of zones) {
+	for (const n of z.beside) { n.school = true; if (net.pack.schoolWalk) for (const l of n.legs) l.e.ends[l.end].paint = net.pack.schoolWalk; }
+	const n = z.crossing?.n;
+	if (n && z.kind !== 'plain' && !n.legs.some((l) => l.e.ends[l.end].xw)) throw new Error(`no crosswalk where children cross to ${z.name}: give the map \`schools: [[${n.p.map(Math.round)}]]\``);
 }
 // Under a pavement the ground is out of sight.
 for (const e of net.edges) for (const s of e.path.stations(0, e.len, 3)) {
@@ -773,10 +784,12 @@ const transit = MAP.transit ? buses.plan(transitCtx) : null;
 const clear = (p, r = 1.1) => { for (const s of chunkAt(p).sigs || []) if (dist(s, p) < r) return false; return true; };
 for (const s of signals) for (const q of [...s.poles.map((p) => p.p), s.cabinet.p]) (chunkAt([q[0], q[2]]).sigs ||= []).push([q[0], q[2]]);
 const guarded = [...crossings, ...spurs.flatMap((t) => t.crossings)];
-const signs = signing.plan({ net, crossings: guarded, waters: waters ? waters.list.flatMap((w) => w.crossings) : [], roadY, isBridge, KERB, log, taken: (p, r) => !clear(p, r), keep: (p) => { (chunkAt(p).sigs ||= []).push(p); mark(p, 1); } });
+const signs = signing.plan({ net, zones, crossings: guarded, waters: waters ? waters.list.flatMap((w) => w.crossings) : [], roadY, isBridge, KERB, log, taken: (p, r) => !clear(p, r), keep: (p) => { (chunkAt(p).sigs ||= []).push(p); mark(p, 1); } });
 // And nothing is put up in front of one: see sight.mjs.
 const view = sight({ net, roadY, stop: signing.AHEAD });
 for (const q of signs) view.watch(q);
+// The post of a beacon goes on up over its sign: nobody walks or drives through it.
+for (const z of zones) for (const w of z.ways) if (w.begin?.beacon) { const q = w.begin.out[0]; chunkAt(q.p).boxes.push(q.p[0], q.y + 2.5, q.p[1], 0.07, 2.5, 0.07, 0); }
 
 // -------------------------------------------------------------- pavement, kerbs and sidewalks
 const tone = (e) => [e.age, 0];
@@ -1198,6 +1211,8 @@ put_by();
 // ================================================================ street furniture
 const hydrants = [], manholes = [];
 if (transit) log('buses: ' + Object.entries({ ...buses.paint(transitCtx, transit), ...buses.furnish(transitCtx, transit) }).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
+const words = transit?.words || [];
+schools.paint({ zones, word: buses.lettering(band), words, pack: net.pack });
 const WIRE = [0.02, 0.02, 0.022];
 const bikeCtx = { net, signals, chunkAt, onRoad, band, centre, strip, width, put, roadY, V3, solid, stAt, R2: r2, R3: r3 };
 log('bicycles: ' + Object.entries(bikes.build(bikeCtx)).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
@@ -1210,7 +1225,7 @@ put_by();
 		if (z && l.k !== 'stop') view.watch({ code, p: [l.p[0], l.p[2]], f: l.f, y: l.p[1], up: 0, w: z.w, h: z.h, where: `${code} at ${Math.round(l.p[0])}, ${Math.round(l.p[2])}` });
 		if (z) hung.push({ code, up: l.p[1] - roadY([l.p[0], l.p[2]]) - KERB, w: z.w, h: z.h, under: code === 'R3-7bP', p: [l.p[0], l.p[2]], f: l.f, where: `${code} at ${Math.round(l.p[0])}, ${Math.round(l.p[2])}` });
 	}
-	const found = signing.check({ net, crossings: guarded, waters: waters ? waters.list.flatMap((w) => w.crossings) : [], signs, unmarked, pack: net.pack, hung, words: transit?.words, busLanes: transit?.laneSigns }), count = {}, shown = {};
+	const found = signing.check({ net, crossings: guarded, waters: waters ? waters.list.flatMap((w) => w.crossings) : [], zones, signs, unmarked, pack: net.pack, hung, words, busLanes: transit?.laneSigns }), count = {}, shown = {};
 	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
 	log(`MUTCD: ${signs.length + hung.length} signs and the lines checked ${JSON.stringify(count)}`);
 	for (const f of found) if (f.level === 'must' || (shown[f.rule] = (shown[f.rule] || 0) + 1) <= 6 || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
@@ -1316,7 +1331,14 @@ const paved = pavement(net, medians.islands), over = (p) => paved(p).in, named =
 signals.forEach((s, i) => names.overhead(s, net.signals[i].legs));
 for (const q of signs) {
 	const label = (k, up, f, t = '', more = {}) => chunkAt(q.p).labels.push({ k, t, p: [q.p[0], q.y + up, q.p[1]].map(r2), f: f.map(r3), ...more });
-	if (q.code.startsWith('R2-1')) { put('sign_post', q.p, q.y, q.f); label('speed', q.up, q.f, q.text, q.code === 'R2-1' ? {} : { size: 36 }); }
+	if (q.zone) {
+		// A board of its own size, one post behind them all, and none where a beacon stands over it: that has its own.
+		const top = Math.max(...signs.filter((k) => k.p === q.p).map((k) => k.up + k.h / 2));
+		const round = q.role === 'limit' && q.zone.ways.some((w) => w.begin?.p === q.p && w.begin.beacon), off = round ? 0.074 : 0.026;
+		if (q.post && !round) put(top > 3.9 ? 'sign_post_42' : 'sign_post_36', q.p, q.y, q.f);
+		label('sign', q.up, q.f, signing.faceOf(q), { p: [q.p[0] + q.f[0] * off, q.y + q.up, q.p[1] + q.f[1] * off].map(r3), w: r3(q.w), h: r3(q.h) });
+	}
+	else if (q.code.startsWith('R2-1')) { put('sign_post', q.p, q.y, q.f); label('speed', q.up, q.f, q.text, q.code === 'R2-1' ? {} : { size: 36 }); }
 	else if (q.code === 'R1-3P') label('allway', q.up, q.f);
 	else if (/^(R3-2|R4-7|R6-1|OM3|R1-2|R15-1|W8-18)/.test(q.code)) { if (q.post !== false) put('sign_post', q.p, q.y, q.f); label('sign', q.up, q.f, q.code.split(' ')[0], { p: [q.p[0] + q.f[0] * 0.02, q.y + q.up, q.p[1] + q.f[1] * 0.02].map(r3), w: r3(q.w), h: r3(q.h), ...(q.dir && { d: q.dir }) }); }
 	else if (q.code.startsWith('R1-1')) {
@@ -1601,6 +1623,7 @@ const world = {
 		pts: Array.from({ length: (rail.b - rail.a) / 10 + 1 }, (_, k) => rail.a + k * 10).flatMap((z) => { const q = rail.at(z); return [r2(q[0]), r2(railY(z)), rail.path ? r2(q[1]) : z]; }),
 		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.at)), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk, signs: ahead(x) })),
 	} : null,
+	...(zones.length ? { schools: schools.data(zones) } : {}),
 	...(waters ? { waters: waters.data() } : {}),
 	...(spurs.length ? { spurs: spurs.map((t) => ({ name: t.name, cars: t.cars, pts: Array.from({ length: (t.rail.b - t.rail.a) / 10 + 1 }, (_, k) => t.rail.a + k * 10).flatMap((s) => { const q = t.rail.at(s); return [r2(q[0]), r2(t.railY(s)), r2(q[1])]; }), crossings: t.crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(t.railY(x.at)), r2(x.p[1])], signs: ahead(x) })) })) } : {}),
 };

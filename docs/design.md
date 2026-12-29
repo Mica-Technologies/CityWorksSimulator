@@ -59,6 +59,9 @@ downtown corners. Lefts are protected, flashing-arrow or doghouse by the road an
 **Cabinets.** Four kinds: a large and a small NEMA cabinet, a 332 rack, and the tall rack of the Southwest. One set of parts
 serves all; a table says where each goes. Makers' names are invented.
 
+**School zones.** A post with a solar panel, a battery and one or two amber lights stands at each end of a school's street (`SchoolZones`).
+The post itself knows nothing of schools (`SolarKit`), so other lights that run on their own power can use it.
+
 **Equipment.** A map picks its set (`equipment`, see [maps.md](maps.md#signal-hardware-by-region)). `SignalGear` puts the words of
 the set in place where they are shown, so jobs, coach and guide are written once. A call that only one set can have is in
 `SignalGear.KINDS`; ask `Jobs.kinds()`, not `Jobs.KINDS`, for all there are on this map.

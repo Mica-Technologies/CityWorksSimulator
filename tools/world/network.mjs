@@ -46,6 +46,8 @@ const angle = (d) => Math.atan2(d[1], d[0]);
 const turn = (from, to) => { let a = to - from; while (a <= -Math.PI) a += Math.PI * 2; while (a > Math.PI) a -= Math.PI * 2; return a; };
 
 export function buildNetwork(plan) {
+	// Where children cross to a school there is a crosswalk at each STOP sign in the suburbs too.
+	for (const n of plan.nodes) if ((plan.schools || []).some((q) => dist(q, n.p) < 40)) n.school = true;
 	const { nodes, edges, districtAt } = plan, pack = packOf(plan.pack);
 	for (const e of edges) {
 		e.path = new Path(e.pts);
@@ -238,7 +240,7 @@ export function buildNetwork(plan) {
 		// Crosswalks where there are sidewalks to join: every leg at a signal, stopped legs in town.
 		const walk = l.e.sec.walk > 0 && (n.legs.length > 2 || (n.crossing && l === n.legs[0]));
 		const urban = ['downtown', 'urban', 'mill'].includes(n.district);
-		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || (urban && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
+		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || ((urban || n.school) && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
 		const stops = l.in && (n.ctl === 'signal' || l.stops);
 		end.stop = stops ? (end.xw ? end.xw[1] + (l.e.cls === 'industrial' ? 1.7 : 1.25) : l.cut + 1.25) : 0;
 		if (bikes.box(l.e, end, n, l)) { end.box = true; end.stop += bikes.SETBACK; }

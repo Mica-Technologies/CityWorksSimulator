@@ -80,6 +80,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `style` | how the region looks: `newengland` (without it) or `southwest`. See [Styles](#styles) |
 | `crosswalks` | what stands at the crosswalks, below |
 | `middle` | where the signal technician's district is, x and z in meters |
+| `schools` | where children cross to a school at STOP signs, as points: the junction gets crosswalks in the suburbs too. The build asks for it when it is missing |
 | `signStreets` | four street names for the signs in the sign shop |
 | `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
 | `fuel` | the fuel brands' colors, by the first word of a station's name |
@@ -87,6 +88,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `radio`, `cell` | where the radio sites and the phone carrier's towers are wanted: three of each at least, for their trades |
 | `units` | who is on the radio, each with the building it works out of: `{ 'Engine 71': 'firehouse' }`, or `''` for police, who patrol. Without it, the first map's (`Maps.UNITS`). A map that has it lists all of them |
 | `yours` | the engine, the medic unit and the signal truck that a player goes out as: `{ Engine: 'Engine 71' }`. Without it, the first of each in `units` |
+| `zones` | school zones without a school that can be gone into: `{ id, name, street, near: [x, z], long }`, with the length of its grounds in meters |
 | `bases` | a building in the place of one the game knows by its id: `{ dpw: 'street_yard' }` |
 | `livery` | colors and words on vehicles and clothes, below |
 | `metro.texts` | the metro operator's stations, where the build's own choice does not suit: see [Metro](#metro) |
@@ -310,6 +312,16 @@ Class `main` with `set: { mph: 25, close: true }`: two lanes each way, a lane to
 park up to 20 ft from the crosswalks where blocks are short. Out of town give the same street `strip: 'shoulder'` and a higher `mph`, in steps, with a
 node where the number changes: the build puts the signs there. `strip: 'angle', os: 5.2` is parking at 45 degrees with the nose to the
 curb; use it on streets of one lane each way. A side street with little traffic (`vol`) gets a STOP sign and not a signal.
+
+## School zones
+
+Every one of the `premises` whose plan is a school gets a zone on its street (`tools/world/schools.mjs`): warnings ahead, a lower
+limit from 200 to 500 ft before the grounds or the junction where children cross, a post with beacons at each end, the word SCHOOL in
+each lane, and a sign that ends it. A `ma` map has SCHOOL SPEED LIMIT 20 WHEN FLASHING and white words, a `ca` map a limit of 25 WHEN CHILDREN ARE
+PRESENT and yellow words, because California has no WHEN FLASHING. A street of 25 mph there gets only its school signs.
+The zone goes straight on through junctions, so the street needs about 250 m of its own to both sides. The build stops when Part 7 of the
+MUTCD is broken, and when nothing is painted where the children cross. `schools` in `world.json` has each zone for the game: the streets of each way in the
+order they are driven, and where its beacon stands. A map without it has no zones.
 
 ## Ramps
 

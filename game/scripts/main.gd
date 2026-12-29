@@ -4,6 +4,7 @@ extends Node3D
 var world: World
 var sky: SkyDome
 var signals: Signals
+var school_zones: SchoolZones
 var traffic: Traffic
 var railway: Railway
 var premises: Premises
@@ -76,6 +77,9 @@ func _ready() -> void:
 	signals.foci = foci
 	add_child(signals)
 	signals.setup(world.net, sky.hour * 3600.0)
+	school_zones = SchoolZones.new()
+	add_child(school_zones)
+	school_zones.setup(world.net)
 	Boot.mark("signals")
 	loading.say("Laying out the traffic", 0.46)
 	traffic = Traffic.new()

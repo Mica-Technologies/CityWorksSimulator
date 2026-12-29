@@ -190,6 +190,8 @@ const W = 0.42, T = 0.11, GLYPH = {
 	P: [[0, T, 0, 1], [0, W, 0.9, 1], [W - T, W, 0.45, 1], [0, W, 0.42, 0.52]],
 	N: [[0, T, 0, 1], [W - T, W, 0, 1], ...Array.from({ length: 6 }, (_, k) => [T + k * 0.034, T + k * 0.034 + 0.06, 0.82 - k * 0.14, 1 - k * 0.14])],
 	L: [[0, T, 0, 1], [0, W, 0, 0.1]],
+	C: [[0, T, 0.05, 0.95], [0, W, 0, 0.09], [0, W, 0.91, 1], [W - T, W, 0.05, 0.27], [W - T, W, 0.73, 0.95]],
+	H: [[0, T, 0, 1], [W - T, W, 0, 1], [0, W, 0.455, 0.545]],
 	Y: [[W / 2 - T / 2, W / 2 + T / 2, 0, 0.55], ...[0, 1, 2, 3, 4].flatMap((k) => [1, -1].map((m) => [W / 2 + m * (0.02 + k * 0.034) - 0.04, W / 2 + m * (0.02 + k * 0.034) + 0.04, 0.5 + k * 0.1, 0.62 + k * 0.1]))],
 };
 
@@ -200,16 +202,18 @@ const laneSign = (transit, e, dir) => {
 	return q;
 };
 
+/** Writes a word across a lane at offset o, 2.4 m tall if nothing else is said and `slim` of its usual width, read by traffic going in `dir`. */
+export const lettering = (band) => (e, s, o, dir, text, H = 2.4, mat = 'paint_white', slim = 1) => {
+	const g = dir === 0 ? 1 : -1, pitch = 0.54, x0 = -((text.length - 1) * pitch + W) / 2;
+	[...text].forEach((c, i) => { for (const [a, b, y0, y1] of GLYPH[c] || []) {
+		const u = s + g * y0 * H, v = s + g * y1 * H, p = g * (o + (x0 + i * pitch + a) * slim), q = g * (o + (x0 + i * pitch + b) * slim);
+		band(e, Math.min(u, v), Math.max(u, v), Math.min(p, q), Math.max(p, q), mat);
+	} });
+};
+
 export function paint(ctx, transit) {
 	const { net, band, width, strip, centre, KERB } = ctx, count = { zones: 0, 'lane km': 0 };
-	/** A word across a lane at offset o, 2.4 m tall, read by traffic going in `dir`. */
-	const word = (e, s, o, dir, text) => {
-		const g = dir === 0 ? 1 : -1, H = 2.4, pitch = 0.54, x0 = -((text.length - 1) * pitch + W) / 2;
-		[...text].forEach((c, i) => { for (const [a, b, y0, y1] of GLYPH[c] || []) {
-			const u = s + g * y0 * H, v = s + g * y1 * H, p = g * (o + x0 + i * pitch + a), q = g * (o + x0 + i * pitch + b);
-			band(e, Math.min(u, v), Math.max(u, v), Math.min(p, q), Math.max(p, q));
-		} });
-	};
+	const word = lettering(band);
 	for (const q of transit.stops) {
 		const e = net.edges[q.e], g = q.dir === 0 ? 1 : -1, [a, b] = q.zone, K = (s) => width(e, s, g);
 		const span = (s0, s1, i, o, mat, up) => band(e, s0, s1, g > 0 ? i : (s) => -o(s), g > 0 ? o : (s) => -i(s), mat, up);

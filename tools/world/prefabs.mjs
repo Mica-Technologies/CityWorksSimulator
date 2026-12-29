@@ -329,6 +329,9 @@ const COMMON = {
 	sign_stop: (k) => stopSign(k, 0.4125, 2.56),
 	sign_stop_wide: (k) => stopSign(k, 0.495, 2.62),
 	sign_post: (k) => k.b(-0.03, -0.3, -0.015, 0.03, 3.0, 0.015, GALV, 0.5),
+	/** The same, heavier and taller, under a school's signs. */
+	sign_post_36: (k) => k.b(-0.035, -0.3, -0.02, 0.035, 3.55, 0.02, GALV, 0.5),
+	sign_post_42: (k) => k.b(-0.035, -0.3, -0.02, 0.035, 4.2, 0.02, GALV, 0.5),
 	/** Under parking signs, tall enough for two. */
 	park_post: (k) => k.b(-0.025, -0.3, -0.02, 0.025, 3.24, 0.02, GALV, 0.5),
 	/** A meter for one stall: its pipe, its head with a window, and the slot. The front looks at the street. */

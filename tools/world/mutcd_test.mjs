@@ -4,6 +4,7 @@
 // `house` is Guidance that stops the build all the same, and says that it is.
 import { check, kinematic, HOUSE } from './mutcd.mjs';
 import * as signs from './signs.mjs';
+import * as schools from './schools.mjs';
 import * as parking from './parking.mjs';
 import { width, centre } from './network.mjs';
 import { packOf } from './rules.mjs';
@@ -198,6 +199,58 @@ streetCa('a STOP sign at gates', 'must', 'CA 8B.04', (t) => { t.crossings[0].e =
 	l.stops = false; l.e.vol = 20000; l.e.sec.mph = 45; l.e.sec.n = 3;
 	expect('a crosswalk across a fast, wide, busy street', signs.check(t).filter((f) => f.rule.startsWith('CA')), 'should', 'CA 3C.02');
 }
+
+// ---------------------------------------------------------------- schools
+/** A school beside a street of 35 mph with the all-way stop as its crossing, as the build plans it. `mph` for the street. */
+const learned = (pack, mph = 35) => {
+	const t = town(), taken = [];
+	for (const e of t.net.edges) e.sec.mph = mph;
+	t.crossings = []; delete t.net.edges[0].rail;
+	const zones = [schools.zoneOf(t.net, pack, { id: 'school', name: 'Trial School', e: t.net.edges[0], a: 60, b: 130 })];
+	t.signs = signs.plan({ net: t.net, crossings: [], zones, roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) });
+	schools.paint({ zones, word: () => {}, words: t.words, pack });
+	return { ...t, zones, pack };
+};
+const MA = packOf('ma');
+const part = (t, role, code) => { const q = t.signs.find((k) => k.role === role && k.code.startsWith(code)); if (!q) throw new Error(`no ${code} at the ${role} of the test zone`); return q; };
+const takeOff = (t, role, code) => t.signs.splice(t.signs.indexOf(part(t, role, code)), 1);
+const school = (what, level, rule, change, pack = MA, mph = 35) => { const t = learned(pack, mph); change(t); expect(what, signs.check(t), level, rule); };
+const schoolCa = (what, level, rule, change, mph = 35) => school(what, level, rule, change, CA, mph);
+expect('a good school zone', signs.check(learned(MA)));
+expect('a good one in California', signs.check(learned(CA)));
+expect('and one in California where 25 is the limit anyway', signs.check(learned(CA, 25)));
+school('a school sign of 30 in', 'must', '7B.01', (t) => { const q = part(t, 'ahead', 'S1-1'); q.w *= 30 / 36; q.h *= 30 / 36; });
+school('small signs on a fast street of four lanes', 'should', '7B.01', (t) => { t.zones[0].big = true; });
+school('a lower limit that nothing says', 'must', '7B.05', (t) => takeOff(t, 'limit', 'S5-1'));
+school('a number that is not that of the zone', 'must', '7B.05', (t) => { part(t, 'limit', 'S5-1').text = '25'; });
+school('a zone that does not end', 'must', '7B.05', (t) => takeOff(t, 'end', 'S5-3'));
+school('a zone that nobody announces', 'must', '7B.05', (t) => takeOff(t, 'ahead', 'S1-1'));
+school('a school sign right before the lower limit', 'must', '7B.05', (t) => { const q = part(t, 'ahead', 'S1-1'); q.u = part(t, 'limit', 'S5-1').u - q.way * 30; });
+school('WHEN FLASHING, and no beacon', 'must', '7B.05', (t) => { t.zones[0].ways[0].begin.beacon = null; });
+school('a drop of 15 mph unannounced', 'should', '7B.05', (t) => takeOff(t, 'drop', 'S4-5'));
+school('25 ahead, and then 20', 'must', '7B.05', (t) => { part(t, 'drop', 'S4-5').text = '25'; });
+school('a zone that begins at the school', 'should', '7B.05', (t) => { const q = part(t, 'limit', 'S5-1'); q.u = q.way > 0 ? t.zones[0].lo - 20 : t.zones[0].hi + 20; });
+school('a zone that ends before the crossing', 'must', '7B.05', (t) => { const q = t.signs.find((k) => k.role === 'end' && k.way < 0 && k.code.startsWith('S5-3')); q.u = 40; });
+school('the limit that follows, wrong', 'must', '2B.21', (t) => { part(t, 'end', 'R2-1').text = '45'; });
+school('a red beacon', 'must', '4S.04', (t) => { t.zones[0].ways[0].begin.beacon.color = 'red'; });
+school('a beacon with 10 in lenses', 'must', '4S.01', (t) => { t.zones[0].ways[0].begin.beacon.lens = 0.254; });
+school('a beacon in its sign', 'must', '4S.01', (t) => { for (const h of t.zones[0].ways[0].begin.beacon.heads) h[1] = 3; });
+school('a beacon 4 in over its sign', 'should', '4S.01', (t) => { for (const h of t.zones[0].ways[0].begin.beacon.heads) h[1] -= 0.2; });
+school('a beacon 6 ft up', 'must', '4D.09', (t) => { t.zones[0].ways[0].begin.beacon.heads[0][1] = 2; });
+school('two beacons that flash at once', 'must', '4S.04', (t) => { t.zones[0].ways[0].begin.beacon.turns = false; });
+school('SCHOOL in yellow, outside California', 'must', '3B.20', (t) => { t.zones[0].ways[0].word.mat = 'paint_yellow'; });
+school('SCHOOL in letters of 5 ft', 'should', '3B.20', (t) => { t.zones[0].ways[0].word.tall = 5 * FT; });
+school('SCHOOL over two lanes in letters of 8 ft', 'should', '7C.02', (t) => { t.zones[0].ways[0].word.wide = 5; });
+schoolCa('WHEN FLASHING in California', 'must', 'CA 7B.05', (t) => { Object.assign(part(t, 'limit', 'R2-1'), { code: 'S5-1', text: '20' }); });
+schoolCa('a limit that does not say when', 'must', '7B.05', (t) => takeOff(t, 'limit', 'S4-2P'));
+schoolCa('a limit that does not say it is for a school', 'must', '7B.05', (t) => takeOff(t, 'limit', 'S4-3P'));
+schoolCa('a SCHOOL plaque alone', 'must', 'CA 7B.02', (t) => { takeOff(t, 'limit', 'R2-1'); });
+schoolCa('a school sign that does not say AHEAD', 'must', 'CA 7B.05', (t) => takeOff(t, 'ahead', 'W16-9P'));
+schoolCa('SCHOOL in white in California', 'must', 'CA 7C.02', (t) => { t.zones[0].ways[0].word.mat = 'paint_white'; });
+schoolCa('SCHOOL over two lanes in California', 'must', 'CA 7C.02', (t) => { t.zones[0].ways[0].word.wide = 5; });
+schoolCa('letters of 7 ft in California', 'must', 'CA 7C.02', (t) => { t.zones[0].ways[0].word.tall = 7 * FT; });
+schoolCa('a quiet street without its school sign', 'must', 'CA 7B.02', (t) => takeOff(t, 'school', 'S1-1'), 25);
+schoolCa('one whose sign has no plaque', 'must', 'CA 7B.02', (t) => takeOff(t, 'school', 'S4-3P'), 25);
 
 // The signs of streets with a median, on the test district's own streets.
 const { buildNetwork } = await import('./network.mjs');

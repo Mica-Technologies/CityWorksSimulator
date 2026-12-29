@@ -63,6 +63,11 @@ static func mat(key: String) -> Material:
 			m.emission_enabled = true
 			m.emission = Color(0.0, 0.30, 0.14)
 			m.emission_energy_multiplier = 0.55
+		"cells":
+			# A solar panel: cells of dark blue under glass.
+			m.albedo_color = Color(0.012, 0.018, 0.045)
+			m.metallic_specular = 0.7
+			m.roughness = 0.16
 		"concrete": m.albedo_color = Color(0.36, 0.355, 0.34); m.roughness = 0.95
 		"wood": m.albedo_color = Color(0.155, 0.115, 0.08); m.roughness = 0.95
 		"cable": m.albedo_color = Color(0.018, 0.018, 0.019); m.roughness = 0.75
@@ -281,6 +286,7 @@ static func box(kit: Dictionary, key: String, at: Transform3D, half: Vector3) ->
 static func layout(type: String) -> Array[Vector2]:
 	var s := SECTION
 	match type:
+		"beacon": return [Vector2.ZERO]
 		"bike20", "bike10":
 			s = 0.262 if type == "bike20" else 0.142
 		"fya4": return [Vector2(0, 1.5 * s), Vector2(0, 0.5 * s), Vector2(0, -0.5 * s), Vector2(0, -1.5 * s)]

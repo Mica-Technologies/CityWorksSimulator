@@ -349,6 +349,7 @@ static func sections(type: String) -> Array:
 		"fyaL", "fyaR": return [["R", true], ["Y", true], ["Y", true]]
 		"fya4": return [["R", true], ["Y", true], ["Y", true], ["G", true]]
 		"doghouse": return [["R", false], ["Y", false], ["G", false], ["Y", true], ["G", true]]
+		"beacon": return [["Y", false]]
 	return [["R", false], ["Y", false], ["G", false]]
 
 
