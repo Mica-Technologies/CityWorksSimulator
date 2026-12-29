@@ -72,12 +72,18 @@ func build() -> void:
 	_rng.seed = site.id * 77 + 5
 	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv", "west": "galv"}[d.style]
 	_look = {
-		"body": "black" if d.style in ["black", "ornamental", "west"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
 		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
 		"visor": "cut" if old or d.style == "post" else "tunnel",
-		"walk": walk_style(site.id),
-		"tee": HeadMounts.tees(site.id)}
-	# The pipes to the pedestrian heads are painted like these, or left bare where the poles are.
+		"walk": walk_style(site.id)}
+	# Its housings, by how long ago all this was put up. What each of them has been through comes with each.
+	_look.merge(Housings.casing(site.id, d))
+	var whole := Housings.state(site.id, d, "pipes")
+	_look.age = whole.age
+	_look.wear = whole.wear
+	_look.tee = HeadMounts.tees(site.id, whole.age)
+	if _look.walk == "crate" and whole.years < 10:
+		_look.walk = "hood"          # nobody has put up a lattice for a while
+	# The pipes to the heads on poles are painted like these, or left bare where the poles are.
 	_look["arms"] = "galv" if _key in ["galv", "alu"] and hash("%d bare" % site.id) % 100 < 35 else _look.body
 	_dots = 1.0 if made < 2 else 0.25
 	for i in site.lamps.size():
@@ -244,6 +250,10 @@ func _pole(pi: int, dots: float) -> void:
 	for i in site.sensors.size():
 		if site.sensors[i].pole == pi:
 			_sensor(root, plan, i, r)
+	# Bolts and bands are bare steel where the pole has some already. Elsewhere they are painted with the rest.
+	var steel: String = "galv" if _key in ["galv", "alu"] or (p.kind in ["mast", "strain"] and d.style != "ornamental") else _look.arms
+	var hang := {"arms": _look.arms, "tee": _look.tee, "steel": steel, "banded": p.kind in ["mast", "strain"], "age": _look.age, "wear": _look.wear}
+	var bands := {}
 	for hi in d.heads.size():
 		var q: Dictionary = d.heads[hi]
 		if q.mount == "span" or int(q.pole) != pi:
@@ -258,40 +268,44 @@ func _pole(pi: int, dots: float) -> void:
 		if q.mount == "post":
 			# Beside the pole, held by two short pipes.
 			frame = HeadMounts.beside(d, q, r)
-			var side := (frame.origin + fwd * 0.02) * Vector3(1, 0, 1)
-			for y: float in [0.56, -0.56]:
-				plan.append(Hardware.tube.bind(_look.body, [Vector3(0, q.y + y, 0), Vector3(0, q.y + y, 0) + side + fwd * 0.075], [0.021, 0.021], 8))
+			plan.append(Hardware.side_mount.bind(frame, hang, r))
+			if hang.banded:
+				for y: float in [HeadMounts.SIGNAL_PIPE, -HeadMounts.SIGNAL_PIPE]:
+					bands[q.y + y - 0.024] = true
+					bands[q.y + y + 0.024] = true
 		else:
 			var a: Dictionary = p.arms[int(q.arm)]
 			var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
 			var on := Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0)
 			frame.origin = on - fwd * 0.30
-			_bracket(plan, on, frame, Hardware.layout(q.type), fwd)
+			var spots := Hardware.layout(q.type)
+			var along := Vector3(a.dir[0], 0, a.dir[1])
+			var thick: float = Hardware.arm_thick(d.style == "ornamental", q.u, a.len)
+			plan.append(Hardware.hanger.bind("galv" if _key == "galv" else "black", frame, on, thick, along, spots[0].y + 0.20, spots[-1].y - 0.20))
 		var turn: float = site.turned.get(hi, 0.0)
 		frame.basis = frame.basis.rotated(Vector3.UP, turn + _rng.randf_range(-0.02, 0.02))
 		var look := _look.duplicate()
+		_as_it_is(look, hi)
+		look.steel = steel
 		if q.mount == "post" and d.style != "west":
 			look.plate = "none"
 		plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], dots))
 		lenses += 1
 		head_at[hi] = root.position + frame.origin
 		_head_use(root, hi, frame, fwd)
-	# Bolts and bands are bare steel where the pole has some already. Elsewhere they are painted with the rest.
-	var steel: String = "galv" if _key in ["galv", "alu"] or (p.kind in ["mast", "strain"] and d.style != "ornamental") else _look.arms
-	var hang := {"arms": _look.arms, "tee": _look.tee, "steel": steel, "banded": p.kind in ["mast", "strain"]}
-	var bands := {}
 	for m: Dictionary in held:
 		var pj: int = m.pj
 		var q: Dictionary = d.peds[pj]
 		await _breath()
 		var frame: Transform3D = m.frame
-		plan.append(Hardware.ped_head.bind(lens, frame, _look.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id), steel))
+		var coat := Housings.state(site.id, d, "ped:%d" % pj)
+		plan.append(Hardware.ped_head.bind(lens, frame, coat.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id), steel, coat))
 		_count_of.append(pj)
 		ped_at[pj] = root.position + frame.origin
 		plan.append(Hardware.ped_mount.bind(m, hang, HeadMounts.thick(d, p, HeadMounts.UP)))
 		if hang.banded:
 			for y: float in ([-0.10, 0.10] if str(m.kind).begins_with("clamp") else [-0.318, -0.226, 0.226, 0.318]):
-				bands[y] = true
+				bands[HeadMounts.UP + y] = true
 		lenses += 1
 		_ped_use(root, pj, frame)
 		if q.get("button", false):
@@ -306,7 +320,7 @@ func _pole(pi: int, dots: float) -> void:
 				speaking.append(pj)
 			_button_use(root, pj, b, kind)
 	for y: float in bands:
-		plan.append(Hardware.band.bind(steel, HeadMounts.UP + y, HeadMounts.thick(d, p, HeadMounts.UP + y)))
+		plan.append(Hardware.band.bind(steel, y, HeadMounts.thick(d, p, y)))
 	await _breath()
 	var mi := MeshInstance3D.new()
 	mi.mesh = await _drawn(plan)
@@ -337,6 +351,13 @@ func _pole(pi: int, dots: float) -> void:
 		root.add_child(body)
 
 
+## Puts into the look of a signal's heads what one of them is like by now.
+func _as_it_is(look: Dictionary, hi: int) -> void:
+	for k: String in ["case", "door", "shade"]:
+		look.erase(k)
+	look.merge(Housings.look(site.id, site.d, "head:%d" % hi), true)
+
+
 ## A bicycle face strapped to the front of its pipe, with the sign that says whose it is.
 func _bike_head(root: Node3D, plan: Array[Callable], lens: SurfaceTool, hi: int, frame: Transform3D, fwd: Vector3, r: float) -> void:
 	var q: Dictionary = site.d.heads[hi]
@@ -344,7 +365,7 @@ func _bike_head(root: Node3D, plan: Array[Callable], lens: SurfaceTool, hi: int,
 	frame.origin = Vector3(0, q.y, 0) - fwd * (r + (0.135 if big else 0.10))
 	for y: float in ([0.3, -0.3] if big else [0.15, -0.15]):
 		plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, Vector3(0, float(q.y) + y, 0) - fwd * 0.02), Vector3(0.05, 0.012, r + 0.015)))
-	plan.append(Hardware.bike_head.bind(lens, frame, q.type, "black" if _look.body == "black" else "yellow", site.head_lamps[hi][0]))
+	plan.append(Hardware.bike_head.bind(lens, frame, q.type, _look.body, site.head_lamps[hi][0]))
 	if big:
 		var s := Node3D.new()
 		SignArt.bike(s, "R10-40a")
@@ -417,6 +438,12 @@ func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
 	root.add_child(holder)
 
 
+## Whether a head has a plate behind it.
+static func plated(d: Dictionary, q: Dictionary) -> bool:
+	var old := SignalSite.generation(int(d.id), d) == 0
+	return d.style != "post" and not (old and int(d.id) % 5 < 2) and (q.mount != "post" or d.style == "west")
+
+
 ## What is in front of the pedestrian heads of a signal: nothing on most, a short hood on nearly as many, and on one in
 ## six a lattice of slats. All the heads of one signal were bought together. A map may have other shares.
 static func walk_style(id: int) -> String:
@@ -476,21 +503,6 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 			root.add_child(s)
 
 
-## A vertical pipe behind the head with an elbow at each end, saddled to the arm.
-func _bracket(plan: Array[Callable], on: Vector3, frame: Transform3D, spots: Array[Vector2], _fwd: Vector3) -> void:
-	var key := "galv" if _key == "galv" else "black"
-	var top := spots[0].y + 0.20
-	var bottom := spots[-1].y - 0.20
-	var back := frame * Vector3(0, 0, 0.22)
-	plan.append(Hardware.tube.bind(key, [back + Vector3(0, top, 0), back + Vector3(0, bottom, 0)], [0.024, 0.024], 8))
-	for y: float in [top, bottom]:
-		plan.append(Hardware.tube.bind(key, [back + Vector3(0, y, 0), frame * Vector3(0, y, 0.075), frame * Vector3(0, y - signf(y) * 0.04, 0.075)], [0.024, 0.024, 0.03], 8))
-	plan.append(Hardware.box.bind(key, Transform3D(frame.basis, on), Vector3(0.06, 0.10, 0.10)))
-	# The cable loops from the arm to the top of the head.
-	var s := frame.basis.x * 0.16
-	plan.append(Hardware.tube.bind("cable", [on + s, on + s - Vector3(0, 0.22, 0) + frame.basis.z * -0.02, back + s * 0.6 + Vector3(0, top * 0.55, 0), back + Vector3(0, top - 0.05, 0)], [0.009, 0.009, 0.009, 0.009], 6))
-
-
 func _spans(dots: float) -> void:
 	var d := site.d
 	for wi in d.spans.size():
@@ -525,7 +537,10 @@ func _spans(dots: float) -> void:
 			var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
 			frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hi, 0.0)) + _rng.randf_range(-0.05, 0.05))
 			var spots := Hardware.layout(q.type)
-			plan.append(Hardware.head.bind(lens, frame, q.type, _look, site.head_lamps[hi][0], dots))
+			var look := _look.duplicate()
+			_as_it_is(look, hi)
+			look.steel = "galv"
+			plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], dots))
 			plan.append(Hardware.tube.bind(_look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8))
 			plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06)))
 			head_at[hi] = frame.origin
