@@ -31,9 +31,12 @@ function reeds(k, seed, far) {
 	for (let i = 0; i < n; i++) {
 		const a = r() * 6.28, q = Math.sqrt(r()) * 0.85, x = Math.cos(a) * q, z = Math.sin(a) * q, h = r.range(0.9, 1.9), b = r() * 6.28, w = far ? 0.055 : 0.022, lean = r.range(0.05, 0.4);
 		const u = [Math.cos(b) * w, 0, Math.sin(b) * w], tip = [x + Math.cos(a) * lean, h, z + Math.sin(a) * lean], mid = [x + Math.cos(a) * lean * 0.3, h * 0.55, z + Math.sin(a) * lean * 0.3], sh = r.range(0.7, 1.15);
-		const c = r() < 0.3 ? [0.2 * sh, 0.17 * sh, 0.075 * sh] : [0.085 * sh, 0.135 * sh, 0.04 * sh], put = (p, m, y) => s.vert([p[0] + u[0] * m, p[1] + u[1] * m, p[2] + u[2] * m], [Math.cos(a) * 0.35, 0.93, Math.sin(a) * 0.35], [c[0] * y, c[1] * y], [c[2] * y, 0.95]);
-		const v = [put([x, -0.2, z], -1, 0.6), put([x, -0.2, z], 1, 0.6), put(mid, 0.9, 1), put(mid, -0.9, 1), put(tip, 0, 1.25)];
-		for (const [d, e, f] of [[0, 1, 2], [0, 2, 3], [3, 2, 4]]) { s.tri(v[d], v[e], v[f]); s.tri(v[d], v[f], v[e]); }
+		const c = r() < 0.3 ? [0.2 * sh, 0.17 * sh, 0.075 * sh] : [0.085 * sh, 0.135 * sh, 0.04 * sh], put = (p, m, y, on) => s.vert([p[0] + u[0] * m, p[1] + u[1] * m, p[2] + u[2] * m], [Math.sin(b) * 0.45 * on, 0.893, -Math.cos(b) * 0.45 * on], [c[0] * y, c[1] * y], [c[2] * y, 0.95]);
+		// Each side has light of its own: mostly from above, and a little from where it looks.
+		for (const on of [1, -1]) {
+			const v = [put([x, -0.2, z], -1, 0.6, on), put([x, -0.2, z], 1, 0.6, on), put(mid, 0.9, 1, on), put(mid, -0.9, 1, on), put(tip, 0, 1.25, on)];
+			for (const [d, e, f] of [[0, 1, 2], [0, 2, 3], [3, 2, 4]]) if (on > 0) s.tri(v[d], v[e], v[f]); else s.tri(v[d], v[f], v[e]);
+		}
 		if (!far && i % 5 === 0) k.tube([[x, h * 0.86, z], [x, h * 0.86 + 0.2, z]], 0.018, [0.12, 0.06, 0.03], 0.95, 5);
 	}
 }
