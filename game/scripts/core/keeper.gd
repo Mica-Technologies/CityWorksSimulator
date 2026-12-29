@@ -451,9 +451,9 @@ func unpack_job(work: Node, q: Variant, held := false) -> Dictionary:
 	if not q is Dictionary or not q.has("kind"):
 		return {}
 	if work is Jobs:
-		if FlasherJobs.KINDS.has(q.kind):
-			var b: Beacon = game.main.beacons.find(int(q.get("site", -1)))
-			return {"kind": q.kind, "site": b, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}} if b else {}
+		if Roadside.of_kind(q.kind):
+			var b: Variant = Roadside.find(int(q.get("site", -1)))
+			return {"kind": q.kind, "site": b, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}} if b != null and Roadside.of_kind(q.kind).owns(b) and Roadside.of(b).suits(q.kind, b) else {}
 		if not Jobs.kinds().has(q.kind):
 			return {}
 		for s in game.signals.sites:

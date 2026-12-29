@@ -228,6 +228,17 @@ green wire on ground holds in flash and trips the breaker when its street has it
 a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of
 both at once (RED FAIL on a pair), burned on its flash side the pair is dark only in flash, and pulled out it does both.
 
+**Places that are no signals** (`roadside.gd`). A signal technician is also sent to flashers over STOP signs and to school beacons.
+`Jobs`, `Coach`, `Keeper`, `Party`, the map and the dispatcher ask `Roadside`, which passes the question to the jobs of that sort of
+place: `FlasherJobs` or `SchoolJobs`. What such a class has to answer is written at the top of `roadside.gd`. For a new sort, as a flashing
+crossing, write one more and put it in `sorts()`.
+
+**Trouble with a school beacon** (`school_jobs.gd`). What is wrong with a post is in `SolarPost.state`, between what its owner wants
+(`wanted`) and what drivers see (`flashing`), so traffic follows without knowing of faults. Battery, panel, controller, lamps and the
+switch belong to the kit. `clock`, `plan` and `year` belong to `SchoolZones`, which works out from them what a post takes the time and
+the day for. A call is about one end of a zone, but calls about the schedule end only when both have been looked at. `SolarBox` is what
+can be touched, and is there only while somebody is within 45 m.
+
 **Trouble with a flasher over STOP signs** (`flasher_jobs.gd`). A technician can be sent to a `Beacon` as to a signal: `site` of a job in
 `Jobs` is either. `Beacon.state` holds what is not as it was hung and nothing else: the flasher unit, hangers that have been turned,
 lamps that failed (`dead`, `part`, `out`), those changed for LEDs, and the open door. What a lamp is and how its LEDs go is `LampKind`'s, as at a signal.
@@ -632,7 +643,8 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 **A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job. One in a flasher over STOP
-signs goes in `flasher_jobs.gd` instead, with its steps, and `walk_flasher` plays it.
+signs goes in `flasher_jobs.gd` instead, with its steps, and `walk_flasher` plays it. One at a school beacon goes in `school_jobs.gd`,
+and `walk_school` plays it.
 
 ## Sources for buried lines, desert faults, wet hydrants, pressure zones and purple pipe
 

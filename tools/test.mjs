@@ -172,6 +172,7 @@ jobs.push(['walk-signal-quiet', ['--fixed-fps', '30', '--', '--auto=walk_quiet']
 jobs.push(['walk-signal-left', ['--fixed-fps', '30', '--', '--auto=walk_left']]);
 jobs.push(['walk-signal-rail', ['--fixed-fps', '30', '--', '--auto=walk_rail']]);
 jobs.push(['walk-signal-flasher', ['--fixed-fps', '30', '--', '--auto=walk_flasher']]);
+jobs.push(['walk-signal-school', ['--fixed-fps', '30', '--', '--auto=walk_school']]);
 jobs.push(['signal-pole-far', ['--fixed-fps', '30', '--', '--auto=pole_far']]);
 for (const p of ['heads', 'buttons']) jobs.push(['walk-' + p, ['--fixed-fps', '30', '--', '--auto=walk_' + p]]);
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.

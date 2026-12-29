@@ -113,7 +113,6 @@ static var _more := {}               # and those of this map
 var signals: Signals
 var open: Array[Dictionary] = []
 var active := {}
-var beacons: Beacons                # the flashers over STOP signs, which have calls too
 var as_taken := {}                  # the call in hand as it was on the list, for when it has to start over
 var money := 2500.0
 var done_count := 0
@@ -178,8 +177,8 @@ func fill(near: Vector3, count := 4) -> void:
 		if ids.is_empty():
 			return
 		var kind: String = ids[_rng.randi() % ids.size()]
-		if FlasherJobs.KINDS.has(kind):
-			var some := beacons.list.filter(func(b: Beacon) -> bool: return b.at.distance_squared_to(near) < 2600.0 * 2600.0 and FlasherJobs.suits(kind, b) and not _busy(b)) if beacons else []
+		if Roadside.of_kind(kind):
+			var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return b.at.distance_squared_to(near) < 2600.0 * 2600.0 and not _busy(b))
 			if not some.is_empty():
 				open.append(make(kind, some[_rng.randi() % some.size()]))
 			continue
@@ -198,8 +197,8 @@ func fill(near: Vector3, count := 4) -> void:
 
 
 func _busy(s: Variant) -> bool:
-	if s is Beacon:
-		return not s.powered or not s.fine() or open.any(func(j: Dictionary) -> bool: return j.site == s) or active.get("site") == s
+	if not s is SignalSite:
+		return Roadside.busy(s, open + [active])
 	return s.cab.m_state == Cabinet.M_FAULT or not s.cab.utility or open.any(func(j: Dictionary) -> bool: return j.site == s) or active.get("site") == s
 
 
@@ -214,9 +213,9 @@ static func kinds() -> Dictionary:
 	return _more
 
 
-## Those, and the ones that a flasher over STOP signs can have.
+## Those, and the ones of all that isn't a signal.
 static func all_kinds() -> Dictionary:
-	return kinds().merged(FlasherJobs.KINDS)
+	return kinds().merged(Roadside.all("KINDS"))
 
 
 static func causes() -> Dictionary:
@@ -224,7 +223,7 @@ static func causes() -> Dictionary:
 
 
 static func suits(kind: String, s: SignalSite) -> bool:
-	if FlasherJobs.KINDS.has(kind):
+	if Roadside.of_kind(kind):
 		return false
 	match kind:
 		"bbs": return s.d.cabinet.get("bbs", false)
@@ -266,10 +265,10 @@ static func _loop_of(s: SignalSite) -> int:
 	return -1
 
 
-## `s`: a SignalSite, or the Beacon for one of the kinds of FlasherJobs.
+## `s`: a SignalSite, or for one of the kinds of Roadside a place of that sort.
 func make(kind: String, s: Variant) -> Dictionary:
 	var k: Array = all_kinds()[kind]
-	var j := {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}.merged(_order(kind, s, int(k[2] * 0.6), k[3]), true)
+	var j := {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()] + ("" if s is SignalSite else Roadside.of(s).note(s)), "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}.merged(_order(kind, s, int(k[2] * 0.6), k[3]), true)
 	if kind in HeadSwap.KINDS:
 		j.info.hurt = HeadSwap.trouble(kind, s, _rng)
 		j.text = j.info.hurt.said
@@ -346,7 +345,7 @@ func take_up(j: Dictionary) -> void:
 	_touch(j.site)
 
 
-## A signal is told to the others whole. A flasher is in a table of its own (Beacons.table).
+## A signal is told to the others whole. Any other place is in a table of its own sort.
 static func _touch(s: Variant) -> void:
 	if s is SignalSite:
 		Party.touch(s)
@@ -354,8 +353,11 @@ static func _touch(s: Variant) -> void:
 
 ## The call in hand as it stands: all there is to know about the signal, and what has been done.
 func pack_job() -> Dictionary:
-	if active.site is Beacon:
-		return {"job": Unfinished.slim(active), "flasher": active.site.state.duplicate(true), "ok": _ok_t}
+	if not active.site is SignalSite:
+		var states := {}
+		for b: Variant in Roadside.of(active.site).group(active.site):
+			states[b.id] = b.state.duplicate(true)
+		return {"job": Unfinished.slim(active), "states": states, "ok": _ok_t}
 	var s: SignalSite = active.site
 	var n := _new_one(s)
 	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, [])}
@@ -419,18 +421,18 @@ func left() -> Dictionary:
 		if not d.is_empty():
 			d.lefts = s.lefts()
 			_left[s.id] = d
-	for b in beacons.list if beacons else []:
+	for b: Variant in Roadside.places():
 		_left.erase(b.id)
-		if not b.state.is_empty() and not busy.has(b.id):
-			_left[b.id] = {"flasher": b.state.duplicate(true)}
+		if not b.state.is_empty() and not Roadside.of(b).group(b).any(func(q: Variant) -> bool: return busy.has(q.id)):
+			_left[b.id] = {"state": b.state.duplicate(true)}
 	return _left
 
 
 func put_left(all: Dictionary) -> void:
 	_left = {}
-	for b in beacons.list if beacons else []:
-		var was: Variant = all[b.id].get("flasher") if all.get(b.id) is Dictionary else {}
-		beacons.put(b, was if b.fits(was) else {})
+	for b: Variant in Roadside.places():
+		var was: Variant = all[b.id].get("state") if all.get(b.id) is Dictionary else {}
+		Roadside.put(b, was if b.fits(was) else {})
 	for id: int in all:
 		var s: SignalSite = signals.site(id)
 		if s == null:
@@ -455,14 +457,16 @@ func put_left(all: Dictionary) -> void:
 
 ## The cabinet comes back shut and locked, as everything does that has a door.
 func unpack_job(d: Dictionary) -> bool:
-	if active.site is Beacon:
-		var b: Beacon = active.site
-		if not b.fits(d.get("flasher")):
+	if not active.site is SignalSite:
+		var all: Array = Roadside.of(active.site).group(active.site)
+		var states: Variant = d.get("states")
+		if not states is Dictionary or not all.all(func(q: Variant) -> bool: return q.fits(states.get(q.id))):
 			return false
 		Unfinished.lay_over(active, d.job)
-		var state: Dictionary = d.flasher.duplicate(true)
-		state.erase("door")
-		beacons.put(b, state)
+		for q: Variant in all:
+			var state: Dictionary = states[q.id].duplicate(true)
+			state.erase("door")
+			Roadside.put(q, state)
 		_ok_t = float(d.ok)
 		if _did("door_open") > 0 and _did("door_closed") == 0:
 			active.deeds.append(["door_closed", null])
@@ -491,8 +495,8 @@ func built() -> bool:
 func inject(j: Dictionary) -> void:
 	if j.get("live", false):
 		return
-	if j.site is Beacon:
-		FlasherJobs.inject(j, _rng)
+	if not j.site is SignalSite:
+		Roadside.of(j.site).inject(j, _rng)
 		return
 	var s: SignalSite = j.site
 	var c := s.cab
@@ -707,8 +711,8 @@ static func Controller_need(p: Dictionary, q: int) -> float:
 
 ## Whether the thing that was broken is right again.
 func mended(j: Dictionary) -> bool:
-	if j.site is Beacon:
-		return j.site.fine()
+	if not j.site is SignalSite:
+		return Roadside.of(j.site).group(j.site).all(func(q: Variant) -> bool: return q.fine())
 	var s: SignalSite = j.site
 	var c := s.cab
 	var p := s.ctl.prog
@@ -774,8 +778,8 @@ func _hand_in() -> void:
 func checks() -> Array:
 	if active.is_empty():
 		return []
-	if active.site is Beacon:
-		return FlasherJobs.checks(active.site, _ok_t)
+	if not active.site is SignalSite:
+		return Roadside.of(active.site).checks(active, _ok_t)
 	var s: SignalSite = active.site
 	var c := s.cab
 	var cab: Cabinet3D = signals.cabs.get(s.id)
@@ -903,9 +907,8 @@ func _process(delta: float) -> void:
 	if active.is_empty():
 		return
 	minutes += delta / 60.0
-	if active.site is Beacon:
-		var b: Beacon = active.site
-		_ok_t = _ok_t + delta if b.powered and b.fine() and beacons.views.has(b.id) else 0.0
+	if not active.site is SignalSite:
+		_ok_t = Roadside.of(active.site).watch(active, _ok_t, delta)
 		return
 	var s: SignalSite = active.site
 	if active.kind == "inspect":
@@ -932,9 +935,9 @@ func _process(delta: float) -> void:
 	_ok_t = _ok_t + delta if s.awake and s.cab.healthy() and s.ctl.state == Controller.RUN and not s.ctl.stop_time else 0.0
 
 
-## Something was done at a flasher: it counts for the call that is about this one.
-func at_flasher(b: Beacon, what: String, info: Variant) -> void:
-	if active.get("site") == b:
+## Something was done at a place that is no signal: it counts for the call that is about it.
+func at_place(b: Variant, what: String, info: Variant) -> void:
+	if not active.is_empty() and not active.site is SignalSite and b in Roadside.of(active.site).group(active.site):
 		active.deeds.append([what, info])
 
 
@@ -953,8 +956,8 @@ func choices() -> Array:
 	if active.kind in ORDERS:
 		return [active.kind]
 	var right: String = active.kind
-	if active.site is Beacon:
-		return FlasherJobs.CAUSES.keys()
+	if not active.site is SignalSite:
+		return Roadside.of(active.site).choices(active, _rng)
 	var out := [right]
 	# Only what this signal has can have failed. Those that look the same come first, then anything else.
 	var rest := causes().keys().filter(func(k: String) -> bool: return k != right and k not in ORDERS and not (k in SAME and right in SAME) and suits(k, active.site))
@@ -974,7 +977,7 @@ static func within(text: String) -> String:
 
 
 static func cause(k: String) -> String:
-	return SignalGear.say(FOUND[k] if FOUND.has(k) else (FlasherJobs.CAUSES[k] if FlasherJobs.CAUSES.has(k) else causes()[k]))
+	return SignalGear.say(FOUND[k] if FOUND.has(k) else Roadside.all("CAUSES").merged(causes())[k])
 
 
 ## An inspection: what was looked at, and whether the small fault was found and put right.
@@ -1084,11 +1087,10 @@ func close(cause: String) -> Dictionary:
 	if active.kind in ORDERS:
 		known = 20
 		notes.append([20, "Work order done: %s" % within(cause(active.kind))])
-	elif cause == active.kind:
-		known = 20
-		notes.append([20, "Found the real cause: %s" % within(cause(active.kind))])
 	else:
-		notes.append([0, "The real cause was: %s" % within(cause(active.kind))])
+		var real: String = active.kind if active.site is SignalSite else Roadside.of(active.site).truth(active)
+		known = 20 if cause == real else 0
+		notes.append([known, ("Found the real cause: %s" if known > 0 else "The real cause was: %s") % within(cause(real))])
 	var late := maxf(0.0, minutes / active.limit - 1.0)
 	var time := maxi(0, 15 - int(late * 20.0))
 	if time < 15:
@@ -1123,8 +1125,8 @@ func _date() -> String:
 
 ## Puts everything at a signal back as it should be, when a job is given up.
 func heal(at: Variant) -> void:
-	if at is Beacon:
-		FlasherJobs.heal(at)
+	if not at is SignalSite:
+		Roadside.of(at).heal(at)
 		return
 	var s: SignalSite = at
 	Party.touch(s)

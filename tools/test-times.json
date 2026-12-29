@@ -280,6 +280,7 @@
 	"walk-signal-5": 31,
 	"walk-signal-bike": 20,
 	"walk-signal-flasher": 23,
+	"walk-signal-school": 45,
 	"walk-signal-left": 17,
 	"walk-signal-rail": 25,
 	"warden": 19,

@@ -655,5 +655,7 @@ func _solar(q: Dictionary, cam: Camera3D) -> void:
 	var box := zones.at_hand(w)
 	box.page = int(q.get("page", 0))
 	box._write()
+	if q.get("ladder", false):
+		box.lean(1.0 if w.post.spec.south.x >= 0.0 else -1.0, SolarKit.panel_at(w.post.spec, 0.0).origin)
 	var at := w.post.global_transform
 	cam.look_at_from_position(at * Vector3(q.eye[0], q.eye[1], q.eye[2]), at * Vector3(q.aim[0], q.aim[1], q.aim[2]))

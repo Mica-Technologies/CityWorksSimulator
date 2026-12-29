@@ -48,6 +48,10 @@ func _ready() -> void:
 	check(not zones.ways.is_empty(), "this map has a school zone with beacons")
 	_flash()
 	_faults()
+	if "--faults" in OS.get_cmdline_user_args():
+		print("%d checks, %d failed" % [checks, fails])
+		get_tree().quit(1 if fails > 0 else 0)
+		return
 	for z: Dictionary in zones.zones:
 		if not z.ways.is_empty():
 			_drive(z)
@@ -142,6 +146,8 @@ func _faults() -> void:
 	table.table.callv(zones.table())
 	for z: Dictionary in zones.zones:
 		var two := zones.ways.filter(func(q: SchoolZones.Way) -> bool: return q.zone == z)
+		if two.is_empty():
+			continue                      # one without beacons
 		var w: SchoolZones.Way = two[0]
 		var b := SchoolDays.bells(z.id)
 		var before: float = b.start - 5

@@ -308,7 +308,7 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 		return false
 	var c: Crew = g.crews.get(trade)
 	if c == null:
-		return trade == "signal" and (Jobs.kinds().has(j.kind) and j.get("site") is SignalSite or j.get("site") is Beacon and FlasherJobs.suits(j.kind, j.site)) and _in_city(j, trade, g)
+		return trade == "signal" and (Jobs.kinds().has(j.kind) and j.get("site") is SignalSite or Roadside.of(j.get("site")) != null and Roadside.of(j.site).suits(j.kind, j.site)) and _in_city(j, trade, g)
 	if not (_fire(j) if trade == "fire" else c.kinds().has(j.kind)):
 		return false
 	if not _in_city(j, trade, g):

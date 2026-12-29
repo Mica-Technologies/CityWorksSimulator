@@ -24,7 +24,7 @@ const IDLE := 60.0                  # and a crew may stand about for its turn
 const GROUPS := {
 	"Crashes": ["crash_rear", "crash_angle", "crash_one", "crash_pole", "crash_train", "pole_power", "light_down"],
 	"Fire": ["alarm", "fire", "wires", "car_fire", "lift"],
-	"Signals": ["dark", "flash", "button", "timing", "rail", "beacon", "dark_feeder"],
+	"Signals": ["dark", "flash", "button", "timing", "rail", "beacon", "school", "dark_feeder"],
 	"Power": ["feeder", "voltage", "street_light", "station"],
 	"Water": ["water_main", "hydrant", "tap", "sewer", "flooded", "drain"],
 	"Streets": ["pothole", "sign_down", "worn", "sunk", "blocked", "pickup", "truck_down", "stranded", "parked", "tow_away", "wreck"],
@@ -63,6 +63,7 @@ const CALLS := {
 	"timing": {"title": "Signal timing or a light out", "steps": [{"Signal": 1}], "minutes": [16.0], "urgent": 3, "level": 0,
 		"jobs": {"Signal": ["signal", ["stop_time", "led", "led_part", "walk_led", "walk_half", "count_dark", "count_wrong", "flasher", "relay_flash", "clock", "yellow", "ped", "turned", "head", "walk_head", "det_card", "loop", "cam_dirty", "cam_dead", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub", "split", "evp_dead", "evp_stuck", "bike_min", "bbs"]]}},
 	"beacon": {"title": "Flashing light over stop signs", "steps": [{"Signal": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["fl_solid", "fl_dead", "fl_turned", "fl_lens"]]}},
+	"school": {"title": "School zone beacon", "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["sz_battery", "sz_clock", "sz_dirty", "sz_step", "sz_lamp", "sz_always", "sz_plan", "sz_calendar", "sz_aim", "sz_panel", "sz_unit"]]}},
 	"rail": {"title": "Signal at a railroad crossing", "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 2, "jobs": {"Signal": ["signal", ["rail_stuck", "rail_short"]]}},
 	"dark_feeder": {"title": "Signal and street both dark", "says": ["The traffic light is out, and every shop on the street with it.", "Everything is dark here. The houses, the street lights, the traffic light, all of it."], "steps": [{"Line": 1, "Police": 1}, {"Signal": 1}], "minutes": [22.0, 10.0], "urgent": 2, "level": 1, "jobs": {"Line": ["power", ["recloser", "tree"]], "Signal": ["signal", ["surge"]]}},
 

@@ -51,6 +51,52 @@ static func suits(kind: String, w: SchoolZones.Way) -> bool:
 	return KINDS.has(kind) and (kind not in ["sz_step"] or not w.others.is_empty())
 
 
+# ---------------------------------------------------------------- what Roadside asks
+
+const PLACE := "sz"
+const COLOR := Color(0.62, 0.80, 0.08)
+
+
+static func places() -> Node:
+	return _all()
+
+
+static func owns(place: Variant) -> bool:
+	return place is SchoolZones.Way
+
+
+static func group(place: SchoolZones.Way) -> Array:
+	var out := []
+	out.append_array(place.ends())
+	return out
+
+
+static func ready(place: SchoolZones.Way) -> bool:
+	return mended(place)
+
+
+static func watch(j: Dictionary, _ok: float, _delta: float) -> float:
+	look(j)
+	return 0.0
+
+
+static func point(j: Dictionary, name_: String) -> Variant:
+	var e := _end(j)
+	return e.post.box.point(name_) if e.post.box else e.at + Vector3(0, 1.4, 0)
+
+
+static func box(place: SchoolZones.Way) -> Vector3:
+	return place.at
+
+
+static func note(place: SchoolZones.Way) -> String:
+	return " (%s)" % sheet(place)
+
+
+static func about(place: SchoolZones.Way) -> String:
+	return "School zone beacon. %s" % sheet(place)
+
+
 ## What goes with the call: when school begins and ends there.
 static func sheet(w: SchoolZones.Way) -> String:
 	var b := SchoolDays.bells(w.zone.id)
@@ -77,7 +123,7 @@ static func inject_into(all: SchoolZones, j: Dictionary, rng: RandomNumberGenera
 		"sz_dirty":
 			var dirt := {"dirt": 0.93}
 			if j.kind != "sz_round":
-				dirt.battery = flat
+				dirt["battery"] = flat
 			all.put(w, dirt)
 		"sz_aim": all.put(w, {"turned": side * rng.randf_range(1.5, 2.4), "battery": flat})
 		"sz_panel": all.put(w, {"panel": {"in": true, "bad": {"cracked": true}}, "battery": flat})
@@ -133,7 +179,7 @@ static func look(j: Dictionary) -> void:
 
 
 ## As Jobs.checks.
-static func checks(j: Dictionary) -> Array:
+static func checks(j: Dictionary, _ok := 0.0) -> Array:
 	var due := _due(j)
 	var seen: Dictionary = j.info.get("seen", {})
 	var n := func(k: String) -> int: return due.filter(func(e: SchoolZones.Way) -> bool: return seen.has("%s%d" % [k, e.dir])).size()
@@ -161,12 +207,6 @@ static func choices(j: Dictionary, rng: RandomNumberGenerator) -> Array:
 
 
 # ---------------------------------------------------------------- the walk-through
-
-## Where a step is in the world: "sz:" and a name at the end of the zone that is worked on.
-static func place(c: Coach, rest: String) -> Variant:
-	var e := _end(c._job)
-	return e.post.box.point(rest) if e.post.box else e.at + Vector3(0, 1.4, 0)
-
 
 ## The end that has something left to do: the one of the call first.
 static func _end(j: Dictionary) -> SchoolZones.Way:

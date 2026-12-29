@@ -31,6 +31,8 @@ class Way:
 	var speed := 9.0                  # meters a second, while it flashes
 	var run: Array                    # the streets it takes: {e, dir, s: [from, to]}
 	var on := false
+	var state: Dictionary:
+		get: return post.state
 
 	## Whether all of it is as it should be, but for the door.
 	func fine() -> bool:
@@ -55,6 +57,8 @@ class Way:
 var signals: Signals
 var zones: Array = []
 var ways: Array[Way] = []
+var list: Array[Way]:                 # as every sort of place calls it: see Roadside
+	get: return ways
 var day := 0                          # from the first Monday on: the game says it
 var on := 0                           # how many ways are slow now
 var _net: Dictionary
@@ -84,7 +88,11 @@ func setup(net: Dictionary, s: Signals) -> void:
 		w.others.assign(ways.filter(func(q: Way) -> bool: return q != w and q.zone == w.zone))
 		var out := w.at - (w.others[0].at if not w.others.is_empty() else w.at - w.post.basis.z)
 		w.side = (("east" if out.x > 0.0 else "west") if absf(out.x) > absf(out.z) else ("south" if out.z > 0.0 else "north"))
-		w.d = {"name": "%s zone, %s end" % [w.zone.name, w.side]}
+		# The post stands behind the curb, on the right of those who drive in: that is the way a truck comes to it.
+		var h := w.post.basis.z
+		var by := w.at + h.cross(Vector3.UP) * -3.6
+		w.d = {"name": "%s zone, %s end" % [w.zone.name, w.side], "poles": [{"p": w.zone.ways[w.dir].beacon.p}],
+			"approaches": [{"heading": [h.x, h.z], "stop": [by.x, w.at.y - 0.15, by.z], "lanes": [{"o": 0.0}]}]}
 	set_process(not ways.is_empty())
 	refresh()
 

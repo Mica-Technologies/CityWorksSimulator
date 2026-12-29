@@ -54,13 +54,67 @@ static func _all() -> Beacons:
 	return Party.game.main.beacons
 
 
+# ---------------------------------------------------------------- what Roadside asks
+
+const PLACE := "fl"
+const COLOR := Color(0.93, 0.62, 0.05)
+
+
+static func places() -> Node:
+	return _all()
+
+
+static func owns(place: Variant) -> bool:
+	return place is Beacon
+
+
+static func group(place: Beacon) -> Array:
+	return [place]
+
+
+static func ready(place: Beacon) -> bool:
+	return place.powered and place.fine()
+
+
+static func truth(j: Dictionary) -> String:
+	return j.kind
+
+
+static func choices(_j: Dictionary, _rng: RandomNumberGenerator) -> Array:
+	return CAUSES.keys()
+
+
+## For how long it has been flashing as it should.
+static func watch(j: Dictionary, ok: float, delta: float) -> float:
+	return ok + delta if j.site.powered and j.site.fine() and _all().views.has(j.site.id) else 0.0
+
+
+static func point(j: Dictionary, name_: String) -> Variant:
+	var v: BeaconView = _all().views.get(j.site.id)
+	return v.point(name_) if v else null
+
+
+static func box(place: Beacon) -> Vector3:
+	return Beacons.box_of(place)
+
+
+## What the work order adds to what the caller says.
+static func note(_place: Beacon) -> String:
+	return ""
+
+
+static func about(_place: Beacon) -> String:
+	return "Flashing light over the stop signs"
+
+
 ## Everything as it should be. New LEDs stay where they were put.
 static func heal(b: Beacon) -> void:
 	_all().put(b, {"leds": b.state.leds} if b.state.has("leds") else {})
 
 
 ## As Jobs.checks. `ok`: for how long it has been flashing as it should.
-static func checks(b: Beacon, ok: float) -> Array:
+static func checks(j: Dictionary, ok: float) -> Array:
+	var b: Beacon = j.site
 	return [
 		["Fault fixed", b.fine()],
 		["Seen flashing for %d seconds" % int(WATCH), ok >= WATCH],

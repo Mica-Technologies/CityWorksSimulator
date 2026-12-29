@@ -333,13 +333,7 @@ func climb() -> void:
 	var x := 1.0 if (p.spec.south as Vector3).x >= 0.0 else -1.0
 	var panel := SolarKit.panel_at(p.spec, 0.0).origin
 	var eye := p.global_transform * (panel + Vector3(0.62 * x, 0.42, 0.62))
-	var kit := {}
-	SolarKit.ladder(kit, panel.y - 0.35)
-	_ladder = SolarKit.show_(self, Hardware.commit(kit), 120.0)
-	var foot := Vector3(0.85 * x, 0.0, 0.85)
-	var lean := (Vector3(0.05 * x, panel.y - 0.55, 0.05) - foot).normalized()
-	var side := Vector3(1, 0, -x).normalized()
-	_ladder.transform = Transform3D(Basis(side, lean, side.cross(lean)), foot)
+	lean(x, panel)
 	pl.perch = {"at": eye - Vector3(0, Player.EYE, 0), "site": null, "post": p, "lower": come_down}
 	pl.global_position = pl.perch.at
 	pl.velocity = Vector3.ZERO
@@ -347,6 +341,17 @@ func climb() -> void:
 	pl.face(atan2(-look.x, -look.z), clampf(atan2(look.y, Vector2(look.x, look.z).length()), -1.2, 1.2))
 	play("clunk")
 	p.done.emit("climbed", null)
+
+
+## The ladder against the post, under the panel, on the side of its glass.
+func lean(x: float, panel: Vector3) -> void:
+	var kit := {}
+	SolarKit.ladder(kit, panel.y - 0.35)
+	_ladder = SolarKit.show_(self, Hardware.commit(kit), 120.0)
+	var foot := Vector3(0.85 * x, 0.0, 0.85)
+	var up_ := (Vector3(0.05 * x, panel.y - 0.55, 0.05) - foot).normalized()
+	var side := Vector3(1, 0, -x).normalized()
+	_ladder.transform = Transform3D(Basis(side, up_, side.cross(up_)), foot)
 
 
 func come_down() -> void:

@@ -168,6 +168,14 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - TEST on the card makes the same call. No power light and TEST does nothing: change the card.
 - One phase calling with no engine around: that detector is bad. Change it from the bucket.
 - A call that goes on for two minutes is dropped: that's MAX PRESENCE in the log."""],
+	["School zone beacons", """The yellow lights over a school's speed limit sign flash twice a school day, and drivers slow down only while they do. No wire comes to them: the panel on top charges a battery, and a small controller lights the lamps.
+- A dark beacon: meter the battery first. A good one has over 12.5 volts. If it's low, find out why before you change it. The panel may be dirty, cracked or turned away from the south, or the battery may just be old.
+- A full battery and a dark screen: the controller is dead. A new one comes empty, so it needs the time, the plan and this year's list of days.
+- Lights at the wrong time: read the controller. PAGE goes from one page to the next, and SET puts right what the page shows. Check the clock, the day plan, the list of special days and the switch.
+- Each end of a zone has its own controller. After you change a schedule, check both, or one side of the street slows down and the other doesn't.
+- TEST has the lights flash for 30 seconds at any hour. Watch it at every end you worked on.
+- The panel and the lights are low enough for the ladder. No bucket truck, no cones.
+- A power outage doesn't touch them."""],
 	["Flashing lights over stop signs", """Some crossings with STOP signs have red or yellow lights flashing overhead. The signs are what counts. The lights only help people see them sooner, so a broken one never changes who has to stop.
 - They blink about once a second. The plug-in flasher in the box on the pole does that. It has two circuits that take turns.
 - A light that stays on: the flasher is stuck. The meter shows a steady 120 volts on the wire to the lights.
