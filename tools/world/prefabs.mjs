@@ -366,7 +366,7 @@ const COMMON = {
 };
 
 /** The poles of the map's region, with a plainer one of those there are many of. */
-const line = (MAP) => { const all = poles(MAP?.style, MAP?.power?.high); return { ...all, ...rough(all, FAR.filter((k) => k in all)) }; };
+const line = (MAP) => { const all = poles(MAP?.style, MAP?.power?.high, MAP?.power?.towers); return { ...all, ...rough(all, FAR.filter((k) => k in all)) }; };
 /** What only some maps have, by their settings. A wet-barrel hydrant goes by the name of the other kind: a map has one or the other. */
 const only = (MAP) => ({
 	...line(MAP),

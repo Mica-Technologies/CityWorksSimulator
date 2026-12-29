@@ -72,7 +72,8 @@ const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 ## Poles and transformers that nobody can tell apart from where the simpler ones are drawn: all of a square are one batch there.
 const ALIKE := {
 	"pole_single_arm": "pole_single", "pole_single_out": "pole_single", "pole_single_end_a": "pole_single", "pole_single_end_b": "pole_single",
-	"pole_double": "pole_utility", "pole_end_a": "pole_utility", "pole_end_b": "pole_utility",
+	"pole_double": "pole_utility", "pole_end_a": "pole_utility", "pole_end_b": "pole_utility", "pole_utility_pale": "pole_utility", "pole_double_pale": "pole_utility", "pole_end_a_pale": "pole_utility", "pole_end_b_pale": "pole_utility",
+	"pole_side_pale": "pole_side", "pole_dense_pale": "pole_dense", "pole_high_swept": "pole_high_bent",
 	"line_tx_old": "line_tx", "line_tx_big_old": "line_tx_big",
 }
 ## Trees change all at once in a square as well, but one of them would be seen to: none does that is nearer than this.
@@ -86,6 +87,7 @@ const POSTS: Array[String] = ["light_cobra", "light_acorn", "pad_one", "pad_thre
 
 
 var _poles: LineCloseup
+var _towers: Towers                 # the big lines out in the open
 
 
 ## Whether somebody can take a thing of the builder's down, by the name of its model.
@@ -150,6 +152,10 @@ func setup(map: Dictionary) -> void:
 		_prefabs["car_" + kind] = Vehicles.plain(kind)
 		_prefabs["car_%s~far" % kind] = Vehicles.plain(kind, true)
 		Boot.breathe()
+	if grid and not grid.towers.is_empty():
+		_towers = Towers.new()
+		_towers.world = self
+		add_child(_towers)
 
 
 ## The land past the edge of the map. Its shader draws it nearer than it is, so it is never to be left out for being far away.

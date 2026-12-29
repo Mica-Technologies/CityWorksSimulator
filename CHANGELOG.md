@@ -85,6 +85,10 @@ What has landed since the fourth pre-release.
 - **Power lines:** poles, crossarms, insulators and transformers look like the ones on a real street, no two poles quite alike:
   gray and weathered in Merrimack, dark brown in Mesa Quieta. The wires sag, meet their insulators and no longer run through
   signals and trees
+- **Big lines in the desert:** three lines of tall steel towers and poles now run past Mesa Quieta side by side, and you can see
+  them from a long way off. Along the State Highway a small old line leans behind a tall new one, with its transformers up on
+  wooden decks. In town, poles have yellow stripes at the foot and a yellow band up high, and some have new pale crossarms, a
+  weather station or a radio
 - **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
   like real block, and vinyl floors have flecks and a worn wax finish
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.

@@ -20,6 +20,7 @@ import { buried, layLoops } from './ugrid.mjs';
 import { pavement, solidKind } from './kerbs.mjs';
 import { wayOver } from './drawn.mjs';
 import { layHigh, spreadYards } from './highline.mjs';
+import { layTowers, checkTowers } from './towers.mjs';
 import { dressPoles, clearWires } from './poles.mjs';
 import { columns, COLUMNS } from './pole_prefabs.mjs';
 import { buildWater } from './water.mjs';
@@ -422,6 +423,8 @@ if (fs.existsSync(DPW)) {
 	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
 	lot(m, f, 24, 32, true);
 }
+// The big lines across the open land, before anything is built or grows there.
+const towers = layTowers({ cfg: MAP.power?.towers, half: HALF, net, lot, roadY, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) });
 if (MAP.lefts) {
 	const chosen = chooseLefts(net, roadY, MAP.lefts.protected, { rail: MAP.rail?.x });
 	if (process.argv.includes('--lefts')) for (const a of chosen) console.log(`    ${a.on ? 'protected ' : 'permissive'} ${a.district.padEnd(10)} ${String(a.points).padStart(3)}  ${a.name}: ${a.why.map((w) => w[1]).join('; ') || 'nothing speaks for it'}`);
@@ -1342,6 +1345,7 @@ const grid = yards.length ? buildGrid({
 }) : null;
 const high = grid ? layHigh({ MAP, net, yards, poles: grid.data.poles, spot: byWalk, room: (p, r) => { for (let j = oi(p[1] - r); j <= oi(p[1] + r); j++) for (let i = oi(p[0] - r); i <= oi(p[0] + r); i++) if (occ[j * NO + i] === 2 && dist([(i + 0.5) * OS - HALF, (j + 0.5) * OS - HALF], p) > 3.2) return false; return clear(p, r + 1) && Math.abs(roadY(p) - landY(p[0], p[1])) < 0.6; }, put, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) }) : null;
 if (high) grid.data.high = high;
+if (grid && towers) grid.data.towers = towers.data;
 if (grid) dressPoles({
 	hides: (p, r) => view.hides(post('pole', p, roadY(p) + KERB, r)),
 	G: grid.data, net, region: LOOK.id, put, log,
@@ -1465,7 +1469,9 @@ function ground(c) {
 	const x0 = c.i * CHUNK - HALF, z0 = c.j * CHUNK - HALF, S = c.kit.get('ground'), F = c.far.get('ground');
 	const n = CHUNK / STEP, ids = [];
 	const nrm = (x, z) => { const h = 5, a = landY(x - h, z), b = landY(x + h, z), p = landY(x, z - h), q = landY(x, z + h); return norm3([a - b, 2 * h, p - q]); };
-	const plain = (x, z) => LOOK.soil([x, z], districtAt([x, z]), landAt([x, z]), lend), soil = banks ? (x, z) => banks.soil(x, z, plain(x, z)) : plain;
+	const open = (x, z) => LOOK.soil([x, z], districtAt([x, z]), landAt([x, z]), lend);
+	// The track that the trucks of the power company have worn beside the big lines.
+	const plain = (x, z) => { const s = open(x, z), d = towers && landAt([x, z]) === 'rural' ? towers.track([x, z]) : 9; return d < 5.5 ? [lerp(0.1, s[0], smooth(2, 5.5, d)), lerp(0.9, s[1], smooth(2, 5.5, d))] : s; },  soil = banks ? (x, z) => banks.soil(x, z, plain(x, z)) : plain;
 	for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = x0 + a * STEP, z = z0 + b * STEP; ids.push(S.vert([x, landY(x, z), z], nrm(x, z), [x, z], soil(x, z))); }
 	for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
 		if (banks?.cell(x0 + a * STEP, z0 + b * STEP, S, (...t) => solid(c, ...t), soil)) continue;
@@ -1528,6 +1534,12 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.fonts
 	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
 if (grid) clearWires({ G: grid.data, squares: () => chunks.values(), signals, put, log });
+if (grid && towers) {
+	const P = grid.data.poles, H = grid.data.high, top = (i) => [H.at[i * 6], H.at[i * 6 + 1] + 20, H.at[i * 6 + 2]], tops = [];
+	for (let i = 0; i < (H?.spans.length || 0); i += 2) tops.push([top(H.spans[i]), top(H.spans[i + 1])]);
+	for (let i = 0; i < P.length; i += 10) { const a = [P[i], P[i + 1] + 12.1, P[i + 2]], j = P[i + 9] * 10; tops.push([a, j >= 0 ? [P[j], P[j + 1] + 12.1, P[j + 2]] : a]); }
+	checkTowers(towers.data, { roadY, tops, log });
+}
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
 if (banks) {
 	banks.ready(landY, (x, z) => { for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) { const i = oi(x + a), j = oi(z + b); if (i >= 0 && j >= 0 && i < NO && j < NO && occ[j * NO + i] === 2) return true; } return false; });
