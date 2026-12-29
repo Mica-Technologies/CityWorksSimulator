@@ -19,6 +19,9 @@ What has landed since the fourth pre-release.
   over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
   you get another one
+- **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
+  middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
+  does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
 ### Better

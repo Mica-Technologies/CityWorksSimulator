@@ -482,6 +482,8 @@ export default {
 	// Optional: a north-south railroad, a line x(z). It crosses every street it meets on the level.
 	rail: { x: railX, name: 'Boston & Merrimack' },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
+	// Optional: flashers over the busier crossings that have STOP signs: how many, and how many of those on a mast arm. See beacons.mjs.
+	beacons: { count: 13, arms: 3 },
 	// Optional: underground lines. See merrimack_metro.mjs.
 	metro: metro({ NS, EW, nsX, ewZ, railX }),
 	// Buildings that can be gone into. Each finds a level lot on a street running east and west, close to `near`,

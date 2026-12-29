@@ -177,6 +177,7 @@ jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
 jobs.push(['ready', ['res://scenes/ready_test.tscn', '--', '--test']]);
 jobs.push(['start', ['res://scenes/start_test.tscn', '--', '--test']]);
 jobs.push(['kept', ['res://scenes/kept_test.tscn', '--', '--test']]);
+jobs.push(['flashers', ['res://scenes/flasher_test.tscn', '--', '--test']]);
 jobs.push(['looks', ['res://scenes/looks_test.tscn', '--', '--test']]);
 jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--city']]);
 jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
