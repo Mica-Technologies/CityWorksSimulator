@@ -30,7 +30,7 @@ static func sane(kind: String, d: Variant) -> bool:
 		"riders": return _riders(d)
 		"wrecks": return _list(d, 0, WRECKS) and d.all(_wreck)
 		"train": return _list(d, 5, 8) and num(d[0]) and d[1] in ["freight", "passenger"] and num(d[2]) and absf(d[2]) < 3600.0 and num(d[3]) and absi(int(d[3])) == 1 and Fit.num(d[4], 1, 1e7)
-		"cross": return _list(d, 2, 2) and d[0] is int and Fit.num(d[1], 0.0, 120.0)
+		"cross": return _list(d, 3, 3) and d[0] is int and Fit.num(d[1], 0.0, 120.0) and Fit.whole(d[2], -1, 3)
 		"site": return _list(d, 3, 4) and d[0] is int and packed(d[1]) and (d[2] == null or _list(d[2], 2, 4) and d[2][0] is bool and d[2][1] is bool)
 		"place": return _list(d, 2, 3) and d[0] is String and packed(d[1])
 		"books": return _books(d)

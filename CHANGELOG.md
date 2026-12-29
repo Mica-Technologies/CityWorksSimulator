@@ -50,6 +50,9 @@ What has landed since the fourth pre-release.
 - **Work on STOP signs that flash:** signal technicians now get called to those too. The battery, the solar panel or the flasher
   can fail, the light can go dark, half dark or stay on, and sometimes somebody bumps the post and the sign looks the wrong way.
   The box is up by the panel, so bring the ladder. Drivers stop there whatever the light does
+- **Work on crossings with flashing lights:** seven new calls for signal technicians. A battery, a solar panel or half of the light bar
+  can fail, a button can be dead or stuck, the lights may never stop, or the two sides don't hear each other because one radio is on the
+  wrong channel. There's a lesson about that last one. While a post is dark, fewer drivers stop, so look before you cross
 - **STOP signs that flash:** a few STOP signs where people tend to miss them now have a red light flashing on top, or a ring of
   small lights around the edge. They run on a little solar panel, so they keep going when the power is out. There are sixteen
   in Merrimack and eight in Mesa Quieta

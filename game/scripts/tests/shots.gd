@@ -26,7 +26,7 @@ extends Node
 ## the "walkers".
 ## "crossing": a crossing in the middle of a block by its number, from the seat of a driver "back" meters before it, "dir" 0 or 1, or with
 ## "post" from "off" meters before one of its posts, "turn" degrees round it. "press": its button has just been pressed. With "walkers"
-## the people come to this one. "film" is then so many frames of its lamps as they come, "crop" pixels wide.
+## the people come to this one. "state": what is wrong with the post, and "ladder". "film" is then so many frames of its lamps as they come, "crop" pixels wide.
 ## "stoplight": the STOP sign with lights of that number, from "back" meters before it, or from "eye" to "see" in its post's own space. With "strip" too, as it flashes.
 ## "strollers": people out along the river, after so many seconds of it.
 ## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
@@ -416,6 +416,13 @@ func _ready() -> void:
 		if s.has("crossing"):
 			var w: Crossings.Walk = main.crossings.list[int(s.crossing)]
 			main.crossings.refresh()
+			if s.has("state"):
+				# As SolarPost.state has it, for the post in "post". With "ladder" there is one against it.
+				var e: CrossingEnds.End = w.ends[int(s.get("post", 0))]
+				main.crossings.ends.put(e, s.state)
+				var box: SolarBox = main.crossings.ends.at_hand(e)
+				if s.get("ladder", false):
+					box.lean(box._side(), SolarKit.panel_at(e.post.spec, 0.0).origin)
 			if s.get("press", false):
 				main.crossings.press(w)
 			if s.has("post"):

@@ -25,6 +25,7 @@ const LESSONS := {
 	"pole": ["Pole down", "Making it safe, clearing it and setting a new one.", "pole"],
 	"beacon_power": ["A dark school beacon", "It makes its own power. Panel, battery and controller, with a meter and a ladder.", "sz_battery"],
 	"beacon_clock": ["A school beacon's clock", "An hour off, at both ends of the zone. Reading the controller and setting it right.", "sz_clock"],
+	"rapid": ["A crossing whose posts don't agree", "Two posts that talk by radio, and one on the wrong channel.", "rb_link"],
 	"flasher": ["The flasher over the stop signs", "A light that should blink and doesn't. Finding out why with a meter.", "fl_solid"],
 }
 

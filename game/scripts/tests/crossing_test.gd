@@ -49,6 +49,7 @@ func _ready() -> void:
 	check(crossings.list.size() >= 10, "this map has crossings in the middle of blocks: %d" % crossings.list.size())
 	_lay_out()
 	_lamps()
+	_faults()
 	_drivers()
 	_truck()
 	var tried := {}
@@ -109,7 +110,7 @@ func _lamps() -> void:
 			continue
 		_go_to(w)
 		var what := "%s, %d" % [w.d.street, w.id]
-		var lit := func() -> bool: return w.posts.size() == w.d.posts.size() and w.posts.all(func(p: SolarPost) -> bool: return p.flashing and float(w.lamps.get_shader_parameter("on")) == 1.0)
+		var lit := func() -> bool: return w.posts.size() == w.d.posts.size() and w.posts.all(func(p: SolarPost) -> bool: return p.flashing and float(p._mat.get_shader_parameter("on")) == 1.0)
 		check(not w.posts.is_empty() and w.posts.all(func(p: SolarPost) -> bool: return not p.flashing), "%s: dark until somebody presses" % what)
 		var cost := Vector2i.ZERO         # draws and triangles, but for the shadows
 		for p in w.posts:
@@ -121,7 +122,7 @@ func _lamps() -> void:
 			_told = true
 			print("  %s: %d posts are %d draws and %d triangles" % [what, w.posts.size(), cost.x, cost.y])
 		var told := []
-		crossings.tell = func(id: int, s: float) -> void: told.append([id, s])
+		crossings.tell = func(id: int, s: float, _which: int) -> void: told.append([id, s])
 		crossings.press(w)
 		crossings.tell = Callable()
 		check(lit.call() and told == [[w.id, float(w.d.lasts)]], "%s: all flash at once, and the others are told" % what)
@@ -143,6 +144,71 @@ func _lamps() -> void:
 			w.left = 0.0
 			(p.get_children().filter(func(n: Node) -> bool: return n is Usable)[0] as Usable).act.call()
 			check(w.left == float(w.d.lasts), "%s: a player's press starts them" % what)
+
+
+# ---------------------------------------------------------------- what can go wrong with a post
+
+## Every call: what flashes then, what the technician can do about it, and that nothing is left of it afterwards.
+func _faults() -> void:
+	var all := crossings.ends
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	check(all.list.size() >= 10 and all.list.all(func(e: CrossingEnds.End) -> bool: return e.walk.d.level == "rrfb" and all.find(e.id) == e), "posts a technician can be sent to: %d" % all.list.size())
+	# Which of [the post, another one] flash after a press at [the post, another one].
+	var answers := {"rb_battery": [[0, 0], [0, 1]], "rb_panel": [[0, 0], [0, 1]], "rb_button": [[0, 0], [1, 1]], "rb_link": [[1, 0], [0, 1]], "rb_half": [[1, 1], [1, 1]]}
+	for w: Crossings.Walk in crossings.list.filter(func(q: Crossings.Walk) -> bool: return not q.ends.is_empty()):
+		_go_to(w)
+		var e: CrossingEnds.End = w.ends[0]
+		var what := "%s, %d" % [w.d.street, w.id]
+		var quiet := func() -> void:
+			for q in crossings.list:
+				q.left = 0.0
+				for o in q.ends:
+					o.solo = 0.0
+			crossings.show_walk(w)
+		for kind: String in CrossingJobs.KINDS:
+			var j := {"kind": kind, "site": e, "info": {}}
+			CrossingJobs.inject_into(all, j, rng)
+			check(not e.fine() and not CrossingJobs.mended(e) and e.post.state == e.state, "%s: %s is wrong with it" % [what, kind])
+			check(e.fits(bytes_to_var(var_to_bytes(e.state))), "%s: %s can be told to others" % [what, kind])
+			var four := CrossingJobs.choices(j, rng)
+			check(four.size() == 4 and kind in four and four.all(func(k: String) -> bool: return CrossingJobs.CAUSES.has(k) and CrossingJobs.TELLS.has(k) and four.count(k) == 1), "%s: four causes to choose from: %s" % [kind, four])
+			if answers.has(kind):
+				for at in 2:
+					quiet.call()
+					crossings.press(w, w.ends[at].at)
+					var got := [int(w.posts[0].flashing), int(w.posts[1].flashing)]
+					check(got == answers[kind][at] and w.shows() == (1 in got), "%s: %s, pressed at post %d: %s flash" % [what, kind, at, got])
+			quiet.call()
+			crossings.watch()
+			if kind == "rb_stuck":
+				check(w.posts.all(func(p: SolarPost) -> bool: return p.flashing), "%s: a stuck button sets off all of them" % what)
+			elif kind == "rb_on":
+				check(w.posts[0].flashing and not w.posts[1].flashing, "%s: a switch only its own post" % what)
+			all.put(e, {})
+			quiet.call()
+			crossings.press(w, e.at)
+			check(CrossingJobs.mended(e) and all.changed().is_empty() and w.posts.all(func(p: SolarPost) -> bool: return p.flashing), "%s: %s put right, all flash" % [what, kind])
+			quiet.call()
+		check(not e.fits({"link": e.home()}) and not e.fits({"link": 99}) and not e.fits({"clock": 5}) and not e.fits({"bar": {"in": true, "bad": {"dead": true}}}) and e.fits({"door": true, "bar": {"in": false, "bad": {}}}), "%s: only what can be is let in" % what)
+		# What can be touched.
+		var box := all.at_hand(e)
+		check(box.uses.has("bar") and box.uses.has("button") and not box.uses.has("battery"), "%s: with the door shut the battery is out of reach" % what)
+		e.post.change("door", true)
+		var front: Vector3 = e.post.global_transform.affine_inverse() * (box.uses.battery as Usable).global_position if box.uses.has("battery") else Vector3.ZERO
+		check(front.z < 0.0 and box.uses.has("out1"), "%s: with the door open it is not, and it is in the box" % what)
+		e.post.change("door", null)
+		check(box.uses.has("button") and box.uses.has("bar"), "%s: the button stays when the door is shut" % what)
+		e.post.near(false)
+		check(not e.post.has_node("Case") and not e.post.has_node("Bar"), "%s: with nobody near it is one piece again" % what)
+		# Out of sight it keeps what is wrong with it.
+		all.put(e, {"mode": "ON"})
+		signals.focus = w.at + Vector3(5000, 0, 0)
+		crossings.refresh()
+		check(e.post == null and e.state == {"mode": "ON"}, "%s: it is still broken when it is out of sight" % what)
+		_go_to(w)
+		check(e.post != null and e.post.state == {"mode": "ON"}, "%s: and when one comes back" % what)
+		all.put(e, {})
 
 
 # ---------------------------------------------------------------- the drivers
@@ -256,7 +322,7 @@ func _people(w: Crossings.Walk) -> void:
 	var held := ""
 	var tail := INF                  # how near to the start of a lane the last car stands that waits for this
 	var presses := [0]
-	crossings.tell = func(_id: int, _s: float) -> void: presses[0] += 1
+	crossings.tell = func(_id: int, _s: float, _which: int) -> void: presses[0] += 1
 	for i in SECS * 15:
 		if i % 3 < 2:
 			signals.step()

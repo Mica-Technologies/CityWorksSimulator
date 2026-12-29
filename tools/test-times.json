@@ -287,6 +287,7 @@
 	"walk-signal-flasher": 23,
 	"walk-signal-school": 45,
 	"walk-signal-stop": 30,
+	"walk-signal-crossing": 40,
 	"walk-signal-left": 17,
 	"walk-signal-rail": 25,
 	"warden": 19,

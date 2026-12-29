@@ -445,7 +445,7 @@ func _go(w: Walker, delta: float) -> bool:
 			w.half = _gap(w, true)
 			if not w.half:
 				if w.post.beacon and w.post.left <= 0.0:
-					crossings.press(w.post)      # there is a button on the island as well
+					crossings.press(w.post, w.node.position)      # there is a button on the island as well
 				w.node.stand(delta)
 				return true
 			w.t = 0.0
@@ -487,10 +487,10 @@ func _at_post(w: Walker) -> void:
 	var time := q.left > 0.0 and q.left > float(q.d.lasts) - 6.0      # somebody else has just pressed
 	if q.beacon and w.t > 0.9 and not time and (w.t - w.pressed > 6.0 if w.pressed >= 0.0 else q.left <= 0.0 and q.quiet > Crossings.REST):
 		w.pressed = w.t
-		crossings.press(q)
+		crossings.press(q, w.node.position)
 	if w.t > (2.2 if q.beacon else 1.4) and (not q.beacon or w.pressed >= 0.0 or time) and _gap(w):
 		if w.pressed >= 0.0 and q.left < float(q.d.lasts) - 6.0:
-			crossings.press(q)           # whoever has waited long needs its time from now on
+			crossings.press(q, w.node.position)           # whoever has waited long needs its time from now on
 		w.stage = 2
 		w.k = w.cross + 1
 		w.half = false

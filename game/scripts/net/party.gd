@@ -526,9 +526,10 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			var q: Crossings = game.main.crossings
 			if data[0] >= 0 and data[0] < q.list.size() and q.list[data[0]].beacon:
 				if from == led:
-					q.begin(q.list[data[0]], minf(data[1], q.list[data[0]].d.lasts))
+					q.begin(q.list[data[0]], minf(data[1], q.list[data[0]].d.lasts), data[2])
 				elif led == 0 and from in followers:
-					q.press(q.list[data[0]])
+					var w := q.list[data[0]]
+					q.press(w, w.ends[data[2]].at if data[2] >= 0 and data[2] < w.ends.size() else Vector3.INF)
 		"site": _see_site(data)
 		"place": _see_place(data)
 		"books": _see_books(from, data)
@@ -1292,11 +1293,11 @@ func _train_to(id: int, t: Dictionary) -> void:
 
 ## The lights of a crossing in the middle of a block have begun to flash here, or a button has been pressed where somebody else
 ## runs the streets.
-func crossing(id: int, seconds: float) -> void:
+func crossing(id: int, seconds: float, which: int) -> void:
 	if led:
-		_tell(led, "cross", [id, seconds])
+		_tell(led, "cross", [id, seconds, which])
 	for to: int in followers:
-		_tell(to, "cross", [id, seconds])
+		_tell(to, "cross", [id, seconds, which])
 
 
 ## Where the others are who are on foot.
