@@ -1409,9 +1409,10 @@ func _for_walkers_in(c: Car, l: Lane, s: float) -> float:
 			var i := l.cars.find(c) - 1 if c.link.is_empty() and c.lane == l.id else l.cars.size() - 1
 			while i >= 0 and l.cars[i].s <= q[0]:
 				i -= 1
-			# While a hybrid beacon warns, whoever is still rolling there may well stop.
-			var slow := 6.0 if w.site != null and w.site.ctl.hy != Hybrid.DARK else 2.5
-			if i >= 0 and q[0] - s > -0.3 and l.cars[i].v < slow and l.cars[i].s - l.cars[i].length < q[2] + c.length + GAP:
+			# At a hybrid beacon whoever still rolls there counts as well, with the room they need to stop: one car on the crosswalk
+			# costs those who wait a whole round.
+			var roll: float = 0.0 if w.site == null or i < 0 else l.cars[i].v * l.cars[i].v / 6.0
+			if i >= 0 and q[0] - s > -0.3 and l.cars[i].v < (2.5 if w.site == null else 7.0) and l.cars[i].s - l.cars[i].length + roll < q[2] + c.length + GAP:
 				out = minf(out, maxf(0.0, g))
 			continue
 		# As hard as one brakes for somebody who stands there, or for somebody who is in the road.

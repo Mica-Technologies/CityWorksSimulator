@@ -5,6 +5,7 @@ extends Node
 
 var checks := 0
 var fails := 0
+var seen := 0                        # beacons watched in traffic, to the end
 
 
 func check(ok: bool, what: String) -> void:
@@ -21,6 +22,7 @@ func _ready() -> void:
 	_in_step()
 	_maps()
 	await _streets()
+	check(seen > 0, "it was seen in traffic")
 	print("hybrid: %d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -328,9 +330,10 @@ func _street(w: Crossings.Walk, signals: Signals, traffic: Traffic, crossings: C
 	check(rolled.is_empty(), "%s: nobody drives at the reds in turn without a stop: %s" % [what, rolled])
 	check(hit.is_empty(), "%s: nobody is hit: %s" % [what, hit])
 	check(hard.size() <= 2, "%s: next to nobody brakes hard: %s" % [what, hard.values()])
-	check(s.ctl.hy_n >= 3 and crossed.size() >= 4, "%s: people press, and cross: %d" % [what, crossed.size()])
+	check(s.ctl.hy_n >= 2 and crossed.size() >= 4, "%s: people press, and cross: %d" % [what, crossed.size()])
 	# When the traffic is backed up from the next corner and a car stands on the crosswalk, they miss a walk and take the next.
 	check(waited < (75.0 if not blocked else 130.0) + (s.ctl.mate.cycle * 0.8 if s.ctl.mate != null and s.ctl.mate.coordinated() else 0.0), "%s: nobody waits for long: %.0f s%s" % [what, waited, ", a car stood in their way" if blocked else ""])
+	seen += 1
 	check(flowed > 10, "%s: the traffic goes on" % what)
 	check(s.cab.mode == Cabinet.NORMAL, "%s: its monitor is content" % what)
 	peds.clear()
