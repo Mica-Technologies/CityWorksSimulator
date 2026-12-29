@@ -687,6 +687,93 @@ func _walk_left() -> void:
 	between = Callable()
 
 
+## A new head of the wrong color, and then a wire on the wrong light: the walk-through has both put right.
+func _walk_swap() -> void:
+	for kind: String in HeadSwap.KINDS:
+		var did := {}
+		between = func(step: String) -> bool:
+			var s: SignalSite = game.jobs.active.site
+			var h: int = game.jobs.active.info.hurt.head
+			var st := game.coach.step
+			if step.begins_with("Get the new head") and not did.has("paint"):
+				did.paint = true
+				var want: Dictionary = st.act[3].duplicate()
+				want.body = "gray" if want.body != "gray" else "black"
+				# Asked for at the bins, on the page that a head has there.
+				game.windows.show_("bins")
+				ok(game.windows._ask_head(st.act[2]) and game.windows.open_ == "head", "the truck asks what kind of head")
+				game.windows._spec = want
+				game.windows.show_("head")
+				if GameState.args.has("pics"):
+					await pic("ask_%s" % kind)
+				for b: Button in game.windows.find_children("*", "Button", true, false):
+					if b.text == "Take it" and not b.is_queued_for_deletion():
+						b.pressed.emit()
+						break
+				game.windows.close()
+				ok(Kit.in_hand() == st.act[2] and Kit.carried[Kit.chosen].spec == want, "%s: it comes as it was asked for: %s" % [kind, Kit.carried])
+				# Up it goes, as if nobody had looked.
+				HeadSwap.unwire(s, h)
+				HeadSwap.lower(s, h)
+				HeadSwap.hang(s, h, HeadSwap.clean(Kit.draw(st.act[2]).spec, want.type))
+				GameState.remake.emit(s)
+				return true
+			if step.begins_with("Join the") and not did.has("wire"):
+				did.wire = true
+				HeadSwap.next_wire(s, h)
+			if step.begins_with("Pick the") and not did.has("crossed"):
+				did.crossed = true
+				await _obey({"act": ["hold", st.act[1]]})
+				return true
+			if step.begins_with("Take the") and "wire off again" in step:
+				did.off = true
+			if step.begins_with("Unbolt"):
+				did.down = true
+			return false
+		await _follow(kind, "")
+		ok(did.has("off") and did.has("down") and did.has("crossed"), "%s: it was wrong twice, and put right: %s" % [kind, did])
+	between = Callable()
+
+
+## New arrows in lanes that nobody drives in: they are called for from the controller, and it goes back to how it was.
+func _walk_quiet() -> void:
+	var did := {}
+	var was := []
+	between = func(step: String) -> bool:
+		var s: SignalSite = game.jobs.active.site
+		for d: Dictionary in s.ctl.detectors if was.is_empty() else []:
+			if int(d.phase) % 2:
+				was.append([d, d.delay])
+				d.delay = 1e6
+		if "on MIN RECALL" in step:
+			did.on = true
+		if "off MIN RECALL" in step:
+			did.off = true
+		return false
+	await _follow("relamp_all", "nema_p")
+	between = Callable()
+	for q: Array in was:
+		q[0].delay = q[1]
+	ok(did.has("on") and did.has("off"), "recall was needed, and came off again: %s" % did)
+	# A lane whose loop was given up on in an earlier call keeps its recall.
+	var deaf := [0]
+	between = func(_step: String) -> bool:
+		var s: SignalSite = game.jobs.active.site
+		if deaf[0] == 0:
+			for i: int in game.jobs.active.info.lamps:
+				var ph := Coach._phase_of(s, i)
+				for d: Dictionary in s.ctl.detectors:
+					if deaf[0] == 0 and int(d.phase) == ph and not s.ctl.prog.recall[ph]:
+						d.failed = true
+						d.open_loop = true
+						s.ctl.prog.recall[ph] = true
+						deaf[0] = ph
+		return false
+	await _follow("relamp", "nema_p")
+	between = Callable()
+	ok(deaf[0] > 0, "there was a lane with a broken loop: %d" % deaf[0])
+
+
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
 func _walk_bike() -> void:
 	for id: int in [117, 71]:
@@ -978,6 +1065,10 @@ func _follow(kind: String, want: String) -> void:
 		if same > {"wait": 130, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
 			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
+			for i: int in game.jobs.active.info.get("lamps", []):
+				if not game.jobs.active.info.get("seen", {}).has(i):
+					var l: Dictionary = s.lamps[i]
+					print("      never lit: %s of %s, calls %s, walks called %s, green %s" % [l, s.d.heads[l.head].type if l.head >= 0 else "a walk signal with button %s" % s.d.peds[-1 - l.head].get("button", false), s.ctl.call, s.ctl.ped_call, s.ctl.phase])
 			break
 		if st.act[0] == "report":
 			break
@@ -1015,7 +1106,7 @@ func _obey(st: Dictionary) -> void:
 		"key": game.signals.cabs[game.jobs.active.site.id].panel.key(id.get_slice("/", 1))
 		"fetch":
 			if st.act.size() > 2:
-				ok(Kit.load_up(st.act[2]), "takes a %s" % st.act[2])
+				ok(Kit.load_up(st.act[2], st.act[3] if st.act.size() > 3 else {}), "takes a %s" % st.act[2])
 			else:
 				Kit.put_back(0)
 		"cones":
@@ -1057,7 +1148,7 @@ func _obey(st: Dictionary) -> void:
 			else:
 				# An order has nothing that is dead before it begins: there it is the next bulb.
 				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
-				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
+				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else j.info.hurt.head if j.kind == "head" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
 				var q: Array = j.site.d.heads[hi].h
 				h = Vector3(q[0], 0, q[1])
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0

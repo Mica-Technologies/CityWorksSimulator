@@ -54,7 +54,7 @@ func _ready() -> void:
 	GameState.dressed.connect(func() -> void:
 		_dress()
 		# What is open is drawn again in its new colours. A result or a question keeps the old ones until it closes.
-		if open_ in ["tablet", "bins", "food", "shelf", "bag", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
+		if open_ in ["tablet", "bins", "head", "food", "shelf", "bag", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
 			show_.call_deferred(open_))
 
 
@@ -132,7 +132,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not esc or open_ == "wait":
 			return
 		show_("title")
-	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "food", "shelf", "bag", "paper", "panel", "detector"]):
+	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "head", "food", "shelf", "bag", "paper", "panel", "detector"]):
 		if open_ == "settings":
 			show_(_was)
 		else:
@@ -173,6 +173,7 @@ func show_(what: String) -> void:
 	match what:
 		"tablet": _tablet()
 		"bins": _bins()
+		"head": _new_head()
 		"bag": BikePage.fill(self, _panel("Supply bag", 980, 640))
 		"food": _food()
 		"shelf": game.shop_day.shelves(self)
@@ -510,6 +511,8 @@ func _order(row: HBoxContainer, k: String, from := "bins") -> void:
 	if from != "bins":
 		return
 	var take := _button("Take", func() -> void:
+		if _ask_head(k):
+			return
 		if not Kit.load_up(k):
 			GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 		show_("bins"))
@@ -950,6 +953,8 @@ func _bins() -> void:
 			continue
 		var take := _button("Take" if Kit.stock[k] > 0 else "Order", func() -> void:
 			if Kit.stock[k] > 0:
+				if _ask_head(k):
+					return
 				if not Kit.load_up(k):
 					GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 			else:
@@ -972,6 +977,47 @@ func _bins() -> void:
 			Kit.put_back(i)
 			show_("bins")))
 		right.add_child(row)
+
+
+var _head := ""                     # the sort of signal head that is being asked for
+var _spec := {}                     # and how it is to be
+
+## A signal head comes in many kinds, so the truck asks which.
+func _ask_head(k: String) -> bool:
+	var type := HeadSwap.type_of(k)
+	if type == "":
+		return false
+	_head = k
+	_spec = HeadSwap.clean(_spec, type)
+	show_("head")
+	return true
+
+
+func _new_head() -> void:
+	var v := _panel(Kit.PARTS[_head][0], 760, 0)
+	v.add_child(_words("It has to look like the others at the signal and fit the bracket that's up there.", 17, UI.MUTED))
+	var job := game.jobs.active
+	if game.crew == null and not job.is_empty():
+		for d: Array in job.deeds:
+			if d[0] == "noted":
+				v.add_child(_words("You wrote down: %s." % d[1], 18))
+				break
+	for q: Array in [["Housing", "body", HeadSwap.PAINTS], ["Backplate", "plate", HeadSwap.PLATES], ["Bracket", "mount", HeadSwap.MOUNTS]]:
+		if _head == HeadSwap.PARTS.ped and q[1] != "body":
+			continue
+		v.add_child(UI.label(q[0], 20, UI.TEXT, true))
+		var names: Dictionary = q[2]
+		v.add_child(_tabs(names.values(), names[_spec[q[1]]], func(t: String) -> void:
+			_spec[q[1]] = names.find_key(t)
+			show_("head")))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	foot.add_child(_button("Take it", func() -> void:
+		if not Kit.load_up(_head, _spec):
+			GameState.toast.emit("Your hands are full. Put something back first.", "warn")
+		show_("bins")))
+	foot.add_child(_button("Back", func() -> void: show_("bins")))
+	v.add_child(foot)
 
 
 # ---------------------------------------------------------------- the papers in the door
