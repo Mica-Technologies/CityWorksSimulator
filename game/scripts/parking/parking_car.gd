@@ -98,7 +98,7 @@ func switch_lights() -> void:
 
 
 func hints() -> Array:
-	return [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"]]
+	return [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("handbrake"), "handbrake"], [Keys.title("use"), "get out"]]
 
 
 ## It carries no cones.

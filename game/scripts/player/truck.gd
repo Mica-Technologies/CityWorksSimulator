@@ -27,6 +27,9 @@ var dials: DashDials = null          # its speedometer and fuel gauge
 var cab: CabKit = null               # its inside, while somebody sits there
 var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
+static var wet := 0.0                 # the street, from 0 to 1: see SkyDome
+var foot := Footing.new()           # what the ground under it does to it
+var skid := Slide.new()             # what it does when the back wheels let go
 var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
 var raised := false
 var left_behind := Callable()          # whether the crew came here by bicycle, without the truck
@@ -275,6 +278,35 @@ func _needs() -> float:
 	return _shape.size.z / 2.0 + 1.0 if _shape else 5.5
 
 
+## How readily its tail steps out, from 0 for a loaded garbage truck to 1.
+func lightness() -> float:
+	return {"police": 1.0, "crew": 1.0, "parking": 0.95, "service": 0.75, "ambulance": 0.6, "bucket": 0.4}.get(kind, 0.15)
+
+
+## From its middle to either end.
+## Its top speed on a street, metres a second.
+func flat_out() -> float:
+	return 25.0
+
+
+## Where its four corners stand.
+func wheels_at() -> Array[Vector3]:
+	var f := global_basis.z * half_long() * 0.6
+	var s := global_basis.x * 0.95
+	var o := global_position
+	return [o - f + s, o - f - s, o + f + s, o + f - s]
+
+
+## What the ground makes of this step, in which the speed was `was` before.
+func _ground_says(delta: float, was: float) -> void:
+	foot.look(delta, world, lightness(), speed)
+	speed = foot.slowed(delta, was, speed, flat_out())
+
+
+func half_long() -> float:
+	return _shape.size.z / 2.0 if _shape else 3.4
+
+
 ## Why it cannot be set down on another spot just now, or nothing: what is out or up, or half way onto it.
 func stays() -> String:
 	if raised:
@@ -306,6 +338,8 @@ func put(at: Vector3, heading: Vector3) -> void:
 	global_position = at
 	_basis_y = atan2(-heading.x, -heading.z)
 	speed = 0.0
+	skid.stop()
+	foot.rest()
 	_settle(1.0)
 
 
@@ -395,6 +429,11 @@ func _free(at: Vector3) -> bool:
 	return true
 
 
+func _init() -> void:
+	skid.car = self
+	foot.car = self
+
+
 func _physics_process(delta: float) -> void:
 	var gas := 0.0
 	var turn := 0.0
@@ -411,6 +450,7 @@ func _physics_process(delta: float) -> void:
 func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if driver == null and absf(speed) < 0.01:
 		return
+	var first := speed
 	if brake:
 		speed = move_toward(speed, 0.0, delta * 9.0 * tread)
 	elif gas != 0.0 and signf(gas) != signf(speed) and absf(speed) > 0.4:
@@ -421,10 +461,12 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			speed = move_toward(speed, gas * top, delta * 3.4 * (1.0 - 0.75 * clampf(absf(speed) / top, 0.0, 1.0)))
 		else:
 			speed = move_toward(speed, 0.0, delta * 1.1)
+	_ground_says(delta, first)
 	steer = move_toward(steer, turn * lerpf(0.58, 0.07, clampf(absf(speed) / 24.0, 0.0, 1.0)), delta * (1.1 if turn != 0.0 else 1.9))
-	_basis_y += speed / BASE * tan(steer) * delta
+	var yaw := foot.turned(speed / BASE * tan(steer), speed)
+	_basis_y += yaw * delta + skid.step(delta, gas, turn, yaw)
 	_settle(minf(1.0, delta * 9.0))
-	velocity = -global_basis.z * speed
+	velocity = -global_basis.z * speed + global_basis.x * skid.side
 	velocity.y = 0.0
 	var was := global_position
 	if speed != 0.0:
@@ -436,6 +478,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			GameState.toast.emit("You hit something.", "warn")
 			GameState.deed.emit("bump", null, speed)
 		speed *= 0.2
+		skid.stop()
 	_engine.pitch_scale = 0.75 + absf(speed) / 17.0
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3)
 	_view.set_instance_custom_data(0, Color(1.0 if GameState.night > 0.1 else 0.0, 1.0 if brake or speed == 0.0 else 0.0, 1.0 if turn > 0.1 else 0.0, 1.0 if turn < -0.1 else 0.0))
@@ -456,7 +499,8 @@ func _settle(k: float) -> void:
 	var ahead := Vector3(0, (a + b - c - d) / 2.0, 0) + f * 2.0
 	var side := Vector3(0, (a - b + c - d) / 2.0, 0) + s * 2.0
 	var up := side.cross(ahead).normalized()
-	_tilt = Basis.looking_at(ahead.normalized(), up)
+	_tilt = foot.shake(Basis.looking_at(ahead.normalized(), up))
+	_y += foot.up * k
 	global_basis = global_basis.orthonormalized().slerp(_tilt, k) if k < 1.0 else _tilt
 	global_position.y = _y
 

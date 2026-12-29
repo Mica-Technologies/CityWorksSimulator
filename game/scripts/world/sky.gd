@@ -180,6 +180,7 @@ func _process(delta: float) -> void:
 	var goal := 1.0 if weather >= RAIN else (maxf(slush, 0.55) if drizzling() else slush)
 	wetness = move_toward(wetness, goal, delta * (0.05 if goal > wetness else 0.012))
 	RenderingServer.global_shader_parameter_set("wet", wetness)
+	Truck.wet = wetness
 	if absf(hour - _shown.x) > 0.02 or _shown.y != _kind() or absf(snowing - _snow_shown) > 0.05:
 		refresh()
 	var cam := get_viewport().get_camera_3d()

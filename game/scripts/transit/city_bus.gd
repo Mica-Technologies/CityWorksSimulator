@@ -339,6 +339,10 @@ func stays() -> String:
 	return "Somebody's at the bike rack in front of you. Wait until they're clear." if sys.at_rack else ""
 
 
+func lightness() -> float:
+	return 0.05
+
+
 func held_still() -> bool:
 	return dry or sys.held() != ""
 
@@ -367,6 +371,10 @@ func get_out() -> void:
 	var look := global_basis.x
 	pl.face(atan2(-look.x, -look.z))
 	_engine.stop()
+
+
+func flat_out() -> float:
+	return sys.top()
 
 
 func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
@@ -408,13 +416,14 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if (brake or pedal > 0.0) and speed == 0.0 and before != 0.0:
 		play("hiss", -10.0, 1.3)
 		sys.use_air(3.0)
+	_ground_says(delta, before)
 	steer = move_toward(steer, turn * lerpf(0.78, 0.06, clampf(absf(speed) / 18.0, 0.0, 1.0)), delta * (0.80 if turn != 0.0 else 1.4))
-	var yaw := speed / _base * tan(steer)
-	_basis_y += yaw * delta
+	var yaw := foot.turned(speed / _base * tan(steer), speed)
+	_basis_y += yaw * delta + skid.step(delta, gas, turn, yaw)
 	# It turns about its back axle: the nose swings wide and the tail the other way.
 	var slip := yaw * float(rig.q.rear)
 	_settle(minf(1.0, delta * 9.0))
-	velocity = -global_basis.z * speed - global_basis.x * slip
+	velocity = -global_basis.z * speed - global_basis.x * (slip - skid.side)
 	velocity.y = 0.0
 	var was := global_position
 	if speed != 0.0:
@@ -429,8 +438,12 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			play("thud", 2.0, 0.8)
 			jolted.emit("hit", 8.0)
 		speed *= 0.2
+		skid.stop()
 		before = speed
-	_feel(delta, (speed - before) / maxf(delta, 0.001), speed * yaw)
+	if foot.told:
+		foot.told = false
+		jolted.emit("rough", 0.5)
+	_feel(delta, (speed - before) / maxf(delta, 0.001), speed * (yaw + skid.turns))
 	_spin -= speed * delta / TrashModels.TYRE
 	for w in rig.wheels:
 		w.rotation.y = steer if w.get_meta("front") else 0.0
@@ -476,7 +489,8 @@ func _settle(k: float) -> void:
 	_y = lerpf(o.y, lerpf(front, back, -f0 / (f1 - f0)), k)
 	var ahead := yaw * Vector3(0, 0, f0 - f1) + Vector3(0, front - back, 0)
 	var side := yaw * Vector3(2.2, 0, 0) + Vector3(0, (a - b + c - d) / 2.0, 0)
-	_tilt = Basis.looking_at(ahead.normalized(), side.cross(ahead).normalized())
+	_tilt = foot.shake(Basis.looking_at(ahead.normalized(), side.cross(ahead).normalized()))
+	_y += foot.up * k
 	global_basis = global_basis.orthonormalized().slerp(_tilt, k) if k < 1.0 else _tilt
 	global_position.y = _y
 

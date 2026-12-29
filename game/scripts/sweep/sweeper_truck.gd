@@ -463,6 +463,10 @@ func stays() -> String:
 	return "The hopper is up. Bring it down first." if tip or _lean > 0.02 else ""
 
 
+func lightness() -> float:
+	return 0.12
+
+
 func held_still() -> bool:
 	return dry or _lean > 0.02
 

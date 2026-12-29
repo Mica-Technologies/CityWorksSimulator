@@ -198,6 +198,8 @@ func _graphics() -> void:
 func _game() -> void:
 	_pick("Help", "Shows part names, the keys that work them, and hints. With it off, you work from the drawings, like on the real job.", "help", ["None", "Names and keys", "Names, hints and faults"])
 	_tick("Walk me through every call", "Tells you what to do next and why. {coach} turns it on or off during a call.", "walk")
+	_tick("Sliding", "The handbrake ({handbrake}) makes the back end step out. Steer the other way to catch it. With this off, it only slows you down.", "sliding")
+	_tick("Rough ground", "Off the pavement you go slower, take longer to stop and get shaken about. With this off, a lawn drives like a street.", "rough_ground")
 	_slide("Traffic", "How many cars are on the roads. Fewer cars are easier on the processor.", "traffic_density", 0.3, 1.6, 0.1, "%")
 	_pick("Crashes", "How often drivers make mistakes.", "crashes", ["None", "Rare", "Now and then", "Often"])
 	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. Running low slows you down but never stops you. Realistic wears you out twice as fast as Relaxed, and you notice it more.", "needs", ["Off", "Relaxed", "Realistic"])

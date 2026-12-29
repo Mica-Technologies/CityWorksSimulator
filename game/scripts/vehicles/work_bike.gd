@@ -24,6 +24,7 @@ var speed := 0.0
 var steer := 0.0                    # the bars, left positive
 var lean := 0.0                     # over to the right, positive
 var rider: Player = null
+var foot := Footing.new()             # what the ground does to it: grass is slow and wobbly
 var floor_at := Callable()          # (place, height without any, from how high) -> height of the ground there
 var traffic: Traffic
 var view: Bicycle
@@ -50,6 +51,7 @@ func _ready() -> void:
 	cs.shape = b
 	cs.position.y = 0.93
 	add_child(cs)
+	foot.car = self
 	view = Bicycle.of_work()
 	add_child(view)
 	view.park()
@@ -130,12 +132,15 @@ func _physics_process(delta: float) -> void:
 
 ## A moment's riding. `turn` is -1 to 1, left positive.
 func drive(delta: float, push: float, turn: float, brake := false, hard := false) -> void:
+	var first := speed
 	speed = pace(speed, push, hard, brake, grade, delta)
+	foot.look(delta, floor_at.get_object() as World if floor_at.is_valid() else null, 0.8, speed * 1.8)
+	speed = foot.slowed(delta, first, speed, 8.8 if hard else 6.5)
 	_push = push > 0.0
 	var most := most_steer(speed)
 	steer = move_toward(clampf(steer, -most, most), turn * most, delta * maxf(most * (3.0 if turn != 0.0 else 4.5), 0.10))
-	_yaw += speed / WHEELS * tan(steer) * delta
-	lean = lerpf(lean, lean_of(speed, steer), minf(1.0, delta * 8.0))
+	_yaw += (speed / WHEELS * tan(steer) + (foot.side * 4.0 if foot.on else 0.0)) * delta
+	lean = lerpf(lean, lean_of(speed, steer) + foot.side * 1.5, minf(1.0, delta * 8.0))
 	var way := Vector3(-sin(_yaw), 0, -cos(_yaw)) * (1.0 if speed >= 0.0 else -1.0)
 	if speed != 0.0 and _ledge(way):
 		_stopped_by()
@@ -208,6 +213,11 @@ func settle(k: float) -> void:
 	global_basis = global_basis.orthonormalized().slerp(to, k) if k < 1.0 else to
 	# Turning is not a matter of taste: only the pitch is smoothed.
 	rotation.y = _yaw
+
+
+func wheels_at() -> Array[Vector3]:
+	var f := global_basis.z * WHEELS * 0.5
+	return [global_position - f, global_position + f]
 
 
 func _g(p: Vector3) -> float:
