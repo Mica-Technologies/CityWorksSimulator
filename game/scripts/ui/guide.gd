@@ -233,6 +233,7 @@ The timing sheet in the door pouch has the approved values."""],
 - Old signals still have bulbs behind ribbed glass. An LED module takes the place of the bulb, the mirror and the lens, in the same door and on the same two wires. Sometimes there's a work order to change a head or a whole signal. The modules for it are on the truck, and what you've changed stays changed.
 - After a change like that, watch every new light come on once and read the monitor.
 - A torn visor, a cracked lens or a housing that hangs loose means a new head. Write down what the old one is before you go to the truck: its lights, the color of the housing, the backplate and the bracket.
+- A yellow reflective border around a backplate lights up in headlights, so drivers find the signal at night and when it's dark in a power failure. The Manual lets it be one to three inches wide. On a work order for borders, wipe each plate first, or the strips peel off. Afterwards shine your light on them from the ground.
 - To change a head, put SIGNALS on FLASH and lift its field wires in the cabinet. Then take its wires off, unbolt it and lower it. Hang the new one, join each wire to its own light, aim it and tighten the bolts.
 - The cabinet can't tell when two wires at a head are crossed. The voltage is right and the color is wrong, so go and look from the lane before you leave.
 - A broken walk signal is the same work from the sidewalk, with no bucket.

@@ -868,6 +868,8 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 				GameState.truck.fall_short(head_at[hi])
 	if not rides and _swap_use(root, u, hi, frame, name_):
 		return
+	if not rides and _strip_use(u, hi, name_):
+		return
 	if absf(site.turned.get(hi, 0.0)) > 0.01:
 		u.label = name_ + ", turned out of line"
 		u.second_hint = func() -> String: return "Aim it again" if not GameState.player.perch.is_empty() else ""
@@ -889,6 +891,62 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 		m.reach = 2.2 if not rides else 2.8
 		m.fallback = u
 		_module(m, i)
+
+
+## The plate of a head that is to get its reflective border. False where nothing is left to do up there.
+func _strip_use(u: Usable, h: int, name_: String) -> bool:
+	var st := Strips.at(site, h)
+	if st < 0 or st == Strips.SEEN:
+		return false
+	var up := func() -> bool: return not GameState.player.perch.is_empty()
+	u.label = name_ + ", " + Strips.label(site, h)
+	u.hold = 1.2 if st != Strips.CLEAN else 2.5
+	if st == Strips.ON:
+		u.second_hint = func() -> String: return "" if up.call() else "Shine your light on the border"
+		u.second = func() -> void:
+			if up.call():
+				return
+			GameState.player.light(true)
+			Strips.shine(site, h)
+			GameState.deed.emit("shone", site, h)
+			GameState.toast.emit("It shines back bright and even, all the way around.", "good")
+			GameState.remake.emit(site)
+		return false
+	# The edge of the plate is what one points at. The lenses would be in the way.
+	(u.get_child(0) as CollisionShape3D).shape.size += Vector3(0.25, 0.1, 0.0)
+	var raise := u.act
+	u.hint = func() -> String: return GameState.truck.up_hint(head_at[h]) if not up.call() else ("Put the strips on as it is" if st == Strips.TODO else "")
+	u.act = func() -> void:
+		if not up.call():
+			raise.call()
+		elif st == Strips.TODO:
+			_lay(u, h)
+	u.second_hint = func() -> String: return ["Wipe the plate clean", "Put the yellow strips on, all four sides", "Press the strips down and close the corners", "Pull the strips off again"][st] if up.call() else ""
+	u.second = func() -> void:
+		if not up.call():
+			return
+		if st == Strips.CLEAN:
+			_lay(u, h)
+			return
+		GameState.deed.emit("strip", site, h)
+		Strips.work(site, h)
+		GameState.toast.emit(["Clean and dry. The strips will stick now.", "", "Straight, flat and closed at the corners.", "They're off. This time, wipe the plate first."][st], "info" if st != Strips.LAID else "good")
+		_noise("wrench", u.global_position)
+		GameState.remake.emit(site)
+	return true
+
+
+func _lay(u: Usable, h: int) -> void:
+	var got := Kit.draw(Strips.PART)
+	if got.is_empty():
+		GameState.toast.emit("You need a set of strips from the truck.", "warn")
+		return
+	Strips.lay(site, h)
+	GameState.deed.emit("fitted", site, [Strips.PART, Kit.PARTS[Strips.PART][0], got])
+	if Strips.at(site, h) == Strips.LOOSE:
+		GameState.toast.emit("They won't stick to the dirt. One is peeling off already.", "warn")
+	_noise("unplug", u.global_position)
+	GameState.remake.emit(site)
 
 
 ## A head that is broken, off its bracket or new and not done yet: what the next hand on it does. False where it is like any

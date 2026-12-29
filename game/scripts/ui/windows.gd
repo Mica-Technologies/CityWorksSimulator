@@ -828,7 +828,11 @@ func _file() -> void:
 	if _cause == "":
 		GameState.toast.emit("Pick the cause first.", "warn")
 		return
+	var upgrade: bool = game.jobs.active.get("info", {}).has("plates")
+	if upgrade:
+		game.album.end(game.signals.views.get(game.jobs.active.site.id))
 	var r := game.jobs.close(_cause)
+	r.pictures = upgrade
 	_choices = []
 	r.kind = kind
 	r.lesson = lesson
@@ -843,6 +847,17 @@ func _result(r: Dictionary) -> void:
 	v.add_child(UI.stars(r.stars, r.total))
 	var foot := v
 	v = _scroll_if_long(v)
+	if r.get("pictures", false) and game.album.before and game.album.after:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		for q: Array in [["Before", game.album.before], ["After", game.album.after]]:
+			var col := VBoxContainer.new()
+			var pic := TextureRect.new()
+			pic.texture = q[1]
+			col.add_child(pic)
+			col.add_child(UI.label(q[0], 15, UI.MUTED))
+			row.add_child(col)
+		v.add_child(row)
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
 	if SignalGear.tell(r.kind) != "":

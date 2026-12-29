@@ -45,6 +45,7 @@ var catch_up := 0
 var leds := {}                      # lamps that were bulbs and have been changed for LEDs
 var broken := {}                    # heads that are broken or being taken down, see HeadSwap: {what, part, stage}
 var fresh := {}                     # and new ones that have been hung since: {type, body, plate, off, wires}
+var strips := {}                    # plain backplates that get a reflective border, see Strips
 var losing := {}                    # a lamp whose LEDs have begun to go, and nobody has been asked about yet -> how many, 1 to 5
 var filed := {}                     # pattern number -> the plan a timing study put on file
 var dusty := true                   # the filter in the door wants changing

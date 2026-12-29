@@ -72,6 +72,7 @@ func _ready() -> void:
 		_reports(jobs, signals)
 		_orders(jobs, signals)
 		_swaps(jobs, signals)
+		_strips(signals, jobs)
 		_left(jobs, signals)
 		_button_wires(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
@@ -514,7 +515,7 @@ func _part_dark(s: SignalSite) -> bool:
 ## The orders to change bulbs for LEDs: what goes on the truck, what counts as done, what the report says, and what is
 ## left of it when somebody gives up halfway.
 func _orders(jobs: Jobs, signals: Signals) -> void:
-	for kind: String in Jobs.ORDERS:
+	for kind: String in ["relamp", "relamp_all"]:
 		var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))
 		ok(list.size() > 5, "%s suits %d signals" % [kind, list.size()])
 		var rows := list.map(func(q: SignalSite) -> Array:
@@ -587,6 +588,80 @@ func _swap(s: SignalSite, h: int, q: Dictionary) -> void:
 
 
 ## A broken head of every sort and mount: what does not fit is refused, what is wrong is told, and the right one stays.
+## A border goes on in steps, stays for good, and never makes a signal anything but what the Manual lets it be.
+func _strips(signals: Signals, jobs: Jobs) -> void:
+	ok(Hardware.STRIP >= 1.0 and Hardware.STRIP <= 3.0, "a border is one to three inches wide")
+	var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("borders", q))
+	ok(list.any(func(q: SignalSite) -> bool: return q.d.style == "span") and list.any(func(q: SignalSite) -> bool: return q.d.style != "span"), "%d signals can get borders, on wires and on arms" % list.size())
+	for span: bool in [false, true]:
+		var s: SignalSite = list.filter(func(q: SignalSite) -> bool: return (q.d.style == "span") == span)[0]
+		var name_ := "borders at %s" % s.d.name
+		jobs.active = {}
+		jobs.take(jobs.make("borders", s))
+		var j := jobs.active
+		var l: Array = j.info.plates
+		var h: int = l[0]
+		ok(l == Strips.bare(s) and not l.is_empty() and Strips.plate(s, h, "plain") == "plain", "%s: %d plates to do" % [name_, l.size()])
+		Strips.lay(s, h)
+		ok(Strips.at(s, h) == Strips.LOOSE and Strips.plate(s, h, "plain") == "loose", "%s: on a dirty plate they come off" % name_)
+		Strips.work(s, h)
+		Strips.work(s, h)
+		Strips.lay(s, h)
+		ok(Strips.plate(s, h, "plain") == "laid" and not Strips.done(s, h) and HeadSwap.right(s, h).plate == "plain", "%s: on, and not pressed down" % name_)
+		var st: Dictionary = bytes_to_var(var_to_bytes(Share.site(s)))
+		var twin := SignalSite.new(s.d, 36000.0)
+		Fit.why = ""
+		ok(Fit.site(twin, st) and Share.into_site(twin, st) and twin.strips == s.strips, "%s: others see it half done: %s" % [name_, Fit.why])
+		st.site.strips = {150: 1, h: 9, l[1]: 2}
+		Share.into_site(twin, st)
+		ok(twin.strips == {l[1]: 2}, "%s: what cannot be is passed over: %s" % [name_, twin.strips])
+		Strips.work(s, h)
+		ok(Strips.plate(s, h, "plain") == "border" and HeadSwap.right(s, h).plate == "border" and not jobs.mended(j), "%s: one is done" % name_)
+		ok(s.cab.healthy() and s.dead_lamps().is_empty(), "%s: the signal has been running all the while" % name_)
+		# Given up halfway: what is done stays, and the order comes back for the rest.
+		Strips.work(s, l[1])
+		jobs.give_up()
+		ok(s.strips == {h: Strips.SEEN} and Strips.bare(s).size() == l.size() - 1, "%s: what was done stays: %s" % [name_, s.strips])
+		var back := SignalSite.new(s.d, 36000.0)
+		Strips.put_up(back, JSON.parse_string(JSON.stringify(Strips.kept(s))) + [999, -1, "x", null])
+		ok(back.strips == s.strips, "%s: also after a save" % name_)
+		# A new head has to have the border that the old one got.
+		HeadSwap.put_up(s, [h, l[1]])
+		ok(s.fresh[h].plate == "border" and s.fresh[l[1]].plate == "plain", "%s: a new head has the plate that was there" % name_)
+		for k: int in l:
+			s.strips[k] = Strips.LAID if not Strips.done(s, k) else Strips.SEEN
+			Strips.work(s, k)
+		ok(not Jobs.suits("borders", s) and HeadSwap.wrong(s, l[1]).is_empty() and s.fresh[l[1]].plate == "border", "%s: never the same signal twice" % name_)
+		s.strips.clear()
+		s.fresh.clear()
+		s.leds.clear()
+		# The whole order, with one set of strips spoiled: the shop pays for its own, and you for that one.
+		jobs.heal(s)
+		_run(s, 600)
+		Kit.reset()
+		var had: int = Kit.stock[Strips.PART]
+		jobs.take(jobs.make("borders", s))
+		for n in l.size() + 1:
+			Kit.load_up(Strips.PART)
+			jobs.active.deeds.append(["fitted", [Strips.PART, "", Kit.draw(Strips.PART)]])
+		for k: int in l:
+			s.strips[k] = Strips.ON
+		s.awake = true
+		for k in 600:
+			s.tick()
+			jobs._process(0.1)
+		ok(jobs.ready_to_close() and jobs.checks().any(func(q: Array) -> bool: return "shine back, 0" in q[0] and not q[1]), "%s: done, but nobody has looked at it with a light: %s" % [name_, jobs.checks()])
+		for k: int in l:
+			Strips.shine(s, k)
+		jobs.practice = true
+		var r := jobs.close("borders")
+		jobs.practice = false
+		ok(r.total >= 95 and is_equal_approx(r.parts, Kit.PARTS[Strips.PART][1]) and int(Kit.stock[Strips.PART]) == had - 1, "%s: %d points, %.0f dollars of parts, %d sets left of %d" % [name_, r.total, r.parts, Kit.stock[Strips.PART], had])
+		s.awake = false
+		s.strips.clear()
+	jobs.active = {}
+
+
 func _swaps(jobs: Jobs, signals: Signals) -> void:
 	var sorts := {}
 	for s in signals.sites:
@@ -718,6 +793,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
+		"borders": return s.cab.healthy() and s.strips.values().has(Strips.TODO)
 		"relamp", "relamp_all": return s.cab.healthy() and s.dead_lamps().is_empty() and not LampKind.bulbs(s).is_empty()
 		"led_part": return _part_dark(s)
 		"walk_half":
@@ -808,6 +884,9 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 		"relamp", "relamp_all":
 			for i: int in j.info.lamps:
 				s.leds[i] = true
+		"borders":
+			for h: int in j.info.plates:
+				s.strips[h] = Strips.ON
 		"flasher": c.flasher.bad = {}
 		"turned": s.turned.clear()
 		"head", "walk_head":

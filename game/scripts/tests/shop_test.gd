@@ -155,6 +155,22 @@ func _heads_kept(c: Career) -> void:
 		c.unpack(kept)
 		ok(s.fresh.is_empty(), "%s: a file without them opens too" % kind)
 	k.free()
+	# So does a border, and the new head that hangs in one.
+	var t: SignalSite = c.district.filter(func(q: SignalSite) -> bool: return Jobs.suits("borders", q)).front()
+	ok(t != null, "the shop has a signal with plain backplates")
+	if t:
+		var h: int = Strips.bare(t)[0]
+		t.strips[h] = Strips.SEEN
+		HeadSwap.put_up(t, [h])
+		var file: Dictionary = JSON.parse_string(JSON.stringify(c.pack()))
+		t.strips.clear()
+		t.fresh.clear()
+		c.unpack(file)
+		ok(t.strips == {h: Strips.SEEN} and t.fresh[h].plate == "border", "a border comes back from the file: %s %s" % [t.strips, t.fresh])
+		file.erase("strips")
+		file.erase("heads")
+		c.unpack(file)
+		ok(t.strips.is_empty() and t.fresh.is_empty(), "and a file without one opens too")
 
 
 ## A module that has begun to lose its LEDs shows it, more of it every day and after a save as well, until it is changed.

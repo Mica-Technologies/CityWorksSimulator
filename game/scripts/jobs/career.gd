@@ -356,7 +356,7 @@ func _to(at: float) -> void:
 # ---------------------------------------------------------------- between sessions
 
 func pack() -> Dictionary:
-	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit(), "heads": hung(), "night": night, "turned_in": turned_in}
+	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit(), "heads": hung(), "strips": taped(), "night": night, "turned_in": turned_in}
 
 
 func unpack(d: Dictionary) -> void:
@@ -380,6 +380,7 @@ func unpack(d: Dictionary) -> void:
 	turned_in = bool(d.get("turned_in", false))
 	game.shop_day.unpack(d.get("shelf", {}))
 	_relight(d.get("leds", {}))
+	_retape(d.get("strips", {}))
 	_rehang(d.get("heads", {}))
 
 
@@ -390,6 +391,26 @@ func lit() -> Dictionary:
 		if not s.leds.is_empty():
 			out[str(s.id)] = s.leds.keys()
 	return out
+
+
+## The backplates that have got a reflective border: signal id -> which of its heads.
+func taped() -> Dictionary:
+	var out := {}
+	for s in game.signals.sites:
+		var l := Strips.kept(s)
+		if not l.is_empty():
+			out[str(s.id)] = l
+	return out
+
+
+func _retape(d: Dictionary) -> void:
+	for s in game.signals.sites:
+		var was := Strips.kept(s)
+		if s.strips.is_empty() and not d.has(str(s.id)):
+			continue
+		Strips.put_up(s, d.get(str(s.id)))
+		if was != Strips.kept(s):
+			GameState.remake.emit(s)
 
 
 ## The heads that have been changed for new ones: signal id -> which of its heads, as in HeadSwap.

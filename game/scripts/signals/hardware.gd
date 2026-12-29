@@ -378,7 +378,7 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 		# Sheet keeps its paint, which only turns dull.
 		kit[COAT] = [age, 0.0]
 	if plate != "none":
-		_plate(kit, at, type, body, plate == "border")
+		_plate(kit, at, type, body, plate)
 	# Plugs top and bottom where the mounting goes.
 	for y: float in [1.0, -1.0]:
 		tube(kit, body + "+", [at * Vector3(0, y * (spots[0].y + SECTION * 0.5 - 0.004), 0.075), at * Vector3(0, y * (spots[0].y + SECTION * 0.5 + 0.020), 0.075)], [0.042, 0.037], 10)
@@ -586,9 +586,11 @@ static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String,
 		_quad(kit, body + "+", ps[1], qs[1], qs[3], ps[3])
 
 
+## The Manual lets the strip along the edge of a backplate be one to three inches wide, and only yellow.
+const STRIP := 2.0
 ## The backplate: a thin dull sheet with round corners, a rectangle or the stepped outline of a doghouse, with pairs of
 ## louvres round the head and, on newer ones, a band of yellow sheeting along its edge.
-static func _plate(kit: Dictionary, at: Transform3D, type: String, body: String, border: bool) -> void:
+static func _plate(kit: Dictionary, at: Transform3D, type: String, body: String, plate: String) -> void:
 	var s := SECTION
 	var b := 5.0 * INCH
 	var x := s * 0.5 + b
@@ -603,10 +605,26 @@ static func _plate(kit: Dictionary, at: Transform3D, type: String, body: String,
 	for i in range(0, ix.size(), 3):
 		var p := at * Vector3(edge[ix[i]].x, edge[ix[i]].y, 0.022)
 		_quad(kit, "dull", p, at * Vector3(edge[ix[i + 1]].x, edge[ix[i + 1]].y, 0.022), at * Vector3(edge[ix[i + 2]].x, edge[ix[i + 2]].y, 0.022), p)
-	if border:
-		var inner := _rounded(corners, 2.0 * INCH, 0.045)
+	if plate != "plain":
+		var inner := _rounded(corners, STRIP * INCH, 0.045)
+		var side_ := 0
 		for i in edge.size():
 			var n := (i + 1) % edge.size()
+			if plate != "border":
+				# Still being put on: the corners aren't closed, and on a dirty plate the first strip comes off again.
+				if edge[i].distance_to(edge[n]) < 0.1:
+					continue
+				side_ += 1
+				if plate == "loose" and side_ == 1:
+					var a := edge[i] if edge[i].y > edge[n].y else edge[n]
+					var way := Vector2(0.35, -1.0).normalized() * edge[i].distance_to(edge[n]) * 0.8
+					var wide := Vector2(STRIP * INCH, 0.0)
+					var w := PackedVector3Array()
+					for q: Vector2 in [a, a + way, a + way - wide, a - wide]:
+						w.append(at * Vector3(q.x, q.y, 0.012))
+					_quad(kit, "border", w[0], w[1], w[2], w[3])
+					_quad(kit, "border", w[3], w[2], w[1], w[0])
+					continue
 			var v := PackedVector3Array()
 			for q: Vector2 in [edge[i], edge[n], inner[n], inner[i]]:
 				v.append(at * Vector3(q.x, q.y, 0.0195))
