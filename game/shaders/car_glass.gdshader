@@ -6,6 +6,7 @@ shader_type spatial;
 // is a wall behind it. UV2: how high the driver's eyes are, and half how wide it is inside: 0 for a mirror or a dark pane.
 #include "car.gdshaderinc"
 global uniform float detail;
+global uniform float night;
 const float ROW = 0.85;
 varying vec3 at;
 varying flat vec3 eye;
@@ -113,7 +114,9 @@ void fragment() {
 			col = mix(col, inside(at, d / far, far) * vec3(0.90, 1.0, 0.97) * tint + vec3(0.004, 0.006, 0.006), near);
 		}
 	}
-	ALBEDO = col;
-	ROUGHNESS = 0.04;
-	SPECULAR = 0.55;
+	// The sun that lights the pane is brighter than what gets through it to the seats and back out again.
+	ALBEDO = col * 0.42;
+	// By night the moon and the lamps are a soft gleam in it, not a star.
+	ROUGHNESS = mix(0.05, 0.24, night);
+	SPECULAR = mix(0.62, 0.35, night);
 }

@@ -202,7 +202,7 @@ func _line_up(all: Array, eye: Vector3, to: Vector3, lamps: float) -> void:
 		mm.mesh = Vehicles.mesh(d.kind)
 		mm.instance_count = 1
 		mm.set_instance_transform(0, Transform3D.IDENTITY)
-		var paint := Color(str(d.get("paint", "d8d8d4")))
+		var paint := Color(str(d.get("paint", "d8d8d4"))).srgb_to_linear()
 		var lit := Color(lamps, 0, 0, 0)
 		if ResourceLoader.exists("res://scripts/vehicles/rolling.gd"):
 			var w: RefCounted = load("res://scripts/vehicles/rolling.gd").new()
