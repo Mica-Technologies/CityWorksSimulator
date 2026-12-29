@@ -79,6 +79,12 @@ What has landed since the fourth pre-release.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
+- A car that stops half in front of you as you swing wide for a turn no longer holds you there: after a few seconds you can
+  drive on. And if you're nose to nose with somebody and keep your foot down, they back up and go around you
+- Cars that go around a stopped bus or truck at a junction no longer drive through each other, or into somebody waiting on the
+  other side of the street
+- **Tow truck:** cars parked right beside the place where your truck stops for a call have moved, so you can always get to the
+  lockers
 - Barricades, drums and cones are carried low and at your side, so you can see where you're going with them
 - The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.
   Before, they stood with their feet over the curb or in the way

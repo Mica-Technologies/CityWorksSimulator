@@ -888,7 +888,7 @@ func _process(delta: float) -> void:
 	var working: bool = truck.cones or truck is CityBus and truck.sys.hazards or truck.broken
 	# Asked while it drives too, or where it stood last would count for the next place.
 	var waits: bool = player.truck != null and main.traffic.in_line(0, truck.global_position, -truck.global_basis.z * long, truck.speed, delta)
-	var stands: bool = absf(truck.speed) < 0.3 and (working or not waits)
+	var stands: bool = (absf(truck.speed) < 0.3 or main.traffic.pinned(0)) and (working or not waits)
 	if not player.truck:
 		main.traffic.moved(0)
 	for z: float in Traffic.spread(long):
