@@ -93,7 +93,7 @@ func begin(fresh: bool) -> void:
 
 
 static func _blank() -> Dictionary:
-	return {"calls": 0, "stars": 0, "inspections": 0, "found": 0, "over": 0.0, "left": 0, "money": 0.0}
+	return {"calls": 0, "stars": 0, "inspections": 0, "found": 0, "over": 0.0, "left": 0, "money": 0.0, "crashes": 0, "repairs": 0.0}
 
 
 func wear(s: SignalSite) -> float:

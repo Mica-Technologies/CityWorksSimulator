@@ -320,6 +320,10 @@ func get_in(pl: Player) -> void:
 
 # ---------------------------------------------------------------- driving
 
+func lightness() -> float:
+	return 0.15
+
+
 func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	_backing = gas < 0.0 and speed <= 0.05 and driver != null
 	if driver == null and absf(speed) < 0.01:
@@ -327,6 +331,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	# Tyres give so much and no more: on ice the brakes hardly bite and the wheels spin.
 	var hold := maxf(tread, 0.16)
 	var drag := clampf(pushed * 2.2, 0.0, 2.2)
+	var first := speed
 	if brake:
 		speed = move_toward(speed, 0.0, delta * 7.5 * hold)
 	elif gas != 0.0 and signf(gas) != signf(speed) and absf(speed) > 0.4:
@@ -336,15 +341,17 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 		speed = move_toward(speed, gas * top, delta * maxf(0.3, 2.7 * minf(1.0, hold * 1.8) - drag * 0.5) * (1.0 - 0.80 * clampf(absf(speed) / top, 0.0, 1.0)))
 	else:
 		speed = move_toward(speed, 0.0, delta * (0.9 + drag))
+	_ground_says(delta, first)
 	steer = move_toward(steer, turn * lerpf(0.66, 0.06, clampf(absf(speed) / 22.0, 0.0, 1.0)), delta * (0.9 if turn != 0.0 else 1.7))
 	# The front wheels turn the truck only as far as they hold. Past that it goes straight on.
 	var want := speed / _wheelbase * tan(steer)
 	var most := 7.0 * hold / maxf(absf(speed), 2.0)
 	_slide = maxf(0.0, absf(want) - most)
-	_basis_y += clampf(want, -most, most) * delta
-	var slip := clampf(want, -most, most) * float(P.axles[1])
+	var yaw := foot.turned(clampf(want, -most, most), speed)
+	_basis_y += yaw * delta + skid.step(delta, gas, turn, yaw)
+	var slip := yaw * float(P.axles[1])
 	_settle(minf(1.0, delta * 9.0))
-	velocity = -global_basis.z * speed - global_basis.x * slip
+	velocity = -global_basis.z * speed - global_basis.x * (slip - skid.side)
 	velocity.y = 0.0
 	var was := global_position
 	if speed != 0.0:
@@ -353,9 +360,11 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	var went := Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001)
 	if went < velocity.length() * 0.6 and absf(speed) > 1.5:
 		if absf(speed) > 3.0:
+			lost = blow()
 			GameState.toast.emit("You hit something.", "warn")
 			GameState.deed.emit("bump", null, speed)
 		speed *= 0.2
+		skid.stop()
 	spin -= speed * delta / TrashModels.TYRE
 	for w in _wheels:
 		w.rotation = Vector3(spin, steer if w.get_meta("front") else 0.0, 0)

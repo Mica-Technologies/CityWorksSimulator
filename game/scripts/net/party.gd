@@ -546,6 +546,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"desk": game.dispatch.link.heard(from, data)
 		"tow": game.tow_service.heard(from, data)
 		"ems": game.medic.calls.heard(from, data)
+		"crash": game.wreck.heard(from, data)
 		_: works.take(from, kind, data)
 
 

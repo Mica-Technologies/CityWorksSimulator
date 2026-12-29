@@ -30,6 +30,7 @@
 		"step_metal0": ["step",-13.2],
 		"step_metal1": ["step",-14.7],
 		"step_metal2": ["step",-14.1],
+		"s_ring": ["detail",-15.7],
 		"s_gulp": ["detail",-9.5],
 		"s_bite": ["detail",-7.1],
 		"s_pour": ["detail",-11.0],

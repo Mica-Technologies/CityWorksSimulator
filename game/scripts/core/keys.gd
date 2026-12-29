@@ -11,6 +11,7 @@ const LIST := [
 	["run", "Run", "Moving", KEY_SHIFT, 0],
 	["jump", "Jump, brake hard", "Moving", KEY_SPACE, 0],
 	["crouch", "Crouch", "Moving", KEY_CTRL, 0],
+	["handbrake", "Handbrake", "Driving", KEY_SHIFT, 0],
 	["use", "Use, open, get in and out", "Working", KEY_E, 0],
 	["work", "Take out, put in, longer tasks", "Working", KEY_F, 0],
 	["hands", "Bare hands", "Working", KEY_1, 0],
@@ -118,6 +119,8 @@ const LIST := [
 ]
 ## Groups that are only for one vehicle. The same key may do something else in another one.
 const VEHICLES := ["Ambulance", "Patrol car", "Fire engine", "Snow plow", "Street sweeper", "Bus", "Tow truck", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms", "Metro train"]
+## Those of anything with four wheels.
+const DRIVING := "Driving"
 ## Those whose keys also work from beside the vehicle.
 const BESIDE := ["Ambulance", "Tow truck"]
 ## What does nothing at the wheel, so a key of the plow, the bus or the garbage truck may be the same.
@@ -242,6 +245,8 @@ static func _meet(a: Array, b: Array) -> bool:
 		return g == h or a[0] in AT_DESK or b[0] in AT_DESK
 	if g != h and BY_HAND in [g, h]:
 		return not (g in VEHICLES or h in VEHICLES or a[0] in TOOL_KEYS or b[0] in TOOL_KEYS)
+	if g != h and DRIVING in [g, h]:
+		return not ("Metro train" in [g, h] or a[0] in ON_FOOT or b[0] in ON_FOOT or DESK in [g, h] or BY_HAND in [g, h])
 	if g == h or not (g in VEHICLES or h in VEHICLES):
 		return true
 	if g in VEHICLES and h in VEHICLES:
