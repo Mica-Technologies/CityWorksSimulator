@@ -1,10 +1,11 @@
 shader_type spatial;
 // The painted housing of a signal in a pale colour.
-uniform vec3 color : source_color = vec3(0.86, 0.56, 0.035);
+#include "paint_wear.gdshaderinc"
 
 void fragment() {
-	ALBEDO = color;
-	ROUGHNESS = 0.68;
+	vec4 c = weathered(COLOR);
+	ALBEDO = c.rgb;
+	ROUGHNESS = mix(0.68, 0.88, c.a);
 }
 
 #include "soft_sun.gdshaderinc"
