@@ -21,6 +21,10 @@ What has landed since the fourth pre-release.
   you get another one
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
+### Better
+
+- Nights are darker. Street lamps no longer light up the haze over the whole street, the sky is black with stars, and the pavement under a lamp keeps its color.
+
 ### Fixed
 
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait

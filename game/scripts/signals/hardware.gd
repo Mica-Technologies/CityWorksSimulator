@@ -11,7 +11,7 @@ const LENS := 0.149
 const RED := Color(0.92, 0.0, 0.015)
 const YELLOW := Color(1.0, 0.31, 0.0)
 const GREEN := Color(0.0, 0.80, 0.36)
-const HAND := Color(0.95, 0.08, 0.0)
+const HAND := Color(0.95, 0.12, 0.0)
 ## Half as wide as the face of a pedestrian head. The lens shader has it as well.
 const PED := 0.205
 

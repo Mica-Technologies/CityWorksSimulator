@@ -811,7 +811,7 @@ func _near_node(k: Vector2i) -> Node3D:
 		lines.mesh = grid.wires(k)
 		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(lines)
-	for spec: Array in [] if grid else [["light_cobra", 2.9, 8.9, 32.0, 13.0], ["light_acorn", 0.0, 3.9, 22.0, 9.0]]:
+	for spec: Array in [] if grid else [["light_cobra", 2.9, 8.9, 32.0, 7.5], ["light_acorn", 0.0, 3.9, 22.0, 5.5]]:
 		var data: PackedFloat32Array = inst.get(spec[0], PackedFloat32Array())
 		for i in data.size() / 16:
 			var o := i * 16
