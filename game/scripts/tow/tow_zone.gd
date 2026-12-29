@@ -85,7 +85,7 @@ func share(yes: bool) -> void:
 	if _next == null:
 		index = -1                       # this street has no such lanes
 		return
-	var within := _next.rules.map(func(r: FlagZone.Rule) -> Array: return (traffic.lane(r.lane).cars + (traffic.lane(r.pocket).cars if r.pocket >= 0 else [])).filter(func(c: Traffic.Car) -> bool: return (r.at(c) > r.hold + 0.6 or r.late(c, r.at(c)) or FlagZone.goes_round(traffic, r, c)) and r.at(c) - c.length < r.out))
+	var within := _next.rules.map(func(r: FlagZone.Rule) -> Array: return (traffic.lane(r.lane).cars + (traffic.lane(r.pocket).cars if r.pocket >= 0 else [])).filter(func(c: Traffic.Car) -> bool: return (r.at(c) > r.hold + 0.6 or r.late(c, r.at(c))) and r.at(c) - c.length < r.out))
 	var b := _next.rules[1]
 	if not within[0].is_empty() and not within[1].is_empty():
 		if within[0].any(func(c: Traffic.Car) -> bool: return c.pos.distance_to(traffic.focus) < 90.0):

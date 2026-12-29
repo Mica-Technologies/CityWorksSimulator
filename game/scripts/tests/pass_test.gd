@@ -621,9 +621,8 @@ func _laid() -> void:
 				o = traffic.lane(id)
 		if o == null or o.next.is_empty():
 			continue
-		for short: float in [1.0, 4.0, 8.0]:
-			for off: float in [2.0, 12.0, 25.0]:
-				n += 1
+		for from: float in [6.0, 22.0, 40.0]:
+			for wait in 9:
 				traffic.focus = l.pts[-1]
 				traffic.hour = 3.0
 				traffic.clear()
@@ -648,33 +647,42 @@ func _laid() -> void:
 				var there := []
 				for z in 4:
 					there.append([Traffic.along(l.pts, l.cum, end - 7.7 + z * 2.4)[0], 1.25, true])
+				# The cones, which they go round as well.
+				for z in 3:
+					there.append([Traffic.along(l.pts, l.cum, end - 20.0 + z * 4.0)[0], 0.3, true])
 				traffic.obstacles = there.duplicate()
-				# The one who comes is asked first in each step, and so has the shared lane first.
-				var a := traffic.add_car(o.id, 5.0, 0, 0.0)
+				var a := traffic.add_car(o.id, maxf(w.hold - from, 5.0), 0, 6.0)
 				a.length = 4.7
-				var c := traffic.add_car(l.id, r.hold - short, q[1], 2.0)
+				var c := traffic.add_car(l.id, r.hold - 13.0, q[1], 3.0)
 				c.length = 8.4
-				if not traffic.take(c, l, -2.4, end - c.s):
-					continue
-				c.dodge = -2.4
-				c.lat = -2.4
-				a.s = w.hold - off
-				a.v = 8.0 if off > 10.0 else 0.0
-				# As TowZone does it: whoever cannot stop any more has the road.
-				FlagZone.join(traffic, "tow", f)
 				var past := [false]
 				var stood := [0.0]
-				run(60.0, func(_t: float) -> void:
+				var on := [false]
+				n += 1
+				run(70.0, func(t: float) -> void:
+					if not on[0] and t >= wait:
+						# As TowZone does it: not while there is somebody in there from both ends.
+						var in_ := f.rules.map(func(x: FlagZone.Rule) -> bool: return traffic.lane(x.lane).cars.any(func(b: Traffic.Car) -> bool: return (b.s > x.hold + 0.6 or x.late(b, b.s)) and b.s - b.length < x.out))
+						if in_[0] and in_[1]:
+							w.stop = true
+							traffic.rules[o.id] = w
+						else:
+							w.stop = false
+							on[0] = true
+							w.own = in_[1]
+							r.own = in_[0] and not in_[1]
+							FlagZone.join(traffic, "tow", f)
 					if c in traffic.cars and c.lane == l.id and c.link.is_empty() and c.v < 0.3 and c.lat < -1.0:
 						stood[0] += Traffic.STEP
 					past[0] = past[0] or c not in traffic.cars or c.lane != l.id or c.s - c.length > end and c.lat > -0.3
 					traffic.obstacles = there.duplicate())
 				FlagZone.part(traffic, "tow")
+				traffic.rules.erase(o.id)
 				by += int(past[0])
 				if stood[0] > 1.5:
-					waits.append("%.0f m short of the line, another %.0f m before theirs, lane %d: %.0f s" % [short, off, l.id, stood[0]])
+					waits.append("%.0f m before the line, the cones after %d s, lane %d: %.0f s" % [from, wait, l.id, stood[0]])
 				if not watch.bad.is_empty():
-					met.append("%.0f m short of the line, another %.0f m before theirs, lane %d: %s" % [short, off, l.id, watch.bad[0]])
+					met.append("%.0f m before the line, the cones after %d s, lane %d: %s" % [from, wait, l.id, watch.bad[0]])
 	traffic.obstacles = []
 	traffic.clear()
 	print("  cones go down with somebody on the way round: %d times, %d got by, %d met another car, %d had to wait on the wrong side" % [n, by, met.size(), waits.size()])
