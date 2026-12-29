@@ -948,12 +948,13 @@ static func _phase_of(s: SignalSite, i: int) -> int:
 	return ph if s.lamps[i].head >= 0 and ph > 0 and s.ctl.prog.in_use[ph] else 0
 
 
-## Recall that was only for the work comes off again, unless the timing sheet has it.
+## Recall that was only for the work comes off again, unless the timing sheet has it or a broken loop needs it.
 func _recall_off(s: SignalSite, phases: Array, why: String) -> void:
 	if _sheet.is_empty():
 		_sheet = SignalSite.new(s.d, game.signals.clock).ctl.prog
 	for ph: int in phases:
-		if ph > 0 and s.ctl.prog.recall[ph] and not _sheet.recall[ph]:
+		var deaf := s.ctl.detectors.any(func(d: Dictionary) -> bool: return int(d.phase) == ph and d.get("failed", false))
+		if ph > 0 and s.ctl.prog.recall[ph] and not _sheet.recall[ph] and not deaf:
 			_add("open", _cab().open, ["use", "cab:door"], "Go back to the cabinet and open it.")
 			_enter("rec_off%d" % ph, "options", "MIN RECALL %d" % ph, "", false, "Take phase %d off MIN RECALL." % ph, why)
 

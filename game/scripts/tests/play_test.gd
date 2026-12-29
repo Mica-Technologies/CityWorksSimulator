@@ -755,6 +755,23 @@ func _walk_quiet() -> void:
 	for q: Array in was:
 		q[0].delay = q[1]
 	ok(did.has("on") and did.has("off"), "recall was needed, and came off again: %s" % did)
+	# A lane whose loop was given up on in an earlier call keeps its recall.
+	var deaf := [0]
+	between = func(_step: String) -> bool:
+		var s: SignalSite = game.jobs.active.site
+		if deaf[0] == 0:
+			for i: int in game.jobs.active.info.lamps:
+				var ph := Coach._phase_of(s, i)
+				for d: Dictionary in s.ctl.detectors:
+					if deaf[0] == 0 and int(d.phase) == ph and not s.ctl.prog.recall[ph]:
+						d.failed = true
+						d.open_loop = true
+						s.ctl.prog.recall[ph] = true
+						deaf[0] = ph
+		return false
+	await _follow("relamp", "nema_p")
+	between = Callable()
+	ok(deaf[0] > 0, "there was a lane with a broken loop: %d" % deaf[0])
 
 
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
