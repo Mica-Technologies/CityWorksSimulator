@@ -106,7 +106,7 @@ void fragment() {
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.1;
 		AO = 0.5;
-		EMISSION = COLOR.rgb * lit[int(what.y + 0.5)] * strength() * 0.30 * (1.0 - UV.y) * (1.0 - UV.y);
+		EMISSION = COLOR.rgb * lit[int(what.y + 0.5)] * strength() * (COLOR.g > COLOR.r ? 0.55 : 0.30) * (1.0 - UV.y) * (1.0 - UV.y);
 	} else {
 		int shape = int(what.x + 0.5);
 		int n = int(what.y + 0.5);
@@ -171,7 +171,11 @@ void fragment() {
 		float dots = smoothstep(0.52, 0.22, length(fract(g) - 0.5));
 		float close = round_lens ? smoothstep(0.10, 0.03, px) * what.z : 0.0;
 		float glow = face * mix(1.0, 0.45 + 1.15 * dots, close);
-		if (shape == 0) glow *= mix(1.0, 0.70, smoothstep(0.35, 1.0, r));
+		// The picture takes the colour out of a bright green sooner than out of the others. So a green ball is hot only in its
+		// middle and falls off to a deep green, and from down the street it is all of one brightness, enough to show through
+		// the haze.
+		bool green = c.g > c.r && !ped;
+		if (shape == 0) glow *= green ? mix(0.26 + 1.0 * exp(-3.4 * r * r), 1.5, smoothstep(0.12, 0.5, px)) : mix(1.0, 0.70, smoothstep(0.35, 1.0, r));
 		// The light behind an even face is not quite even.
 		if (ped) glow *= points * (1.0 + 0.13 * sin(p.x * 23.0 + 2.0 * sin(p.y * 13.0)) * sin(p.y * 19.0 + 1.7 * sin(p.x * 11.0)) * smoothstep(0.05, 0.015, px));
 		bool filament = shape <= 2 && bulb[n] > 0.5;
@@ -191,7 +195,7 @@ void fragment() {
 		// Symbols that are out are a shade lighter than the face, so that they can just be made out from near by. From
 		// across the street they should not be: MUTCD 4I.02.
 		if (ped) off += ghost * shade * smoothstep(0.09, 0.03, px);
-		ALBEDO = mix(off * (1.0 - 0.6 * on), vec3(0.010), behind);
+		ALBEDO = mix(off * (1.0 - 0.6 * on * face), vec3(0.010), behind);
 		// The cover is smooth, but it sits deep in a visor that is black inside, which keeps most of the sky, the sun and the
 		// street lights off it, and more so toward the top. An unlit lens that shines looks like a lit one.
 		ROUGHNESS = mix(0.45, 0.9, behind);

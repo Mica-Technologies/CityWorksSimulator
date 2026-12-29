@@ -88,7 +88,8 @@ chosen for that, `lens.gdshader` sets the energy by the daylight, and the lamps 
 energy only after a look at the color it gives. Housings, poles, visors and plates are rough (0.6 to 1.0) and hardly mirror
 the sky; the lens has a visor before it, which its shader takes into account, and draws the inside of that visor too, so
 that a lamp colors it at no cost. The border of a plate is `retro.gdshader`: a dull yellow that lights up at night only for
-an eye close to the lamp that shines on it. Never give it an emission. A cabinet is bare metal (`brushed.gdshader`, which
+an eye close to the lamp that shines on it. Never give it an emission. Yellow housings and that border take the sun and near
+street lamps through `softened` in `soft_sun.gdshaderinc`, or they bloom. A cabinet is bare metal (`brushed.gdshader`, which
 mirrors the sky softly in upright streaks on every setting) or painted, as `Cabinet3D.skin_of` says.
 `tools/signal_views.json` has the pictures for all of it.
 

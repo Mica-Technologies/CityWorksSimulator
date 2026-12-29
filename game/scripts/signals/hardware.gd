@@ -10,7 +10,7 @@ const LENS := 0.149
 ## of them toward white and orange toward yellow. So they hold less of a second colour than a lamp is measured to have.
 const RED := Color(0.92, 0.0, 0.015)
 const YELLOW := Color(1.0, 0.31, 0.0)
-const GREEN := Color(0.0, 0.66, 0.33)
+const GREEN := Color(0.0, 0.80, 0.36)
 const HAND := Color(0.95, 0.08, 0.0)
 ## Half as wide as the face of a pedestrian head. The lens shader has it as well.
 const PED := 0.205
@@ -26,7 +26,7 @@ static func mat(key: String) -> Material:
 	match key:
 		"galv":
 			# Its spangle is in the colour as well.
-			m.albedo_color = Color(0.57, 0.59, 0.60)
+			m.albedo_color = Color(0.49, 0.51, 0.52)
 			m.albedo_texture = Mats.grain()
 			m.metallic = 0.30
 			m.metallic_specular = 0.4
@@ -46,15 +46,15 @@ static func mat(key: String) -> Material:
 		"green": m.albedo_color = Color(0.025, 0.055, 0.04); m.roughness = 0.65; m.metallic_specular = 0.35
 		"dull": m.albedo_color = Color(0.022, 0.022, 0.023); m.roughness = 1.0; m.metallic_specular = 0.1; m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		"yellow":
-			return _shaded(key, "housing", Color(0.86, 0.54, 0.035))
+			return _shaded(key, "housing", Color(0.70, 0.435, 0.03))
 		"border":
-			return _shaded(key, "retro", Color(0.84, 0.53, 0.025))
+			return _shaded(key, "retro", Color(0.73, 0.455, 0.03))
 		"brushed":
 			# The outside of a signal cabinet that nobody painted.
-			return _shaded(key, "brushed", Color(0.86, 0.87, 0.88))
-		"paint_black": m.albedo_color = Color(0.022, 0.022, 0.024); m.roughness = 0.42
-		"paint_bronze": m.albedo_color = Color(0.052, 0.040, 0.030); m.roughness = 0.42
-		"paint_green": m.albedo_color = Color(0.022, 0.060, 0.038); m.roughness = 0.42
+			return _shaded(key, "brushed", Color(0.57, 0.575, 0.58))
+		"paint_black": m.albedo_color = Color(0.05, 0.05, 0.053); m.roughness = 0.42
+		"paint_bronze": m.albedo_color = Color(0.215, 0.16, 0.115); m.roughness = 0.42
+		"paint_green": m.albedo_color = Color(0.055, 0.20, 0.13); m.roughness = 0.42
 		"paint_tan": m.albedo_color = Color(0.46, 0.38, 0.26); m.roughness = 0.46
 		"lit_green":
 			# A street-name sign with a lamp in it.
