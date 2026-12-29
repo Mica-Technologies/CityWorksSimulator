@@ -102,6 +102,17 @@ static func can_fade(s: SignalSite) -> bool:
 	return false
 
 
+## The head whose bulbs are changed next where only one is to be, or -1 where traffic has no bulbs left.
+static func next_head(s: SignalSite) -> int:
+	if most(s.id, s.d) != BULB:
+		return -1
+	for hi in s.head_lamps.size():
+		for i: int in s.head_lamps[hi]:
+			if of(s, i) == BULB:
+				return hi
+	return -1
+
+
 ## The lamp of a signal whose LEDs go first, or -1 where none can be seen to go: those of traffic with LEDs that show. It is the
 ## same one when some are out and later when many are.
 static func first_to_go(s: SignalSite) -> int:

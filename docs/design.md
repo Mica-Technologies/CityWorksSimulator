@@ -98,7 +98,8 @@ an even face. It follows from the signal's number and age and the map alone, so 
 become an LED since is, in `SignalSite.leds`. The lamps of a signal are mostly alike, with replaced ones among them. The lens
 gets it as one number per lamp (`LampKind.pack`), with how its LEDs have failed. A module with some of its LEDs out has `bad` "few" or
 "part" and still counts as lit, as the monitor measures voltage alone; `LampKind.first_to_go` picks which, so a small start found on an
-inspection and the call it becomes are the same lamp, and `Career._fade` shows it growing before that. A bulb follows its wire (`Filament`): it heats
+inspection and the call it becomes are the same lamp, and `Career._fade` shows it growing before that. `Jobs.ORDERS` are the orders to change bulbs for LEDs; the shop puts the
+modules on the truck and takes the rest back (`_hand_in`). A bulb follows its wire (`Filament`): it heats
 fast, cools faster at first and then slowly, and is redder when it isn't hot. `SiteView` works that out per frame only while a
 bulb near the camera changes; farther off, and on Low, it goes in tenths of a second. The lens has its own `light()`, which is
 the engine's formula plus what the mirror behind a bulb sends back of a low sun. In `shots.gd`, "as", "gone" and "warm" show any

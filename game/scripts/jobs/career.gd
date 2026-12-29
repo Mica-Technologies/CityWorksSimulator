@@ -308,7 +308,7 @@ func sleep() -> Dictionary:
 
 
 func _any(s: SignalSite) -> String:
-	var ids := Jobs.kinds().keys().filter(func(k: String) -> bool: return Jobs.kinds()[k][4] <= game.jobs.level() and Jobs.kinds()[k][4] < 3 and Jobs.suits(k, s))
+	var ids := Jobs.kinds().keys().filter(func(k: String) -> bool: return k not in Jobs.ORDERS and Jobs.kinds()[k][4] <= game.jobs.level() and Jobs.kinds()[k][4] < 3 and Jobs.suits(k, s))
 	return ids[_rng.randi() % ids.size()]
 
 

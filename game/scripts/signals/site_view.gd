@@ -803,8 +803,10 @@ func _module(m: Usable, i: int) -> void:
 	var type := site.part_of(i)
 	var name_: String = Kit.PARTS[type][0]
 	m.part = type
-	m.hold = 1.2
 	uses["mod:%d" % i] = m
+	# A bulb comes out with its mirror and its lens, and goes in the scrap. An LED takes the place of all three.
+	var old := func() -> bool: return LampKind.of(site, i) == LampKind.BULB
+	m.hold = 2.2 if old.call() else 1.2
 	# The hand and the walking person are one module: either can fail, and both are changed.
 	var twin: int = i + 1 if site.lamps[i].head < 0 else -1
 	if twin >= 0:
@@ -812,8 +814,8 @@ func _module(m: Usable, i: int) -> void:
 	m.label = func() -> String: return (name_ if not is_bulb(i) else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim", "few": ", some LEDs out", "part": ", partly dark"}.get(site.lamps[i].bad, "") if twin < 0 or site.lamps[i].bad == site.lamps[twin].bad else "")
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
-			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
-		return "Take the module out"
+			return ("Connect its two wires and fit the %s" if old.call() else "Fit the %s") % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
+		return "Take out the bulb, mirror and lens" if old.call() else "Take the module out"
 	m.second = func() -> void:
 		var l := site.lamps[i]
 		if l.bad == "out":
@@ -826,16 +828,19 @@ func _module(m: Usable, i: int) -> void:
 				site.lamps[twin].bad = str(got.bad.get("person", l.bad))
 			# What comes from the truck is an LED, also where a bulb was.
 			# One that was only taken out and goes back in is what it was.
-			if got.new:
+			if got.new or old.call():
 				for k: int in [i, twin] if twin >= 0 else [i]:
 					site.leds[k] = true
+			m.hold = 1.2
 			_lamp_kinds()
 			GameState.deed.emit("fitted", site, [type, name_, got])
 		else:
 			var bad := {} if l.bad == "" else {"lamp": l.bad}
 			if twin >= 0 and site.lamps[twin].bad != l.bad:
 				bad = {"lamp": l.bad, "person": site.lamps[twin].bad}
-			if not Kit.take_out(type, bad):
+			if old.call():
+				bad.bulb = true
+			elif not Kit.take_out(type, bad):
 				GameState.toast.emit("Your hands are full. Put something back in the truck first.", "warn")
 				return
 			l.bad = "out"

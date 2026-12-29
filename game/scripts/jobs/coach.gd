@@ -71,6 +71,8 @@ const TELLS := {
 	"count_wrong": "The controller's time to cross was right, and the numbers ran out before it. The module counts by itself, and this one counted wrong.",
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
 	"led_part": "The light still came on, and the monitor had stored nothing: it only checks for voltage, and the voltage was right. LEDs hang on strings, and some of the strings in this module had died.",
+	"relamp": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
+	"relamp_all": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
 	"button_dead": "Pressing it brought no call. The voltage was there at the button and didn't drop when it was pressed, so the wire was good and the contact wasn't.",
 	"button_wire": "The cabinet sent out its voltage for the buttons, and none of it got to this one. The button itself was fine.",
@@ -342,6 +344,8 @@ func _make() -> void:
 	if game.jobs.mended(_job) and s.dead_lamps().is_empty() and s.fallen.is_empty() and Jobs._parts_in(s.cab):
 		for pj: int in s.unhooked:
 			_add("hook", false, ["unhook", "view:button:%d" % pj], "Hook this button's wire back up.", "Until then nobody can call the walk with it.")
+		if _job.kind in Jobs.ORDERS:
+			_new_lights()
 		_finish(s, s.cab)
 		return
 	if lesson == "cabinet":
@@ -850,6 +854,67 @@ func _led(s: SignalSite, _c: Cabinet) -> void:
 		_up(l.head)
 	_add("pull", l.bad == "out", ["hold", "view:mod:%d" % i], "Take the bad module out.", "The signal can keep running. Point at the lens itself.")
 	_add("fit", false, ["hold", "view:mod:%d" % i], "Put in the new module.")
+
+
+func _relamp_all(s: SignalSite, c: Cabinet) -> void:
+	_relamp(s, c)
+
+
+## Head by head: all the modules for one come up in one go.
+func _relamp(s: SignalSite, _c: Cabinet) -> void:
+	var todo: Array = _job.info.lamps.filter(func(i: int) -> bool: return not s.leds.has(i) or s.lamps[i].bad != "")
+	if todo.is_empty():
+		return
+	var hi: int = s.lamps[todo[0]].head
+	# The one that is open comes first, wherever it is.
+	for i: int in todo:
+		if s.lamps[i].bad == "out":
+			hi = s.lamps[i].head
+			break
+	var mine := todo.filter(func(i: int) -> bool: return s.lamps[i].head == hi)
+	var i: int = mine[0]
+	for k: int in mine:
+		if s.lamps[k].bad == "out":
+			i = k
+			break
+	_read("see", "view:mod:%d" % i, "Look at the light. It still has a bulb.", "Ribbed glass, a warm, uneven light, and it fades out instead of snapping off. A bulb burns out every year or two and uses ten times the power of an LED.")
+	var need := Jobs.modules(s, mine)
+	var short := 0
+	for type: String in need:
+		short += maxi(0, need[type] - Kit.carried.filter(func(k: Dictionary) -> bool: return k.type == type and k.new).size())
+	var perch := game.player.perch
+	if not perch.is_empty() and (short > 0 or hi < 0 or perch.at.distance_to(_view().head_at[hi]) >= 3.0):
+		_add("down", false, ["lower"], "Come down.", "The next one is another head.")
+	if short > 0 and Kit.carried.size() + short > Kit.CARRY:
+		_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You need room for %d modules." % short)
+	for type: String in need:
+		var have := Kit.carried.filter(func(k: Dictionary) -> bool: return k.type == type and k.new).size()
+		_add("fetch", have >= need[type], ["fetch", "truck:bins", type], "Get %s from the parts bins on the truck." % (Kit.a(type) if need[type] == 1 else "%d %ss" % [need[type], Kit.low(type)]), "Take everything for this head at once, and you only go up once. The color has to match, and so does ball or arrow.")
+	if hi >= 0:
+		_reach(_view().head_at[hi], "head")
+		_up(hi)
+	_add("pull", s.lamps[i].bad == "out", ["hold", "view:mod:%d" % i], "Take out the bulb, mirror and lens.", "The signal keeps running, and the other heads on this approach still show drivers what to do. The old parts go in the scrap.")
+	_add("fit", false, ["hold", "view:mod:%d" % i], "Fit the %s." % Kit.low(s.part_of(i)), "Seat its gasket in the door, and connect its two wires where the bulb's were.")
+
+
+## After the last one: do they all light, and does the cabinet get along with them?
+func _new_lights() -> void:
+	var l: Array = game.jobs.checks()
+	var seen: Array = l.filter(func(q: Array) -> bool: return q.size() > 2)
+	if not seen[1][1]:
+		if not game.player.perch.is_empty():
+			_add("down", false, ["lower"], "Come down.")
+		_open()
+		_add("after", false, ["look", "cab:mmu"], "Read the monitor.", "LEDs draw very little current. A load switch or a monitor that has only ever known bulbs can take a dark light for a lit one, or the other way around. MONITOR OK now means they get along.")
+	# Nobody else may come along to ask for a walk.
+	var s: SignalSite = _job.site
+	for i: int in _job.info.lamps:
+		var l_ := s.lamps[i]
+		if l_.head >= 0 or l_.section != 1 or _job.info.seen.has(i) or not s.d.peds[-1 - l_.head].get("button", false):
+			continue
+		var ph := int(s.d.peds[-1 - l_.head].phase)
+		_add("press%d" % i, s.ctl.ped_call[ph] == 1 or s.ctl.ped[ph] != Controller.DONT_WALK, ["use", "view:button:%d" % (-1 - l_.head)], "Press the button for the new walk signal.", "The walking person only lights when somebody asks for it.")
+	_add("lit", seen[0][1], ["wait", "view:near"], "Watch until every new light has come on once.", "A wire that isn't seated shows up now, and not on the way home. An arrow may have to wait for a car.")
 
 
 func _turned(s: SignalSite, _c: Cabinet) -> void:

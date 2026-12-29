@@ -109,6 +109,26 @@ func _game() -> Game:
 	return g
 
 
+## An order that was begun is still about the same head after a save, also with its last bulb changed.
+func _order_kept(c: Career) -> void:
+	var k := Keeper.new()
+	k.game = c.game
+	var s: SignalSite = null
+	for q: SignalSite in c.game.signals.sites:
+		if Jobs.suits("relamp", q):
+			s = q
+			break
+	var j := c.game.jobs.make("relamp", s)
+	var list := Jobs.to_change("relamp", s, j.head)
+	for n: int in [1, list.size()]:
+		for i: int in n:
+			s.leds[list[i]] = true
+		var back := k.unpack_job(c.game.jobs, JSON.parse_string(JSON.stringify(Keeper.pack_job(j, true))), true)
+		ok(back.get("head") == j.head and back.pay == j.pay and Jobs.to_change("relamp", s, back.head).size() == list.size() - n, "%d of %d are changed, and the order goes on with the rest" % [n, list.size()])
+	s.leds.clear()
+	k.free()
+
+
 ## A module that has begun to lose its LEDs shows it, more of it every day and after a save as well, until it is changed.
 func _fading(c: Career) -> void:
 	var s: SignalSite = null
@@ -150,6 +170,7 @@ func _lights() -> void:
 	ok(s.leds.size() == 2 and s.leds.has(2) and s.leds.has(4), "changed lights come back from the file: %s" % s.leds)
 	ok(signals.sites[5].leds.is_empty(), "and those of another career do not stay")
 	_fading(c)
+	_order_kept(c)
 	c.unpack({"now": 430.0})
 	ok(s.leds.is_empty() and c.now == 430.0, "an older file without them opens too")
 	c.begin(true)

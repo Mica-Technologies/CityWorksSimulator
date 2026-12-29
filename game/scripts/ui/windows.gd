@@ -406,7 +406,7 @@ func _parts(v: VBoxContainer) -> void:
 		var n := _words(Kit.PARTS[k][0], 18)
 		row.add_child(n)
 		row.add_child(UI.label("$%s" % Hud.money(Kit.PARTS[k][1]), 18, UI.MUTED))
-		var left := UI.label("%d of %d" % [Kit.stock[k], Kit.PARTS[k][2]], 18, UI.TEXT if Kit.stock[k] > 0 else UI.RED)
+		var left := UI.label("%d of %d" % [Kit.stock[k], maxi(Kit.PARTS[k][2], Kit.stock[k])], 18, UI.TEXT if Kit.stock[k] > 0 else UI.RED)
 		left.custom_minimum_size.x = 80
 		left.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(left)
@@ -710,10 +710,10 @@ func _calls(v: VBoxContainer) -> void:
 		for c: Array in jobs.checks():
 			b.add_child(UI.check(c[0], c[1]))
 		b.add_child(UI.label("Service report", 20, UI.TEXT, true))
-		b.add_child(_words("What was the cause?" if j.kind != "inspect" else "What did you find?", 17, UI.MUTED))
+		b.add_child(_words("What did you find?" if j.kind == "inspect" else ("What did you do?" if j.kind in Jobs.ORDERS else "What was the cause?"), 17, UI.MUTED))
 		if _choices.is_empty() or (jobs.active.kind if j.kind != "inspect" else "none") not in _choices:
 			_choices = jobs.choices()
-			_cause = ""
+			_cause = _choices[0] if _choices.size() == 1 else ""
 		var group := ButtonGroup.new()
 		for k: String in _choices:
 			var cb := Button.new()

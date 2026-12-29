@@ -70,6 +70,7 @@ func _ready() -> void:
 		_rail_tested(jobs, signals)
 		_relay_burns(jobs, signals)
 		_reports(jobs, signals)
+		_orders(jobs, signals)
 		_left(jobs, signals)
 		_button_wires(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
@@ -509,6 +510,72 @@ func _part_dark(s: SignalSite) -> bool:
 	return lit > 0 and s.cab.healthy() and LampKind.gone(s, bad_[0])[1] >= 11
 
 
+## The orders to change bulbs for LEDs: what goes on the truck, what counts as done, what the report says, and what is
+## left of it when somebody gives up halfway.
+func _orders(jobs: Jobs, signals: Signals) -> void:
+	for kind: String in Jobs.ORDERS:
+		var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))
+		ok(list.size() > 5, "%s suits %d signals" % [kind, list.size()])
+		var rows := list.map(func(q: SignalSite) -> Array:
+			var o := jobs.make(kind, q)
+			return [Jobs.count(Jobs.modules(q, Jobs.to_change(kind, q))), o.limit, roundi(o.pay)])
+		rows.sort()
+		print("%s, [modules, minutes, dollars]: %s to %s, mostly like %s" % [kind, rows[0], rows[-1], rows[rows.size() / 2]])
+		for i in 4:
+			var s: SignalSite = list[i * 7 % list.size()]
+			s.leds.clear()
+			# What the tests before this one broke here is mended first.
+			jobs.heal(s)
+			_run(s, 600)
+			Kit.reset()
+			var was := Kit.stock.duplicate()
+			jobs.active = {}
+			var j := jobs.make(kind, s)
+			jobs.take(j)
+			var lamps: Array = j.info.lamps
+			ok(_shows(kind, s) and not lamps.is_empty() and not jobs.mended(j) and jobs.choices() == [kind], "%s: %d bulbs to change at %s (healthy %s, wrong %s)" % [kind, lamps.size(), s.d.name, s.cab.healthy(), s.dead_lamps()])
+			ok(kind != "relamp" or lamps.all(func(k: int) -> bool: return s.lamps[k].head == s.lamps[lamps[0]].head), "%s is about one head" % kind)
+			var need := Jobs.modules(s, lamps)
+			for t: String in need:
+				ok(Kit.stock[t] >= need[t], "%s: %d of %s are on the truck, and it takes %d" % [kind, Kit.stock[t], t, need[t]])
+			var some := lamps.slice(0, lamps.size() / 2) if i == 0 else lamps
+			for k: int in some:
+				s.leds[k] = true
+				if s.lamps[k].head >= 0 or s.lamps[k].section == 0:
+					var t := s.part_of(k)
+					Kit.stock[t] -= 1
+					jobs.active.deeds.append(["pulled", [t, "", {"bulb": true}]])
+					jobs.active.deeds.append(["fitted", [t, "", {"type": t, "new": true, "bad": {}}]])
+			if i == 0:
+				ok(not jobs.mended(j), "%s isn't done halfway" % kind)
+				jobs.give_up()
+				ok(some.all(func(k: int) -> bool: return s.leds.has(k)) and LampKind.bulbs(s).size() >= lamps.size() - some.size(), "%s: what was changed stays changed" % kind)
+			else:
+				s.awake = true
+				# With somebody waiting everywhere every light gets its turn.
+				for k in 6000:
+					if k % 50 == 0:
+						for q in s.ctl.detectors:
+							q.on = true
+						for pj in s.d.peds.size():
+							s.press_button(pj)
+					s.tick()
+					jobs._process(0.1)
+				ok(jobs.mended(j) and j.info.seen.size() == lamps.size(), "%s: %d of %d new lights were seen lit at %s: %s" % [kind, j.info.seen.size(), lamps.size(), s.d.name, lamps.map(func(k: int) -> String: return "%s %s %d" % [s.part_of(k), s.d.heads[s.lamps[k].head].type if s.lamps[k].head >= 0 else "walk", s.lamps[k].circuit])])
+				ok(not jobs.checks()[3][1], "the monitor has not been read yet")
+				jobs.active.deeds.append(["looked", "monitor"])
+				ok(jobs.checks()[3][1] and jobs.ready_to_close(), "%s can be closed: %s" % [kind, jobs.checks()])
+				jobs.practice = true
+				var r := jobs.close(kind)
+				jobs.practice = false
+				ok(r.total >= 90 and not r.notes.any(func(q: Array) -> bool: return "for no reason" in q[1]), "%s: %d points, %s" % [kind, r.total, r.notes])
+			for t: String in need:
+				ok(int(Kit.stock[t]) == int(was[t]), "%s: %d of %s are left on the truck, and there were %d of your own" % [kind, Kit.stock[t], t, was[t]])
+			s.awake = false
+			s.leds.clear()
+	jobs.active = {}
+
+
 ## What the caller complains of must be there to see.
 func _shows(kind: String, s: SignalSite) -> bool:
 	match kind:
@@ -517,6 +584,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
+		"relamp", "relamp_all": return s.cab.healthy() and s.dead_lamps().is_empty() and not LampKind.bulbs(s).is_empty()
 		"led_part": return _part_dark(s)
 		"walk_half":
 			# One half of it dark, and the other half has to light still.
@@ -599,6 +667,9 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 		"led", "led_part", "walk_led", "walk_half", "count_dark", "count_wrong":
 			for i in s.dead_lamps():
 				s.lamps[i].bad = ""
+		"relamp", "relamp_all":
+			for i: int in j.info.lamps:
+				s.leds[i] = true
 		"flasher": c.flasher.bad = {}
 		"turned": s.turned.clear()
 		"button_dead", "button_stuck", "button_wire": s.stuck_button.clear()

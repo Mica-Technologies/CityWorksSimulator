@@ -377,9 +377,9 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 			var r: Dictionary = g.bus.net.route(j.route if j.get("route") is String else "")
 			return r.dirs[j.dir].stops.size() if not r.is_empty() and _nth(j.get("dir"), r.dirs.size()) else 0
 		"bus.dir", "zone.end", "sweep.side", "parking.side": return 2
-		"signal.card", "signal.det", "signal.sensor", "signal.pole", "signal.phase":
+		"signal.card", "signal.det", "signal.sensor", "signal.pole", "signal.phase", "signal.head":
 			var s: SignalSite = j.site
-			return {"card": s.cab.cards.size(), "det": s.ctl.detectors.size(), "sensor": s.sensors.size(), "pole": s.d.poles.size(), "phase": 9}[what.get_slice(".", 1)]
+			return {"card": s.cab.cards.size(), "det": s.ctl.detectors.size(), "sensor": s.sensors.size(), "pole": s.d.poles.size(), "phase": 9, "head": s.d.heads.size()}[what.get_slice(".", 1)]
 	if what.get_slice(".", 1) == "edge":
 		return g.main.world.net.edges.size()
 	return null
