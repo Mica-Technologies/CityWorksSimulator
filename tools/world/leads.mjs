@@ -74,20 +74,23 @@ export function planLeads(signals, net, places, { ground, taken, keep }) {
 }
 
 /** NO TURN ON RED for those approaches, on posts of their own. Round whatever stands there. */
-export function postSigns(leads, { net, width, roadY, KERB, put, label, taken, keep }) {
+export function postSigns(leads, { net, width, roadY, KERB, inSight, plain, watch, put, label, taken, keep }) {
 	let n = 0;
 	const none = [];
 	for (const [s, signs] of leads) for (const ap of signs) {
 		const l = net.nodes[s.node].legs[ap.leg], e = l.e, g = l.end === 1 ? 1 : -1, stop = e.ends[l.end].stop;
-		const spots = [0.62, 0.9, 0.45].flatMap((back) => [0.6, 2, -0.8, 3.4, 4.8, -2.2, 6.2].map((d) => [back, d]));
-		const found = spots.map(([back, d]) => {
-			const at = l.end === 1 ? e.len - stop - d : stop + d;
-			return [add(e.path.at(at), mul(right(e.path.dir(at)), g * (width(e, at, g) + back))), at];
-		}).find(([p, at]) => !taken(p, 0.7) && !(e.drives || []).some((d) => d.side === g && Math.abs(d.s - at) < d.hw + 0.8));
+		const spots = [0.62, 0.9, 0.45, 1.3].flatMap((back) => [0.6, 2, -0.8, 3.4, 4.8, -2.2, 6.2, 8, 10].map((d) => [back, d]));
+		const free = spots.map(([back, d]) => {
+			const at = l.end === 1 ? e.len - stop - d : stop + d, p = add(e.path.at(at), mul(right(e.path.dir(at)), g * (width(e, at, g) + back)));
+			return [p, at, roadY(p) + (e.rural ? 0 : KERB), mul(e.path.dir(at), -g)];
+		}).filter(([p, at, y, f]) => !taken(p, 0.7) && !(e.drives || []).some((d) => d.side === g && Math.abs(d.s - at) < d.hw + 0.8) && inSight(p, y, f));
+		// Where its drivers see it all the way, if there is such a place.
+		const found = free.find(([p, , y, f]) => plain(p, y, f)) || free[0];
 		if (!found) { none.push(`${s.name}, ${ap.bound}`); continue; }
-		const [p, at] = found, f = mul(e.path.dir(at), -g), y = roadY(p) + (e.rural ? 0 : KERB);
+		const [p, , y, f] = found;
 		put('sign_post', p, y, f);
 		label(p, y + 2.53, f, 'NTOR');
+		watch(p, y, f, `R10-11 at ${s.name}, ${ap.bound}`);
 		keep(p);
 		n++;
 	}

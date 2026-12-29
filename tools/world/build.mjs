@@ -1488,8 +1488,12 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.fonts
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
 {
 	// The last things to go up: what people need who walk before the green.
-	const leads = planLeads(signals, net, premises.filter((p) => /school|hospital/.test(p.plan)).map((p) => [p.origin[0], p.origin[2]]), { ground: roadY, taken: stands, keep: parkCtx.keep });
-	const [n, none] = postSigns(leads, { net, width, roadY, KERB, put, label: (p, y, f, t) => chunkAt(p).labels.push({ k: 'bike', t, p: [p[0], y, p[1]].map(r2), f: f.map(r3) }), taken: stands, keep: parkCtx.keep });
+	const leads = planLeads(signals, net, premises.filter((p) => /school|hospital/.test(p.plan)).map((p) => [p.origin[0], p.origin[2]]), { ground: roadY, taken: (p, r) => stands(p, r) || view.hides(post('signal pedestal', p, roadY(p) + KERB, 0.06)), keep: parkCtx.keep });
+	const z = signing.SIGNS['R10-11'], inSight = (p, y, f) => !view.hides(post('sign_post', p, y, 0.04)) && !view.hides(slab('R10-11', p, y, f, z.w / 2, 0.02, 2.53 - z.h / 2, 2.53 + z.h / 2));
+	// What stands between a sign and its drivers: poles, posts and lamps along the way they come.
+	const before = (p, f) => [...new Set([0, 20, 40, 60, 80].map((d) => chunkAt(add(p, mul(f, d)))))].flatMap((c) => Object.keys(c.inst).filter((k) => (UPRIGHT.test(k) || k.startsWith('park_')) && !k.startsWith('tree_')).flatMap((k) => { const l = c.inst[k], out = []; for (let i = 0; i < l.length; i += 16) out.push(post(k, [l[i + 3], l[i + 11]], l[i + 7], k.startsWith('light_') ? 0.1 : 0.17)); return out; }));
+	const plain = (p, y, f) => !view.blocked({ code: 'R10-11', p, f, y, up: 2.53, w: z.w, h: z.h }, before(p, f));
+	const [n, none] = postSigns(leads, { net, width, roadY, KERB, inSight, plain, watch: (p, y, f, where) => view.watch({ code: 'R10-11', p, f, y, up: 2.53, w: z.w, h: z.h, where }), put, label: (p, y, f, t) => chunkAt(p).labels.push({ k: 'bike', t, p: [p[0], y, p[1]].map(r2), f: f.map(r3) }), taken: stands, keep: parkCtx.keep });
 	if (none.length) throw new Error(`no room for NO TURN ON RED: ${none.join('; ')}`);
 	const found = leads.flatMap(([s]) => { const legs = net.nodes[s.node].legs; return [...checkSignal({ ...s, legs }, net.pack), ...checkLead(s, legs)]; }), bad = found.filter((f) => f.level === 'must');
 	log(`walks ahead of the green: ${leads.length} of ${signals.length} signals, ${n} signs against turns on red; MUTCD ${JSON.stringify(found.map((f) => `${f.level} ${f.rule}`))}`);
