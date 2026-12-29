@@ -164,6 +164,13 @@ def speed(mph):
     return f
 
 
+def speed_large(mph):
+    """The one for a street with more lanes, 30 by 36 in. Its table has other proportions than those of the drawing."""
+    ring = (INK, [inset(30, 36, 0.5, 1.375), inset(30, 36, 1.25, 0.625)], True)
+    words = [line('SPEED', 'E', 5, 15, 4.5), line('LIMIT', 'E', 5, 15, 12), line(mph, 'E', 12, 15, 19.5)]
+    return Face((30, 36), WHITE, [ring, *words], rounded(30, 36, 1.875), 8)
+
+
 def bus_lane():
     """R3-11g for a lane that is the buses' at all hours: the head of R3-11e and the words of R3-11g."""
     f = without(drawn('R3-11e', (30, 42), fine=8), lambda a, b, c, d: b > 14 and d < 40 and c - a < 26)
@@ -235,6 +242,7 @@ CELLS = {
     'R1-2': lambda: drawn('R1-2', (30, 26.47)),
     'R1-3P': lambda: drawn('R1-3P', (18, 6), fine=12),
     **{f'R2-1:{v}': (lambda v=v: speed(str(v))) for v in range(20, 60, 5)},
+    **{f'R2-1:{v} 36': (lambda v=v: speed_large(str(v))) for v in (40, 45, 50, 55)},
     'R3-2': lambda: drawn('R3-2', (24, 24)),
     'R3-5': lambda: drawn('R3-5', (30, 36), fine=8),
     'R3-7bP': lambda: drawn('R3-7bP', (24, 12)),

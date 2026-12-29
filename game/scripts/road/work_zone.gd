@@ -85,13 +85,14 @@ func _mark(kind: String, s: float, x: float, d: float) -> void:
 static func cone_mesh() -> ArrayMesh:
 	if not _meshes.has("cone"):
 		var s := Solid.new()
+		var bands := Solid.new()
 		s.box(Vector3(0, 0.02, 0), Vector3(0.185, 0.020, 0.185), "black", 0.015, 1)
 		s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.150, 0.03), Vector2(0.135, 0.05), Vector2(0.096, 0.30)], "#e8500a:0.5:0:0.7", 24)
-		s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.098, 0.30), Vector2(0.077, 0.45)], "#e9e9e6:0.35:0:0.5", 24)
+		bands.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.098, 0.30), Vector2(0.077, 0.45)], "#e9e9e6:0.35:0:0.5", 24)
 		s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.076, 0.45), Vector2(0.067, 0.51)], "#e8500a:0.5:0:0.7", 24)
-		s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.068, 0.51), Vector2(0.054, 0.61)], "#e9e9e6:0.35:0:0.5", 24)
+		bands.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.068, 0.51), Vector2(0.054, 0.61)], "#e9e9e6:0.35:0:0.5", 24)
 		s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.053, 0.61), Vector2(0.036, 0.72), Vector2(0.030, 0.73), Vector2(0.022, 0.73), Vector2(0.018, 0.60)], "#e8500a:0.5:0:0.7", 24)
-		_meshes.cone = s.mesh()
+		_meshes.cone = s.banded(bands)
 	return _meshes.cone
 
 

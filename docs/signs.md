@@ -17,9 +17,12 @@ Administration that goes with the 11th edition of the MUTCD. Both cities follow 
 
 A sign is one draw and all signs share two materials, one of them for street names with a lamp behind them. The ground color of a
 piece is in its vertex color and the ink in `CUSTOM0`; the picture says how much of which. A face that is a picture has
-black for ground and white for ink, so what comes out is the picture itself. `CUSTOM0.a` is the dirt on it. `sign.gdshader`
-sends light back to where it came from as sheeting does, with a limit: one lamp gives at most `SENT_BACK`, all others together
-`LAMPS`, so a white face stays below white and a legend can be read in headlights from 10 m as from 40 m. The sun has no limit.
+black for ground and white for ink, so what comes out is the picture itself. `CUSTOM0.a` is the dirt on it. 
+**Light at night.** Signs, the borders of backplates, road paint, and the bands of cones, drums and barricades send light back
+to where it came from by one rule, in `sheeting.gdshaderinc`; a shader only says how well it does so (`SENT_BACK`). There are
+two limits. All lamps together light a thing no more than `LAMPS`, and what each beam sends back adds at most `BEAM`, for two
+beams at most. So a white face stays below white, red stays red, and a legend can be read in headlights from 5 m as from 40 m.
+With no light on it a sign is dark. The sun has no limit. `Solid.banded` gives such bands to a thing made of `Solid`.
 
 With graphics on Low the game keeps only the picture's first mipmap, a quarter of the memory. On the others it takes
 8.4 MB.
@@ -57,9 +60,19 @@ and only says whether it differs.
 
 ## Where a sign is ours
 
+- **Street names** are laid out by `tools/world/names.mjs`, and the plate grows to fit the words. By section 2D.45 letters
+  are 12 in over the road; on a post 8 in toward a street of more lanes and more than 40 mph, 6 in toward most others and 4 in only
+  toward a two-lane side street of 25 mph or less. `St`, `Ave` and `N` are three quarters of that. The words are shortened
+  as in Table 2D-3. On an arm the plate hangs beside the pole or between two heads, 17 ft up or more; where it
+  would cover a head it goes on the pole, in the letters of a post. On a STOP sign's post it moves along itself until its end
+  is off the pavement. The build stops when a plate touches a wire or a head. Exit ramps have no name: it would send somebody up
+  the wrong way.
 - **Street names, bus stops, a closed stop** follow the manual's rules, not one drawing: letters, spacing and borders do.
   Letters go from Series D to C to B before a name is ever squeezed.
 - **The board with the railroad's number to call** (I-13) is not in the book. It is set in Series C.
+- **R2-1 comes in two sizes**, 24 by 30 in and, for streets of more lanes, 30 by 36 in. The second has a table of its own in
+  the book; it is not the first one stretched.
+- **BUS LANE ENDS** is R3-12g. R3-12a to 12d have the diamond of a lane for shared cars, which a bus lane does not have.
 - **Street cleaning** is an R7-2a on a narrow plate, with the day and the hours of the street.
 - **R7-8** has its words 2 in tall and in Series B, where the drawing has 1.75 in and C, for `mutcd.mjs` asks for 2 in.
 - **R10-3 and R10-3e** at the push buttons are cut from outlines, since they are read from an arm's length. R10-3 has the

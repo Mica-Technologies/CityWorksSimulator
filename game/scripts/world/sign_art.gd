@@ -13,7 +13,10 @@ static var _sheet: ShaderMaterial
 
 ## What stands beside a name in smaller letters: which end of the street it is, and what kind.
 const ENDS: Array[String] = ["N", "S", "E", "W", "NE", "NW", "SE", "SW"]
-const KINDS: Array[String] = ["St", "Ave", "Rd", "Dr", "Ln", "Blvd", "Way", "Ct", "Pl", "Pkwy", "Hwy", "Cir", "Ter", "Trl", "Sq", "Loop", "Path", "Expy", "Aly", "Row"]
+const KINDS: Array[String] = ["St", "Ave", "Rd", "Dr", "Ln", "Blvd", "Way", "Ct", "Pl", "Pkwy", "Hwy", "Cir", "Ter", "Tr", "Sq", "Loop", "Path", "Expwy", "Fwy", "Cswy", "Cres", "Plz", "Tpk", "Row"]
+## By the capitals in inches, as the drawing of the D3-1 has it: how high the plate is, its border, the radius of its corners.
+const PLATES := {4: [8.0, 0.375, 1.0], 6: [12.0, 0.5, 1.5], 8: [18.0, 0.75, 1.875], 12: [24.0, 1.0, 2.25]}
+const INCH := 0.0254
 
 
 ## A name as its sign has it: [[words, how tall beside the name], ...].
@@ -31,64 +34,75 @@ static func parts(name: String) -> Array:
 	return out
 
 
-## The name along the middle of a board, both sides. Returns how wide it has to be: `least`, or more in steps of six inches.
-static func _name(b: SignBoard, name: String, cap: float, margin: float, least: float, usual: float, most: float, draw: bool, w := 0.0) -> float:
+## How wide the words are, with 0.75 of a capital between them.
+static func _wide(name: String, cap: float, series: String) -> float:
 	var list := parts(name)
-	var gap := cap * 0.55
-	var wide := func(series: String) -> float:
-		var x := gap * (list.size() - 1)
-		for q: Array in list:
-			x += SignBoard.width(q[0], series) * cap * float(q[1])
-		return x
+	var x := 0.75 * cap * (list.size() - 1)
+	for q: Array in list:
+		x += SignBoard.width(q[0], series) * cap * float(q[1])
+	return x
+
+
+## What a sign for a name needs where no map says it, `caps` inches tall: narrower letters before a plate past `usual` meters.
+## A map has worked it out (tools/world/names.mjs).
+static func spec(name: String, caps := 4, usual := 1.22) -> Dictionary:
+	var cap := caps * INCH
 	var series := "D"
 	for s: String in ["C", "B"]:
-		if wide.call(series) + 2.0 * margin > usual:
+		if _wide(name, cap, series) + 1.5 * cap > usual:
 			series = s
-	var need: float = wide.call(series)
-	if not draw:
-		return clampf(ceilf((need + 2.0 * margin) / 0.1524) * 0.1524, least, most)
-	var k := minf(1.0, (w - 2.0 * margin) / need)
+	return {"t": name, "c": caps, "s": series, "w": maxf(0.6096, ceilf((_wide(name, cap, series) + 1.5 * cap) / 0.1524) * 0.1524)}
+
+
+## The name along the middle of a board, both sides.
+static func _name(b: SignBoard, q: Dictionary) -> void:
+	var cap := int(q.c) * INCH
 	for back: bool in [false, true]:
-		var x := -need * k / 2.0
-		for q: Array in list:
-			x = b.run(q[0], cap * float(q[1]), Vector2(x, -cap / 2.0), SignBoard.WHITE, SignBoard.GREEN, series, back, 2, k) + gap * k
-	return w
+		var x := -_wide(q.t, cap, q.s) / 2.0
+		for part: Array in parts(q.t):
+			x = b.run(part[0], cap * float(part[1]), Vector2(x, -cap / 2.0), SignBoard.WHITE, SignBoard.GREEN, q.s, back) + 0.75 * cap
 
 
-## A street's name on a green blade, read from both sides: 8 in high with 4 in capitals, or in the same proportions.
-static func blade(root: Node3D, name: String, height := 0.2032) -> float:
-	var k := height / 0.2032
-	var w := _name(null, name, 0.1016 * k, 0.051 * k, 0.61, 1.22 * k, 2.75, false)
-	root.add_child(SignBoard.node("blade %s %s" % [name, height], func(b: SignBoard) -> void:
-		b.panel(w, height, SignBoard.GREEN, SignBoard.WHITE, 0.0095 * k, 0.038, true)
-		_name(b, name, 0.1016 * k, 0.051 * k, 0.61, 1.22 * k, 2.75, true, w)))
-	return w
+## A street's name on a green plate that is read from both sides, as a map has it: `t` the words, `c` the capitals in inches,
+## `s` the series of the letters, `w` the width in meters and `o` how far it is moved along itself.
+static func name_plate(root: Node3D, q: Dictionary) -> void:
+	var p: Array = PLATES[int(q.c)]
+	var n := SignBoard.node("name %s %s %s %s" % [q.t, q.c, q.s, q.w], func(b: SignBoard) -> void:
+		b.panel(q.w, p[0] * INCH, SignBoard.GREEN, SignBoard.WHITE, p[1] * INCH, p[2] * INCH, true)
+		_name(b, q))
+	n.position.x = q.get("o", 0.0)
+	root.add_child(n)
+
+
+## The same where no map says how large it is. Returns how wide it came out.
+static func blade(root: Node3D, name: String, caps := 4) -> float:
+	var q := spec(name, caps)
+	name_plate(root, q)
+	return q.w
 
 
 static var _boxes := {}
 
-## A street name in a box with a lamp in it, six feet long or as long as the name needs, that hangs under a mast arm.
-static func lit_blade(root: Node3D, name: String) -> float:
-	var cap := 0.254
-	var w := _name(null, name, cap, 0.08, 1.83, 2.44, 2.75, false)
+## A street name in a box with a lamp in it that hangs under a mast arm, 24 in high.
+static func lit_plate(root: Node3D, q: Dictionary) -> void:
+	var w: float = q.w
 	if not _boxes.has(w):
 		var kit := {}
-		for y: float in [-0.27, 0.27]:
+		for y: float in [-0.305, 0.305]:
 			Hardware.box(kit, "bare", Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), Vector3(w / 2.0, 0.012, 0.068))
 		for x: float in [-1.0, 1.0]:
-			Hardware.box(kit, "bare", Transform3D(Basis.IDENTITY, Vector3(x * (w / 2.0 - 0.012), 0, 0)), Vector3(0.012, 0.27, 0.068))
-			Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(x * w * 0.32, 0.33, 0)), Vector3(0.02, 0.06, 0.02))
+			Hardware.box(kit, "bare", Transform3D(Basis.IDENTITY, Vector3(x * (w / 2.0 - 0.012), 0, 0)), Vector3(0.012, 0.305, 0.068))
+			Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(x * w * 0.32, 0.36, 0)), Vector3(0.02, 0.06, 0.02))
 		_boxes[w] = Hardware.commit(kit)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _boxes[w]
 	mi.visibility_range_end = SignBoard.REACH
 	root.add_child(mi)
-	root.add_child(SignBoard.node("lit %s" % name, func(b: SignBoard) -> void:
+	root.add_child(SignBoard.node("lit %s %s %s" % [q.t, q.s, w], func(b: SignBoard) -> void:
 		for back: bool in [false, true]:
-			b.patch(Vector2.ZERO, Vector2(w - 0.04, 0.52), SignBoard.GREEN, 0, back)
-		_name(b, name, cap, 0.08, 1.83, 2.44, 2.75, true, w)
+			b.patch(Vector2.ZERO, Vector2(w - 0.04, 0.59), SignBoard.GREEN, 0, back)
+		_name(b, q)
 		b.deepen(0.058), true))
-	return w
 
 
 # ---------------------------------------------------------------- signs of the manual
@@ -97,8 +111,9 @@ static func lit_blade(root: Node3D, name: String) -> float:
 const CODES := {"XBIKE": "R3-7bP", "NTOR": "R10-11a"}
 
 
-static func speed(root: Node3D, mph: String) -> void:
-	root.add_child(SignBoard.sign_("R2-1:" + mph))
+## `size` 36 is the large one, 30 by 36 in.
+static func speed(root: Node3D, mph: String, size := 0) -> void:
+	root.add_child(SignBoard.sign_("R2-1:%s%s" % [mph, " %d" % size if size else ""]))
 
 
 ## Under the STOP sign where every street stops.

@@ -33,6 +33,7 @@ import { writeRegions } from './regions.mjs';
 import * as signing from './signs.mjs';
 import { sight, girth, round, post, slab, check as hidden } from './sight.mjs';
 import * as parking from './parking.mjs';
+import * as names from './names.mjs';
 import { line } from './line.mjs';
 import { drawMedians, across } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
@@ -1203,7 +1204,7 @@ log('bicycles: ' + Object.entries(bikes.build(bikeCtx)).map(([k, v]) => `${k} ${
 put_by();
 {
 	// The signs, the lines and the lettering beside and on the streets, held to the MUTCD like the signals.
-	const hung = [], KIND = { stop: 'bus', buslane: 'R3-11', busend: 'R3-12c' }, SIGN = { NTOR: 'R10-11', XBIKE: 'R3-7bP' };
+	const hung = [], KIND = { stop: 'bus', buslane: 'R3-11', busend: 'R3-12g' }, SIGN = { NTOR: 'R10-11', XBIKE: 'R3-7bP' };
 	for (const c of chunks.values()) for (const l of c.labels) {
 		const code = l.k === 'bike' ? SIGN[l.t] || l.t : KIND[l.k], z = signing.SIGNS[code];
 		if (z && l.k !== 'stop') view.watch({ code, p: [l.p[0], l.p[2]], f: l.f, y: l.p[1], up: 0, w: z.w, h: z.h, where: `${code} at ${Math.round(l.p[0])}, ${Math.round(l.p[2])}` });
@@ -1310,19 +1311,21 @@ const grid = yards.length ? buildGrid({
 }) : null;
 const high = grid ? layHigh({ MAP, net, yards, poles: grid.data.poles, spot: byWalk, put, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) }) : null;
 if (high) grid.data.high = high;
-// Street signs, and street names over the first STOP sign of each corner.
+// Street signs, and street names over the first STOP sign of each corner; and at signals, see names.mjs.
+const paved = pavement(net, medians.islands), over = (p) => paved(p).in, named = [];
+signals.forEach((s, i) => names.overhead(s, net.signals[i].legs));
 for (const q of signs) {
 	const label = (k, up, f, t = '', more = {}) => chunkAt(q.p).labels.push({ k, t, p: [q.p[0], q.y + up, q.p[1]].map(r2), f: f.map(r3), ...more });
-	if (q.code.startsWith('R2-1')) { put('sign_post', q.p, q.y, q.f); label('speed', q.up, q.f, q.text, q.code === 'R2-1' ? {} : { big: 1 }); }
+	if (q.code.startsWith('R2-1')) { put('sign_post', q.p, q.y, q.f); label('speed', q.up, q.f, q.text, q.code === 'R2-1' ? {} : { size: 36 }); }
 	else if (q.code === 'R1-3P') label('allway', q.up, q.f);
 	else if (/^(R3-2|R4-7|R6-1|OM3|R1-2|R15-1|W8-18)/.test(q.code)) { if (q.post !== false) put('sign_post', q.p, q.y, q.f); label('sign', q.up, q.f, q.code.split(' ')[0], { p: [q.p[0] + q.f[0] * 0.02, q.y + q.up, q.p[1] + q.f[1] * 0.02].map(r3), w: r3(q.w), h: r3(q.h), ...(q.dir && { d: q.dir }) }); }
 	else if (q.code.startsWith('R1-1')) {
 		put(q.code === 'R1-1' ? 'sign_stop' : 'sign_stop_wide', q.p, q.y + q.up - signing.SIGNS[q.code].up, q.f);
-		const n = q.node, i = n.legs.indexOf(q.leg), top = q.up + q.h / 2 + 0.12;
+		const n = q.node, i = n.legs.indexOf(q.leg), top = q.up + q.h / 2 + 0.018;
 		if (n.named) continue;
 		n.named = true;
 		const o = n.legs.find((l) => l.e.name !== q.e.name) || n.legs[(i + 1) % n.legs.length];
-		label('street', top, right(q.leg.d), q.e.name); label('street', top + 0.25, right(o.d), o.e.name);
+		for (const b of names.onStop(q, q.leg, o, top, over)) { named.push({ ...b, p: q.p, y: q.y, where: `${q.e.name} at ${o.e.name}` }); label('street', b.up, b.f, b.t, { c: b.c, s: b.s, w: r3(b.w), ...(b.o && { o: r3(b.o) }) }); }
 	}
 }
 
@@ -1474,9 +1477,8 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.fonts
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
-	const on = pavement(net, medians.islands);
 	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
-	const bad = stood.map(([name, p]) => ({ name, p, ...on(p) })).filter((q) => q.in > 0.02).sort((a, b) => b.in - a.in);
+	const bad = stood.map(([name, p]) => ({ name, p, ...paved(p) })).filter((q) => q.in > 0.02).sort((a, b) => b.in - a.in);
 	log(`kerbs: ${stood.length} things that stand, ${bad.length} of them on the pavement`);
 	for (const q of bad.slice(0, 40)) console.log(`    ${q.name} ${q.in.toFixed(2)} m inside the kerb of ${q.street} at ${q.p.map((v) => v.toFixed(1)).join(', ')}`);
 	if (bad.length) process.exit(2);
@@ -1521,10 +1523,20 @@ log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => 
 		l.splice(i - 3, 16); things.splice(things.indexOf(k), 1); cut++;
 		if (c.far.trees) c.far.trees = c.far.trees.filter((t) => t[0] !== k.p[0] || t[1] !== k.p[1]);
 	}
+	for (const q of named) { const m = add(q.p, mul(right(q.f), q.o)); things.push(slab('street name', m, q.y, q.f, q.w / 2, 0.02, q.up - names.tall(q) / 2, q.up + names.tall(q) / 2)); }
 	const { signs: n, blocked } = view.look(things), found = hidden(blocked), first = found.filter((f) => f.level === 'must').length;
 	log(`sight: ${n} signs looked at, ${blocked.length} hidden from their drivers, ${first} of those STOP or YIELD; ${cut} trees left out; ${view.look([...things, ...cars]).blocked.length} hidden with the parked cars of the map`);
 	for (const f of found.sort((a, b) => a.level.localeCompare(b.level)).slice(0, process.argv.includes('--all') ? found.length : Math.max(first, 6))) console.log('   ', f.level, f.rule, f.text);
 	if (first) process.exit(2);
+}
+{
+	// The names of the streets, by their letters, their plates and what hangs beside them.
+	const low = (p, y) => y + 6.8, wires = chains.flatMap(({ ps }) => ps.slice(1).map(([b, yb], i) => [ps[i][0], low(ps[i][0], ps[i][1]), b, low(b, yb)])).filter(([a, , b]) => dist(a, b) < 75);
+	const found = names.check(signals, named, { over, wires, legs: (s) => net.signals[signals.indexOf(s)].legs }), count = {}, arms = signals.flatMap((s) => s.poles.flatMap((p) => p.arms.filter((a) => a.sign)));
+	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
+	log(`street names: ${named.length} on STOP signs, ${arms.filter((a) => !a.sign.post).length} on arms and ${arms.filter((a) => a.sign.post).length} on poles ${JSON.stringify(count)}`);
+	for (const f of process.argv.includes('--all') ? found : found.slice(0, 20)) console.log('   ', f.level, f.rule, f.text);
+	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
 // Everything that was put up has to be this style's, or belong anywhere.
 const models = new Set();

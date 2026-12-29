@@ -37,6 +37,9 @@ var dirt := 0.0
 
 # ---------------------------------------------------------------- the picture
 
+static var _sheeting: ShaderMaterial
+
+
 static func table() -> Dictionary:
 	if _table.is_empty():
 		_table = JSON.parse_string(FileAccess.get_file_as_string(TABLE))
@@ -71,6 +74,14 @@ static func material(lit := false) -> ShaderMaterial:
 			_mats[not lit] = material(not lit)
 			dress()
 	return _mats[lit]
+
+
+## Sheeting in the colors of a mesh, with no picture: the bands of a cone or a drum.
+static func sheeting() -> ShaderMaterial:
+	if _sheeting == null:
+		_sheeting = ShaderMaterial.new()
+		_sheeting.shader = load("res://shaders/sign.gdshader")
+	return _sheeting
 
 
 ## Gives them all the picture: whole, or for the lowest graphics half as large, which is its own first mipmap.

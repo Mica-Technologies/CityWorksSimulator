@@ -507,11 +507,11 @@ the federal rules and the house rules run on every map. Without a `pack` it is `
 ## What the MUTCD check rests on
 
 The checks are in `tools/world/mutcd.mjs` (signals), `tools/world/signs.mjs` (signs and markings) and
-`tools/world/parking.mjs` (parking signs and stalls). A `must`
+`tools/world/parking.mjs` (parking signs and stalls), `tools/world/names.mjs` (street names). A `must`
 stops the build; a `should` is listed. The federal text could not be reached when they were checked. They were
 read in two states' adoptions of the 11th Edition, Indiana's (December 2025) and Minnesota's (June 2026); what
-the two have in common is taken for the federal text. Sections 2A.16, 2A.17 and 2A.19 have since been read in the federal
-document itself.
+the two have in common is taken for the federal text. Sections 2A.07, 2A.15 to 2A.17, 2A.19, 2D.45, 2G.03 and 2G.07 have since been
+read in the federal document itself.
 
 Merrimack is in New England, so the parking sections (2B.52 to 2B.55, 3B.18, 3B.27) were also read in the manual as
 Massachusetts has it since March 2026. That was the searchable copy at mutcd.fyi, which has the state's amendments of
@@ -534,8 +534,8 @@ lane: against glare it has signs turned slightly away from the road. The turn is
 
 | Rules | How far they are verified |
 | --- | --- |
-| 2A.16, 2A.17, 2A.19 | In the federal text, chapter 2A |
-| 2A.15, 2B.03, 2B.04, 2B.18, 2B.21, 2B.53, 2B.54, 2C.04, 2C.34, 2G.03, 2G.07, 3A.04, 3B.02, 3B.18 to 3B.21, 3B.27, 3C.03, 3E.03, 4A.07, 4D.01 (crosswalks between corners), 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.03, 8B.04, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
+| 2A.07, 2A.15 to 2A.17, 2A.19, 2D.45, 2G.03, 2G.07 | In the federal text, chapters 2A, 2D and 2G |
+| 2B.03, 2B.04, 2B.18, 2B.21, 2B.53, 2B.54, 2C.04, 2C.34, 3A.04, 3B.02, 3B.18 to 3B.21, 3B.27, 3C.03, 3E.03, 4A.07, 4D.01 (crosswalks between corners), 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.03, 8B.04, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
 | The clear distances of a stall from a crosswalk and a stop line | Figure 3B-23, which gives them from the Uniform Vehicle Code |
 | 10 ft from a hydrant, 50 ft from a railroad | State law, not the manual. Massachusetts has 10 ft for hydrants (700 CMR 5.502); its railroad distance was not looked up |
 | The color of the accessible parking sign | Green, as in Indiana and Massachusetts and by the general rule for permissive signs. Minnesota has it in blue and marks that as its own |
@@ -547,6 +547,8 @@ Guidance in the 11th Edition, held as a must here. The build stops on these too,
 
 | Section | Rule |
 | --- | --- |
+| 2D.45 | How large the letters of a street name are, and no name of a ramp |
+| 2A.16 | A street name covers no signal head and touches no wire |
 | 4D.09 | The bottom of a face on a post no more than 19 ft up |
 | 4F.17 | Yellow from 3 to 6 s, red clearance no more than 6 s |
 | 4H.11 | Bicycle yellow of at least 3 s |

@@ -28,9 +28,9 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	# The headlights of whoever looks.
-	lamp.spot_range = 120.0
-	lamp.spot_angle = 30.0
-	lamp.light_energy = 3.0
+	Headlamps.lit(lamp)
+	lamp.spot_range = 60.0
+	lamp.spot_angle = 32.0
 	lamp.position = Vector3(0.4, -0.5, 0)
 	lamp.visible = sky.hour > 20.0
 	cam.add_child(lamp)
@@ -88,8 +88,8 @@ func _things() -> void:
 			n.rotation.y = PI
 		on[0].add_child(n)
 	var i := 0
-	for k: String in ["ahead", "onelane", "flagger", "merge", "shiftl", "right", "shoulder", "end", "closed", "cross", "walk"]:
-		put.call(ZoneModels.thing(k), (i % 6) * 1.8, -4.0 if i < 6 else 0.0, true)
+	for k: String in ["ahead", "onelane", "flagger", "merge", "shiftl", "right", "shoulder", "end", "closed", "cross", "walk", "cone", "drum"]:
+		put.call(ZoneModels.thing(k), (i % 6) * 1.8 if i < 11 else 10.4 + (i - 11) * 0.7, -4.0 if i < 6 else 0.0, true)
 		i += 1
 	var staff := ZoneModels.paddle()
 	staff.position.y = 1.3
@@ -100,15 +100,15 @@ func _things() -> void:
 	on[0] = root
 	add_child(root)
 	i = 0
-	for q: Array in [["E Concord St", 0.2032], ["N Commercial St", 0.2032], ["Daniel Webster Hwy", 0.2032], ["Elm St", 0.4064]]:
+	for q: Array in [["E Concord St", 4], ["Daniel Webster Hwy", 6], ["N Commercial St", 8], ["Elm St", 12]]:
 		var b := Node3D.new()
-		b.position.y = 2.4 - i * 0.42
+		b.position.y = 2.9 - [0.0, 0.3, 0.72, 1.3][i]
 		SignArt.blade(b, q[0], q[1])
 		put.call(b, 0.0, 0.0)
 		i += 1
 	var lit := Node3D.new()
 	lit.position.y = 0.5
-	SignArt.lit_blade(lit, "Camelback Rd")
+	SignArt.lit_plate(lit, SignArt.spec("Camelback Rd", 12))
 	put.call(lit, 0.2, 0.0)
 	var flag := Node3D.new()
 	flag.position.y = 1.8

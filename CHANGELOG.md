@@ -49,6 +49,8 @@ What has landed since the fourth pre-release.
 - **Street signs and road paint:** they light up in your headlights now, the way real ones do, and in the beam of your
   flashlight, and you can read them from right in front of you to far down the road. With no light on them they stay dark.
   Signs used to glow a little on their own
+- **Street name signs** are as big as real ones now: letters a foot tall over the road, and larger ones on the
+  corners of faster streets. Cones, drums and barricades shine back at you in your headlights too
 - **Headlights:** they no longer turn a post or a hydrant right in front of the truck into a white blaze
 - **Streets and houses:** utility poles and benches have wood grain, street light poles and sign posts look like galvanized
   steel, and shingle roofs have shingles. Houses in Merrimack had their roofs on inside out, so you saw the gray underside from

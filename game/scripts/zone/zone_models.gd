@@ -42,25 +42,26 @@ static func mesh(k: String) -> ArrayMesh:
 	if _c.has(k):
 		return _c[k]
 	var s := Solid.new()
+	var bands := Solid.new()         # what throws headlights back
 	match k:
 		"drum":
 			# A base of old tire, and a barrel with four bands.
 			s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.0, 0.07), Vector2(0.36, 0.07), Vector2(0.36, 0.0)], "rubber", 24, true)
 			var y := 0.05
 			for q: Array in [[0.20, "#e8500a:0.5:0:0.6", 0.290], [0.15, "#e9e9e6:0.35:0:0.5", 0.278], [0.13, "#e8500a:0.5:0:0.6", 0.268], [0.15, "#e9e9e6:0.35:0:0.5", 0.258], [0.13, "#e8500a:0.5:0:0.6", 0.248], [0.15, "#e9e9e6:0.35:0:0.5", 0.238]]:
-				s.turned(Vector3.ZERO, Vector3.UP, [Vector2(q[2], y), Vector2(float(q[2]) - 0.006, y + float(q[0]))], q[1], 26, true)
+				bands.turned(Vector3.ZERO, Vector3.UP, [Vector2(q[2], y), Vector2(float(q[2]) - 0.006, y + float(q[0]))], q[1], 26, true)
 				y += q[0]
 			s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.232, y), Vector2(0.20, y + 0.03), Vector2(0.0, y + 0.03)], "#e8500a:0.5:0:0.6", 26, true)
 			s.box(Vector3(0, y + 0.075, 0), Vector3(0.12, 0.045, 0.02), "#e8500a:0.5:0:0.6", 0.01)
 		"gate":
 			# As wide as a sidewalk, with a rail for a cane to find at the bottom and one for a hand on top.
 			for y: float in [0.10, 0.62, 0.93]:
-				s.box(Vector3(0, y, 0), Vector3(0.86, 0.10 if y < 0.9 else 0.07, 0.014), "decal", 0.006)
+				bands.box(Vector3(0, y, 0), Vector3(0.86, 0.10 if y < 0.9 else 0.07, 0.014), "decal", 0.006)
 				for i in 7:
 					var x := -0.78 + i * 0.26
 					var h := 0.10 if y < 0.9 else 0.07
 					var l := PackedVector2Array([Vector2(x - 0.10, y - h), Vector2(x + 0.02, y - h), Vector2(x + 0.12, y + h), Vector2(x, y + h)])
-					s.wall(l, -0.0165, -0.0150, "#e8500a:0.4:0:0.5")
+					bands.wall(l, -0.0165, -0.0150, "#e8500a:0.4:0:0.5")
 			for e: float in [-1.0, 1.0]:
 				s.box(Vector3(e * 0.80, 0.50, 0.03), Vector3(0.022, 0.50, 0.022), "steel", 0.006)
 				s.box(Vector3(e * 0.80, 0.02, 0.0), Vector3(0.03, 0.02, 0.34), "steel", 0.006)
@@ -73,7 +74,7 @@ static func mesh(k: String) -> ArrayMesh:
 		"roll", "roll_white":
 			s.tube([Vector3(0, -0.42, 0), Vector3(0, 0.42, 0)], 0.055, "#ef6a0c:0.5" if k == "roll" else "decal", 12)
 			s.rod(Vector3(0, -0.46, 0.03), Vector3(0, 0.46, 0.03), 0.012, "steel", 6)
-	_c[k] = s.mesh()
+	_c[k] = s.banded(bands) if bands.v else s.mesh()
 	return _c[k]
 
 

@@ -222,7 +222,7 @@ must stand off more than that.
 **What things are made of.** Paint is no metal: painted steel has 0 metal and a roughness of 0.5 to 0.6, bare zinc about half
 metal, chrome and stainless steel nearly all. Shine belongs to glass, water, glazed china and polished metal. Whatever stands in
 the map many times over is one surface in `flat.gdshader`, and the roughness of a corner also says what it is made of: `made` in
-`tools/world/mesh.mjs` gives a color its material (zinc, wood, shingles). Signs and road paint shine back only at whoever sits
+`tools/world/mesh.mjs` gives a color its material (zinc, wood, shingles). Signs, road paint and the bands of cones and drums shine back only at whoever sits
 behind the lamp (`sheeting.gdshaderinc`), and never more than lets one read them, however many lamps are on them; nothing of them glows by
 itself. All headlights come from `Headlamps.lit`. `tools/polish_views.json` has the pictures for it.
 
