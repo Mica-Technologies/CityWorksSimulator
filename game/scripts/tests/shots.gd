@@ -291,9 +291,30 @@ func _ready() -> void:
 		main.school_zones.set_process(not s.has("flash"))
 		for w: SchoolZones.Way in main.school_zones.ways if s.has("flash") else []:
 			w.post.show_(0.2 if int(s.flash) == 1 else 0.2 + 0.5 / SolarPost.RATE)
+		if s.has("state"):
+			# What is wrong with the flasher in "flasher", as Beacon.state has it, with whole numbers for the hangers.
+			var b: Beacon = main.beacons.list[int(s.flasher)]
+			var st: Dictionary = s.state.duplicate(true)
+			if st.has("turned"):
+				st.turned = {0: float(st.turned)}
+			for k: String in ["lamps", "leds"]:
+				if st.has(k):
+					var by := {}
+					for n: String in st[k]:
+						by[int(n)] = st[k][n]
+					st[k] = by
+			main.beacons.views[b.id].complete()
+			main.beacons.put(b, st)
+			print("flasher ", b.d.name, ": ", range(b.lamps.size()).map(func(q: int) -> String: return LampKind.NAMES[b.kind(q)]))
+			await get_tree().create_timer(1.0).timeout
+			if s.has("inside"):
+				# Before its box, so many metres off, and to the side.
+				var box: Transform3D = main.beacons.views[b.id]._box_at()
+				to = box * Vector3(0, 1.55, -0.2)
+				cam.look_at_from_position(box * Vector3(float(s.get("beside", 0.1)), 1.62, -float(s.inside) - 0.2), to)
 		if s.has("hanger"):
 			# Before one hanger of the flasher in "flasher", "off" metres from it and "turn" degrees round it from the approach.
-			var v: BeaconView = main.beacons.views[int(s.flasher)]
+			var v: BeaconView = main.beacons.views[Beacon.FIRST + int(s.flasher)]
 			var h: Array = v.b.d.approaches[int(s.get("approach", 0))].heading
 			var way := Vector3(h[0], 0, h[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
 			to = v.hangers[int(s.hanger)].position - Vector3(0, v.drop[int(s.hanger)] * 0.75, 0)
@@ -337,7 +358,7 @@ func _ready() -> void:
 ## A flasher over STOP signs as it runs: "strip" pictures of it a tenth of a second apart, "crop" pixels of each round its heads, side
 ## by side, and what its first lamp of each color does in them.
 func _strip(s: Dictionary, cam: Camera3D) -> void:
-	var v: BeaconView = main.beacons.views[int(s.flasher)]
+	var v: BeaconView = main.beacons.views[Beacon.FIRST + int(s.flasher)]
 	var n := int(s.strip)
 	var c := int(s.get("crop", 200))
 	var out: Image

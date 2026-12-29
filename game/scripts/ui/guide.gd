@@ -168,6 +168,13 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - TEST on the card makes the same call. No power light and TEST does nothing: change the card.
 - One phase calling with no engine around: that detector is bad. Change it from the bucket.
 - A call that goes on for two minutes is dropped: that's MAX PRESENCE in the log."""],
+	["Flashing lights over stop signs", """Some crossings with STOP signs have red or yellow lights flashing overhead. The signs are what counts. The lights only help people see them sooner, so a broken one never changes who has to stop.
+- They blink about once a second. The plug-in flasher in the box on the pole does that. It has two circuits that take turns.
+- A light that stays on: the flasher is stuck. The meter shows a steady 120 volts on the wire to the lights.
+- A light that stays dark: meter the breaker first, then the wire to the lights. Power in and none out means the flasher is dead.
+- One light dark while the others blink: that light is bad. Change it from the bucket.
+- Lights that blink but face the wrong way: go up in the bucket and aim them down the road again.
+- If the whole block is dark, the light is too. Wait for the power company."""],
 	["Railroad crossings", """A signal within about 200 feet of a crossing is wired to it. Cars waiting at a red must never back up over the track.
 - TRACK CLEAR: about 40 seconds before the train, the street off the track gets a green to empty it. It can cut a walk short. Nothing else can.
 - TRAIN: then only the street beside the track runs, with no turns toward the crossing. When the gates go up, the street that waited goes first.

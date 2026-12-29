@@ -438,7 +438,7 @@ static func pack_job(j: Dictionary, signals := false) -> Dictionary:
 			out.head = j.head
 		if j.get("info", {}).has("hurt"):
 			out.hurt = j.info.hurt.duplicate()
-		return out if Jobs.kinds().has(j.kind) else {}
+		return out if Jobs.all_kinds().has(j.kind) else {}
 	var d := j.duplicate()
 	for k: String in ["uid", "desk"]:
 		d.erase(k)
@@ -451,6 +451,9 @@ func unpack_job(work: Node, q: Variant, held := false) -> Dictionary:
 	if not q is Dictionary or not q.has("kind"):
 		return {}
 	if work is Jobs:
+		if FlasherJobs.KINDS.has(q.kind):
+			var b: Beacon = game.main.beacons.find(int(q.get("site", -1)))
+			return {"kind": q.kind, "site": b, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}} if b else {}
 		if not Jobs.kinds().has(q.kind):
 			return {}
 		for s in game.signals.sites:

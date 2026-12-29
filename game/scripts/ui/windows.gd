@@ -791,14 +791,14 @@ func _calls(v: VBoxContainer) -> void:
 		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(learn)
 		var grid := HFlowContainer.new()
-		for k: String in Jobs.kinds():
+		for k: String in Jobs.all_kinds() if not game.main.beacons.list.is_empty() else Jobs.kinds():
 			grid.add_child(_button(Jobs.cause(k), func() -> void:
 				game.practise(k)
 				show_("tablet")))
 		b.add_child(grid)
 
 
-func _far(s: SignalSite) -> float:
+func _far(s: Variant) -> float:
 	var p := game.player.global_position
 	return Vector2(s.at.x - p.x, s.at.z - p.z).length()
 
@@ -898,7 +898,7 @@ func _map_page(v: VBoxContainer) -> void:
 	_map = StreetMap.new(game)
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_map)
-	var s: SignalSite = game.jobs.active.get("site")
+	var s: Variant = game.jobs.active.get("site")
 	if s:
 		_map.chosen = s
 		var a := game.player.global_position
@@ -910,7 +910,7 @@ func _map_page(v: VBoxContainer) -> void:
 	var what := _words("You're the round marker, the truck is the square one. Drag to move, scroll to zoom, click a signal.", 17, UI.MUTED)
 	row.add_child(what)
 	var go := _button("Drive there now", func() -> void:
-		var to := _map.chosen
+		var to: Variant = _map.chosen
 		close()
 		game.arrive(to, true))
 	go.visible = s != null
@@ -918,9 +918,12 @@ func _map_page(v: VBoxContainer) -> void:
 	row.add_child(_button(game.rescue.title(), func() -> void:
 		close()
 		game.rescue.go()))
-	_map.picked.connect(func(q: SignalSite) -> void:
-		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"]
-		go.visible = true)
+	_map.picked.connect(func(q: Variant) -> void:
+		go.visible = true
+		if q is Beacon:
+			what.text = "%s. Flashing light over the stop signs, %s away." % [q.d.name, Hud.distance(_far(q))]
+			return
+		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"])
 
 
 # ---------------------------------------------------------------- the truck's bins
@@ -1220,7 +1223,7 @@ func _trades() -> Dictionary:
 
 
 func _lessons_of(t: String) -> Dictionary:
-	return game.crews[t].lessons() if game.crews.has(t) else Coach.here(game.signals.sites)
+	return game.crews[t].lessons() if game.crews.has(t) else Coach.here(game.signals.sites, not game.main.beacons.list.is_empty())
 
 
 func _title() -> void:

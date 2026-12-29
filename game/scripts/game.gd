@@ -137,6 +137,8 @@ func _ready() -> void:
 	add_child(over)
 	over.add_child(PerfOverlay.new())
 	jobs.setup(signals)
+	jobs.beacons = main.beacons
+	main.beacons.done.connect(jobs.at_flasher)
 	add_child(projects)
 	projects.setup(self)
 	projects.changed.connect(windows.studied)
@@ -315,6 +317,9 @@ func lesson(id: String) -> void:
 			await _crew_lesson(c, id)
 			return
 	var kind: String = Coach.all()[id][2]
+	if FlasherJobs.KINDS.has(kind):
+		await _flasher_lesson(id, kind)
+		return
 	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and (s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" or s.d.cabinet.kind == "rack_west") and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
 	if list.is_empty():
 		list = signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
@@ -330,6 +335,25 @@ func lesson(id: String) -> void:
 		await arrive(s, false)
 	Kit.reset()
 	jobs.take(jobs.make(kind, s))
+	await get_tree().process_frame
+	coach.lesson = id
+	coach.turn(true)
+	windows.close()
+
+
+## The same at a flasher over STOP signs, near the shop where there is one.
+func _flasher_lesson(id: String, kind: String) -> void:
+	var b: Beacon = main.beacons.nearest(signals.sites[0].at)
+	if b == null:
+		return
+	if not started:
+		await begin("practice", signals.nearest(b.at))
+	windows.close()
+	jobs.practice = true
+	jobs.give_up()
+	await arrive(b, false)
+	Kit.reset()
+	jobs.take(jobs.make(kind, b))
 	await get_tree().process_frame
 	coach.lesson = id
 	coach.turn(true)
@@ -468,11 +492,12 @@ func begin(how: String, at: SignalSite = null) -> void:
 
 ## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass,
 ## where nothing else stands.
-func parking(s: SignalSite) -> Array:
-	var c := Vector2(s.d.cabinet.p[0], s.d.cabinet.p[2])
+func parking(s: Variant) -> Array:
+	var box: Vector3 = Beacons.box_of(s) if s is Beacon else Vector3(s.d.cabinet.p[0], 0, s.d.cabinet.p[2])
+	var c := Vector2(box.x, box.z)
 	var best := []
 	var least := 1e9
-	for a: Dictionary in s.approaches:
+	for a: Dictionary in s.d.approaches:
 		var h := Vector2(a.heading[0], a.heading[1])
 		var r := Vector2(-h.y, h.x)
 		var hi := 0.0
@@ -486,13 +511,13 @@ func parking(s: SignalSite) -> Array:
 				least = cost
 				best = [at, Vector3(h.x, 0, h.y)]
 	if best.is_empty():
-		var a: Dictionary = s.approaches[0]
+		var a: Dictionary = s.d.approaches[0]
 		best = [Vector3(a.stop[0], a.stop[1], a.stop[2]) - Vector3(a.heading[0], 0, a.heading[1]) * 13.0, Vector3(a.heading[0], 0, a.heading[1])]
 	return best
 
 
 ## Whether the truck can stand here: no parked car, tree or post, and no more slope than a kerb gives.
-func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
+func _room(s: Variant, at: Vector3, h: Vector3) -> bool:
 	var side := h.cross(Vector3.UP)
 	var y: float = main.world.ground(at, at.y, at.y + 5.0)
 	for z in range(-4, 5):
@@ -504,7 +529,7 @@ func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
 			high = maxf(high, g)
 		if high - low > 0.42 or absf(low - y) > 0.8:
 			return false
-	for q: Dictionary in s.d.poles + [s.d.cabinet]:
+	for q: Dictionary in s.d.poles + ([s.d.cabinet] if s is SignalSite else []):
 		var d := Vector3(q.p[0] - at.x, 0, q.p[2] - at.z)
 		if absf(d.dot(h)) < 4.0 and absf(d.dot(side)) < 1.9:
 			return false
@@ -692,7 +717,7 @@ func visit(p: Premises.Place, driven: bool) -> void:
 	player.face(atan2(-to.x, -to.z))
 
 
-func arrive(s: SignalSite, driven: bool) -> void:
+func arrive(s: Variant, driven: bool) -> void:
 	await _travel(s.d.name, s.at, driven, func() -> Array: return parking(s))
 
 
@@ -863,6 +888,12 @@ func sent_task(from: String, d: Array) -> void:
 
 
 func practise(kind: String) -> void:
+	if FlasherJobs.KINDS.has(kind):
+		var all: Array = main.beacons.list.filter(func(b: Beacon) -> bool: return FlasherJobs.suits(kind, b) and b.powered)
+		all.sort_custom(func(a: Beacon, b: Beacon) -> bool: return a.at.distance_squared_to(player.global_position) < b.at.distance_squared_to(player.global_position))
+		if not all.is_empty():
+			jobs.take(jobs.make(kind, all[randi() % mini(3, all.size())]))
+		return
 	var near := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
 	near.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(player.global_position) < b.at.distance_squared_to(player.global_position))
 	jobs.take(jobs.make(kind, near[randi() % mini(5, near.size())]))

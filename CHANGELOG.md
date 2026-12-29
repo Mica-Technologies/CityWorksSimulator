@@ -26,6 +26,9 @@ What has landed since the fourth pre-release.
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta
+- **Work on the flashing lights:** as a signal technician you now get calls about them: one that stays on, one that's gone dark, a single
+  light that has burned out, or one that got knocked around and faces the wrong way. Those on a wire sway in the wind. There's a small box on the pole with a plug-in flasher to meter and change, a new
+  guided lesson, and a page in the guide
 - **From bulbs to LEDs:** a new kind of work order for signal technicians. Change one head from light bulbs to LEDs, or a whole
   signal. The modules are on the truck, and the signal keeps its LEDs from then on, also the ones you finished if you give up halfway
 - **Broken signal heads:** a truck, a storm or plain old age can tear a visor, crack a lens or knock a signal loose, and then it

@@ -228,6 +228,12 @@ green wire on ground holds in flash and trips the breaker when its street has it
 a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of
 both at once (RED FAIL on a pair), burned on its flash side the pair is dark only in flash, and pulled out it does both.
 
+**Trouble with a flasher over STOP signs** (`flasher_jobs.gd`). A technician can be sent to a `Beacon` as to a signal: `site` of a job in
+`Jobs` is either. `Beacon.state` holds what is not as it was hung and nothing else: the flasher unit, hangers that have been turned,
+lamps that failed (`dead`, `part`, `out`), those changed for LEDs, and the open door. What a lamp is and how its LEDs go is `LampKind`'s, as at a signal.
+On a wire each hanger swings by `Wind.swing`; under an arm none does. Only `Beacons.put` and `change` write it, everybody in the city shares it as the table `signal.flashers`, and it is
+saved with what else a technician left changed. A circuit can be dead or stuck on. Traffic never looks at any of it: the STOP signs decide.
+
 **A tired supply** (`supply.bad.tired`) sags while the signal runs and recovers in flash. The monitor trips under 20 V and lets
 go over 22 V, so it goes in and out of flash with nobody touching it, and only the monitor's stored faults and a patient meter
 show why. The meter also reads a load switch's inputs, where near 0 V is a call, and the controller voltage monitor's line.
@@ -625,7 +631,8 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 
 **A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
-function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.
+function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job. One in a flasher over STOP
+signs goes in `flasher_jobs.gd` instead, with its steps, and `walk_flasher` plays it.
 
 ## Sources for buried lines, desert faults, wet hydrants, pressure zones and purple pipe
 
