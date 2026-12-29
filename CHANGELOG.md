@@ -23,7 +23,8 @@ What has landed since the fourth pre-release.
   across an intersection. Now they close only what the truck is in the way of, and traffic gets a lane past you in each
   direction where there's room. In the middle of an intersection, only the turns you're blocking are closed. On a narrow street
   drivers take turns, or two flaggers let them by. If there's no room at all, you're told to park closer to the curb.
-  When your bucket goes out over a lane, the cones close that one too, so nobody drives under you
+  When your bucket goes out over a lane, the cones close that one too, so nobody drives under you. Out over a small intersection,
+  drivers from one side may have to turn off, and a few spots leave no other way past at all. You're told when that happens
 - **Walk first:** at some newer signals, mostly downtown and near schools, the walk now comes on 3 to 7 seconds before the
   green, so people are out in the crosswalk before anyone turns. Those corners have buttons that speak and NO TURN ON RED signs
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
