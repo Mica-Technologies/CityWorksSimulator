@@ -65,6 +65,8 @@ void fragment() {
 		col *= 1.0 - 0.25 * close * step(0.25, max(w.x, max(w.y, w.z)) - 0.1);
 	}
 	float glow = made.z;
+	// Fluorescent plastic and sheeting are brighter than white by day. After dark there is nothing for them to turn into light.
+	if (k == 10) glow *= 1.0 - night;
 	float on = glow < 0.0 ? 1.0 : live;
 	if (k == 21) on *= step(0.35, fract(TIME * (0.6 + 2.2 * hash(floor(at.xz * 60.0))) + hash(floor(at.xy * 90.0))));
 	ALBEDO = col;
