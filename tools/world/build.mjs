@@ -1450,7 +1450,7 @@ const stands = (p, r = 0.6) => {
 	return false;
 };
 const parkCtx = { net, width, centre, isBridge, transit, water, roadY, KERB, band, put, onRoad, chunkAt, cars: CARS, paint: PAINT, taken: stands, keep: (p) => (chunkAt(p).sigs ||= []).push(p) };
-const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.font());
+const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.fonts());
 {
 	const found = parking.check(curbs), count = {}, shown = {};
 	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;

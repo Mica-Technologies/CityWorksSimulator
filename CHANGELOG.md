@@ -26,6 +26,10 @@ What has landed since the fourth pre-release.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
+- Road signs look like the real ones: every sign is made from the official federal drawings, with the right shapes, borders and
+  arrows, and is lettered in the alphabets real road signs use. That goes for street names, speed limits, work zones, parking
+  signs, bus stops, detours and railroad crossings, in both cities
+- END ROAD WORK is a rectangle, as it should be, not a diamond
 - Barricades, drums and cones are carried low and at your side, so you can see where you're going with them
 - The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.
   Before, they stood with their feet over the curb or in the way

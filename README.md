@@ -283,8 +283,9 @@ If others can't find the host, let the game through the host's firewall on priva
 
 Made by [mica-alex](https://github.com/mica-alex), with device models by
 [AngelWingsPanda](https://github.com/AngelWingsPanda) in the life safety trade. The typefaces are Barlow
-Semi Condensed, Atkinson Hyperlegible Next and B612 Mono, each under the SIL Open Font License: the texts are
-in `game/fonts`.
+Semi Condensed, Atkinson Hyperlegible Next, B612 Mono and, on the road signs, MicaOpenHighway, each under the SIL
+Open Font License: the texts are in `game/fonts`. The road signs are made from the drawings in Standard Highway Signs,
+2024, by the Federal Highway Administration, which are in the public domain.
 
 ## Licence
 

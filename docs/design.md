@@ -93,6 +93,11 @@ street lamps through `softened` in `soft_sun.gdshaderinc`, or they bloom. A cabi
 mirrors the sky softly in upright streaks on every setting) or painted, as `Cabinet3D.skin_of` says.
 `tools/signal_views.json` has the pictures for all of it.
 
+**Road signs.** A road sign is a `SignBoard`: one mesh with one shared material, however much is on it. Its face comes out of
+`textures/signs.png`, made from the drawings of the Federal Highway Administration; names, routes and numbers are set in
+the road's own alphabets, which are in the same picture. No road sign has a `Label3D` or another font: `looks` fails on
+one, and `looks-city` on a sign of any map that has no face. How the picture is made, and how to add a sign: [signs.md](signs.md).
+
 **Pedestrian heads.** `Hardware.ped_head` builds the box and one plain face; `lens.gdshader` draws all that is on the face,
 the lattice before some of them included. The number has the hand's place in `digits` and comes from
 `SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module. The hand and the walking

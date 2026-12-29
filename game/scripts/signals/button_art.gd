@@ -161,13 +161,13 @@ static func _sign(m: Maker, what: String, c: Vector2, z: float, right: bool) -> 
 		row.call("PUSH OR WAVE", 0.0205, 0.121)
 		row.call("AT BUTTON FOR", 0.0205, 0.090)
 		on.call("walk", Vector2(0, 0.006), 0.062, WHITE)
-		m.arrow(c + Vector2(0, -0.104), 0.15, right, z, INK)
+		m.arrow(c + Vector2(0, -0.104), 0.15, right, z, INK, -1.0, true)
 		return
 	if what == "R10-3":
 		row.call("PUSH BUTTON", 0.0235, 0.118)
 		row.call("FOR", 0.0235, 0.082)
 		on.call("walk", Vector2(0, -0.004), 0.062, WHITE)
-		m.arrow(c + Vector2(0, -0.108), 0.15, right, z, INK)
+		m.arrow(c + Vector2(0, -0.108), 0.15, right, z, INK, -1.0, true)
 		return
 	# Four panels: what each of the three signs means, and what to do.
 	for y: float in [0.104, -0.010, -0.074]:
@@ -189,7 +189,7 @@ static func _sign(m: Maker, what: String, c: Vector2, z: float, right: bool) -> 
 	row.call("STEADY", 0.0062, -0.0665, -0.077, 0.050)
 	row.call("DON'T CROSS", 0.0135, -0.042, 0.030, 0.140)
 	row.call("TO CROSS", 0.0165, -0.094)
-	m.arrow(c + Vector2(0, -0.127), 0.125, right, z, INK)
+	m.arrow(c + Vector2(0, -0.127), 0.125, right, z, INK, -1.0, true)
 	row.call("PUSH BUTTON", 0.0165, -0.164)
 
 
@@ -211,7 +211,7 @@ static func _plaque(m: Maker, c: Vector2, h: Vector2, z: float, right: bool) -> 
 	row.call("CONTINUE IF", 0.0095, 0.011)
 	row.call("IN CROSSWALK", 0.0095, -0.006)
 	row.call("DO NOT CROSS", 0.0125, -0.069)
-	m.arrow(c + Vector2(0, -0.127), 0.12, right, up, WORN, z)
+	m.arrow(c + Vector2(0, -0.127), 0.12, right, up, WORN, z, true)
 
 
 static func _circle(c: Vector2, r: float, n: int) -> PackedVector2Array:
@@ -355,11 +355,15 @@ class Maker:
 				tri(Vector3(o[ix[i]].x, o[ix[i]].y, z), Vector3(o[ix[i + 1]].x, o[ix[i + 1]].y, z), Vector3(o[ix[i + 2]].x, o[ix[i + 2]].y, z), n, n, n, col, Vector2(0, 1))
 
 	## An arrow to the right or the left; raised from `foot` where that is given.
-	func arrow(c: Vector2, length: float, right: bool, z: float, col: Color, foot := -1.0) -> void:
+	func arrow(c: Vector2, length: float, right: bool, z: float, col: Color, foot := -1.0, slim := false) -> void:
 		var s := 1.0 if right else -1.0
 		var l := length / 2.0
 		var shaft := PackedVector2Array([c + Vector2(-l * s, -l * 0.17), c + Vector2(l * 0.25 * s, -l * 0.17), c + Vector2(l * 0.25 * s, l * 0.17), c + Vector2(-l * s, l * 0.17)])
 		var head := PackedVector2Array([c + Vector2(l * 0.2 * s, -l * 0.52), c + Vector2(l * s, 0), c + Vector2(l * 0.2 * s, l * 0.52)])
+		if slim:
+			# The arrow of the signs, which is the same on all of them.
+			shaft = PackedVector2Array([c + Vector2(-l * s, -l * 0.097), c + Vector2(l * 0.65 * s, -l * 0.097), c + Vector2(l * 0.65 * s, l * 0.097), c + Vector2(-l * s, l * 0.097)])
+			head = PackedVector2Array([c + Vector2(l * 0.58 * s, -l * 0.26), c + Vector2(l * s, 0), c + Vector2(l * 0.58 * s, l * 0.26)])
 		for o: PackedVector2Array in [shaft, head]:
 			if foot >= 0.0:
 				slab(o, foot, z, col)
@@ -402,7 +406,7 @@ class Maker:
 static func _letters_of(t: String) -> Array:
 	if not _letters.has(t):
 		var tm := TextMesh.new()
-		tm.font = StockKit._letters()      # the letters of the road signs do not come apart into triangles everywhere
+		tm.font = load("res://fonts/MicaOpenHighway-SeriesC.ttf")
 		tm.font_size = 48
 		tm.pixel_size = 1.0 / (0.70 * 48.0)
 		tm.depth = 0.0

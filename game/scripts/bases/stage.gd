@@ -27,6 +27,7 @@ func _init(p: Premises.Place) -> void:
 	mat = ShaderMaterial.new()
 	mat.shader = load("res://shaders/stock.gdshader")
 	mat.set_shader_parameter("live", 1.0)
+	SignBoard.share(mat, "signs")
 	body = StaticBody3D.new()
 	body.name = "Stock"
 	body.position = p.at(0, 0, 0)

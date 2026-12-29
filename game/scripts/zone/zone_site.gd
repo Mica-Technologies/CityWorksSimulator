@@ -104,6 +104,7 @@ func _stand(kind: String, at: Vector3, face: Vector3, m := {}) -> Node3D:
 			add_child(_settle)
 	n.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), at)
 	n.set_meta("kind", kind)
+	_point(n)
 	if m.is_empty():
 		loose.append(n)
 	else:
@@ -151,7 +152,15 @@ func turn(n: Node3D) -> void:
 	p.y = 0.0
 	if p.length() > 0.2:
 		n.global_basis = Basis.looking_at(p.normalized(), Vector3.UP)
+		_point(n)
 		_stale = true
+
+
+## CROSS HERE has its arrow towards the street, on whichever side that is for those who read it.
+func _point(n: Node3D) -> void:
+	if n.get_meta("kind", "") == "cross":
+		var p := measure(n.global_position)
+		ZoneModels.across(n, n.global_basis.x.dot(at_(p[0], 0.0) - n.global_position) < 0.0)
 
 
 ## A cone that a car has clipped.

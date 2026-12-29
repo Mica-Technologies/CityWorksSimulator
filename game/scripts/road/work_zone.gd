@@ -7,6 +7,8 @@ signal placed(kind: String, left: int)
 signal reached(node: Node3D)         # somebody takes one up
 
 const FACES := {"ahead": ["ROAD", "WORK", "AHEAD"], "right": ["RIGHT LANE", "CLOSED", "AHEAD"], "end": ["END", "ROAD WORK"], "shoulder": ["SHOULDER", "WORK"], "onelane": ["ONE LANE", "ROAD", "AHEAD"], "closed": ["ROAD", "CLOSED", "AHEAD"]}
+## Their numbers in the manual, and those of the ones that have a picture.
+const CODES := {"ahead": "W20-1", "right": "W20-5", "end": "G20-2", "shoulder": "W21-5", "onelane": "W20-4", "closed": "W20-3", "flagger": "W20-7", "merge": "W4-2", "shiftl": "W1-4:L", "shiftr": "W1-4:R", "crew": "W21-7"}
 const SNAP := 1.6
 
 var world: Node3D
@@ -100,9 +102,18 @@ static func cone() -> Node3D:
 	return n
 
 
-## A warning sign on its folding stand: orange, on its point, black words, 36 in on a side.
+## A sign on its folding stand: orange, most of them 36 in on a side and on their point. The side that is read is -Z.
 static func sign_(kind: String) -> Node3D:
-	var root := Node3D.new()
+	var root := stand()
+	var f := SignBoard.sign_(CODES[kind], Vector2.ZERO, 0.3)
+	# One that does not stand on its point hangs from the top of the mast.
+	f.position = Vector3(0, 1.67 if kind == "end" else 1.30, -0.024)
+	f.rotation.y = PI
+	root.add_child(f)
+	return root
+
+
+static func stand() -> Node3D:
 	if not _meshes.has("stand"):
 		var s := Solid.new()
 		for a: float in [0.6, PI - 0.6, PI + 0.6, -0.6]:
@@ -112,35 +123,11 @@ static func sign_(kind: String) -> Node3D:
 		s.box(Vector3(0, 0.30, 0), Vector3(0.05, 0.05, 0.05), "orange", 0.01)
 		s.rod(Vector3(0, 0.40, 0), Vector3(0, 1.90, 0), 0.010, "steel", 6)
 		_meshes.stand = s.mesh()
-		s = Solid.new()
-		var h := 0.646
-		s.at = Transform3D(Basis(Vector3.BACK, PI / 4.0), Vector3(0, 1.30, -0.02))
-		var e := h / sqrt(2.0)
-		s.box(Vector3.ZERO, Vector3(e, e, 0.004), "#ef6a0c:0.42:0:0.4", 0.004)
-		for q: float in [-1.0, 1.0]:
-			s.box(Vector3(q * (e - 0.022), 0, -0.006), Vector3(0.009, e - 0.014, 0.001), "black", 0.0)
-			s.box(Vector3(0, q * (e - 0.022), -0.006), Vector3(e - 0.014, 0.009, 0.001), "black", 0.0)
-		_meshes.face = s.mesh()
-	for m: String in ["stand", "face"]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _meshes[m]
-		mi.set_instance_shader_parameter("dirt", 0.3)
-		root.add_child(mi)
-	var words: Array = FACES.get(kind, [])     # the rest of them have a picture
-	for i in words.size():
-		var l := Label3D.new()
-		l.text = words[i]
-		l.font = UI.road_font()
-		l.font_size = 128
-		l.pixel_size = (0.135 if words[i].length() < 8 else 0.098) / 92.0
-		l.modulate = Color(0.02, 0.02, 0.02)
-		l.outline_size = 0
-		l.shaded = true
-		l.double_sided = false
-		l.position = Vector3(0, 1.30 + ((words.size() - 1) / 2.0 - i) * 0.17, -0.030)
-		l.rotation.y = PI
-		l.visibility_range_end = 120.0
-		root.add_child(l)
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _meshes.stand
+	mi.set_instance_shader_parameter("dirt", 0.3)
+	root.add_child(mi)
 	return root
 
 

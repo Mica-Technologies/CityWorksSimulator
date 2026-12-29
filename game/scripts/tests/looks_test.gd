@@ -35,6 +35,7 @@ func _ready() -> void:
 		_desks()
 		_lights()
 		_walk_heads()
+		_signs()
 		_limb()
 		await _walls()
 		_title()
@@ -367,6 +368,95 @@ func _title() -> void:
 
 # ---------------------------------------------------------------- in the city
 
+## Every road sign has its face in the one picture and is one mesh of it, and none is lettered by another font.
+func _signs() -> void:
+	var t := SignBoard.table()
+	var im := (load(SignBoard.PICTURE) as Texture2D).get_size()
+	check(im == Vector2(t.size[0], t.size[1]), "the table is of this picture: %s" % im)
+	for code: String in t.faces:
+		var r := SignBoard.cell(code)
+		check(Rect2(0, 0, 1, 1).encloses(r) and r.has_area(), "%s is inside the picture" % code)
+		var m := SignBoard.sign_mesh(code)
+		sound("the sign " + code, m)
+		var s := SignBoard.size_of(code)
+		if not t.faces[code].has("turn"):
+			check(absf(m.get_aabb().size.x - s.x) < 0.004 and absf(m.get_aabb().size.y - s.y) < 0.004, "%s is as large as the manual has it: %s" % [code, m.get_aabb().size])
+	# What the jobs of the trades put up, and what stands in the shops.
+	for list: Dictionary in [WorkZone.CODES, SignArt.CODES, Stock.CODES]:
+		for k: String in list:
+			check(SignBoard.has(list[k]), "%s (%s) has a face" % [k, list[k]])
+	var root := Node3D.new()
+	add_child(root)
+	for k: String in WorkZone.CODES:
+		root.add_child(WorkZone.sign_(k))
+	for k: String in ["cross", "walk"]:
+		root.add_child(ZoneModels.thing(k))
+	root.add_child(ZoneModels.paddle())
+	root.add_child(PoliceFigure.sign_())
+	root.add_child(StormModels.closed_sign())
+	root.add_child(RoadSign.face())
+	root.add_child(RoadSign.wreck())
+	SignArt.blade(root, "N Commercial St")
+	SignArt.lit_blade(root, "Main St")
+	SignArt.crossbuck(root)
+	StopArt.stop(root, {"t": "Main St at Elm St", "n": 7, "r": ["1", "12"]})
+	StopArt.lane(root)
+	StopArt.lane_ends(root)
+	StopArt.covered(root)
+	for way: String in ["L", "R", ""]:
+		StopArt.detour(root, way)
+	_lettered(root, "signs of the trades")
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if m.material_override in [SignBoard.material(), SignBoard.material(true)]:
+			sound("a board of the trades", m.mesh, true)
+	root.free()
+	# A long name keeps inside its blade.
+	for name_: String in ["Elm St", "Daniel Webster Hwy", "E Northwestern Mountain View Pkwy"]:
+		var on := Node3D.new()
+		var w := SignArt.blade(on, name_)
+		var box: AABB = (on.get_child(0) as MeshInstance3D).mesh.get_aabb()
+		check(absf(box.size.x - w) < 0.004 and w <= 2.751, "%s fits its blade of %.2f m: %.2f" % [name_, w, box.size.x])
+		on.free()
+
+
+## No label with a font of its own on them, and at least one board.
+func _lettered(root: Node, what: String) -> void:
+	var labels := root.find_children("*", "Label3D", true, false)
+	check(labels.is_empty(), "no font beside the road's on the %s: %s" % [what, labels.map(func(l: Label3D) -> String: return l.text)])
+	var boards := root.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.material_override in [SignBoard.material(), SignBoard.material(true)])
+	check(not boards.is_empty(), "%s: they are boards" % what)
+
+
+## Every sign that a built map has, on all the maps that are here.
+func _map_signs(world: World) -> void:
+	for id in DirAccess.get_directories_at("res://maps"):
+		var dir := "res://maps/%s/chunks" % id
+		var seen := {}
+		var names := {}
+		for f in DirAccess.get_files_at(dir):
+			var pack := PackFile.open(FileAccess.get_file_as_bytes(dir.path_join(f)))
+			for l: Dictionary in pack.head.get("labels", []):
+				if l.k == "street":
+					names[l.t] = true
+				elif l.k != "shop":
+					seen["%s %s %s" % [l.k, l.t if l.k in ["speed", "sign", "bike"] else "", l.get("d", "")]] = l
+		print("%s: %d kinds of sign, %d names of streets" % [id, seen.size(), names.size()])
+		for k: String in seen:
+			var l: Dictionary = seen[k]
+			var code: String = "R2-1:" + str(l.t) if l.k == "speed" else SignArt.code_of(l) if l.k == "sign" else SignArt.CODES.get(l.t, l.t) if l.k == "bike" else "R1-3P"
+			if not (code == "R15-1" or SignBoard.has(code)):
+				check(false, "%s: %s has a face" % [id, code])
+				continue
+			var n: Node3D = world._label(l)
+			_lettered(n, "%s: %s" % [id, k])
+			n.free()
+		var letters: Dictionary = SignBoard.table().letters.D
+		for name_: String in names:
+			for ch in name_:
+				if not letters.has(ch):
+					check(false, "%s: the road's letters have the %s of %s" % [id, ch, name_])
+
+
 func _city() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
@@ -390,6 +480,7 @@ func _city() -> void:
 		clear += 1 if v.score < 30.0 else 0
 	check(clear >= 4, "the front page has a clear view at most signals: %d of 6" % clear)
 	_far_trees(main.world)
+	_map_signs(main.world)
 	var space := game.truck.get_world_3d().direct_space_state
 	check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye_at, eye_at + Vector3.DOWN * 30.0, 3)).is_empty(), "what is in the way can be felt: the road is")
 	# The lights round the last of them. (What a MultiMesh holds cannot be read back without a window.)

@@ -454,7 +454,7 @@ the map's own file: any street whose section has a parking strip gets stalls and
 - **Clear curbs.** No stall within 10 ft of a hydrant, 20 ft of a crosswalk, 30 ft of a stop line or 50 ft of the railroad.
   Those stretches by a corner or a hydrant have a yellow curb, which needs no sign. Bus stops do have signs, at both ends.
 - **Streets without room to park** say so downtown, in the mill quarter and in the older parts of town.
-- **Signs.** `LEGEND` says what each one reads. The build draws all faces into `parking.png` with the game's own font, and
+- **Signs.** `LEGEND` says what each one reads. The build draws all faces into `parking.png` in the layouts and the alphabets of [the real signs](signs.md), and
   the plates of a square are one mesh. Whoever stands before a sign has the way ahead for traffic on their left, on either
   side of the street: that is why `L` points ahead.
 

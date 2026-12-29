@@ -470,7 +470,7 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 				root.add_child(s)
 		elif room > 1.4:
 			var s := Node3D.new()
-			var w := SignArt.blade(s, a.street, 0.40, 0.20)
+			var w := SignArt.blade(s, a.street, 0.4064)
 			var k := minf(1.0, (room - 0.5) / w)
 			var u := 0.45 + w * k / 2.0
 			var y: float = Hardware.swept_y(u, a.len, a.y) if d.style == "ornamental" else a.y

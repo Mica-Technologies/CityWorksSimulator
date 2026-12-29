@@ -1,5 +1,5 @@
 extends SceneTree
-## Writes the licences of Godot and of everything inside it, which every copy of the game must carry:
+## Writes the licences of Godot, of everything inside it and of the typefaces, which every copy of the game must carry:
 ##   godot --headless --path game -s ../tools/package/notices.gd -- <file to write>
 
 
@@ -14,5 +14,10 @@ func _init() -> void:
 	var all := Engine.get_license_info()
 	for k: String in all:
 		out += "\n\n---- " + k + " ----\n\n" + all[k] + "\n"
+	out += "\n\nThe game's typefaces, each under the SIL Open Font License 1.1.\n"
+	for f in DirAccess.get_files_at("res://fonts"):
+		if f.ends_with("-OFL.txt"):
+			out += "\n\n---- " + f.trim_suffix("-OFL.txt") + " ----\n\n" + FileAccess.get_file_as_string("res://fonts/" + f).strip_edges() + "\n"
+	out += "\n\nThe faces of the road signs are made from the drawings in Standard Highway Signs, 2024, by the Federal Highway\nAdministration of the United States. A work of the United States government, in the public domain.\n"
 	FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE).store_string(out)
 	quit()
