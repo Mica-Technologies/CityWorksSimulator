@@ -72,14 +72,17 @@ func build() -> void:
 	_rng.seed = site.id * 77 + 5
 	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv", "west": "galv"}[d.style]
 	_look = {
-		"body": paint(site.id, d),
 		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
 		"visor": "cut" if old or d.style == "post" else "tunnel",
-		"walk": walk_style(site.id),
-		"tee": HeadMounts.tees(site.id)}
-	if d.style == "galvanized":
-		_rng.randf()          # `paint` drew this one
-	_look.merge(casing(site.id, d))
+		"walk": walk_style(site.id)}
+	# Its housings, by how long ago all this was put up. What each of them has been through comes with each.
+	_look.merge(Housings.casing(site.id, d))
+	var whole := Housings.state(site.id, d, "pipes")
+	_look.age = whole.age
+	_look.wear = whole.wear
+	_look.tee = HeadMounts.tees(site.id, whole.age)
+	if _look.walk == "crate" and whole.years < 10:
+		_look.walk = "hood"          # nobody has put up a lattice for a while
 	# The pipes to the heads on poles are painted like these, or left bare where the poles are.
 	_look["arms"] = "galv" if _key in ["galv", "alu"] and hash("%d bare" % site.id) % 100 < 35 else _look.body
 	_dots = 1.0 if made < 2 else 0.25
@@ -249,7 +252,7 @@ func _pole(pi: int, dots: float) -> void:
 			_sensor(root, plan, i, r)
 	# Bolts and bands are bare steel where the pole has some already. Elsewhere they are painted with the rest.
 	var steel: String = "galv" if _key in ["galv", "alu"] or (p.kind in ["mast", "strain"] and d.style != "ornamental") else _look.arms
-	var hang := {"arms": _look.arms, "tee": _look.tee, "steel": steel, "banded": p.kind in ["mast", "strain"]}
+	var hang := {"arms": _look.arms, "tee": _look.tee, "steel": steel, "banded": p.kind in ["mast", "strain"], "age": _look.age, "wear": _look.wear}
 	var bands := {}
 	for hi in d.heads.size():
 		var q: Dictionary = d.heads[hi]
@@ -282,6 +285,7 @@ func _pole(pi: int, dots: float) -> void:
 		var turn: float = site.turned.get(hi, 0.0)
 		frame.basis = frame.basis.rotated(Vector3.UP, turn + _rng.randf_range(-0.02, 0.02))
 		var look := _look.duplicate()
+		_as_it_is(look, hi)
 		look.steel = steel
 		if q.mount == "post" and d.style != "west":
 			look.plate = "none"
@@ -294,7 +298,8 @@ func _pole(pi: int, dots: float) -> void:
 		var q: Dictionary = d.peds[pj]
 		await _breath()
 		var frame: Transform3D = m.frame
-		plan.append(Hardware.ped_head.bind(lens, frame, _look.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id), steel))
+		var coat := Housings.state(site.id, d, "ped:%d" % pj)
+		plan.append(Hardware.ped_head.bind(lens, frame, coat.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id), steel, coat))
 		_count_of.append(pj)
 		ped_at[pj] = root.position + frame.origin
 		plan.append(Hardware.ped_mount.bind(m, hang, HeadMounts.thick(d, p, HeadMounts.UP)))
@@ -346,6 +351,13 @@ func _pole(pi: int, dots: float) -> void:
 		root.add_child(body)
 
 
+## Puts into the look of a signal's heads what one of them is like by now.
+func _as_it_is(look: Dictionary, hi: int) -> void:
+	for k: String in ["case", "door", "shade"]:
+		look.erase(k)
+	look.merge(Housings.look(site.id, site.d, "head:%d" % hi), true)
+
+
 ## A bicycle face strapped to the front of its pipe, with the sign that says whose it is.
 func _bike_head(root: Node3D, plan: Array[Callable], lens: SurfaceTool, hi: int, frame: Transform3D, fwd: Vector3, r: float) -> void:
 	var q: Dictionary = site.d.heads[hi]
@@ -353,7 +365,7 @@ func _bike_head(root: Node3D, plan: Array[Callable], lens: SurfaceTool, hi: int,
 	frame.origin = Vector3(0, q.y, 0) - fwd * (r + (0.135 if big else 0.10))
 	for y: float in ([0.3, -0.3] if big else [0.15, -0.15]):
 		plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, Vector3(0, float(q.y) + y, 0) - fwd * 0.02), Vector3(0.05, 0.012, r + 0.015)))
-	plan.append(Hardware.bike_head.bind(lens, frame, q.type, "black" if _look.body == "black" else "yellow", site.head_lamps[hi][0]))
+	plan.append(Hardware.bike_head.bind(lens, frame, q.type, _look.body, site.head_lamps[hi][0]))
 	if big:
 		var s := Node3D.new()
 		SignArt.bike(s, "R10-40a")
@@ -430,35 +442,6 @@ func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
 static func plated(d: Dictionary, q: Dictionary) -> bool:
 	var old := SignalSite.generation(int(d.id), d) == 0
 	return d.style != "post" and not (old and int(d.id) % 5 < 2) and (q.mount != "post" or d.style == "west")
-
-
-## The paint of a signal's housings, the same for all its heads.
-static func paint(id: int, d: Dictionary) -> String:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = id * 77 + 5
-	return "black" if d.style in ["black", "ornamental", "west"] or (d.style == "galvanized" and rng.randf() < 0.45) else "yellow"
-
-
-## How the backs of a signal's heads are cast (Hardware._case), out of a hundred by age, and what is painted otherwise than
-## the body: on many new yellow ones the doors are black, and on many old ones the visors. Round ones stayed longest in the
-## old parts of town. All the heads of a signal are alike, and always the same.
-static func casing(id: int, d: Dictionary) -> Dictionary:
-	var made := SignalSite.generation(id, d)
-	var yellow := paint(id, d) == "yellow"
-	var shares: Array = [[55, 25], [22, 16], [6, 5]][made]          # round, grooved, and the rest are faceted
-	if d.style == "west":
-		shares = [11, 8]
-	elif d.style in ["span", "post", "ornamental"] or (yellow and made < 2):
-		shares = [shares[0] + 12, shares[1]]
-	var h := hash("%d cast" % id) % 100
-	var out := {"case": "round" if h < shares[0] else ("grooved" if h < shares[0] + shares[1] else "faceted")}
-	var two := hash("%d two paints" % id) % 100
-	if yellow and out.case == "faceted" and made > 0 and two < 65:
-		out.door = "dull"
-	elif yellow and out.case != "faceted" and two < 50:
-		out.shade = "dull"
-	out.wear = yellow and out.case != "faceted" and made < 2 and hash("%d flakes" % id) % 100 < 45
-	return out
 
 
 ## What is in front of the pedestrian heads of a signal: nothing on most, a short hood on nearly as many, and on one in
@@ -554,7 +537,10 @@ func _spans(dots: float) -> void:
 			var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
 			frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hi, 0.0)) + _rng.randf_range(-0.05, 0.05))
 			var spots := Hardware.layout(q.type)
-			plan.append(Hardware.head.bind(lens, frame, q.type, _look.merged({"steel": "galv"}), site.head_lamps[hi][0], dots))
+			var look := _look.duplicate()
+			_as_it_is(look, hi)
+			look.steel = "galv"
+			plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], dots))
 			plan.append(Hardware.tube.bind(_look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8))
 			plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06)))
 			head_at[hi] = frame.origin

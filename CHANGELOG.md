@@ -45,11 +45,14 @@ What has landed since the fourth pre-release.
 - Fog is weather now. It rolls in at night, is thickest before sunrise and burns off by the middle of the morning, and drivers turn their headlights on in it. Merrimack has it often, Mesa Quieta hardly ever, and free roam lets you ask for it. "Halos in fog" in the settings makes signals and street lamps glow through it.
 - Signal arrows have the shape of real ones, with an open head and a shaft that stops short of it. Up close, a lens shows its LEDs in rings, the fine pattern of its cover, or the glass of an old bulb.
 - Signal heads are no longer plain boxes from behind. Older ones bulge like a ball behind each light or have grooves down the
-  back, some with their paint flaking off, and newer ones have slanted sides. Some yellow signals have black doors, and
+  back, and newer ones have slanted sides. Some yellow signals have black doors, and
   every head hangs from its arm or pole on proper brackets and pipes.
 - Crosswalk signals have a deep rounded housing with a black door, latches and bolts, and hang the way real ones do: between
   two pipes on the left or the right of the pole, in front of it, clamped to its side, or on top of a short post. Each
   intersection has its own way.
+- Signals show their age. Each intersection has its own color, yellow, black or gray, on its traffic and crosswalk signals
+  alike. New ones are clean, older ones have faded and streaky paint, and on the oldest it comes off along the edges. Here
+  and there a newer signal has taken the place of an old one.
 - When the power fails, everything on that line goes dark. Signals run on their batteries if they have them and then go out, and so do the lamps on signal poles, at gas stations and at depots. Before, only a storm did that.
 
 ### Fixed

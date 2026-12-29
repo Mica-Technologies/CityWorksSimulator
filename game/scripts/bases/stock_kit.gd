@@ -92,7 +92,7 @@ static func look(name: String) -> Array:
 
 static func _of(m: Material) -> Array:
 	if m is ShaderMaterial and m.get_shader_parameter("color") is Color:
-		return [m.get_shader_parameter("color"), 0.68, 0.0]
+		return [m.get_shader_parameter("color"), m.get_meta("rough", 0.68), 0.0]
 	var s := m as StandardMaterial3D
 	return [s.albedo_color, s.roughness, s.metallic] if s else [Color(0.5, 0.5, 0.5), 0.5, 0.0]
 

@@ -345,13 +345,13 @@ func _lights() -> void:
 ## A pedestrian head in every style: whole faces, few of them, one face for all that lights, and no draw beyond what the
 ## signal beside it has. Most signals have nothing or a hood before theirs, and the same one always has the same.
 func _walk_heads() -> void:
-	for body: String in ["black", "yellow"]:
+	for body: String in ["black", "yellow", "gray"]:
 		for style: String in ["bare", "hood", "crate"]:
 			var kit := {}
 			var lens := SurfaceTool.new()
 			lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-			Hardware.ped_head(kit, lens, Transform3D.IDENTITY, body, 0, style)
+			Hardware.ped_head(kit, lens, Transform3D.IDENTITY, body, 0, style, false, "", {"age": 1.0, "wear": 1.0})
 			check(kit.keys().all(func(k: String) -> bool: return k.trim_suffix("+").trim_suffix("-") in [body, "dull"]), "%s %s: only what a signal has already: %s" % [body, style, kit.keys()])
 			check(lens.commit().get_faces().size() == 6, "%s: one plain face for all that lights" % style)
 			for key: String in kit.keys():
@@ -382,7 +382,7 @@ func _heads() -> void:
 				var lens := SurfaceTool.new()
 				lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 				lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-				Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": "yellow", "plate": "plain", "visor": "tunnel", "case": case, "door": door, "wear": true}, 0, 0.0)
+				Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": "yellow", "plate": "plain", "visor": "tunnel", "case": case, "door": door, "age": 1.0, "wear": 1.0}, 0, 0.0)
 				var what := "%s %s head, %s doors" % [case, type, door]
 				check(kit.keys().all(func(k: String) -> bool: return k.trim_suffix("+").trim_suffix("-") in ["yellow", "dull"]), "%s: only its paints: %s" % [what, kit.keys()])
 				var n := _sizes(kit)
@@ -402,16 +402,66 @@ func _heads() -> void:
 		var from := "res://maps/%s/world.json" % id
 		if not FileAccess.file_exists(from):
 			continue
-		var of := {"round": 0, "faceted": 0, "grooved": 0, "black doors": 0, "worn": 0}
-		var list: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals
-		for i in list.size():
-			var look := SiteView.casing(i, list[i])
-			check(look == SiteView.casing(i, list[i]), "signal %d keeps its heads" % i)
-			of[look.case] += 1
-			of["black doors"] += 1 if look.has("door") else 0
-			of["worn"] += 1 if look.wear else 0
-		print("%s: backs of signal heads %s of %d signals" % [id, of, list.size()])
-		check(of.round > 8 and of.grooved > 8 and of.faceted > of.grooved, "%s has every kind: %s" % [id, of])
+		_ages(id, JSON.parse_string(FileAccess.get_file_as_string(from)).signals)
+	# One with something broken is as sound, no larger and has no paint of its own.
+	for damage: String in Housings.DAMAGE + ["new"]:
+		var look := Housings.look(3, {"style": "span", "era": 0.0, "poles": []}, "head:0", damage, 1).merged({"plate": "plain", "visor": "tunnel"})
+		check(look.wear == 0.0 if damage == "new" else look.damage == damage, "a %s one is asked for" % damage)
+		var kit := {}
+		var lens := SurfaceTool.new()
+		lens.begin(Mesh.PRIMITIVE_TRIANGLES)
+		lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		Hardware.head(kit, lens, Transform3D.IDENTITY, "ball3", look, 0, 0.0)
+		check(_sizes(kit).x < 1700, "%s: %s triangles" % [damage, _sizes(kit)])
+		check(Hardware.commit(kit).get_surface_count() <= 2, "%s: no draws of its own" % damage)
+		for key: String in kit.keys():
+			sound("%s head, %s" % [damage, key], Hardware.commit({key.trim_suffix("+").trim_suffix("-"): kit[key]}), true)
+
+
+## The hardware of a map's signals: one paint for all housings of a signal, colors and ages in the shares that are meant,
+## most with their paint whole, the backs, lamps and wear of each agreeing, and all of it the same whenever it is asked for.
+func _ages(id: String, list: Array) -> void:
+	var of := {"round": 0, "faceted": 0, "grooved": 0, "yellow": 0, "black": 0, "gray": 0}
+	for g: String in Housings.GRADES:
+		of[g] = 0
+	var heads := 0
+	var replaced := 0
+	var odd := 0
+	var years := {"round": 0.0, "faceted": 0.0}
+	for i in list.size():
+		var d: Dictionary = list[i]
+		var look := Housings.casing(i, d)
+		var again: Dictionary = d.duplicate(true)
+		check(look == Housings.casing(i, again) and Housings.state(i, d, "head:1") == Housings.state(i, again, "head:1"), "signal %d keeps its heads" % i)
+		var y := Housings.years(i, d)
+		var span: Array = Housings.SPAN_WEST if d.style == "west" else Housings.SPAN[SignalSite.generation(i, d)]
+		check(y >= span[0] and y <= span[1], "%s: %d years go with its lamps" % [d.name, y])
+		var grade := Housings.grade(Housings.weather(i, d))
+		of[look.case] += 1
+		of[look.body] += 1
+		of[grade] += 1
+		if years.has(look.case):
+			years[look.case] += y
+		var worst := 0
+		for what: String in range(d.heads.size()).map(func(k: int) -> String: return "head:%d" % k) + range(d.peds.size()).map(func(k: int) -> String: return "ped:%d" % k):
+			var s := Housings.state(i, d, what)
+			heads += 1
+			replaced += int(s.replaced)
+			odd += int(s.body != look.body)
+			check(s.body == look.body or s.replaced, "%s, %s: painted like the others" % [d.name, what])
+			check(s.replaced or absf(s.years - y) <= 3, "%s, %s: as old as the others" % [d.name, what])
+			check((s.wear > 0.0) == (s.grade in ["chipped", "flaking"]), "%s, %s: paint comes off old ones only" % [d.name, what])
+			worst += int(s.grade == "flaking")
+		check(grade != "new" or worst == 0, "%s is new" % d.name)
+	print("%s: housings of %d signals %s; %d heads, %d changed since, %d in another color" % [id, list.size(), of, heads, replaced, odd])
+	var n := float(list.size())
+	check(of.round > 8 and of.grooved > 8 and of.faceted > of.grooved, "%s has every kind: %s" % [id, of])
+	check(years.round / of.round > years.faceted / of.faceted + 4.0, "%s: round backs are the older ones" % id)
+	var most := "black" if list[0].style == "west" else "yellow"
+	var next := "yellow" if most == "black" else "black"
+	check(of[most] / n > 0.45 and of[most] / n < 0.8 and of[next] > of.gray and of.gray / n > 0.08, "%s: mostly %s, some %s, fewer gray: %s" % [id, most, next, of])
+	check((of.chipped + of.flaking) / n < 0.3 and of.flaking / n < 0.12 and of.chipped > 8 and of.new / n > 0.08, "%s: few have lost paint: %s" % [id, of])
+	check(replaced > 5 and replaced < 0.05 * heads and odd < 0.01 * heads, "%s: a few heads were changed: %d, %d" % [id, replaced, odd])
 
 
 ## Signals where the map has two masts so placed that a head on one is behind those on the other from some places. They

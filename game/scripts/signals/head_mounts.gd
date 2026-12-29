@@ -29,9 +29,9 @@ static func tops(id: int) -> bool:
 	return hash("%d tops" % id) % 100 < int(PushButtons.share("tops"))
 
 
-## Whether its pipes turn in a square tee with a cap instead of an elbow.
-static func tees(id: int) -> bool:
-	return hash("%d tees" % id) % 100 < 40
+## Whether its pipes turn in a square tee with a cap instead of an elbow, as they more often do on old ones (`age` 1).
+static func tees(id: int, age := 0.5) -> bool:
+	return hash("%d tees" % id) % 100 < 20 + 40 * age
 
 
 ## Half the width of a pole at a height, as SiteView puts it up.
