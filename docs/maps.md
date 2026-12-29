@@ -211,7 +211,9 @@ what takes the place of the brick in its plan. The signals and what is in their 
 
 A model called `name~far` in a style's list is drawn in place of `name` in the squares that are not close by, sooner with less surface
 detail in the settings. Give one to what stands about in hundreds and costs the most triangles. The houses of both styles have them,
-and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`). The game makes its own
+and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`).
+A model called `name~near` is drawn only within 45 or 65 m of the eye, and never on Low: `LineCloseup` stands it in the place of the
+plain one. The poles and what hangs on them have one (`tools/world/pole_prefabs.mjs`). The game makes its own
 for parked cars. The trees have them as well. A shape gets `kit.far` when it is made for far off, and leaves out what nobody sees from there.
 
 A plant or any other thing that stands goes nowhere near a street without asking `H.paved(p)`: the build stops when something is left on
@@ -330,13 +332,17 @@ is left out if no lot fits. `trade` names the crew that works out of it.
 `substations`, a list of `{ id, name, near }`, says where the power company takes its power. The build finds a lot
 for each and lays the grid from there: feeders along the main streets on poles, or under them in the center, a fuse
 where each street leaves the line, transformers, and a wire to each house. Every window, signal and street light
-knows its transformer. With no list there is one substation. Instead of the list, `{ apart: 1300, names: [...] }` spreads
+knows its transformer. `tools/world/poles.mjs` then dresses each pole for its place: arms, ends, a guy, a transformer or a bank
+of three, chosen from its number, so it is the same on every machine. It works out every wire as the game will hang it, and
+where one would go through a signal, a trunk, a street light or a house, it moves the wire or takes the tree away. The build
+prints what it moved, and between the braces what is left, which should be nothing. With no list there is one substation. Instead of the list, `{ apart: 1300, names: [...] }` spreads
 them over the streets, about that many metres from each other, and the build stops if there are too few names. Around
 1,000 to 1,500 m suits a city and 2,500 m a suburb. Where no lot is free, one is left out, and the build says so.
 
 `power: { high: { kv: 69 } }` brings the power to the substations on a line of its own (`tools/world/highline.mjs`): from the
 edge of the map to the nearest, and from each to the next, along the big streets. Where a street has wooden poles, taller
-ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart. The
+ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart, with a lattice tower here and there where there is
+room, and out of town on frames of two wooden poles. The
 build prints the poles and the longest span. A wooden pole that carries it is never the one that burns or gets hit. One more
 kind of power job, a string of insulators that was shot at, happens on the steel ones (`game/scripts/power/high_line.gd`), so
 a map whose high line has only wooden poles doesn't get it.

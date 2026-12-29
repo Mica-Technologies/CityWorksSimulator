@@ -129,6 +129,8 @@ with them, counted without a screen (`tools/low_views.json`):
 - **Houses, poles, transformers and street light arms** have a second model in `prefabs.mjs`, called `name~far`, for the squares farther
   off: 170, 230 or 300 metres from the middle of the square, by the setting for detail. Give one to what stands about in hundreds.
   Below High the simple one also throws the shadow of the other.
+- **Poles close to the eye** have a third model, `name~near`, with the bolts, sheds and fins. `LineCloseup` swaps in the few within
+  45 or 65 metres, so the other thousands stay plain. On Low there are none.
 - **Parked cars** get theirs from `Vehicles.plain`.
 - **People** carry simpler versions of themselves, and the engine picks one by how large they are on the screen.
 - **The vehicles that stand in the bays and the yard of a base** carry simpler versions the same way (`Plain.lighter`), worked out on
