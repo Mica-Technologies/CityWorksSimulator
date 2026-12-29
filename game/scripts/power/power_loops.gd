@@ -112,6 +112,10 @@ func begin(j: Dictionary) -> void:
 		for on: String in ["door", "flag", "in", "out", "can", "house"]:
 			j.where[on + str(n)] = g.tx_at(j.ring[n])
 	call("_begin_" + str(j.kind), j)
+	var more: Array[Callable] = []
+	if j.kind == "dig_in":
+		more = [DigCloseup.pit, DigCloseup.digger.bind(false), DigCloseup.digger.bind(true)]
+	GearCloseup.ready([false], true, true, more)
 
 
 func build(j: Dictionary) -> void:
@@ -176,7 +180,8 @@ func _elbow(j: Dictionary, n: int, which: String, state: String) -> void:
 func _open_pad(j: Dictionary, n: int, red := false) -> void:
 	var i: int = j.ring[n]
 	var q := jobs._pad_front(i)
-	t.piece("pad%d" % n, PowerModels.pad_open.bind(jobs._pad_kind(i), true), PowerJobs._by(jobs._at_tx(i), Vector3(0, 0, -0.03)))
+	t.piece("pad%d" % n, PowerModels.pad_open.bind(jobs._pad_kind(i), true), jobs._at_tx(i))
+	jobs.stand_in(i, true)
 	_elbow(j, n, "in", "off" if n == j.ring.size() - 1 else ("burned" if j.kind == "elbow" and n == j.bad else "on"))
 	_elbow(j, n, "out", "on")
 	t.piece("flag%d" % n, PowerModels.flag.bind(red), PowerJobs._by(jobs._at_tx(i), Vector3(q.w * 0.74, 0.1 + q.h * 0.80, q.z - 0.03)))
@@ -184,6 +189,7 @@ func _open_pad(j: Dictionary, n: int, red := false) -> void:
 
 
 func _shut_pad(n: int) -> void:
+	jobs.stand_in(t.active.ring[n], false)
 	for q: String in ["pad%d", "flag%d", "in%d", "out%d", "tag_in%d", "tag_out%d", "ground_in%d", "ground_out%d", "ground%d", "dial%d"]:
 		t.gone(q % n)
 
@@ -212,12 +218,14 @@ func _gear_open(j: Dictionary, needs: Array) -> Dictionary:
 	return PowerJobs._a("gear_open", "gear_door", "hands", "Unlock the switchgear", "Unlock the switchgear at the start of the loop, on %s." % g.loops[j.loop].name, {"needs": needs, "place": "the switchgear",
 		"why": "Everything on this side of the loop gets its power through one fuse in here.", "fx": func() -> void:
 			t.piece("gear", LoopModels.gear_open, _gear_at(j))
+			t.hide_("pad_gear", _gear_at(j).origin)
 			t.piece("fuse", LoopModels.fuse.bind(true), PowerJobs._by(_gear_at(j), Vector3(-0.38, 0.86, -0.86)))})
 
 
 func _gear_lock(needs: Array) -> Dictionary:
 	return PowerJobs._a("gear_lock", "gear_door", "hands", "Close and lock it", "Close and lock the switchgear.", {"needs": needs, "place": "the switchgear", "check": "Switchgear locked", "fx": func() -> void:
 		t.gone("gear")
+		t.game.main.world.set_shown("pad_gear", _gear_at(t.active).origin, true)
 		t.gone("fuse")})
 
 
@@ -510,7 +518,7 @@ func _build_crash(j: Dictionary) -> void:
 	var f := jobs._at_tx(j.ring[b])
 	t.hide_("pad_one", f.origin)
 	# Shoved back and tipped, with its doors sprung.
-	t.piece("wreck", PowerModels.pad_open.bind(false), f * Transform3D(Basis(Vector3.UP, 0.4) * Basis(Vector3.RIGHT, -0.22), Vector3(0.1, 0.02, 0.55)))
+	t.piece("wreck", PowerModels.pad_open.bind(false, false, true), f * Transform3D(Basis(Vector3.UP, 0.4) * Basis(Vector3.RIGHT, -0.22), Vector3(0.1, 0.02, 0.55)))
 	var car := MeshInstance3D.new()
 	car.mesh = Vehicles.mesh("sedan")
 	t.root.add_child(car)

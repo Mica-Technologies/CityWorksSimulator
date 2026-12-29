@@ -839,6 +839,11 @@ func follow() -> void:
 						game.main.traffic._remove(k)
 					held = 0
 				break
+		for m: Mate in Party.mates.values():
+			# Another player has parked there: they see the sweeper come, and move.
+			var v := y.to_local(m.truck_at.origin)
+			if v.z < 0.0 and v.z > -9.0 - m.half() - y.speed * 1.5 and absf(v.x) < 2.4 and absf(v.y) < 3.0:
+				ahead = true
 		if c.hydrant._left != Vector3.INF and c.hydrant._n.has("van"):
 			# The water crew pulls out first.
 			var v := y.to_local(c.hydrant._n.van.global_position)

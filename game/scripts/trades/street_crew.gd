@@ -62,7 +62,7 @@ func _use(name_: String, at: Vector3, size: Vector3, label: Variant, act := Call
 
 ## A thing the map put there goes out of sight for the length of the job.
 func _hide(prefab: String, at: Vector3) -> void:
-	if game.main.world.grid and prefab in World.POSTS:
+	if game.main.world.grid and World.post(prefab):
 		_hidden.append([prefab, at])
 		game.main.world.set_shown(prefab, at, false)
 		return

@@ -2,6 +2,9 @@ class_name Beacons
 extends Node3D
 ## The flashers over STOP signs (see Beacon). Only those within sight are drawn. All of them together cost a few sums a frame.
 
+## Something was done at one: a deed, as GameState.deed tells it of a signal.
+signal done(b: Beacon, what: String, info: Variant)
+
 const DRAW := Signals.DRAW
 ## As far as a bulb is seen to warm up and to fade. Beyond that it is lit or dark from one picture to the next.
 const NEAR := 90.0
@@ -29,6 +32,53 @@ func setup(w: World, s: Signals) -> void:
 static func box_of(b: Beacon) -> Vector3:
 	var p: Array = b.d.poles[int(b.d.cabinet.pole)].p
 	return Vector3(p[0], p[1], p[2])
+
+
+## What is drawn of it, all there now and not in a moment: for somebody who stands at it. Null when it is out of sight.
+func at_hand(b: Beacon) -> BeaconView:
+	if not views.has(b.id):
+		refresh()
+	var v: BeaconView = views.get(b.id)
+	if v and not v.ready_:
+		v.complete()
+	return v
+
+
+## By its number among all places, or null.
+func find(id: Variant) -> Beacon:
+	return list[int(id) - Beacon.FIRST] if id is int and id >= Beacon.FIRST and id < Beacon.FIRST + list.size() else null
+
+
+## Makes one as `state` says, and shows it. An empty one is as it was hung.
+func put(b: Beacon, state: Dictionary) -> void:
+	b.state = Beacon.tidy(state.duplicate(true))
+	if views.has(b.id):
+		views[b.id].follow()
+
+
+## Changes one thing of it, or puts it right with null.
+func change(b: Beacon, what: String, v: Variant) -> void:
+	var s := b.state.duplicate(true)
+	if v == null:
+		s.erase(what)
+	else:
+		s[what] = v
+	put(b, s)
+
+
+## All that are not as they were hung, by number.
+func changed() -> Dictionary:
+	var out := {}
+	for b in list:
+		if not b.state.is_empty():
+			out[b.id] = b.state
+	return out
+
+
+## The same as a table for the Ledger: everybody in the city sees the same light stuck and the same box open.
+func table() -> Array:
+	return ["signal.flashers", changed, func(k: int, v: Variant) -> void: put(find(k), v if v else {}), false, Callable(),
+		func(k: Variant, v: Variant) -> bool: return find(k) != null and (v == null or find(k).fits(v))]
 
 
 func nearest(p: Vector3) -> Beacon:

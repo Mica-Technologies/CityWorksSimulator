@@ -29,6 +29,8 @@ var _fades: Array[int] = []             # bulbs that are neither quite lit nor q
 var _digits := PackedFloat32Array()
 var _count_of: Array[int] = []          # the pedestrian heads that are up
 var _key := "galv"
+var _steel := ""                    # what its poles are of, but for new ones: see MastWork
+var crane: CraneTruck = null
 var _look := {}
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
@@ -83,7 +85,9 @@ func build() -> void:
 	var made := SignalSite.generation(site.id, d)
 	var old := made == 0
 	_rng.seed = site.id * 77 + 5
-	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv", "west": "galv"}[d.style]
+	crane = null
+	_steel = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv", "west": "galv"}[d.style]
+	_key = _steel
 	_look = {
 		"plate": _plates(site.id, d),
 		"visor": "cut" if old or d.style == "post" else "tunnel",
@@ -131,6 +135,11 @@ func _next() -> void:
 		return
 	if site.d.style == "span":
 		await _spans()
+	if not site.masts.is_empty() or MastWork.surveying == site.id or not site.crane.is_empty():
+		if is_inside_tree():
+			MastView.rest(self)
+		else:
+			ready.connect(MastView.rest.bind(self), CONNECT_ONE_SHOT)
 	_todo = 0
 	if site.sees == "puck":
 		# The road can be felt for only once this is in the world.
@@ -207,6 +216,15 @@ func _pole(pi: int) -> void:
 	if site.fallen.has(pi) and site.fallen[pi].stage == 2:
 		_stump(root, pi)
 		return
+	var step := MastWork.at(site, pi)
+	if step == MastWork.BARE:
+		var there := MastWork.place(p) - MastWork.was(p) + Vector3(0, 0.4, 0)
+		MastView.corner(self, root, there, pi)
+		for hi: int in MastWork.heads(site, pi):
+			head_at[hi] = root.position + Vector3(0, 6, 0)
+		return
+	var armless := MastWork.armless(site, pi)
+	_key = MastWork.steel(site, pi, _steel)
 	var plan: Array[Callable] = []   # what it is made of: drawn all at once, on another thread
 	var lens := SurfaceTool.new()
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -266,20 +284,28 @@ func _pole(pi: int) -> void:
 			for q: Dictionary in d.heads:
 				has_head = has_head or (q.get("pole", -1) == pi and q.mount == "post")
 			h = 4.35 if has_head else 3.1
+			if HeadMounts.framed(d, pi):
+				h += HeadMounts.RAISED - 0.09
 			if held.any(func(m: Dictionary) -> bool: return m.kind == "top"):
 				h = HeadMounts.TOP
 			r = 0.057
 			plan.append(Hardware.pedestal.bind("alu" if _key == "galv" else _key, h))
 	for ai in p.arms.size():
 		await _breath()
-		_arm(root, plan, p, p.arms[ai], r)
+		if not armless:
+			_arm(root, plan, p, p.arms[ai], r)
 	for i in site.sensors.size():
-		if site.sensors[i].pole == pi:
+		if site.sensors[i].pole == pi and not armless:
 			_sensor(root, plan, i, r)
 	# Bolts and bands are bare steel where the pole has some already. Elsewhere they are painted with the rest.
 	var steel: String = "galv" if _key in ["galv", "alu"] or (p.kind in ["mast", "strain"] and d.style != "ornamental") else _look.arms
 	var hang := {"arms": _look.arms, "tee": _look.tee, "steel": steel, "banded": p.kind in ["mast", "strain"], "age": _look.age, "wear": _look.wear}
 	var bands := {}
+	var framed := HeadMounts.framed(d, pi)
+	if framed:
+		hang.arms = _look.body
+	var frames := []
+	var tall := []
 	for hi in d.heads.size():
 		var q: Dictionary = d.heads[hi]
 		if q.mount == "span" or int(q.pole) != pi:
@@ -294,7 +320,11 @@ func _pole(pi: int) -> void:
 		if q.mount == "post":
 			# Beside the pole, held by two short pipes.
 			frame = HeadMounts.beside(d, q, r)
-			plan.append(Hardware.side_mount.bind(frame, hang, r))
+			if framed:
+				frames.append(frame)
+				tall.append(Hardware.layout(q.type)[0].y + Hardware.SECTION / 2.0)
+			else:
+				plan.append(Hardware.side_mount.bind(frame, hang, r))
 			if hang.banded:
 				for y: float in [HeadMounts.SIGNAL_PIPE, -HeadMounts.SIGNAL_PIPE]:
 					bands[q.y + y - 0.024] = true
@@ -303,6 +333,10 @@ func _pole(pi: int) -> void:
 			var a: Dictionary = p.arms[int(q.arm)]
 			var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
 			var on := Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0)
+			if armless:
+				head_at[hi] = root.position + on
+				_rng.randf()
+				continue
 			frame.origin = on - fwd * 0.30
 			var spots := Hardware.layout(q.type)
 			var along := Vector3(a.dir[0], 0, a.dir[1])
@@ -317,8 +351,16 @@ func _pole(pi: int) -> void:
 		if not HeadSwap.gone(site, hi):
 			plan.append(Hardware.head.bind(lens, frame, HeadSwap.type_at(site, hi), look, site.head_lamps[hi][0], 0.0))
 			lenses += 1
+		if Renewal.at(site, hi) > Renewal.TODO:
+			var way := Vector3.UP
+			if q.mount == "arm":
+				var a: Dictionary = p.arms[int(q.arm)]
+				way = -Vector3(a.dir[0], 0, a.dir[1])
+			_beside(plan, lens, frame, hi, look, way)
 		head_at[hi] = root.position + frame.origin
 		_head_use(root, hi, frame, fwd)
+	if framed:
+		plan.append(Hardware.cluster.bind(frames, tall, Vector3.ZERO, _look, r))
 	for m: Dictionary in held:
 		var pj: int = m.pj
 		var q: Dictionary = d.peds[pj]
@@ -334,6 +376,8 @@ func _pole(pi: int) -> void:
 		if not HeadSwap.gone(site, -1 - pj):
 			plan.append(Hardware.ped_head.bind(lens, frame, coat.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id), steel, coat))
 			lenses += 1
+			if Renewal.at(site, -1 - pj) > Renewal.TODO:
+				_beside(plan, lens, frame, -1 - pj, coat, Vector3.UP)
 			if broken == "crack":
 				plan.append(Hardware.crack.bind(frame, "alu"))
 		_count_of.append(pj)
@@ -378,6 +422,13 @@ func _pole(pi: int) -> void:
 			_pull_box(root, pi)
 		else:
 			_handhole(root, pi, r)
+		if step >= MastWork.OLD:
+			MastView.corner(self, root, Vector3(0, 1.15, 0), pi)
+		elif MastWork.surveying == site.id and site.masts.is_empty() and p.kind == "mast":
+			var u := Usable.make(root, Vector3(0, 1.3, 0), Vector3(0.6, 1.0, 0.6), "")
+			uses["mast:%d" % pi] = u
+			u.reach = 3.0
+			MastView.measure(self, u, pi)
 		var body := StaticBody3D.new()
 		body.collision_layer = 2
 		var cs := CollisionShape3D.new()
@@ -486,14 +537,22 @@ static func _plates(id: int, d: Dictionary) -> String:
 	return "none" if d.style == "post" or (made == 0 and id % 5 < 2) else ("border" if made == 2 else "plain")
 
 
+## What is behind a head when it is as it should be. Heads that share a hanger have no room for plates beside each other.
 static func plate(id: int, d: Dictionary, q: Dictionary) -> String:
-	return "none" if q.mount == "post" and d.style != "west" else _plates(id, d)
+	return _plates(id, d) if room(d, q) else "none"
+
+
+## Whether there is room for a plate behind a head at all.
+static func room(d: Dictionary, q: Dictionary) -> bool:
+	if q.mount == "span" and HeadMounts.cluster(d, q).size() > 1:
+		return false
+	return q.mount != "post" or d.style == "west"
 
 
 ## Whether a head has a plate behind it.
 static func plated(d: Dictionary, q: Dictionary) -> bool:
 	var old := SignalSite.generation(int(d.id), d) == 0
-	return d.style != "post" and not (old and int(d.id) % 5 < 2) and (q.mount != "post" or d.style == "west")
+	return d.style != "post" and not (old and int(d.id) % 5 < 2) and HeadMounts.cluster(d, q).size() < 2 and (q.mount != "post" or d.style == "west")
 
 
 ## What is in front of the pedestrian heads of a signal: nothing on most, a short hood on nearly as many, and on one in
@@ -567,7 +626,8 @@ func _spans() -> void:
 		var a := Vector3(pa.p[0], site.at.y + 8.7, pa.p[2])
 		var b := Vector3(pb.p[0], site.at.y + 8.7, pb.p[2])
 		var length := a.distance_to(b)
-		var sag := 0.05 * length
+		# A long one across the junction is drawn tighter, or its middle would be too low.
+		var sag := minf(0.05 * length, 1.4) if d.spans.size() == 1 else 0.05 * length
 		var wire := func(u: float) -> Vector3:
 			var f := u / length
 			return a.lerp(b, f) - Vector3(0, 4.0 * sag * f * (1.0 - f), 0)
@@ -582,6 +642,13 @@ func _spans() -> void:
 			pts.append(wire.call(length * i / 16.0))
 			rs.append(0.011)
 		strand.append(Hardware.tube.bind("cable", pts, rs, 6))
+		# The cable to the heads is lashed along under it.
+		var under: Array = []
+		var thicker: Array = []
+		for i in 17:
+			under.append(wire.call(length * i / 16.0) - Vector3(0, 0.024 + 0.008 * (i % 2), 0))
+			thicker.append(0.014)
+		strand.append(Hardware.tube.bind("cable", under, thicker, 5))
 		var on_it := func(v: Vector3) -> Array:
 			return [v, 0.0, Vector4(give.call(clampf((v - a).dot((b - a) / length), 0.0, length)), 0.0, beat, beat)]
 		parts.append([strand, null, on_it])
@@ -590,32 +657,70 @@ func _spans() -> void:
 			var q: Dictionary = d.heads[hi]
 			if q.mount != "span" or int(q.span) != wi:
 				continue
-			await _breath()
+			var group := HeadMounts.cluster(d, q)
+			if group[0] != hi:
+				continue
 			var on: Vector3 = wire.call(float(q.u))
-			var fwd := Vector3(q.h[0], 0, q.h[1])
-			var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
-			frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hi, 0.0)) + HeadSwap.off(site, hi) + _rng.randf_range(-0.05, 0.05))
-			var spots := Hardware.layout(q.type)
-			var look := _look.duplicate()
-			_as_it_is(look, hi)
-			look.steel = "galv"
 			var plan: Array[Callable] = []
 			var lens := SurfaceTool.new()
 			lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-			if HeadSwap.gone(site, hi):
+			var frames := []
+			var tall := []
+			for hj: int in group:
+				await _breath()
+				var o: Dictionary = d.heads[hj]
+				var fwd := Vector3(o.h[0], 0, o.h[1])
+				var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
+				frame.origin -= fwd * HeadMounts.around(d, o)
+				frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hj, 0.0)) + HeadSwap.off(site, hj) + _rng.randf_range(-0.05, 0.05))
+				var look := _look.duplicate()
+				look.steel = "galv"
+				look.plate = plate(site.id, d, o)
+				_as_it_is(look, hj)
+				if not HeadSwap.gone(site, hj):
+					plan.append(Hardware.head.bind(lens, frame, HeadSwap.type_at(site, hj), look, site.head_lamps[hj][0], 0.0))
+				if Renewal.at(site, hj) > Renewal.TODO:
+					# On the side where the other one of the hanger is not.
+					var other := Vector3.ZERO
+					for hk: int in group:
+						if hk != hj:
+							other -= Vector3(d.heads[hk].h[0], 0, d.heads[hk].h[1])
+					_beside(plan, lens, frame, hj, look, frame.basis.x * (-1.0 if frame.basis.x.dot(other) > 0.3 else 1.0))
+				frames.append(frame)
+				tall.append(Hardware.layout(o.type)[0].y + Hardware.SECTION / 2.0)
+				head_at[hj] = frame.origin
+				heads.append(frame.origin)
+				_head_use(self, hj, frame, fwd)
+			if group.all(func(h: int) -> bool: return HeadSwap.gone(site, h)):
 				lens = null
+			var side: Vector3 = (frames[0] as Transform3D).basis.z if group.size() == 1 else Vector3.ZERO
+			if group.size() == 1:
+				plan.append(Hardware.tube.bind(_look.body, [frames[0] * Vector3(0, tall[0], 0.075), on + side * 0.075], [0.022, 0.022], 8))
 			else:
-				plan.append(Hardware.head.bind(lens, frame, HeadSwap.type_at(site, hi), look, site.head_lamps[hi][0], 0.0))
-			plan.append(Hardware.tube.bind(_look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8))
-			plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06)))
+				plan.append(Hardware.cluster.bind(frames, tall, on, _look))
+			var level: Basis = (frames[0] as Transform3D).basis
+			plan.append(Hardware.box.bind("galv", Transform3D(level, on + side * 0.04), Vector3(0.05, 0.05, 0.06)))
+			# Some of the cable hangs in a loop beside the hanger, and goes in from there.
+			var ring: Array = []
+			var thin_: Array = []
+			var along := (b - a) / length
+			for i in 9:
+				var turn := TAU * i / 8.0
+				ring.append(on + along * (0.17 + 0.11 * sin(turn)) + side * 0.02 + Vector3(0, -0.135 + 0.11 * cos(turn), 0))
+				thin_.append(0.008)
+			ring.append(on + side * 0.075 - Vector3(0, 0.22, 0))
+			thin_.append(0.008)
+			plan.append(Hardware.tube.bind("cable", ring, thin_, 5))
 			var bounce: float = give.call(float(q.u))
-			# Tied together they swing together, and least by the poles.
-			var how := Vector4(bounce, Wind.TIED * bounce, beat, beat) if tied else Vector4(bounce, 1.0, Wind.phase("%d swing %d" % [site.id, hi]), beat)
-			parts.append([plan, lens, [on, DROP if tied else on.y - frame.origin.y, how]])
-			head_at[hi] = frame.origin
-			heads.append(frame.origin)
-			_head_use(self, hi, frame, fwd)
+			# Tied together they swing together, and least by the poles. A cluster is heavy, and slower.
+			var slow := 1.0 if group.size() == 1 else 1.8
+			var how := Vector4(bounce, Wind.TIED * bounce, beat, beat) if tied else Vector4(bounce, 1.0 if group.size() == 1 else 0.8, Wind.phase("%d swing %d" % [site.id, hi]), beat)
+			parts.append([plan, lens, [on, DROP if tied else (on.y - site.at.y - 6.0) * slow, how]])
+		for ap: Dictionary in d.approaches:
+			var spot := HeadMounts.sign_at(d, ap)
+			if not spot.is_empty() and spot[0] == wi:
+				_wire_sign(wire.call(spot[1]), Vector3(ap.heading[0], 0, ap.heading[1]), int(ap.leg), tied)
 		if tied and not heads.is_empty():
 			var line: Array[Callable] = []
 			var t0 := Vector3(a.x, site.at.y + 5.25, a.z)
@@ -660,6 +765,30 @@ func _spans() -> void:
 		await _breath()
 		if _kept[part][2]:
 			Wind.watch(_show_lenses(root, _kept[part][2]), heads)
+
+
+## NO TURN ON RED on a bracket under the wire, for whoever drives toward `fwd`.
+func _wire_sign(on: Vector3, fwd: Vector3, leg: int, tied: bool) -> void:
+	var n := Node3D.new()
+	n.name = "Sign%d" % leg
+	var kit := {}
+	var low := HeadMounts.SIGN_UNDER + HeadMounts.SIGN.y
+	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, -0.02, 0)), Vector3(0.04, 0.045, 0.03))
+	for x: float in [-0.15, 0.15]:
+		Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(x, -low / 2.0 - 0.04, -0.012)), Vector3(0.012, low / 2.0 - 0.06, 0.003))
+	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, -0.10, -0.012)), Vector3(0.165, 0.012, 0.004))
+	var mi := MeshInstance3D.new()
+	mi.mesh = Hardware.commit(kit)
+	mi.visibility_range_end = 260.0
+	n.add_child(mi)
+	var face := SignBoard.sign_("R10-11a", HeadMounts.SIGN)
+	face.position.y = -HeadMounts.SIGN_UNDER - HeadMounts.SIGN.y / 2.0
+	n.add_child(face)
+	n.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), on)
+	add_child(n)
+	if Wind.on:
+		face.material_override = SignBoard.hanging()
+		Wind.swing(n, 0.8, site.id * 8 + leg, PackedVector3Array(), Wind.TIED if tied else 0.8)
 
 
 const DROP := 2.0                        # of heads that are tied together, for how long they take to swing
@@ -868,6 +997,10 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 				GameState.truck.fall_short(head_at[hi])
 	if not rides and _swap_use(root, u, hi, frame, name_):
 		return
+	if not rides and _renew_use(root, u, hi, frame, name_):
+		return
+	if not rides and _strip_use(u, hi, name_):
+		return
 	if absf(site.turned.get(hi, 0.0)) > 0.01:
 		u.label = name_ + ", turned out of line"
 		u.second_hint = func() -> String: return "Aim it again" if not GameState.player.perch.is_empty() else ""
@@ -889,6 +1022,179 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 		m.reach = 2.2 if not rides else 2.8
 		m.fallback = u
 		_module(m, i)
+
+
+## A new head next to the old one, on a strap from the same bracket: under a cover, until it has its wires.
+func _beside(plan: Array[Callable], lens: SurfaceTool, frame: Transform3D, h: int, was: Dictionary, way: Vector3) -> void:
+	var b: Dictionary = site.beside[h]
+	var tall := 0.24 if h < 0 else Hardware.layout(b.type)[0].y + 0.19
+	var wide := 0.25 if h < 0 else (0.62 if b.type == "doghouse" else 0.44)
+	var to := way.normalized() * ((tall if absf(way.y) > 0.5 else wide) * 2.0 + 0.06)
+	var on := Transform3D(frame.basis, frame.origin + to)
+	var look := was.duplicate()
+	for k: String in ["damage", "part", "door", "shade"]:
+		look.erase(k)
+	look.merge({"case": "faceted", "age": 0.0, "wear": 0.0, "body": b.body}, true)
+	var steel: String = look.get("steel", "galv")
+	plan.append(Hardware.tube.bind(steel, [frame * Vector3(0, 0, 0.1), on * Vector3(0, 0, 0.1)], [0.02, 0.02], 6))
+	if h < 0:
+		plan.append(Hardware.ped_head.bind(lens, on, b.body, site.ped_lamps[-1 - h][0], _look.walk, walk_points(site.id), steel, look))
+	else:
+		look.plate = b.plate
+		plan.append(Hardware.head.bind(lens, on, b.type, look, site.head_lamps[h][0], 0.0))
+	if b.stage < Renewal.OPEN:
+		# A canvas bag over all of its face.
+		var half := Vector3(0.255, 0.255, 0.13) if h < 0 else Vector3(0.49 if b.type == "doghouse" else 0.315, tall + 0.12, 0.17)
+		plan.append(Hardware.box.bind("paint_tan", on * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.13)), half))
+
+
+## An old head whose new one goes up beside it. False where there is none to come.
+func _renew_use(root: Node3D, u: Usable, h: int, frame: Transform3D, name_: String) -> bool:
+	if Renewal.writing == site.id and site.renew.is_empty() and h >= 0:
+		u.second_hint = func() -> String: return "Write down what hangs over this approach" if Renewal.writing == site.id else ""
+		u.second = func() -> void: _write_down(h)
+		return false
+	var st := Renewal.at(site, h)
+	if st < 0:
+		return false
+	var up := func() -> bool: return h < 0 or not GameState.player.perch.is_empty()
+	var odd := Renewal.misfit(site, h)
+	u.label = name_ + ["", ", the new one beside it is covered", ", the new one beside it has its wires", ", old and new side by side"][st] + (", and they don't match the order" if odd else "")
+	u.hold = 2.5
+	if h >= 0:
+		(u.get_child(0) as CollisionShape3D).shape.size += Vector3(0.1, 0.05, 0.0)
+	var raise := u.act
+	u.hint = func() -> String:
+		if not up.call():
+			return GameState.truck.up_hint(head_at[h])
+		return "Take the old one down now" if st in [Renewal.HUNG, Renewal.PLUGGED] and not odd else ("Write down what kind it is" if st == Renewal.TODO else "")
+	u.act = func() -> void:
+		if not up.call():
+			raise.call()
+		elif st == Renewal.TODO:
+			var r := HeadSwap.describe(HeadSwap.right(site, h))
+			GameState.deed.emit("noted", site, r)
+			GameState.toast.emit("You write down what goes here: %s." % r, "info")
+		elif st < Renewal.OPEN and not odd:
+			GameState.deed.emit("few_faces", site, h)
+			GameState.toast.emit("Until the cover was off, nothing showed here. The old one should have stayed until the new one was lit.", "warn")
+			_old_down(u, h)
+	u.second_hint = func() -> String:
+		if not up.call():
+			return ""
+		if odd:
+			return "Take the wrong one down again"
+		return ["Hang the new head beside it" if _spare() >= 0 else "Needs a new head from the truck", "Plug its wires in at the old one", "Take the cover off", "Take the old one down"][st]
+	u.second = func() -> void:
+		if not up.call():
+			return
+		if odd:
+			Kit.give_back(HeadSwap.PARTS[site.beside[h].type])
+			Renewal.take_back(site, h)
+			GameState.toast.emit("That one goes back on the truck. Ask for the right one.", "info")
+		elif st == Renewal.TODO:
+			var i := _spare()
+			if i < 0:
+				GameState.toast.emit("You need a new head from the truck.", "warn")
+				return
+			var type: String = Kit.carried[i].type
+			var q := HeadSwap.clean(Kit.carried[i].get("spec"), HeadSwap.type_of(type))
+			var no := HeadSwap.refuses(site, h, q)
+			if no != "":
+				GameState.toast.emit(no, "warn")
+				return
+			Kit.chosen = i
+			var got := Kit.draw(type)
+			Renewal.hang(site, h, q)
+			GameState.deed.emit("fitted", site, [type, Kit.PARTS[type][0], got])
+			GameState.toast.emit("It hangs beside the old one, under its cover.", "good")
+		elif st == Renewal.OPEN:
+			_old_down(u, h)
+			return
+		else:
+			site.beside[h].stage = st + 1
+			GameState.toast.emit("Plugged in. Take the cover off and see if both show the same." if st == Renewal.HUNG else "Old and new show the same.", "good")
+		_noise("unplug" if st == Renewal.HUNG else "wrench", u.global_position)
+		GameState.remake.emit(site)
+	return true
+
+
+func _old_down(u: Usable, h: int) -> void:
+	Renewal.swap(site, h)
+	GameState.deed.emit("pulled", site, [HeadSwap.PARTS[HeadSwap.type_at(site, h)], "Signal head", {"old": true}])
+	GameState.toast.emit("The old one is down, and the new one is on its bracket. Now aim it.", "good")
+	_noise("wrench", u.global_position)
+	GameState.remake.emit(site)
+
+
+func _write_down(h: int) -> void:
+	var leg := int(site.d.heads[h].leg)
+	var n := {}
+	for g: Array in Renewal.groups(site):
+		if g[0] == leg:
+			for k: int in g[1]:
+				var t: String = Kit.low(HeadSwap.PARTS[HeadSwap.right(site, k).type])
+				n[t] = int(n.get(t, 0)) + 1
+	var said := "%s: %s" % [_bound(site.d.heads[h]), ", ".join(n.keys().map(func(t: String) -> String: return "%d %s%s" % [n[t], t, "" if n[t] == 1 else "s"]))]
+	GameState.deed.emit("listed", site, leg)
+	GameState.deed.emit("listed_as", site, said)
+	GameState.toast.emit(said, "info")
+
+
+## The plate of a head that is to get its reflective border. False where nothing is left to do up there.
+func _strip_use(u: Usable, h: int, name_: String) -> bool:
+	var st := Strips.at(site, h)
+	if st < 0 or st == Strips.SEEN:
+		return false
+	var up := func() -> bool: return not GameState.player.perch.is_empty()
+	u.label = name_ + ", " + Strips.label(site, h)
+	u.hold = 1.2 if st != Strips.CLEAN else 2.5
+	if st == Strips.ON:
+		u.second_hint = func() -> String: return "" if up.call() else "Shine your light on the border"
+		u.second = func() -> void:
+			if up.call():
+				return
+			GameState.player.light(true)
+			Strips.shine(site, h)
+			GameState.deed.emit("shone", site, h)
+			GameState.toast.emit("It shines back bright and even, all the way around.", "good")
+			GameState.remake.emit(site)
+		return false
+	# The edge of the plate is what one points at. The lenses would be in the way.
+	(u.get_child(0) as CollisionShape3D).shape.size += Vector3(0.25, 0.1, 0.0)
+	var raise := u.act
+	u.hint = func() -> String: return GameState.truck.up_hint(head_at[h]) if not up.call() else ("Put the strips on as it is" if st == Strips.TODO else "")
+	u.act = func() -> void:
+		if not up.call():
+			raise.call()
+		elif st == Strips.TODO:
+			_lay(u, h)
+	u.second_hint = func() -> String: return ["Wipe the plate clean", "Put the yellow strips on, all four sides", "Press the strips down and close the corners", "Pull the strips off again"][st] if up.call() else ""
+	u.second = func() -> void:
+		if not up.call():
+			return
+		if st == Strips.CLEAN:
+			_lay(u, h)
+			return
+		GameState.deed.emit("strip", site, h)
+		Strips.work(site, h)
+		GameState.toast.emit(["Clean and dry. The strips will stick now.", "", "Straight, flat and closed at the corners.", "They're off. This time, wipe the plate first."][st], "info" if st != Strips.LAID else "good")
+		_noise("wrench", u.global_position)
+		GameState.remake.emit(site)
+	return true
+
+
+func _lay(u: Usable, h: int) -> void:
+	var got := Kit.draw(Strips.PART)
+	if got.is_empty():
+		GameState.toast.emit("You need a set of strips from the truck.", "warn")
+		return
+	Strips.lay(site, h)
+	GameState.deed.emit("fitted", site, [Strips.PART, Kit.PARTS[Strips.PART][0], got])
+	if Strips.at(site, h) == Strips.LOOSE:
+		GameState.toast.emit("They won't stick to the dirt. One is peeling off already.", "warn")
+	_noise("unplug", u.global_position)
+	GameState.remake.emit(site)
 
 
 ## A head that is broken, off its bracket or new and not done yet: what the next hand on it does. False where it is like any
@@ -1260,6 +1566,13 @@ func evp_head(q: int) -> int:
 
 
 func _ped_use(root: Node3D, pj: int, frame: Transform3D) -> void:
+	if site.beside.has(-1 - pj):
+		var b := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.49, 0.48, 0.2), "")
+		b.basis = frame.basis
+		b.reach = 3.0
+		uses["ped:%d" % pj] = b
+		_renew_use(root, b, -1 - pj, frame, "Walk signal")
+		return
 	if site.broken.has(-1 - pj) or not HeadSwap.wrong(site, -1 - pj).is_empty():
 		var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.49, 0.48, 0.2), "")
 		u.basis = frame.basis

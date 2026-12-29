@@ -9,6 +9,7 @@ extends Node
 
 var bad := 0
 var n := 0
+var fronts := 0                       # how many cabinets were looked at, see _one_front
 var game: Game
 
 
@@ -42,6 +43,7 @@ func _ready() -> void:
 			for i in 4:
 				await _in_order(k)
 			await _taken_up(k)
+		ok(fronts > 200, "the cabinets were looked at at every step: %d" % fronts)
 		await _shops()
 		await _astray()
 		await _begin(game.water)
@@ -149,6 +151,27 @@ func _step(w: PowerTrade) -> Dictionary:
 	return a
 
 
+## A cabinet that stands open is not drawn shut as well, or nobody could see what is in it, and one that is shut is there.
+func _one_front(w: PowerTrade, k: String, after: String) -> void:
+	var world: World = game.main.world
+	var all := [["gear", "pad_gear", w.jobs.loops._gear_at(w.active).origin]]
+	for n in (w.active.ring as Array).size():
+		var i: int = w.active.ring[n]
+		all.append(["pad%d" % n, "pad_three" if w.jobs._pad_kind(i) else "pad_one", w.grid().tx_at(i)])
+	for q: Array in all:
+		if q[0] == "pad%d" % int(w.active.get("bad", -1)) and k == "car_pad":
+			continue                       # that one has been knocked off its pad
+		var square: Variant = world._near.get(world.key_at(q[2]))
+		if not square is Node3D or not square.has_node(NodePath(q[1])):
+			continue
+		# Without a window nobody can ask where one of many was drawn, so what the world wrote down about it counts.
+		var many: Node = square.get_node(NodePath(q[1]))
+		var shown: bool = not many.has_meta("data") or not world.grid.hidden.has(world.gone_key(q[1], q[2]))
+		fronts += 1
+		if shown == w.pieces.has(q[0]):
+			ok(false, "%s: after %s the front of %s is drawn %s" % [k, after, q[0], "twice" if shown else "not at all"])
+
+
 func _in_order(k: String) -> void:
 	var w := game.power
 	Kit.reset()
@@ -185,6 +208,8 @@ func _in_order(k: String) -> void:
 		ok(w.things.has(a.on) or a.on in ["locker", "phone"], "%s: there is a %s to do it to" % [k, a.on])
 		if not w.did_act(a.id):
 			break
+		if buried:
+			_one_front(w, k, a.id)
 	ok(not w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "%s: nothing in the right order costs: %s" % [k, w.active.deeds])
 	ok(w.ready_to_close(), "%s: then it is done: %s" % [k, w.checks()])
 	ok(dark.call() == 0, "%s: everybody has power" % k)
@@ -733,6 +758,29 @@ func _nowhere() -> void:
 	ok(w.spot(w.make("high_line")).name != "", "with them it has one again")
 
 
+## The big lines out in the open: every tower has a model and wires, and those hang well over its feet. That they keep off the ground and the wires below is for the build to see.
+func _towers(g: PowerGrid) -> void:
+	var t: Dictionary = g.towers
+	ok(t.get("lines", []).size() > 0, "big lines cross the open land")
+	if t.is_empty():
+		return
+	ok(t.kinds.all(func(k: Dictionary) -> bool: return game.main.world._prefabs.has(k.name) and game.main.world._prefabs.has(k.name + "~near") and k.web.size() % 7 == 0 and not k.hooks.is_empty()), "each of their %d kinds has its models, its bars and its hooks" % t.kinds.size())
+	var drawn: Array[Node] = game.main.world.find_children("Towers", "", false, false)
+	ok(drawn.size() == 1 and drawn[0].get_child_count() > t.lines.reduce(func(n: int, l: Dictionary) -> int: return n + l.at.size() / 6 * 3, 0), "and they are drawn")
+	var low := 1000.0
+	for l: Dictionary in t.lines:
+		for i in range(0, l.at.size() - 6, 6):
+			var a: Dictionary = t.kinds[int(l.at[i + 5])]
+			var b: Dictionary = t.kinds[int(l.at[i + 11])]
+			var into: Array = b.get("back", b.hooks)
+			for n in mini(a.hooks.size(), into.size()):
+				var u: Vector3 = drawn[0]._stand(l, i) * Towers._v(a.hooks[n])
+				var v: Vector3 = drawn[0]._stand(l, i + 6) * Towers._v(into[n])
+				var mid := (u + v) * 0.5 - Vector3(0, Towers.deep(u.distance_to(v)), 0)
+				low = minf(low, mid.y - (l.at[i + 1] + l.at[i + 7]) * 0.5)
+	ok(low > 6.0, "their wires hang %.1f m over the feet of their towers at the least" % low)
+
+
 func _high() -> void:
 	var g := game.power.grid()
 	var h: Dictionary = g.high
@@ -757,7 +805,8 @@ func _high() -> void:
 	_nowhere()
 	var tall := range(g.n_poles).filter(func(i: int) -> bool: return g.role(i) & PowerGrid.R_HIGH != 0)
 	ok(tall.size() == range(h.at.size() / 6).filter(func(i: int) -> bool: return int(h.at[i * 6 + 5]) == 0).size() and tall.size() > 5, "%d wooden poles carry it" % tall.size())
-	ok(tall.all(func(i: int) -> bool: return "pole_high" in g.pole_parts(i)), "and are taller for it")
+	ok(tall.all(func(i: int) -> bool: return g.pole_parts(i).any(func(part: String) -> bool: return part.begins_with("pole_high"))), "and are taller for it")
+	_towers(g)
 	for s in h.spans.size() / 2:
 		var p := g.high_hooks(int(h.spans[s * 2]))
 		var q := g.high_hooks(int(h.spans[s * 2 + 1]))

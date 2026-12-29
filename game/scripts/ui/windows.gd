@@ -174,6 +174,8 @@ func show_(what: String) -> void:
 		"tablet": _tablet()
 		"bins": _bins()
 		"head": _new_head()
+		"set": _order_set()
+		"arms": _order_arms()
 		"bag": BikePage.fill(self, _panel("Supply bag", 980, 640))
 		"food": _food()
 		"shelf": game.shop_day.shelves(self)
@@ -695,7 +697,7 @@ func _calls(v: VBoxContainer) -> void:
 			row.add_child(_button(game.bikes.skip(), func() -> void:
 				close()
 				game.arrive(j.site, true)))
-		elif game.truck.too_high.distance_to(j.site.at) < 90.0 and not game.truck.can_reach(game.truck.too_high) and not game.bikes.by_bike():
+		elif game.truck.too_high.distance_to(j.site.at) < 90.0 and (not game.truck.can_reach(game.truck.too_high) or game.truck.cars_below()) and not game.bikes.by_bike():
 			row.add_child(_button("Move the truck there" if game.truck.kind != "crew" else "Have the bucket truck brought", func() -> void:
 				close()
 				game.bring_bucket(j.site.d.name, game.truck.too_high)))
@@ -791,14 +793,18 @@ func _calls(v: VBoxContainer) -> void:
 		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(learn)
 		var grid := HFlowContainer.new()
-		for k: String in Jobs.kinds():
-			grid.add_child(_button(Jobs.cause(k), func() -> void:
+		var all := Jobs.kinds().merged(Roadside.all("KINDS", true))
+		var causes := Roadside.all("CAUSES")
+		for k: String in all:
+			# A checkup has no cause, so its button says what it is.
+			var plain: bool = Roadside.of_kind(k) != null and not causes.has(k)
+			grid.add_child(_button(all[k][0] if plain else Jobs.cause(k), func() -> void:
 				game.practise(k)
 				show_("tablet")))
 		b.add_child(grid)
 
 
-func _far(s: SignalSite) -> float:
+func _far(s: Variant) -> float:
 	var p := game.player.global_position
 	return Vector2(s.at.x - p.x, s.at.z - p.z).length()
 
@@ -828,7 +834,11 @@ func _file() -> void:
 	if _cause == "":
 		GameState.toast.emit("Pick the cause first.", "warn")
 		return
+	var upgrade: bool = game.jobs.active.get("info", {}).has("show")
+	if upgrade:
+		game.album.end(game.signals.views.get(game.jobs.active.site.id))
 	var r := game.jobs.close(_cause)
+	r.pictures = upgrade
 	_choices = []
 	r.kind = kind
 	r.lesson = lesson
@@ -843,6 +853,17 @@ func _result(r: Dictionary) -> void:
 	v.add_child(UI.stars(r.stars, r.total))
 	var foot := v
 	v = _scroll_if_long(v)
+	if r.get("pictures", false) and game.album.before and game.album.after:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		for q: Array in [["Before", game.album.before], ["After", game.album.after]]:
+			var col := VBoxContainer.new()
+			var pic := TextureRect.new()
+			pic.texture = q[1]
+			col.add_child(pic)
+			col.add_child(UI.label(q[0], 15, UI.MUTED))
+			row.add_child(col)
+		v.add_child(row)
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
 	if SignalGear.tell(r.kind) != "":
@@ -898,7 +919,7 @@ func _map_page(v: VBoxContainer) -> void:
 	_map = StreetMap.new(game)
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_map)
-	var s: SignalSite = game.jobs.active.get("site")
+	var s: Variant = game.jobs.active.get("site")
 	if s:
 		_map.chosen = s
 		var a := game.player.global_position
@@ -910,7 +931,7 @@ func _map_page(v: VBoxContainer) -> void:
 	var what := _words("You're the round marker, the truck is the square one. Drag to move, scroll to zoom, click a signal.", 17, UI.MUTED)
 	row.add_child(what)
 	var go := _button("Drive there now", func() -> void:
-		var to := _map.chosen
+		var to: Variant = _map.chosen
 		close()
 		game.arrive(to, true))
 	go.visible = s != null
@@ -918,9 +939,12 @@ func _map_page(v: VBoxContainer) -> void:
 	row.add_child(_button(game.rescue.title(), func() -> void:
 		close()
 		game.rescue.go()))
-	_map.picked.connect(func(q: SignalSite) -> void:
-		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"]
-		go.visible = true)
+	_map.picked.connect(func(q: Variant) -> void:
+		go.visible = true
+		if not q is SignalSite:
+			what.text = "%s, %s away. %s" % [q.d.name, Hud.distance(_far(q)), Roadside.of(q).about(q)]
+			return
+		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"])
 
 
 # ---------------------------------------------------------------- the truck's bins
@@ -928,6 +952,21 @@ func _map_page(v: VBoxContainer) -> void:
 func _bins() -> void:
 	var v := _panel("Van shelves" if game.crew and game.crew.vehicle == "van" else "Parts bins", 980, 700)
 	v.add_child(_words("You can carry %d things. New parts are charged to the job when you install them." % Kit.CARRY, 17, UI.MUTED))
+	var job := game.jobs.active
+	if game.crew == null and job.get("kind", "") == "housings":
+		if job.info.first and job.site.renew.is_empty():
+			v.add_child(_button("Order the new heads for this signal", func() -> void:
+				_count = {}
+				_spec = {}
+				show_("set"), true))
+		elif job.info.get("crate", false):
+			v.add_child(_button("Have the yard bring the new heads out (25 minutes)", func() -> void:
+				game.jobs.load_crate(true)
+				show_("bins"), true))
+	if game.crew == null and job.get("kind", "") == "masts" and job.info.survey and job.site.masts.is_empty():
+		v.add_child(_button("Order the new mast arms", func() -> void:
+			_feet = {}
+			show_("arms"), true))
 	var two := HBoxContainer.new()
 	two.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	two.add_theme_constant_override("separation", 24)
@@ -980,6 +1019,7 @@ func _bins() -> void:
 
 
 var _head := ""                     # the sort of signal head that is being asked for
+var _count := {}                     # heads on an order, by kind
 var _spec := {}                     # and how it is to be
 
 ## A signal head comes in many kinds, so the truck asks which.
@@ -991,6 +1031,110 @@ func _ask_head(k: String) -> bool:
 	_spec = HeadSwap.clean(_spec, type)
 	show_("head")
 	return true
+
+
+## The order for all the heads of a signal: how many of each kind, and how all of them look.
+func _order_set() -> void:
+	var s: SignalSite = game.jobs.active.site
+	if not _spec.has("body") or not _spec.has("plate"):
+		_spec = {"body": Housings.casing(s.id, s.d).body, "plate": "border"}
+	var v := _panel("New heads for %s" % s.d.name, 1080, 0)
+	for d: Array in game.jobs.active.deeds:
+		if d[0] == "listed_as":
+			v.add_child(_words(d[1], 17, UI.MUTED))
+	for q: Array in [["Housing, the same for all", "body", HeadSwap.PAINTS], ["Backplate", "plate", HeadSwap.PLATES]]:
+		v.add_child(UI.label(q[0], 20, UI.TEXT, true))
+		var names: Dictionary = q[2]
+		v.add_child(_tabs(names.values(), names[_spec[q[1]]], func(t: String) -> void:
+			_spec[q[1]] = names.find_key(t)
+			show_("set")))
+	v.add_child(UI.label("How many of each", 20, UI.TEXT, true))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 40)
+	v.add_child(grid)
+	for t: String in HeadSwap.PARTS:
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 12)
+		row.add_child(_words(Kit.PARTS[HeadSwap.PARTS[t]][0], 18))
+		var less := _button("Fewer", func() -> void:
+			_count[t] = maxi(0, int(_count.get(t, 0)) - 1)
+			show_("set"))
+		less.disabled = int(_count.get(t, 0)) == 0
+		row.add_child(less)
+		row.add_child(UI.label(str(int(_count.get(t, 0))), 20))
+		row.add_child(_button("More", func() -> void:
+			_count[t] = mini(Renewal.MOST, int(_count.get(t, 0)) + 1)
+			show_("set")))
+		grid.add_child(row)
+	v.add_child(_button("Send the order", func() -> void: send_set(_count, _spec), true))
+
+
+var _feet := {}                      # the arms on an order: pole -> feet
+var _finish := "galv"
+
+## The order for the mast arms of a signal: the size of each by what was measured, and what all of them are coated with.
+func _order_arms() -> void:
+	var s: SignalSite = game.jobs.active.site
+	var v := _panel("New mast arms for %s" % s.d.name, 900, 0)
+	v.add_child(_words("The maker has arms in steps of five feet and cuts each one to your measure. Take the shortest that will do.", 17, UI.MUTED))
+	v.add_child(_tabs(MastWork.FINISHES.values(), MastWork.FINISHES[_finish], func(t: String) -> void:
+		_finish = MastWork.FINISHES.find_key(t)
+		show_("arms")))
+	var known := game.jobs.corners("surveyed")
+	for pi: int in MastWork.masts(s):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		row.add_child(_words("%s: %s" % [MastWork.corner(s, pi), "%s needed" % MastView.feet(MastWork.reach(s.d.poles[pi])) if pi in known else "not measured yet"], 18))
+		var n: int = _feet.get(pi, 0)
+		var i := MastWork.SIZES.find(n)
+		var less := _button("Shorter", func() -> void:
+			_feet[pi] = MastWork.SIZES[i - 1]
+			show_("arms"))
+		less.disabled = i < 1
+		row.add_child(less)
+		row.add_child(UI.label("%d ft" % n if n else "none", 20))
+		var more := _button("Longer", func() -> void:
+			_feet[pi] = MastWork.SIZES[i + 1]
+			show_("arms"))
+		more.disabled = i == MastWork.SIZES.size() - 1 or not pi in known
+		row.add_child(more)
+		v.add_child(row)
+	v.add_child(_button("Send the order", func() -> void: send_arms(_feet, _finish), true))
+
+
+func send_arms(n: Dictionary, finish: String) -> void:
+	var s: SignalSite = game.jobs.active.site
+	var all := MastWork.masts(s).size()
+	if game.jobs.corners("surveyed").size() < all or game.jobs.corners("marked").size() < all:
+		GameState.toast.emit("Measure every arm and mark every new foundation first.", "warn")
+		return
+	var no := MastWork.mistake(s, n)
+	if no != "":
+		GameState.deed.emit("miscount", s, null)
+		GameState.toast.emit(no, "warn")
+		return
+	s.masts = MastWork.blank(finish)
+	GameState.deed.emit("ordered", s, null)
+	GameState.toast.emit("Ordered. The utilities come and mark their lines, and then the drill rig can start.", "good")
+	GameState.remake.emit(s)
+	close()
+
+
+func send_set(n: Dictionary, look: Dictionary) -> void:
+	var s: SignalSite = game.jobs.active.site
+	var no := Renewal.mistake(s, look.plate, n)
+	if no != "":
+		if not "backplates" in no:
+			GameState.deed.emit("miscount", s, null)
+		GameState.toast.emit(no, "warn")
+		return
+	Renewal.order(s, look.body, look.plate)
+	GameState.deed.emit("ordered", s, null)
+	GameState.toast.emit("Ordered. The yard gets the set ready, one approach at a time.", "good")
+	GameState.remake.emit(s)
+	close()
 
 
 func _new_head() -> void:

@@ -19,31 +19,69 @@ What has landed since the fourth pre-release.
   over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
   you get another one
+- **Cones that fit the street:** the cones around the bucket truck used to land in the same row wherever you parked, even right
+  across an intersection. Now they close only what the truck is in the way of, and traffic gets a lane past you in each
+  direction where there's room. In the middle of an intersection, only the turns you're blocking are closed. On a narrow street
+  drivers take turns, or two flaggers let them by. If there's no room at all, you're told to park closer to the curb.
+  When your bucket goes out over a lane, the cones close that one too where they can. Drivers from one side may have to turn off.
+  If you have the truck brought, it's left where cars can be kept out from under the bucket, and the walk-through marks a place like
+  that for you. Where you park yourself, the boom can still end up over every lane there is. Then you're told that cars drive under it
+- **From amber to white:** a new work order for the power company changes a whole street to LED, four to eight lights in a row. You do
+  one after the other, and your cones move along with the truck. At the end the row comes on together. Stop halfway if you like:
+  you're paid for what's done, and the rest of the street comes back as another work order
+- **Solar street lights:** some desert roads outside Mesa Quieta have street lights with their own panel and battery. They stay on
+  when the power is out
 - **School zones:** the streets by both cities' schools have them now, with bright yellow-green signs, a lower speed limit, SCHOOL painted
   on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
   present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release
   days and holidays. Traffic slows down while they flash, and you'll see children walk to school and cross the street
+- **School beacons, for the signal technician:** twelve new calls, from an old battery or a dirty, cracked or crooked solar panel to a
+  dead light. Most of all it's the clock: an hour off after the time change, the wrong plan, a missing holiday, or two ends that don't
+  agree. There's a box to open, a ladder to climb, two lessons, a walk-through for each call and a page in the guide
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta
+- **Work on the flashing lights:** as a signal technician you now get calls about them: one that stays on, one that's gone dark, a single
+  light that has burned out, or one that got knocked around and faces the wrong way. Those on a wire sway in the wind. There's a small box on the pole with a plug-in flasher to meter and change, a new
+  guided lesson, and a page in the guide
+- **Work on STOP signs that flash:** signal technicians now get called to those too. The battery, the solar panel or the flasher
+  can fail, the light can go dark, half dark or stay on, and sometimes somebody bumps the post and the sign looks the wrong way.
+  The box is up by the panel, so bring the ladder. Drivers stop there whatever the light does
+- **STOP signs that flash:** a few STOP signs where people tend to miss them now have a red light flashing on top, or a ring of
+  small lights around the edge. They run on a little solar panel, so they keep going when the power is out. There are sixteen
+  in Merrimack and eight in Mesa Quieta
 - **From bulbs to LEDs:** a new kind of work order for signal technicians. Change one head from light bulbs to LEDs, or a whole
   signal. The modules are on the truck, and the signal keeps its LEDs from then on, also the ones you finished if you give up halfway
 - **Broken signal heads:** a truck, a storm or plain old age can tear a visor, crack a lens or knock a signal loose, and then it
   takes a new head. Lower the old one, get one from the truck that matches it, hang it, join its wires and aim it. Get a wire
   wrong and it shows the wrong color, and the cabinet won't tell you. Walk signals break too. The new head stays, clean and bright among
   the older ones
+- **Reflective borders:** a work order for signals with plain black backplates. Go up to each one, wipe it, put yellow strips on
+  all four sides and press them down, then shine your light on them. From then on they light up in headlights at night
+- **A whole set of new signal heads:** when the paint comes off in flakes, a signal gets new housings over several visits. Write
+  down what hangs there and order the set, with the color and backplates you choose. Then change one approach at a time, walk
+  signals too. Each new head goes up beside the old one and has to show the same before the old one comes down, so the signal
+  runs the whole time. It looks new from then on
+- **New mast arms:** the longest work order for a signal technician, for old signals with rust at their welds. Measure the arms,
+  mark the new foundations and order the set, check the holes before the concrete goes in, and then change one corner a visit
+  with a crane truck and its crew. The new poles stay for good, and other players see them too
 - **LEDs that fail in part:** a signal light can lose some of its LEDs and stay on, with a dark patch, a bite out of the rim or
   whole rows missing. The cabinet doesn't notice, but drivers do. It starts small and grows over days, so you may spot it on
   an inspection before anybody calls
 - **Walk first:** at some newer signals, mostly downtown and near schools, the walk now comes on 3 to 7 seconds before the
   green, so people are out in the crosswalk before anyone turns. Those corners have buttons that speak and NO TURN ON RED signs
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
+- **One wire across:** a few small intersections in the Merrimack Valley now have their signals on a single wire from corner to
+  corner, with heads for two streets sharing a hanger. Downtown, a few corners carry all their signals on one frame at the top
+  of the post, and where you can't turn on red under a span wire, the sign hangs right between the signals
 - **Down by the river:** the Merrimack has a riverwalk now, with lamps, benches and a railing along the old mill walls, a park
   with a bandstand and a wide stair down to the water, and a wooded gravel trail on the far bank. The river itself has shallows,
   a current, rocks and a stretch of rapids, the lamps shine in it at night, and by day a few people are out for a walk there
 
 ### Better
 
+- **Left turns:** Pond Road finally gets a green arrow for turning left onto Second Street, where you could sit through one light
+  after another waiting for a gap
 - **Road paint:** words like BUS ONLY have the letters of real pavement markings, and you can read them from the driver's seat. Old paint
   loses flakes now, and no longer half a line or the middle of a letter
 - **Hydrants:** they look like the real thing now, with bolts, chains, rust and faded paint, red in Merrimack and yellow in Mesa
@@ -80,6 +118,14 @@ What has landed since the fourth pre-release.
   in your headlights at night and is dark otherwise
 - **Walk signals:** the hand and the walking person now have the shapes of the real ones, on the signals and on the signs at
   the buttons. Some signals show them in single points of light
+- **Power gear up close:** green cabinets have hinged doors, a lock, warning labels and a bit of rust at the foot, and when you open
+  one you see real bushings, cables and a ground bar inside. The plugs, fuses, gauges, house meters, street light cabinets,
+  cable thumper and vault blower look like the real thing too, and the thermometer shows the temperature the job talks about
+- **Holes and heaps:** dug-up earth lies in lumpy heaps, a filled hole gets a neat asphalt patch sealed with tar, and there's a
+  real water meter at the bottom of its pit. The little digger and the vault under the sidewalk have been rebuilt
+- **Medic bags:** the airway bag, heart monitor, drug box and splints look like what an ambulance carries
+- **On the sidewalk:** parking meters and pay stations have a screen, keys, slots and a coin door, and manhole lids and storm drains
+  are proper cast iron
 - **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan
 - **Street signs and road paint:** they light up in your headlights now, the way real ones do, and in the beam of your
   flashlight, and you can read them from right in front of you to far down the road. With no light on them they stay dark.
@@ -92,9 +138,17 @@ What has landed since the fourth pre-release.
 - **Streets and houses:** utility poles and benches have wood grain, street light poles and sign posts look like galvanized
   steel, and shingle roofs have shingles. Houses in Merrimack had their roofs on inside out, so you saw the gray underside from
   above
+- **Power lines:** poles, crossarms, insulators and transformers look like the ones on a real street, no two poles quite alike:
+  gray and weathered in Merrimack, dark brown in Mesa Quieta. The wires sag, meet their insulators and no longer run through
+  signals and trees
+- **Big lines in the desert:** three lines of tall steel towers and poles now run past Mesa Quieta side by side, and you can see
+  them from a long way off. Along the State Highway a small old line leans behind a tall new one, with its transformers up on
+  wooden decks. In town, poles have yellow stripes at the foot and a yellow band up high, and some have new pale crossarms, a
+  weather station or a radio
 - **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
   like real block, and vinyl floors have flecks and a worn wax finish
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
+- The yellow lines on the road are a true yellow now. They looked orange, most of all at night
 - Old street lights give a deep amber light and new LED ones a clean white, so you can tell from down the block which streets have been changed over.
 - Fog is weather now. It rolls in at night, is thickest before sunrise and burns off by the middle of the morning, and drivers turn their headlights on in it. Merrimack has it often, Mesa Quieta hardly ever, and free roam lets you ask for it. "Halos in fog" in the settings makes signals and street lamps glow through it.
 - Signal arrows have the shape of real ones, with an open head and a shaft that stops short of it. Up close, a lens shows its LEDs in rings, the fine pattern of its cover, or the glass of an old bulb.
@@ -111,6 +165,12 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Nobody drives through the cones around a bucket truck any more, and nobody walks over a crosswalk it's parked in
+- Mesa Quieta: a few parked cars and driveways next to gas stations were half buried, and some ONE WAY signs were hidden behind a
+  wall or a building until you were almost there. Walls are low at those corners now.
+- Merrimack: some crosswalk signals hung out over the edge of the street, where a truck would have clipped them.
+- Fire engine: a call about a wire that is down in Mesa Quieta could come without a street. Now it always says where.
+- Power: on some of the tall steel poles the bucket never got up to the broken string, and the walk-through waited for it forever. Now it gets there.
 - After lightning, the walk-through let you leave without putting in the new surge protector. Now it has you fit it, and the call can't be closed without one.
 - A road sensor with a dead battery could be under a car that never left, because the signal couldn't see it. The walk-through now has you put that lane on recall while you work, and take it off again afterwards.
 - When a flash transfer relay failed, the conflict monitor could also name a flashing arrow that was only between two flashes.
@@ -151,9 +211,16 @@ What has landed since the fourth pre-release.
   cars and riders beside them in a junction. They see a line of stopped cars sooner. Two who wait halfway through a left turn stand side by side, clear of the cars that turn behind them
 - Cars that turn wait for a player on a bicycle who gets to their way before they are over it. Before, they looked three seconds
   ahead at most, and not at all after a long red light
+- A cyclist waiting in line behind a car at a crossing with STOP signs no longer keeps the cars there waiting on each other for
+  good. The lines from such a crossing could fill the streets for blocks around
+- A driver who has waited a long time at the line because the street ahead is full takes another way if there is room. Before, the
+  streets around a block could fill up and stay that way
 - Drivers who go around a crash or a tow truck on the wrong side of the street hardly ever meet somebody head on now, and no
   longer drive into the wreck from a turn lane that hasn't opened yet. Those who come the other way wait far enough back until
   everybody is by
+- A driver who has waited to turn left doesn't set off anymore when the cross street is about to get green, and whoever gets
+  green lets out everybody who is still turning. Now and then the two drove into each other
+- Another player's small car, such as the parking officer's, is as short to run into as it looks. You could bump into nothing in front of it and behind it
 - A driver who has waited to turn left no longer runs the red light at the next signal. Nobody changes into a turn lane too
   fast to slow down for the turn, or stays out in the other lane for a second bicycle when somebody is coming
 

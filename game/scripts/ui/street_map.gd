@@ -3,13 +3,13 @@ extends Control
 ## The whole map with its signals, for the tablet. Drag to move, wheel to zoom, click a signal, or do it all
 ## with the arrows, plus, minus and Enter.
 
-signal picked(site: SignalSite)
+signal picked(site: Variant)          # a SignalSite, or a place of Roadside
 signal placed(at: Vector3)       # in free roam: any spot at all
 
 var game: Game
 var mid := Vector2.ZERO        # metres
 var scale_ := 0.12             # pixels to a metre
-var chosen: SignalSite
+var chosen: Variant
 var free := false              # any spot can be picked, not only a signal
 var spot := Vector3.INF        # the one that is
 var _img: Texture2D
@@ -68,8 +68,8 @@ func _pick_at(p: Vector2, near: float) -> void:
 		var at := (p - size / 2.0) / scale_ + mid
 		placed.emit(Vector3(at.x, 0.0, at.y))
 		return
-	var best: SignalSite = null
-	for s in game.signals.sites:
+	var best: Variant = null
+	for s: Variant in game.signals.sites + Roadside.places():
 		var d := _to(s.at).distance_to(p)
 		if d < near:
 			near = d
@@ -143,6 +143,21 @@ func _draw() -> void:
 		if s == chosen or scale_ > 0.75:
 			draw_string_outline(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
 			draw_string(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.1, 0.1, 0.12))
+	# Flashers over STOP signs and school beacons are smaller, and pointed.
+	for b: Variant in Roadside.places():
+		var p := _to(b.at)
+		if not Rect2(-20, -20, size.x + 40, size.y + 40).has_point(p):
+			continue
+		var r := clampf(scale_ * 14.0, 2.5, 6.0)
+		for q: Array in [[r + 1.6, Color(0.1, 0.1, 0.12)], [r, Roadside.of(b).COLOR]]:
+			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -q[0]), p + Vector2(q[0], 0), p + Vector2(0, q[0]), p + Vector2(-q[0], 0)]), q[1])
+		if calls.has(b):
+			_flag(p, UI.AMBER)
+		if is_same(game.jobs.active.get("site"), b):
+			_flag(p, UI.RED, true)
+		if is_same(b, chosen) or scale_ > 0.75:
+			draw_string_outline(font, p + Vector2(11, 5), b.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
+			draw_string(font, p + Vector2(11, 5), b.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.1, 0.1, 0.12))
 	for q in game.main.premises.places:
 		var p := _to(q.at(q.d.size[0] / 2.0, 0.0, q.d.size[1] / 2.0))
 		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(0.1, 0.1, 0.12))

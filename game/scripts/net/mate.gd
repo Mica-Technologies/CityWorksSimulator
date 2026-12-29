@@ -90,6 +90,11 @@ func half() -> float:
 	return long(_kind)
 
 
+## How long what they drive is to whoever runs into it.
+func solid() -> float:
+	return float(Vehicles.LENGTH.get(_kind.get_slice(":", 0), half() * 2.0))
+
+
 static func long(kind: String) -> float:
 	return 6.1 if kind == "city_bus" else maxf(3.6, float(Vehicles.LENGTH.get(kind.get_slice(":", 0), 0.0)) / 2.0)
 
@@ -118,7 +123,8 @@ func pose(p: Array) -> void:
 		_in = Vector2(_aboard[2], _aboard[1] * MetroTrain.CAR + _aboard[3])
 	if _kind != str(p[6]):
 		_kind = p[6]
-		(_box.shape as BoxShape3D).size.z = half() * 2.0
+		# As long as what is seen, or others run into nothing before a small car and behind it.
+		(_box.shape as BoxShape3D).size.z = solid()
 		ride.multimesh.instance_count = 0
 		# A truck with moving parts of its own comes with their work: see Works.
 		if Fleet.has(_kind):

@@ -132,13 +132,16 @@ static func first_to_go(s: SignalSite) -> int:
 ## street already before anybody is asked about it (`SignalSite.losing`), and "part" is up to nearly half of it. Beyond that a module cuts itself off and is dark. Without either, one in twenty-five has lost a
 ## point or two, which is nobody's fault to mend.
 static func gone(s: SignalSite, i: int) -> Array:
-	var bad: String = s.lamps[i].bad
-	var words := "%d gone %d" % [s.id, i]
-	if bad in ["few", "part"] or bad == "" and s.losing.has(i):
+	return pattern("%d gone %d" % [s.id, i], s.lamps[i].bad, int(s.losing.get(i, -1)))
+
+
+## The same for any lamp, by words that are only its own. `lost`: how far it has gone on its way out, or -1.
+static func pattern(words: String, bad: String, lost := -1) -> Array:
+	if bad in ["few", "part"] or bad == "" and lost >= 0:
 		var how: int = [SCATTERED, RIM, RIM, MIDDLE, BLOCK, BLOCK, STRINGS, LOOSE][_of(words, 8)]
 		if bad == "part":
 			return [how, 11 + _of(words + " much", 4)]
-		return [how, clampi(1 + int(s.losing.get(i, 3)), 2, 6)]
+		return [how, clampi(1 + (lost if lost >= 0 else 3), 2, 6)]
 	return [SCATTERED, 1] if _of(words) < 4 else [0, 0]
 
 

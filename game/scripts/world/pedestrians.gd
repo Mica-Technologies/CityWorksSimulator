@@ -137,6 +137,14 @@ func _shut(w: Walker) -> bool:
 	for k in w.pts.size() - 1:
 		if k != w.cross and _over(w.pts[k], w.pts[k + 1]) < 1e6:
 			return true
+	return w.cross >= 0 and _no_crossing(w)
+
+
+## Whether the crosswalk they mean to take is closed: a truck stands in it.
+func _no_crossing(w: Walker) -> bool:
+	for q: Array in traffic.walks.values():
+		if q.size() > 3 and is_same(q[3], w.way):
+			return true
 	return false
 
 
@@ -144,6 +152,8 @@ func _shut(w: Walker) -> bool:
 func _over(from: Vector3, to: Vector3) -> float:
 	var out := 1e9
 	for q: Array in traffic.walks.values():
+		if q.size() > 3:
+			continue
 		var c := Geometry2D.get_closest_points_between_segments(Vector2(from.x, from.z), Vector2(to.x, to.z), Vector2(q[0].x, q[0].z), Vector2(q[1].x, q[1].z))
 		if c[0].distance_to(c[1]) < float(q[2]):
 			out = minf(out, minf(Vector2(from.x, from.z).distance_to(Vector2(q[0].x, q[0].z)), Vector2(from.x, from.z).distance_to(Vector2(q[1].x, q[1].z))))
@@ -340,6 +350,10 @@ func _go(w: Walker, delta: float) -> bool:
 	var goal := w.pts[w.k]
 	if w.stage == 1:
 		w.t += delta
+		if traffic != null and not traffic.walks.is_empty() and _no_crossing(w):
+			w.stage = 0
+			_back(w)
+			return true
 		if w.site == null:
 			# At STOP signs they look, and go when nobody is about to be there, or has stopped for them.
 			if w.t > 1.5 and _free(w):

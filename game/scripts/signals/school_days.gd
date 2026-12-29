@@ -54,3 +54,17 @@ static func rush(id: String, day: int, minute: float) -> int:
 		if minute >= list[i][0] and minute < list[i][1]:
 			return 1 if i == 0 else -1
 	return 0
+
+
+## A minute of the day as it is said: 7:20 AM.
+static func said(minute: float) -> String:
+	var m := posmod(floori(minute), 1440)
+	return "%d:%02d %s" % [(m / 60 + 11) % 12 + 1, m % 60, "AM" if m < 720 else "PM"]
+
+
+## The next day after this one on which school isn't as always: how many days from now. Weekends don't count.
+static func next_special(day: int) -> int:
+	for i in range(1, 43):
+		if kind(day + i) not in [FULL, WEEKEND]:
+			return i
+	return 0

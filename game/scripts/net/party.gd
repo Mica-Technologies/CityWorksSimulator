@@ -1347,7 +1347,7 @@ func _holder(f: String) -> Object:
 static func _wrap(v: Variant) -> Variant:
 	if typeof(v) == TYPE_OBJECT and not is_instance_valid(v):
 		return null                  # a job may still hold a car or a model that has gone
-	if v is SignalSite:
+	if v is SignalSite or v is Object and Roadside.of(v) != null:
 		return ["@s", v.id]
 	if v is Premises.Place:
 		return ["@p", v.id]
@@ -1367,7 +1367,9 @@ static func _wrap(v: Variant) -> Variant:
 func _unwrap(v: Variant) -> Variant:
 	if v is Array:
 		if v.size() == 2 and v[0] is String and v[0] == "@s":
-			return _site(v[1]) if v[1] is int else null
+			if not v[1] is int:
+				return null
+			return Roadside.find(v[1]) if v[1] >= Beacon.FIRST else _site(v[1])
 		if v.size() == 2 and v[0] is String and v[0] == "@p":
 			return game.main.premises.find(v[1]) if v[1] is String else null
 		return v.map(_unwrap)

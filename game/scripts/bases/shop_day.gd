@@ -295,6 +295,13 @@ func shelves(w: Windows) -> void:
 	all.disabled = not here_ or not Kit.stock.keys().any(func(k: String) -> bool: return short(k) > 0 and have(k) > 0)
 	all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(all)
+	if game.jobs.active.get("info", {}).get("crate", false):
+		var crate := w._button("Load the new signal heads for %s" % game.jobs.active.site.d.name, func() -> void:
+			game.jobs.load_crate()
+			GameState.toast.emit("The new heads are on the truck.", "good")
+			w.show_("shelf"), true)
+		crate.disabled = not here_
+		v.add_child(crate)
 	if not Kit.carried.is_empty():
 		v.add_child(UI.label("In your hands", 20, UI.TEXT, true))
 	for i in Kit.carried.size():

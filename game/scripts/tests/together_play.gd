@@ -94,7 +94,7 @@ func _host() -> void:
 
 func _start(trade: String) -> void:
 	var a := PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", _log(), "--", "--auto=together", "--port=%d" % port, "--folder=" + folder, "--trade=" + trade, "--only=" + kind])
-	for k: String in ["same", "host", "late", "leave", "stall", "fps", "steps", "map", "maps", "seed"]:
+	for k: String in ["same", "host", "late", "leave", "stall", "fps", "steps", "map", "maps", "seed", "every"]:
 		if GameState.args.has(k):
 			a.append("--%s=%s" % [k, GameState.args[k]])
 	pid = OS.create_process(OS.get_executable_path(), a)
@@ -136,6 +136,9 @@ func _look_on() -> void:
 			continue
 		if game.trade == "parking" and _ahead.is_empty() and not SweepDays.on_route(game).is_empty():
 			_go_ahead()
+		if not game._moving and _in_their_way():
+			# Whoever has parked where the other has to go by moves on, as a friend would: to behind them.
+			await game.join_mate(Party.mates.keys()[0])
 		if "lamps on" in heard or "lamps off" in heard:
 			var on := "lamps on" in heard
 			heard.erase("lamps on" if on else "lamps off")
@@ -168,6 +171,13 @@ func _look_on() -> void:
 	if OS.is_process_running(pid):
 		OS.kill(pid)
 	_theirs()
+
+
+## Whether the other drives up to where this one has parked.
+func _in_their_way() -> bool:
+	var m: Mate = Party.mates.values()[0]
+	var to := m.truck_at.affine_inverse() * game.truck.global_position
+	return m.driving and game.player.truck == null and to.z < 0.0 and to.z > -30.0 and absf(to.x) < 2.6 and absf(to.y) < 3.0
 
 
 ## The walk-through makes a call of its own. Here it goes on the list of whoever keeps it, and is taken off that.
@@ -273,6 +283,9 @@ func _compare(when: String, scene := true) -> void:
 	var odd := []
 	for n in 8:
 		await t.get_tree().create_timer(1.0).timeout
+		if _box >= 0 and _at_box() and not await until(near_, 60.0):
+			odd = ["the host does not come to the battery cabinet"]
+			break
 		heard.erase("here is mine")
 		Party.say("compare")
 		if not await told("here is mine", 40.0):
@@ -299,7 +312,10 @@ func _apart(a: Dictionary, b: Dictionary, scene: bool) -> Array:
 		out.append("%d things stand here, %d are seen there and %d wanted" % [a.roots, b.shown, b.wants])
 	if kind == "bbs" and not game.jobs.active.is_empty():
 		_box = game.jobs.active.site.id
-	if _box >= 0 and near_() and _at_box():
+	if _box >= 0 and _at_box() and not near_():
+		# It was on its way somewhere else when it was asked. How the cabinet looks now is over with the next step, so it is asked again.
+		out.append("the host is not at the battery cabinet")
+	elif _box >= 0 and _at_box():
 		var x: Dictionary = a.batteries.get(_box, {})
 		var y: Dictionary = b.batteries.get(_box, {})
 		if x.is_empty() or x != y:
@@ -343,6 +359,10 @@ func _other() -> void:
 	GameState.trade = trade
 	await game.begin("new")
 	t.ok(await until(func() -> bool: return Party.mates.size() == 1, 30.0), "the host is seen")
+	for m: Mate in Party.mates.values():
+		var long: float = (m._box.shape as BoxShape3D).size.z
+		var seen_: float = Vehicles.LENGTH.get(m._kind.get_slice(":", 0), long)
+		t.ok(absf(long - seen_) < 0.1, "the host's %s is as long to run into as it looks: %.1f m, %.1f m" % [m._kind, long, seen_])
 	await _lamps()
 	await _whole(trade)
 	Party.say("all done")
@@ -381,12 +401,6 @@ func _whole(trade: String) -> void:
 		t.ok(absf(b.money - c.money) < 0.6 and b.done == c.done_count and c.done_count == had[1] + 1, "together: the pay and the call are in the one set of books: %.2f, %d here and %.2f, %d there" % [c.money, c.done_count, b.money, b.done])
 
 
-## How a battery cabinet looks now is over with the next step, so the host has to be there before the two are compared.
-func _host_at_box() -> void:
-	if _box >= 0 and _at_box():
-		t.ok(await until(near_, 60.0), "together: the host has come to the battery cabinet")
-
-
 ## Between two steps the two are held against each other, once in the middle at least.
 func between(step: String) -> bool:
 	var id := step.get_slice("  ", 0)
@@ -418,7 +432,6 @@ func between(step: String) -> bool:
 		print("  together: leaves at %s" % id)
 		await leave(id)
 		t.ok(back == (0 if Party.helps() else 1), "whoever keeps the trade's books goes on where they were, and a helper finds the call on the list")
-		await _host_at_box()
 		await _compare("back at %s" % id)
 		_busy = false
 		return true
@@ -428,7 +441,6 @@ func between(step: String) -> bool:
 		_busy = true
 		var was := Engine.time_scale
 		Engine.time_scale = 1.0
-		await _host_at_box()
 		await _compare("%s at %s" % [kind, id])
 		Engine.time_scale = was
 		_busy = false

@@ -45,11 +45,12 @@ export function reasons(s, n, ground, rail = null) {
 }
 
 /** Settles it for every signal with a phase for lefts: `node.lefts` is 'protected' or 'permissive', and is left out elsewhere. */
-export function chooseLefts(net, ground, share, { rail = null } = {}) {
+export function chooseLefts(net, ground, share, { rail = null, arrows = {} } = {}) {
 	const all = [];
 	for (const n of net.signals) {
 		// Whether there is a phase does not hang on chance, so any throw of the dice will do here.
 		const s = designSignal(n, net, ground, () => 0.5);
+		if (arrows[s.name]) n.arrow = arrows[s.name];
 		if (!s.approaches.some((a) => a.leftPhase)) continue;
 		const why = reasons(s, n, ground, rail);
 		all.push({ n, district: s.district, name: s.name, why, points: why.reduce((t, w) => t + w[0], 0), chance: hash2(Math.round(n.p[0]), Math.round(n.p[1]), 503) });

@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/sign_hung.gdshader" id="1_um1ab"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_um1ab")
+shader_parameter/color = null
+shader_parameter/plain = null
+shader_parameter/pictured = null
+shader_parameter/papered = null
+shader_parameter/cell = null
+shader_parameter/lamp = null

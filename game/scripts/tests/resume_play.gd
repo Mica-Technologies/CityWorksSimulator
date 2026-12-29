@@ -12,7 +12,7 @@ extends RefCounted
 
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
-	"signal": ["ls_open", "yellow", "pole", "button_stuck"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
+	"signal": ["ls_open", "yellow", "pole", "button_stuck", "fl_solid", "fl_turned", "sz_clock", "sz_aim", "st_unit"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead", "light_street"],
 	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"], "parking": ["limit", "hydrant"],
 }
 
@@ -341,7 +341,7 @@ func leave(id: String) -> void:
 	var full: bool = c is ZoneCrew and c.hands.held != ""
 	var minutes: float = c.minutes
 	# The wires somebody has taken off the walk buttons to find the one that is stuck.
-	var loose: Array = c.active.site.unhooked.keys() if c is Jobs else []
+	var loose: Array = c.active.site.unhooked.keys() if c is Jobs and c.active.site is SignalSite else []
 	t.ok(kind != "button_stuck" or name_ == "" or not loose.is_empty(), "%s: it is left with a wire off its button" % kind)
 	var spent := Kit.spent
 	var stood: Transform3D = game.truck.global_transform
@@ -418,7 +418,7 @@ func leave(id: String) -> void:
 			var lean := rad_to_deg(stands.basis.y.angle_to(stood.basis.y))
 			t.ok(lean < 3.0 and absf(stands.origin.y - stood.origin.y) < 0.1, "%s at %s: the truck stands as it stood: %.1f degrees off, %.2f m higher" % [kind, id, lean, stands.origin.y - stood.origin.y])
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
-		t.ok(not c is Jobs or c.active.site.unhooked.keys() == loose, "%s at %s: the same wires are off their buttons: %s" % [kind, id, loose])
+		t.ok(not c is Jobs or not c.active.site is SignalSite or c.active.site.unhooked.keys() == loose, "%s at %s: the same wires are off their buttons: %s" % [kind, id, loose])
 		if bare:
 			now = now.map(func(q: Array) -> Array: return [q[0].get_slice(": ", 0) if q[0].ends_with(" left") else q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.

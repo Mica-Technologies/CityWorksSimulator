@@ -1,5 +1,5 @@
-// Yellow sheeting that throws light back to where it came from. By day, and under a street light, it is a dull yellow like
-// other paint. For whoever looks along his own headlights or torch at night it lights up, and for nobody else.
+// Yellow sheeting that throws light back to where it came from. By day, and under a street light, it is the yellow of a warning
+// sign. For whoever looks along his own headlights or torch at night it lights up, and for nobody else.
 uniform vec3 color : source_color = vec3(0.78, 0.49, 0.03);
 
 #ifdef HUNG
