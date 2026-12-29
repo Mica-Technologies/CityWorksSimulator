@@ -32,12 +32,20 @@ export function faceNormal(a, b, c, d) {
 	return n.map((v) => v / l);
 }
 
+/**
+ * What a color stands for, where it is more than paint: the game's flat.gdshader reads it off the roughness, which this is
+ * added to. 8 bare galvanized steel, 10 weathered wood with its grain upright, 12 the same lying along x, 14 shingles.
+ */
+export const made = (color, of) => Object.assign([...color], { made: of });
+export const STEEL = 8, WOOD_UP = 10, WOOD_LYING = 12, SHINGLES = 14;
+
 /** Surfaces by material name. */
 export class Kit {
 	constructor() { this.s = {}; }
 	get(mat) { return (this.s[mat] ||= new Surface()); }
 	/** A box in local space with colour c, turned by yaw about its own middle. */
 	box(lo, hi, c, rough = 0.8, skip = '') {
+		rough += c.made || 0;
 		const s = this.get('flat'), uv = [[c[0], c[1]], [c[0], c[1]], [c[0], c[1]], [c[0], c[1]]], u2 = [c[2], rough];
 		const [x0, y0, z0] = lo, [x1, y1, z1] = hi;
 		if (!skip.includes('f')) s.quad([x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0], uv, u2, [0, 0, -1]);
@@ -49,6 +57,7 @@ export class Kit {
 	}
 	/** A tapered tube along a line of points, radius at each. */
 	tube(pts, radii, c, rough = 0.5, sides = 8, cap = true, mat = 'flat') {
+		if (mat === 'flat') rough += c.made || 0;
 		const s = this.get(mat);
 		let prev = null;
 		for (let k = 0; k < pts.length; k++) {

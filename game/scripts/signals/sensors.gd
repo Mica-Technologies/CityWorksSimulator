@@ -62,7 +62,7 @@ static func _add(s: SignalSite, type: String, ap: Dictionary, share: float) -> v
 		if type == "fisheye":
 			q.at = foot + inward * (1.75 if high else 0.9) + Vector3(0, 8.7 if high else 5.2, 0)
 		else:
-			q.at = foot + inward * 0.36 + Vector3(0, 5.4 if high else 3.4, 0)
+			q.at = foot + inward * 0.36 + Vector3(0, 5.4 if high else 3.5, 0)
 		s.sensors.append(q)
 		return
 	q.approach = s.approaches.find(ap)

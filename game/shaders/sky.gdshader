@@ -9,6 +9,8 @@ uniform float cover = 0.3;
 uniform float gloom = 0.0;
 uniform float flash = 0.0;
 uniform float drift = 0.0;
+uniform float veil = 0.0;       // fog between the eye and the sky
+uniform vec3 mist_color = vec3(0.6);
 uniform float dry = 0.0;        // desert air: deeper above, paler and warmer along the ground
 uniform float dust = 0.0;       // blown up by the wind
 uniform int steps = 24;        // through the clouds; 0 draws them flat
@@ -36,10 +38,10 @@ float density(vec3 p, bool fine) {
 }
 vec3 clear(vec3 d) {
 	float up = max(d.y, 0.0);
-	vec3 top = mix(vec3(0.004, 0.006, 0.016), vec3(0.055, 0.17, 0.46), day);
-	vec3 rim = mix(vec3(0.014, 0.018, 0.032), vec3(0.44, 0.58, 0.76), day);
-	top = mix(top, vec3(0.004, 0.006, 0.016) + vec3(0.036, 0.135, 0.42) * day, dry);
-	rim = mix(rim, mix(vec3(0.014, 0.018, 0.032), vec3(0.56, 0.62, 0.68), day), dry);
+	vec3 top = mix(vec3(0.0016, 0.0024, 0.0060), vec3(0.055, 0.17, 0.46), day);
+	vec3 rim = mix(vec3(0.0060, 0.0078, 0.0135), vec3(0.44, 0.58, 0.76), day);
+	top = mix(top, vec3(0.0016, 0.0024, 0.0060) + vec3(0.036, 0.135, 0.42) * day, dry);
+	rim = mix(rim, mix(vec3(0.0060, 0.0078, 0.0135), vec3(0.56, 0.62, 0.68), day), dry);
 	rim = mix(rim, vec3(0.62, 0.52, 0.40), dust * 0.75);
 	top = mix(top, vec3(0.30, 0.31, 0.33), dust * 0.55);
 	float toward = max(dot(normalize(vec3(d.x, 0.0, d.z) + 0.0001), normalize(vec3(sun_dir.x, 0.0, sun_dir.z) + 0.0001)), 0.0);
@@ -61,7 +63,7 @@ vec4 clouds(vec3 d, vec2 px, int n, int nl) {
 	// Spread the steps unevenly from pixel to pixel, so that no layers show.
 	float t = t0 + dt * fract(52.9829189 * fract(dot(floor(px), vec2(0.06711056, 0.00583715))));
 	vec3 light = mix(vec3(1.0, 0.96, 0.90), vec3(1.0, 0.50, 0.24), dusk) * mix(0.02, 1.30, day);
-	vec3 shade = mix(mix(vec3(0.008, 0.009, 0.014) + vec3(0.040, 0.029, 0.018), vec3(0.36, 0.43, 0.54), day), vec3(0.34, 0.24, 0.30), dusk * 0.6);
+	vec3 shade = mix(mix(vec3(0.008, 0.009, 0.014) + vec3(0.018, 0.014, 0.010), vec3(0.36, 0.43, 0.54), day), vec3(0.34, 0.24, 0.30), dusk * 0.6);
 	float mu = dot(d, sun_dir);
 	float phase = 0.55 + 0.9 * pow(max(mu, 0.0), 8.0) + 0.15 * mu;
 	vec3 sum = vec3(0.0);
@@ -107,7 +109,7 @@ void sky() {
 				}
 			}
 			// The glow of the city on the haze.
-			c += vec3(0.075, 0.053, 0.032) * dark * pow(1.0 - d.y, 4.0);
+			c += vec3(0.030, 0.022, 0.015) * dark * pow(1.0 - d.y, 6.0);
 			// Thin high cloud.
 			vec2 p = d.xz / (d.y + 0.12) + drift * 0.3;
 			float thin = texture(wisp, p * vec2(0.05, 0.11)).r * 0.6 + texture(wisp, p * vec2(0.17, 0.36) + 0.3).r * 0.4;
@@ -120,6 +122,7 @@ void sky() {
 			c = clear(vec3(d.x, 0.0, d.z));
 			c = mix(c, mix(vec3(0.13, 0.135, 0.13), vec3(0.20, 0.155, 0.105), dry) * mix(0.10, 1.0, day), clamp(-d.y * 4.0, 0.0, 0.85)) * mix(0.95, 0.5, gloom);
 		}
-		COLOR = c;
+		// One looks up through less of it than along the ground.
+		COLOR = mix(c, mist_color, veil * (1.0 - 0.30 * smoothstep(0.1, 1.0, d.y)));
 	}
 }

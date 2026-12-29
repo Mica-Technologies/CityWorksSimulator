@@ -2,7 +2,7 @@ extends Node
 ## No two cars in one place, anywhere: the traffic of the city by itself, without a window or the city around it.
 ##   godot --headless --path game res://scenes/pass_test.tscn -- --test
 ## Downtown for minutes on several seeds, and streets where something stands in the way (a wreck, a parked truck, a tow
-## scene) and cars from both ends have to get by. --only=downtown, blocked or corner, --seeds=, --minutes=, --say lists each.
+## scene) and cars from both ends have to get by. --only=downtown, blocked, corner or met, --seeds=, --minutes=, --say lists each.
 
 var fails := 0
 var checks := 0
@@ -44,6 +44,12 @@ func _ready() -> void:
 	if only in ["", "corner", "beside"]:
 		_beside_the_bus()
 		await _never_pushed()
+		await _lets_go()
+		_pushes_on()
+	if only == "met":
+		for k in int(GameState.args.get("seeds", 4)):
+			_dice(k + int(GameState.args.get("first", 1)))
+			_met()
 	if only == "mouth":
 		_out_of_the_corner()
 	if only in ["", "corner", "boxes"]:
@@ -51,14 +57,9 @@ func _ready() -> void:
 		await _boxes_slow()
 	if only in ["", "corner"]:
 		_corner()
-		_nose_to_nose(3, 5.6, 0.28)
-		_nose_to_nose(9, 6.8, 0.28)
-		_nose_to_nose(9, 6.8, 0.68)
-		_nose_to_nose(9, 6.8, 0.68, 10.0)
-		_nose_to_nose(14, 6.8, 0.28)
-		_nose_to_nose(14, 6.8, 0.28, 10.0)
-		_across_the_lane(15.0)
-		_across_the_lane(10.0)
+		# The same cars each time, whatever came before. --only=met --seeds= tries others.
+		_dice(1)
+		_met()
 		_coming()
 		_past_the_tow()
 		_out_of_the_corner()
@@ -66,6 +67,24 @@ func _ready() -> void:
 		_last_left()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _met() -> void:
+	_nose_to_nose(3, 5.6, 0.28)
+	_nose_to_nose(9, 6.8, 0.28)
+	_nose_to_nose(9, 6.8, 0.68)
+	_nose_to_nose(9, 6.8, 0.68, 10.0)
+	_nose_to_nose(14, 6.8, 0.28)
+	_nose_to_nose(14, 6.8, 0.28, 10.0)
+	_across_the_lane(15.0)
+	_across_the_lane(10.0)
+
+
+## Other cars and riders, the same ones each time for the same number.
+func _dice(n: int) -> void:
+	print("  -- the dice: %d" % n)
+	traffic._rng.seed = n
+	traffic.riders._rng.seed = n
 
 
 func start(at: Vector3, seed_: int, hour := 17.0) -> void:
@@ -461,14 +480,17 @@ func _across_the_lane(fps: float) -> void:
 	var at: Array = Traffic.along(w.pts, w.cum, found[2])
 	var first := _line_up(l, found[1], found[2] + 2.3, 9, 6.8)
 	var secs := [0.0]
+	var by := [false]
 	var stood := [0]
 	run_slow(120.0, fps, func(t_: float) -> void:
 		var waits := traffic.in_line(0, bus, head * 6.1, 0.0, 1.0 / fps)
 		stood[0] += int(not waits)
 		for z: float in Traffic.spread(6.1):
 			traffic.obstacles.append([bus - head * z, 1.35, not waits])
-		if first.pos.distance_to(at[0]) < 20.0 or first.pos.z > bus.z:
-			secs[0] = t_)
+		# Once it is by it may come round the block again.
+		if not by[0]:
+			secs[0] = t_
+			by[0] = first.pos.distance_to(at[0]) >= 20.0 and first.pos.z <= bus.z)
 	print("  a bus across the lane at a corner, %.0f frames a second: the first car got by after %.0f s, the bus counted as standing for %.0f of 120 s" % [fps, secs[0], stood[0] / fps])
 	check(secs[0] < 60.0, "a car gets by a bus that stands out of its lane at a corner, %.0f frames a second: %.0f s" % [fps, secs[0]])
 	check(watch.bad.is_empty(), "and touches nobody there: %s" % [watch.bad.slice(0, 3)])
@@ -855,6 +877,89 @@ func _never_pushed() -> void:
 	print("  a bus that goes by, or through, where the player's bus stands: pushes it %.2f m; its solid box is %.1f m behind it afterwards" % [most, late])
 	check(most < 0.05, "nothing in traffic pushes the player's bus: %.2f m" % most)
 	check(late < 0.5, "and it is solid where it is again once it is past: %.1f m" % late)
+
+
+## The player's bus swings wide for a turn just as a car comes the other way, and the car stops half in its nose. Both would
+## wait there for ever: after a few seconds the car's box gives way. One that only stands in front of the bus does not.
+func _lets_go() -> void:
+	traffic.clear()
+	traffic.obstacles = []
+	var l: Traffic.Lane = _corners(1, 110.0)[0][0]
+	for sunk: bool in [true, false]:
+		var a := traffic.add_car(l.id, 40.0, -1, 0.0)
+		traffic.focus = a.pos
+		var side := Vector3(-a.dir.z, 0, a.dir.x)
+		var bus := CharacterBody3D.new()
+		bus.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+		bus.collision_layer = 2
+		bus.collision_mask = 3
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		(shape.shape as BoxShape3D).size = Vector3(2.55, 2.4, 12.4)
+		bus.add_child(shape)
+		add_child(bus)
+		var way := (-a.dir).rotated(Vector3.UP, 0.19 if sunk else 0.0)
+		var from := a.pos + a.dir * 24.0
+		bus.global_transform = Transform3D(Basis.looking_at(way, Vector3.UP), from + side * (-2.67 if sunk else 0.0) + Vector3(0, 1.4, 0))
+		var stood := bus.global_position
+		# Where the car stops: with its middle this far before that of the bus.
+		var short := 3.9 if sunk else 6.2 + a.length * 0.5 + 0.1
+		for i in 60 * 8:
+			a.v = 5.0 if (from - a.pos).dot(a.dir) > short + 0.05 else 0.0
+			a.pos += a.dir * a.v / 60.0
+			a.old_pos = a.pos
+			traffic.wheels.assign([bus.global_position, way * 6.2])
+			traffic._draw(1.0)
+			await get_tree().physics_frame
+		var moved := bus.global_position.distance_to(stood)
+		for i in 60 * 8:
+			traffic.wheels.assign([bus.global_position, way * 6.2])
+			traffic._draw(1.0)
+			bus.velocity = way * 1.5
+			bus.move_and_slide()
+			await get_tree().physics_frame
+		var far := (bus.global_position - stood).dot(way)
+		bus.global_position += way * 60.0
+		traffic.wheels.assign([bus.global_position, way * 6.2])
+		for i in 5:
+			traffic._draw(1.0)
+			await get_tree().physics_frame
+		var again := traffic._boxes.any(func(b: AnimatableBody3D) -> bool: return b.collision_layer == 2 and b.has_meta("car") and b.get_meta("car") == a and b.position.distance_to(a.pos + Vector3(0, 0.95, 0)) < 0.1)
+		print("  a car stops %s the player's bus: that is moved %.2f m, and then gets %.1f m on in 8 s" % ["half in" if sunk else "right before", moved, far])
+		check(moved < 0.05, "the car does not push it: %.2f m" % moved)
+		check(far > 8.0 if sunk else far < 0.5, "the bus %s: %.1f m" % ["gets away from a car that stands half in it" if sunk else "does not drive through one that stands before it", far])
+		check(again, "and the car is solid once the bus is gone")
+		bus.free()
+		traffic.wheels.clear()
+		traffic.clear()
+
+
+## Out in a junction with the nose against somebody, on the gas: that counts as standing after a while, and those who come
+## the other way go round. One who drives, or sets off, does not.
+func _pushes_on() -> void:
+	var l: Traffic.Lane = _corners(1, 110.0)[0][0]
+	var h := (l.pts[-1] - l.pts[-2]).normalized()
+	traffic.clear()
+	traffic.moved(0)
+	var out := l.pts[-1] + h * 12.0
+	traffic.focus = out
+	traffic._find_near()
+	var after := -1.0
+	for i in 60 * 40:
+		# The speed goes up and down as it pushes.
+		var speed := 0.1 + 1.0 * fmod(i / 60.0, 1.0)
+		if not traffic.in_line(0, out + h * 0.1 * sin(i * 0.1), h * 6.1, speed, 1.0 / 60.0) and traffic.pinned(0):
+			after = i / 60.0
+			break
+	print("  a player's bus pushes on against a car: after %.0f s it counts as standing" % after)
+	check(after > 5.0 and after < 30.0, "others go round one who is held out in a junction with the gas down: after %.0f s" % after)
+	traffic.moved(0)
+	var ever := false
+	for i in 60 * 20:
+		traffic.in_line(0, l.pts[-1] - h * (60.0 - i / 60.0 * 1.0), h * 6.1, 1.0, 1.0 / 60.0)
+		ever = ever or traffic.pinned(0)
+	check(not ever, "one who only drives slowly does not count as standing")
+	traffic.moved(0)
 
 
 func _solid() -> int:

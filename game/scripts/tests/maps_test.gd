@@ -259,7 +259,7 @@ func _nothing() -> void:
 	var l := LoadingScreen.new()
 	add_child(l)
 	l.stop("There is nothing.")
-	ok(l.find_children("*", "Button", true, false).size() == 1 and l._what.text == "There is nothing." and not l._bar.visible, "without a map the player is told, and can quit")
+	ok(l.find_children("*", "Button", true, false).size() == 1 and l.picture.what == "There is nothing." and l.picture.plain, "without a map the player is told, and can quit")
 	l.free()
 
 

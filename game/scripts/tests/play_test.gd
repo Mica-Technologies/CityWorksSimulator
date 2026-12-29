@@ -242,6 +242,13 @@ func _menus() -> void:
 		w._asked = ""
 		w._credits()
 		await show.call("m_%s_credits" % mode)
+		var last: Label = w._root.find_children("*", "Label", true, false).back()
+		for i in 80:
+			if get_viewport().gui_get_focus_owner() != last:
+				await _go_down()
+		await frames(4)
+		ok(get_viewport().gui_get_focus_owner() == last and (last.get_parent().get_parent().get_parent() as Control).get_global_rect().grow(1.0).encloses(last.get_global_rect()), "the arrow keys go all the way down the credits")
+		await show.call("m_%s_thanks" % mode)
 		w._was = "title"
 		for t: Array in SettingsPage.PAGES:
 			SettingsPage.page = t[0]
@@ -360,6 +367,15 @@ func _every_trade(w: Windows) -> void:
 	ok(grids.size() == Windows.GROUPS.size(), "through every kind of trade: %d" % grids.size())
 	opens[-1].grab_focus()
 	await frames(4)
+
+
+func _go_down() -> void:
+	for on: bool in [true, false]:
+		var e := InputEventAction.new()
+		e.action = "ui_down"
+		e.pressed = on
+		Input.parse_input_event(e)
+		await frames(1)
 
 
 func _scrolled(c: Node) -> bool:
@@ -874,8 +890,7 @@ func _walkers() -> void:
 		var ph := int(s.d.peds[pj].phase)
 		var v: SiteView = game.signals.views[s.id]
 		var f := Vector3(s.d.peds[pj].face[0], 0, s.d.peds[pj].face[1])
-		var pole: Array = s.d.poles[int(s.d.peds[pj].pole)].p
-		var mid := Vector3(pole[0], pole[1] + 2.72, pole[2]) + f * 0.3
+		var mid := v.ped_at[pj]
 		var eye := Camera3D.new()
 		game.main.add_child(eye)
 		eye.fov = 40.0

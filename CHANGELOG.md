@@ -21,11 +21,70 @@ What has landed since the fourth pre-release.
   you get another one
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
+### Better
+
+- **Real sounds:** engines, air brakes, skids, crashes, breaking glass, footsteps, vehicle doors, the saw, the leaf blower, the
+  trash compactor, water, thunder and rain are real recordings now. Cab doors shut with a thump when you get in or out. The
+  people who recorded them are named under Credits
+- **Ground:** grass, gravel and sand near you have real bumps and hollows instead of looking painted on. Settings > Graphics > Ground
+  depth turns it off or makes it finer
+- **Starting the game:** a loading screen comes up almost at once, with a bar that moves and a line about what is happening. The window
+  answers while the game loads, and the game leaves part of your processor free for everything else you have open
+- The main menu draws at most 60 frames per second, and far fewer while you're in another window, so it keeps your computer cooler
+- **Wheels:** the wheels of every car, bus and truck now roll as it drives, and the front ones steer. The handbrake locks the
+  back ones, and a car on the hook rolls along on the two that are still on the road. Tires have tread, and rims have
+  proper spokes with the brakes behind them
+- **Car windows:** you can see into vehicles now: the seats, the daylight on the far side and whoever is driving. Parked cars
+  are empty
+- **Vehicles:** paint shines less like plastic, headlights and taillights have some depth, and there's a gap around the
+  hood and the trunk
+- **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
+  above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
+  stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
+- **Backplates:** round corners, louvers, and a stepped shape behind five-light heads. The yellow border shines back at you
+  in your headlights at night and is dark otherwise
+- **Walk signals:** the hand and the walking person now have the shapes of the real ones, on the signals and on the signs at
+  the buttons. Some signals show them in single points of light
+- **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan
+- **Street signs and road paint:** they light up in your headlights now, the way real ones do, and in the beam of your
+  flashlight, and you can read them from right in front of you to far down the road. With no light on them they stay dark.
+  Signs used to glow a little on their own
+- **Headlights:** they no longer turn a post or a hydrant right in front of the truck into a white blaze
+- **Streets and houses:** utility poles and benches have wood grain, street light poles and sign posts look like galvanized
+  steel, and shingle roofs have shingles. Houses in Merrimack had their roofs on inside out, so you saw the gray underside from
+  above
+- **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
+  like real block, and vinyl floors have flecks and a worn wax finish
+- Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
+- Old street lights give a deep amber light and new LED ones a clean white, so you can tell from down the block which streets have been changed over.
+- Fog is weather now. It rolls in at night, is thickest before sunrise and burns off by the middle of the morning, and drivers turn their headlights on in it. Merrimack has it often, Mesa Quieta hardly ever, and free roam lets you ask for it. "Halos in fog" in the settings makes signals and street lamps glow through it.
+- Signal arrows have the shape of real ones, with an open head and a shaft that stops short of it. Up close, a lens shows its LEDs in rings, the fine pattern of its cover, or the glass of an old bulb.
+- Signal heads are no longer plain boxes from behind. Older ones bulge like a ball behind each light or have grooves down the
+  back, and newer ones have slanted sides. Some yellow signals have black doors, and
+  every head hangs from its arm or pole on proper brackets and pipes.
+- Crosswalk signals have a deep rounded housing with a black door, latches and bolts, and hang the way real ones do: between
+  two pipes on the left or the right of the pole, in front of it, clamped to its side, or on top of a short post. Each
+  intersection has its own way.
+- Signals show their age. Each intersection has its own color, yellow, black or gray, on its traffic and crosswalk signals
+  alike. New ones are clean, older ones have faded and streaky paint, and on the oldest it comes off along the edges. Here
+  and there a newer signal has taken the place of an old one.
+- When the power fails, everything on that line goes dark. Signals run on their batteries if they have them and then go out, and so do the lamps on signal poles, at gas stations and at depots. Before, only a storm did that.
+
 ### Fixed
 
+- Police: skipping the drive to a crash at a wide intersection could leave you just out of reach of the scene, and you were told to drive there over and over.
+- In Mesa Quieta, many of the signals on the side of a mast were dark to drivers because two of them stood in the same spot,
+  back to back. Now they hang clear of each other, and every light can be seen.
+- On Windows, the game could wait for ever for a Discord that did not answer, and your status never showed. Now it tries again, and Settings, Game says whether it is connected.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
+- A car that stops half in front of you as you swing wide for a turn no longer holds you there: after a few seconds you can
+  drive on. And if you're nose to nose with somebody and keep your foot down, they back up and go around you
+- Cars that go around a stopped bus or truck at a junction no longer drive through each other, or into somebody waiting on the
+  other side of the street
+- **Tow truck:** cars parked right beside the place where your truck stops for a call have moved, so you can always get to the
+  lockers
 - Barricades, drums and cones are carried low and at your side, so you can see where you're going with them
 - The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.
   Before, they stood with their feet over the curb or in the way
@@ -67,14 +126,6 @@ fixes for what an evening of play in the third pre-release turned up.
 
 ### Better
 
-- **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
-  above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
-  stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
-- **Backplates:** round corners, louvers, and a stepped shape behind five-light heads. The yellow border shines back at you
-  in your headlights at night and is dark otherwise
-- **Walk signals:** the hand and the walking person now have the shapes of the real ones, on the signals and on the signs at
-  the buttons. Some signals show them in single points of light
-- **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan
 - **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
   tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand.
   The slider for alarms is silent when it says Off

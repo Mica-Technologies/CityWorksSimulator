@@ -22,3 +22,6 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.02, 1.0);
 	ALPHA = keep * 0.95;
 }
+
+#define SENT_BACK 0.6
+#include "sheeting.gdshaderinc"

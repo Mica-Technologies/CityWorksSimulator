@@ -26,7 +26,17 @@ static func black_out(lamps: Node) -> void:
 	if lamps.has_meta("grid"):
 		return
 	for l: Node3D in lamps.get_children():
-		l.visible = not GameState.outages.any(func(o: Vector4) -> bool: return Vector2(l.position.x - o.x, l.position.z - o.y).length() < o.z)
+		var p := l.global_position if l.is_inside_tree() else l.position
+		l.visible = not GameState.outages.any(func(o: Vector4) -> bool: return Vector2(p.x - o.x, p.z - o.y).length() < o.z) and not (PowerGrid.here and PowerGrid.here.is_out(PowerGrid.here.feeds(p)))
+
+
+## Lamps that belong to a building or a signal: lit at night, while there is power where they are.
+static func street_lamps() -> Node3D:
+	var n := Node3D.new()
+	n.add_to_group("street_light")
+	n.visible = GameState.night > 0.05
+	n.ready.connect(black_out.bind(n))
+	return n
 
 
 var deep := false                   # nobody up here to see it: only what is right around is kept
@@ -73,11 +83,15 @@ func setup(map: Dictionary) -> void:
 		_upright = BoxShape3D.new()
 		_upright.size = Vector3(0.07, 3.0, 0.07)
 	Mats.parking_signs(map.dir)
+	Boot.breathe()
 	Mats.dress()
 	add_child(grass)
 	UI.warm()
+	Boot.breathe()
 	net = Streets.read(map.dir)
+	Boot.breathe()
 	grid = PowerGrid.open(map.dir, self)
+	Boot.breathe()
 	if grid:
 		var close := LightCloseup.new()
 		close.grid = grid
@@ -92,11 +106,13 @@ func setup(map: Dictionary) -> void:
 		pf.seek(int(at[0]))
 		var m := PackFile.open(pf.get_buffer(int(at[1]))).mesh([], {"flat": "house"} if name.begins_with("house") else {})
 		_prefabs[name] = m
+		Boot.breathe()
 	if _prefabs.has("backdrop"):
 		_beyond(_prefabs.backdrop)
 	for kind in PARKED:
 		_prefabs["car_" + kind] = Vehicles.plain(kind)
 		_prefabs["car_%s~far" % kind] = Vehicles.plain(kind, true)
+		Boot.breathe()
 
 
 ## The land past the edge of the map. Its shader draws it nearer than it is, so it is never to be left out for being far away.
@@ -565,7 +581,7 @@ func _add_some(n: int) -> void:
 	var some := []
 	var waited := Engine.get_process_frames() - _awaited <= 2
 	if waited:
-		n = 24
+		n = 3 if Boot.on else 24      # the loading screen goes on moving meanwhile
 	while some.size() < n and not _done.is_empty():
 		some.append(_done.pop_front())
 		if some[-1][1] and not waited:
@@ -811,7 +827,7 @@ func _near_node(k: Vector2i) -> Node3D:
 		lines.mesh = grid.wires(k)
 		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(lines)
-	for spec: Array in [] if grid else [["light_cobra", 2.9, 8.9, 32.0, 13.0], ["light_acorn", 0.0, 3.9, 22.0, 9.0]]:
+	for spec: Array in [] if grid else [["light_cobra", 2.9, 8.9, 32.0, 7.5], ["light_acorn", 0.0, 3.9, 22.0, 5.5]]:
 		var data: PackedFloat32Array = inst.get(spec[0], PackedFloat32Array())
 		for i in data.size() / 16:
 			var o := i * 16

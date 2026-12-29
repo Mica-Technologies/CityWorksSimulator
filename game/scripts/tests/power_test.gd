@@ -295,6 +295,35 @@ func outage() -> void:
 	t.ok(g.is_out(dark[0]) and not g.is_out(dark[1]), "two reasons do not cancel")
 	g.set_out("other")
 	t.ok(not g.is_out(dark[0]), "and all is well")
+	# What is not on a pole of the power company's: lamps of buildings, and the signals.
+	var game: Game = w.game
+	var sig: Array = game.signals.sites.filter(func(q: SignalSite) -> bool: return q.cab.utility and g.feeds(q.at) >= 0 and game.jobs.active.get("site") != q)
+	t.ok(sig.size() > game.signals.sites.size() * 0.9, "%d of %d signals are on a transformer" % [sig.size(), game.signals.sites.size()])
+	var s0: SignalSite = sig[0]
+	var lamp := World.street_lamps()
+	lamp.add_child(OmniLight3D.new())
+	lamp.get_child(0).position = s0.at
+	game.main.add_child(lamp)
+	t.ok(lamp.get_child(0).visible, "a lamp by %s is lit" % s0.d.name)
+	var held: float = s0.cab.battery.get("left", 0.0)
+	g.set_out("test", [], [g.feeds(s0.at)])
+	game.storms._follow_grid(1.0)
+	t.ok(not lamp.get_child(0).visible, "and out with the transformer there")
+	t.ok(not s0.cab.utility and s0.cab.source() != "utility", "so is the signal's supply")
+	game.storms._follow_grid(held + 5.0)
+	t.ok(s0.cab.source() == "" and s0.cab.line_v() == 0.0, "and the signal is dark when its battery is empty")
+	var late := World.street_lamps()
+	late.add_child(OmniLight3D.new())
+	late.get_child(0).position = s0.at
+	game.main.add_child(late)
+	t.ok(not late.get_child(0).visible, "a lamp that loads meanwhile is out as well")
+	g.set_out("test")
+	game.storms._follow_grid(1.0)
+	t.ok(lamp.get_child(0).visible and s0.cab.source() == "utility", "all of it comes back")
+	game.storms._follow_grid(99999.0)
+	t.ok(game.storms._off.is_empty(), "and the batteries charge")
+	lamp.queue_free()
+	late.queue_free()
 
 
 func days() -> void:
