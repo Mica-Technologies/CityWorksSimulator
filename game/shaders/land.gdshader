@@ -10,11 +10,56 @@ uniform float age_of = 0.35;
 // nothing it is watered lawn.
 uniform float dry = 0.0;
 varying vec3 wp;
+// How finely stones and grass are given depth near the eye: 0 not at all.
+global uniform float ground_depth;
+
+// How high the ground stands at p, 0 to 1: clumps of grass, crowded stones, or soil with a stone here and there.
+// `of` is how much of each.
+float height(vec2 p, vec3 of, float lod) {
+	vec4 a = textureLod(noise_tex, p * 0.83, lod);
+	float h = 0.0;
+	if (of.x > 0.01) h += of.x * (0.62 * a.g + 0.38 * textureLod(noise_tex, p * 2.3 + 0.31, lod + 1.5).r);
+	if (of.y > 0.01) h += of.y * smoothstep(0.02, 0.42, textureLod(noise_tex, p * 1.9, lod + 1.0).b) * (0.55 + 0.45 * a.g);
+	if (of.z > 0.01) {
+		float peb = smoothstep(0.30, 0.62, textureLod(noise_tex, p * 0.95 + 0.17, lod + 0.2).b) * step(0.5, textureLod(noise_tex, p * 0.31, lod).g + 0.02);
+		h += of.z * max(0.30 * a.r + 0.22 * a.g, peb * 0.95);
+	}
+	return h;
+}
 
 void vertex() { wp = placed ? (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz : VERTEX; }
 
 void fragment() {
 	vec2 p = wp.xz;
+	float tall = 0.5, sunk = 0.0;
+	vec2 leans = vec2(0.0);
+	if ((kind == 3 || kind == 4) && ground_depth > 0.5 && snow < 0.3) {
+		float reach = ground_depth > 1.5 ? 26.0 : 16.0;
+		float away = -VERTEX.z;
+		sunk = 1.0 - smoothstep(reach * 0.45, reach, away);
+		if (sunk > 0.0) {
+			// One looks along the ground into it until something stands in the way.
+			float green = dry > 0.0 ? (placed ? 0.0 : smoothstep(-0.25, -0.65, UV2.x)) : 1.0 - (placed ? 0.0 : clamp(UV2.y, 0.0, 1.0));
+			vec3 of = vec3(green, (1.0 - green) * (dry > 0.0 && kind == 4 ? 0.0 : 1.0), (1.0 - green) * (dry > 0.0 && kind == 4 ? 1.0 : 0.0));
+			vec3 to = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
+			float deep = (0.060 * of.x + 0.030 * of.y + 0.034 * of.z) * sunk;
+			vec2 run = -to.xz / max(to.y, 0.22) * deep;
+			float lod = max(log2(away * 0.55 / max(to.y, 0.3)), 0.0);
+			int n = ground_depth > 1.5 ? 18 : 10;
+			float every = 1.0 / float(n), at = 0.0, h = height(p, of, lod), was = h;
+			for (int i = 0; i < n && 1.0 - at > h; i++) {
+				at += every;
+				was = h;
+				h = height(p + run * at, of, lod);
+			}
+			float over = h - (1.0 - at), under = (1.0 - at + every) - was;
+			at -= every * clamp(over / max(over + under, 0.0001), 0.0, 1.0) * step(0.0001, at);
+			p += run * at;
+			tall = height(p, of, lod);
+			float e = 0.006 * max(1.0, away * 0.4);
+			leans = -vec2(height(p + vec2(e, 0.0), of, lod) - tall, height(p + vec2(0.0, e), of, lod) - tall) * deep / e;
+		}
+	}
 	float broad = texture(noise_tex, p * 0.013).r;
 	// A second, turned sample hides the repeat; far away only the broad pattern is left.
 	float mid = 0.5 * (texture(noise_tex, p * 0.11).r + texture(noise_tex, mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p * 0.037).r);
@@ -122,6 +167,9 @@ void fragment() {
 			float steep = 1.0 - smoothstep(0.72, 0.88, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz).y);
 			col = mix(col, vec3(0.27, 0.255, 0.235) * (0.6 + 0.7 * grain), steep * 0.8);
 		}
+		// Little light gets down between the blades and the stones.
+		col *= mix(1.0, 0.38 + 1.05 * tall, sunk);
+		slope = mix(slope, slope * 0.35 + clamp(leans, vec2(-1.1), vec2(1.1)) * 0.8, sunk);
 		rough = 1.0;
 		soak = 0.35;
 	} else {

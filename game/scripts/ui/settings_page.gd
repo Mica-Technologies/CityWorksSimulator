@@ -187,6 +187,7 @@ func _graphics() -> void:
 	_level("Glow", "A soft glow around the brightest lights.", "g_bloom", ["Off", "On"])
 	_level("Eyes adjust", "The view takes a moment to adjust to dark and bright, like your eyes do.", "g_eye", ["Off", "On"])
 	_head("The city")
+	_level("Ground depth", "Grass, gravel and sand near you have real bumps and hollows.", "g_ground", ["Off", "On", "Fine"])
 	_level("Surface detail", "Grain, cracks and wear on roads, walls and ground.", "g_detail", ["Low", "Medium", "High"])
 	_level("Grass", "How thick the grass is, and how far away it shows.", "g_grass", ["Off", "Some", "Thick", "Meadow"])
 	_level("Clouds", "How detailed the clouds are.", "g_clouds", ["Low", "Medium", "High", "Ultra"])

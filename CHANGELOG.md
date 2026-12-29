@@ -23,6 +23,8 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Ground:** grass, gravel and sand near you have real bumps and hollows instead of looking painted on. Settings > Graphics > Ground
+  depth turns it off or makes it finer
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
 - Signal arrows have the shape of real ones, with an open head and a shaft that stops short of it. Up close, a lens shows its LEDs in rings, the fine pattern of its cover, or the glass of an old bulb.
 - When the power fails, everything on that line goes dark. Signals run on their batteries if they have them and then go out, and so do the lamps on signal poles, at gas stations and at depots. Before, only a storm did that.

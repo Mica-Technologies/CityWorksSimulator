@@ -14,6 +14,7 @@ const LEVELS := {
 	"g_reflections": [0, 0, 1, 2],
 	"g_haze": [0, 0, 1, 1],
 	"g_grass": [0, 1, 2, 3],
+	"g_ground": [0, 0, 1, 2],
 	"g_clouds": [0, 1, 2, 3],
 	"g_detail": [0, 1, 2, 2],
 	"g_eye": [0, 1, 1, 1],
@@ -77,6 +78,7 @@ static func apply(vp: Viewport) -> void:
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH if g.g_bounce == 2 else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, g.g_bounce < 2, 0.5, 4, 50.0, 300.0)
 	RenderingServer.environment_set_ssr_half_size(g.g_reflections < 2)
 	RenderingServer.global_shader_parameter_set("detail", float(g.g_detail))
+	RenderingServer.global_shader_parameter_set("ground_depth", float(g.g_ground))
 
 
 ## How large the pictures of the rooms are that shiny things indoors show. The renderer sets room aside for all of them
