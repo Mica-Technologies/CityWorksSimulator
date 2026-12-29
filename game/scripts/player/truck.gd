@@ -309,6 +309,7 @@ func _turn_into(to: String) -> void:
 		return
 	_bays_shut()
 	kind = to
+	Motor.fit(_engine, "truck" if kind == "bucket" else "car")
 	if cab:
 		cab.queue_free()
 		cab = null
@@ -333,6 +334,7 @@ func be_van() -> void:
 	if _view == null or bins.size() < 2:
 		return
 	kind = "service"
+	Motor.fit(_engine, "truck" if kind == "bucket" else "car")
 	eyes = CabKit.eye(kind)
 	_bays_shut()
 	_view.mesh = Vehicles.mesh("service")
