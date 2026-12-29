@@ -184,6 +184,7 @@ func _graphics() -> void:
 	_level("Bounced light", "A sunlit wall lights the ground in front of it with its own color.", "g_bounce", ["Off", "On", "Fine"])
 	_level("Reflections", "Reflections on wet roads and in glass.", "g_reflections", ["Off", "On", "Fine"])
 	_level("Haze", "Beams of light in fog and rain.", "g_haze", ["Off", "On"])
+	_level("Halos in fog", "Signals and street lamps glow through the fog at night.", "g_halos", ["Off", "On"])
 	_level("Glow", "A soft glow around the brightest lights.", "g_bloom", ["Off", "On"])
 	_level("Eyes adjust", "The view takes a moment to adjust to dark and bright, like your eyes do.", "g_eye", ["Off", "On"])
 	_head("The city")
@@ -205,6 +206,7 @@ func _game() -> void:
 	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. Running low slows you down but never stops you. Realistic wears you out twice as fast as Relaxed, and you notice it more.", "needs", ["Off", "Relaxed", "Realistic"])
 	_pick("Fuel", "Your truck uses fuel, and you fill it up at a station or in your own yard. If it runs out, you can have some brought to you. Realistic uses it twice as fast as Relaxed, and fuel costs the company more.", "fuel", ["Off", "Relaxed", "Realistic"])
 	_pick("Discord status", "If Discord is running, your friends there can see your trade and the job you're on, or just that you're playing. It never shows your name or anything you've typed.", "discord", ["Off", "Just the game", "What I'm doing"])
+	_live(Discord.how)
 
 
 func _controls() -> void:
@@ -366,6 +368,17 @@ func _pick(name_: String, note: String, key: String, list: Array, first := 0, th
 		if then.is_valid():
 			then.call())
 	_row(name_, note, o)
+
+
+## A line under a setting that says how it stands with it right now.
+func _live(says: Callable) -> void:
+	var l := UI.label(says.call(), 15, UI.MUTED)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var t := Timer.new()
+	t.autostart = true
+	t.timeout.connect(func() -> void: l.text = says.call())
+	l.add_child(t)
+	_list.add_child(l)
 
 
 ## One of the settings a quality covers: changing it can make the quality another, or the player's own.

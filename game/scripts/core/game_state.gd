@@ -35,6 +35,7 @@ var g_ao := 1
 var g_bounce := 0             # light thrown back by what it falls on: off, on, fine
 var g_reflections := 0
 var g_haze := 0
+var g_halos := 0
 var g_grass := 1
 var g_clouds := 1
 var g_detail := 1
@@ -96,6 +97,10 @@ var player: Player
 var truck: Truck
 var outages: Array = []       # feeders that are down: Vector4(x, z, radius, 1)
 var _away := false            # another window is in front
+var at_title := false:        # on the front page, with nobody at work
+	set(v):
+		at_title = v
+		pace()
 var radio := 2               # 0 off, 1 the trade's own channel, 2 every channel
 var radio_db := 0.0
 var captions := 1
@@ -112,11 +117,12 @@ var voice := 1               # voices of other players, and one's own while a ke
 var voice_db := 0.0
 var held_devices := true      # the phone, tablet and desk computer are held up, not drawn over the view
 var night := 0.0              # 0 by day to 1 after dark, kept by the sky
+var mist := 0.0               # how thick the fog is, 0 to 1, kept by the sky
 
 ## Every setting as it is before anybody changes one.
 var fresh := {}
 
-const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "sliding", "rough_ground", "toast_time", "dot", "city_db", "music_db", "title_scene", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "steady_view", "master_db", "alarm_db", "whistle", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["net_name", "discord", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "minimap", "minimap_large", "minimap_north", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "sliding", "rough_ground", "toast_time", "dot", "city_db", "music_db", "title_scene", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_halos", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "steady_view", "master_db", "alarm_db", "whistle", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:
@@ -129,7 +135,7 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	DisplayServer.set_system_theme_change_callback(apply)
-	automated = args.has("shot") or args.has("gear") or args.has("smoke") or args.has("test") or args.has("auto")
+	automated = args.has("shot") or args.has("gear") or args.has("smoke") or args.has("test") or args.has("auto") or args.has("marks")
 	if not automated:
 		_bring_saves()
 		load_settings()
@@ -246,12 +252,19 @@ func apply() -> void:
 		UI.dress(in_light)
 		dressed.emit()
 	get_tree().root.content_scale_factor = clampf(ui_scale, 0.6, 2.0)
+	pace()
 	if DisplayServer.get_name() == "headless":
 		return
-	if not automated:
+	if not automated or args.has("marks"):
 		Graphics.window()
-		Graphics.limit()
+		Graphics.share()
 	Graphics.apply(get_tree().root)
+
+
+## An automated run is never slowed down.
+func pace() -> void:
+	if not automated or args.has("marks"):
+		Graphics.limit(not _away)
 
 
 ## The city and its engines, by the slider and by what the front page shows.
@@ -265,8 +278,8 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	# Before it is ready it does not know yet whether this is an automated run, which is never slowed down.
-	if is_node_ready() and not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+	# Before it is ready it does not know yet whether this is an automated run.
+	if is_node_ready() and (not automated or args.has("marks")) and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_away = what == NOTIFICATION_APPLICATION_FOCUS_OUT
-		Graphics.limit(not _away)
+		pace()
 		AudioServer.set_bus_mute(0, master_db <= -39.0 or (_away and hush_behind))

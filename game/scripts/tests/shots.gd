@@ -12,6 +12,9 @@ extends Node
 var main: Node3D
 
 
+var _shown: Array[Node] = []       # the vehicles that were asked for
+
+
 func _ready() -> void:
 	main = get_parent()
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(GameState.args.shot))
@@ -58,6 +61,7 @@ func _ready() -> void:
 		beams.visible = s.get("beams", false)
 		main.sky.hour = s.get("hour", 14.0)
 		main.sky.weather = int(s.get("weather", 0))
+		main.sky.fog = float(s.get("fog", 0.0))
 		main.sky.settle()
 		cam.fov = s.get("fov", 65.0)
 		var at := Vector3(s.at[0], 0, s.at[2])
@@ -180,6 +184,7 @@ func _ready() -> void:
 					main.signals.step()
 			print("walkers ", pd.list.size())
 			folk.append(pd)
+		_line_up(s.get("cars", []), at, to, float(s.get("lit", 0.0)))
 		if s.has("through"):
 			_through(to, s.through == "bike", int(s.get("way", 0)))
 		if s.has("lamps"):
@@ -207,6 +212,47 @@ func _ready() -> void:
 		im.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
 		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms  video ", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), " MB")
 	get_tree().quit(1 if over else 0)
+
+
+## Vehicles to look at, instead of whatever drives by: {kind, at: [to the right of what is looked at, away from the camera],
+## turn: degrees from facing the camera, paint, gone: metres it has rolled, steer, fast, empty}. All of it works on
+## versions whose wheels stand still, too.
+func _line_up(all: Array, eye: Vector3, to: Vector3, lamps: float) -> void:
+	for v: Node in _shown:
+		v.queue_free()
+	_shown.clear()
+	if all.is_empty():
+		return
+	for c: Traffic.Car in main.traffic.cars.duplicate():
+		if c.pos.distance_to(to) < 30.0:
+			main.traffic._remove(main.traffic.cars.find(c))
+	var way := Vector3(to.x - eye.x, 0, to.z - eye.z).normalized()
+	for d: Dictionary in all:
+		var p := to + way.cross(Vector3.UP) * float(d.at[0]) + way * float(d.at[1])
+		p.y = main.world.ground(p, eye.y)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = Vehicles.mesh(d.kind)
+		mm.instance_count = 1
+		mm.set_instance_transform(0, Transform3D.IDENTITY)
+		var paint := Color(str(d.get("paint", "d8d8d4"))).srgb_to_linear()
+		var lit := Color(lamps, 0, 0, 0)
+		if ResourceLoader.exists("res://scripts/vehicles/rolling.gd"):
+			var w: RefCounted = load("res://scripts/vehicles/rolling.gd").new()
+			w.roll(d.kind, float(d.get("gone", 0.0)), 0.0)
+			w.steer = float(d.get("steer", 0.0))
+			w.blur = float(d.get("fast", 0.0))
+			paint = w.coat(paint, not d.get("empty", false))
+			lit = w.lamps(lit)
+		mm.set_instance_color(0, paint)
+		mm.set_instance_custom_data(0, lit)
+		var v := MultiMeshInstance3D.new()
+		v.multimesh = mm
+		add_child(v)
+		v.global_transform = Transform3D(Basis.looking_at(-way.rotated(Vector3.UP, deg_to_rad(float(d.get("turn", 0.0))))), p)
+		_shown.append(v)
 
 
 ## Two headlights where a driver has them, below him and ahead.

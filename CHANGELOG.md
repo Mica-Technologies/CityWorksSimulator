@@ -23,7 +23,26 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Starting the game:** a loading screen comes up almost at once, with a bar that moves and a line about what is happening. The window
+  answers while the game loads, and the game leaves part of your processor free for everything else you have open
+- The main menu draws at most 60 frames per second, and far fewer while you're in another window, so it keeps your computer cooler
+- **Wheels:** the wheels of every car, bus and truck now roll as it drives, and the front ones steer. The handbrake locks the
+  back ones, and a car on the hook rolls along on the two that are still on the road. Tires have tread, and rims have
+  proper spokes with the brakes behind them
+- **Car windows:** you can see into vehicles now: the seats, the daylight on the far side and whoever is driving. Parked cars
+  are empty
+- **Vehicles:** paint shines less like plastic, headlights and taillights have some depth, and there's a gap around the
+  hood and the trunk
+- **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
+  above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
+  stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
+- **Backplates:** round corners, louvers, and a stepped shape behind five-light heads. The yellow border shines back at you
+  in your headlights at night and is dark otherwise
+- **Walk signals:** the hand and the walking person now have the shapes of the real ones, on the signals and on the signs at
+  the buttons. Some signals show them in single points of light
+- **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
+- Fog is weather now. It rolls in at night, is thickest before sunrise and burns off by the middle of the morning, and drivers turn their headlights on in it. Merrimack has it often, Mesa Quieta hardly ever, and free roam lets you ask for it. "Halos in fog" in the settings makes signals and street lamps glow through it.
 - Signal arrows have the shape of real ones, with an open head and a shaft that stops short of it. Up close, a lens shows its LEDs in rings, the fine pattern of its cover, or the glass of an old bulb.
 - Signal heads are no longer plain boxes from behind. Older ones bulge like a ball behind each light or have grooves down the
   back, some with their paint flaking off, and newer ones have slanted sides. Some yellow signals have black doors, and
@@ -35,6 +54,7 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- On Windows, the game could wait for ever for a Discord that did not answer, and your status never showed. Now it tries again, and Settings, Game says whether it is connected.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
@@ -71,14 +91,6 @@ fixes for what an evening of play in the third pre-release turned up.
 
 ### Better
 
-- **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
-  above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
-  stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
-- **Backplates:** round corners, louvers, and a stepped shape behind five-light heads. The yellow border shines back at you
-  in your headlights at night and is dark otherwise
-- **Walk signals:** the hand and the walking person now have the shapes of the real ones, on the signals and on the signs at
-  the buttons. Some signals show them in single points of light
-- **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan
 - **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
   tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand.
   The slider for alarms is silent when it says Off

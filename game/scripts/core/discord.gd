@@ -49,6 +49,8 @@ var _there := false                  # they have got to it
 var _since := 0                      # when this day's work began
 var _party := "%016x" % (randi() << 32 | randi())       # Discord wants a name for a party. This one is a die roll.
 var _timer := Timer.new()
+var _noted := ""
+var _began := 0
 
 
 func _ready() -> void:
@@ -78,6 +80,7 @@ func _set_up() -> void:
 		return
 	line = DiscordLine.new()
 	line.id = APPLICATION
+	_began = Time.get_ticks_msec()
 	line.at = GameState.args.get("discord-at", "")
 	_shown = {}
 	_shown_at = Time.get_ticks_msec() - GAP
@@ -97,6 +100,12 @@ func _hang_up() -> void:
 func tick(ms: int) -> void:
 	if line == null:
 		return
+	if line is DiscordLine:
+		if line.stuck():
+			line = line.anew()
+			_knocked = ms
+			line.knock()
+		_note()
 	var now := words(look(), GameState.discord == 1)
 	if now != _shown and ms - _shown_at >= GAP:
 		_shown = now
@@ -109,6 +118,29 @@ func tick(ms: int) -> void:
 
 
 # ---------------------------------------------------------------- what is shown
+
+## How it stands with Discord, for the settings.
+func how() -> String:
+	if GameState.discord == 0:
+		return "Off."
+	if line == null:
+		return ""
+	if line.up:
+		return "Connected to Discord."
+	if line.refused:
+		return "Discord turned the game away."
+	if line.silent:
+		return "Discord is running but doesn't answer. Quit Discord completely, also in the system tray, and start it again."
+	return "Discord isn't running, or the game can't reach it."
+
+
+## Each change goes in the log once: it is all there is to go by when somebody's status doesn't show.
+func _note() -> void:
+	var now := how()
+	if now != _noted and (line.up or Time.get_ticks_msec() - _began > 5000):
+		_noted = now
+		print("Discord: ", now)
+
 
 ## What the player is doing, in facts of the game: {at} is "menu", "career", "off", "desk", "way", "job", "storm",
 ## "driving", "bike", "base", "between" or "roam".

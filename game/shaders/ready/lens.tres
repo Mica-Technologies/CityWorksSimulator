@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/lens.gdshader" id="1_ha2hg"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_ha2hg")
+shader_parameter/lit = null
+shader_parameter/digits = null
+shader_parameter/bulb = null

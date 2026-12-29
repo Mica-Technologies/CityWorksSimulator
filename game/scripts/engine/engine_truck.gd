@@ -51,7 +51,7 @@ func _ready() -> void:
 	_view.mesh = Vehicles.mesh("engine")
 	_view.instance_count = 1
 	_view.set_instance_transform(0, Transform3D.IDENTITY)
-	_view.set_instance_color(0, Color(0.82, 0.82, 0.80))
+	painted(Color(0.82, 0.82, 0.80))
 	mi.multimesh = _view
 	mi.layers = OWN_LAYER
 	add_child(mi)

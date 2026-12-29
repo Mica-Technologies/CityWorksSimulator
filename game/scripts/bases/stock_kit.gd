@@ -77,6 +77,10 @@ static func look(name: String) -> Array:
 		f = Equipment.FINISHES[name]
 	elif name.begins_with("hw:"):
 		f = _of(Hardware.mat(name.substr(3)))
+	elif name.begins_with("v:wheel"):
+		f = Vehicles.WHEEL[int(name.substr(7))]
+	elif name == "v:glass":
+		f = Vehicles.PANE
 	elif name.begins_with("v:"):
 		f = _of(Vehicles.mat(name.substr(2)))
 	else:
@@ -297,7 +301,45 @@ func vehicle(kind: String, paint := Color(0.86, 0.86, 0.84)) -> void:
 			for i in index.size():
 				c[from + i] = Color(own[index[i]].linear_to_srgb(), 1.0)
 			continue
+		if q[0] == "wheel":
+			_wheels(q[1])
+			continue
 		add_arrays(q[1], [paint, Vector2(0.28, 0.2), Vector2.ZERO] if q[0] == "paint" else look("v:" + str(q[0])))
+
+
+## The wheels of one, which the game's own shader would paint: each part in its color, and spokes on a face that has them.
+func _wheels(a: Array) -> void:
+	var pts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var off: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var code: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var of := {}                     # what it is made of -> its corners
+	var hubs := {}                   # the middle of a face -> its radius
+	for i: int in a[Mesh.ARRAY_INDEX]:
+		var n := int(fmod(code[i].y, Vehicles.STEERS))
+		if n > 7:
+			var hub := (pts[i] - Vector3(code[i].x, off[i].x, off[i].y)).snappedf(0.001)
+			hubs[hub] = [fmod(code[i].y, 1.0), maxf(absf(code[i].x), hubs[hub][1] if hubs.has(hub) else 0.0)]
+			n = 3
+		if not of.has(n):
+			of[n] = PackedInt32Array()
+		(of[n] as PackedInt32Array).append(i)
+	for n: int in of:
+		var part := a.duplicate()
+		part[Mesh.ARRAY_INDEX] = of[n]
+		add_arrays(part, look("v:wheel%d" % n))
+	for at_: Vector3 in hubs:
+		var r: float = hubs[at_][0]
+		var s := signf(at_.x)
+		var x: float = at_.x + s * (float(hubs[at_][1]) + 0.004)
+		for k in 5:
+			var t := TAU * k / 5.0
+			var u := Vector3(0, sin(t), cos(t)) * r
+			var w := Vector3(0, cos(t), -sin(t)) * r
+			var mid := Vector3(x, at_.y, at_.z)
+			var c := [mid + u * 0.05 - w * 0.10, mid + u * 0.05 + w * 0.10, mid + u * 0.64 + w * 0.07, mid + u * 0.64 - w * 0.07]
+			var out := Vector3(s, 0, 0)
+			face("v:wheel1", c[0], c[1], c[2], out, out, out)
+			face("v:wheel1", c[0], c[2], c[3], out, out, out)
 
 
 ## Puts another kit's shapes here.

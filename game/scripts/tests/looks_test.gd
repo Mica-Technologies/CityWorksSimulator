@@ -29,6 +29,7 @@ func _ready() -> void:
 	else:
 		Mats.setup()
 		_vehicles()
+		_rolling()
 		_fleet()
 		_duty_cab()
 		_floors()
@@ -44,6 +45,102 @@ func _ready() -> void:
 		await _lighter()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## What car_wheel.gdshader does with a corner of a wheel, said again here: where it goes with these two of an instance.
+func _rolled(off: Vector3, front: bool, c: Color, l: Color) -> Vector3:
+	var turns := -c.a if c.a < 0.0 else c.a
+	turns = fposmod(turns, 1.0)
+	var right := floorf(l.a + 0.5)
+	if not front:
+		turns += fposmod(l.r + 0.0001, 1.0) * 2.0
+	return Basis(Vector3.UP, (l.a - right) * 2.0 if front else 0.0) * (Basis(Vector3.RIGHT, -TAU * turns) * off)
+
+
+## Wheels turn by the way over the radius, the right way round, and stand when the vehicle does. Every corner of one knows
+## its hub, and a car that is drawn from one mesh gets all this in its paint and its lamps.
+func _rolling() -> void:
+	for kind: String in Vehicles.LENGTH:
+		var r: float = Rolling.gauge(kind)[0]
+		var hubs := {}
+		for q: Array in Vehicles.surfaces(kind):
+			if q[0] != "wheel":
+				check(q[0] != "rubber" or kind == "tow", "%s: its tires are part of its wheels" % kind)
+				continue
+			for i in (q[1][Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+				var uv: Vector2 = q[1][Mesh.ARRAY_TEX_UV][i]
+				var code: Vector2 = q[1][Mesh.ARRAY_TEX_UV2][i]
+				var hub: Vector3 = (q[1][Mesh.ARRAY_VERTEX][i] - Vector3(code.x, uv.x, uv.y)).snappedf(0.01)
+				hubs[hub] = [fposmod(code.y, 1.0), code.y >= Vehicles.STEERS]
+		check(hubs.size() in [4, 6], "%s: four wheels or six: %d" % [kind, hubs.size()])
+		var axles := {}
+		for h: Vector3 in hubs:
+			axles[h.z] = true
+			check(absf(h.y - r) < 0.011 and absf(hubs[h][0] - r) < 0.002, "%s: a hub is as high as its wheel is wide, and rolls at that: %.2f, %.2f, %.2f" % [kind, h.y, hubs[h][0], r])
+			check(hubs[h][1] == (h.z < 0.0), "%s: the front ones steer and no others" % kind)
+		var ends := axles.keys()
+		check(absf(ends.max() - ends.min() - float(Rolling.gauge(kind)[1])) < 0.35, "%s: from axle to axle it is %.2f, not %.2f" % [kind, ends.max() - ends.min(), Rolling.gauge(kind)[1]])
+		# A quarter of a turn: what was on top is in front.
+		var w := Rolling.new()
+		var at := Transform3D.IDENTITY
+		w.go(kind, at, 0.02)
+		for i in 10:
+			at.origin.z -= TAU * r / 40.0
+			w.go(kind, at, 0.02)
+		check(absf(w.front - 0.25) < 0.001 and absf(w.back - 0.25) < 0.001, "%s: a quarter of the way round it is a quarter turn: %.3f" % [kind, w.front])
+		for someone: bool in [true, false]:
+			var c := w.coat(Color(0.3, 0.4, 0.5), someone)
+			var l := w.lamps(Color(1, 1, 0, 1))
+			for front: bool in [true, false]:
+				var to := _rolled(Vector3(0, r, 0), front, c, l)
+				check(to.z < -0.99 * r, "%s: the top of a wheel goes forward: %s" % [kind, to])
+			check((c.a >= 2.0) == someone and Color(c, 1.0) == Color(0.3, 0.4, 0.5), "%s: whether somebody drives is in its paint, which stays" % kind)
+			check(floorf(l.r + 0.0001) == 1.0 and floorf(l.a + 0.5) == 1.0, "%s: its lamps stay lit" % kind)
+		# It stands, and so do they.
+		var stood := [w.front, w.back]
+		for i in 30:
+			w.go(kind, at, 0.02)
+		check([w.front, w.back] == stood, "%s: it stands and its wheels do" % kind)
+		for i in 10:
+			at.origin.z += TAU * r / 40.0
+			w.go(kind, at, 0.02)
+		check(absf(wrapf(w.front, -0.5, 0.5)) < 0.001, "%s: backward they go the other way: %.3f" % [kind, w.front])
+		# Held ones slide, and what has been put elsewhere has not rolled there.
+		var front := w.front
+		at.origin.z -= 0.1
+		w.go(kind, at, 0.02, false, true)
+		check(absf(wrapf(w.back, -0.5, 0.5)) < 0.001 and w.front != front, "%s: a held axle stands while the other rolls" % kind)
+		var lag := _rolled(Vector3(0, r, 0), false, w.coat(Color.WHITE, true), w.lamps(Color(0, 0, 0, 0)))
+		check(lag.distance_to(Vector3(0, r, 0)) < 0.02, "%s: and is drawn standing: %s" % [kind, lag])
+		front = w.front
+		at.origin.x += 50.0
+		w.go(kind, at, 0.02)
+		check(w.front == front, "%s: put elsewhere, it has not rolled there" % kind)
+		# Round a bend to the left the front ones point left.
+		at = Transform3D.IDENTITY
+		w = Rolling.new()
+		for i in 60:
+			w.go(kind, at, 0.02)
+			at = at * Transform3D(Basis(Vector3.UP, 0.1 / 12.0), Vector3(0, 0, -0.1))
+		check(absf(w.steer - atan(float(Rolling.gauge(kind)[1]) / 12.0)) < 0.03, "%s: steered for the bend: %.2f" % [kind, w.steer])
+		var ahead := _rolled(Vector3(0, 0, -r), true, Color(1, 1, 1, 0), w.lamps(Color(0, 0, 0, 0)))
+		check(ahead.x < -0.05, "%s: to the left: %s" % [kind, ahead])
+	# As traffic hands it over: a car with a driver rolls, a parked one is empty and still.
+	var v := CarView.new()
+	add_child(v)
+	v.setup({"sedan": 2})
+	var wheels := Rolling.new()
+	v.begin(Vector3.ZERO)
+	v._near = 60.0
+	for z: float in [5.0, 4.9]:
+		for row: CarView.Row in v._kinds.sedan:
+			row.n = 0
+		v.add("sedan", Transform3D(Basis.IDENTITY, Vector3(0, 0, z)), Color.RED, Color(0, 0, 0, 0), wheels)
+		v.add("sedan", Transform3D(Basis.IDENTITY, Vector3(4, 0, 5)), Color.RED, Color(0, 0, 0, 0))
+	check(absf(wheels.front - 0.1 / (TAU * 0.335)) < 0.001, "a car in traffic rolls as far as it goes: %.4f" % wheels.front)
+	var row: CarView.Row = v._kinds.sedan[CarView.REAL]
+	check(row.n == 2, "both are drawn in full")
+	v.free()
 
 
 ## People are made beside the game by one thread, never two at once, whoever comes and goes meanwhile. Of other work for
