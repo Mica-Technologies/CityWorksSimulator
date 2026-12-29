@@ -83,6 +83,7 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Mesa Quieta: a call about the battery backup was gone from your list after you closed the game. Now it's still there.
 - Police: skipping the drive to a crash at a wide intersection could leave you just out of reach of the scene, and you were told to drive there over and over.
 - Police: when a crash or a broken-down car was just around the corner from your parked car, you were never told to bring the car over, and the job got stuck.
 - In Mesa Quieta, many of the signals on the side of a mast were dark to drivers because two of them stood in the same spot,
