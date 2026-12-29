@@ -167,25 +167,30 @@ func _ready() -> void:
 	roam.name = "Roam"
 	add_child(roam)
 	roam.setup(self)
+	Boot.breathe()
 	if not crews.has(GameState.trade):
 		GameState.trade = "signal"
 	add_child(tow_service)
 	tow_service.setup(self)
 	add_child(bikes)
 	bikes.setup(self)
+	Boot.breathe()
 	air.game = self
 	add_child(air)
 	together.game = self
 	add_child(together)
+	Boot.breathe()
 	upkeep.game = self
 	add_child(upkeep)
 	fueling.game = self
 	add_child(fueling)
+	Boot.breathe()
 	keeper.game = self
 	jobs.keeper = keeper
 	add_child(keeper)
 	rescue.game = self
 	add_child(rescue)
+	Boot.breathe()
 	wreck.game = self
 	add_child(wreck)
 	Party.game = self
@@ -195,6 +200,7 @@ func _ready() -> void:
 	Kit.PARTS = signal_parts
 	Kit.sorts = []
 	Kit.reset()
+	Boot.breathe()
 	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild(s))
 	player.frozen = true
 	player.process_mode = Node.PROCESS_MODE_DISABLED
@@ -222,8 +228,10 @@ func _stage() -> bool:
 	main.sky.hour = c.hour
 	main.traffic.hour = c.hour
 	main.sky.refresh()
+	Boot.breathe()
 	GameState.street = c.street
 	GameState.apply_street()
+	Boot.breathe()
 	await settle(_show.at)
 	if turn != _staged:
 		return false
@@ -285,6 +293,7 @@ func _leave_title() -> void:
 func settle(at: Vector3) -> void:
 	main.focus_on(at)
 	main.world.refresh()
+	Boot.breathe(true)
 	var t := Time.get_ticks_msec()
 	while not main.world.settled(1) and Time.get_ticks_msec() - t < 20000:
 		await get_tree().process_frame

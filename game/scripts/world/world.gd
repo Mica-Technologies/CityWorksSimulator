@@ -571,7 +571,7 @@ func _add_some(n: int) -> void:
 	var some := []
 	var waited := Engine.get_process_frames() - _awaited <= 2
 	if waited:
-		n = 24
+		n = 3 if Boot.on else 24      # the loading screen goes on moving meanwhile
 	while some.size() < n and not _done.is_empty():
 		some.append(_done.pop_front())
 		if some[-1][1] and not waited:

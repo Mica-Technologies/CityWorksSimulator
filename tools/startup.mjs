@@ -1,8 +1,8 @@
 // How long the game takes to start, and how busy it keeps the computer meanwhile and at the title:
 //   node tools/startup.mjs [the Godot program, or a built game] [--quality=0..3] [--idle=8] [--headless] [--cold] [--game=folder]
 // The game prints START lines with the milliseconds since it was begun. This watches its processor time beside them, in
-// cores: 1.00 is one core kept fully busy. --cold puts the prepared shaders aside first, as on a computer that has
-// never run the game, and back afterwards. (A Mac keeps some of that itself, where this does not reach.)
+// cores: 1.00 is one core kept fully busy. The game gets a data folder of its own in .tmp/startup, or in --data=, and makes no
+// sound. --cold empties that first, as on a computer that has never run the game. (A Mac keeps some shaders where this does not reach.)
 //   node tools/startup.mjs --against=<folder of an older game> [--quality=0]
 // starts both the older game and this one, each as for the first time and then again, and prints one table.
 // With --most-wait=300 it ends with 1 if this game's window stood still for longer than that, and with --most-title=115 if
@@ -18,8 +18,9 @@ const root = path.resolve(import.meta.dirname, '..'), exe = program ?? findGodot
 if (flags.against) {
 	const cases = [], wait = (c) => Number(c.info.map((l) => l.match(/^WAIT .* (\d+) ms/)?.[1]).find(Boolean));
 	for (const cold of [true, false]) for (const [who, dir] of [['older', flags.against], ['this one', flags.game ?? path.join(root, 'game')]]) {
-		const opts = Object.entries(flags).filter(([k]) => !['against', 'game', 'cold', 'most-wait', 'most-title'].includes(k)).map(([k, v]) => `--${k}=${v}`);
-		const r = spawnSync(process.execPath, [process.argv[1], ...(given ? [given] : []), ...opts, `--game=${path.resolve(dir)}`, '--json', ...(cold ? ['--cold'] : [])], { encoding: 'utf8' });
+		const home = `--data=${path.join(root, '.tmp', 'startup', `${process.pid}-${who.replace(' ', '-')}`)}`;
+		const opts = Object.entries(flags).filter(([k]) => !['against', 'game', 'cold', 'data', 'most-wait', 'most-title'].includes(k)).map(([k, v]) => `--${k}=${v}`);
+		const r = spawnSync(process.execPath, [process.argv[1], ...(given ? [given] : []), ...opts, home, `--game=${path.resolve(dir)}`, '--json', ...(cold ? ['--cold'] : [])], { encoding: 'utf8' });
 		const l = r.stdout.split('\n').find((q) => q.startsWith('{'));
 		if (!l) { console.error(r.stdout, r.stderr); process.exit(1); }
 		console.error(`${who}, ${cold ? 'first' : 'later'} start: done`);
@@ -41,6 +42,7 @@ if (flags.against) {
 	for (const n of names) row(n, (c) => { const q = c.stages.find((x) => x[0] === n); return q && `${q[1]} (${q[2]})`; });
 	for (const c of cases) for (const l of c.info.filter((q) => /^SLOW/.test(q))) console.log(`${c.who}, ${c.cold ? 'first' : 'later'}: ${l}`);
 	for (const c of cases) for (const l of c.info.filter((q) => /^(THREADS|SHADERS)/.test(q))) console.log(`${c.who}, ${c.cold ? 'first' : 'later'}: ${l}`);
+	for (const who of ['older', 'this-one']) fs.rmSync(path.join(root, '.tmp', 'startup', `${process.pid}-${who}`), { recursive: true, force: true, maxRetries: 5 });
 	let bad = false;
 	for (const c of cases.filter((q) => q.who === 'this one')) {
 		const start = `${c.cold ? 'first' : 'later'} start`, old = cases.find((q) => q.who === 'older' && q.cold === c.cold);
@@ -49,15 +51,15 @@ if (flags.against) {
 	}
 	process.exit(bad ? 1 : 0);
 }
-const args = [...(program ? [] : ['--path', path.resolve(flags.game ?? path.join(root, 'game'))]), ...(flags.headless ? ['--headless'] : []), '--', '--marks', ...(flags.quality ? [`--quality=${flags.quality}`] : []), ...(flags.map ? [`--map=${flags.map}`] : [])];
-const name = 'City Works Simulator', home = os.homedir();
-const data = { win32: path.join(process.env.APPDATA ?? '', 'Godot/app_userdata', name), darwin: path.join(home, 'Library/Application Support/Godot/app_userdata', name) }[process.platform] ?? path.join(process.env.XDG_DATA_HOME ?? path.join(home, '.local/share'), 'godot/app_userdata', name);
-const kept = flags.cold ? ['shader_cache', 'vulkan'].map((d) => path.join(data, d)).filter((d) => fs.existsSync(d)) : [];
-for (const d of kept) { if (fs.existsSync(d + '.aside')) { console.error(`${d}.aside is there already, from a run that was cut short. Put it back first.`); process.exit(1); } }
-for (const d of kept) fs.renameSync(d, d + '.aside');
-const back = () => { while (kept.length) { const d = kept.pop(); fs.rmSync(d, { recursive: true, force: true }); fs.renameSync(d + '.aside', d); } };
+const args = [...(program ? [] : ['--path', path.resolve(flags.game ?? path.join(root, 'game'))]), ...(flags.headless ? ['--headless'] : ['--audio-driver', 'Dummy']), '--', '--marks', ...(flags.quality ? [`--quality=${flags.quality}`] : []), ...(flags.map ? [`--map=${flags.map}`] : [])];
+// Never the player's own data folder: another copy of the game may have it open.
+const data = path.resolve(flags.data ?? path.join(root, '.tmp', 'startup', 'one'));
+if (flags.cold) fs.rmSync(data, { recursive: true, force: true, maxRetries: 5 });
+const fresh = !fs.existsSync(data);
+fs.mkdirSync(data, { recursive: true });
+const own = { win32: { APPDATA: data, LOCALAPPDATA: data }, darwin: { HOME: data } }[process.platform] ?? { XDG_DATA_HOME: data, XDG_CACHE_HOME: data, XDG_CONFIG_HOME: data };
 
-const began = Date.now(), child = spawn(exe, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+const began = Date.now(), child = spawn(exe, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...own } });
 const stages = [], cpu = [];                // [name, ms]; [ms, seconds of processor time so far, threads]
 let text = '', ended = false, watcher;
 const take = (ms, line) => { const n = line.trim().split(/\s+/); let s = NaN; if (/^[\d.]+$/.test(n[0])) s = Number(n[0]); else if (n[0]) s = n[0].split(':').reduce((a, b) => a * 60 + Number(b), 0); if (Number.isFinite(s)) cpu.push([ms, s]); };
@@ -89,9 +91,9 @@ const read = (d) => {
 	}
 };
 child.stdout.on('data', read); child.stderr.on('data', read);
-child.on('error', (e) => { console.error(String(e)); back(); process.exit(1); });
+child.on('error', (e) => { console.error(String(e)); process.exit(1); });
 child.on('close', () => {
-	ended = true; clearTimeout(limit); back();
+	ended = true; clearTimeout(limit);
 	const last = stages.at(-1);
 	if (last?.[0] !== 'title' || cpu.length < 3) { console.error('No title was reached.', stages); process.exit(1); }
 	const end = cpu.at(-1)[0], done = last[2];
@@ -102,7 +104,7 @@ child.on('close', () => {
 		console.log(JSON.stringify({ first: (first[2] / 1000).toFixed(2), title: (done / 1000).toFixed(2), busy: busy(0, done).toFixed(2), most: peak(0, done).toFixed(1), idle: busy(done + 1500, end).toFixed(2), stages: each, info: stages.info ?? [] }));
 		process.exit(0);
 	}
-	console.log(`${cores} cores, load ${os.loadavg()[0].toFixed(0)}, ${flags.headless ? 'no window' : 'window'}, quality ${flags.quality ?? 'as it comes'}${flags.cold ? ', nothing prepared' : ''}`);
+	console.log(`${cores} cores, load ${os.loadavg()[0].toFixed(0)}, ${flags.headless ? 'no window' : 'window'}, quality ${flags.quality ?? 'as it comes'}${fresh ? ', nothing prepared' : ''}`);
 	console.log('stage                        at s   took s   cores   most');
 	let from = 0;
 	for (const [n, , t] of stages) { console.log(`${n.padEnd(26)} ${(t / 1000).toFixed(2).padStart(6)} ${((t - from) / 1000).toFixed(2).padStart(8)} ${busy(from, t).toFixed(2).padStart(7)} ${peak(from, t).toFixed(1).padStart(6)}`); from = t; }
@@ -113,4 +115,4 @@ child.on('close', () => {
 	if (flags['most-wait'] && !(stood <= Number(flags['most-wait']))) { console.log(`TOO LONG  ${stood} ms without a picture`); process.exit(1); }
 	process.exit(0);
 });
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { stop(); back(); process.exit(1); });
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { stop(); process.exit(1); });

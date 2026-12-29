@@ -228,7 +228,8 @@ three frames over 33 ms the first time and one the second, the longest 49 and 52
 
 `node tools/startup.mjs` starts the game, prints how long each stage took and how many cores it kept busy, watches the title for a
 while and ends it. `--headless` leaves out the window and with it everything about shaders, `--quality=0` to `3` picks a
-preset, and `--cold` puts the prepared shaders aside for that run, as on a computer that has never run the game.
+preset, and `--cold` begins without prepared shaders, as on a computer that has
+never run the game. Each run has a data folder of its own under `.tmp/startup`, never the player's.
 Give it a built game as the first argument to measure that. `--against=` a folder with an older `game` runs both,
 each as for the first time and again, and prints one table.
 
@@ -265,11 +266,20 @@ soon as a material with it exists. The main thread waits for a shader that isn't
 (`_geometry_instance_add_surface_with_material_chain`), in the first picture after it was added, whether it can be seen or not. The first picture of
 a whole city waits for all of them. So:
 
-1. `shaders/ready` has one bare material for each shader that the front pages of both maps need. `Boot` has them made while the scripts are read, and holds them.
-2. When there is a sky, it is drawn once with nothing under it. That tells the engine which further kinds of each shader this preset needs, and
-   it makes those too.
-3. The city is not drawn before all of that is done. The loading screen counts them on a slow computer.
-4. A camera that sees nothing has the pipelines made while the city is put together, and the view then opens from 10 m to its full depth.
+1. `shaders/ready` has one bare material for each shader that the front pages of both maps need. `Boot` has them made while the scripts are read, and
+   goes on when the last is finished. Each material is parted from its shader at once: the next picture would wait for it. The sky's and the
+   particles' come first, because the engine waits for those as soon as it gets their code.
+2. The engine has a second set of kinds for every shader, for when the shine of things is drawn apart. Skin that light goes into
+   (`SSS_STRENGTH`) needs it, and the first such thing in the city had 40 shaders made while everything stood still, on every preset. So only the presets that
+   show it have `person_skin.gdshader`, and there an empty place with an effect that asks for the second set has it made with the first. **A shader that
+   writes `SSS_STRENGTH` costs all of that again on the other presets.** Temporal smoothing and FSR 2 need the second set too.
+3. The engine writes a shader into its cache when something wears it. The ones that a start has made and not shown are therefore worn for a moment, or
+   the next start would make them again. After the first start on High that goes on for half a minute at the title, one at a time.
+4. When there is a sky, it is drawn with nothing under it, one effect after another.
+5. A camera that sees nothing has the pipelines made while the city is put together, and the view then opens from 10 m to its full depth in small
+   steps, as each new distance brings some pipelines that nobody could ask for before.
+6. The first turn of the city and that of the crews are in different pictures, a few squares at a time come in, and physics does not
+   catch up while the game opens.
 
 The `ready` test goes to the front pages without a window and fails if a material there is not in the folder; it says how to add it. A new
 shader file belongs there or in `shaders/ready/later`, which only the export looks at. With a window, `--most-wait=300` makes `startup.mjs` fail if the picture stood still for longer.
