@@ -13,13 +13,13 @@ const WIDE := 128                   # transformers to a row of the state picture
 
 ## Street lights by their head: [maker and model, old amber lamp, watts, light, reach, energy, color].
 const HEADS := [
-	["Halvard Roadglow 250", true, 250, 0.0, 32.0, 12.0, Color(1.0, 0.66, 0.28)],
-	["Wexmoor Facet 150", true, 150, 0.0, 30.0, 10.0, Color(1.0, 0.70, 0.33)],
-	["Wexmoor W-LED 70", false, 70, 0.0, 33.0, 12.0, Color(1.0, 0.87, 0.70)],
-	["Lumenaut Flatfish 54", false, 54, 0.0, 31.0, 11.0, Color(0.92, 0.96, 1.0)],
-	["Old Mill Globe 100", true, 100, 0.0, 22.0, 9.0, Color(1.0, 0.71, 0.36)],
-	["Old Mill Globe LED", false, 42, 0.0, 22.0, 9.0, Color(1.0, 0.88, 0.72)],
-	["Brundholt Yardkeeper 400", true, 400, 0.0, 38.0, 14.0, Color(1.0, 0.68, 0.30)],
+	["Halvard Roadglow 250", true, 250, 0.0, 32.0, 7.0, Color(1.0, 0.66, 0.28)],
+	["Wexmoor Facet 150", true, 150, 0.0, 30.0, 6.0, Color(1.0, 0.70, 0.33)],
+	["Wexmoor W-LED 70", false, 70, 0.0, 33.0, 7.0, Color(1.0, 0.87, 0.70)],
+	["Lumenaut Flatfish 54", false, 54, 0.0, 31.0, 6.5, Color(0.92, 0.96, 1.0)],
+	["Old Mill Globe 100", true, 100, 0.0, 22.0, 5.5, Color(1.0, 0.71, 0.36)],
+	["Old Mill Globe LED", false, 42, 0.0, 22.0, 5.5, Color(1.0, 0.88, 0.72)],
+	["Brundholt Yardkeeper 400", true, 400, 0.0, 38.0, 8.5, Color(1.0, 0.68, 0.30)],
 ]
 
 var world: World
@@ -51,6 +51,9 @@ var _drops_in := {}
 var _high_in := {}
 var _lock := Mutex.new()            # held for whatever the main thread changes and the loading of a square reads
 var _image: Image
+var _ids: Image                      # which transformer feeds each spot of the map
+var _cut := {}                       # transformers that are off for anything but a storm
+static var here: PowerGrid           # the one of the map that is open
 var _state: ImageTexture
 var chunk := 200.0
 var half := 5000.0
@@ -104,7 +107,10 @@ static func open(dir: String, w: World) -> PowerGrid:
 	RenderingServer.global_shader_parameter_set("grid_half", g.half)
 	var ids := Image.load_from_file(dir.path_join("grid.png"))
 	if ids:
+		g._ids = ids
+		g._feed_signals(w.net.get("signals", []))
 		RenderingServer.global_shader_parameter_set("grid_ids", ImageTexture.create_from_image(ids))
+	here = g
 	return g
 
 
@@ -329,6 +335,58 @@ func set_out(who: String, parts: Array = [], cans: Array = []) -> void:
 	_work_out()
 
 
+## The map says what feeds each building, and nothing of the ground between them. Signals stand there: each takes the
+## transformer nearest its cabinet, and so do the lamps on its poles.
+func _feed_signals(signals: Array) -> void:
+	const FAR := 2
+	var by := {}
+	for i in n_tx:
+		by.get_or_add(key(tx_at(i)), PackedInt32Array()).append(i)
+	for s: Dictionary in signals:
+		var c := Vector3(s.cabinet.p[0], 0.0, s.cabinet.p[2])
+		var k := key(c)
+		var best := -1
+		var least := INF
+		for x in range(k.x - FAR, k.x + FAR + 1):
+			for z in range(k.y - FAR, k.y + FAR + 1):
+				for i: int in by.get(Vector2i(x, z), PackedInt32Array()):
+					var d := Vector2(tx[i * TX] - c.x, tx[i * TX + 2] - c.z).length_squared()
+					if d < least:
+						least = d
+						best = i
+		if best < 0:
+			continue
+		var spots := [c, Vector3(s.p[0], 0.0, s.p[-1])]
+		for p: Dictionary in s.poles:
+			for q: Vector2 in [Vector2.ZERO, Vector2(4, 0), Vector2(-4, 0), Vector2(0, 4), Vector2(0, -4)]:
+				spots.append(Vector3(p.p[0] + q.x, 0.0, p.p[2] + q.y))
+		for p: Vector3 in spots:
+			var at := _spot(p)
+			if at.x >= 0 and _ids.get_pixelv(at).r8 == 0 and _ids.get_pixelv(at).g8 == 0:
+				_ids.set_pixelv(at, Color8((best + 1) & 255, (best + 1) >> 8, 0))
+
+
+func _spot(p: Vector3) -> Vector2i:
+	if absf(p.x) >= half or absf(p.z) >= half:
+		return Vector2i(-1, -1)
+	return Vector2i(int((p.x + half) / (2.0 * half) * _ids.get_width()), int((p.z + half) / (2.0 * half) * _ids.get_height()))
+
+
+## The transformer that feeds a spot, as the windows there reckon it, or -1.
+func feeds(p: Vector3) -> int:
+	var at := _spot(p) if _ids else Vector2i(-1, -1)
+	if at.x < 0:
+		return -1
+	var c := _ids.get_pixelv(at)
+	var t := c.r8 + 256 * c.g8 - 1
+	return t if t < n_tx else -1
+
+
+## Whether a spot has lost its power to anything but a storm. A storm has a list of the signals it took.
+func cut_off(p: Vector3) -> bool:
+	return not _cut.is_empty() and _cut.has(feeds(p))
+
+
 func is_out(t: int) -> bool:
 	return t >= 0 and live[t] == 0
 
@@ -346,12 +404,22 @@ func within(areas: Array) -> Array:
 func _work_out() -> void:
 	var dark := {}
 	var gone := {}
-	for o: Dictionary in _out.values():
+	_cut = {}
+	for who: String in _out:
+		var o: Dictionary = _out[who]
+		var under := {}
 		for s: int in o.secs:
 			for q: int in below(s):
 				dark[q] = true
+				under[q] = true
 		for t: int in o.tx:
 			gone[t] = true
+			if who != "storm":
+				_cut[t] = true
+		if who != "storm" and not under.is_empty():
+			for i in n_tx:
+				if under.has(tx_sec(i)):
+					_cut[i] = true
 	var redo := {}
 	_lock.lock()
 	for i in n_tx:
@@ -373,6 +441,9 @@ func _work_out() -> void:
 				break
 	for k: Vector2i in squares:
 		world.relight(k)
+	if world.is_inside_tree():
+		for n: Node in world.get_tree().get_nodes_in_group("street_light"):
+			World.black_out(n)
 
 
 # ---------------------------------------------------------------- street lights
