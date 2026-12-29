@@ -1,7 +1,7 @@
 // The signs beside the streets and the lines on them, planned and then held against the MUTCD, 11th
 // Edition, Parts 2, 3 and 8: STOP signs, speed limits, grade crossings, bus lanes. `must` is a Standard and
 // stops the build before anything is written; `should` is Guidance. Signals are in mutcd.mjs.
-import { add, sub, mul, right, dot, clamp } from './util.mjs';
+import { add, sub, mul, right, dot, clamp, norm, hash2 } from './util.mjs';
 import { width, centre } from './network.mjs';
 import { packOf, checkStreets } from './rules.mjs';
 import { planDivided, checkDivided } from './divided.mjs';
@@ -155,6 +155,12 @@ export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep
 		const from = x.w.top + AHEAD[x.e.sec.mph] * FT, room = (dir > 0 ? x.s : x.e.len - x.s) - 12;
 		put('W8-18', x.e, x.s - dir * Math.min(from, Math.max(room, x.w.half + 4)), dir, -dir, { flood: x });
 	}
+	// Whoever puts one up turns it a little to the lane it is for: by eye, and no two alike. So little that it is still at
+	// right angles to the street for all who come along it (2A.17), and for nobody else.
+	for (const q of signs) if (q.side && !q.toward && !q.nose) {
+		const by = Math.tan((1.5 + 3 * hash2(Math.round(q.p[0] * 10), Math.round(q.p[1] * 10), 17)) * Math.PI / 180);
+		q.f = norm(add(q.f, mul(right(q.e.path.dir(q.s)), -q.side * by)));
+	}
 	const count = {};
 	for (const q of signs) count[q.code] = (count[q.code] || 0) + 1;
 	log(`signs: ${Object.entries(count).map(([k, v]) => `${v} ${k}`).join(', ')}`);
@@ -187,6 +193,7 @@ export function check({ net, crossings, waters = [], signs, line = LINE, words =
 		// Those at a median are for whoever comes out of another street, or round its end: see divided.mjs.
 		if (!q.side || q.toward || q.nose) continue;
 		if (dot(q.f, mul(q.e.path.dir(q.s), q.side)) > -0.7) say('must', '2A.17', at(q.e), `${q.code} does not face the traffic it is for`);
+		else if (dot(q.f, mul(q.e.path.dir(q.s), q.side)) > -Math.cos(10 * Math.PI / 180)) say('should', '2A.17', at(q.e), `${q.code} is turned more than 10 degrees from the traffic it is for`);
 	}
 	const facing = net.lanes ? traffic(net.lanes) : null;
 	for (const q of facing ? hung : []) {

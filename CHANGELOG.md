@@ -35,6 +35,8 @@ What has landed since the fourth pre-release.
   arrows, and is lettered in the alphabets real road signs use. That goes for street names, speed limits, work zones, parking
   signs, bus stops, detours and railroad crossings, in both cities
 - Signs at night: they light up in your headlights and stay easy to read, instead of turning into a white blur
+- Signs are where you can see them: no light pole, utility pole or tree stands in front of a STOP sign anymore, and signs are
+  turned a little to the lane they're for
 - END ROAD WORK is a rectangle, as it should be, not a diamond
 - Barricades, drums and cones are carried low and at your side, so you can see where you're going with them
 - The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.

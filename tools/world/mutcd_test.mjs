@@ -8,6 +8,9 @@ import * as parking from './parking.mjs';
 import { width, centre } from './network.mjs';
 import { packOf } from './rules.mjs';
 import { Path } from './util.mjs';
+import { sight, post as pole, slab, round, girth, check as seen } from './sight.mjs';
+import { prefabs } from './prefabs.mjs';
+import { styleOf } from './styles.mjs';
 
 let bad = 0, n = 0;
 const FT = 0.3048;
@@ -100,6 +103,7 @@ street('a speed limit with its back to the traffic', 'must', '2A.17', (t) => { c
 const flag = (t, f) => { t.net.lanes = [{ pts: [[8, 1.7], [392, 1.7]] }, { pts: [[392, -1.7], [8, -1.7]] }]; t.hung = [{ code: 'bus', up: 2.48, w: 0.46, h: 0.66, p: [100, 4], f, where: 'a bus stop' }]; };
 street('a bus stop flag with its back to the traffic', 'must', '2A.17', (t) => flag(t, [1, 0]));
 { const t = town(); flag(t, [-1, 0]); expect('a bus stop flag that faces the traffic', signs.check(t)); }
+street('a STOP sign turned 20 degrees away', 'should', '2A.17', (t) => { const [x, z] = t.signs[0].f, a = 20 * Math.PI / 180; t.signs[0].f = [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)]; });
 street('a sign over the curb', 'should', '2A.16', (t) => { t.signs[0].off = 0.45; });
 street('a rural sign 8 ft from the lane', 'should', '2A.16', (t) => { t.net.edges[1].rural = true; });
 street('a limit that changes unannounced', 'must', '2B.21', (t) => { t.net.edges[2].sec.mph = 30; for (const q of t.signs) if (q.e === t.net.edges[2]) q.text = '30'; });
@@ -230,6 +234,26 @@ track('a crossing without lights and without a warning', 'must', '8B.06', (t) =>
 track('a wash that nothing warns of', 'should', '2C.34', (t) => without(t, (q) => q.code === 'W8-18'));
 track('a yield line of small triangles', 'should', '3B.19', (t) => { t.line = { ...signs.LINE, yield: { base: 0.2, gap: 0.2 } }; });
 track('a crosswalk signal 200 ft from another', 'should', '4D.01', (t) => { const a = t.net.nodes.find((k) => k.crossing), b = t.net.nodes.find((k) => k.ctl === 'signal' && k !== a); a.p = [b.p[0] + 60, b.p[1]]; });
+
+// A driver on a straight street of 25 mph, and a sign at its curb: what may stand before it and what may not.
+const road = (code, ...things) => {
+	const L = { edge: 0, dir: 0, pts: Array.from({ length: 21 }, (_, i) => [i * 6, 1.7]) }, z = signs.SIGNS[code];
+	const v = sight({ net: { edges: [{ sec: { mph: 25 } }], lanes: [L] }, roadY: () => 0, stop: signs.AHEAD });
+	v.watch({ code, p: [118, 5.5], f: [-1, 0], y: 0.15, up: z.up, w: z.w, h: z.h });
+	return { v, found: seen(v.look(things).blocked) };
+};
+const oak = girth(prefabs(styleOf('newengland').prefabs, {}).tree_oak);
+expect('a STOP sign with nothing before it', road('R1-1').found);
+expect('a lamp 2 m before a STOP sign', road('R1-1', pole('lamp', [116, 5.3], 0.15, 0.1)).found, 'must', '2A.19');
+expect('the same before a speed limit', road('R2-1', pole('lamp', [116, 5.3], 0.15, 0.1)).found, 'should', '2A.19');
+expect('a lamp 25 m before it', road('R1-1', pole('lamp', [93, 5.1], 0.15, 0.1)).found);
+expect('a lamp behind it', road('R1-1', pole('lamp', [119.5, 5.5], 0.15, 0.1)).found);
+expect('a cabinet that comes up to its foot', road('R1-1', slab('cabinet', [115, 5.3], 0.15, [0, -1], 0.4, 0.4, 0, 1.5)).found);
+expect('a cabinet as high as the sign', road('R1-1', slab('cabinet', [115, 5.3], 0.15, [0, -1], 0.4, 0.4, 0, 2.8)).found, 'must', '2A.19');
+expect('two thin poles that hide it together', road('R1-1', pole('pole', [116, 5.25], 0.15, 0.05), pole('pole', [115.9, 5.5], 0.15, 0.05)).found, 'must', '2A.19');
+expect('a tree with its trunk before it', road('R1-1', round('tree_oak', [112, 5.2], 0.15, oak)).found, 'must', '2A.19');
+expect('a tree across the street', road('R1-1', round('tree_oak', [100, -7], 0.15, oak)).found);
+for (const [what, x, hides] of [['a pole 2 m before a sign that is watched', 116, true], ['one 25 m before it', 93, false]]) { n++; if (road('R1-1').v.hides(pole('pole', [x, 5.3], 0.15, 0.15)) !== hides) { bad++; console.log(`FAIL  ${what}: ${hides ? 'may' : 'may not'} stand there`); } }
 
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

@@ -18,7 +18,8 @@ Administration that goes with the 11th edition of the MUTCD. Both cities follow 
 A sign is one draw and all signs share two materials, one of them for street names with a lamp behind them. The ground color of a
 piece is in its vertex color and the ink in `CUSTOM0`; the picture says how much of which. A face that is a picture has
 black for ground and white for ink, so what comes out is the picture itself. `CUSTOM0.a` is the dirt on it. `sign.gdshader`
-sends light back to where it came from as sheeting does.
+sends light back to where it came from as sheeting does, with a limit: one lamp gives at most `SENT_BACK`, all others together
+`LAMPS`, so a white face stays below white and a legend can be read in headlights from 10 m as from 40 m. The sun has no limit.
 
 With graphics on Low the game keeps only the picture's first mipmap, a quarter of the memory. On the others it takes
 8.4 MB.

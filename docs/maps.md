@@ -508,16 +508,32 @@ The checks are in `tools/world/mutcd.mjs` (signals), `tools/world/signs.mjs` (si
 `tools/world/parking.mjs` (parking signs and stalls). A `must`
 stops the build; a `should` is listed. The federal text could not be reached when they were checked. They were
 read in two states' adoptions of the 11th Edition, Indiana's (December 2025) and Minnesota's (June 2026); what
-the two have in common is taken for the federal text.
+the two have in common is taken for the federal text. Sections 2A.16, 2A.17 and 2A.19 have since been read in the federal
+document itself.
 
 Merrimack is in New England, so the parking sections (2B.52 to 2B.55, 3B.18, 3B.27) were also read in the manual as
 Massachusetts has it since March 2026. That was the searchable copy at mutcd.fyi, which has the state's amendments of
 January 2026 worked in. It is unofficial; the state's own document was not read. By that copy the state changes nothing in
 these sections, and the signs, stalls and curbs here meet them as they stand.
 
+**Signs in sight.** `tools/world/sight.mjs` drives up to every sign in its own lane with the eye 1.1 m up, from the stopping
+sight distance down to 15 m. A sign counts as hidden when more than a fifth of its face is covered for longer than a second
+at the street's speed, or for half of the way. Street lights, poles, parking signs and trees give way to signs that are already
+planned: lamps and poles move along the street, a tree is left out. When everything stands, the build looks at each sign once
+more against poles, signals, cabinets, trees, walls, buildings and other signs. A hidden STOP or YIELD stops it, any other is listed;
+that is guidance in the manual (2A.16, 2A.19). Parked cars are counted but decide nothing, since they come and go. The one-way
+signs across a corner, which look at the cross street, are the ones that stay hidden behind walls and houses here and there.
+
+**Turned signs.** Signs at the side of the street are turned 1.5 to 4.5 degrees to their lane, no two alike. The manual wants
+them at right angles to the traffic they serve (2A.17), so more than 10 degrees is listed. It does not advise a turn toward the
+lane: against glare it has signs turned slightly away from the road. The turn is for looks.
+
+`tools/sight_views.json` has three STOP signs that used to be hidden, for `--auto=shots`.
+
 | Rules | How far they are verified |
 | --- | --- |
-| 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2B.53, 2B.54, 2C.04, 2C.34, 2G.03, 2G.07, 3A.04, 3B.02, 3B.18 to 3B.21, 3B.27, 3C.03, 3E.03, 4A.07, 4D.01 (crosswalks between corners), 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.03, 8B.04, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
+| 2A.16, 2A.17, 2A.19 | In the federal text, chapter 2A |
+| 2A.15, 2B.03, 2B.04, 2B.18, 2B.21, 2B.53, 2B.54, 2C.04, 2C.34, 2G.03, 2G.07, 3A.04, 3B.02, 3B.18 to 3B.21, 3B.27, 3C.03, 3E.03, 4A.07, 4D.01 (crosswalks between corners), 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.03, 8B.04, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
 | The clear distances of a stall from a crosswalk and a stop line | Figure 3B-23, which gives them from the Uniform Vehicle Code |
 | 10 ft from a hydrant, 50 ft from a railroad | State law, not the manual. Massachusetts has 10 ft for hydrants (700 CMR 5.502); its railroad distance was not looked up |
 | The color of the accessible parking sign | Green, as in Indiana and Massachusetts and by the general rule for permissive signs. Minnesota has it in blue and marks that as its own |
