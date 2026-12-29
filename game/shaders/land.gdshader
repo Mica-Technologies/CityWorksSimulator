@@ -168,7 +168,7 @@ void fragment() {
 			col = mix(col, vec3(0.27, 0.255, 0.235) * (0.6 + 0.7 * grain), steep * 0.8);
 		}
 		// Little light gets down between the blades and the stones.
-		col *= mix(1.0, 0.38 + 1.05 * tall, sunk);
+		col *= mix(1.0, 0.74 + 1.0 * tall, sunk);
 		slope = mix(slope, slope * 0.35 + clamp(leans, vec2(-1.1), vec2(1.1)) * 0.8, sunk);
 		rough = 1.0;
 		soak = 0.35;
