@@ -1770,7 +1770,8 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 		for e: Car in o.cars:
 			if not corner and e.v < 0.5 and e.s < float(q[1]) + 1.5:
 				continue         # it waits already
-			if e.s - e.length < float(q[2]) and e.s > float(q[1]) - 0.3 - _stops_in(e, mine.asked < Pass.ASK):
+			# At a corner that is from where the street begins: a crosswalk there puts the line across some meters farther out.
+			if e.s - e.length < float(q[2]) and e.s > (0.0 if corner else float(q[1])) - 0.3 - _stops_in(e, mine.asked < Pass.ASK):
 				return no
 		for e: Car in _on_node.get(_begins(o), []):
 			if e.link.to == o.id and e.link.length - e.s + float(q[1]) < _stops_in(e, mine.asked < Pass.ASK):
