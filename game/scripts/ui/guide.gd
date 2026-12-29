@@ -245,6 +245,7 @@ The timing sheet in the door pouch has the approved values."""],
 - After a change like that, watch every new light come on once and read the monitor.
 - A torn visor, a cracked lens or a housing that hangs loose means a new head. Write down what the old one is before you go to the truck: its lights, the color of the housing, the backplate and the bracket.
 - A yellow reflective border around a backplate lights up in headlights, so drivers find the signal at night and when it's dark in a power failure. The Manual lets it be one to three inches wide. On a work order for borders, wipe each plate first, or the strips peel off. Afterwards shine your light on them from the ground.
+- Every approach needs at least two faces for its main movement, also while you work on it. When a signal gets a whole new set, hang each new head beside the old one, plug it in, take its cover off, and only then take the old one down.
 - To change a head, put SIGNALS on FLASH and lift its field wires in the cabinet. Then take its wires off, unbolt it and lower it. Hang the new one, join each wire to its own light, aim it and tighten the bolts.
 - The cabinet can't tell when two wires at a head are crossed. The voltage is right and the color is wrong, so go and look from the lane before you leave.
 - A broken walk signal is the same work from the sidewalk, with no bucket.

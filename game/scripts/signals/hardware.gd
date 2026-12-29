@@ -52,7 +52,7 @@ static func mat(key: String) -> Material:
 		"yellow": return _painted(key, "housing", Color(0.70, 0.435, 0.03), Color(0.58, 0.43, 0.17), Color(0.47, 0.45, 0.36))
 		"gray": return _painted(key, "housing", Color(0.385, 0.40, 0.405), Color(0.49, 0.50, 0.495), Color(0.56, 0.55, 0.52))
 		"border":
-			return _shaded(key, "retro", Color(0.73, 0.455, 0.03))
+			return _shaded(key, "retro", Color8(252, 196, 8))        # the yellow of the warning signs, which are of the same sheeting
 		"brushed":
 			# The outside of a signal cabinet that nobody painted.
 			return _shaded(key, "brushed", Color(0.57, 0.575, 0.58))

@@ -16,9 +16,11 @@ extends Node
 ## "swap": a head of the signal "of" by its number in HeadSwap, and how it is: "tilt" and the like, "gone", "new", "crossed", or
 ## what a new one is instead of the right thing, as {"body": "gray"}.
 ## "strips": how far the reflective border of each plate of the signal "of" is, {"0": 2}, as in Strips.
+## "set": new heads for the signal "of", {"0": 1}, as far as Renewal has them, and 4 for one that has taken over. "body": their paint.
 ## "film": this many frames in a row, as they come, from the moment a bulb of that head comes on or goes out.
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
+## "board": a road sign next to that head, by its number in the manual, to compare the two.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## "flash": 1 or 2, the beacons of the school zones at work whatever the light, with their first or second lamp lit, and children among
 ## the "walkers".
@@ -184,6 +186,21 @@ func _ready() -> void:
 				g.losing = {i: int(s.fault)}
 			if int(s.get("head", 0)) < 0:
 				s.head = g.lamps[i].head
+		if s.has("set"):
+			var g: SignalSite = _signal(s.of)
+			g.beside.clear()
+			g.fresh.clear()
+			g.renew = {"body": s.get("body", "black"), "plate": "border", "wait": false}
+			for h: String in s.set:
+				Renewal.hang(g, int(h), HeadSwap.right(g, int(h)))
+				g.beside[int(h)].stage = mini(int(s.set[h]), Renewal.OPEN)
+				if int(s.set[h]) > Renewal.OPEN:
+					Renewal.swap(g, int(h))
+					HeadSwap.aim(g, int(h))
+			main.signals.rebuild(g)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			main.signals.finish()
 		if s.has("strips"):
 			var g: SignalSite = _signal(s.of)
 			g.strips.clear()
@@ -224,6 +241,10 @@ func _ready() -> void:
 			to = (main.signals.views[g.id] as Node3D).to_global(to) + Vector3(0, float(s.get("up", 0.0)), 0)
 			var way := Vector3(q.h[0], 0, q.h[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
 			at = to - way * float(s.get("off", 4.0)) + Vector3(0, float(s.get("over", -0.12 * float(s.get("off", 4.0)))), 0)
+			if s.has("board"):
+				var b := SignBoard.sign_(s.board)
+				main.add_child(b)
+				b.look_at_from_position(to + way.cross(Vector3.UP).normalized() * 0.95, at, Vector3.UP, true)
 		if s.has("button"):
 			# Before the push button of a pedestrian head, by its number.
 			var g: SignalSite = _signal(s.of)

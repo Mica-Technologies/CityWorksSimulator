@@ -174,6 +174,7 @@ func show_(what: String) -> void:
 		"tablet": _tablet()
 		"bins": _bins()
 		"head": _new_head()
+		"set": _order_set()
 		"bag": BikePage.fill(self, _panel("Supply bag", 980, 640))
 		"food": _food()
 		"shelf": game.shop_day.shelves(self)
@@ -828,7 +829,7 @@ func _file() -> void:
 	if _cause == "":
 		GameState.toast.emit("Pick the cause first.", "warn")
 		return
-	var upgrade: bool = game.jobs.active.get("info", {}).has("plates")
+	var upgrade: bool = game.jobs.active.get("info", {}).has("show")
 	if upgrade:
 		game.album.end(game.signals.views.get(game.jobs.active.site.id))
 	var r := game.jobs.close(_cause)
@@ -946,6 +947,17 @@ func _map_page(v: VBoxContainer) -> void:
 func _bins() -> void:
 	var v := _panel("Van shelves" if game.crew and game.crew.vehicle == "van" else "Parts bins", 980, 700)
 	v.add_child(_words("You can carry %d things. New parts are charged to the job when you install them." % Kit.CARRY, 17, UI.MUTED))
+	var job := game.jobs.active
+	if game.crew == null and job.get("kind", "") == "housings":
+		if job.info.first and job.site.renew.is_empty():
+			v.add_child(_button("Order the new heads for this signal", func() -> void:
+				_count = {}
+				_spec = {}
+				show_("set"), true))
+		elif job.info.get("crate", false):
+			v.add_child(_button("Have the yard bring the new heads out (25 minutes)", func() -> void:
+				game.jobs.load_crate(true)
+				show_("bins"), true))
 	var two := HBoxContainer.new()
 	two.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	two.add_theme_constant_override("separation", 24)
@@ -998,6 +1010,7 @@ func _bins() -> void:
 
 
 var _head := ""                     # the sort of signal head that is being asked for
+var _count := {}                     # heads on an order, by kind
 var _spec := {}                     # and how it is to be
 
 ## A signal head comes in many kinds, so the truck asks which.
@@ -1009,6 +1022,59 @@ func _ask_head(k: String) -> bool:
 	_spec = HeadSwap.clean(_spec, type)
 	show_("head")
 	return true
+
+
+## The order for all the heads of a signal: how many of each kind, and how all of them look.
+func _order_set() -> void:
+	var s: SignalSite = game.jobs.active.site
+	if not _spec.has("body") or not _spec.has("plate"):
+		_spec = {"body": Housings.casing(s.id, s.d).body, "plate": "border"}
+	var v := _panel("New heads for %s" % s.d.name, 1080, 0)
+	for d: Array in game.jobs.active.deeds:
+		if d[0] == "listed_as":
+			v.add_child(_words(d[1], 17, UI.MUTED))
+	for q: Array in [["Housing, the same for all", "body", HeadSwap.PAINTS], ["Backplate", "plate", HeadSwap.PLATES]]:
+		v.add_child(UI.label(q[0], 20, UI.TEXT, true))
+		var names: Dictionary = q[2]
+		v.add_child(_tabs(names.values(), names[_spec[q[1]]], func(t: String) -> void:
+			_spec[q[1]] = names.find_key(t)
+			show_("set")))
+	v.add_child(UI.label("How many of each", 20, UI.TEXT, true))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 40)
+	v.add_child(grid)
+	for t: String in HeadSwap.PARTS:
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 12)
+		row.add_child(_words(Kit.PARTS[HeadSwap.PARTS[t]][0], 18))
+		var less := _button("Fewer", func() -> void:
+			_count[t] = maxi(0, int(_count.get(t, 0)) - 1)
+			show_("set"))
+		less.disabled = int(_count.get(t, 0)) == 0
+		row.add_child(less)
+		row.add_child(UI.label(str(int(_count.get(t, 0))), 20))
+		row.add_child(_button("More", func() -> void:
+			_count[t] = mini(Renewal.MOST, int(_count.get(t, 0)) + 1)
+			show_("set")))
+		grid.add_child(row)
+	v.add_child(_button("Send the order", func() -> void: send_set(_count, _spec), true))
+
+
+func send_set(n: Dictionary, look: Dictionary) -> void:
+	var s: SignalSite = game.jobs.active.site
+	var no := Renewal.mistake(s, look.plate, n)
+	if no != "":
+		if not "backplates" in no:
+			GameState.deed.emit("miscount", s, null)
+		GameState.toast.emit(no, "warn")
+		return
+	Renewal.order(s, look.body, look.plate)
+	GameState.deed.emit("ordered", s, null)
+	GameState.toast.emit("Ordered. The yard gets the set ready, one approach at a time.", "good")
+	GameState.remake.emit(s)
+	close()
 
 
 func _new_head() -> void:
