@@ -13,8 +13,8 @@ export const LINE = { least: 4 * FT, aim: 30 * FT, most: 50 * FT };
 export const SEEN = { least: 40 * FT, most: 180 * FT };
 /** Nobody parks so near to it (4J.02). */
 export const NO_PARKING = { before: 100 * FT, after: 20 * FT };
-/** The numbers of their signals begin here, far beyond those of the corners. */
-export const FIRST = 9001;
+/** The numbers of their signals begin here, far beyond those of the corners. From 7000 on the numbers belong to flashers and school beacons. */
+export const FIRST = 6001;
 export const ARM = 6.0;
 /** The foot of the lowest lens, and the top of the housing (4D.09): two sections of 14 in. */
 const TALL = 2 * 14 * IN;

@@ -848,8 +848,8 @@ func _real() -> void:
 			s.tick()
 		ok(Fit.site(SignalSite.new(d, 36000.0), bytes_to_var(var_to_bytes(Share.site(s)))), "%s at a hybrid beacon is taken over" % kind)
 		j.info.walked = true
-		j.info.round = true
-		ok(Fit.job(Party._unwrap(Party._unpack(Party._pack(Party._wrap(j)))), "signal", g), "and the call for it")
+		j.info.proved = true
+		ok(Fit.job(Party._unwrap(Party._unpack(Party._pack(Party._wrap(j)))), "signal", g), "and the call for %s there: %s" % [kind, Fit.why])
 	for kind: String in Roadside.all("KINDS", true):
 		var all := Roadside.fit_for(kind)
 		var b: Variant = all[i % all.size()]

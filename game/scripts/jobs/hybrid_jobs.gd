@@ -88,7 +88,7 @@ static func watch(j: Dictionary) -> void:
 	elif s.ctl.hy == Hybrid.WALK:
 		j.info.walked = true
 	elif s.ctl.hy == Hybrid.DARK and j.info.has("walked"):
-		j.info.round = true
+		j.info.proved = true
 
 
 static func says(kind: String, id: String, ch: int) -> Array:
@@ -131,7 +131,7 @@ static func see(c: Coach, s: SignalSite) -> void:
 static func try_it(c: Coach) -> void:
 	var s: SignalSite = c._job.site
 	# While it starts up it hears no button.
-	if c._job.info.has("round") or not s.cab.healthy() or s.cab.mode != Cabinet.NORMAL or s.ctl.state != Controller.RUN:
+	if c._job.info.has("proved") or not s.cab.healthy() or s.cab.mode != Cabinet.NORMAL or s.ctl.state != Controller.RUN:
 		return
 	var on: bool = s.ctl.hy != Hybrid.DARK or s.ctl.ped_call[Hybrid.PEOPLE] != 0
 	c._add("round", false, ["wait", "view:near"] if on else ["use", _button(s)], "Watch a whole round." if on else "Press the button and try it.", "Flashing yellow, steady yellow, both reds with the walk, the reds in turn, dark." if s.ctl.hy != Hybrid.DARK else "A hybrid beacon at rest is dark, so you can't tell by looking that it works. It may take a moment to start.")

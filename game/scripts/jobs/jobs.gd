@@ -1005,7 +1005,7 @@ func checks() -> Array:
 	for left: String in left_wrong(s) if mended(active) else []:
 		list.append([left, false])
 	if Hybrid.is_one(s.d):
-		list.append(["Button pressed and a whole round seen", active.info.has("round")])
+		list.append(["Button pressed and a whole round seen", active.info.has("proved")])
 	if active.kind in HeadSwap.KINDS:
 		# What is still wrong with the new one is there for all to see.
 		for left: String in HeadSwap.wrong(s, active.info.hurt.head):

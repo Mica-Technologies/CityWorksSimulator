@@ -30,7 +30,7 @@ func _ready() -> void:
 
 ## One across a street with two lanes each way, 16.8 m from curb to curb.
 static func made() -> Dictionary:
-	var d := {"id": 9001, "node": -9001, "bikes": [], "stages": [], "p": [0, 0, 0], "name": "Test", "district": "suburb", "style": "galvanized", "era": 0.8, "coordinated": false,
+	var d := {"id": 6001, "node": -6001, "bikes": [], "stages": [], "p": [0, 0, 0], "name": "Test", "district": "suburb", "style": "galvanized", "era": 0.8, "coordinated": false,
 		"hybrid": {"flash": 5.0, "dark": 10.0, "buffer": 2.0, "lead": 0.0},
 		"phases": {"2": {"kind": "thru", "leg": 0, "mph": 35, "v85": 42, "width": 0, "yellow": 4.1, "red": 1.0, "minGreen": 7, "passage": 2, "max1": 30, "recall": "none"},
 			"4": {"kind": "walk", "leg": 1, "mph": 0, "v85": 0, "width": 0, "yellow": 3.0, "red": 1.0, "minGreen": 7, "passage": 2, "max1": 30, "recall": "none", "walk": 7, "fdw": 16}},
@@ -225,12 +225,12 @@ func _jobs() -> void:
 		jobs.heal(s)
 		_run(s, 30.0)
 		check(jobs.mended(j) and s.cab.healthy(), "%s: put right" % kind)
-		check(not j.info.has("round"), "%s: at rest nobody has seen it work" % kind)
+		check(not j.info.has("proved"), "%s: at rest nobody has seen it work" % kind)
 		s.press_button(0)
 		for i in 900:
 			s.tick()
 			HybridJobs.watch(j)
-		check(j.info.has("round"), "%s: a round shows that it does" % kind)
+		check(j.info.has("proved"), "%s: a round shows that it does" % kind)
 		jobs.active = {}
 	jobs.free()
 	signals.free()
@@ -406,6 +406,7 @@ func _maps() -> void:
 		for d: Dictionary in w.signals:
 			if not Hybrid.is_one(d):
 				continue
+			check(int(d.id) < Beacon.FIRST, "%s: its number is one of a signal" % d.name)
 			n += 1
 			var s := _new(d)
 			check(s.cab.mode == Cabinet.NORMAL and s.ctl.audit().is_empty(), "%s: runs, with good timing: %s" % [d.name, s.ctl.audit()])

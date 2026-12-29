@@ -45,6 +45,8 @@ func _ready() -> void:
 		_rider_behind_a_car()
 	if only in ["", "flash", "full"]:
 		_full_ahead()
+	if only in ["", "flash", "late"]:
+		_late_left()
 	if only in ["", "corner", "beside"]:
 		_beside_the_bus()
 		await _never_pushed()
@@ -241,6 +243,93 @@ func _full_ahead() -> void:
 	print("  the street ahead is full: %d places, %d stand for good, %d do not wait first" % [n, stuck.size(), hasty.size()])
 	check(n > 8 and stuck.is_empty(), "whoever cannot get into a full street takes another in the end: %d of %d do not: %s" % [stuck.size(), n, stuck.slice(0, 4)])
 	check(hasty.is_empty(), "but not at once: %d of %d: %s" % [hasty.size(), n, hasty.slice(0, 4)])
+
+
+## One who has waited to turn left while everybody has red already, and the first car across, whose light is next: however late
+## it is, they do not meet, and nobody stays there.
+func _late_left() -> void:
+	var n := 0
+	var met := []
+	var both := []
+	var stuck := []
+	for s: SignalSite in signals.sites:
+		if n >= 48:
+			break
+		var l: Traffic.Lane = null
+		var turn := -1
+		var over := []
+		for ap: Dictionary in s.approaches:
+			for q: Dictionary in ap.lanes:
+				if l != null or q.mv != "L" or ap.left == "protected":
+					continue
+				l = traffic.lane(int(q.id))
+				turn = l.next.find_custom(func(w: Dictionary) -> bool: return w.mv == "L")
+				for id: int in traffic._into[l.to]:
+					var o := traffic.lane(id)
+					for k in o.next.size():
+						if turn >= 0 and over.is_empty() and not o.ap.is_empty() and int(o.ap.phase) % 4 != int(ap.phase) % 4 and o.next[k].mv == "T" and o.length > 30.0 and l.length > 30.0 and traffic._cross(l.next[turn], o.next[k]):
+							over = [o, k]
+				if over.is_empty():
+					l = null
+		if l == null:
+			continue
+		start(s.at, 1)
+		signals.awake.assign([s])
+		traffic.hour = 3.0
+		traffic.clear()
+		traffic.riders.clear()
+		var a := traffic.add_car(l.id, l.length - 0.4, turn, 0.0)
+		a.length = 4.8
+		a.a_max = 1.7
+		var b := traffic.add_car(over[0].id, over[0].length - 0.5, over[1], 0.0)
+		b.length = 4.8
+		b.a_max = 2.1
+		# When the others get green it is a hand's breadth before the line, or just over it.
+		var late := 0.9 - 0.1 * (n % 4)
+		var from := 0.24 + 0.02 * (n / 4 % 12)
+		var was := ""
+		var red := 0                 # how long everybody has had red, in steps
+		var since := -1
+		for i in 15 * 300:
+			if i % 3 != 2:
+				signals.step()
+			if since < 0:
+				# Both wait at the line until that moment.
+				for c: Traffic.Car in [a, b]:
+					c.s = traffic.lane(c.lane).length - (from if c == a else 0.5)
+					c.v = 0.0
+					c.stopped = 5.0
+				a.owed = 2.0
+				var sees := traffic._shown(l)
+				red = 1 if sees == "R" and was == "Y" else red + 1 if red > 0 and sees == "R" else 0
+				was = sees
+				if red == 0 or traffic._shown(over[0]) != "R" or not range(1, 9).any(func(p: int) -> bool: return s.ctl.phase[s.ctl.RING[p]] == p and s.ctl.iv[s.ctl.RING[p]] == Controller.RED_CLR and s.ctl.left_of(s.ctl.RING[p]) <= late):
+					traffic._plan()
+					continue
+				since = i
+				watch.again()
+			var outside: bool = b.link.is_empty() and b.lane == over[0].id
+			traffic._step()
+			watch.look()
+			watch.everywhere()
+			if outside and not a.link.is_empty() and a.s < a.link.length * 0.35 and not b.link.is_empty() and s.d.name not in both:
+				both.append(s.d.name)
+			if i == since + 21:
+				if traffic._shown(over[0]) != "G":
+					break                # somebody else was next
+				n += 1
+			if not watch.bad.is_empty() or (a.link.is_empty() and a.lane != l.id or a not in traffic.cars) and (b.link.is_empty() and b.lane != over[0].id or b not in traffic.cars):
+				break
+			if i - since > 15 * 150:
+				stuck.append(s.d.name)
+				break
+		if not watch.bad.is_empty():
+			met.append("%s, %.1f s before their green, from %.2f m: %s" % [s.d.name, late, from, watch.bad[0]])
+	traffic.clear()
+	print("  left turns begun late: %d signals, %d times somebody drives in as well, %d touched, %d stand for good" % [n, both.size(), met.size(), stuck.size()])
+	check(n > 40 and both.is_empty(), "whoever gets green lets out whoever is still turning: %d of %d do not: %s" % [both.size(), n, both.slice(0, 4)])
+	check(met.is_empty(), "and nobody touches them: %s" % [met.slice(0, 3)])
+	check(stuck.is_empty(), "and nobody stays there: %s" % [stuck.slice(0, 4)])
 
 
 ## A path of bicycles that crosses a main street at a signal which flashes or is dark: they stop, and are let over in turn.

@@ -2117,7 +2117,7 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 					return c.waited < 2.0 or _anyone(l, w) or _blocked(c, w, false)
 				if c.owed > 0.0:
 					c.owed -= STEP
-					return _coming(c, l, w)
+					return _coming(c, l, w) or left > _hard(c) and not _over_in_time(c, l, w, left)
 				# It has only just turned, and nobody stops in that.
 				if c.v > 3.0 and left < _hard(c) and _just_red(l, w):
 					return false
@@ -2170,6 +2170,19 @@ func _just_red(l: Lane, w: Dictionary) -> bool:
 	var p := int(l.ap.leftPhase) if w.mv == "L" and l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase)
 	var r: int = ctl.RING[p]
 	return ctl.phase[r] == p and ctl.iv[r] == Controller.RED_CLR
+
+
+## Whether one who may still finish a left turn is over the line before the others get green. Whoever is not stays behind it.
+func _over_in_time(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
+	var ctl := l.site.ctl
+	var p := int(l.ap.phase)
+	if w.mv == "L" and l.is_left and int(l.ap.leftPhase) > 0:
+		p = int(l.ap.leftPhase)
+		# Through gaps it goes until those opposite have red: theirs is the next phase in the same ring.
+		if l.ap.left != "protected" and ctl.phase[ctl.RING[p]] == p + 1:
+			p += 1
+	var r: int = ctl.RING[p]
+	return ctl.phase[r] == p and ctl.iv[r] == Controller.RED_CLR and (sqrt(c.v * c.v + 2.0 * c.a_max * left) - c.v) / c.a_max < ctl.left_of(r)
 
 
 ## Somebody first in another line who is on the way over already, though not yet past it.
@@ -2483,7 +2496,8 @@ func _blocked(c: Car, w: Dictionary, moving_only: bool) -> bool:
 			if _on(w, a):
 				return true
 			continue
-		if moving_only and a.link.mv == "L" and w.mv == "T" and a.s < a.link.length * 0.35 and a.v < 1.0:
+		# One who stands there and waits for a gap. Whoever sets off or rolls is let out.
+		if moving_only and a.link.mv == "L" and w.mv == "T" and a.s < a.link.length * 0.35 and a.stopped > 1.0:
 			continue
 		if a.s - a.length < a.link.length * (0.8 if a.length < 7.0 else 1.0) and _cross(w, a.link, c.length > 7.0 or a.length > 7.0):
 			return true
