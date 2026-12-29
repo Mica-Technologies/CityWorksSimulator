@@ -4,6 +4,7 @@ extends Node
 ## "through": "car" or "bike" has one on its way through the junction it looks at.
 ## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
 ## controller says: "R", "Y", "G", "none", or "hand", "walk" and "count" on its pedestrian heads.
+## "beams": true has the headlights of a car on, whose driver the camera is.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
 
@@ -50,7 +51,10 @@ func _ready() -> void:
 			var t := q + h * 60.0
 			s.look = [t.x, s.get("aim", 5.0), t.y]
 			print(s.name, "  ", g.d.name, "  ", g.d.style, "  ", ap.left, "  ", ap.lanes.size(), " lanes")
+	var beams := _beams()
+	cam.add_child(beams)
 	for s: Dictionary in list:
+		beams.visible = s.get("beams", false)
 		main.sky.hour = s.get("hour", 14.0)
 		main.sky.weather = int(s.get("weather", 0))
 		main.sky.settle()
@@ -179,6 +183,20 @@ func _ready() -> void:
 		im.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
 		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms  video ", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), " MB")
 	get_tree().quit(1 if over else 0)
+
+
+## Two headlights where a driver has them, below him and ahead.
+func _beams() -> Node3D:
+	var out := Node3D.new()
+	for x: float in [-0.4, 1.1]:
+		var l := SpotLight3D.new()
+		l.position = Vector3(x, -0.55, -1.9)
+		l.spot_range = 60.0
+		l.spot_angle = 32.0
+		l.light_energy = 12.0
+		l.light_color = Color(1.0, 0.95, 0.87)
+		out.add_child(l)
+	return out
 
 
 ## Holds a signal still with these lamps lit, until the picture is taken.

@@ -7,12 +7,6 @@ extends RefCounted
 const NEAR := 13.0
 const FAR := 85.0
 
-const WALKER := [[-0.13, 0.715, -0.13, 0.7151, 0.13, 0.13], [-0.055, 0.42, 0.075, 0.02, 0.125, 0.112], [0.045, 0.0, -0.135, -0.36, 0.108, 0.08], [-0.135, -0.36, -0.285, -0.76, 0.08, 0.058],
-	[-0.285, -0.79, -0.41, -0.775, 0.052, 0.04], [0.09, 0.0, 0.175, -0.38, 0.105, 0.078], [0.175, -0.38, 0.385, -0.70, 0.078, 0.056], [0.385, -0.70, 0.335, -0.815, 0.052, 0.042],
-	[-0.115, 0.455, -0.265, 0.165, 0.066, 0.056], [-0.265, 0.165, -0.43, 0.225, 0.054, 0.045], [0.015, 0.455, 0.235, 0.215, 0.066, 0.056], [0.235, 0.215, 0.345, 0.01, 0.054, 0.045]]
-const HAND := [[-0.12, -0.15, -0.12, -0.52, 0.11, 0.11], [0.05, -0.15, 0.05, -0.72, 0.19, 0.19], [0.21, -0.15, 0.21, -0.52, 0.11, 0.11], [-0.158, -0.10, -0.205, 0.50, 0.072, 0.062],
-	[-0.022, -0.10, -0.040, 0.74, 0.072, 0.063], [0.118, -0.10, 0.135, 0.68, 0.072, 0.062], [0.250, -0.10, 0.300, 0.44, 0.068, 0.056], [-0.10, -0.52, -0.335, -0.20, 0.115, 0.08], [-0.335, -0.20, -0.46, 0.05, 0.08, 0.058]]
-
 ## Colours as they look on a screen; alpha 0 for bare metal.
 const WHITE := Color(0.93, 0.93, 0.91)
 const INK := Color(0.03, 0.03, 0.03)
@@ -121,7 +115,7 @@ static func _unit(m: Maker, b: Dictionary, right: bool) -> void:
 				# Two small windows beside the lamp, and a hand with waves over it.
 				for s: float in [-1.0, 1.0]:
 					m.flat(_rounded(Vector2(s * 0.020, -0.044), Vector2(0.007, 0.004), 0.001), 0.0506, INK)
-				m.symbol(HAND, Vector2(0.0, -0.0605), 0.010, 0.0506, INK)
+				m.symbol("hand", Vector2(0.0, -0.0605), 0.010, 0.0506, INK)
 				for s: float in [-1.0, 1.0]:
 					for i in 2:
 						m.limb(Vector2(s * (0.011 + i * 0.006), -0.067), Vector2(s * (0.011 + i * 0.006), -0.054), 0.0011, 0.0011, 0.0506, INK)
@@ -160,29 +154,29 @@ static func _sign(m: Maker, what: String, c: Vector2, z: float, right: bool) -> 
 	z += 0.0005
 	var row := func(t: String, cap: float, y: float, x := 0.0, wide := 0.0) -> void:
 		m.text(t, cap, c + Vector2(x, y), z, INK, wide if wide > 0.0 else h.x * 1.82)
-	var on := func(symbol: Array, at_: Vector2, half: float, col: Color) -> void:
+	var on := func(symbol: String, at_: Vector2, half: float, col: Color) -> void:
 		m.flat(_rounded(c + at_, Vector2(half * 0.78, half), 0.003), z, INK, 1.0)
 		m.symbol(symbol, c + at_, half * 0.92, z + 0.0005, col)
 	if what == "wave":
 		row.call("PUSH OR WAVE", 0.0205, 0.121)
 		row.call("AT BUTTON FOR", 0.0205, 0.090)
-		on.call(WALKER, Vector2(0, 0.006), 0.062, WHITE)
+		on.call("walk", Vector2(0, 0.006), 0.062, WHITE)
 		m.arrow(c + Vector2(0, -0.104), 0.15, right, z, INK)
 		return
 	if what == "R10-3":
 		row.call("PUSH BUTTON", 0.0235, 0.118)
 		row.call("FOR", 0.0235, 0.082)
-		on.call(WALKER, Vector2(0, -0.004), 0.062, WHITE)
+		on.call("walk", Vector2(0, -0.004), 0.062, WHITE)
 		m.arrow(c + Vector2(0, -0.108), 0.15, right, z, INK)
 		return
 	# Four panels: what each of the three signs means, and what to do.
 	for y: float in [0.104, -0.010, -0.074]:
 		m.flat(PackedVector2Array([c + Vector2(-h.x + 0.006, y - 0.0009), c + Vector2(h.x - 0.006, y - 0.0009), c + Vector2(h.x - 0.006, y + 0.0009), c + Vector2(-h.x + 0.006, y + 0.0009)]), z, INK, 1.0)
-	on.call(WALKER, Vector2(-0.077, 0.144), 0.033, WHITE)
+	on.call("walk", Vector2(-0.077, 0.144), 0.033, WHITE)
 	row.call("START CROSSING", 0.0135, 0.156, 0.030, 0.140)
 	row.call("Watch For", 0.0105, 0.136, 0.030, 0.140)
 	row.call("Vehicles", 0.0105, 0.120, 0.030, 0.140)
-	on.call(HAND, Vector2(-0.077, 0.074), 0.024, ORANGE)
+	on.call("hand", Vector2(-0.077, 0.074), 0.024, ORANGE)
 	row.call("FLASHING", 0.0062, 0.0435, -0.077, 0.050)
 	row.call("DON'T START", 0.0135, 0.091, 0.030, 0.140)
 	row.call("Finish Crossing", 0.0095, 0.073, 0.030, 0.140)
@@ -191,7 +185,7 @@ static func _sign(m: Maker, what: String, c: Vector2, z: float, right: bool) -> 
 	m.text("12", 0.019, c + Vector2(-0.077, 0.016), z + 0.0005, ORANGE, 0.036)
 	row.call("TIME REMAINING", 0.0105, 0.026, 0.030, 0.140)
 	row.call("To Finish Crossing", 0.0085, 0.010, 0.030, 0.140)
-	on.call(HAND, Vector2(-0.077, -0.037), 0.022, ORANGE)
+	on.call("hand", Vector2(-0.077, -0.037), 0.022, ORANGE)
 	row.call("STEADY", 0.0062, -0.0665, -0.077, 0.050)
 	row.call("DON'T CROSS", 0.0135, -0.042, 0.030, 0.140)
 	row.call("TO CROSS", 0.0165, -0.094)
@@ -209,7 +203,7 @@ static func _plaque(m: Maker, c: Vector2, h: Vector2, z: float, right: bool) -> 
 		m.flat(_rounded(c + Vector2(0, q[0]), Vector2(h.x - 0.006, q[1]), 0.005), z, RECESS)
 	var row := func(t: String, cap: float, y: float) -> void:
 		m.text(t, cap, c + Vector2(0.028, y), up, WORN, 0.118)
-	for q: Array in [[WALKER, 0.103, 0.034], [HAND, 0.013, 0.034], [HAND, -0.069, 0.027]]:
+	for q: Array in [["walk", 0.103, 0.034], ["hand", 0.013, 0.034], ["hand", -0.069, 0.027]]:
 		m.symbol(q[0], c + Vector2(-0.062, q[1]), q[2], up, WORN)
 	row.call("CROSS", 0.017, 0.117)
 	row.call("WITH CAUTION", 0.0125, 0.090)
@@ -346,10 +340,19 @@ class Maker:
 			o.append(b + Vector2.from_angle(way + lerpf(-PI * 0.5, PI * 0.5, float(i) / (n - 1))) * rb)
 		flat(o, z, col, 1.0)
 
-	func symbol(limbs: Array, c: Vector2, half: float, z: float, col: Color) -> void:
-		var k := half / 0.9
-		for q: Array in limbs:
-			limb(c + Vector2(q[0], q[1]) * k, c + Vector2(q[2], q[3]) * k, q[4] * k, q[5] * k, z, col)
+	## The hand or the walking person, `half` as tall. From farther away every other corner of its curves will do.
+	func symbol(name_: String, c: Vector2, half: float, z: float, col: Color) -> void:
+		var n := Vector3(0, 0, 1)
+		for whole in WalkSymbols.outlines(name_):
+			var o := PackedVector2Array()
+			for i in whole.size():
+				var before := (whole[i] - whole[i - 1]).normalized()
+				var after := (whole[(i + 1) % whole.size()] - whole[i]).normalized()
+				if not far or i % 2 == 0 or before.dot(after) < 0.8:
+					o.append(c + whole[i] * half)
+			var ix := Geometry2D.triangulate_polygon(o)
+			for i in range(0, ix.size(), 3):
+				tri(Vector3(o[ix[i]].x, o[ix[i]].y, z), Vector3(o[ix[i + 1]].x, o[ix[i + 1]].y, z), Vector3(o[ix[i + 2]].x, o[ix[i + 2]].y, z), n, n, n, col, Vector2(0, 1))
 
 	## An arrow to the right or the left; raised from `foot` where that is given.
 	func arrow(c: Vector2, length: float, right: bool, z: float, col: Color, foot := -1.0) -> void:

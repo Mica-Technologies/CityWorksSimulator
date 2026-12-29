@@ -85,12 +85,19 @@ reached the stop line. It holds a green and never calls for one, as NTCIP 1202 h
 **How a signal looks.** The tone mapper turns a light paler the brighter it is, so a lamp's colour depends on its energy: at
 about 1 after the exposure red is still red, and at 4 every lamp is white. `Hardware.RED`, `YELLOW`, `GREEN` and `HAND` are
 chosen for that, `lens.gdshader` sets the energy by the daylight, and the lamps of a rail crossing keep to the same. Raise an
-energy only after a look at the color it gives. Housings, poles and cabinets are rough (0.55 to 0.84) and hardly mirror the
-sky; the lens has a visor before it, which its shader takes into account. `tools/signal_views.json` has the pictures for it.
+energy only after a look at the color it gives. Housings, poles, visors and plates are rough (0.6 to 1.0) and hardly mirror
+the sky; the lens has a visor before it, which its shader takes into account, and draws the inside of that visor too, so
+that a lamp colors it at no cost. The border of a plate is `retro.gdshader`: a dull yellow that lights up at night only for
+an eye close to the lamp that shines on it. Never give it an emission. A cabinet is bare metal (`brushed.gdshader`, which
+mirrors the sky softly in upright streaks on every setting) or painted, as `Cabinet3D.skin_of` says.
+`tools/signal_views.json` has the pictures for all of it.
 
 **Pedestrian heads.** `Hardware.ped_head` builds the box and one plain face; `lens.gdshader` draws all that is on the face,
 the lattice before some of them included. The number has the hand's place in `digits` and comes from
-`SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module.
+`SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module. The hand and the walking
+person come from the outlines in `WalkSymbols`, drawn after figure 4I-1 of the MUTCD, wherever the game shows them: the
+signs at the buttons are cut from them, and the faces read `textures/symbols.png`. After a change to an outline run
+`godot --headless --path game -s res://scripts/signals/walk_symbols_bake.gd`; the test `looks` fails while the two differ.
 
 **Push buttons.** `PushButtons.at` says which button stands at a head, by the age of the signal, and
 `SignalSite.button` is the one place that asks. `ButtonArt` draws them: each kind is one shared mesh with its sign, one
