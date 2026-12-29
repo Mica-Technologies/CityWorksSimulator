@@ -387,8 +387,8 @@ a map whose high line has only wooden poles doesn't get it. In a desert the wood
 kind of tower is). They feed nobody and nobody works on them. A line follows a path of its own, or a street (`along`, `from`,
 `to`), `off` metres to the side of it, with a tower every `span` metres. `kinds` names what stands between one bend and the next,
 `turn` what holds the wires at a bend, `under` the last two of a line that goes on in the ground, and `track` a sandy track beside
-it. They take their places before houses and plants do. The build stops if a wire hangs lower than 7 m, or less than 2 m over
-another line. The game draws them as models near by and as thin strips far off (`game/scripts/power/towers.gd`).
+it. They take their places before houses and plants do, and nothing is built under them. The build stops if a wire hangs lower than
+7 m, less than 4 m over a roof, or less than 2 m over another line. The game draws them as models near by and as thin strips far off (`game/scripts/power/towers.gd`).
 
 `power: { underground: ['suburb'], volts: 7200 }` buries the lines of the streets in those districts
 (`tools/world/ugrid.mjs`). `overhead`, a list of street names, keeps the older ones among them on poles. Each such street gets loops of four to seven green cabinets behind the sidewalk, about 60 m

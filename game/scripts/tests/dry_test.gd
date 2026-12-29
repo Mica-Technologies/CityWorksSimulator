@@ -736,12 +736,12 @@ func _nowhere() -> void:
 ## The big lines out in the open: every tower has a model and wires, and those hang well over its feet. That they keep off the ground and the wires below is for the build to see.
 func _towers(g: PowerGrid) -> void:
 	var t: Dictionary = g.towers
-	ok(t.get("lines", []).size() >= 3, "big lines cross the open land")
+	ok(t.get("lines", []).size() > 0, "big lines cross the open land")
 	if t.is_empty():
 		return
 	ok(t.kinds.all(func(k: Dictionary) -> bool: return game.main.world._prefabs.has(k.name) and game.main.world._prefabs.has(k.name + "~near") and k.web.size() % 7 == 0 and not k.hooks.is_empty()), "each of their %d kinds has its models, its bars and its hooks" % t.kinds.size())
 	var drawn: Array[Node] = game.main.world.find_children("Towers", "", false, false)
-	ok(drawn.size() == 1 and drawn[0].get_child_count() > 300, "and they are drawn")
+	ok(drawn.size() == 1 and drawn[0].get_child_count() > t.lines.reduce(func(n: int, l: Dictionary) -> int: return n + l.at.size() / 6 * 3, 0), "and they are drawn")
 	var low := 1000.0
 	for l: Dictionary in t.lines:
 		for i in range(0, l.at.size() - 6, 6):

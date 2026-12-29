@@ -191,7 +191,7 @@ export const HIGH_KIND = {
 	},
 };
 /** [height, out] of the three wires, the low ones first. */
-const HIGH_BENT = [[15.2, -1.8], [15.2, 1.8], [18.05, -1.8]], HIGH_SWEPT = [[15.9, -1.75], [16.3, 1.75], [18.7, -1.75]];
+const HIGH_BENT = [[15.2, -1.8], [15.2, 1.8], [18.05, -1.8]], HIGH_SWEPT = [[15.9, -1.75], [16.3, 1.75], [18.45, -1.75]];
 export const HIGH_HOOKS = { pole_high_bent: HIGH_BENT, pole_high_swept: HIGH_SWEPT };
 function tall(k, L, near) {
 	trunk(k, { ...L, steps: false }, near, { top: 19.8, reach: (y) => 0.235 - 0.12 * (y + 1) / 20.8 });
@@ -231,7 +231,7 @@ const KINDS = {
 /** Lays them out before anything else stands in the open. `lot(m, f, hw, hd, take)` as in build.mjs; `solid(p, y, w, h, d, f)` puts a box to run into. */
 export function layTowers({ cfg, half, net, lot, roadY, solid, log }) {
 	if (!cfg) return null;
-	const kinds = [], lines = [], tracks = [], number = (k) => { if (!KINDS[k]) throw new Error(`no tower ${k}`); let i = kinds.indexOf(k); return i < 0 ? kinds.push(k) - 1 : i; };
+	const kinds = [], lines = [], tracks = [], strips = [], number = (k) => { if (!KINDS[k]) throw new Error(`no tower ${k}`); let i = kinds.indexOf(k); return i < 0 ? kinds.push(k) - 1 : i; };
 	const inside = (p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < half - 6, count = {};
 	const stands = (p, dir, kind) => {
 		// A box somebody can stand between the legs of: only the legs are solid, but nothing else is to grow or be built there.
@@ -276,13 +276,15 @@ export function layTowers({ cfg, half, net, lot, roadY, solid, log }) {
 		// The last one of a line that goes on in the ground, and the poles where it does.
 		if (c.under) { place(total - 45, c.under[0]); place(total, c.under[1]); }
 		out.sort((a, b) => a.s - b.s);
+		const wide = Math.max(4, ...c.kinds.flat().flatMap((k) => KINDS[k].hooks.map(([, , z]) => Math.abs(z) + 5)));
+		for (let i = 1; i < out.length; i++) strips.push([[out[i - 1].v[0], out[i - 1].v[2]], [out[i].v[0], out[i].v[2]], wide]);
 		lines.push({ at: out.flatMap((q) => q.v), w: c.w, ...(c.twin ? { twin: c.twin } : {}) });
 		if (c.track) tracks.push(pts.map((p, i) => add(p, mul(right(norm(sub(pts[Math.min(pts.length - 1, i + 1)], pts[Math.max(0, i - 1)]))), c.track))));
 	}
 	log(`towers: ${Object.entries(count).map(([k, n]) => `${n} ${k}`).join(', ')} in ${lines.length} lines`);
 	const near = (p) => { let d = Infinity; for (const t of tracks) for (let i = 1; i < t.length; i++) { const a = t[i - 1], b = sub(t[i], a), q = Math.max(0, Math.min(1, ((p[0] - a[0]) * b[0] + (p[1] - a[1]) * b[1]) / (b[0] ** 2 + b[1] ** 2))), w = [a[0] + b[0] * q, a[1] + b[1] * q]; d = Math.min(d, Math.hypot(p[0] - w[0], p[1] - w[1])); } return d; };
 	const round = (v) => (Array.isArray(v) ? v.map(round) : typeof v === 'number' ? r3(v) : v);
-	return { data: { kinds: kinds.map((k) => { const { foot, ...K } = KINDS[k]; return round(K); }), lines }, track: near };
+	return { data: { kinds: kinds.map((k) => { const { foot, ...K } = KINDS[k]; return round(K); }), lines }, track: near, strips };
 }
 export const TOWER_SAG = [0.000062, 0.019];
 /** Every wire of theirs, [from, to, how deep it hangs]. */
@@ -293,17 +295,21 @@ export function* towerWires(T) {
 		for (let n = 0; n < Math.min(A.hooks.length, to.length); n++) { const p = on(a, A.hooks[n]), q = on(b, to[n]), d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); yield [p, q, Math.min(TOWER_SAG[0] * d * d, TOWER_SAG[1] * d)]; }
 	}
 }
-/** They keep off the ground, and off the lines that they pass over: `tops` are the places where those are highest. */
-export function checkTowers(T, { roadY, tops, log }) {
-	let ground = Infinity, over = Infinity, where = null;
+/** They keep off the ground, off roofs, and off the lines that they pass over: `tops` are the places where those are highest, `roofs` every solid box. */
+export function checkTowers(T, { roadY, tops, roofs, log }) {
+	let roof = Infinity, under = 0, ground = Infinity, over = Infinity, where = null;
 	const cells = new Map(), key = (x, z) => Math.floor(x / 60) * 100003 + Math.floor(z / 60);
 	for (const [a, b] of tops) { const n = Math.ceil(Math.hypot(a[0] - b[0], a[2] - b[2]) / 4) || 1; for (let i = 0; i <= n; i++) { const p = mid(a, b, i / n), k = key(p[0], p[2]); (cells.get(k) || cells.set(k, []).get(k)).push(p); } }
+	const high = new Map();
+	for (const [x, y, z, hw, hh, hd, yaw] of roofs()) if (Math.min(hw, hd) > 1.5) { const r = Math.hypot(hw, hd); for (let i = Math.floor((x - r) / 60); i <= Math.floor((x + r) / 60); i++) for (let j = Math.floor((z - r) / 60); j <= Math.floor((z + r) / 60); j++) { const k = i * 100003 + j; (high.get(k) || high.set(k, []).get(k)).push([x, y + hh, z, hw, hd, Math.cos(yaw), Math.sin(yaw)]); } }
 	for (const [a, b, deep] of towerWires(T)) { const n = Math.ceil(Math.hypot(a[0] - b[0], a[2] - b[2]) / 6); for (let i = 0; i <= n; i++) {
 		const t = i / n, p = mid(a, b, t); p[1] -= 4 * deep * t * (1 - t);
 		const g = p[1] - roadY([p[0], p[2]]); if (g < ground) { ground = g; where = p; }
 		for (const q of cells.get(key(p[0], p[2])) || []) if (Math.hypot(q[0] - p[0], q[2] - p[2]) < 4) over = Math.min(over, p[1] - q[1]);
+		for (const [x, y, z, hw, hd, c, s] of high.get(key(p[0], p[2])) || []) { const u = p[0] - x, v = p[2] - z; if (Math.abs(u * c - v * s) < hw + 1 && Math.abs(u * s + v * c) < hd + 1) { roof = Math.min(roof, p[1] - y); under++; } }
 	} }
-	log(`towers: their wires stay ${ground.toFixed(1)} m over the ground (${where.map(Math.round)}) and ${over.toFixed(1)} m over the lines below`);
+	log(`towers: their wires stay ${ground.toFixed(1)} m over the ground (${where.map(Math.round)}) and ${over.toFixed(1)} m over the lines below${under ? ` and ${roof.toFixed(1)} m over a roof` : ', with no roof under them'}`);
 	if (ground < 7) throw new Error('a wire of the big lines hangs too low');
+	if (roof < 4) throw new Error('a wire of the big lines hangs too near a roof');
 	if (over < 2) throw new Error('a wire of the big lines hangs too near another line');
 }

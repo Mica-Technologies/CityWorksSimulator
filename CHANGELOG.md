@@ -108,6 +108,7 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Power: on some of the tall steel poles the bucket never got up to the broken string, and the walk-through waited for it forever. Now it gets there.
 - After lightning, the walk-through let you leave without putting in the new surge protector. Now it has you fit it, and the call can't be closed without one.
 - A road sensor with a dead battery could be under a car that never left, because the signal couldn't see it. The walk-through now has you put that lane on recall while you work, and take it off again afterwards.
 - Mesa Quieta: a call about the battery backup was gone from your list after you closed the game. Now it's still there.

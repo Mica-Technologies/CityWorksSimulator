@@ -425,6 +425,16 @@ if (fs.existsSync(DPW)) {
 }
 // The big lines across the open land, before anything is built or grows there.
 const towers = layTowers({ cfg: MAP.power?.towers, half: HALF, net, lot, roadY, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) });
+// Nobody builds under them either. Plants may grow there: `free` gives it back before those come.
+const under = [];
+for (const [a, b, r] of towers?.strips || []) {
+	const d = sub(b, a), L = dot(d, d);
+	for (let j = oi(Math.min(a[1], b[1]) - r); j <= oi(Math.max(a[1], b[1]) + r); j++) for (let i = oi(Math.min(a[0], b[0]) - r); i <= oi(Math.max(a[0], b[0]) + r); i++) {
+		if (i < 0 || j < 0 || i >= NO || j >= NO || occ[j * NO + i]) continue;
+		const p = [(i + 0.5) * OS - HALF, (j + 0.5) * OS - HALF], t = clamp(dot(sub(p, a), d) / L, 0, 1);
+		if (dist(p, add(a, mul(d, t))) < r) { occ[j * NO + i] = 3; under.push(j * NO + i); }
+	}
+}
 if (MAP.lefts) {
 	const chosen = chooseLefts(net, roadY, MAP.lefts.protected, { rail: MAP.rail?.x });
 	if (process.argv.includes('--lefts')) for (const a of chosen) console.log(`    ${a.on ? 'protected ' : 'permissive'} ${a.district.padEnd(10)} ${String(a.points).padStart(3)}  ${a.name}: ${a.why.map((w) => w[1]).join('; ') || 'nothing speaks for it'}`);
@@ -1444,6 +1454,7 @@ waters?.draw({ chunkAt, solid, landY });
 put_by();
 
 // ================================================================ woods, then the ground itself
+for (const k of under) if (occ[k] === 3) occ[k] = 0;
 for (let j = 0; j < NC * 20; j++) for (let i = 0; i < NC * 20; i++) {
 	const x = -HALF + (i + 0.5) * 10 + (hash2(i, j, 1) - 0.5) * 8, z = -HALF + (j + 0.5) * 10 + (hash2(i, j, 2) - 0.5) * 8;
 	const D = districtAt([x, z]), wood = noise(x / 210, z / 210, 33);
@@ -1538,7 +1549,7 @@ if (grid && towers) {
 	const P = grid.data.poles, H = grid.data.high, top = (i) => [H.at[i * 6], H.at[i * 6 + 1] + 20, H.at[i * 6 + 2]], tops = [];
 	for (let i = 0; i < (H?.spans.length || 0); i += 2) tops.push([top(H.spans[i]), top(H.spans[i + 1])]);
 	for (let i = 0; i < P.length; i += 10) { const a = [P[i], P[i + 1] + 12.1, P[i + 2]], j = P[i + 9] * 10; tops.push([a, j >= 0 ? [P[j], P[j + 1] + 12.1, P[j + 2]] : a]); }
-	checkTowers(towers.data, { roadY, tops, log });
+	checkTowers(towers.data, { roadY, tops, log, roofs: function* () { for (const c of chunks.values()) for (let i = 0; i < c.boxes.length; i += 7) yield c.boxes.slice(i, i + 7); } });
 }
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
 if (banks) {
