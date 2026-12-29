@@ -45,6 +45,7 @@ var _spin_back := 0.0                # of the wheels that are drawn by themselve
 var _boom: Node3D
 var _cones: Node3D
 var mate_maker := Callable()                  # brings what works beside the truck, or sends it away: see Jobs.crane
+var mate_room := Callable()                   # and how much longer that would make their place, from where the truck stands now
 var mate := 0.0                               # how much longer it makes the place they take, ahead of the truck, or behind it below 0
 var zone_maker := Callable()                  # lays out a whole work zone instead of the row of cones, or returns null
 var _face := Vector3.FORWARD         # the way the bucket faces

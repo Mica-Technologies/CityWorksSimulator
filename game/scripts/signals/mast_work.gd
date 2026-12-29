@@ -310,10 +310,11 @@ static func corner(s: SignalSite, pi: int) -> String:
 	return "corner %d" % (masts(s).find(pi) + 1)
 
 
-## Whether a power line crosses within ten feet of where the crane swings a pole and its arm.
-static func wires(g: PowerGrid, p: Dictionary) -> bool:
+## The spans of power lines within ten feet of where the crane swings a pole and its arm: [pole, pole] of the power company.
+static func wires(g: PowerGrid, p: Dictionary) -> Array:
+	var out := []
 	if g == null:
-		return false
+		return out
 	var a := place(p)
 	var b := a + dir(p) * reach(p) * FT
 	var a2 := Vector2(a.x, a.z)
@@ -326,11 +327,13 @@ static func wires(g: PowerGrid, p: Dictionary) -> bool:
 			for i: int in g._poles_in.get(k, PackedInt32Array()):
 				var n := int(g.poles[i * PowerGrid.POLE + 9])
 				if n >= 0:
-					l.append([g.pole_at(i), g.pole_at(n)])
+					l.append([i, n])
 			for i: int in g._spans_in.get(k, PackedInt32Array()):
-				l.append([g.pole_at(g.spans[i * 2]), g.pole_at(g.spans[i * 2 + 1])])
+				l.append([g.spans[i * 2], g.spans[i * 2 + 1]])
 			for q: Array in l:
-				var near := Geometry2D.get_closest_points_between_segments(a2, b2, Vector2(q[0].x, q[0].z), Vector2(q[1].x, q[1].z))
+				var u := g.pole_at(q[0])
+				var w := g.pole_at(q[1])
+				var near := Geometry2D.get_closest_points_between_segments(a2, b2, Vector2(u.x, u.z), Vector2(w.x, w.z))
 				if near[0].distance_to(near[1]) < 10.0 * FT + 1.0:
-					return true
-	return false
+					out.append(q)
+	return out

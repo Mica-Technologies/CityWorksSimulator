@@ -8,7 +8,7 @@ const WIDE := 1.2
 const MID := 1.05                   # from the frame's own middle to the middle of the truck
 const HINGE := Vector3(0, 2.35, 0.15)
 const PART := 6.0                   # each of the three parts of the boom
-const HIGH := 9.5                   # the tip of the boom never comes lower
+const HIGH := 6.8                   # the tip of the boom never comes lower
 static var _c := {}
 
 var busy := false
@@ -137,7 +137,7 @@ func bed(side: float) -> Transform3D:
 ## Puts the hook there. The tip of the boom is straight above it.
 func point(p: Vector3) -> void:
 	hook = p
-	var tip := to_local(Vector3(p.x, maxf(p.y + 1.6, global_position.y + HIGH), p.z))
+	var tip := to_local(Vector3(p.x, maxf(p.y + 1.2, global_position.y + HIGH), p.z))
 	var from := _post.position
 	var to := tip - from
 	_post.rotation.y = atan2(-to.x, -to.z)
@@ -158,7 +158,7 @@ func carry(load_: Node3D, from: Transform3D, to: Transform3D, then: Callable) ->
 	add_child(load_)
 	load_.global_transform = from
 	var start := hook
-	var up := maxf(from.origin.y, to.origin.y) + 1.2
+	var up := maxf(from.origin.y, to.origin.y) + 0.5
 	var t := create_tween()
 	t.tween_method(func(f: float) -> void: point(start.lerp(from.origin, f)), 0.0, 1.0, 1.6)
 	t.tween_method(func(f: float) -> void:

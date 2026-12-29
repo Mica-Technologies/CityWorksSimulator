@@ -86,6 +86,15 @@ func _ready() -> void:
 			s.at = [from.x, s.get("up", 1.4), from.z]
 			s.look = [l.at.x, s.get("aim", 3.0), l.at.z]
 			print(s.name, "  ", l.d.name, "  ", l.d.kind, "  ", l.d.why)
+		if s.has("mast"):
+			# The corner of a mast arm: "eye" is meters along the arm, to its right and up from the new foundation, "aim" the same.
+			var g: SignalSite = _signal(s.of)
+			var p: Dictionary = g.d.poles[int(s.mast)]
+			var o := MastWork.place(p)
+			var b := Basis(MastWork.dir(p), Vector3.UP, MastWork.dir(p).cross(Vector3.UP))
+			for q: Array in [["at", s.eye], ["look", s.aim]]:
+				var v := o + b * Vector3(q[1][0], q[1][2], q[1][1])
+				s[q[0]] = [v.x, v.y - o.y, v.z]
 		if s.has("flasher"):
 			var g: Beacon = main.beacons.list[int(s.flasher)]
 			var ap: Dictionary = g.d.approaches[int(s.get("approach", 0))]
@@ -201,6 +210,38 @@ func _ready() -> void:
 			await get_tree().process_frame
 			await get_tree().process_frame
 			main.signals.finish()
+		if s.has("mast"):
+			# "stage" and "step" as in MastWork. With "lift" the crane has something in the air for so many seconds.
+			var g: SignalSite = _signal(s.of)
+			var pi := int(s.mast)
+			if GameState.truck == null:
+				# What lies on the ground asks it where that is.
+				GameState.truck = Truck.new()
+				GameState.truck.world = main.world
+			g.raising.clear()
+			g.crane = []
+			MastWork.apply(g)
+			g.masts = MastWork.blank(s.get("finish", "galv")) if s.has("stage") else {}
+			if s.has("stage"):
+				g.masts.stage = int(s.stage)
+			MastWork.surveying = -1 if s.has("stage") else g.id
+			if s.has("step"):
+				g.raising[pi] = MastWork.OLD if int(s.step) >= MastWork.OLD else int(s.step)
+				while MastWork.at(g, pi) < int(s.step) and int(s.step) >= MastWork.OLD:
+					MastWork.step(g, pi)
+			if s.has("crane"):
+				var o := MastWork.place(g.d.poles[pi])
+				var d := MastWork.dir(g.d.poles[pi])
+				var h := d.cross(Vector3.UP)
+				var c := o + d * float(s.crane[0]) + h * float(s.crane[1])
+				g.crane = [c.x, main.world.ground(c, o.y, o.y + 2.0), c.z, atan2(-h.x, -h.z)]
+			main.signals.rebuild(g)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			main.signals.finish()
+			if s.has("lift"):
+				MastView._lift(main.signals.views[g.id], pi, int(s.step), func() -> void: pass)
+				await get_tree().create_timer(float(s.lift)).timeout
 		if s.has("strips"):
 			var g: SignalSite = _signal(s.of)
 			g.strips.clear()

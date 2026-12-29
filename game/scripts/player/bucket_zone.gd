@@ -165,7 +165,11 @@ static func trial(t: Truck, at: Vector3, ahead: Vector3, high: Vector3) -> Strin
 	z.world = t.world
 	z.traffic = t.traffic
 	z._high = [high]
+	var mate := t.mate
+	if t.mate_room.is_valid():
+		t.mate = t.mate_room.call()
 	z._plan_it()
+	t.mate = mate
 	t.global_transform = was
 	var out := ""
 	for k: String in ["tight", "ahead", "flag", "turns"]:

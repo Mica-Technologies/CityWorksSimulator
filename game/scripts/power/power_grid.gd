@@ -821,6 +821,24 @@ func hooks(i: int, all_three: bool) -> Array:
 	return h.map(func(p: Vector3) -> Vector3: return on_pole(i, p))
 
 
+## The power wires between two poles, the high ones and the low: [from, to, how deep it hangs].
+func lines(a: int, b: int) -> Array:
+	var all_three := three(a) and three(b)
+	var p := hooks(a, all_three)
+	var q := hooks(b, all_three)
+	if all_three and pole_front(a).dot(pole_front(b)) < -0.3:
+		q.reverse()
+	var r := _rigs[_rig[a]]
+	var s := _rigs[_rig[b]]
+	var kind := "strand" if r.has("strand") and s.has("strand") else "hot"
+	var out := range(p.size()).map(func(i: int) -> Array: return [p[i], q[i], _deep(kind, p[i], q[i])])
+	for k: String in ["neutral", "house"]:
+		var u := on_pole(a, r[k])
+		var v := on_pole(b, s[k])
+		out.append([u, v, _deep("low", u, v)])
+	return out
+
+
 func _span(to: Strands, a: int, b: int, cuts: Dictionary, phone: bool, open: bool, low: bool, fine: bool) -> void:
 	# Which wire is down: "" is none, "all" is every one.
 	var down := str(cuts.get("%d-%d" % [a, b], ""))

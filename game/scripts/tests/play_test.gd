@@ -1202,6 +1202,15 @@ func _walk_masts() -> void:
 		if step.begins_with("Have the crane"):
 			did[step] = int(did.get(step, 0)) + 1
 			ok(not game.jobs.active.site.crane.is_empty(), "the crane stands there: %s" % step)
+			if GameState.args.has("pics") and step.begins_with("Have the crane hang"):
+				var cam := Camera3D.new()
+				game.main.add_child(cam)
+				cam.current = true
+				var mid: Vector3 = game.truck.global_position
+				cam.look_at_from_position(mid + game.truck.global_basis.x * -13.0 + Vector3(0, 13, 0) + game.truck.global_basis.z * 16.0, mid)
+				await pic("crane")
+				cam.queue_free()
+				game.player.cam.current = true
 		return false
 	await _follow("masts", "arm", true)
 	var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return not q.masts.is_empty())[0]
@@ -1212,6 +1221,47 @@ func _walk_masts() -> void:
 	ok(did.has("deeper") and MastWork.next(s) < 0 and n == 2 + MastWork.masts(s).size() and did.size() == 5, "all of them new after %d visits: %s" % [n, did])
 	ok(s.crane.is_empty() and s.raising.is_empty(), "and the crane has gone")
 	between = Callable()
+
+
+## Whether the crane finds room beside the bucket truck at every corner of some signals, with a way past them left for the cars.
+func _walk_cranes() -> void:
+	var list := game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("masts", q))
+	var n := int(GameState.args.get("sites", 4))
+	var ways := {}
+	var tight := 0
+	var corners := 0
+	for k in mini(n, list.size()):
+		var s: SignalSite = list[k * list.size() / n]
+		s.masts = MastWork.blank()
+		s.masts.stage = MastWork.POURED
+		for pi: int in MastWork.masts(s):
+			game.jobs.practice = true
+			game.jobs.take(game.jobs.make("masts", s))
+			await game.arrive(s, true)
+			await frames(20)
+			var foot := MastWork.place(s.d.poles[pi])
+			var spot := await BucketSpot.find(game.truck, foot, foot, get_tree())
+			ok(not spot.is_empty(), "%s, corner %d: there is a place for the truck" % [s.d.name, pi])
+			if spot.is_empty():
+				continue
+			game.truck.put(spot[0], spot[1])
+			await frames(20)
+			game.truck.set_cones(true)
+			var z := game.truck._cones as BucketZone
+			corners += 1
+			ok(not s.crane.is_empty(), "%s, corner %d: the crane has come" % [s.d.name, pi])
+			var how := " ".join(z.how.keys())
+			ways[how] = int(ways.get(how, 0)) + 1
+			if z.how.has("tight"):
+				tight += 1
+				print("  tight at %s, corner %d: %s, alone it is \"%s\"" % [s.d.name, pi, how, spot[2]])
+			game.truck.set_cones(false)
+			ok(s.crane.is_empty(), "and it goes with the cones")
+			MastWork.finish(s, pi, 0)
+			game.jobs.active = {}
+		MastWork.put_up(s, {})
+	print("  %d corners, %d tight: %s" % [corners, tight, ways])
+	ok(tight == 0 and corners > 0, "everywhere there is a way past them: %d of %d tight" % [tight, corners])
 
 
 func _obey(st: Dictionary) -> void:

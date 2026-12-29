@@ -183,10 +183,10 @@ static func measure(v: SiteView, u: Usable, pi: int) -> void:
 		if MastWork.surveying != s.id:
 			return
 		var g: PowerGrid = GameState.truck.world.grid if GameState.truck and GameState.truck.world else null
-		var near := MastWork.wires(g, p)
+		var near := not MastWork.wires(g, p).is_empty()
 		GameState.deed.emit("surveyed", s, pi)
 		GameState.toast.emit("%s The new arm has to be %s long.%s" % [["There's rust under the paint at the weld.", "A thin crack runs along the weld of the arm.", "The base plate is thin with rust."][(s.id + pi) % 3], feet(MastWork.reach(p)),
-			" Power lines pass within ten feet, so the crane crew needs somebody to watch them." if near else " Nothing hangs over it."], "warn" if near else "info")
+			" Power lines pass within ten feet. The power company will cover them before the crane comes." if near else " Nothing hangs over it."], "warn" if near else "info")
 
 
 static func feet(x: float) -> String:
@@ -356,6 +356,33 @@ static func _lift(v: SiteView, pi: int, st: int, then: Callable) -> void:
 	v.crane.carry(load_, down if new else up, up if new else down, then)
 
 
+## The covers the power company has put over its wires where the crane swings.
+static func _covers(v: SiteView, pi: int) -> void:
+	var g: PowerGrid = GameState.truck.world.grid if GameState.truck and GameState.truck.world else null
+	var p: Dictionary = v.site.d.poles[pi]
+	var mid := MastWork.place(p) + MastWork.dir(p) * 3.0
+	var kit := {}
+	for q: Array in MastWork.wires(g, p):
+		for w: Array in g.lines(q[0], q[1]):
+			# As much of it as is near: a sleeve for every five feet.
+			var n := maxi(2, int(w[0].distance_to(w[1]) / 1.5))
+			var pts := []
+			for i in n + 1:
+				var at := PowerGrid._hung(w[0], w[1], w[2], float(i) / n)
+				if Vector2(at.x - mid.x, at.z - mid.z).length() < 9.0:
+					pts.append(at)
+			if pts.size() > 1:
+				Hardware.tube(kit, "w_orange", pts, pts.map(func(_a: Vector3) -> float: return 0.045), 8)
+				for i in range(1, pts.size() - 1):
+					Hardware.tube(kit, "w_orange", [pts[i] - (pts[i + 1] - pts[i]).normalized() * 0.09, pts[i] + (pts[i + 1] - pts[i]).normalized() * 0.09], [0.062, 0.062], 8)
+	if kit.is_empty():
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = Hardware.commit(kit)
+	mi.visibility_range_end = 250.0
+	v.add_child(mi)
+
+
 static func _crane(v: SiteView) -> void:
 	var s := v.site
 	v.crane = CraneTruck.make(s.crane)
@@ -365,6 +392,7 @@ static func _crane(v: SiteView) -> void:
 		pi = k
 	if pi < 0:
 		return
+	_covers(v, pi)
 	var st := MastWork.at(s, pi)
 	for q: Array in [["bed_pole", false, true, st < MastWork.STOOD], ["bed_arm", true, true, st < MastWork.HUNG], ["old_pole", false, false, st >= MastWork.BARE], ["old_arm", true, false, st >= MastWork.NO_ARM]]:
 		if q[3]:

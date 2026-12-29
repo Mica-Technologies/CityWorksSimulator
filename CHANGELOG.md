@@ -51,6 +51,9 @@ What has landed since the fourth pre-release.
   down what hangs there and order the set, with the color and backplates you choose. Then change one approach at a time, walk
   signals too. Each new head goes up beside the old one and has to show the same before the old one comes down, so the signal
   runs the whole time. It looks new from then on
+- **New mast arms:** the longest work order for a signal technician, for old signals with rust at their welds. Measure the arms,
+  mark the new foundations and order the set, check the holes before the concrete goes in, and then change one corner a visit
+  with a crane truck and its crew. The new poles stay for good, and other players see them too
 - **LEDs that fail in part:** a signal light can lose some of its LEDs and stay on, with a dark patch, a bite out of the rim or
   whole rows missing. The cabinet doesn't notice, but drivers do. It starts small and grows over days, so you may spot it on
   an inspection before anybody calls

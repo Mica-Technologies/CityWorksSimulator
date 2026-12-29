@@ -855,22 +855,35 @@ func crane(truck: Truck, on: bool) -> float:
 		return 0.0
 	var had: bool = not s.crane.is_empty()
 	s.crane = []
-	var out := 0.0
-	if on and truck.can_reach(MastWork.place(s.d.poles[active.info.corner])):
-		var h := -truck.global_basis.z
-		h.y = 0.0
-		h = h.normalized()
-		var way := -1.0 if h.dot(s.at - truck.global_position) > 0.0 else 1.0
-		for side: float in [way, -way]:
-			var at := truck.global_position + h * side * (truck.half_long() + 1.0 + CraneTruck.LONG / 2.0)
-			if BucketSpot._fits(truck, at + h * 1.2, h) and BucketSpot._fits(truck, at - h * 1.2, h) or side == -way:
-				at.y = truck.world.ground(at, at.y, at.y + 2.5)
-				s.crane = [at.x, at.y, at.z, atan2(-h.x, -h.z)]
-				out = side * (1.0 + CraneTruck.LONG)
-				break
+	var out := crane_room(truck) if on else 0.0
+	if out != 0.0:
+		var h := _nose(truck)
+		var at := truck.global_position + h * signf(out) * (truck.half_long() + 1.0 + CraneTruck.LONG / 2.0)
+		at.y = truck.world.ground(at, at.y, at.y + 2.5)
+		s.crane = [at.x, at.y, at.z, atan2(-h.x, -h.z)]
 	if had or not s.crane.is_empty():
 		GameState.remake.emit(s)
 	return out
+
+
+static func _nose(truck: Truck) -> Vector3:
+	return ((-truck.global_basis.z) * Vector3(1, 0, 1)).normalized()
+
+
+## The same from where the truck stands now, with nothing done about it. The crane is not needed once the arm is up.
+func crane_room(truck: Truck) -> float:
+	if active.get("kind", "") != "masts" or not active.info.has("corner"):
+		return 0.0
+	var s: SignalSite = active.site
+	if MastWork.at(s, active.info.corner) >= MastWork.HUNG or not truck.can_reach(MastWork.place(s.d.poles[active.info.corner])):
+		return 0.0
+	var h := _nose(truck)
+	var way := -1.0 if h.dot(s.at - truck.global_position) > 0.0 else 1.0
+	for side: float in [way, -way]:
+		var at := truck.global_position + h * side * (truck.half_long() + 1.0 + CraneTruck.LONG / 2.0)
+		if BucketSpot._fits(truck, at + h * 1.2, h) and BucketSpot._fits(truck, at - h * 1.2, h):
+			return side * (1.0 + CraneTruck.LONG)
+	return way * (1.0 + CraneTruck.LONG)
 
 
 ## The heads for this visit go from the yard onto the truck. `sent`: somebody else drives them out, which takes a while.

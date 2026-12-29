@@ -138,6 +138,15 @@ shop asks for one in its seventh word: `head:ball3:black:none:cut::grooved`. Dul
 paint is in `paint_wear.gdshaderinc`, by the color of the corners, for the three shaders of housings. What is drawn while
 a kit has `Hardware.COAT` is that old. Paint goes from edges, seams and tops first and stays on the faces.
 
+**New mast arms.** `MastWork` keeps what lasts in `SignalSite.masts` and how far a visit is in `raising`, `MastView` draws all
+of it from those two, and `CraneTruck` is part of the signal's view, so other players see it. A new pole stands 1.2 m behind
+the old one on a foundation of its own, and its arm is longer by as much: every head, sign and sensor stays where the plan has
+it, and nothing the map build checked changes. `MastWork.apply` moves the poles in the plan of the signal and can put them back
+to the last digit, for another career. `place` is where the new one goes and `was` where the old one stood: whoever looks a pole
+up by its place should do it when it is needed, and not once at the start. While an arm is down its approach reads as a flashing
+red (`stops`), and STOP signs stand there. A visit that is given up goes back to the old pole. The cones go round the bucket
+truck and the crane together: `Truck.mate` is how much longer that makes them.
+
 **Wind.** Heads on a span wire, their hangers, plates and lenses, the wire and the tether swing in the vertex shader
 (`wind.gdshaderinc`), and no script moves any of them. `SiteView._spans` stamps each corner with where it hangs, the length
 of its pendulum and its place in the swing (`Wind.hung`, `Wind.strung`), and joins it all into one mesh for each wire, so it
