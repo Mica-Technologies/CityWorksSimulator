@@ -205,6 +205,8 @@ static func kinds() -> Dictionary:
 		return _all
 	if _more.is_empty():
 		_more = _all.merged(SignalGear.KINDS)
+		# There every backplate came with its border.
+		_more.erase("borders")
 	return _more
 
 
