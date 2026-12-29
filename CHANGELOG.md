@@ -21,6 +21,15 @@ What has landed since the fourth pre-release.
   you get another one
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
+### Better
+
+- **Street signs and road paint:** they light up in your headlights now, the way real ones do, and in the beam of your
+  flashlight. In the dark with no light on them they stay dark. Signs used to glow a little on their own
+- **Streets and houses:** utility poles and benches have wood grain, street light poles and sign posts look like galvanized
+  steel, and shingle roofs have shingles
+- **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
+  like real block, and vinyl floors have flecks and a worn wax finish
+
 ### Fixed
 
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait

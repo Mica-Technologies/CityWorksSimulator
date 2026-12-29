@@ -1,0 +1,6 @@
+[
+	{"name": "mesa_shingles_day", "at": [-3127, 1.7, 1284], "look": [-3112, 3.5, 1290], "hour": 10, "run": 4},
+	{"name": "mesa_steel_roof_day", "at": [-568, 1.7, -4848], "look": [-551, 3, -4856], "hour": 15, "run": 4},
+	{"name": "mesa_stop_sign_headlights", "at": [-2925, 1.9, 3719.2], "look": [-2909, 2.0, 3719.7], "hour": 23, "run": 4, "fov": 45, "beam": true},
+	{"name": "mesa_shelter_day", "at": [-2460, 1.7, 2175], "look": [-2453, 1.2, 2180.5], "hour": 14, "run": 4}
+]

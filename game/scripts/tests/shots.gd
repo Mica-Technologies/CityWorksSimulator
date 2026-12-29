@@ -2,6 +2,7 @@ extends Node
 ## Takes pictures for checking the look of things: --shot=<file.json>, a list of
 ## {name, at: [x, up, z] (up above the ground), look: [x, up, z], hour, weather, fov}.
 ## "through": "car" or "bike" has one on its way through the junction it looks at.
+## "beam": the two headlights of a truck in whose seat the camera is, for what sends light back.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
 
@@ -110,6 +111,16 @@ func _ready() -> void:
 			to = c.to_global(c._p(s.to[0], s.to[1], s.to[2]))
 		if at.distance_to(to) > 0.01:
 			cam.look_at_from_position(at, to)
+		for l: Node in cam.get_children():
+			l.queue_free()
+		for x: float in ([-0.75, 0.75] if s.get("beam", false) else []):
+			var l := SpotLight3D.new()
+			l.position = Vector3(x, -0.95, -1.6)
+			l.spot_range = 60.0
+			l.spot_angle = 32.0
+			l.light_energy = 12.0
+			l.light_color = Color(1.0, 0.95, 0.87)
+			cam.add_child(l)
 		if int(s.get("at_phase", 0)) > 0:
 			var g: SignalSite = _signal(s.site)
 			for i in 3000:
