@@ -100,6 +100,9 @@ What has landed since the fourth pre-release.
 - **Streets and houses:** utility poles and benches have wood grain, street light poles and sign posts look like galvanized
   steel, and shingle roofs have shingles. Houses in Merrimack had their roofs on inside out, so you saw the gray underside from
   above
+- **Power lines:** poles, crossarms, insulators and transformers look like the ones on a real street, no two poles quite alike:
+  gray and weathered in Merrimack, dark brown in Mesa Quieta. The wires sag, meet their insulators and no longer run through
+  signals and trees
 - **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
   like real block, and vinyl floors have flecks and a worn wax finish
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
@@ -119,6 +122,9 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Mesa Quieta: a few parked cars and driveways next to gas stations were half buried, and some ONE WAY signs were hidden behind a
+  wall or a building until you were almost there. Walls are low at those corners now.
+- Merrimack: some crosswalk signals hung out over the edge of the street, where a truck would have clipped them.
 - After lightning, the walk-through let you leave without putting in the new surge protector. Now it has you fit it, and the call can't be closed without one.
 - A road sensor with a dead battery could be under a car that never left, because the signal couldn't see it. The walk-through now has you put that lane on recall while you work, and take it off again afterwards.
 - When a flash transfer relay failed, the conflict monitor could also name a flashing arrow that was only between two flashes.

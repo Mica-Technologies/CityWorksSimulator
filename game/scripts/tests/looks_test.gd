@@ -1086,6 +1086,28 @@ func _far_trees(world: World) -> void:
 				off = o
 		gaps += int(off == null or off.visibility_range_begin >= m.visibility_range_end)
 	check(seen > 20 and early == 0 and wide > seen / 2 and gaps == 0, "no tree near by loses its leaves: %d groups, %d too early, %d reach out, %d with a gap" % [seen, early, wide, gaps])
+	# Several kinds of pole share one simpler model far off: the right one of them goes when a pole is taken away, and comes back.
+	# With no window the engine keeps no places of a batch: there only the numbers are looked at.
+	var drawn := DisplayServer.get_name() != "headless"
+	var shared := 0
+	var wrong := 0
+	for m: MultiMeshInstance3D in world.find_children("pole_*", "MultiMeshInstance3D", true, false):
+		if shared >= 12 or int(m.get_meta("first", 0)) == 0:
+			continue
+		shared += 1
+		var data: PackedFloat32Array = m.get_meta("data")
+		var all: MultiMesh = m.get_meta("far")
+		var n := int(m.get_meta("first"))
+		wrong += int((all.get_meta("data") as PackedFloat32Array).slice(n * 16, n * 16 + data.size()) != data)
+		if drawn:
+			var at := Vector3(data[3], data[7], data[11])
+			var low := func() -> int: return range(all.instance_count).filter(func(i: int) -> bool: return all.get_instance_transform(i).basis.get_scale().x < 0.01).size()
+			var before: int = low.call()
+			World._hide(m, at, false)
+			wrong += int(all.get_instance_transform(n).basis.get_scale().x > 0.01 or low.call() != before + 1)
+			World._hide(m, at, true)
+			wrong += int(low.call() != before)
+	check(shared > 0 and wrong == 0, "a pole that is taken away goes from far off too: %d looked at, %d wrong" % [shared, wrong])
 
 
 ## The medium-duty cab that several of the city's trucks can stand on: its size, its cost, and that a road truck takes it.

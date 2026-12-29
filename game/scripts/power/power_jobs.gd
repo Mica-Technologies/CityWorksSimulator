@@ -220,7 +220,8 @@ func sec_at(pole: int) -> int:
 	return g.pole_sec(pole)
 
 
-## A span of a part of the line to break: [pole, next pole], away from its first pole.
+## A span of a part of the line to break: [pole, next pole], away from its first pole. The first one holds its wires in the
+## plain way, on an arm or on its top, which is what the work on them is made for.
 func _span_of(s: int) -> Array:
 	var from := g.pole_at(int(g.secs[s].pole))
 	var list := []
@@ -228,7 +229,7 @@ func _span_of(s: int) -> Array:
 		for z in range(-2, 3):
 			for i: int in g._poles_in.get(g.key(from) + Vector2i(x, z), PackedInt32Array()):
 				var n := int(g.poles[i * PowerGrid.POLE + 9])
-				if g.pole_sec(i) == s and n >= 0 and g.pole_sec(n) == s and g.role(i) == 0 and g.pole_at(i).distance_to(from) > 50.0 and g.pole_at(i).distance_to(g.pole_at(n)) > 24.0 and _pole_curb(i) and _curb(g.pole_at(i).lerp(g.pole_at(n), 0.18), int(g.poles[i * PowerGrid.POLE + 5])):
+				if g.held(i) in ["arm", "single"] and g.pole_sec(i) == s and n >= 0 and g.pole_sec(n) == s and g.role(i) == 0 and g.pole_at(i).distance_to(from) > 50.0 and g.pole_at(i).distance_to(g.pole_at(n)) > 24.0 and _pole_curb(i) and _curb(g.pole_at(i).lerp(g.pole_at(n), 0.18), int(g.poles[i * PowerGrid.POLE + 5])):
 					list.append([i, n])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return g.pole_at(a[0]).distance_to(from) < g.pole_at(b[0]).distance_to(from))
 	return list[0] if not list.is_empty() else []
@@ -942,7 +943,7 @@ func _build_wire_down(j: Dictionary) -> void:
 	var end := t.ground(g.pole_at(a) + way * 0.30 + out * 3.4 + Vector3(0, 0.4, 0))
 	var end2 := t.ground(g.pole_at(a) + way * 0.55 + out * 1.0 + Vector3(0, 0.4, 0))
 	t.piece("fallen", func(k: Dictionary) -> void:
-		for q: Array in [[g.on_pole(a, Vector3(0, 11.98, -0.13)), end, 0.16], [g.on_pole(b, Vector3(0, 11.98, -0.13)), end2, 0.3]]:
+		for q: Array in [[g.on_pole(a, Vector3(0, 11.98, -0.13)), end, 0.16], [g.hooks(b, false)[0], end2, 0.3]]:
 			var pts := []
 			var r := []
 			var p: Vector3 = q[0]
@@ -1072,13 +1073,13 @@ func _build_pole_hit(j: Dictionary) -> void:
 	# The wires, from the poles on both sides to the top that hangs in them.
 	var lean := Basis(Vector3(0, 0, 1), -0.42) * Basis(Vector3(1, 0, 0), -0.12)
 	var foot := Vector3(0.45, 0.55, -0.1)
-	j.hang = _by(f, foot + lean * Vector3(-0.45, 9.7, -0.1))
+	j.hang = _by(f, foot + lean * Vector3(-0.17, 9.7, -0.45))
 	t.piece("slack", func(k: Dictionary) -> void:
 		for q: String in _spans_at(j.pole):
 			var ends := q.split("-")
 			var o := int(ends[0]) if int(ends[1]) == j.pole else int(ends[1])
 			var far := g.hooks(o, g.three(o))
-			var near := [-1.1, -0.45, 1.1].map(func(x: float) -> Vector3: return f * (foot + lean * Vector3(x, 10.05, -0.1)))
+			var near := [-1.1, -0.45, 1.1].map(func(z: float) -> Vector3: return f * (foot + lean * Vector3(-0.17, 10.05, z)))
 			if g.pole_front(o).dot(g.pole_front(j.pole)) < -0.3:
 				far.reverse()
 			for n in far.size():
@@ -1097,7 +1098,7 @@ func _build_pole_hit(j: Dictionary) -> void:
 	t.thing("people", "Sidewalk", _by(j.barrier, Vector3(0, 0.7, 0)), Vector3(1.0, 1.2, 0.8), false, {"arm": 3.2})
 	t.thing("line", "Wires", j.hang, Vector3(1.8, 0.7, 0.6), true, {"arm": 3.8})
 	t.thing("stump", "Foot of the pole", _by(f, Vector3(0, 0.75, 0)), Vector3(0.45, 1.3, 0.45))
-	t.thing("top", "Crossarm", _by(f, Vector3(0, 10.9, -0.1)), Vector3(2.4, 0.5, 0.3), true)
+	t.thing("top", "Crossarm", _by(f, Vector3(-0.1, 10.9, 0)), Vector3(0.3, 0.5, 2.4), true)
 	(t.things.top as Usable).collision_layer = 0
 	t.act_of("set").fx = func() -> void:
 		_stand(j, true)

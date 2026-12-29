@@ -274,6 +274,7 @@ school('a beacon with 10 in lenses', 'must', '4S.01', (t) => { t.zones[0].ways[0
 school('a beacon in its sign', 'must', '4S.01', (t) => { for (const h of t.zones[0].ways[0].begin.beacon.heads) h[1] = 3; });
 school('a beacon 4 in over its sign', 'should', '4S.01', (t) => { for (const h of t.zones[0].ways[0].begin.beacon.heads) h[1] -= 0.2; });
 school('a beacon 6 ft up', 'must', '4D.09', (t) => { t.zones[0].ways[0].begin.beacon.heads[0][1] = 2; });
+school('a beacon over the curb', 'should', '4D.10', (t) => { t.zones[0].ways[0].begin.beacon.clear = 0.25; });
 school('two beacons that flash at once', 'must', '4S.04', (t) => { t.zones[0].ways[0].begin.beacon.turns = false; });
 school('SCHOOL in yellow, outside California', 'must', '3B.20', (t) => { t.zones[0].ways[0].word.mat = 'paint_yellow'; });
 school('SCHOOL in letters of 5 ft', 'should', '3B.20', (t) => { t.zones[0].ways[0].word.tall = 5 * FT; });
@@ -292,14 +293,19 @@ schoolCa('one whose sign has no plaque', 'must', 'CA 7B.02', (t) => takeOff(t, '
 // The signs of streets with a median, on the test district's own streets.
 const { buildNetwork } = await import('./network.mjs');
 const { default: SW } = await import('./maps/southwest_test.mjs');
-const wide = () => {
+const wide = (open) => {
 	const net = buildNetwork({ ...SW.makePlan(SW.seed), bikes: SW.bikes, pack: SW.pack }), taken = [];
-	return { net, crossings: [], signs: signs.plan({ net, crossings: [], roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) }) };
+	return { net, crossings: [], signs: signs.plan({ net, crossings: [], roadY: () => 0, isBridge: () => false, KERB: 0.15, open, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) }) };
 };
 const median = (what, level, rule, change) => { const t = wide(); change(t); expect(what, signs.check(t).filter((f) => /^2[ABC]/.test(f.rule)), level, rule); };
 const first = (t, test) => { const q = t.signs.find(test); if (!q) throw new Error('the test district has no such sign'); return q; };
 const without = (t, test) => { t.signs.splice(t.signs.indexOf(first(t, test)), 1); };
 expect('good streets with a median', signs.check(wide()).filter((f) => f.level === 'must'));
+{
+	// Houses that hide every place on the divided street itself: the near ones then stand on the street that comes up to it.
+	const near = (t) => t.signs.filter((q) => q.code.startsWith('R6-1') && q.corner === 'near'), t = wide((q) => q.corner !== 'near' || q.e === q.toward.e), moved = near(t).filter((q) => q.e === q.toward.e).length;
+	expect('one-way signs moved out from behind a house', [...signs.check(t).filter((f) => f.level === 'must'), ...(moved && near(t).length === near(wide()).length ? [] : [{ level: 'must', rule: '2B.49', text: `${moved} moved of ${near(t).length}` }])]);
+}
 median('a crossing that tells nobody which way', 'must', '2B.49', (t) => without(t, (q) => q.code.startsWith('R6-1') && q.corner === 'near'));
 median('a one-way sign that points the wrong way', 'must', '2B.49', (t) => { first(t, (q) => q.code.startsWith('R6-1') && q.corner === 'far').dir *= -1; });
 median('a one-way sign for one lane before two', 'must', '2B.03', (t) => { first(t, (q) => q.code === 'R6-1 48').w = 36 * 0.0254; });

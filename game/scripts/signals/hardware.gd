@@ -95,7 +95,8 @@ static func mat(key: String) -> Material:
 		"w_red": m.albedo_color = Color(0.62, 0.02, 0.02); m.roughness = 0.5
 		"leaf": m.albedo_color = Color(0.075, 0.135, 0.03); m.roughness = 0.8
 		"w_brown": m.albedo_color = Color(0.20, 0.10, 0.065); m.roughness = 0.35
-		"pole": m.albedo_color = Color(0.225, 0.18, 0.14); m.roughness = 0.95
+		"pole": m.albedo_color = Color(0.52, 0.485, 0.45); m.roughness = 0.95        # gray with age, like the ones that stand
+		"pole_dark": m.albedo_color = Color(0.385, 0.315, 0.27); m.roughness = 0.95
 		"w_orange": m.albedo_color = Color(0.85, 0.27, 0.01); m.roughness = 0.5
 		"w_green": m.albedo_color = Color(0.01, 0.32, 0.08); m.roughness = 0.5
 		"w_white": m.albedo_color = Color(0.8, 0.8, 0.78); m.roughness = 0.5

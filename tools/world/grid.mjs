@@ -204,18 +204,7 @@ export function buildGrid({ net, yards, chains, lamps, houses, buildings, premis
 		return { p, y: l.y + l.up, f: l.f, foot: l.y, t: ['wood', 'cobra', 'acorn'].indexOf(l.t), head, e: l.e, tx: t < 0 ? nearest(l.p, 1500) : t };
 	});
 	// ------------------------------------------------ put it all on the map
-	for (const p of poles) {
-		const three = secs[p.sec].kind !== 'tap';
-		put(three ? 'pole_utility' : 'pole_single', p.p, p.y, p.f);
-		const has = (n) => p.role & ROLE[n];
-		if (has('tx')) put(tx[p.tx].kva > 60 ? 'line_tx_big' : 'line_tx', p.p, p.y, p.f);
-		if (has('light')) put('line_arm', p.p, p.y, p.f);
-		if (has('fuse')) put('line_fuse', p.p, p.y, p.f);
-		if (has('recloser')) put('line_recloser', p.p, p.y, p.f);
-		if (has('tie')) put('line_tie', p.p, p.y, p.f);
-		if (has('riser')) put('line_riser', p.p, p.y, p.f);
-		if (has('cap')) put('line_cap', p.p, p.y, p.f);
-	}
+	// The poles are dressed when it is known which of them carry a high line as well: see poles.mjs.
 	for (const t of tx) if (t.kind === 1) put(t.kva > 160 ? 'pad_three' : 'pad_one', t.p, t.y, t.f); else if (t.kind === 2) put('vault_grate', t.p, t.y, t.f);
 	const sig = signals.map((s) => nearest([s.cabinet.p[0], s.cabinet.p[2]], 900));
 	log(`grid: ${yards.length} substations, ${feeders.length} feeders, ${secs.filter((s) => s.kind === 'recloser').length} reclosers, ${secs.filter((s) => s.kind === 'tap').length} taps, ${ties.length} ties, ${poles.length} poles, ${tx.length} transformers (${[0, 1, 2].map((k) => tx.filter((t) => t.kind === k).length)}), ${lights.length} lights, ${tx.reduce((a, t) => a + t.n, 0)} customers`);

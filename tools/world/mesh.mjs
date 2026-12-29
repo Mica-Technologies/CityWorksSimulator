@@ -34,10 +34,11 @@ export function faceNormal(a, b, c, d) {
 
 /**
  * What a color stands for, where it is more than paint: the game's flat.gdshader reads it off the roughness, which this is
- * added to. 8 bare galvanized steel, 10 weathered wood with its grain upright, 12 the same lying along x, 14 shingles.
+ * added to. 8 bare galvanized steel, 10 weathered wood with its grain upright, 12 the same lying along x, 14 shingles, 16 paint that
+ * rust runs down, 18 wood lying along z.
  */
 export const made = (color, of) => Object.assign([...color], { made: of });
-export const STEEL = 8, WOOD_UP = 10, WOOD_LYING = 12, SHINGLES = 14;
+export const STEEL = 8, WOOD_UP = 10, WOOD_LYING = 12, SHINGLES = 14, OLD_PAINT = 16, WOOD_ACROSS = 18;
 
 /** Surfaces by material name. */
 export class Kit {
