@@ -355,7 +355,9 @@ the dust on its insulator, and a foil balloon in the wires (`game/scripts/power/
 transformer is told as the heat's doing there. Squirrels and limbs still happen.
 
 `water: { hydrants: 'wet' }` is for places where it never freezes: the hydrants stand full of water, with a valve at each
-outlet, and the work on them differs (`game/scripts/water/wet_hydrants.gd`). Left out, they are the dry kind. The meters lie
+outlet, and the work on them differs (`game/scripts/water/wet_hydrants.gd`). The build then also notes where the blue marker
+in the road goes, which a map from before does without. Left out, they are the dry kind. Either way the map only says where
+hydrants stand: the game makes their shapes, and works out their colors (`game/scripts/world/hydrants.gd`). The meters lie
 in shallow boxes behind the curb there, and two more jobs come with it: a valve that sand has seized, and a meter box that a
 truck has crushed (`game/scripts/water/street_boxes.gd`).
 

@@ -23,6 +23,9 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Hydrants:** they look like the real thing now, with bolts, chains, rust and faded paint, red in Merrimack and yellow in Mesa
+  Quieta. The color of the top and the caps shows how much water each one can give, and a flow test agrees with it. The gauge,
+  the diffuser, the wrench and the hose coupling are there to see while you work
 - **Real sounds:** engines, air brakes, skids, crashes, breaking glass, footsteps, vehicle doors, the saw, the leaf blower, the
   trash compactor, water, thunder and rain are real recordings now. Cab doors shut with a thump when you get in or out. The
   people who recorded them are named under Credits
@@ -77,6 +80,7 @@ What has landed since the fourth pre-release.
 ### Fixed
 
 - Police: skipping the drive to a crash at a wide intersection could leave you just out of reach of the scene, and you were told to drive there over and over.
+- Police: when a crash or a broken-down car was just around the corner from your parked car, you were never told to bring the car over, and the job got stuck.
 - In Mesa Quieta, many of the signals on the side of a mast were dark to drivers because two of them stood in the same spot,
   back to back. Now they hang clear of each other, and every light can be seen.
 - On Windows, the game could wait for ever for a Discord that did not answer, and your status never showed. Now it tries again, and Settings, Game says whether it is connected.
@@ -94,6 +98,14 @@ What has landed since the fourth pre-release.
   Before, they stood with their feet over the curb or in the way
 - A sidewalk job never picks a side of the street that has no sidewalk
 - A crash of your own shows one message, not "You hit something" as well
+- A car that turns across a bike lane goes as soon as the rider is out of its way. Before, it waited until they were all the
+  way over, however wide the street was. A bus or a truck, which cuts the corner, leaves them more room
+- People on bicycles get going from a stop quicker, slow down only for the bend itself when they turn, and no longer brake for
+  cars and riders beside them in a junction. They see a line of stopped cars sooner. Two who wait halfway through a left turn stand side by side, clear of the cars that turn behind them
+- Cars that turn wait for a player on a bicycle who gets to their way before they are over it. Before, they looked three seconds
+  ahead at most, and not at all after a long red light
+- A driver who has waited to turn left no longer runs the red light at the next signal. Nobody changes into a turn lane too
+  fast to slow down for the turn, or stays out in the other lane for a second bicycle when somebody is coming
 
 ## Fourth pre-release, on the way to 0.1.0
 

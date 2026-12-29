@@ -46,7 +46,7 @@ func _init() -> void:
 		["Fixing a break", "Shut it off, pump the hole dry, clean the pipe and swab the clamp with chlorine. Tighten the clamp from the middle out. Open one valve a little and let the air out at a hydrant, then open both fully and flush until the water runs clear."],
 		["Pressure", "A gauge on a closed hydrant reads the static pressure: 0.433 psi for each foot of water above it. With a hydrant running next door it reads the residual. Don't let it fall below 20 psi, or dirty water can get pulled in through every small leak."],
 		["Hydrants", "A dry-barrel hydrant keeps its valve below the frost line, and the barrel drains when it's shut. That's why knocking one over with a car doesn't always bring up water. Open it all the way or not at all: half open, it washes out the ground through the drain. Put a diffuser on before you flush, and close it slowly."],
-		["Hydrant colors", "The color of the top tells you what a hydrant gives at 20 psi. Light blue: 1,500 gallons a minute or more. Green: 1,000 or more. Orange: 500 or more. Red: less."],
+		["Hydrant colors", "The barrel is the same color all over the city. The top and the caps tell you how much water a hydrant can give while the main still holds 20 psi. Light blue: 1,500 gallons a minute or more. Green: 1,000 or more. Orange: 500 or more. Red: less. Purple would be reclaimed water, and nobody drinks that.\nThe color is only as good as the last flow test. Open the next hydrant, read the drop on this one, and paint what you find."],
 		["Finding a leak", "Water escaping under pressure hisses, and the pipe carries the sound. Listen at the hydrants and valves first, then along the pavement between the two loudest. Dig where it's loudest."],
 		["No water in one house", "Check the street first: a hydrant with no pressure means the main is off, and it isn't the house at all. Then check the meter pit. Pressure before the meter but none after it means the meter. None before it means the curb valve."],
 		["Sewers", "A sewer runs by gravity and is never quite full. When it backs up, open the manholes one by one going downhill. The blockage is between the last full one and the first dry one. Work from the dry one, up the pipe. Test the air before you lean over: sewer gas kills."],
@@ -185,6 +185,9 @@ func _find_place(j: Dictionary) -> void:
 		var hy := net.nearest_hydrants(p, net.along(p, s)[0], 2)
 		if hy.is_empty() or kind in ["flow_test", "valve_part"] and (hy.size() < 2 or int(net.hydrants[hy[1]][5]) != p) or int(net.hydrants[hy[0]][5]) != p:
 			continue
+		if kind == "flow_test":
+			# The same pair that its color goes by.
+			hy = [hy[0], net.partner(hy[0])]
 		if kind == "sewer":
 			var c := net.covers_of(p).filter(func(x: Array) -> bool: return float(x[4]) > float(q.lo) + 45.0 and float(x[4]) < float(q.hi) - 45.0)
 			if c.is_empty():
@@ -274,8 +277,10 @@ func _build() -> void:
 			i.at = net.hydrant_at(h)
 			_hide("hydrant", i.at)
 			_gush("gush", i.at)
-			var down := MeshInstance3D.new()
-			down.mesh = game.main.world._prefabs.hydrant
+			var torn := MeshInstance3D.new()
+			torn.mesh = HydrantGear.torn()
+			_stand("torn", torn, i.at)
+			var down: MultiMeshInstance3D = game.main.world.hydrants.one(h, Hydrants.FRONT_OFF)
 			_stand("fallen", down, i.at + Vector3(net.hydrants[h][3], 0.12, net.hydrants[h][4]) * -0.9)
 			down.rotation = Vector3(0.2, 0.7, PI / 2 - 0.1)
 			_use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return ("Put in new bolts and stand it up" if wet else "Install the breakaway kit and stand it up") if Kit.has("flange_kit") else ("Needs break-off bolts and a gasket from the truck" if wet else "Needs a hydrant breakaway kit from the truck"), 2.5)
@@ -284,14 +289,6 @@ func _build() -> void:
 		"prv_high", "prv_low": ZoneValves.build(self)
 		"cross_check": PurplePipe.build(self)
 		"valve_frozen", "meter_box": StreetBoxes.build(self)
-		"flow_test":
-			var ring := MeshInstance3D.new()
-			var m := TorusMesh.new()
-			m.inner_radius = 0.075
-			m.outer_radius = 0.125
-			ring.mesh = m
-			ring.visible = false
-			_stand("ring", ring, net.hydrant_at(i.hyd[0]) + Vector3(0, 0.66, 0))
 
 
 func _gush(name_: String, at: Vector3) -> Gush:
@@ -464,24 +461,12 @@ func _service() -> void:
 	i.at = pit
 	i.curb = 0.0 if active.kind == "curb_shut" else 1.0
 	i.meter = "stuck" if active.kind == "meter_stuck" else "good"
-	for t: Array in [["lid", pit, 0.26, Color(0.05, 0.05, 0.055)], ["curb", curb, 0.075, Color(0.12, 0.2, 0.3)]]:
+	for t: Array in [["lid", pit, HydrantGear.box_lid() if wet else HydrantGear.pit_lid()], ["curb", curb, HydrantGear.curb_lid()]]:
 		var m := MeshInstance3D.new()
-		var c := CylinderMesh.new()
-		c.top_radius = t[2]
-		c.bottom_radius = t[2]
-		c.height = 0.03
-		m.mesh = c
+		m.mesh = t[2]
 		if wet and t[0] == "lid":
 			# Where it never freezes it is a shallow box with a lid as long as an arm.
-			var b := BoxMesh.new()
-			b.size = Vector3(0.52, 0.03, 0.36)
-			m.mesh = b
 			m.basis = Basis.looking_at(r, Vector3.UP)
-		var a := StandardMaterial3D.new()
-		a.albedo_color = t[3]
-		a.roughness = 0.55
-		a.metallic = 0.4
-		m.material_override = a
 		_stand(t[0], m, t[1] + Vector3(0, 0.012, 0))
 	_use("meter", pit + Vector3(0, 0.1, 0), Vector3(0.6, 0.35, 0.6), _meter_label, _meter_use, _meter_hint, _meter_swap, func() -> String:
 		if not i.step.has("lid"):
@@ -588,7 +573,7 @@ func _fit_flange() -> void:
 
 func _stand_up() -> void:
 	_unhide()
-	for k: String in ["fallen", "hydrant"]:
+	for k: String in ["fallen", "torn", "hydrant"]:
 		things[k].queue_free()
 		things.erase(k)
 
@@ -866,6 +851,8 @@ func _work(delta: float) -> void:
 	if Kit.tool != "keys":
 		return
 	var quick := Input.is_action_pressed("run")
+	if key[0] in ["v", "g", "c", "x"] and game.main.world.hydrants:
+		game.main.world.hydrants.gear.turn_key(u.global_position - Vector3(0, 0.06, 0), delta * (7.5 if quick else 3.4) * float(dir.get(key, 1.0)))
 	if key[0] == "x":
 		StreetBoxes.turning(self, key, delta, quick)
 		return
@@ -959,6 +946,7 @@ func _run_water(delta: float) -> void:
 		if g.power <= 0.0 and g._spread <= 0.02 and not net.hyd_open.has(h):
 			g.queue_free()
 			_gushes.erase(h)
+	_show_gear()
 	if active.is_empty() or not at_job:
 		return
 	var i: Dictionary = active.info
@@ -982,6 +970,41 @@ func _run_water(delta: float) -> void:
 			var level: float = move_toward(n.get_meta("level", 0.3 if _full(k) else 2.6), 0.3 if _full(k) else 2.6, delta * 0.5)
 			n.set_meta("level", level)
 			((n as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("water", level)
+
+
+## What stands on the hydrants: the diffuser, the wrench on the nut of one that is open or being turned, the gauge the player
+## holds to one, and the ring on one that is shut off for work. The one to be tested is bare until the player paints it.
+func _show_gear() -> void:
+	var looks: Hydrants = game.main.world.hydrants
+	if looks == null or Engine.get_process_frames() % 4:
+		return
+	var all := {}
+	var add := func(h: int, what: String, how: Variant) -> void: (all.get_or_add(h, {}) as Dictionary)[what] = how
+	for h: int in net.hyd_open:
+		add.call(h, "wrench", net.hyd_open[h])
+		add.call(h, "off", true)
+	for h: int in diffuser:
+		add.call(h, "diffuser", true)
+	if mine():
+		for h: int in net.hyd_shut:
+			add.call(h, "out", true)
+		var u := game.player.target
+		var key: String = u.info.get("turn", "") if u != null and is_instance_valid(u) else ""
+		if key.begins_with("h"):
+			var h := int(key.substr(1))
+			if Kit.tool == "meter":
+				add.call(h, "gauge", 0.0 if net.hyd_shut.has(h) else snappedf(net.psi(int(net.hydrants[h][5]), net.hydrants[h][1]), 0.5))
+			elif Kit.tool == "keys":
+				add.call(h, "wrench", net.hyd_open.get(h, 0.0))
+		if not active.is_empty() and at_job:
+			var i: Dictionary = active.info
+			if active.kind == "flow_test":
+				add.call(int(i.hyd[0]), "class", i.get("class", Hydrants.UNTESTED))
+			elif active.kind == "hydrant_seat" and i.step.has("bled") and not i.step.has("seat"):
+				add.call(int(i.hyd[0]), "off", true)
+			elif active.kind == "hydrant_hit" and not i.step.has("up"):
+				all.erase(int(i.hyd[0]))
+	looks.gear.put(id, all)
 
 
 # --- by ear
@@ -1195,7 +1218,7 @@ func rated() -> float:
 	if not _tested():
 		return 0.0
 	var r := _readings()
-	return float(r[2]) * pow(maxf(0.0, float(r[0]) - 20.0) / maxf(0.5, float(r[0]) - float(r[1])), 0.54)
+	return WaterNet.at_twenty(r[0], r[1], r[2])
 
 
 func actions(j: Dictionary) -> Array:
@@ -1211,20 +1234,11 @@ func actions(j: Dictionary) -> Array:
 
 func _paint(k: int) -> void:
 	active.info["class"] = k
-	if things.has("ring"):
-		things.ring.visible = true
-		var m := StandardMaterial3D.new()
-		m.albedo_color = CLASSES[k][2]
-		m.roughness = 0.5
-		things.ring.material_override = m
 	pages.again()
 
 
 func right_class() -> int:
-	for k in CLASSES.size():
-		if rated() >= CLASSES[k][1]:
-			return k
-	return 3
+	return WaterNet.class_of(rated())
 
 
 func marks() -> Array:

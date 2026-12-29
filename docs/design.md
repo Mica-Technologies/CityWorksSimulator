@@ -356,6 +356,16 @@ the lot made like a way across a junction, so braking, drawing and what other pl
 `traffic.gd` are the way's `hold` (where along it to wait), `enter` (where in the lane it comes back) and `off` (parked, so
 its lights are out). While one is turning in or out, `game.gd` gives the street its outline as something in the way.
 
+**Bicycles and cars that turn.** `Cyclists._where` works out once, for a car's way, a rider's way and a length, the stretch of
+each on which they could touch, with the axles drawn along as `Traffic._place` does it, so the tail of a bus counts. `in_way`
+holds a car while a rider can be there before it is through, and lets it go when their back wheel is past. `_clear` is the same
+the other way round. Riders take a bend at 2.6 m/s² to the side at most (a lean of 15 degrees), slower only where it bends, and
+start at `PUSH`, which fades toward their pace: about 0.76 m/s² on the way up for a plain bicycle and 0.95 for an electric one,
+averages reported from measurements. AASHTO's guide counts on 0.5 to 1.0 when it times a green.
+A player's bicycle has no way to look up, so `_guest_in` goes by the line it is on and when each would get to where they meet.
+A car that is out in the other lane to go by one rider needs the street for the next one as well (`_given`), or it goes in behind.
+`bike_flow_test.tscn` checks it on the smallest and the largest junction of a map, and `--only=bench` measures it.
+
 **The work bicycle.** `work_bike.gd` is power on the pedals against drag, rolling and the slope; the bars turn only as
 far as a rider would lean. It feels for the ground under each wheel and just ahead, so a curb is ridden up and stairs
 are a wall. `bikes.gd` keeps it and puts whoever rides one, here or in another player's game, among the guests of
@@ -586,6 +596,12 @@ function named after it with the steps. The `walk_` tests fail until those steps
 
 Facts and sizes only; no text or drawing was taken over.
 
+- Hydrant colors: NFPA 291, a recommended practice. The barrel is chrome yellow unless a city has adopted another color. Tops
+  and caps go by the flow with 20 psi left: light blue from 1500 gpm, green from 1000, orange from 500, red below, and violet
+  for water nobody may drink. Merrimack kept its red barrels. `WaterNet.rated` works the flow out as a flow test would, with
+  the next hydrant on the main open, so the paint and a test of the player's own agree.
+- Blue markers in the road beside hydrants, in the city without snow: MUTCD 11th edition, 1A.02, says that what shows firefighters
+  where a hydrant is, is no traffic control device.
 - Wet-barrel hydrants: AWWA C503. Full of water at all times, a valve of its own at each outlet, for places without frost.
   That they break at a flange and have a gate valve of their own in the street is in
   [San Diego's specification 15118](https://www.sandiego.gov/sites/default/files/legacy/mwwd/business/cwpspecs/pdf/15118.pdf).

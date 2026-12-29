@@ -155,6 +155,13 @@ func job(k: String) -> void:
 	if GameState.args.has("seed"):
 		c._rng.seed = int(GameState.args.seed)
 	var j := c.make(k)
+	# --corner=<name>: at that signal and no other.
+	if GameState.args.has("corner"):
+		for i in 20000:
+			if c.spot(j).name == GameState.args.corner:
+				break
+			j = c.make(k)
+		t.ok(c.spot(j).name == GameState.args.corner, "%s: at %s" % [k, GameState.args.corner])
 	t.ok(c.spot(j).name != "", "%s: there is a place for it" % k)
 	if c.spot(j).name == "":
 		return
