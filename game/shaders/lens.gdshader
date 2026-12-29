@@ -1,22 +1,27 @@
 shader_type spatial;
 // Signal lenses. UV is the place on the lens, -1 to 1. CUSTOM0: r shape (0 ball, 1 left arrow,
 // 2 right arrow, 4 a bicycle, 3 a pedestrian face: hand, walking person and countdown, 5 the same behind a lattice of
-// thin slats), g which lamp of the site, b build (0 even, 1 visible points). On a pedestrian face the walking person is
-// the lamp after the hand, and the countdown has the hand's place in `digits`. COLOR is the lit colour.
+// thin slats, 6 the inside of a visor), g which lamp of the site, b build (0 even, 1 visible points). On a pedestrian
+// face the walking person is the lamp after the hand, and the countdown has the hand's place in `digits`. COLOR is the
+// lit colour.
 render_mode cull_disabled;
 #include "common.gdshaderinc"
+global uniform float day_in;
 uniform float lit[160];
 uniform float digits[160];
 uniform float bulb[160];
+uniform sampler2D symbols : filter_linear, repeat_disable;
 varying flat vec4 what;
 
 varying vec3 eye;              // from a pedestrian face to whoever looks: along its right, up, and out of it, in metres
 const float FACE = 0.205;      // half as wide as a pedestrian face: Hardware.PED
+const float TALL = 0.78;       // half the height of a symbol on it: 11 inches in all
+const float POINTS = 0.066;    // from one point of light to the next
 
 void vertex() {
 	what = CUSTOM0;
 	eye = vec3(0.0, 0.0, 1.0);
-	if (what.x > 4.5) {
+	if (what.x > 4.5 && what.x < 5.5) {
 		vec3 to = transpose(mat3(MODEL_MATRIX)) * (CAMERA_POSITION_WORLD - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 		eye = vec3(dot(to, cross(vec3(0.0, 1.0, 0.0), NORMAL)), to.y, dot(to, NORMAL));
 	}
@@ -38,12 +43,6 @@ float box(vec2 p, vec2 half_, float r) {
 	vec2 q = abs(p) - half_ + r;
 	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
-// A limb that narrows from ra to rb.
-float limb(vec2 p, vec2 a, vec2 b, float ra, float rb) {
-	vec2 q = p - a, d = b - a;
-	float h = clamp(dot(q, d) / dot(d, d), 0.0, 1.0);
-	return length(q - d * h) - mix(ra, rb, h);
-}
 // A bicycle, front wheel to the left.
 float bicycle(vec2 p) {
 	float w = 0.052;
@@ -59,46 +58,29 @@ float bicycle(vec2 p) {
 	d = min(d, seg(p, vec2(-0.25, 0.42), vec2(-0.44, 0.42), w));
 	return d;
 }
-// Both symbols are about one unit wide and stand from -0.85 to 0.85.
-float hand(vec2 p) {
-	float d = box(p - vec2(0.045, -0.33), vec2(0.275, 0.31), 0.11);
-	d = min(d, box(p - vec2(0.045, -0.70), vec2(0.205, 0.15), 0.04));
-	d = min(d, limb(p, vec2(-0.158, -0.10), vec2(-0.205, 0.50), 0.072, 0.062));
-	d = min(d, limb(p, vec2(-0.022, -0.10), vec2(-0.040, 0.74), 0.072, 0.063));
-	d = min(d, limb(p, vec2(0.118, -0.10), vec2(0.135, 0.68), 0.072, 0.062));
-	d = min(d, limb(p, vec2(0.250, -0.10), vec2(0.300, 0.44), 0.068, 0.056));
-	d = min(d, limb(p, vec2(-0.10, -0.52), vec2(-0.335, -0.20), 0.115, 0.080));
-	d = min(d, limb(p, vec2(-0.335, -0.20), vec2(-0.46, 0.05), 0.080, 0.058));
-	return d;
+// The raised hand and the walking person of WalkSymbols: how far p is from the edge of each, p in half heights.
+vec2 symbol(vec2 p) {
+	const vec2 COVERS = vec2(1.5, 2.25);
+	vec2 past = max(abs(p) - COVERS * 0.5 * vec2(0.99, 0.99), 0.0);
+	return texture(symbols, vec2(0.5 + p.x / COVERS.x, 0.5 - p.y / COVERS.y)).rg - 0.5 + length(past);
 }
-// He leans the way he goes, to the left.
-float walker(vec2 p) {
-	float d = length(p - vec2(-0.13, 0.715)) - 0.130;
-	d = min(d, limb(p, vec2(-0.055, 0.42), vec2(0.075, 0.02), 0.125, 0.112));
-	d = min(d, limb(p, vec2(0.045, 0.0), vec2(-0.135, -0.36), 0.108, 0.080));
-	d = min(d, limb(p, vec2(-0.135, -0.36), vec2(-0.285, -0.76), 0.080, 0.058));
-	d = min(d, limb(p, vec2(-0.285, -0.79), vec2(-0.41, -0.775), 0.052, 0.040));
-	d = min(d, limb(p, vec2(0.09, 0.0), vec2(0.175, -0.38), 0.105, 0.078));
-	d = min(d, limb(p, vec2(0.175, -0.38), vec2(0.385, -0.70), 0.078, 0.056));
-	d = min(d, limb(p, vec2(0.385, -0.70), vec2(0.335, -0.815), 0.052, 0.042));
-	d = min(d, limb(p, vec2(-0.115, 0.455), vec2(-0.265, 0.165), 0.066, 0.056));
-	d = min(d, limb(p, vec2(-0.265, 0.165), vec2(-0.43, 0.225), 0.054, 0.045));
-	d = min(d, limb(p, vec2(0.015, 0.455), vec2(0.235, 0.215), 0.066, 0.056));
-	d = min(d, limb(p, vec2(0.235, 0.215), vec2(0.345, 0.01), 0.054, 0.045));
-	return d;
+// A stroke along x of half length l, with pointed ends.
+float bar(vec2 p, float l) {
+	p = abs(p);
+	return max(p.y - 0.052, (p.x + p.y - l) * 0.7071);
 }
 // A number of seven strokes, nearly as tall as the hand: x how far from what is lit, y from any stroke.
 vec2 digit(vec2 p, int n) {
 	int m = int[11](119, 18, 93, 91, 58, 107, 111, 82, 127, 123, 0)[clamp(n, 0, 10)];
-	float x = 0.165, y = 0.745, g = 0.045, w = 0.060;
+	const float x = 0.165, y = 0.630, gap = 0.014;
 	float s[7] = float[7](
-		seg(p, vec2(-x + g, -y), vec2(x - g, -y), w),
-		seg(p, vec2(x, -g), vec2(x, -y + g), w),
-		seg(p, vec2(-x, -g), vec2(-x, -y + g), w),
-		seg(p, vec2(-x + g, 0.0), vec2(x - g, 0.0), w),
-		seg(p, vec2(x, y - g), vec2(x, g), w),
-		seg(p, vec2(-x, y - g), vec2(-x, g), w),
-		seg(p, vec2(-x + g, y), vec2(x - g, y), w));
+		bar(p + vec2(0.0, y), x - gap),
+		bar(vec2(p.y + y * 0.5, p.x - x), y * 0.5 - gap),
+		bar(vec2(p.y + y * 0.5, p.x + x), y * 0.5 - gap),
+		bar(p, x - gap),
+		bar(vec2(p.y - y * 0.5, p.x - x), y * 0.5 - gap),
+		bar(vec2(p.y - y * 0.5, p.x + x), y * 0.5 - gap),
+		bar(p - vec2(0.0, y), x - gap));
 	vec2 d = vec2(9.0);
 	for (int i = 0; i < 7; i++) {
 		d.y = min(d.y, s[i]);
@@ -114,84 +96,118 @@ float slats(float a, float b, float px) {
 	return mix(clamp(0.5 + (w * 0.5 - off) / px, 0.0, 1.0), min(w / every, 1.0), smoothstep(0.25, 0.7, px / every));
 }
 
+// The eye opens wider as the day goes, so a lamp burns lower then.
+float strength() { return mix(0.42, 0.83, smoothstep(0.15, 0.9, day_in)); }
+
 void fragment() {
-	int shape = int(what.x + 0.5);
-	int n = int(what.y + 0.5);
-	vec2 p = UV;
-	float px = max(fwidth(p.x) + fwidth(p.y), 0.0005) * 0.6;
-	float r = length(p);
-	float on = lit[n];
-	float d = r - 1.0;
-	if (shape == 1) d = arrow(p);
-	else if (shape == 2) d = arrow(vec2(-p.x, p.y));
-	else if (shape == 4) d = bicycle(p);
-	vec3 c = COLOR.rgb;
-	float ghost = 0.0, behind = 0.0;
-	bool ped = shape == 3 || shape == 5;
-	if (ped) {
-		if (shape == 5) {
-			// The slats stand out before the face, on the slant both ways, each thin and as deep as they are apart.
-			// So they hide next to nothing from straight ahead, and nearly all from well to the side.
-			vec2 to = eye.xy / max(eye.z, 0.001);
-			vec2 a = p * FACE + to * 0.026, b = p * FACE + to * 0.048;
-			float w = px * FACE;
-			behind = 1.0 - (1.0 - slats((a.x + a.y) * 0.7071, (b.x + b.y) * 0.7071, w)) * (1.0 - slats((a.x - a.y) * 0.7071, (b.x - b.y) * 0.7071, w));
+	if (what.x > 5.5) {
+		// The inside of a visor: dull black, and coloured by its own lamp, most of all beside the lens. UV.y is how far out.
+		ALBEDO = vec3(0.016);
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.1;
+		AO = 0.5;
+		EMISSION = COLOR.rgb * lit[int(what.y + 0.5)] * strength() * (COLOR.g > COLOR.r ? 0.55 : 0.30) * (1.0 - UV.y) * (1.0 - UV.y);
+	} else {
+		int shape = int(what.x + 0.5);
+		int n = int(what.y + 0.5);
+		vec2 p = UV;
+		float px = max(fwidth(p.x) + fwidth(p.y), 0.0005) * 0.6;
+		float r = length(p);
+		float on = lit[n];
+		float d = r - 1.0;
+		if (shape == 1) d = arrow(p);
+		else if (shape == 2) d = arrow(vec2(-p.x, p.y));
+		else if (shape == 4) d = bicycle(p);
+		vec3 c = COLOR.rgb;
+		float ghost = 0.0, behind = 0.0, points = 1.0;
+		vec3 shade = vec3(0.013, 0.011, 0.009);
+		bool ped = shape == 3 || shape == 5;
+		if (ped) {
+			if (shape == 5) {
+				// The slats stand out before the face, on the slant both ways, each thin and as deep as they are apart.
+				// So they hide next to nothing from straight ahead, and nearly all from well to the side.
+				vec2 to = eye.xy / max(eye.z, 0.001);
+				vec2 a = p * FACE + to * 0.026, b = p * FACE + to * 0.048;
+				float w = px * FACE;
+				behind = 1.0 - (1.0 - slats((a.x + a.y) * 0.7071, (b.x + b.y) * 0.7071, w)) * (1.0 - slats((a.x - a.y) * 0.7071, (b.x - b.y) * 0.7071, w));
+			}
+			// The two symbols share the left half, as in a real module, and the numbers have the right.
+			p *= 1.13;
+			px *= 1.13;
+			// Points of light with dark between them, or an even face. A point is there whole or not at all.
+			if (what.z > 0.5 && px < 0.024) {
+				vec2 row = p / POINTS;
+				float shift = 0.5 * mod(floor(row.y), 2.0);
+				vec2 mid = vec2(floor(row.x + shift) + 0.5 - shift, floor(row.y) + 0.5);
+				points = mix(1.5 * smoothstep(0.42, 0.26, length(row - mid)), 0.7, smoothstep(0.013, 0.024, px));
+				p = mid * POINTS;
+			}
+			if (p.x > 0.03) {
+				float left = digits[n];
+				int v = int(max(left, 0.0) + 0.5);
+				on = left >= 0.0 ? 1.0 : 0.0;
+				vec2 q = p - vec2(0.56, 0.0);
+				vec2 e = min(digit(q - vec2(0.25, 0.0), v % 10), digit(q + vec2(0.25, 0.0), v >= 10 ? v / 10 : 10));
+				d = e.x;
+				ghost = e.y;
+				shade *= 0.45;
+			} else {
+				vec2 both = symbol((p + vec2(0.56, 0.0)) / TALL) * TALL;
+				float dh = both.x, dw = both.y;
+				bool walk = lit[n + 1] > on;
+				d = walk ? dw : dh;
+				on = max(on, lit[n + 1]);
+				if (walk) c = vec3(1.05, 1.40, 1.65);
+				ghost = min(dh, dw);
+			}
+			ghost = clamp(0.5 - ghost / px, 0.0, 1.0) * min(points, 1.0);
 		}
-		// The two symbols share the left half, as in a real module, and the numbers have the right.
-		p *= 1.13;
-		px *= 1.13;
-		if (p.x > 0.03) {
-			float left = digits[n];
-			int v = int(max(left, 0.0) + 0.5);
-			on = left >= 0.0 ? 1.0 : 0.0;
-			vec2 q = p - vec2(0.56, 0.0);
-			vec2 e = min(digit(q - vec2(0.25, 0.0), v % 10), digit(q + vec2(0.25, 0.0), v >= 10 ? v / 10 : 10));
-			d = e.x;
-			ghost = e.y;
-		} else {
-			float dh = hand(p + vec2(0.56, 0.0)), dw = walker(p + vec2(0.56, 0.0));
-			bool walk = lit[n + 1] > on;
-			d = walk ? dw : dh;
-			on = max(on, lit[n + 1]);
-			if (walk) c = vec3(0.80, 0.91, 1.0);
-			ghost = min(dh, dw);
+		float face = clamp(0.5 - d / px, 0.0, 1.0);
+		bool round_lens = !ped;
+		if (round_lens && r > 1.0) discard;
+		// Points of light, seen close up; an even disc farther away.
+		vec2 g = p * 11.0;
+		g.x += 0.5 * mod(floor(g.y), 2.0);
+		float dots = smoothstep(0.52, 0.22, length(fract(g) - 0.5));
+		float close = round_lens ? smoothstep(0.10, 0.03, px) * what.z : 0.0;
+		float glow = face * mix(1.0, 0.45 + 1.15 * dots, close);
+		// The picture takes the colour out of a bright green sooner than out of the others. So a green ball is hot only in its
+		// middle and falls off to a deep green, and from down the street it is all of one brightness, enough to show through
+		// the haze.
+		bool green = c.g > c.r && !ped;
+		if (shape == 0) glow *= green ? mix(0.26 + 1.0 * exp(-3.4 * r * r), 1.5, smoothstep(0.12, 0.5, px)) : mix(1.0, 0.70, smoothstep(0.35, 1.0, r));
+		// The light behind an even face is not quite even.
+		if (ped) glow *= points * (1.0 + 0.13 * sin(p.x * 23.0 + 2.0 * sin(p.y * 13.0)) * sin(p.y * 19.0 + 1.7 * sin(p.x * 11.0)) * smoothstep(0.05, 0.015, px));
+		bool filament = shape <= 2 && bulb[n] > 0.5;
+		float ribs = 0.0;
+		if (filament) {
+			// A bulb in a mirror behind moulded glass: brightest in the middle, warmer than an LED, with the ribs and
+			// beads of the lens over it.
+			vec2 h = p * vec2(9.0, 15.0);
+			ribs = abs(fract(h.x) - 0.5) + abs(fract(h.y) - 0.5);
+			c = mix(c, vec3(1.0, 0.62, 0.22), 0.05);
+			glow = face * (0.30 + 1.15 * exp(-r * r * 2.2)) * mix(1.0, 0.70 + 0.55 * ribs, smoothstep(0.10, 0.03, px)) * 0.72;
 		}
-		ghost = clamp(0.5 - ghost / px, 0.0, 1.0);
+		// Unlit, a lens is a dark tint of its colour behind a clear cover.
+		float cut = 0.5 + 0.5 * sin(p.x * 95.0) * sin(p.y * 95.0);
+		vec3 off = round_lens ? c * mix(0.20, 0.05, night) * mix(1.0, 0.65 + 0.7 * cut, smoothstep(0.05, 0.015, px)) + 0.004 : vec3(0.008);
+		if (filament) off = shape == 0 ? c * mix(0.17 + 0.12 * ribs, 0.04, night) : mix(vec3(0.008), c * 0.16, face);
+		// Symbols that are out are a shade lighter than the face, so that they can just be made out from near by. From
+		// across the street they should not be: MUTCD 4I.02.
+		if (ped) off += ghost * shade * smoothstep(0.09, 0.03, px);
+		ALBEDO = mix(off * (1.0 - 0.6 * on * face), vec3(0.010), behind);
+		// The cover is smooth, but it sits deep in a visor that is black inside, which keeps most of the sky, the sun and the
+		// street lights off it, and more so toward the top. An unlit lens that shines looks like a lit one.
+		ROUGHNESS = mix(0.45, 0.9, behind);
+		SPECULAR = mix(round_lens ? mix(0.40, 0.12, smoothstep(-0.6, 0.3, p.y)) : 0.25, 0.15, behind);
+		AO = round_lens ? mix(0.55, 0.25, 0.5 + 0.5 * p.y) : 0.7;
+		AO_LIGHT_AFFECT = 0.5;
+		if (round_lens) NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(-p.x, p.y, 0.0, 0.0)).xyz * 0.35);
+		// The picture turns a colour paler the brighter it is: at about 1, after the exposure, a lamp is as bright as it can be
+		// and still red, amber or green, and at 4 every one of them is white. One that is only a pixel or two across is a little
+		// brighter, to be seen from down the street.
+		float power = strength() * (1.0 + 0.35 * smoothstep(0.3, 1.3, px));
+		if (ped) glow = (glow + 0.03 * exp(-14.0 * max(d, 0.0))) * (1.0 - behind);
+		EMISSION = c * glow * on * power;
 	}
-	float face = clamp(0.5 - d / px, 0.0, 1.0);
-	bool round_lens = !ped;
-	if (round_lens && r > 1.0) discard;
-	// Points of light, seen close up; an even disc farther away.
-	vec2 g = p * (round_lens ? 11.0 : 24.0);
-	g.x += 0.5 * mod(floor(g.y), 2.0);
-	float dots = smoothstep(0.52, 0.22, length(fract(g) - 0.5));
-	float close = (round_lens ? smoothstep(0.10, 0.03, px) : smoothstep(0.024, 0.010, px)) * what.z;
-	float glow = face * mix(1.0, 0.35 + 1.5 * dots, close);
-	if (shape == 0) glow *= mix(1.0, 0.72, smoothstep(0.55, 1.0, r));
-	bool filament = shape <= 2 && bulb[n] > 0.5;
-	float ribs = 0.0;
-	if (filament) {
-		// A bulb in a mirror behind moulded glass: brightest in the middle, warmer than an LED, with the ribs and
-		// beads of the lens over it.
-		vec2 h = p * vec2(9.0, 15.0);
-		ribs = abs(fract(h.x) - 0.5) + abs(fract(h.y) - 0.5);
-		c = mix(c, vec3(1.0, 0.62, 0.22), 0.10);
-		glow = face * (0.30 + 1.15 * exp(-r * r * 2.2)) * mix(1.0, 0.70 + 0.55 * ribs, smoothstep(0.10, 0.03, px)) * 0.72;
-	}
-	// Unlit, a lens is a dark tint of its colour behind a clear cover.
-	vec3 off = round_lens ? c * 0.05 + 0.006 : vec3(0.012);
-	if (filament) off = shape == 0 ? c * mix(0.10 + 0.08 * ribs, 0.02, night) : mix(vec3(0.008), c * 0.16, face);
-	// Symbols that are out are a shade lighter than the face, so that they can just be made out from near by. From
-	// across the street they should not be: MUTCD 4I.02.
-	if (ped) off += ghost * 0.013 * smoothstep(0.09, 0.03, px);
-	ALBEDO = mix(off * (1.0 - 0.6 * on), vec3(0.010), behind);
-	ROUGHNESS = mix(0.22, 0.9, behind);
-	SPECULAR = mix(0.5, 0.15, behind);
-	if (round_lens) NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(-p.x, p.y, 0.0, 0.0)).xyz * 0.35);
-	float day = mix(5.2, 2.6, night);
-	// Brighter than this the orange of a hand washes out to amber.
-	if (ped) EMISSION = c * (glow + 0.03 * exp(-14.0 * max(d, 0.0))) * on * day * 0.37 * (1.0 - behind);
-	else EMISSION = c * glow * on * day;
-	// A lit ball bleaches toward white in its middle, as the eye and a camera see it.
-	if (shape == 0) EMISSION += vec3(0.16) * glow * on * smoothstep(0.7, 0.0, r) * (0.6 + 0.4 * c);
 }

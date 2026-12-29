@@ -149,6 +149,14 @@ func _walks() -> void:
 			for u: float in [0.0, 16.0]:
 				lone.append({"kind": "walk", "u": u, "x": g.walk, "way": 1 if u == 0.0 else -1, "off": 0.0})
 			_finds(g, lone, "walk around", "one in the middle of a wide walk", ends)
+		# The feet of the sign have to stay off the road, the walk and the ramp, not only its middle.
+		for q: Array in [["over the road", 0.0, ZonePlan.kerb_of(cls, false)], ["way of the crosswalk", -2.5, 0.0], ["way of walkers", 0.0, float(g.walk)]]:
+			var b := _things(g, ends)
+			for t: Dictionary in b:
+				if t.kind == "cross":
+					t.u += float(q[1]) * int(t.way)
+					t.x = q[2] if q[2] > 0.0 else t.x
+			_finds(g, b, q[0], "a sign %s" % q[0], ends)
 		var a := _things(g, ends)
 		a[0].u += 30.0
 		_finds(g, a, "too far from the corner", "a notice up the block", ends)

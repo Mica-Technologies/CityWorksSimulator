@@ -9,6 +9,6 @@ void fragment() {
 	if (r > 1.0) discard;
 	float v = on[n];
 	ALBEDO = COLOR.rgb * 0.10 + 0.01;
-	ROUGHNESS = 0.2;
-	EMISSION = COLOR.rgb * v * mix(1.7, 0.8, r);
+	ROUGHNESS = 0.4;
+	EMISSION = COLOR.rgb * v * mix(1.3, 0.7, r);
 }

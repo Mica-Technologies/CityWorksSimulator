@@ -4,6 +4,7 @@ extends Node
 ## A pickup into a wall at 30 mph: the call goes out at once, three units with the lights turned for them are there within
 ## the minute, the player is all right, and the pickup drives again. A kerb, a nudge and a pole at walking pace are nothing.
 
+var told: Array[String] = []         # what the messages have said
 var fails := 0
 var checks := 0
 var g: Game
@@ -79,6 +80,7 @@ func _go() -> void:
 	await g.begin("new")
 	w = g.wreck
 	w.on = true
+	GameState.toast.connect(func(text: String, _k: String) -> void: told.append(text))
 	g.crashes.by_chance = false
 	g.truck.be_pickup()
 	g.truck.get_in(g.player)
@@ -95,9 +97,15 @@ func _go() -> void:
 	get_tree().quit(1 if fails > 0 else 0)
 
 
+func _of_crash() -> int:
+	return told.filter(func(t: String) -> bool: return t.begins_with("You've crashed")).size()
+
+
 func _small() -> void:
 	var b := _wall(9.0)
+	told.clear()
 	await _drive(5.0)
+	ok(told.count("You hit something.") >= 1 and _of_crash() == 0, "a bump says so, and nothing of a crash: %s" % [told])
 	ok(g.truck.lost > 0.0 and w.now.is_empty() and w.count == 0, "a wall at 11 mph is a bump, not a crash: lost %.1f m/s" % g.truck.lost)
 	b.queue_free()
 	await _again()
@@ -111,7 +119,9 @@ func _small() -> void:
 func _wall_at_thirty() -> void:
 	var money: float = g.desk.today.get("money", 0.0) if g.desk.today is Dictionary else 0.0
 	var b := _wall(14.0)
+	told.clear()
 	await _drive(13.4)
+	ok(_of_crash() == 1 and not "You hit something." in told, "a crash has one message, its own: %s" % [told])
 	ok(not w.now.is_empty() and w.now.what == "wall" and w.now.lost > 12.0, "a wall at 30 mph is a crash: lost %.1f m/s" % g.truck.lost)
 	if w.now.is_empty():
 		return

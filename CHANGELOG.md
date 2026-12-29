@@ -26,6 +26,11 @@ What has landed since the fourth pre-release.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
+- Barricades, drums and cones are carried low and at your side, so you can see where you're going with them
+- The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.
+  Before, they stood with their feet over the curb or in the way
+- A sidewalk job never picks a side of the street that has no sidewalk
+- A crash of your own shows one message, not "You hit something" as well
 
 ## Fourth pre-release, on the way to 0.1.0
 
@@ -57,6 +62,14 @@ fixes for what an evening of play in the third pre-release turned up.
 - **Starting the game:** a loading screen comes up almost at once, with a bar that moves and a line about what is happening. The window
   answers while the game loads, and the game leaves part of your processor free for everything else you have open
 - The main menu draws at most 60 frames per second, and far fewer while you're in another window, so it keeps your computer cooler
+- **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
+  above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
+  stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
+- **Backplates:** round corners, louvers, and a stepped shape behind five-light heads. The yellow border shines back at you
+  in your headlights at night and is dark otherwise
+- **Walk signals:** the hand and the walking person now have the shapes of the real ones, on the signals and on the signs at
+  the buttons. Some signals show them in single points of light
+- **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan
 - **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
   tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand.
   The slider for alarms is silent when it says Off
