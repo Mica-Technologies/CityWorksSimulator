@@ -50,10 +50,13 @@ float laid(vec2 q, vec4 on, vec4 from, vec2 g) {
 	return stencil(from.xy + vec2(u.x, 1.0 - u.y) * from.zw, g * from.zw / on.zw);
 }
 // The code: four letters, six digits and the check digit in its box. `cell` is how large one is, `down` whether they stand in a column.
-float coded(vec2 q, vec2 from, vec2 cell, bool down, vec2 g) {
+// `part`: the first of them, and the one after the last: 0 and 11 for all.
+float coded(vec2 q, vec2 from, vec2 cell, bool down, vec2 part, vec2 g) {
 	vec2 u = (q - from) / cell;
 	vec2 s = down ? vec2(u.x, -u.y) : vec2(u.y, u.x);             // across the line, along it
-	if (s.x <= 0.0 || s.x >= 1.0 || s.y <= 0.0 || s.y >= 12.2) return 0.0;
+	if (s.x <= 0.0 || s.x >= 1.0 || s.y <= 0.0) return 0.0;
+	s.y += part.x;
+	if (s.y >= part.y + (part.y > 10.0 ? 0.6 : 0.0)) return 0.0;
 	float k = floor(s.y);
 	float gap = k > 9.5 ? 0.6 : 0.0;                              // before the check digit
 	if (gap > 0.0) { k = floor(s.y - gap); if (k < 10.0 || k > 10.5) return 0.0; }
@@ -138,9 +141,9 @@ void fragment() {
 		}
 		shade *= mix(0.90, 1.0 - 0.20 * fold, fine);
 	} else if (!frame && kind == 3) {
-		// Two leaves with five folds across each, rubber round them, and the rods.
+		// Two leaves with five folds across the one and four across the other, rubber round them, and the rods.
 		float y = fract((q.y - 0.42) / 0.44 + 0.5) * 0.44 - 0.22;
-		bool flat_ = q.y < 0.3 || q.y > 2.27 || abs(q.x) < 0.074 || abs(q.x) > 1.033;
+		bool flat_ = q.y < 0.3 || q.y > 2.27 || abs(q.x) < 0.074 || abs(q.x) > 1.033 || (q.x > 0.0 && abs(q.y - 1.30) < 0.2);
 		float s = flat_ ? 0.0 : smoothstep(0.075, 0.035, abs(y));
 		fold = s;
 		float fine = 1.0 - smoothstep(0.05, 0.2, g.y);
@@ -152,9 +155,9 @@ void fragment() {
 			col = mix(col, vec3(0.012), seal);
 			if (UV.y > 0.9) {
 				// From farther off, where the rods are too thin to be drawn as they are.
-				float bar = min(abs(abs(q.x) - 0.80), abs(abs(q.x) - 0.27));
+				float bar = min(abs(abs(q.x) - 0.88), abs(abs(q.x) - 0.20));
 				col = mix(col, vec3(0.36, 0.37, 0.37), line(bar, 0.019) * 0.85);
-				float handle = line(abs(q.y - 1.12), 0.018) * step(abs(abs(q.x) - 0.52), 0.24);
+				float handle = line(abs(q.y - 1.12), 0.018) * step(abs(abs(q.x) - 0.54), 0.34);
 				col = mix(col, vec3(0.33, 0.34, 0.34), handle * 0.8);
 			}
 		}
@@ -217,22 +220,24 @@ void fragment() {
 		if (away < 70.0) {
 			float three = size.x < 4.0 ? 0.0 : (size.y > 0.0 ? 2.0 : 1.0);
 			if ((who.z & 4) != 0) {
-				said = max(said, coded(q, vec2(size.x - 0.78, top - 0.36), vec2(0.105, 0.135), true, g));
+				said = max(said, coded(q, vec2(size.x - 0.78, top - 0.36), vec2(0.105, 0.135), true, vec2(0.0, 11.0), g));
 				vec2 u = vec2((q.x - (size.x - 0.42)) / 0.105, (top - 0.36 - q.y) / 0.135);
 				if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 4.0) said = max(said, stencil(vec2(320.0 + three * 128.0 + floor(u.y) * 32.0 + u.x * 32.0, 464.0 + fract(u.y) * 40.0), g / vec2(0.105, 0.135) * vec2(32.0, 40.0)));
 			} else {
-				said = max(said, coded(q, vec2(size.x - 1.62, top - 0.34), vec2(0.112, 0.14), false, g));
+				said = max(said, coded(q, vec2(size.x - 1.62, top - 0.34), vec2(0.112, 0.14), false, vec2(0.0, 11.0), g));
 				said = max(said, laid(q, vec4(size.x - 0.82, top - 0.52, 0.448, 0.14), vec4(320.0 + three * 128.0, 464.0, 128.0, 40.0), g));
 			}
 		}
-	} else if (kind == 3 && away < 60.0 && an.y < 0.5) {
+	} else if (kind == 3 && away < 60.0 && an.y < 0.75) {
 		float three = size.x < 4.0 ? 0.0 : (size.y > 0.0 ? 2.0 : 1.0);
-		said = coded(q, vec2(0.085, 1.94), vec2(0.082, 0.105), false, g);
-		said = max(said, laid(q, vec4(0.70, 1.80, 0.33, 0.105), vec4(320.0 + three * 128.0, 464.0, 128.0, 40.0), g));
-		said = max(said, laid(q, vec4(0.30, 0.76, 0.68, 0.68), vec4(three * 256.0, 504.0, 256.0, 256.0), g) * 0.95);
-		if (who.x > 0 && who.x < 8) said = max(said, laid(q, vec4(-0.98, 1.92, 0.84, 0.1575), vec4(mod(float(who.x - 1), 2.0) * 512.0, floor(float(who.x - 1) * 0.5) * 96.0, 512.0, 96.0), g));
+		// Between the rods of the leaf and over its handles; the number between two folds, the table where the leaf has none.
+		said = coded(q, vec2(0.275, 2.013), vec2(0.070, 0.086), false, vec2(0.0, 4.0), g);
+		said = max(said, coded(q, vec2(0.275, 1.920), vec2(0.070, 0.086), false, vec2(4.0, 11.0), g));
+		said = max(said, laid(q, vec4(0.275, 1.824, 0.28, 0.086), vec4(320.0 + three * 128.0, 464.0, 128.0, 40.0), g));
+		said = max(said, laid(q, vec4(0.285, 1.172, 0.488, 0.488), vec4(three * 256.0, 504.0, 256.0, 256.0), g) * 0.95);
+		if (who.x > 0 && who.x < 8) said = max(said, laid(q, vec4(-0.835, 1.90, 0.59, 0.1106), vec4(mod(float(who.x - 1), 2.0) * 512.0, floor(float(who.x - 1) * 0.5) * 96.0, 512.0, 96.0), g));
 		// The plate of its approval, in steel.
-		vec4 plate = vec4(-0.74, 0.52, 0.30, 0.30);
+		vec4 plate = vec4(-0.69, 0.497, 0.285, 0.285);
 		vec2 u = (q - plate.xy) / plate.zw;
 		if (u.x > 0.0 && u.y > 0.0 && u.x < 1.0 && u.y < 1.0 && !frame) {
 			col = mix(vec3(0.33, 0.33, 0.32), vec3(0.05), laid(q, plate, vec4(768.0, 504.0, 256.0, 256.0), g) * 0.8);
@@ -241,7 +246,7 @@ void fragment() {
 	}
 	// Yellow marks on a high one, where a driver under a bridge would like to know.
 	if (size.y > 0.0 && away < 80.0 && !frame && (kind == 1 || kind == 3)) {
-		vec4 on = kind == 3 ? vec4(-0.98, 2.18, 0.46, 0.17) : vec4(-size.x + 0.42, top - 0.42, 0.50, 0.19);
+		vec4 on = kind == 3 ? vec4(-0.80, 2.27, 0.46, 0.17) : vec4(-size.x + 0.42, top - 0.42, 0.50, 0.19);
 		vec2 u = (q - on.xy) / on.zw;
 		if (u.x > 0.0 && u.y > 0.0 && u.x < 1.0 && u.y < 1.0) { col = mix(vec3(0.62, 0.37, 0.012), vec3(0.015), laid(q, on, vec4(0.0, 760.0, 256.0, 96.0), g)); said = 0.0; }
 	}

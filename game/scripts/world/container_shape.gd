@@ -110,7 +110,8 @@ func _plain() -> void:
 		_rod(x, 3)
 
 
-const RODS: Array[float] = [-0.80, -0.27, 0.27, 0.80]
+## Where the rods are. What is written on the doors has its place between them: the shader keeps to these too.
+const RODS: Array[float] = [-0.88, -0.20, 0.20, 0.88]
 
 ## A bar from top to bottom that locks a door. Of a thin one only three sides are ever seen.
 func _rod(x: float, sides: int) -> void:
@@ -186,6 +187,9 @@ func _doors() -> void:
 		var b := x1 - s * 0.06
 		var line := [Vector2(lo, 0.0)]
 		for i in 5:
+			# The leaf with the lettering stays flat where the table of weights is.
+			if i == 2 and s < 0.0:
+				continue
 			var y := middle(i)
 			line.append_array([Vector2(y - 0.075, 0.0), Vector2(y - 0.035, 1.0), Vector2(y + 0.035, 1.0), Vector2(y + 0.075, 0.0)])
 		line.append(Vector2(hi, 0.0))
