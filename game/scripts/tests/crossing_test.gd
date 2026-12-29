@@ -7,7 +7,9 @@ extends Node3D
 const SECS := 210
 const ACROSS := 0.85                 # half of a car, to the side
 
+var _told := false
 var fails := 0
+var _all := []                       # how long each of the people waited
 var checks := 0
 var world := World.new()
 var signals := Signals.new()
@@ -48,6 +50,7 @@ func _ready() -> void:
 	_lay_out()
 	_lamps()
 	_drivers()
+	_truck()
 	var tried := {}
 	for w in crossings.list.filter(func(q: Crossings.Walk) -> bool: return q.site == null):
 		var kind := "%s %s" % [w.d.level, w.d.has("trail")]
@@ -57,6 +60,10 @@ func _ready() -> void:
 			continue
 		tried[kind] = int(tried.get(kind, 0)) + 1
 		await _people(w)
+	_all.sort()
+	var long := _all.filter(func(s: float) -> bool: return s > 45.0).size()
+	print("  all of them: %d people, %d waited over 45 s" % [_all.size(), long])
+	check(long * 20 <= _all.size(), "at most one in twenty waits over 45 s: %d of %d" % [long, _all.size()])
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -104,6 +111,15 @@ func _lamps() -> void:
 		var what := "%s, %d" % [w.d.street, w.id]
 		var lit := func() -> bool: return w.posts.size() == w.d.posts.size() and w.posts.all(func(p: SolarPost) -> bool: return p.flashing and float(w.lamps.get_shader_parameter("on")) == 1.0)
 		check(not w.posts.is_empty() and w.posts.all(func(p: SolarPost) -> bool: return not p.flashing), "%s: dark until somebody presses" % what)
+		var cost := Vector2i.ZERO         # draws and triangles, but for the shadows
+		for p in w.posts:
+			for mi: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
+				if mi.visibility_range_begin == 0.0:
+					cost += Vector2i(mi.mesh.get_surface_count(), mi.mesh.get_faces().size() / 3)
+		check(cost.x <= 12 * w.posts.size() and cost.y <= 6000 * w.posts.size(), "%s: %d draws and %d triangles" % [what, cost.x, cost.y])
+		if w.d.level == "rrfb" and not _told:
+			_told = true
+			print("  %s: %d posts are %d draws and %d triangles" % [what, w.posts.size(), cost.x, cost.y])
 		var told := []
 		crossings.tell = func(id: int, s: float) -> void: told.append([id, s])
 		crossings.press(w)
@@ -166,6 +182,53 @@ func _drivers() -> void:
 		crossings.watch()
 		check(w.over.size() == 1, "%s: a player in the road is seen" % level)
 		crossings.feet = []
+
+
+# ---------------------------------------------------------------- a truck with its cones out on it
+
+func _truck() -> void:
+	var t := Truck.new()
+	t.world = world
+	t.traffic = traffic
+	add_child(t)
+	t.process_mode = Node.PROCESS_MODE_DISABLED
+	for level: String in ["signs", "rrfb", "hybrid"]:
+		for w: Crossings.Walk in crossings.list.filter(func(q: Crossings.Walk) -> bool: return q.d.level == level).slice(0, 3):
+			var what := "%s, %d, with a truck on it" % [w.d.street, w.id]
+			_go_to(w)
+			traffic.clear()
+			traffic._find_near()
+			traffic.populate()
+			var ahead := Vector3.UP.cross(w.right)
+			t.global_transform = Transform3D(Basis.looking_at(ahead, Vector3.UP), w.at + w.right * (float(w.d.hr) - 1.9))
+			t._basis_y = t.global_rotation.y
+			t.set_cones(true)
+			check(traffic.walks.values().any(func(q: Array) -> bool: return q.size() > 3 and is_same(q[3], w.d.walk)), "%s: it is closed" % what)
+			var in_road := 0
+			var ran := 0
+			for i in 60 * 15:
+				signals.clock += 1.0 / 15.0
+				if i % 2 == 0:
+					signals.step()
+				peds._process(1.0 / 15.0)
+				traffic.obstacles = peds.in_road() + (t._cones as BucketZone).obstacles()
+				traffic._step()
+				crossings._process(1.0 / 15.0)
+				in_road = maxi(in_road, peds.list.filter(func(p: Pedestrians.Walker) -> bool: return p.post == w and p.stage == 2).size())
+				ran = maxi(ran, traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.v > 3.0 and c.pos.distance_squared_to(w.at) < 400.0).size())
+			check(in_road == 0, "%s: nobody crosses there" % what)
+			check(ran > 0, "%s: cars still get by" % what)
+			for dir in 2:
+				for id: int in traffic._of_edge[int(w.d.e) * 2 + dir]:
+					var l := traffic.lane(id)
+					for q: Array in l.walks:
+						if q[3] == w and l.length > 1.0:
+							var at: Vector3 = Traffic.along(l.pts, l.cum, (q[1] + q[2]) / 2.0)[0]
+							check(absf((at - w.at).dot(ahead)) < 1.0, "%s: the cars know where it is: %.1f m off" % [what, (at - w.at).dot(ahead)])
+			t.set_cones(false)
+			check(traffic.walks.is_empty(), "%s: open again" % what)
+	t.queue_free()
+	remove_child(t)
 
 
 # ---------------------------------------------------------------- people in traffic
@@ -261,6 +324,7 @@ func _people(w: Crossings.Walk) -> void:
 	var pressed: int = presses[0]
 	var times := waited.values()
 	times.sort()
+	_all += times
 	print("  %s: %d people over the street in %.1f min, waited %.0f s in the middle and %.0f at most; pressed %d times, %d cars stopped for them, %d went by, %d braked hard; at most %d in the queue, the longest stood %.0f s, %.0f m from where the street begins; %.1f s on the crosswalk" % [what, crossed.size(), SECS / 60.0, times[times.size() / 2] if not times.is_empty() else 0.0, times[-1] if not times.is_empty() else 0.0, pressed, gave.size(), passed.size(), hard.size(), queue, stuck, tail, on])
 	check(crossed.size() >= 3, "%s: people cross: %d" % [what, crossed.size()])
 	check(hit.is_empty(), "%s: nobody is hit: %s" % [what, hit.values()])

@@ -131,6 +131,22 @@ const BENDS = [GRADE, TANKS].map((q) => spline(q.map(warp), 60));
 const VALLEY = 300;
 const WASH_BOX = WASHES.map((w) => box(w.path, VALLEY));
 
+/**
+ * The big lines that cross the region, in the open strip between the wash and the freeway: two of towers from edge to edge, and one of
+ * steel poles that goes into the ground at the north of the city, where all three are held by dead-end towers close together.
+ * Beside the highway in the high desert goes a tall line of wood, a small old one behind it, and in that two decks with transformers.
+ */
+const TOWERS = {
+	paths: { strip: [[545, -5985], [455, -2500], [560, -330], [535, 3000], [455, 5985]] },
+	lines: [
+		{ path: 'strip', off: 64, span: 285, kinds: ['peak', 'peak', 'flat', 'flat'], turn: 'stop', w: 0.017, track: -34 },
+		{ path: 'strip', off: 0, span: 330, kinds: ['waist'], turn: 'waist_stop', w: 0.017, twin: 0.42 },
+		{ path: 'strip', off: -56, last: 2, span: 215, kinds: ['steel', 'steel_dark'], under: ['steel_stop', 'cables'], w: 0.015 },
+		{ along: 'State Highway', from: 1850, to: 5900, off: -27, span: 78, kinds: [['bent', 'swept', 'swept']], w: 0.011 },
+		{ along: 'State Highway', from: 1880, to: 5300, off: -58, span: 62, kinds: ['old'], stops: [{ k: 9, kind: 'platform_big' }, { k: 10, kind: 'platform_small' }], w: 0.008 },
+	],
+};
+
 /** The sea, in the map's own heights. radio_map.mjs puts no mast on ground under 45, so the whole map lies this high. */
 const SEA = 44;
 /** A coast plain, a long gentle slope to the east, and north of it the grade up to the high desert. */
@@ -425,6 +441,8 @@ export default {
 	beacons: { count: 4, arms: 3, first: 'arm', clear: 17 },
 	// Crossings in the middle of a block: the wide streets here are far to go around. See midblock.mjs.
 	midblock: { signs: 4, rrfb: 8, hybrid: 8 },
+	// Lights of their own on some STOP signs: how many, and how many of those have a head over the sign. See stop_lights.mjs.
+	stopLights: { count: 8, above: 4 },
 	equipment: 'southwest',
 	makePlan, districtAt, landAt, damp, ridge, hill,
 	waters: [HARBOR, ...WASHES],
@@ -464,7 +482,7 @@ export default {
 		{ id: 'B', name: 'Borax Wells Substation', near: [-200, -4300] },
 	],
 	// The walled neighborhoods, and the shops and offices, have their lines in the ground. The old streets of the highway town keep theirs on poles.
-	power: { desert: true, high: { kv: 69 }, underground: ['suburb', 'retail', 'office'], overhead: ['Main Street', 'Assay Street', 'Tramway Street', 'Headgate Street', ...MINING.flatMap((n) => [`${n} Street`, `${n} Avenue`])], volts: 7200 },
+	power: { desert: true, solar: true, high: { kv: 69 }, towers: TOWERS, underground: ['suburb', 'retail', 'office'], overhead: ['Main Street', 'Assay Street', 'Tramway Street', 'Headgate Street', ...MINING.flatMap((n) => [`${n} Street`, `${n} Avenue`])], volts: 7200 },
 	// The city's water comes down from the high desert in a main along the Old Grade, which is what `trunk` says: the streets
 	// out in the country that have one all the same. It loses its pressure in steps on the way. The big planted streets,
 	// which have the most to water, get reclaimed water for it.

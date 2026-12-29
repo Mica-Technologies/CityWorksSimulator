@@ -42,7 +42,7 @@ func _pick(n: int, ok: Callable, at: Callable) -> int:
 
 
 func _light(ok: Callable) -> int:
-	return _pick(g.n_lights, func(i: int) -> bool: return g.fault[i] == PowerGrid.OK and g.head(i) != 6 and not g.is_out(g.light_tx(i)) and not t.moved.has(i) and ok.call(i) and can_light(i), g.light_at)
+	return _pick(g.n_lights, func(i: int) -> bool: return g.fault[i] == PowerGrid.OK and g.head(i) < 6 and not g.is_out(g.light_tx(i)) and not t.moved.has(i) and ok.call(i) and can_light(i), g.light_at)
 
 
 ## A light that a bucket truck can work on.
@@ -93,6 +93,9 @@ func place(j: Dictionary) -> void:
 		return
 	if HighLine.KINDS.has(j.kind):
 		HighLine.place(self, j)
+		return
+	if StreetLed.KINDS.has(j.kind):
+		StreetLed.place(self, j)
 		return
 	var i := -1
 	match j.kind:
@@ -220,7 +223,8 @@ func sec_at(pole: int) -> int:
 	return g.pole_sec(pole)
 
 
-## A span of a part of the line to break: [pole, next pole], away from its first pole.
+## A span of a part of the line to break: [pole, next pole], away from its first pole. The first one holds its wires in the
+## plain way, on an arm or on its top, which is what the work on them is made for.
 func _span_of(s: int) -> Array:
 	var from := g.pole_at(int(g.secs[s].pole))
 	var list := []
@@ -228,7 +232,7 @@ func _span_of(s: int) -> Array:
 		for z in range(-2, 3):
 			for i: int in g._poles_in.get(g.key(from) + Vector2i(x, z), PackedInt32Array()):
 				var n := int(g.poles[i * PowerGrid.POLE + 9])
-				if g.pole_sec(i) == s and n >= 0 and g.pole_sec(n) == s and g.role(i) == 0 and g.pole_at(i).distance_to(from) > 50.0 and g.pole_at(i).distance_to(g.pole_at(n)) > 24.0 and _pole_curb(i) and _curb(g.pole_at(i).lerp(g.pole_at(n), 0.18), int(g.poles[i * PowerGrid.POLE + 5])):
+				if g.held(i) in ["arm", "single"] and g.pole_sec(i) == s and n >= 0 and g.pole_sec(n) == s and g.role(i) == 0 and g.pole_at(i).distance_to(from) > 50.0 and g.pole_at(i).distance_to(g.pole_at(n)) > 24.0 and _pole_curb(i) and _curb(g.pole_at(i).lerp(g.pole_at(n), 0.18), int(g.poles[i * PowerGrid.POLE + 5])):
 					list.append([i, n])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return g.pole_at(a[0]).distance_to(from) < g.pole_at(b[0]).distance_to(from))
 	return list[0] if not list.is_empty() else []
@@ -347,6 +351,9 @@ func begin(j: Dictionary) -> void:
 	if j.has("high"):
 		HighLine.begin(self, j)
 		return
+	if StreetLed.KINDS.has(j.kind):
+		StreetLed.begin(self, j)
+		return
 	call("_begin_" + str(j.kind), j)
 
 
@@ -364,6 +371,9 @@ func build(j: Dictionary) -> void:
 		return
 	if j.has("high"):
 		HighLine.build(self, j)
+		return
+	if StreetLed.KINDS.has(j.kind):
+		StreetLed.build(self, j)
 		return
 	call("_build_" + str(j.kind), j)
 
@@ -419,7 +429,7 @@ func _cell_piece() -> void:
 
 
 func _eye_at(i: int) -> Vector3:
-	return [Vector3(0, 0.17, -0.2), Vector3(0, 0.1, -0.3), Vector3(0, 0.055, -0.17), Vector3(0, 0.045, -0.44), Vector3(0, 0.80, 0), Vector3(0, 0.80, 0), Vector3(0, 0.05, -0.05)][g.head(i)]
+	return [Vector3(0, 0.17, -0.2), Vector3(0, 0.1, -0.3), Vector3(0, 0.055, -0.17), Vector3(0, 0.045, -0.44), Vector3(0, 0.80, 0), Vector3(0, 0.80, 0), Vector3(0, 0.05, -0.05), Vector3(0, 0.05, -0.2)][g.head(i)]
 
 
 func _mend(id: String, on: String, hint: String, do: String, part: String, why: String, check: String) -> Dictionary:
@@ -942,7 +952,7 @@ func _build_wire_down(j: Dictionary) -> void:
 	var end := t.ground(g.pole_at(a) + way * 0.30 + out * 3.4 + Vector3(0, 0.4, 0))
 	var end2 := t.ground(g.pole_at(a) + way * 0.55 + out * 1.0 + Vector3(0, 0.4, 0))
 	t.piece("fallen", func(k: Dictionary) -> void:
-		for q: Array in [[g.on_pole(a, Vector3(0, 11.98, -0.13)), end, 0.16], [g.on_pole(b, Vector3(0, 11.98, -0.13)), end2, 0.3]]:
+		for q: Array in [[g.on_pole(a, Vector3(0, 11.98, -0.13)), end, 0.16], [g.hooks(b, false)[0], end2, 0.3]]:
 			var pts := []
 			var r := []
 			var p: Vector3 = q[0]
@@ -1072,13 +1082,13 @@ func _build_pole_hit(j: Dictionary) -> void:
 	# The wires, from the poles on both sides to the top that hangs in them.
 	var lean := Basis(Vector3(0, 0, 1), -0.42) * Basis(Vector3(1, 0, 0), -0.12)
 	var foot := Vector3(0.45, 0.55, -0.1)
-	j.hang = _by(f, foot + lean * Vector3(-0.45, 9.7, -0.1))
+	j.hang = _by(f, foot + lean * Vector3(-0.17, 9.7, -0.45))
 	t.piece("slack", func(k: Dictionary) -> void:
 		for q: String in _spans_at(j.pole):
 			var ends := q.split("-")
 			var o := int(ends[0]) if int(ends[1]) == j.pole else int(ends[1])
 			var far := g.hooks(o, g.three(o))
-			var near := [-1.1, -0.45, 1.1].map(func(x: float) -> Vector3: return f * (foot + lean * Vector3(x, 10.05, -0.1)))
+			var near := [-1.1, -0.45, 1.1].map(func(z: float) -> Vector3: return f * (foot + lean * Vector3(-0.17, 10.05, z)))
 			if g.pole_front(o).dot(g.pole_front(j.pole)) < -0.3:
 				far.reverse()
 			for n in far.size():
@@ -1097,7 +1107,7 @@ func _build_pole_hit(j: Dictionary) -> void:
 	t.thing("people", "Sidewalk", _by(j.barrier, Vector3(0, 0.7, 0)), Vector3(1.0, 1.2, 0.8), false, {"arm": 3.2})
 	t.thing("line", "Wires", j.hang, Vector3(1.8, 0.7, 0.6), true, {"arm": 3.8})
 	t.thing("stump", "Foot of the pole", _by(f, Vector3(0, 0.75, 0)), Vector3(0.45, 1.3, 0.45))
-	t.thing("top", "Crossarm", _by(f, Vector3(0, 10.9, -0.1)), Vector3(2.4, 0.5, 0.3), true)
+	t.thing("top", "Crossarm", _by(f, Vector3(-0.1, 10.9, 0)), Vector3(0.3, 0.5, 2.4), true)
 	(t.things.top as Usable).collision_layer = 0
 	t.act_of("set").fx = func() -> void:
 		_stand(j, true)
@@ -1181,6 +1191,7 @@ func _build_station_fan(j: Dictionary) -> void:
 func _begin_cable(j: Dictionary) -> void:
 	j.ring = _ring(j.tx)
 	var r: Array = j.ring
+	GearCloseup.ready([_pad_kind(r[0]), _pad_kind(r[1])], false, false)
 	_out(j, [], [r[0], r[1], r[2]])
 	var nm := r.map(func(q: int) -> String: return "cabinet %d" % (400 + q % 500))
 	j.names = nm
@@ -1191,7 +1202,7 @@ func _begin_cable(j: Dictionary) -> void:
 		j.where["spot%d" % n] = j.spots[n]
 	var hear := ["A dull knock, 38", "A hard thump underfoot, 94: it's here", "A dull knock, 41"]
 	j.acts = [GEAR,
-		_a("a_open", "a_door", "hands", "Unlock the cabinet", "Unlock %s and open its doors." % nm[0], {"why": "A five-sided bolt and a padlock. Inside, everything on the left is %s volts and everything on the right 120." % PowerLoops.volts(), "fx": func() -> void: _open_pad(j, 0)}),
+		_a("a_open", "a_door", "hands", "Unlock the cabinet", "Unlock %s and open its doors." % nm[0], {"why": "A five-sided bolt and a padlock. Inside, everything on the right is %s volts and everything on the left 120." % PowerLoops.volts(), "fx": func() -> void: _open_pad(j, 0)}),
 		_a("a_flag", "a_flag", "hands", "Look at the fault indicator", "Look at the little window on the cable that leaves it.", {"needs": ["a_open"], "say": "RED. The fault current went through here.", "know": "The fault went past the first cabinet", "why": "It turns red when more than 450 amps have passed."}),
 		_a("b_open", "b_door", "hands", "Unlock the cabinet", "Now %s, the next one along." % nm[1], {"needs": ["a_flag"], "place": nm[1], "fx": func() -> void: _open_pad(j, 1)}),
 		_a("b_flag", "b_flag", "hands", "Look at the fault indicator", "Now check its window.", {"needs": ["b_open"], "place": nm[1], "say": "White. Nothing went through here.", "know": "It didn't reach the second, so it's between them", "why": "Red here and white there: the bad piece is in between."}),
@@ -1223,12 +1234,23 @@ func _pad_front(i: int) -> Dictionary:
 func _open_pad(j: Dictionary, n: int) -> void:
 	var i: int = j.ring[n]
 	t.piece("pad%d" % n, PowerModels.pad_open.bind(_pad_kind(i)), _at_tx(i))
+	stand_in(i, true)
 	_elbow(j, n, true)
 	var q := _pad_front(i)
 	t.piece("flag%d" % n, PowerModels.flag.bind(n == 0), _by(_at_tx(i), Vector3(-q.w * 0.2, 0.1 + q.h * 0.72, q.z - 0.02)))
 
 
-func _shut_pad(_j: Dictionary, n: int) -> void:
+## The open cabinet takes the place of the shut one in the street, or gives it back.
+func stand_in(i: int, open: bool) -> void:
+	var kind := "pad_three" if _pad_kind(i) else "pad_one"
+	if open:
+		t.hide_(kind, g.tx_at(i))
+	else:
+		t.game.main.world.set_shown(kind, g.tx_at(i), true)
+
+
+func _shut_pad(j: Dictionary, n: int) -> void:
+	stand_in(j.ring[n], false)
 	for q: String in ["pad%d", "flag%d", "elbow%d", "other%d", "tag%d"]:
 		t.gone(q % n)
 
@@ -1293,6 +1315,7 @@ const DEEP := 4.2
 
 
 func _begin_vault(j: Dictionary) -> void:
+	GearCloseup.ready([], false, false, [DigCloseup.vault])
 	var p := g.tx_at(j.tx)
 	for q: String in ["grate", "air", "fan_", "tape", "ladder", "prot", "relay"]:
 		j.where[q] = p

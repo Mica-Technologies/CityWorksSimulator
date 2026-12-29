@@ -386,13 +386,7 @@ func _dig() -> void:
 
 func _patch(at: Vector3) -> void:
 	var patch := MeshInstance3D.new()
-	var m := BoxMesh.new()
-	m.size = Vector3(1.75, 0.03, 2.35)
-	patch.mesh = m
-	var a := StandardMaterial3D.new()
-	a.albedo_color = Color(0.022, 0.022, 0.024)
-	a.roughness = 0.95
-	patch.material_override = a
+	patch.mesh = DigCloseup.patch()
 	_stand("patch", patch, at + Vector3(0, 0.008, 0))
 	_lie(patch)
 
@@ -419,19 +413,8 @@ func _pit(at: Vector3) -> void:
 	_lie(m)
 	# What came out of the hole.
 	var heap := MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = 0.95
-	s.height = 1.1
-	s.is_hemisphere = true
-	heap.mesh = s
-	var e := StandardMaterial3D.new()
-	e.albedo_color = Color(0.13, 0.085, 0.05)
-	e.albedo_texture = Mats.grain()
-	e.uv1_triplanar = true
-	e.roughness = 1.0
-	heap.material_override = e
+	heap.mesh = DigCloseup.heap(Vector3(0.78, 0.80, 1.22))
 	_stand("heap", heap, _drop(at + m.global_basis.x * 1.95) - Vector3(0, 0.04, 0))
-	heap.scale = Vector3(0.8, 0.72, 1.25)
 	heap.global_rotation.y = m.global_rotation.y
 
 
@@ -528,6 +511,7 @@ func _lift_lid() -> void:
 	mat.set_shader_parameter("pipe_y", 0.2 if wet else 0.42)
 	mat.set_shader_parameter("pipe_color", Color(0.45, 0.24, 0.07))
 	mat.set_shader_parameter("crack", 0.0)
+	mat.set_shader_parameter("meter", true)
 	m.material_override = mat
 	_stand("hole", m, active.info.at + Vector3(0, 0.018, 0))
 	if wet:

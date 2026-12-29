@@ -333,6 +333,7 @@ func leave(j: Dictionary) -> void:
 ## The next working day, at seven.
 func morning() -> void:
 	var d := day()
+	var was := d
 	if minute() > START - 1.0:
 		d += 1
 	while d % 7 > 4:
@@ -341,6 +342,13 @@ func morning() -> void:
 	turned_in = false
 	_to(d * 1440.0 + START)
 	_told = 0
+	# The next part of a set is at the yard.
+	for s in game.signals.sites:
+		if s.renew.get("wait", false):
+			s.renew.wait = false
+		# Concrete takes its time.
+		if int(s.masts.get("wait", 0)) > 0:
+			s.masts.wait = maxi(0, int(s.masts.wait) - (d - was))
 	on_call = game.jobs.level() > 0 and _rng.randf() < 0.4
 	game.jobs.fill(game.player.global_position)
 	pass_(0.0)
@@ -356,7 +364,7 @@ func _to(at: float) -> void:
 # ---------------------------------------------------------------- between sessions
 
 func pack() -> Dictionary:
-	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit(), "heads": hung(), "night": night, "turned_in": turned_in}
+	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit(), "heads": hung(), "strips": taped(), "renew": renewed(), "masts": raised(), "night": night, "turned_in": turned_in}
 
 
 func unpack(d: Dictionary) -> void:
@@ -380,6 +388,11 @@ func unpack(d: Dictionary) -> void:
 	turned_in = bool(d.get("turned_in", false))
 	game.shop_day.unpack(d.get("shelf", {}))
 	_relight(d.get("leds", {}))
+	# Those that are up now come down first, while it still shows which of them are right.
+	_rehang({})
+	_reorder(d.get("renew", {}))
+	_remast(d.get("masts", {}))
+	_retape(d.get("strips", {}))
 	_rehang(d.get("heads", {}))
 
 
@@ -390,6 +403,60 @@ func lit() -> Dictionary:
 		if not s.leds.is_empty():
 			out[str(s.id)] = s.leds.keys()
 	return out
+
+
+## The signals that are getting a new set of heads, or have got one: signal id -> what was ordered.
+func renewed() -> Dictionary:
+	var out := {}
+	for s in game.signals.sites:
+		if not s.renew.is_empty():
+			out[str(s.id)] = s.renew.duplicate()
+	return out
+
+
+func _reorder(d: Dictionary) -> void:
+	for s in game.signals.sites:
+		s.renew = Renewal.sane(d.get(str(s.id)))
+
+
+## The signals that are getting new mast arms, or have them: signal id -> how far that is.
+func raised() -> Dictionary:
+	var out := {}
+	for s in game.signals.sites:
+		if not s.masts.is_empty():
+			out[str(s.id)] = s.masts.duplicate(true)
+	return out
+
+
+func _remast(d: Dictionary) -> void:
+	for s in game.signals.sites:
+		var was := MastWork.up(s).duplicate()
+		var stage := int(s.masts.get("stage", 0))
+		if s.masts.is_empty() and s.raising.is_empty() and not d.has(str(s.id)):
+			continue
+		MastWork.put_up(s, d.get(str(s.id)))
+		if was != MastWork.up(s) or stage != int(s.masts.get("stage", 0)):
+			GameState.remake.emit(s)
+
+
+## The backplates that have got a reflective border: signal id -> which of its heads.
+func taped() -> Dictionary:
+	var out := {}
+	for s in game.signals.sites:
+		var l := Strips.kept(s)
+		if not l.is_empty():
+			out[str(s.id)] = l
+	return out
+
+
+func _retape(d: Dictionary) -> void:
+	for s in game.signals.sites:
+		var was := Strips.kept(s)
+		if s.strips.is_empty() and not d.has(str(s.id)):
+			continue
+		Strips.put_up(s, d.get(str(s.id)))
+		if was != Strips.kept(s):
+			GameState.remake.emit(s)
 
 
 ## The heads that have been changed for new ones: signal id -> which of its heads, as in HeadSwap.

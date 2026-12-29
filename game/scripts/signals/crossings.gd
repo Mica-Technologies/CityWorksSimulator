@@ -59,7 +59,8 @@ class Walk:
 				return 2
 			soon = soon or how == 1
 		if site != null and site.cab.mode == Cabinet.NORMAL:
-			return 0                     # all else is up to its lights: see HybridDrivers
+			# All else is up to its lights: see HybridDrivers. But nobody sets off before who is about to come from the island.
+			return int(over.any(func(q: Vector2) -> bool: return _in_way(q, o) == 1 and absf(q.x) <= float(d.isle[1]) + 0.1))
 		if soon:
 			return 1
 		if waits > 0 and hash(uid * 7919 + id * 131 + fresh) % 100 < int(SHARE["signs" if not beacon else ("flash" if left > 0.0 else "dark")] + maxf(0.0, since - 12.0) * 2.0):

@@ -33,6 +33,10 @@ func _go() -> void:
 		await LessonsPlay.new(self).call_()
 	elif part == "free-roam":
 		await RoamPlay.new(self).call_()
+	elif part == "cones":
+		GameState.trade = "signal"
+		await game.begin("practice")
+		await ConesPlay.new(self).call_()
 	elif part == "minimap":
 		await MinimapPlay.new(self).call_()
 	elif part == "title":
@@ -405,7 +409,7 @@ func pic(name_: String) -> void:
 
 
 func fast(seconds: float) -> void:
-	if game.jobs.active.get("site") is Beacon:
+	if not game.jobs.active.get("site") is SignalSite:
 		await frames(int(seconds * 30.0))
 		return
 	for i in int(seconds * 10.0):
@@ -416,13 +420,13 @@ func fast(seconds: float) -> void:
 			await get_tree().process_frame
 
 
-## The same at a flasher over STOP signs, for one of its own kinds.
+## The same at a place that is no signal, for one of its own kinds.
 func _sent_to(kind: String, want: String) -> Variant:
-	if FlasherJobs.KINDS.has(kind):
-		var all: Array = game.main.beacons.list
+	if Roadside.of_kind(kind):
+		var all := Roadside.fit_for(kind)
 		if game.jobs.active.is_empty():
-			game.jobs.take(game.jobs.make(kind, all[int(GameState.args.get("flasher", 1)) % all.size()]))
-		var b: Beacon = game.jobs.active.site
+			game.jobs.take(game.jobs.make(kind, all[int(GameState.args.get("place", 1)) % all.size()]))
+		var b: Variant = game.jobs.active.site
 		await game.arrive(b, true)
 		print(kind, " at ", b.d.name)
 		return b
@@ -431,7 +435,7 @@ func _sent_to(kind: String, want: String) -> Variant:
 
 func call_out(kind: String, want := "") -> SignalSite:
 	for s in game.signals.sites if game.jobs.active.is_empty() else []:
-		if Jobs.suits(kind, s) and (want == "" or s.d.cabinet.kind == want or want == "hybrid" and Hybrid.is_one(s.d)) and s.d.style != "post":
+		if Jobs.suits(kind, s) and (want == "" or s.d.cabinet.kind == want or want in ["span", "arm"] and (s.d.style == "span") == (want == "span") or want == "hybrid" and Hybrid.is_one(s.d)) and s.d.style != "post":
 			game.jobs.take(game.jobs.make(kind, s))
 			break
 	var s: SignalSite = game.jobs.active.site
@@ -651,21 +655,37 @@ func _west_look() -> void:
 	await WestLook.new(self).run()
 
 
-## Every kind of call to a flasher over STOP signs, by its walk-through, and the lesson about them.
+## Every kind of call to a flasher over STOP signs or to a school beacon, by its walk-through, and the lessons about them.
 func _walk_flasher() -> void:
-	if game.main.beacons.list.is_empty():
-		print("no flasher on this map")
+	await _walk_places(FlasherJobs, ["flasher"], "fl_dead")
+
+
+func _walk_school() -> void:
+	await _walk_places(SchoolJobs, ["beacon_power", "beacon_clock"], "sz_unit")
+
+
+func _walk_stop() -> void:
+	await _walk_places(StopJobs, [], "st_lamp")
+
+
+func _walk_places(sort: Variant, lessons: Array, one: String) -> void:
+	if Roadside.of_sort(sort).is_empty():
+		print("no such place on this map")
 		return
-	for kind: String in FlasherJobs.KINDS:
+	for kind: String in sort.KINDS:
+		if Roadside.fit_for(kind).is_empty():
+			print("nowhere on this map for ", kind)
+			continue
 		if not GameState.args.has("only") or GameState.args.only == kind:
 			await _follow(kind, "")
-			ok(game.main.beacons.list.all(func(b: Beacon) -> bool: return b.fine() and not b.state.has("door")), "%s: nothing is left wrong: %s" % [kind, game.main.beacons.changed()])
+			ok(Roadside.of_sort(sort).all(func(b: Variant) -> bool: return b.fine() and not b.state.has("door")), "%s: nothing is left wrong: %s" % [kind, sort.places().changed()])
 	if not GameState.args.has("only"):
-		await game.lesson("flasher")
-		ok(game.coach.lesson == "flasher" and game.jobs.active.get("site") is Beacon, "the lesson about it is on")
-		await _follow("fl_solid", "")
-		game.practise("fl_dead")
-		var b: Beacon = game.jobs.active.site
+		for id: String in lessons:
+			await game.lesson(id)
+			ok(game.coach.lesson == id and sort.owns(game.jobs.active.get("site")), "the lesson %s is on" % id)
+			await _follow(Coach.LESSONS[id][2], "")
+		game.practise(one)
+		var b: Variant = game.jobs.active.site
 		ok(not b.fine(), "one to practice on is broken")
 		game.jobs.give_up()
 		ok(b.fine() and game.jobs.active.is_empty(), "giving up puts it right")
@@ -683,6 +703,20 @@ func _walk_hybrid() -> void:
 		await game.lesson("hybrid")
 		ok(game.coach.lesson == "hybrid" and Hybrid.is_one(game.jobs.active.site.d), "the lesson about it is on")
 		await _follow("ped", "hybrid")
+		# A lost feeder takes those near it as well, and its return brings them back.
+		var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return Hybrid.is_one(q.d))[0]
+		seed(3)
+		ok(game.storms.start(s.at), "a storm")
+		for a: Dictionary in game.storms.active.areas:
+			game.storms._restore(a)
+		var out: Dictionary = game.storms._feeder(s.at, 0.0, 8, 900.0)
+		ok(not out.is_empty() and s in out.rest and not s.cab.utility and not game.storms.active.sites.any(func(r: Dictionary) -> bool: return r.site == s), "it has no power, and isn't on the list")
+		if s.cab.battery.is_empty():
+			await fast(3)
+			ok(s.cab.mode == Cabinet.DARK and s.aspect(s.approaches[0]) == "" and not s.may_walk(Hybrid.PEOPLE), "it is dark: drivers go on")
+		game.storms._restore(out)
+		ok(s.cab.utility, "it has power again")
+		game.storms.clear()
 
 
 ## The railroad lesson, started as a player starts it. On the way ENTER is pressed on something else of the PREEMPT page: a test
@@ -822,6 +856,51 @@ func _walk_quiet() -> void:
 	await _follow("relamp", "nema_p")
 	between = Callable()
 	ok(deaf[0] > 0, "there was a lane with a broken loop: %d" % deaf[0])
+
+
+## Borders, with the first strips on a dirty plate: the walk-through has them taken off and put on again.
+func _walk_borders() -> void:
+	for style: String in ["span", "arm"]:
+		var did := {}
+		between = func(step: String) -> bool:
+			if step.begins_with("Wipe") and not did.has("dirt"):
+				did.dirt = true
+				await _obey({"act": ["use", game.coach.step.act[1]]})
+				return true
+			if step.begins_with("Pull the strips off"):
+				did.off = true
+			if step.begins_with("Shine"):
+				did.shone = int(did.get("shone", 0)) + 1
+			return false
+		# The report as a player files it, with its two pictures.
+		await _follow("borders", style, style == "span")
+		ok(did.has("off") and int(did.get("shone", 0)) > 1, "%s: done over, and seen on every approach: %s" % [style, did])
+	between = Callable()
+
+
+## A new set of heads from the list to the last approach, on wires and on arms, with a head of the wrong color once.
+func _walk_housings() -> void:
+	for style: String in ["span", "arm"] if not GameState.args.has("style") else [GameState.args.style]:
+		var did := {}
+		between = func(step: String) -> bool:
+			if step.begins_with("Hang the new head beside") and not did.has("odd") and game.player.perch.is_empty() == game.coach.step.act[1].begins_with("view:ped"):
+				did.odd = true
+				Kit.carried[Kit.chosen].spec.body = "yellow"
+			if step.begins_with("Take the wrong one"):
+				did.off = true
+			return false
+		var s: SignalSite = null
+		var most := 9
+		var n := 0
+		while n < most:
+			# The first one that suits, and that stays the same one until all of it is new.
+			await _follow("housings", style, n == 1)
+			if s == null:
+				s = game.signals.sites.filter(func(q: SignalSite) -> bool: return not q.renew.is_empty() and not Renewal.next(q).is_empty())[0]
+				most = Renewal.groups(s).size() + 1
+			n += 1
+		ok(did.has("off") and Renewal.next(s).is_empty(), "%s: all of it new after %d visits, and the wrong one came down: %s" % [style, n, did])
+	between = Callable()
 
 
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
@@ -1083,7 +1162,7 @@ func _see() -> void:
 	await frames(6)
 
 
-func _follow(kind: String, want: String) -> void:
+func _follow(kind: String, want: String, page := false) -> void:
 	var c := game.coach
 	Kit.reset()
 	game.truck.set_cones(false)
@@ -1114,7 +1193,7 @@ func _follow(kind: String, want: String) -> void:
 		# Two seconds a turn. A street of a coordinated signal that just got its power back can wait into the second cycle.
 		if same > {"wait": 130, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
-			if s is Beacon:
+			if not s is SignalSite:
 				print("      %s, points at %s, at %s" % [s.state, Usable.say(p.target.label) if p.target else "nothing", p.global_position])
 				break
 			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
@@ -1137,12 +1216,96 @@ func _follow(kind: String, want: String) -> void:
 	var done := game.jobs.ready_to_close()
 	ok(done, "%s: the walk-through ends with the job ready: %s" % [kind, game.jobs.checks()])
 	if done:
-		var r := game.jobs.close(kind if kind != "inspect" else (game.jobs.active.info.flaw if game.jobs.active.info.flaw != "" else "none"))
+		if page:
+			game.windows._cause = kind
+			game.windows._file()
+			await pic("report_%s" % kind)
+			game.windows.close()
+			await frames(3)
+			return
+		var r := game.jobs.close((kind if s is SignalSite else Roadside.of(s).truth(game.jobs.active)) if kind != "inspect" else (game.jobs.active.info.flaw if game.jobs.active.info.flaw != "" else "none"))
 		ok(r.total >= 95, "%s by the walk-through scores %d %s" % [kind, r.total, r.notes])
 		print("%s (%s): %d steps, %d points" % [kind, want, n, r.total])
 	else:
 		game.jobs.give_up()
 	await frames(3)
+
+
+## Where the walk-through wants to go next on an order for borders.
+func _next_plate(j: Dictionary) -> int:
+	var todo: Array = j.info.plates.filter(func(h: int) -> bool: return not Strips.done(j.site, h))
+	return todo.filter(func(h: int) -> bool: return Strips.at(j.site, h) != Strips.TODO).front() if todo.any(func(h: int) -> bool: return Strips.at(j.site, h) != Strips.TODO) else todo[0]
+
+
+## New mast arms from the survey to the last corner. Where the crew has dug too little, it is sent back.
+func _walk_masts() -> void:
+	var did := {}
+	between = func(step: String) -> bool:
+		if step.begins_with("Send the crew back"):
+			did.deeper = true
+		if step.begins_with("Have the crane"):
+			did[step] = int(did.get(step, 0)) + 1
+			ok(not game.jobs.active.site.crane.is_empty(), "the crane stands there: %s" % step)
+			if GameState.args.has("pics") and step.begins_with("Have the crane hang"):
+				var cam := Camera3D.new()
+				game.main.add_child(cam)
+				cam.current = true
+				var mid: Vector3 = game.truck.global_position
+				cam.look_at_from_position(mid + game.truck.global_basis.x * -13.0 + Vector3(0, 13, 0) + game.truck.global_basis.z * 16.0, mid)
+				await pic("crane")
+				cam.queue_free()
+				game.player.cam.current = true
+		return false
+	await _follow("masts", "arm", true)
+	var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return not q.masts.is_empty())[0]
+	var n := 1
+	while n < 9 and MastWork.next(s) >= 0:
+		await _follow("masts", "arm", n == 1)
+		n += 1
+	ok(did.has("deeper") and MastWork.next(s) < 0 and n == 2 + MastWork.masts(s).size() and did.size() == 5, "all of them new after %d visits: %s" % [n, did])
+	ok(s.crane.is_empty() and s.raising.is_empty(), "and the crane has gone")
+	between = Callable()
+
+
+## Whether the crane finds room beside the bucket truck at every corner of some signals, with a way past them left for the cars.
+func _walk_cranes() -> void:
+	var list := game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("masts", q))
+	var n := int(GameState.args.get("sites", 4))
+	var ways := {}
+	var tight := 0
+	var corners := 0
+	for k in mini(n, list.size()):
+		var s: SignalSite = list[k * list.size() / n]
+		s.masts = MastWork.blank()
+		s.masts.stage = MastWork.POURED
+		for pi: int in MastWork.masts(s):
+			game.jobs.practice = true
+			game.jobs.take(game.jobs.make("masts", s))
+			await game.arrive(s, true)
+			await frames(20)
+			var foot := MastWork.place(s.d.poles[pi])
+			var spot := await BucketSpot.find(game.truck, foot, foot, get_tree())
+			ok(not spot.is_empty(), "%s, corner %d: there is a place for the truck" % [s.d.name, pi])
+			if spot.is_empty():
+				continue
+			game.truck.put(spot[0], spot[1])
+			await frames(20)
+			game.truck.set_cones(true)
+			var z := game.truck._cones as BucketZone
+			corners += 1
+			ok(not s.crane.is_empty(), "%s, corner %d: the crane has come" % [s.d.name, pi])
+			var how := " ".join(z.how.keys())
+			ways[how] = int(ways.get(how, 0)) + 1
+			if z.how.has("tight"):
+				tight += 1
+				print("  tight at %s, corner %d: %s, alone it is \"%s\"" % [s.d.name, pi, how, spot[2]])
+			game.truck.set_cones(false)
+			ok(s.crane.is_empty(), "and it goes with the cones")
+			MastWork.finish(s, pi, 0)
+			game.jobs.active = {}
+		MastWork.put_up(s, {})
+	print("  %d corners, %d tight: %s" % [corners, tight, ways])
+	ok(tight == 0 and corners > 0, "everywhere there is a way past them: %d of %d tight" % [tight, corners])
 
 
 func _obey(st: Dictionary) -> void:
@@ -1154,6 +1317,18 @@ func _obey(st: Dictionary) -> void:
 	var c := game.coach
 	var verb: String = st.act[0]
 	var id: String = st.act[1] if st.act.size() > 1 else ""
+	if id.begins_with("sz:") and verb in ["go", "key"]:
+		var e := SchoolJobs._end(game.jobs.active)
+		if verb == "go":
+			await game.arrive(e, true)
+		else:
+			e.post.box.uses[id.trim_prefix("sz:")].act.call()
+			# The test goes on for a while, and is seen.
+			for i in 10:
+				game.signals.step()
+				game.main.school_zones.refresh()
+				await frames(1)
+		return
 	if p.close_up and verb != "key" and not (verb == "read" and id == "cab:ctl"):
 		p.step_back()
 	Kit.tool = "meter" if verb in ["meter", "unhook"] else "hands"
@@ -1167,12 +1342,31 @@ func _obey(st: Dictionary) -> void:
 				ok(Kit.load_up(st.act[2], st.act[3] if st.act.size() > 3 else {}), "takes a %s" % st.act[2])
 			else:
 				Kit.put_back(0)
+		"order" when game.jobs.active.kind == "masts":
+			game.windows.show_("bins")
+			game.windows.show_("arms")
+			if GameState.args.has("pics"):
+				await pic("order_arms")
+			var feet := {}
+			for pi: int in MastWork.masts(game.jobs.active.site):
+				feet[pi] = MastWork.size(game.jobs.active.site.d.poles[pi])
+			game.windows.send_arms(feet, "black")
+		"order":
+			game.windows.show_("bins")
+			game.windows.show_("set")
+			if GameState.args.has("pics"):
+				await pic("order_set")
+			game.windows.send_set(Renewal.needs(game.jobs.active.site), {"body": "black", "plate": "border"})
 		"cones":
 			game.truck.set_cones(not game.truck.cones)
 			if game.truck.cones:
 				for i in 900:
 					game.main.traffic._step()
-		"lower": game.truck.lower()
+		"lower":
+			if p.perch.has("lower"):
+				p.perch.lower.call()
+			else:
+				game.truck.lower()
 		"zones":
 			var i: int = game.jobs.active.info.sensor
 			GameState.detector.emit(game.jobs.active.site, int(id.trim_prefix("cab:det")))
@@ -1187,7 +1381,21 @@ func _obey(st: Dictionary) -> void:
 			var v: SiteView = game.signals.views[j.site.id]
 			var at: Vector3
 			var h := Vector3(0, 0, 1)
-			if j.info.has("sensor"):
+			if j.info.has("corner"):
+				var to: Vector3 = c.where() if c.step.id != "reach" or MastWork.at(j.site, j.info.corner) >= MastWork.HUNG else MastWork.place(j.site.d.poles[j.info.corner])
+				if MastWork.at(j.site, j.info.corner) >= MastWork.HUNG:
+					for hi: int in MastWork.heads(j.site, j.info.corner):
+						if absf(HeadSwap.off(j.site, hi)) > 0.01:
+							to = v.head_at[hi]
+							break
+				game.truck.set_cones(false)
+				var spot := await BucketSpot.find(game.truck, to, to, get_tree())
+				ok(not spot.is_empty(), "there is a place for the truck")
+				if spot.is_empty():
+					return
+				at = spot[0]
+				h = spot[1]
+			elif j.info.has("sensor"):
 				var q: Dictionary = j.site.sensors[j.info.sensor]
 				h = -q.out
 				at = q.at * Vector3(1, 0, 1) + h * -5.0
@@ -1205,8 +1413,8 @@ func _obey(st: Dictionary) -> void:
 						break
 			else:
 				# An order has nothing that is dead before it begins: there it is the next bulb.
-				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
-				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else j.info.hurt.head if j.kind == "head" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
+				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or j.info.has("plates") or j.kind == "housings" or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
+				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else j.info.hurt.head if j.kind == "head" else _next_plate(j) if j.info.has("plates") else j.info.heads.filter(func(k: int) -> bool: return k >= 0 and Renewal.todo(j.site, k))[0] if j.kind == "housings" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
 				var q: Array = j.site.d.heads[hi].h
 				h = Vector3(q[0], 0, q[1])
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0
@@ -1227,7 +1435,7 @@ func _obey(st: Dictionary) -> void:
 						await fast(1)
 				"meter": await frames(3)
 				_: p.use()
-			if id in ["cab:door", "cab:police", "cab:bbs_door", "fl:door"]:
+			if id in ["cab:door", "cab:police", "cab:bbs_door", "fl:door", "sz:door"]:
 				# A door takes its time to swing, however many frames that is.
 				var swing := get_tree().create_timer(1.0)
 				await frames(60)
@@ -1262,9 +1470,10 @@ func _aim_at(id: String) -> Usable:
 	var c := game.coach
 	var s: Variant = game.jobs.active.site
 	var in_cab := id.begins_with("cab:")
-	var key := id.trim_prefix("fl:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
+	var key := id.trim_prefix("fl:").trim_prefix("sz:").trim_prefix("st:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
 	var box: Cabinet3D = game.signals.cabs.get(s.id)
-	var u: Usable = game.main.beacons.views[s.id].uses.get(key) if s is Beacon else (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
+	var post: SolarPost = SchoolJobs._end(game.jobs.active).post if s is SchoolZones.Way else s.post if s is StopLights.Light else null
+	var u: Usable = post.box.uses.get(key) if post else game.main.beacons.views[s.id].uses.get(key) if s is Beacon else (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
 	if u == null:
 		ok(false, "nothing called " + id)
 		return null
@@ -1274,6 +1483,9 @@ func _aim_at(id: String) -> Usable:
 		for q: Array in [[0.72, 0.0], [0.72, -0.35], [0.72, 0.35], [1.0, 0.9], [0.95, -0.9], [1.3, -1.4], [1.7, -0.9], [0.9, 1.4], [1.7, 0.9], [-1.9, 0.0], [0.1, 1.2], [0.1, -1.2]]:
 			stands.append(box.global_position - box.global_basis.z * (q[0] + box._l.d / 2000.0) + box.global_basis.x * q[1])
 	elif p.perch.is_empty():
+		if post:
+			for q: Array in [[1.3, 0.0], [1.1, 0.4], [1.1, -0.4], [1.0, 0.0], [1.6, 0.5], [1.6, -0.5]]:
+				stands.append(post.global_transform * Vector3(q[1], 0, q[0]))
 		if s is Beacon and not key.begins_with("head"):
 			var foot: Transform3D = game.main.beacons.views[s.id]._box_at()
 			for q: Array in [[1.1, 0.0], [1.0, 0.5], [1.0, -0.5], [1.4, 0.8], [1.4, -0.8], [0.9, 1.0], [0.9, -1.0]]:

@@ -116,7 +116,7 @@ const PAGES := [
 The guided lessons in the main menu start from the beginning: what's in the cabinet, then one kind of problem at a time.
 All flash isn't one single fault. It's what every serious fault looks like from the street. The monitor's screen says which one it is."""],
 	["Every call", """1. Look before you touch. Note what each approach shows.
-2. Park clear of the signal. Set out cones if you'll be in the road or in the bucket.
+2. Park clear of the signal. Set out cones if you'll be in the road or in the bucket. The closer you are to the curb, the more lanes stay open. If your bucket goes out over a lane, the cones close that one too.
 3. Read the monitor first. It stored what tripped it, and RESET wipes the screen.
 4. Read the controller: status, alarms, the log.
 5. Find the cause, then change the part.
@@ -168,6 +168,15 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - TEST on the card makes the same call. No power light and TEST does nothing: change the card.
 - One phase calling with no engine around: that detector is bad. Change it from the bucket.
 - A call that goes on for two minutes is dropped: that's MAX PRESENCE in the log."""],
+	["School zone beacons", """The yellow lights over a school's speed limit sign flash twice a school day, and drivers slow down only while they do. No wire comes to them: the panel on top charges a battery, and a small controller lights the lamps.
+- A dark beacon: meter the battery first. A good one has over 12.5 volts. If it's low, find out why before you change it. The panel may be dirty, cracked or turned away from the south, or the battery may just be old.
+- A full battery and a dark screen: the controller is dead. A new one comes empty, so it needs the time, the plan and this year's list of days.
+- Lights at the wrong time: read the controller. PAGE goes from one page to the next, and SET puts right what the page shows. Check the clock, the day plan, the list of special days and the switch.
+- Each end of a zone has its own controller. After you change a schedule, check both, or one side of the street slows down and the other doesn't.
+- TEST has the lights flash for 30 seconds at any hour. Watch it at every end you worked on.
+- The panel and the lights are low enough for the ladder. No bucket truck, no cones.
+- Some STOP signs have a light of the same kind, on top or in the border. Its box is up by the panel, so you need the ladder for that too. It has no schedule and flashes day and night. If the post got knocked round, turn it back from the ground.
+- A power outage doesn't touch them."""],
 	["Flashing lights over stop signs", """Some crossings with STOP signs have red or yellow lights flashing overhead. The signs are what counts. The lights only help people see them sooner, so a broken one never changes who has to stop.
 - They blink about once a second. The plug-in flasher in the box on the pole does that. It has two circuits that take turns.
 - A light that stays on: the flasher is stuck. The meter shows a steady 120 volts on the wire to the lights.
@@ -253,6 +262,11 @@ The timing sheet in the door pouch has the approved values."""],
 - Old signals still have bulbs behind ribbed glass. An LED module takes the place of the bulb, the mirror and the lens, in the same door and on the same two wires. Sometimes there's a work order to change a head or a whole signal. The modules for it are on the truck, and what you've changed stays changed.
 - After a change like that, watch every new light come on once and read the monitor.
 - A torn visor, a cracked lens or a housing that hangs loose means a new head. Write down what the old one is before you go to the truck: its lights, the color of the housing, the backplate and the bracket.
+- A yellow reflective border around a backplate lights up in headlights, so drivers find the signal at night and when it's dark in a power failure. The Manual lets it be one to three inches wide. On a work order for borders, wipe each plate first, or the strips peel off. Afterwards shine your light on them from the ground.
+- Every approach needs at least two faces for its main movement, also while you work on it. When a signal gets a whole new set, hang each new head beside the old one, plug it in, take its cover off, and only then take the old one down.
+- Old mast arms get replaced over several visits. The new pole stands on a new foundation behind the old one, so the signal stays in service while the concrete hardens.
+- Before anybody digs, mark the place in white and give the utilities time to mark their lines: red is electric, yellow is gas, orange is telephone.
+- While a mast arm is down, its approach has no signal. Put the rest in flash and have STOP signs out before you take the wires apart.
 - To change a head, put SIGNALS on FLASH and lift its field wires in the cabinet. Then take its wires off, unbolt it and lower it. Hang the new one, join each wire to its own light, aim it and tighten the bolts.
 - The cabinet can't tell when two wires at a head are crossed. The voltage is right and the color is wrong, so go and look from the lane before you leave.
 - A broken walk signal is the same work from the sidewalk, with no bucket.

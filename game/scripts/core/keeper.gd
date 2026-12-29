@@ -15,7 +15,7 @@ const CHANGED := "The city has changed since you last played, so your old calls 
 const LOST := ["One of your calls doesn't work in this version of the game, so it's off your list. The rest of your career is as you left it.", "%d of your calls don't work in this version of the game, so they're off your list. The rest of your career is as you left it."]
 ## What a save holds that belongs to the map the player was on. The rest goes along: money, days, parts, trucks.
 const HERE := ["city", "calls", "where", "signals", "held", "half", "left", "plans", "study"]
-const HERE_SHOP := ["care", "leds", "heads", "swapped", "moved", "visits", "lot", "log", "board"]
+const HERE_SHOP := ["care", "leds", "heads", "strips", "renew", "masts", "swapped", "moved", "visits", "lot", "log", "board"]
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game
@@ -354,8 +354,8 @@ func _finish() -> void:
 		return
 	if _where.get("cones", false) and _spot(_where.get("truck")).size() > 0 and game.truck.global_position.distance_to(_spot(_where.truck)[0]) < 3.0:
 		game.truck.set_cones(true)
-		var z := game.truck.get("_cones") as ZoneSite
-		if z:
+		var z: Variant = game.truck.get("_cones")
+		if z is ZoneSite or z is BucketZone:
 			z.empty_lane(true)
 	_back()
 	work.changed.emit()
@@ -451,9 +451,9 @@ func unpack_job(work: Node, q: Variant, held := false) -> Dictionary:
 	if not q is Dictionary or not q.has("kind"):
 		return {}
 	if work is Jobs:
-		if FlasherJobs.KINDS.has(q.kind):
-			var b: Beacon = game.main.beacons.find(int(q.get("site", -1)))
-			return {"kind": q.kind, "site": b, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}} if b else {}
+		if Roadside.of_kind(q.kind):
+			var b: Variant = Roadside.find(int(q.get("site", -1)))
+			return {"kind": q.kind, "site": b, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}} if b != null and Roadside.of_kind(q.kind).owns(b) and Roadside.of(b).suits(q.kind, b) else {}
 		if not Jobs.kinds().has(q.kind):
 			return {}
 		for s in game.signals.sites:

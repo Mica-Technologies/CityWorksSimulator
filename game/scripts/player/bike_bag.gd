@@ -9,7 +9,7 @@ const ROOM := 6
 const SIZES := {
 	# The signal shop.
 	"load_switch": 1, "flasher": 1, "relay": 1, "detector_card": 1, "video_card": 1, "radar_card": 1, "hub_card": 1, "evp_card": 1,
-	"rail_relay": 1, "surge": 1, "splice": 1, "filter": 2, "push_button": 2, "supply": 2, "contactor": 2, "monitor": 3,
+	"rail_relay": 1, "surge": 1, "splice": 1, "filter": 2, "push_button": 2, "supply": 2, "contactor": 2, "monitor": 3, "solar_unit": 2,
 	# Life safety.
 	"smoke_detector": 1, "heat_detector": 1, "horn_strobe": 1, "speaker_strobe": 1, "horn": 1, "pull_station": 1, "elight_battery": 1,
 	"sprinkler_head": 1, "charger_board": 1, "lamp_head": 1, "sign_strip": 1, "sign_face": 1, "wire_kit": 1, "exit_sign": 3,
@@ -27,7 +27,7 @@ const SIZES := {
 }
 ## The calls that need nothing but tools and small parts, by trade. A trade that is not here says nothing about it.
 const LIGHT := {
-	"signal": ["fl_solid", "fl_dead", "flasher", "relay_flash", "relay_open", "supply_weak", "walk_led", "walk_half", "count_dark", "count_wrong", "stop_time", "police_flash", "controller_off", "card", "ls_open", "ls_short", "button_dead", "button_stuck", "button_wire", "police_off", "clock", "yellow", "ped",
+	"signal": ["fl_solid", "fl_dead", "sz_clock", "sz_step", "sz_always", "sz_plan", "sz_calendar", "st_twist", "flasher", "relay_flash", "relay_open", "supply_weak", "walk_led", "walk_half", "count_dark", "count_wrong", "stop_time", "police_flash", "controller_off", "card", "ls_open", "ls_short", "button_dead", "button_stuck", "button_wire", "police_off", "clock", "yellow", "ped",
 		"det_card", "loop", "zones", "split", "surge", "supply", "contactor", "monitor", "splice", "ground", "evp_dead", "rail_stuck", "rail_short", "bike_min", "inspect"],
 	"fire": ["pull_latched", "ac_power", "elight_battery", "valve_closed", "device_missing", "zone_disabled", "head_fused", "nac_dead", "nac_open", "detector_dusty",
 		"ground", "el_breaker", "ex_blocked", "el_lamp", "ex_dark", "ex_missing", "el_charger", "el_aim", "ex_arrow", "el_90", "el_switched"],

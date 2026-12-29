@@ -20,6 +20,9 @@ import { buried, layLoops } from './ugrid.mjs';
 import { pavement, solidKind } from './kerbs.mjs';
 import { wayOver } from './drawn.mjs';
 import { layHigh, spreadYards } from './highline.mjs';
+import { layTowers, checkTowers } from './towers.mjs';
+import { dressPoles, clearWires } from './poles.mjs';
+import { columns, COLUMNS } from './pole_prefabs.mjs';
 import { buildWater } from './water.mjs';
 import { findYard, layYard } from './containers.mjs';
 import { layPurple } from './purple.mjs';
@@ -41,12 +44,14 @@ import { sight, girth, round, post, slab, check as hidden } from './sight.mjs';
 import * as parking from './parking.mjs';
 import * as names from './names.mjs';
 import * as flashers from './beacons.mjs';
+import * as stopping from './stop_lights.mjs';
 import { line } from './line.mjs';
 import { drawMedians, across } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
 import { planWaters } from './channels.mjs';
 import { backLot, LANE } from './backlots.mjs';
 import { planRiver } from './riverfront.mjs';
+import { solarLights } from './solar_lights.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -316,12 +321,14 @@ const onWheels = (m, p, f, lie, sink) => {
 	for (let i = 0; i < 3; i++) [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]] = [X[i], Y[i], -F[i]];
 	return m;
 };
-const put = (name, p, y, front, scale = 1, color = [1, 1, 1], alpha = 1, lie = roadY) => {
+const put = (name, p, y, front, scale = 1, color = [1, 1, 1], alpha = 1, lie = roadY, lean = null) => {
 	if (solidKind(name)) stood.push([name, p]);
 	const c = chunkAt(p), [fx, fz2] = front, s = Array.isArray(scale) ? scale : [scale, scale, scale];
 	// Columns: x = right of the front, y up, z = back.
 	const rx = -fz2, rz = fx;
 	const m = [rx * s[0], 0, -fx * s[2], p[0], 0, s[1], 0, y, rz * s[0], 0, -fz2 * s[2], p[1], color[0], color[1], color[2], alpha];
+	// How far the foot is off, for something that does not stand plumb: it is where it belongs at 11 m.
+	if (lean) { m[1] = lean[0] / 11; m[3] -= lean[0]; m[9] = lean[1] / 11; m[11] -= lean[1]; }
 	(c.inst[name] ||= []).push(...(/^(car_|container)/.test(name) ? onWheels(m, p, front, lie, name.startsWith('car_')) : m));
 };
 
@@ -438,8 +445,20 @@ if (fs.existsSync(DPW)) {
 	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
 	lot(m, f, 24, 32, true);
 }
+// The big lines across the open land, before anything is built or grows there.
+const towers = layTowers({ cfg: MAP.power?.towers, half: HALF, net, lot, roadY, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) });
+// Nobody builds under them either. Plants may grow there: `free` gives it back before those come.
+const under = [];
+for (const [a, b, r] of towers?.strips || []) {
+	const d = sub(b, a), L = dot(d, d);
+	for (let j = oi(Math.min(a[1], b[1]) - r); j <= oi(Math.max(a[1], b[1]) + r); j++) for (let i = oi(Math.min(a[0], b[0]) - r); i <= oi(Math.max(a[0], b[0]) + r); i++) {
+		if (i < 0 || j < 0 || i >= NO || j >= NO || occ[j * NO + i]) continue;
+		const p = [(i + 0.5) * OS - HALF, (j + 0.5) * OS - HALF], t = clamp(dot(sub(p, a), d) / L, 0, 1);
+		if (dist(p, add(a, mul(d, t))) < r) { occ[j * NO + i] = 3; under.push(j * NO + i); }
+	}
+}
 if (MAP.lefts) {
-	const chosen = chooseLefts(net, roadY, MAP.lefts.protected, { rail: MAP.rail?.x });
+	const chosen = chooseLefts(net, roadY, MAP.lefts.protected, { rail: MAP.rail?.x, arrows: MAP.lefts.arrows });
 	if (process.argv.includes('--lefts')) for (const a of chosen) console.log(`    ${a.on ? 'protected ' : 'permissive'} ${a.district.padEnd(10)} ${String(a.points).padStart(3)}  ${a.name}: ${a.why.map((w) => w[1]).join('; ') || 'nothing speaks for it'}`);
 }
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
@@ -1390,8 +1409,20 @@ const grid = yards.length ? buildGrid({
 		return { p, y: roadY(p) + KERB, f: mul(right(e.path.dir(s)), -side) };
 	},
 }) : null;
-const high = grid ? layHigh({ MAP, net, yards, poles: grid.data.poles, spot: byWalk, put, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) }) : null;
+const high = grid ? layHigh({ MAP, net, yards, poles: grid.data.poles, spot: byWalk, room: (p, r) => { for (let j = oi(p[1] - r); j <= oi(p[1] + r); j++) for (let i = oi(p[0] - r); i <= oi(p[0] + r); i++) if (occ[j * NO + i] === 2 && dist([(i + 0.5) * OS - HALF, (j + 0.5) * OS - HALF], p) > 3.2) return false; return clear(p, r + 1) && Math.abs(roadY(p) - landY(p[0], p[1])) < 0.6; }, put, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) }) : null;
 if (high) grid.data.high = high;
+if (grid && towers) grid.data.towers = towers.data;
+if (grid) dressPoles({
+	hides: (p, r) => view.hides(post('pole', p, roadY(p) + KERB, r)),
+	G: grid.data, net, region: LOOK.id, put, log,
+	// In the strip that the poles of a street stand in, away from its corners and driveways.
+	room: (p, r, e, name, f, foot, pole) => {
+		let s = 0, d = Infinity;
+		for (let q = 0; q <= e.len; q += 0.5) { const k = dist(e.path.at(q), p); if (k < d) { d = k; s = q; } }
+		const end = (k) => Math.max(e.ends[k].xw?.[1] || 0, e.ends[k].cut || 0) + 1.2;
+		return s > end(0) && s < e.len - end(1) && !isBridge(p) && clear(p, r) && !(e.drives || []).some((q) => Math.abs(q.s - s) < q.hw + r) && !hydrants.some((h) => dist(h.p, p) < r) && !((ks) => ks.some((k) => view.hides(k, [...ks.filter((q) => q !== k), post('pole', pole, roadY(pole) + KERB, 0.165)])))(columns(name, foot, roadY(foot) + KERB, right(f), mul(f, -1)));
+	},
+});
 // Street signs, and street names over the first STOP sign of each corner; and at signals, see names.mjs.
 const paved = pavement(net, medians.islands), over = (p) => paved(p).in, named = [];
 signals.forEach((s, i) => names.overhead(s, net.signals[i].legs));
@@ -1497,6 +1528,7 @@ waters?.draw({ chunkAt, solid, landY });
 put_by();
 
 // ================================================================ woods, then the ground itself
+for (const k of under) if (occ[k] === 3) occ[k] = 0;
 for (let j = 0; j < NC * 20; j++) for (let i = 0; i < NC * 20; i++) {
 	const x = -HALF + (i + 0.5) * 10 + (hash2(i, j, 1) - 0.5) * 8, z = -HALF + (j + 0.5) * 10 + (hash2(i, j, 2) - 0.5) * 8;
 	const D = districtAt([x, z]), wood = noise(x / 210, z / 210, 33);
@@ -1522,7 +1554,9 @@ function ground(c) {
 	const x0 = c.i * CHUNK - HALF, z0 = c.j * CHUNK - HALF, S = c.kit.get('ground'), F = c.far.get('ground');
 	const n = CHUNK / STEP, ids = [];
 	const nrm = (x, z) => { const h = 5, a = landY(x - h, z), b = landY(x + h, z), p = landY(x, z - h), q = landY(x, z + h); return norm3([a - b, 2 * h, p - q]); };
-	const plain = (x, z) => LOOK.soil([x, z], districtAt([x, z]), landAt([x, z]), lend), soil = banks ? (x, z) => banks.soil(x, z, plain(x, z)) : plain;
+	const open = (x, z) => LOOK.soil([x, z], districtAt([x, z]), landAt([x, z]), lend);
+	// The track that the trucks of the power company have worn beside the big lines.
+	const plain = (x, z) => { const s = open(x, z), d = towers && landAt([x, z]) === 'rural' ? towers.track([x, z]) : 9; return d < 5.5 ? [lerp(0.1, s[0], smooth(2, 5.5, d)), lerp(0.9, s[1], smooth(2, 5.5, d))] : s; },  soil = banks ? (x, z) => banks.soil(x, z, plain(x, z)) : plain;
 	for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = x0 + a * STEP, z = z0 + b * STEP; ids.push(S.vert([x, landY(x, z), z], nrm(x, z), [x, z], soil(x, z))); }
 	for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
 		if (banks?.cell(x0 + a * STEP, z0 + b * STEP, S, (...t) => solid(c, ...t), soil)) continue;
@@ -1584,12 +1618,26 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.fonts
 	for (const f of found) if ((shown[f.level + f.rule] = (shown[f.level + f.rule] || 0) + 1) <= (f.level === 'must' ? 40 : 6) || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
 	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
+if (grid) clearWires({ G: grid.data, squares: () => chunks.values(), signals, put, log });
+if (grid && towers) {
+	const P = grid.data.poles, H = grid.data.high, top = (i) => [H.at[i * 6], H.at[i * 6 + 1] + 20, H.at[i * 6 + 2]], tops = [];
+	for (let i = 0; i < (H?.spans.length || 0); i += 2) tops.push([top(H.spans[i]), top(H.spans[i + 1])]);
+	for (let i = 0; i < P.length; i += 10) { const a = [P[i], P[i + 1] + 12.1, P[i + 2]], j = P[i + 9] * 10; tops.push([a, j >= 0 ? [P[j], P[j + 1] + 12.1, P[j + 2]] : a]); }
+	checkTowers(towers.data, { roadY, tops, log, roofs: function* () { for (const c of chunks.values()) for (let i = 0; i < c.boxes.length; i += 7) yield c.boxes.slice(i, i + 7); } });
+}
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
 if (banks) {
 	banks.ready(landY, (x, z) => { for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) { const i = oi(x + a), j = oi(z + b); if (i >= 0 && j >= 0 && i < NO && j < NO && occ[j * NO + i] === 2) return true; } return false; });
 	banks.draw({ net, width, put, chunkAt, solid, roadY, occ, oi, NO, stamp, log, rail, cars: CARS, paint: PAINT, chunks, isBridge, holes: metro?.holes || [], stAt, profile, KERB });
 	if (grid) banks.lights(grid);
 }
+// Behind all other lights, whose numbers stay.
+if (grid && MAP.power?.solar) solarLights({
+	net, G: grid.data, width, roadY, put, log,
+	solid: (p, y) => chunkAt(p).boxes.push(p[0], y + 3, p[1], 0.1, 3, 0.1, 0),
+	room: (e, s, side, p) => !isBridge(p) && occ[oi(p[1]) * NO + oi(p[0])] !== 2 && clear(p, 4) && !hydrants.some((h) => dist(h.p, p) < 4) && !(e.rail && Math.abs(s - e.rail.s) < 20) && !(e.over || []).some((t) => Math.abs(t - s) < 12)
+		&& !(e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + 3) && !view.hides(post('pole', p, roadY(p), 0.1)),
+});
 {
 	// What people need who walk before the green. It goes up among all that stands already.
 	const leads = planLeads(signals, net, premises.filter((p) => /school|hospital/.test(p.plan)).map((p) => [p.origin[0], p.origin[2]]), { ground: roadY, taken: (p, r) => stands(p, r) || view.hides(post('signal pedestal', p, roadY(p) + KERB, 0.06)), keep: parkCtx.keep });
@@ -1631,6 +1679,23 @@ const beacons = !MAP.beacons ? [] : (() => {
 	}
 	return b.list;
 })();
+// ================================================================ lights on STOP signs
+const stopLights = !MAP.stopLights ? [] : (() => {
+	const b = stopping.plan({
+		net, want: MAP.stopLights, seed, signs, flashers: beacons, roadY, width, bound, wires: flashers.lowWires(grid?.data),
+		names: named.map((q) => ({ p: q.p, top: q.up + names.tall(q) / 2 })),
+		hides: (p, y, top) => view.hides(post('stop beacon', p, y, 0.04, top)),
+	});
+	const why = {};
+	for (const q of b.list) why[`${q.kind}, ${q.why}`] = (why[`${q.kind}, ${q.why}`] || 0) + 1;
+	log(`lights on STOP signs: ${b.list.length}, asked for by ${JSON.stringify(b.asked)}, placed ${JSON.stringify(why)}; MUTCD ${JSON.stringify(b.found.map((f) => `${f.level} ${f.rule}`))}`);
+	for (const f of b.found) console.log('   ', f.level, f.rule, f.text);
+	if (process.argv.includes('--all')) { for (const t of b.turned) console.log('    passed over', t); for (const q of b.list) console.log('   ', q.kind, q.why, q.name, q.bound, q.leds?.n || '', q.p.map(Math.round).join(' ')); }
+	if (b.found.some((f) => f.level === 'must')) process.exit(2);
+	// The post goes on up behind its sign.
+	for (const q of b.list) chunkAt([q.p[0], q.p[2]]).boxes.push(q.p[0] - q.f[0] * 0.03, q.p[1] + q.high / 2, q.p[2] - q.f[1] * 0.03, 0.04, q.high / 2, 0.04, 0);
+	return b.list;
+})();
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
 	for (const s of everySignal) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
@@ -1659,11 +1724,13 @@ const beacons = !MAP.beacons ? [] : (() => {
 		for (const [k, l] of Object.entries(c.inst)) for (let i = 0; i < l.length; i += 16) {
 			const p = [l[i + 3], l[i + 11]];
 			if (k.startsWith('car_')) cars.push(slab(k, p, l[i + 7], [-l[i + 2], -l[i + 10]], 0.95, 2.3, 0, k === 'car_van' ? 2.1 : k === 'car_suv' ? 1.75 : 1.5));
+			else if (COLUMNS[k]) things.push(...columns(k, p, l[i + 7], [l[i], l[i + 8]], [l[i + 2], l[i + 10]]));
 			else if (girths.get(k)?.some((v, n) => n > 3 && v)) things.push(round(k, p, l[i + 7], girths.get(k), Math.hypot(l[i], l[i + 8]), l[i + 5]));
 		}
 	}
 	for (const { ps } of chains) for (const [p, y] of ps) things.push(post('pole', p, y, 0.15));
 	for (const s of beacons) for (const q of s.poles) things.push(post('flasher pole', [q.p[0], q.p[2]], q.p[1], 0.16));
+	for (const q of stopLights) things.push(post('stop beacon', [q.p[0] - q.f[0] * 0.03, q.p[2] - q.f[1] * 0.03], q.p[1], 0.04, q.high));
 	for (const b of buildings) things.push(slab('building', b.p, 0, b.f, b.hw, b.hd, -100, 500));
 	for (const s of everySignal) {
 		things.push(slab('cabinet', [s.cabinet.p[0], s.cabinet.p[2]], s.cabinet.p[1], s.cabinet.f || [0, 1], 0.45, 0.4, 0, 1.75));
@@ -1753,6 +1820,7 @@ const world = {
 	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]); return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: wayOver(net.nodes[x.node], x.pts, [net.edges[L.edge], net.edges[q.edge]], (t) => lerp(end, y1, t)).flatMap((p) => p.map(r2)) }; }) }; }),
 	signals: everySignal,
 	...(beacons.length ? { beacons } : {}),
+	...(stopLights.length ? { stop_lights: stopping.data(stopLights) } : {}),
 	premises: premises.map((p) => ({ id: p.id, plan: p.plan, name: p.name, trade: p.trade, address: p.address, origin: p.origin.map(r2), size: p.size, e: p.e.id, s: r2(p.drives[0]?.[0] ?? 0), side: p.side })),
 	...(dumpsters.length ? { dumpsters: dumpsters.map((q) => ({ ...q, p: q.p.map(r2), t: q.t.map(r3), s: r2(q.s) })) } : {}),
 	rail: rail ? {

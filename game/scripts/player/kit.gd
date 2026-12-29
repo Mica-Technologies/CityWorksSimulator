@@ -17,7 +17,9 @@ static var PARTS := {
 	"led_red_bike": ["Red bicycle LED module", 74, 1], "led_yellow_bike": ["Yellow bicycle LED module", 74, 1], "led_green_bike": ["Green bicycle LED module", 82, 1],
 	"head_ball": ["Round-lens signal head", 340, 2], "head_arrow": ["Left arrow signal head", 360, 1], "head_five": ["Five-light signal head", 560, 1], "head_four": ["Four-arrow signal head", 470, 1],
 	"head_flash_left": ["Flashing left arrow signal head", 380, 1], "head_flash_right": ["Flashing right arrow signal head", 380, 1], "head_walk": ["Walk signal head", 290, 1],
-	"ped_module": ["Pedestrian LED module", 140, 2], "push_button": ["Pedestrian push button", 95, 2], "splice": ["Splice kit", 12, 6], "filter": ["Air filter", 9, 6],
+	"ped_module": ["Pedestrian LED module", 140, 2], "strips": ["Backplate strips", 38, 4], "push_button": ["Pedestrian push button", 95, 2], "splice": ["Splice kit", 12, 6], "filter": ["Air filter", 9, 6],
+	"solar_battery": ["Solar battery", 95, 2], "solar_panel": ["Solar panel", 180, 1], "solar_unit": ["Beacon controller", 410, 1], "led_beacon": ["Amber beacon module", 88, 2],
+	"led_stop": ["Red beacon module", 92, 2], "sign_led": ["STOP sign with LEDs", 780, 1],
 }
 const KEYS := ["No. 2 cabinet key", "Police panel key", "P-17 padlock key"]
 const TOOLS := ["hands", "keys", "meter"]
@@ -61,7 +63,7 @@ static func give_back(type: String) -> void:
 
 
 ## What comes by the can or the pair, inside a sentence.
-const BY := {"tack_can": "can of tack coat", "hot_mix": "load of hot mix", "joint_seal": "can of joint sealer", "crack_seal": "block of crack sealer",
+const BY := {"sign_led": "STOP sign with LEDs", "strips": "set of backplate strips", "tack_can": "can of tack coat", "hot_mix": "load of hot mix", "joint_seal": "can of joint sealer", "crack_seal": "block of crack sealer",
 	"r_cable": "reel of main antenna cable", "panel_battery": "pair of panel batteries",
 	"chlorine": "jug of chlorine and swabs", "patch": "bag of cold patch", "meter_gaskets": "set of meter gaskets",
 	"connector": "set of service connectors", "r_wire": "roll of alarm wire and mesh"}

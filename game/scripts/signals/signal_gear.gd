@@ -125,4 +125,4 @@ static func tell(kind: String, s: Variant = null) -> String:
 		return say(HybridJobs.TELLS[kind])
 	if west() and TELLS.has(kind):
 		return TELLS[kind]
-	return say(Coach.TELLS.get(kind, FlasherJobs.TELLS.get(kind, "")))
+	return say(Coach.TELLS.get(kind, Roadside.all("TELLS").get(kind, "")))

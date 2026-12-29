@@ -45,6 +45,12 @@ var catch_up := 0
 var leds := {}                      # lamps that were bulbs and have been changed for LEDs
 var broken := {}                    # heads that are broken or being taken down, see HeadSwap: {what, part, stage}
 var fresh := {}                     # and new ones that have been hung since: {type, body, plate, off, wires}
+var renew := {}                     # the set of new heads that was ordered for it, see Renewal: {body, plate, wait}
+var beside := {}                    # new heads that hang next to the old ones: {type, body, plate, stage}
+var masts := {}                     # new mast arms, see MastWork: {stage, finish, wait, up}
+var raising := {}                   # pole index -> how far it is in the visit that is on
+var crane := []                     # where the crane truck stands, and which way it faces: [x, y, z, yaw]
+var strips := {}                    # plain backplates that get a reflective border, see Strips
 var losing := {}                    # a lamp whose LEDs have begun to go, and nobody has been asked about yet -> how many, 1 to 5
 var filed := {}                     # pattern number -> the plan a timing study put on file
 var dusty := true                   # the filter in the door wants changing
@@ -365,7 +371,20 @@ func lefts() -> String:
 		if int(a.leftPhase) > 0:
 			out.append("%d %s" % [int(a.leftPhase), a.left])
 	out.sort()
+	if one_wire():
+		out.append("wire")
 	return " ".join(out)
+
+
+## Whether all its heads hang on one wire from corner to corner.
+func one_wire() -> bool:
+	return d.style == "span" and d.spans.size() == 1
+
+
+## The number a pole had while there was a box of wire on four poles, as it is now that there is one wire on two of them: the
+## four came first. -1 for one of those that are gone.
+func pole_now(pi: int) -> int:
+	return pi - 2 if pi >= 4 else -1
 
 
 ## Makes the state of this signal from a save fit it, where the save is from before its left turns were changed: from a
@@ -374,6 +393,16 @@ func lefts() -> String:
 func refit(st: Dictionary) -> void:
 	var in_: Dictionary = st.get("site", {})
 	var box: Dictionary = st.get("cab", {})
+	if one_wire():
+		if in_.has("fallen"):
+			var to := {}
+			for pi: int in in_.fallen:
+				if pole_now(pi) >= 0:
+					to[pole_now(pi)] = in_.fallen[pi]
+			in_.fallen = to
+		if in_.has("sensors"):
+			for i in mini(in_.sensors.size(), sensors.size()):
+				in_.sensors[i].pole = sensors[i].pole
 	if in_.has("lamps"):
 		var was: Array = in_.lamps
 		var new_: Array = lamps.map(func(l: Dictionary) -> Dictionary: return {"head": l.head, "section": l.section, "circuit": l.circuit, "bad": ""})
@@ -409,10 +438,11 @@ func refit(st: Dictionary) -> void:
 		if HeadSwap.there(self, h):
 			in_.broken[h].part = mini(in_.broken[h].part, HeadSwap.lamps(self, h).size() - 1)
 	if in_.has("turned"):
+		# A wire carries the same heads in the same order.
 		var arms := range(d.heads.size()).filter(func(i: int) -> bool: return d.heads[i].mount == "arm")
 		var to := {}
 		for i: int in in_.turned:
-			if i in arms:
+			if i in arms or d.style == "span":
 				to[i] = in_.turned[i]
 			elif not arms.is_empty():
 				to[arms[-1]] = in_.turned[i]
@@ -545,6 +575,8 @@ func aspect(ap: Dictionary, left := false) -> String:
 	var lp := int(ap.leftPhase) if left else 0
 	if cab.mode == Cabinet.DARK:
 		return ""
+	if not raising.is_empty() and MastWork.stops(self, ph):
+		return "FR"
 	if cab.mode == Cabinet.FLASH or ctl.state == Controller.FLASHING:
 		var ch: int = lp if lp > 0 and ap.left != "doghouse" else ph
 		var c := cab.flash_prog[ch]

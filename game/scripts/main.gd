@@ -7,6 +7,7 @@ var signals: Signals
 var school_zones: SchoolZones
 var crossings: Crossings
 var beacons: Beacons
+var stop_lights: StopLights
 var traffic: Traffic
 var railway: Railway
 var premises: Premises
@@ -88,6 +89,9 @@ func _ready() -> void:
 	beacons = Beacons.new()
 	add_child(beacons)
 	beacons.setup(world, signals)
+	stop_lights = StopLights.new()
+	add_child(stop_lights)
+	stop_lights.setup(world.net, signals, world)
 	Boot.mark("signals")
 	loading.say("Laying out the traffic", 0.46)
 	traffic = Traffic.new()

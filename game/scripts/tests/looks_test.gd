@@ -656,7 +656,7 @@ func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
 		var w: Dictionary = d.spans[int(q.span)]
 		var a := Vector3(d.poles[int(w.a)].p[0], d.p[1] + 6.0, d.poles[int(w.a)].p[2])
 		var b := Vector3(d.poles[int(w.b)].p[0], d.p[1] + 6.0, d.poles[int(w.b)].p[2])
-		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), a.lerp(b, float(q.u) / a.distance_to(b)))
+		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), a.lerp(b, float(q.u) / a.distance_to(b)) - fwd * HeadMounts.around(d, q))
 	var p: Dictionary = d.poles[int(q.pole)]
 	var foot := Vector3(p.p[0], p.p[1], p.p[2])
 	if q.mount == "post":
@@ -665,6 +665,89 @@ func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
 	var a: Dictionary = p.arms[int(q.arm)]
 	var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
 	return Transform3D(Basis.looking_at(-fwd, Vector3.UP), foot + Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0) - fwd * 0.30)
+
+
+## Signals on one wire from corner to corner: some heads share a hanger, each reaches the hub over it, and a career from when
+## there was a box of wire on four poles still fits.
+func _one_wire(list: Array) -> void:
+	var pairs := 0
+	var few := list.filter(func(d: Dictionary) -> bool: return d.spans.size() == 1)
+	for d: Dictionary in few:
+		var s := SignalSite.new(d, 0.0)
+		check(s.one_wire() and d.poles.filter(func(p: Dictionary) -> bool: return p.kind == "strain").size() == 2, "%s: one wire, on two poles" % d.name)
+		var v := SiteView.new(s)
+		for hi in d.heads.size():
+			var group := HeadMounts.cluster(d, d.heads[hi])
+			check(v.head_at[hi].distance_to(_hung(d, d.heads[hi]).origin) < 0.01, "%s: head %d hangs where the checks look for it" % [d.name, hi])
+			pairs += int(group.size() > 1 and group[0] == hi)
+			for hj: int in group:
+				check(hj == hi or d.heads[hj].leg != d.heads[hi].leg, "%s: two on a hanger look different ways" % d.name)
+		v.free()
+		var foot: int = d.peds[0].pole
+		var st := {"site": {"fallen": {foot + 2: {"way": 1.0, "stage": 1}}, "turned": {3: 0.4}, "sensors": s.sensors.map(func(q: Dictionary) -> Dictionary: return q.merged({"pole": 3}, true))}}
+		s.refit(st)
+		check(st.site.fallen.keys() == [foot] and st.site.turned == {3: 0.4}, "%s: the same pole is down as before, and the same head turned: %s" % [d.name, st.site.fallen])
+		check(range(s.sensors.size()).all(func(i: int) -> bool: return st.site.sensors[i].pole == s.sensors[i].pole), "%s: what sees the cars is on a pole that is there" % d.name)
+	# NO TURN ON RED between two heads, at every signal on wires that has it.
+	var hung := 0
+	for d: Dictionary in list:
+		for ap: Dictionary in d.approaches.filter(func(q: Dictionary) -> bool: return q.get("ntor", false)):
+			var v := SiteView.new(SignalSite.new(d, 0.0))
+			var n := v.find_child("Sign%d" % int(ap.leg), true, false) as Node3D
+			check(n != null, "%s: a sign for those %s" % [d.name, ap.bound])
+			if n:
+				hung += 1
+				check(n.basis.z.dot(Vector3(ap.heading[0], 0, ap.heading[1])) < -0.99, "%s: it faces them" % d.name)
+				var foot: float = n.position.y - HeadMounts.SIGN_UNDER - HeadMounts.SIGN.y - float(d.p[1])
+				check(foot > 17.0 * 0.3048, "%s: it is %.1f ft over the road, and 17 is the least by 2A.15" % [d.name, foot / 0.3048])
+			v.free()
+	print("signs on wires: %d" % hung)
+	print("one wire: %d signals, %d hangers with more than one head" % [few.size(), pairs])
+	check(few.is_empty() or pairs >= few.size() * 2, "heads share hangers on them")
+
+
+## A broken head comes down and a new one goes up where several share a hanger or a frame: the others stay, only its own
+## pole or wire is drawn again, and there is no plate and no border for want of room.
+func _shared(list: Array) -> void:
+	var done := {}
+	for d: Dictionary in list:
+		var s := SignalSite.new(d, 0.0)
+		for hi in d.heads.size():
+			var q: Dictionary = d.heads[hi]
+			var group: Array = [] if SignalSite.is_bike(q) else HeadMounts.cluster(d, q)
+			if group.size() < 2 or done.get([d.name, q.mount], false):
+				continue
+			done[[d.name, q.mount]] = true
+			check(HeadSwap.right(s, hi).plate == "none" and not hi in Strips.bare(s), "%s: no plate for head %d, which shares its place" % [d.name, hi])
+			var part: String = "wire%d" % int(q.span) if q.mount == "span" else "pole%d" % int(q.pole)
+			var v := SiteView.new(s)
+			var new_ := {"type": q.type, "body": "black", "plate": "none", "mount": q.mount}
+			var size := _corners(v, part)
+			HeadSwap.damage(s, hi, "tilt", 0)
+			HeadSwap.unwire(s, hi)
+			HeadSwap.lower(s, hi)
+			var bare_ := SiteView.new(s, false, v)
+			check(_corners(bare_, part) < size and bare_._kept[part][2] != null, "%s: head %d is gone, and the others on its %s are not" % [d.name, hi, q.mount])
+			check(bare_._kept.keys().filter(func(k: String) -> bool: return bare_._kept[k][1] != v._kept[k][1]) == [part], "%s: only %s is drawn again" % [d.name, part])
+			check(HeadSwap.refuses(s, hi, new_) == "", "%s: the new one goes on its bracket" % d.name)
+			HeadSwap.hang(s, hi, new_)
+			var full := SiteView.new(s, false, bare_)
+			check(_corners(full, part) > _corners(bare_, part) and full.head_at[hi].is_equal_approx(v.head_at[hi]), "%s: the new one hangs in the same place" % d.name)
+			v.free()
+			bare_.free()
+			full.free()
+			HeadSwap.settle(s)
+			s.fresh.clear()
+	print("signals whose heads share a hanger or a frame: %d" % done.size())
+	check(done.size() > 0, "there are some")
+
+
+func _corners(v: SiteView, part: String) -> int:
+	var n := 0
+	var m: Mesh = v._kept[part][1]
+	for i in m.get_surface_count():
+		n += m.surface_get_array_len(i)
+	return n
 
 
 ## Whether the line from `a` to `b` goes through an upright block of HeadMounts.
@@ -736,6 +819,7 @@ func _mounts() -> void:
 		var sites := {}
 		var wrong := []
 		var least := 99.0
+		var frames := {}
 		for d: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(from)).signals:
 			var s := SignalSite.new(d, 36000.0)
 			var seen := {}
@@ -743,6 +827,8 @@ func _mounts() -> void:
 				var held: Array = HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi))
 				if held != HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi)):
 					wrong.append("%s changes" % d.name)
+				if HeadMounts.framed(d, pi):
+					frames[d.name] = frames.get(d.name, 0) + 1
 				var blocks := []
 				for q: Dictionary in d.heads:
 					if q.mount == "post" and int(q.pole) == pi:
@@ -772,6 +858,7 @@ func _mounts() -> void:
 			for k: String in seen:
 				sites[k] = sites.get(k, 0) + 1
 		print("%s: pedestrian heads %s, signals that have some %s, the lowest %.1f ft up" % [id, of, sites, least])
+		print("%s: signal heads on one frame at the top of a post: %s" % [id, frames])
 		check(wrong.is_empty(), "%s: %d heads hang badly: %s" % [id, wrong.size(), wrong.slice(0, 6)])
 		check(["left", "right", "front", "clamp", "top"].all(func(k: String) -> bool: return sites.get(k, 0) > 10 or (k == "left" and id == "mesaquieta")), "%s has every way to hang one: %s" % [id, sites])
 	check(maps > 0, "there is a map to look at")
@@ -1043,6 +1130,28 @@ func _far_trees(world: World) -> void:
 				off = o
 		gaps += int(off == null or off.visibility_range_begin >= m.visibility_range_end)
 	check(seen > 20 and early == 0 and wide > seen / 2 and gaps == 0, "no tree near by loses its leaves: %d groups, %d too early, %d reach out, %d with a gap" % [seen, early, wide, gaps])
+	# Several kinds of pole share one simpler model far off: the right one of them goes when a pole is taken away, and comes back.
+	# With no window the engine keeps no places of a batch: there only the numbers are looked at.
+	var drawn := DisplayServer.get_name() != "headless"
+	var shared := 0
+	var wrong := 0
+	for m: MultiMeshInstance3D in world.find_children("pole_*", "MultiMeshInstance3D", true, false):
+		if shared >= 12 or int(m.get_meta("first", 0)) == 0:
+			continue
+		shared += 1
+		var data: PackedFloat32Array = m.get_meta("data")
+		var all: MultiMesh = m.get_meta("far")
+		var n := int(m.get_meta("first"))
+		wrong += int((all.get_meta("data") as PackedFloat32Array).slice(n * 16, n * 16 + data.size()) != data)
+		if drawn:
+			var at := Vector3(data[3], data[7], data[11])
+			var low := func() -> int: return range(all.instance_count).filter(func(i: int) -> bool: return all.get_instance_transform(i).basis.get_scale().x < 0.01).size()
+			var before: int = low.call()
+			World._hide(m, at, false)
+			wrong += int(all.get_instance_transform(n).basis.get_scale().x > 0.01 or low.call() != before + 1)
+			World._hide(m, at, true)
+			wrong += int(low.call() != before)
+	check(shared > 0 and wrong == 0, "a pole that is taken away goes from far off too: %d looked at, %d wrong" % [shared, wrong])
 
 
 ## The medium-duty cab that several of the city's trucks can stand on: its size, its cost, and that a road truck takes it.
@@ -1206,7 +1315,8 @@ func _wind() -> void:
 	var tried := 0
 	var tethers := 0
 	var from := "res://maps/merrimack/world.json"
-	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals.filter(func(d: Dictionary) -> bool: return d.style == "span") if FileAccess.file_exists(from) else []
+	var everyone: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals if FileAccess.file_exists(from) else []
+	var list := everyone.filter(func(d: Dictionary) -> bool: return d.style == "span")
 	for d: Dictionary in list.slice(0, 6):
 		var made := []
 		for on: bool in [false, true]:
@@ -1275,6 +1385,8 @@ func _wind() -> void:
 		tried += 1
 		for q: SiteView in made:
 			q.free()
+	_one_wire(list)
+	_shared(everyone)
 	# Something else that hangs, with one call.
 	var one := Node3D.new()
 	add_child(one)

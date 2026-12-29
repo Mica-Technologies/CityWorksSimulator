@@ -14,6 +14,9 @@ const TOP := 2.43               # of a pole that has its head standing on it
 const BESIDE := 0.345
 const CLOSE := 0.272
 const BEFORE := 0.145
+const AROUND := 0.36            # from the middle of a cluster to the fronts of its heads: CLUSTER in tools/world/mutcd.mjs
+const RAISED := 0.22            # how much higher they are on a post, for what is below them
+const WIDER := 0.17             # and that much more beside one with five sections
 
 
 # ---------------------------------------------------------------- which one
@@ -56,6 +59,9 @@ static func thick(d: Dictionary, p: Dictionary, y: float) -> float:
 ## Where a signal head on the side of a pole is, in the pole's own space. Two that look opposite ways can be on the same
 ## side. The later one is then held forward, toward its own drivers, on longer pipes, until it is clear behind the first.
 static func beside(d: Dictionary, q: Dictionary, r: float) -> Transform3D:
+	if framed(d, int(q.pole)):
+		var fwd := Vector3(q.h[0], 0, q.h[1])
+		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(0, q.y + RAISED, 0) - fwd * around(d, q))
 	var f := _aside(d, q, r)
 	for o: Dictionary in d.heads:
 		if is_same(o, q):
@@ -120,6 +126,8 @@ static func on(id: int, d: Dictionary, pi: int, busy := false) -> Array:
 		"right": ["right", "left", "front", "far"],
 		"front": ["front", "far", "left", "right"],
 		"clamp": ["clamp_" + hand, "clamp_" + other, "front", "far", "left", "right"]}[style(id)]
+	if framed(d, pi):
+		order = ["left", "right", "front", "far"]
 	if d.style == "west":
 		# Where their streets have a median a one-way sign, 4 ft wide and as high as these, stands to the left of the pole.
 		var last := order.filter(func(k: String) -> bool: return k in ["left", "clamp_l"])
@@ -172,6 +180,59 @@ static func _frame(d: Dictionary, p: Dictionary, pj: int, kind: String) -> Trans
 	return f
 
 
+## The heads that are held together with `q`, itself among them: at one place on a wire, or on a frame at the top of a
+## post. More than one of them stand round what holds them, each toward its own drivers.
+static func cluster(d: Dictionary, q: Dictionary) -> Array:
+	if q.mount == "post":
+		return _on_post(d, int(q.pole)) if framed(d, int(q.pole)) else [d.heads.find(q)]
+	return range(d.heads.size()).filter(func(i: int) -> bool:
+		var o: Dictionary = d.heads[i]
+		return o.mount == "span" and q.mount == "span" and int(o.span) == int(q.span) and absf(float(o.u) - float(q.u)) < 0.05)
+
+
+static func _on_post(d: Dictionary, pi: int) -> Array:
+	return range(d.heads.size()).filter(func(i: int) -> bool: return d.heads[i].mount == "post" and int(d.heads[i].pole) == pi)
+
+
+## Whether the signal heads of a post are on one frame at its top, with those for people on another below: at a few of
+## the signals that stand on posts, wherever two streets or more have theirs on the same one.
+static func framed(d: Dictionary, pi: int) -> bool:
+	if d.style != "post" or not d.has("id") or hash("%d frames" % int(d.id)) % 100 >= 14:
+		return false
+	var mine := _on_post(d, pi)
+	return mine.size() > 1 and mine.all(func(i: int) -> bool: return mine.all(func(j: int) -> bool:
+		var a: Dictionary = d.heads[i]
+		var b: Dictionary = d.heads[j]
+		return i == j or a.h[0] * b.h[0] + a.h[1] * b.h[1] < 0.3))
+
+
+## How far before its hanger, or the middle of its post, a head is: right under a hanger when it is alone.
+static func around(d: Dictionary, q: Dictionary) -> float:
+	var by := cluster(d, q).map(func(i: int) -> Dictionary: return d.heads[i]).filter(func(o: Dictionary) -> bool: return not is_same(o, q))
+	if by.is_empty():
+		return 0.0
+	return AROUND + (WIDER if by.any(func(o: Dictionary) -> bool: return o.type == "doghouse") else 0.0)
+
+
+
+# ---------------------------------------------------------------- a sign between two heads
+
+const SIGN := Vector2(0.61, 0.76)       # NO TURN ON RED, 24 by 30 in
+const SIGN_UNDER := 0.22                # its top below the wire
+
+## Where on its wire the sign of an approach whose drivers may not turn on red hangs: midway between two of its heads, as
+## [wire, how far along]. Nothing where they may, or where there is no room beside the heads.
+static func sign_at(d: Dictionary, ap: Dictionary) -> Array:
+	if d.style != "span" or not ap.get("ntor", false):
+		return []
+	var mine: Array = d.heads.filter(func(q: Dictionary) -> bool: return q.mount == "span" and int(q.leg) == int(ap.leg))
+	for i in mine.size() - 1:
+		var u := (float(mine[i].u) + float(mine[i + 1].u)) / 2.0
+		if mine[i].span == mine[i + 1].span and d.heads.all(func(q: Dictionary) -> bool: return q.mount != "span" or q.span != mine[i].span or absf(float(q.u) - u) > 0.95):
+			return [int(mine[i].span), u]
+	return []
+
+
 # ---------------------------------------------------------------- what is in whose way
 
 ## The room that a pedestrian head and what holds it take up, as upright blocks: [middle, axis, half, from, to].
@@ -198,12 +259,12 @@ static func _signal(d: Dictionary, q: Dictionary, r: float) -> Array:
 	var f := beside(d, q, r)
 	var wide := 0.36 if q.type in ["doghouse", Hybrid.TYPE] else 0.19
 	var tall := 0.69 if q.type == "fya4" else 0.52
-	var out := [_block(f, Vector2(0, -0.06), Vector2(wide, 0.22), q.y - tall, q.y + tall)]
+	var out := [_block(f, Vector2(0, -0.06), Vector2(wide, 0.22), f.origin.y - tall, f.origin.y + tall)]
 	if d.style == "west":
 		out.append(_block(f, Vector2(0, 0.022), Vector2(wide + 0.12, 0.01), q.y - tall - 0.125, q.y + tall + 0.125))
 	var to := f.origin * Vector3(1, 0, 1)
 	var way := Transform3D(Basis.looking_at(to, Vector3.UP), Vector3.ZERO)
-	for y: float in [q.y + SIGNAL_PIPE, q.y - SIGNAL_PIPE]:
+	for y: float in [f.origin.y + SIGNAL_PIPE, f.origin.y - SIGNAL_PIPE]:
 		out.append(_block(way, Vector2(0, -to.length() / 2.0), Vector2(0.024, to.length() / 2.0), y - 0.024, y + 0.024))
 		out.append(_block(way, Vector2(0, -(r + 0.02)), Vector2(0.037, 0.03), y - 0.041, y + 0.041))
 	return out

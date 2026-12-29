@@ -47,6 +47,11 @@ func _ready() -> void:
 	peds.process_mode = Node.PROCESS_MODE_DISABLED
 	check(not zones.ways.is_empty(), "this map has a school zone with beacons")
 	_flash()
+	_faults()
+	if "--faults" in OS.get_cmdline_user_args():
+		print("%d checks, %d failed" % [checks, fails])
+		get_tree().quit(1 if fails > 0 else 0)
+		return
 	for z: Dictionary in zones.zones:
 		if not z.ways.is_empty():
 			_drive(z)
@@ -133,6 +138,121 @@ func _flash() -> void:
 			if two.any(func(w: SchoolZones.Way) -> bool: return w.on != two[0].on or _lit(w.post) != _lit(two[0].post)):
 				check(false, "%s: its ends are in step at %d" % [z.name, m])
 				break
+
+
+## What can go wrong at a post, one thing after another: when it flashes then, and that it is as before once that is put right.
+func _faults() -> void:
+	var table := Ledger.new()
+	table.table.callv(zones.table())
+	for z: Dictionary in zones.zones:
+		var two := zones.ways.filter(func(q: SchoolZones.Way) -> bool: return q.zone == z)
+		if two.is_empty():
+			continue                      # one without beacons
+		var w: SchoolZones.Way = two[0]
+		var b := SchoolDays.bells(z.id)
+		var before: float = b.start - 5
+		var at := func(minute: float, day: int) -> bool:
+			_clock(minute, day)
+			return w.on
+		check(w.id >= SchoolZones.FIRST and zones.find(w.id) == w and w.others.size() == two.size() - 1 and w.side != two[-1].side, "%s: its ends know each other" % z.name)
+		for q: Array in [["battery", {"in": true, "bad": {"worn": true}}], ["battery", {"in": false, "bad": {}}], ["unit", {"in": true, "bad": {"dead": true}}], ["mode", "OFF"], ["plan", "SUMMER"], ["lamps", {0: "dead", 1: "out"} if w.post.spec.heads.size() > 1 else {0: "dead"}], ["clock", 120]]:
+			zones.put(w, {q[0]: q[1]})
+			check(not at.call(before, 0) and _lit(w.post) == [] and not w.fine(), "%s: no flash with %s" % [z.name, q])
+			check(two.size() < 2 or two[1].on, "%s: and the other end goes on" % z.name)
+			check(w.fits(bytes_to_var(var_to_bytes(w.post.state))) and table.changes().size() == 1, "%s: %s is told to the others once" % [z.name, q])
+			var saved: Dictionary = JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native(zones.changed()))))
+			check(w.fits(saved.get(w.id)), "%s: %s comes out of a file as it went in" % [z.name, q])
+			zones.change(w, q[0], null)
+			check(at.call(before, 0) and w.fine() and w.post.state.is_empty(), "%s: right again without %s" % [z.name, q])
+			table.changes()
+		zones.change(w, "mode", "ON")
+		check(at.call(120.0, 5), "%s: ALWAYS ON is always" % z.name)
+		zones.change(w, "mode", null)
+		zones.change(w, "clock", -60)
+		check(not at.call(before, 0) and at.call(before + 60.0, 0), "%s: an hour late with its clock an hour behind" % z.name)
+		zones.change(w, "clock", null)
+		# Day 28 is a Monday without school, day 9 a Wednesday on which it ends early.
+		zones.change(w, "year", "LAST")
+		check(at.call(before, 28) and at.call(b.out + 5, 9) and not at.call(b.early + 5, 9) and at.call(before, 0) and not at.call(before, 5), "%s: with last year's list it takes the special days for others" % z.name)
+		zones.change(w, "year", null)
+		check(not at.call(before, 28), "%s: and with this year's it knows them" % z.name)
+		if w.post.spec.heads.size() > 1:
+			zones.change(w, "lamps", {1: "dead"})
+			check(at.call(before, 0), "%s: drivers still see one light of two" % z.name)
+			zones.change(w, "lamps", null)
+		# What the sun gives.
+		_clock(720.0)
+		var full := w.post.gain()
+		var most := w.post.volts()
+		for q: Array in [["dirt", 0.93], ["turned", 2.0], ["panel", {"in": true, "bad": {"cracked": true}}], ["panel", {"in": false, "bad": {}}]]:
+			zones.change(w, q[0], q[1])
+			check(w.post.gain() < 0.2 and w.post.volts() < most and full == 1.0, "%s: next to no charge with %s" % [z.name, q])
+			zones.change(w, q[0], null)
+		# The test of a technician, by day and with the clock running.
+		_clock(660.0)
+		check(w.post.press_test() and not w.on, "%s: it takes a test" % z.name)
+		zones.refresh()
+		check(w.on and w.post.flashing, "%s: it flashes for the test" % z.name)
+		_clock(660.0 + (SolarPost.TEST + 2.0) / 60.0)
+		check(not w.on and not w.post.testing(), "%s: and stops by itself" % z.name)
+		zones.change(w, "battery", {"in": false, "bad": {}})
+		check(not w.post.press_test(), "%s: no test without a battery" % z.name)
+		zones.change(w, "battery", null)
+		# A new controller knows nothing.
+		w.post.done.emit("new_unit", null)
+		check(not at.call(before, 0) and SchoolZones.OURS.all(func(k: String) -> bool: return w.post.state.has(k)) and w.fits(w.post.state), "%s: a new controller has no time, no plan and no list" % z.name)
+		zones.put(w, {})
+		_box(w)
+	for bad: Array in [[SchoolZones.FIRST, {"clock": 9000}], [SchoolZones.FIRST, {"clock": 1.5}], [SchoolZones.FIRST, {"plan": "PARTY"}], [SchoolZones.FIRST, {"lamps": {7: "dead"}}], [SchoolZones.FIRST, {"battery": true}], [SchoolZones.FIRST, {"unit": {"in": true, "bad": {"smoke": true}}}], [SchoolZones.FIRST, {"turned": INF}], [SchoolZones.FIRST, {"cat": 1}], [SchoolZones.FIRST, 4], [SchoolZones.FIRST + 999, {}], ["a", {}]]:
+		check(not (zones.table()[5] as Callable).call(bad[0], bad[1]), "%s is not let in" % [bad])
+	# Each kind of call breaks something that its cause is about, and all of it can be put right.
+	var rng := RandomNumberGenerator.new()
+	for kind: String in SchoolJobs.KINDS:
+		for n in 6:
+			rng.seed = n
+			var w: SchoolZones.Way = zones.ways[n % zones.ways.size()]
+			var j := {"kind": kind, "site": w, "info": {}, "deeds": []}
+			if not SchoolJobs.suits(kind, w):
+				continue
+			SchoolJobs.inject_into(zones, j, rng)
+			check(not w.ends().all(func(e: SchoolZones.Way) -> bool: return e.fine()) and w.ends().all(func(e: SchoolZones.Way) -> bool: return e.fits(e.post.state)), "%s breaks something" % kind)
+			var four := SchoolJobs.choices(j, rng)
+			check(four.size() == 4 and SchoolJobs.truth(j) in four and four.all(func(k: String) -> bool: return SchoolJobs.CAUSES.has(k) and SchoolJobs.TELLS.has(k) and four.count(k) == 1), "%s: four causes, and the true one is among them: %s" % [kind, four])
+			check(not SchoolJobs.checks(j).all(func(q: Array) -> bool: return q[1]), "%s isn't done yet" % kind)
+			for e in w.ends():
+				zones.put(e, {})
+
+
+## What can be touched at a post, with the door shut and open.
+func _box(w: SchoolZones.Way) -> void:
+	var box := zones.at_hand(w)
+	check(box.uses.has("door") and box.uses.has("panel") and not box.uses.has("battery"), "%s: with the door shut one can't get at the battery" % w.d.name)
+	var made := box.find_children("*", "Usable", false, false).size()
+	zones.change(w, "door", true)
+	check(["battery", "unit", "key0", "key1", "key2", "sun", "out0"].all(func(k: String) -> bool: return box.uses.has(k)) and w.fine(), "%s: open, all of it is there" % w.d.name)
+	var names := []
+	for i in 5:
+		names.append(box.shows())
+		check(box._text.text.split("\n").size() <= 5 and Array(box._text.text.split("\n")).all(func(l: String) -> bool: return l.length() <= 24), "%s: its page %s fits on the screen: %s" % [w.d.name, box.shows(), box._text.text])
+		box._press(0)
+	check(names == ["CLOCK", "DAY PLAN", "SPECIAL DAYS", "POWER", "SWITCH"] and box.shows() == "CLOCK", "%s: five pages: %s" % [w.d.name, names])
+	for q: Array in [["clock", 60, 0], ["plan", "SUMMER", 1], ["year", "LAST", 2]]:
+		zones.change(w, q[0], q[1])
+		box.page = q[2]
+		box._press(1)
+		check(w.fine(), "%s: SET puts %s right" % [w.d.name, q[0]])
+	zones.change(w, "mode", "ON")
+	box.page = 4
+	box._press(1)
+	box._press(1)
+	check(w.fine(), "%s: the switch goes round to the clock again" % w.d.name)
+	check(box.faces() == "south", "%s: the panel faces south, not %s" % [w.d.name, box.faces()])
+	zones.change(w, "turned", PI / 2.0)
+	check(box.faces() == "east", "%s: turned a quarter it faces east, not %s" % [w.d.name, box.faces()])
+	zones.put(w, {})
+	check(not box.uses.has("battery") and box.uses.size() == made and not box._open, "%s: shut again" % w.d.name)
+	w.post.near(false)
+	check(w.post.box == null, "%s: and nothing is kept of it when nobody is near" % w.d.name)
 
 
 func _lit(p: SolarPost) -> Array:

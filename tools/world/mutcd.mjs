@@ -12,11 +12,16 @@ const PED = [2.72, 0.24];
 /** Seconds a driver needs: one to react, then 10 ft/s2 to stop; and to clear the width with a 20 ft car. */
 export const kinematic = (mph, widthFt) => { const v = mph * 1.46667; return [1 + v / 20, (widthFt + 20) / v - 1]; };
 
+/** From the middle of a cluster to the fronts of its heads, and that much more beside one with five sections. The game draws it so: HeadMounts.around. */
+export const CLUSTER = 0.36, WIDER = 0.17;
+
 /** Where a head really hangs: [x, z], and the height of its middle above the road. */
 export function headAt(sig, h) {
 	if (h.mount === 'span') {
 		const s = sig.spans[h.span], a = sig.poles[s.a].p, b = sig.poles[s.b].p, L = Math.hypot(b[0] - a[0], b[2] - a[2]);
-		return [a[0] + (b[0] - a[0]) * h.u / L, a[2] + (b[2] - a[2]) * h.u / L, 6.0];
+		// Those that share a hanger stand round it, each toward its own drivers.
+		const by = sig.heads.filter((q) => q !== h && q.mount === 'span' && q.span === h.span && Math.abs(q.u - h.u) < 0.05), out = by.length ? CLUSTER + (by.some((q) => q.type === 'doghouse') ? WIDER : 0) : 0;
+		return [a[0] + (b[0] - a[0]) * h.u / L - h.h[0] * out, a[2] + (b[2] - a[2]) * h.u / L - h.h[1] * out, 6.0];
 	}
 	const p = sig.poles[h.pole].p;
 	if (h.mount === 'post') return [p[0], p[2], h.y];
