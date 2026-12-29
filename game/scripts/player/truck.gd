@@ -118,7 +118,7 @@ func _ready() -> void:
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
 	_beacon.visible = false
 	add_child(_beacon)
-	Motor.fit(_engine, "car")
+	Motor.fit(_engine, "truck" if kind == "bucket" else "car")
 	_engine.unit_size = 5.0
 	_engine.max_distance = 60.0
 	add_child(_engine)
@@ -454,7 +454,7 @@ func get_in(p: Player) -> void:
 	_bays_shut()
 	driver = p
 	p.truck = self
-	Motor.door(self, "car_door")
+	Motor.door(self, _engine)
 	p.face(0.0, -0.06)
 	p.collision_layer = 0
 	p.collision_mask = 0
@@ -472,7 +472,7 @@ func get_out() -> void:
 	driver = null
 	speed = 0.0
 	p.truck = null
-	Motor.door(self, "car_door")
+	Motor.door(self, _engine)
 	p.collision_layer = 4
 	p.collision_mask = 3
 	p.global_position = at

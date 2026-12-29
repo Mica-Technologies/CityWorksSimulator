@@ -19,6 +19,7 @@ static func fit(a: AudioStreamPlayer3D, kind: String) -> void:
 	for i in 2:
 		s.set_sync_stream(i, turning(KINDS[kind][i]))
 	a.stream = s
+	a.set_meta(&"kind", kind)
 	run(a, 0.0)
 
 
@@ -37,8 +38,9 @@ static func is_one(s: AudioStream) -> bool:
 	return s is AudioStreamSynchronized or s == Sounds.motor()
 
 
-## The door of a cab, as somebody gets in or out.
-static func door(at: Node3D, what := "truck_door") -> void:
+## The door of a cab, as somebody gets in or out. A car's is lighter than a truck's.
+static func door(at: Node3D, engine: AudioStreamPlayer3D = null) -> void:
+	var what := "car_door" if engine != null and engine.get_meta(&"kind", "") == "car" else "truck_door"
 	var a := AudioStreamPlayer3D.new()
 	a.stream = Sounds.small(what)
 	a.unit_size = 4.0
