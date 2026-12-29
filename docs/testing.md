@@ -16,6 +16,7 @@ on the path. What each test printed is in `export/test-logs`. Nothing is tried t
 | `--list` | names every part, and runs nothing |
 | `--only=fuel,metro` | only the parts whose names begin so |
 | `--shard=2/6` | one share of six |
+| `--map=mesaquieta` | on that map: two jobs of every trade it has, the lessons, free roam, the small map, places for jobs and what a frame costs. Without it, the first map |
 
 The same command runs on GitHub for every pull request, in shares on several computers: see [releasing](releasing.md).
 What there is of some kinds is read from the scripts themselves, so a new one is run without a change to the tool: the

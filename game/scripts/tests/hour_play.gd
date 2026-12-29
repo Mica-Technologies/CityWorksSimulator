@@ -809,6 +809,9 @@ func _first() -> void:
 	sized(1600, 900, 1.0)
 	var f := game.first
 	for id: String in ["signal", "water", "metro"]:
+		# Not every city has a metro.
+		if id != "signal" and not Maps.offers(id):
+			continue
 		w.show_("title")
 		game.started = false
 		GameState.trade = id

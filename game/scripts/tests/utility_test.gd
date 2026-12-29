@@ -243,7 +243,7 @@ func _high_places(w: PowerTrade) -> Array:
 		if w.jobs._calm(int(g.poles[i * PowerGrid.POLE + 5])) and w.jobs._pole_curb(i):
 			out.append(["pole %d" % i, g.pole_at(i), g.pole_at(i)])
 	for s: Dictionary in g.secs:
-		if s.kind == "recloser" and int(s.pole) >= 0:
+		if s.kind == "recloser" and int(s.pole) >= 0 and w.jobs._pole_curb(int(s.pole)):
 			out.append(["recloser %d" % int(s.pole), g.pole_at(int(s.pole)), g.pole_at(int(s.pole))])
 	return out
 

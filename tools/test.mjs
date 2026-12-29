@@ -3,6 +3,7 @@
 //     --only=fuel,metro    only the parts whose names begin so
 //     --shard=2/6          one share of six, for a computer that has five others to help it
 //     --list               says what would run, and runs nothing
+//     --map=mesaquieta     what is run on that map, which has to be in game/maps. Without it, all the rest: those use the first map
 //   node tools/test.mjs --report=<folder>   one table of what the shares left there; fails if a part failed or is missing
 //   node tools/test.mjs --learn=<folder>    keeps their times in tools/test-times.json, which is what makes the shares even
 // The walk-throughs need a graphics card: see docs/testing.md.
@@ -14,7 +15,7 @@ import { findGodot } from './godot.mjs';
 const root = path.resolve(import.meta.dirname, '..'), logs = path.join(root, 'export', 'test-logs'), TIMES = path.join(root, 'tools', 'test-times.json');
 const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
 const [asked, width] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-for (const k in flags) if (!['only', 'shard', 'list', 'report', 'learn'].includes(k)) { console.error(`No such option: --${k}`); process.exit(1); }
+for (const k in flags) if (!['only', 'shard', 'list', 'report', 'learn', 'map'].includes(k)) { console.error(`No such option: --${k}`); process.exit(1); }
 const wide = Number(width) || Math.max(1, Math.floor(os.availableParallelism() / 2));
 const [share, shares] = 'shard' in flags ? flags.shard.split('/').map(Number) : [1, 1];
 if (!(share >= 1 && share <= shares)) { console.error('--shard is one of so many: --shard=2/6'); process.exit(1); }
@@ -84,6 +85,8 @@ for (const [n, t] of [['medic', 'medic'], ['others', 'fire,engine,police,tow']])
 jobs.push(['dispatch', ['res://scenes/dispatch_test.tscn', '--', '--test']]);
 jobs.push(['yards', ['res://scenes/yard_test.tscn', '--', '--test']]);
 for (const t of ['power,bus', 'tow,engine,police,sweep,parking', 'sanitation,snow,zone,road', 'medic', 'signal']) jobs.push(['rescue-' + t.split(',')[0], ['res://scenes/rescue_test.tscn', '--', '--test', '--trade=' + t]]);
+jobs.push(['slide', ['--fixed-fps', '60', 'res://scenes/slide_test.tscn', '--', '--test']]);
+jobs.push(['ground', ['res://scenes/ground_test.tscn', '--', '--test']]);
 jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);
 jobs.push(['net-wire', ['res://scenes/net_wire_test.tscn', '--', '--test']]);
 jobs.push(['discord', ['res://scenes/discord_test.tscn', '--', '--test']]);
@@ -93,6 +96,7 @@ for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,med
 jobs.push(['saving-play', ['--', '--auto=saving']]);
 jobs.push(['free-roam', ['--', '--auto=free-roam']]);
 jobs.push(['minimap', ['--', '--auto=minimap']]);
+jobs.push(['lessons', ['--', '--auto=lessons']]);
 jobs.push(['menus', ['--', '--auto=menus']]);
 jobs.push(['music', ['--', '--auto=hour', '--only=music,music_gone', '--quality=0', '--tally=1']]);
 // The first lesson of each trade, come up to from 300 m off: the walk-through's step doesn't flip and its mark doesn't go away.
@@ -151,6 +155,7 @@ jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
 jobs.push(['sounds', ['res://scenes/sounds_test.tscn', '--', '--test']]);
 jobs.push(['sirens', ['res://scenes/siren_test.tscn', '--', '--test']]);
 jobs.push(['skids', ['res://scenes/skid_test.tscn', '--', '--test']]);
+jobs.push(['player-crash', ['res://scenes/player_crash_test.tscn', '--', '--test']]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 // Every kind of signal call, done in the city by its own walk-through and by nothing else.
@@ -219,7 +224,7 @@ for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the tr
 for (const [a, b] of [['room_fire', 'pipe'], ['car_fire', 'wires'], ['medical', 'room_fire']]) jobs.push(['engine-' + a, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=engine', `--only=${a}+${b}`]]);
 // The life safety trade and the police detail by the walk-through alone, and what their players see from close by. Without
 // a screen they take no pictures.
-for (const p of ['alarm', 'alarm_b', 'alarm_d', 'look_people', 'look_siren', 'look_flush']) jobs.push(['play-' + p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+for (const p of ['alarm', 'alarm_b', 'alarm_d', 'look_people', 'look_siren', 'look_flush', 'look_crash']) jobs.push(['play-' + p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 for (const p of groups(some(listed('tests/alarm_test.gd', 'const PLACES := {'), 'the buildings of --auto=alarm_e'), 3)) jobs.push(['play-alarm_e-' + p[0], ['--fixed-fps', '30', '--', '--auto=alarm_e', `--place=${p}`]]);
 for (const k of ['dark', 'crash', 'flagger', 'gates', 'school', 'disabled', 'letout', 'radar']) jobs.push(['play-police-' + k, ['--', '--auto=' + ({ dark: 'police', crash: 'police_b', flagger: 'police_b', gates: 'police_b' }[k] ?? 'police_c'), '--only=' + k]]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
@@ -228,6 +233,25 @@ jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '
 jobs.push(['old-saves-first', ['--fixed-fps', '30', '--', '--auto=resume', '--old']]);
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
 if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
+
+// The other cities one can play in: two jobs of every trade that the city has, the lessons, the menus and the ways there, and what
+// the least computer has to draw. The names of these parts begin with the map's.
+const CITIES = ['mesaquieta'], away = [];
+for (const id of CITIES) {
+	const on = `--map=${id}`, plain = fs.readFileSync(path.join(root, 'tools', 'world', 'maps', `${id}.mjs`), 'utf8');
+	const offered = plain.match(/^\ttrades: \[([^\]]*)\]/m)?.[1].match(/\w+/g);
+	const add = (name, args, how) => away.push([`${id}-${name}`, [...args, on], how]);
+	for (const [n, a] of jobs) {
+		const t = n.match(/^again-(\w+)$/)?.[1];
+		if (t && (!offered || offered.includes(t))) add(n, a);
+	}
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places']) add(n, jobs.find(([j]) => j === n)[1]);
+	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
+}
+if ('map' in flags) {
+	if (!CITIES.includes(flags.map)) { console.error(`--map is one of ${CITIES.join(', ')}`); process.exit(1); }
+	jobs.splice(0, jobs.length, ...away.filter(([n]) => n.startsWith(flags.map + '-')));
+} else if ('report' in flags || 'learn' in flags) jobs.push(...away);
 
 const times = fs.existsSync(TIMES) ? JSON.parse(fs.readFileSync(TIMES, 'utf8')) : {};
 const wanted = flags.only ? flags.only.split(',').filter(Boolean) : null;
@@ -282,26 +306,26 @@ const finish = () => {
 	process.exit(bad.length ? 1 : 0);
 };
 // Plain Node, with nothing of the game's: quick, so it goes first. One share does it for all.
-if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mutcd_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted && !flags.map) await run('mutcd', [path.join(root, 'tools/world/mutcd_test.mjs')], { program: process.execPath, before: [] });
 // With the small desert town, which has one of everything the style of the Southwest can put up.
-if (share === 1 && !wanted && await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] })) await run('styles', [path.join(root, 'tools/world/styles_test.mjs'), path.join(TOWN, 'testlook')], { program: process.execPath, before: [] });
-if (share === 1 && !wanted) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
-if (share === 1 && !wanted) await run('kerbs', [path.join(root, 'tools/world/kerbs_test.mjs')], { program: process.execPath, before: [] });
-if (share === 1 && !wanted) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
-// For every map that is built here.
-if (share === 1 && !wanted) for (const id of fs.readdirSync(path.join(root, 'game/maps')).filter((d) => fs.existsSync(path.join(root, 'game/maps', d, 'world.json')))) await run(id === 'merrimack' ? 'voices' : 'voices-' + id, [path.join(root, 'tools/voice/build.mjs'), '--check', id], { program: process.execPath, before: [] });
+if (share === 1 && !wanted && !flags.map && await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] })) await run('styles', [path.join(root, 'tools/world/styles_test.mjs'), path.join(TOWN, 'testlook')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted && !flags.map) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted && !flags.map) await run('kerbs', [path.join(root, 'tools/world/kerbs_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted && !flags.map) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
+// For every map that is built here, or the one that was asked for.
+if (share === 1 && !wanted) for (const id of fs.readdirSync(path.join(root, 'game/maps')).filter((d) => (!flags.map || d === flags.map) && fs.existsSync(path.join(root, 'game/maps', d, 'world.json')))) await run(id === 'merrimack' ? 'voices' : 'voices-' + id, [path.join(root, 'tools/voice/build.mjs'), '--check', id], { program: process.execPath, before: [] });
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();
 const todo = lots[share - 1].jobs;
 // The build stops at anything in it that breaks a Standard of the MUTCD, as it does for the city.
-if (todo.some(([n]) => n === 'world-testlook') && !done.some((r) => r.name === 'map-testlook')) await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] });
+if (todo.some(([n]) => n === 'world-testlook' || n === 'maps') && !done.some((r) => r.name === 'map-testlook')) await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] });
 // Nothing in it lies over open air or runs above the road.
 if (todo.some(([n]) => n === 'world-testlook')) await run('map-ground', [path.join(root, 'tools/world/ground_check.mjs'), path.join(TOWN, 'testlook'), ...(process.env.CI ? [path.join(root, 'game/maps/merrimack')] : [])], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] })
 	&& await run('map-pack', [path.join(root, 'tools/pack_map.mjs'), 'testflat', '0.0.1', `--from=${path.join(TOWN, 'testflat')}`, `--to=${path.join(root, '.tmp/packs/testflat.citymap')}`], { program: process.execPath, before: [] })
 	// GitHub builds the city from what is there. The one in a working folder may be older, so it is left out here.
-	&& await run('map-shape', [path.join(root, 'tools/world/shape.mjs'), path.join(TOWN, 'testflat'), ...(process.env.CI ? [path.join(root, 'game/maps/merrimack')] : [])], { program: process.execPath, before: [] });
+	&& await run('map-shape', [path.join(root, 'tools/world/shape.mjs'), path.join(TOWN, 'testflat'), path.join(TOWN, 'testlook'), ...(process.env.CI ? [path.join(root, 'game/maps/merrimack')] : [])], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n.startsWith('district-'))) await run('map-district', [path.join(root, 'tools/world/build.mjs'), 'southwest_test', `--out=${path.join(DISTRICT, 'southwest_test')}`], { program: process.execPath, before: [] })
 	&& await run('map-ground-district', [path.join(root, 'tools/world/ground_check.mjs'), path.join(DISTRICT, 'southwest_test')], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'dry')) await run('map-testdry', [path.join(root, 'tools/world/build.mjs'), 'testdry', `--out=${path.join(DRY, 'testdry')}`], { program: process.execPath, before: [] });

@@ -79,7 +79,7 @@ export function plan(ctx) {
 				// No room for both: one sign that points both ways, and the rule holds 8 m to either side of it. Without even that, there is none.
 				for (const k of [p, q]) if (k) posts.splice(posts.indexOf(k), 1);
 				const m = post(b, (z.a + z.b) / 2, 0, list('B'), L / 2 - 1);
-				if (m) [z.a, z.b] = [Math.max(z.a, m.d - 8), Math.min(z.b, m.d + 8)];
+				if (m) [z.a, z.b] = [Math.max(z.a, m.d - 7.999), Math.min(z.b, m.d + 7.999)];   // a hair under 16 m, for one sign serves no more
 				z.posts = m ? [m] : [];
 				return;
 			}

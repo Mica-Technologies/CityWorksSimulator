@@ -4,10 +4,40 @@ What changed for players, newest first.
 
 ## Next, on the way to 0.1.0
 
-What has landed since the third pre-release.
+What has landed since the fourth pre-release.
 
 ### New
 
+- **Handbrake:** hold Shift, or the right shoulder button on a controller, and the back end steps out. Steer the other way to
+  catch it, or keep the pedal down to hold the slide. A pickup or a patrol car slides easily, a bus or a garbage truck just
+  plows on. It's easier to lose grip in rain and snow. Riders and patients don't enjoy it. Turn it off under Sliding in Settings
+- **Rough ground:** a lawn, a dirt lot or the open desert is no longer as good as a street. You go slower, take longer to stop
+  and get shaken about, more so in sand, in deep snow and on wet grass, and heavy trucks feel it most. You can always
+  crawl back to the road. Turn it off under Rough ground in Settings
+- **Crashes of your own:** drive into something at more than about 17 mph and it's a crash. You're shaken but never badly hurt.
+  A patrol car, an ambulance and a fire engine come right away, with the lights turned green for them. They check on you, look
+  over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
+  on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
+  you get another one
+- **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
+
+### Fixed
+
+- At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
+  through a whole green for a gap to turn
+- A fire engine can now start out on a long road with no junctions. Before, none came to a call there
+
+## Fourth pre-release, on the way to 0.1.0
+
+A second city to look around early, music and three scenes on the title screen, sounds brought to sensible levels, and
+fixes for what an evening of play in the third pre-release turned up.
+
+### New
+
+- **A second city, Mesa Quieta:** a made-up city in the Southwest, with a harbor and an old city, a strip of resorts with suburbs
+  around it, and a highway town in the high desert. Pick a trade in the main menu, and then choose the city under Where to play.
+  Every trade but the metro and snow plowing works there, and each city keeps its own jobs. This is an early look: some streets
+  and buildings aren't finished
 - **Main menu:** three scenes, each with its own soft music: early morning, midday and night. It goes by the clock on your
   computer, or pick the one you like in Settings, Display, Title screen. The music has its own volume in Settings, Sound
 - **Small map:** when you have somewhere to go, a small map in the corner shows the way and tells you the next turn. It also
@@ -44,6 +74,8 @@ What has landed since the third pre-release.
 
 ### Fixed
 
+- The sweeper's walk-through no longer flips between "line up" and "lower the brooms" when you stop right at the edge
+  of the starting spot
 - **Walk-through and lessons, every trade:** the mark stays on until you're there. It used to flip between two places, or
   disappear, about 200 ft from the work. When the place is out of view, an arrow at the edge of the screen says how far it is and
   on which side of you. The small map shows it too
@@ -90,6 +122,20 @@ What has landed since the third pre-release.
 - Sirens are a good deal quieter when they go by, and quieter still when you sit at the wheel. You no longer hear one from
   many streets off
 - A siren no longer keeps wailing after its patrol car or fire engine is gone, or while it's stuck in traffic
+
+### Still wrong
+
+- Mesa Quieta is an early look. A few lawns end in a drop beside a freeway ramp, three parked vans don't sit level, parking
+  jobs keep going back to the same five blocks, and it has no railroad lesson. If you get stuck, "Put the truck back on the
+  road" on the pause menu frees you
+- Starting the game keeps the computer very busy for a while behind a plain splash. A proper loading screen is made and comes
+  in the next one
+- The new sound levels, voices and music were set by measuring, and haven't all been listened to yet. Radio speech is
+  louder than it was. If something is still too loud, please say which
+- Now and then a car still runs into a tow truck standing in the street, or a long truck brushes its corner while changing
+  lanes around it. On rare occasions two cars touch where a left-turn lane begins
+- The school hall draws more than it should on the lowest setting
+- What the third pre-release says under "Still wrong" still goes for this one, except that Mesa Quieta is now in
 
 ## Third pre-release, on the way to 0.1.0
 

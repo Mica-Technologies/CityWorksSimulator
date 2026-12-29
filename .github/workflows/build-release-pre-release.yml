@@ -93,13 +93,41 @@ jobs:
     if: ${{ inputs.kind != 'dry-run' }}
     uses: ./.github/workflows/test-build-pr.yml
 
+  # Each map that comes with the game is built once, unless the tests did it already. The builds below take it from the cache.
+  map:
+    name: Map (${{ matrix.map }})
+    needs: [version, test]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' &&
+      (needs.test.result == 'success' || (inputs.kind == 'dry-run' && needs.test.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [merrimack, mesaquieta]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Make sure there is a map
+        uses: ./.github/actions/build-map
+        with:
+          map: ${{ matrix.map }}
+          needed: 'false'
+
   # Godot builds for every system from Linux, each on a runner of its own.
   build:
     name: Build (${{ matrix.target }})
-    needs: [version, test]
+    needs: [version, test, map]
     # Only a dry run may go on without the tests, and only because it left them out.
     if: >-
-      ${{ !cancelled() && needs.version.result == 'success' &&
+      ${{ !cancelled() && needs.version.result == 'success' && needs.map.result == 'success' &&
       (needs.test.result == 'success' || (inputs.kind == 'dry-run' && needs.test.result == 'skipped')) }}
     strategy:
       fail-fast: false
@@ -136,8 +164,13 @@ jobs:
           grep '^config/version' game/project.godot
           grep -c "version=\"${VERSION%%-*}\"" game/export_presets.cfg
 
-      - name: Get the map
+      - name: Get the first map
         uses: ./.github/actions/build-map
+
+      - name: Get Mesa Quieta
+        uses: ./.github/actions/build-map
+        with:
+          map: mesaquieta
 
       - name: Export the game
         run: node tools/export.mjs "$TARGET" godot
@@ -354,11 +387,11 @@ jobs:
           set -euo pipefail
           # Each map that is a download of its own, by name, and what the notes say of it.
           packs=0 more=""
-          while IFS=$'\t' read -r id name region; do
+          while IFS=$'\t' read -r id name region early; do
             [ -f "out/CityWorksSimulator-$VERSION-map-$id.citymap" ] || { echo "::error::The map $id is missing"; ls -l out; exit 1; }
             packs=$((packs + 1))
-            more+="| $name, $region | the \`-map-$id.citymap\` |"$'\n'
-          done < <(jq -r '.[] | [.id, .name, .region] | @tsv' game/data/maps.json)
+            more+="| $name, $region$early | the \`-map-$id.citymap\` |"$'\n'
+          done < <(jq -r '.[] | [.id, .name, .region, (if .early then " (an early look: still being worked on)" else "" end)] | @tsv' game/data/maps.json)
           if [ "$packs" -gt 0 ]; then
             more=$'## More maps\n\nThese are optional. The first city comes with the game. Download the file, start the game and choose **Add a map** on\nthe front page, or drop the file on the window. It is the same file for every kind of computer.\n\n| Map | Download |\n|---|---|\n'"$more"
           fi

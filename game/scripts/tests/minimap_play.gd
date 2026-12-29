@@ -167,7 +167,8 @@ func _corners() -> void:
 		var e: Dictionary = world.edges[rng.randi() % world.edges.size()]
 		var names := {}
 		for q: Dictionary in world.edges:
-			if q.cls != "ramp" and (int(q.a) == int(e.a) or int(q.b) == int(e.a)):
+			# An alley has no name to be told by.
+			if q.cls != "ramp" and q.name != "" and (int(q.a) == int(e.a) or int(q.b) == int(e.a)):
 				names[q.name] = true
 		var p := Whereabouts._node(world, int(e.a))
 		var said := at.say(p)
@@ -188,7 +189,17 @@ func _houses() -> int:
 	var tried := 0
 	TrashRoute._index(world, root.info.get("id", root.info.dir))
 	for key: Vector2i in root._near:
-		if tried >= 20 or not root._near[key] is Node3D or root.info.get("trash", {}).get("alleys", false):
+		if tried >= 20 or not root._near[key] is Node3D:
+			continue
+		if root.info.get("trash", {}).get("alleys", false):
+			# Here the carts stand in the alley, and what a route is told of a house is another matter.
+			for h: Vector2 in (root._near[key].get_meta("homes", PackedVector2Array()) as PackedVector2Array).slice(0, 4):
+				var said := at._house(world, h) if at.say(h) != "" else ""
+				if said == "":
+					continue
+				tried += 1
+				var e: Dictionary = world.edges[at._street(world, h)[0]]
+				ok(said.get_slice(" ", 0).is_valid_int() and said.ends_with(" " + e.name), "a house has a number on its street: %s, %s" % [said, e.name])
 			continue
 		for h: Array in TrashRoute.houses(root, key).slice(0, 4):
 			var want := TrashRoute.address(world.edges[h[1]].name, h[1], h[2], h[3])

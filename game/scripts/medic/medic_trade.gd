@@ -72,7 +72,11 @@ func _wire() -> void:
 			ems.ask(p.gate(), 25.0))
 	GameState.deed.connect(func(what: String, _site: Variant, _info: Variant) -> void:
 		if mine() and what == "bump":
-			blame(8, "Hit something with the ambulance"))
+			blame(8, "Hit something with the ambulance")
+		elif mine() and what == "slide" and active.get("info", {}).get("stage", "") == "aboard":
+			blame(4, "Threw the patient around with the handbrake")
+		elif mine() and what == "rough" and active.get("info", {}).get("stage", "") == "aboard":
+			blame(2, "Shook the patient on rough ground"))
 
 
 func kinds() -> Dictionary:
@@ -86,7 +90,7 @@ func planned() -> Array:
 	var out := ["rig"]
 	if h < 11.0 or h > 19.0 or wet or game.winter.on:
 		out.append("heat")
-	if h > 9.0 and h < 19.0 and not wet and not game.winter.on:
+	if h > 9.0 and h < 19.0 and not wet and not game.winter.on or not Maps.offers("snow"):
 		out.append("cold")
 	if h < 7.0 or h > 17.0:
 		out.append("worker")

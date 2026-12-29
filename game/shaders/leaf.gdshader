@@ -17,6 +17,11 @@ void vertex() {
 void fragment() {
 	bool pine = UV2.y < 0.0;
 	vec4 t = pine ? texture(pine_tex, UV) : texture(leaf_tex, UV);
+	// Trees of the desert have small leaflets: close by, each leaf of the card is cut into some.
+	if (dry > 0.0 && !pine && for_shadow < 0.5) {
+		float near = 1.0 - smoothstep(3.0, 9.0, -VERTEX.z);
+		if (near > 0.0) { vec4 small = texture(leaf_tex, UV * 3.0); t = mix(t, vec4(mix(t.rgb, small.rgb, 0.7), min(t.a, small.a * 1.25)), near); }
+	}
 	float g = abs(UV2.y) / 3.0;
 	vec3 col = pine ? vec3(0.030, 0.062, 0.028) : vec3(g * 0.55, g, g * 0.24);
 	if (dry > 0.0 && !pine) col = vec3(g * 0.62, g * 0.68, g * 0.30);
@@ -28,6 +33,8 @@ void fragment() {
 	ALBEDO = clamp(col, 0.0, 1.0);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
+	// Right before the eye one leaf would hide a street: there they give way, the nearest first.
+	if (for_shadow < 0.5) ALPHA *= smoothstep(0.35, 1.3, -VERTEX.z);
 	if (for_shadow > 0.5) {
 		// Single leaves are smaller than what a shadow is made of, and came out as specks on the bark and the lawn.
 		// Their clumps throw it instead: at this size and threshold they cover the same share of the card.

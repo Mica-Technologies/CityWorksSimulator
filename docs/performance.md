@@ -136,7 +136,10 @@ with them, counted without a screen (`tools/low_views.json`):
 - **On Low**, small things on the walls of a building are drawn to 21 or 35 metres instead of 30 or 50. With sun shadows on Low, nothing under a
   roof throws one.
 
-The part `low-budget` of `tools/test.mjs` counts these views again, and fails where one is more than a tenth over the 1.5 million.
+The part `low-budget` of `tools/test.mjs` counts these views again, and fails where one is more than a tenth over the 1.5 million. Mesa Quieta
+has views of its own, for whoever has built that map:
+`godot --headless --path game -- --auto=shots --shot=<repo>/tools/low_views_mesa.json --map=mesaquieta --quality=0 --tally=1 --most=1650`.
+The heaviest are the front of its headquarters (1,565) and of its hospital (1,537).
 
 Inside the largest buildings one can go into (`tools/inside_views.json`, the part `inside-budget`), counted the same way. What stands
 behind a wall is counted too: the count knows no walls.
@@ -287,6 +290,9 @@ node tools/perf.mjs low
 It visits twenty-five places, each with its own hour, weather and seed, waits for everything to be there and watches for
 ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `medium` and `high` are the labels unless
 `--label=` says otherwise. A run takes about eight minutes, longer on High. `--quick=1` does three places in about one.
+
+Those places are on the first map. For Mesa Quieta there is a list of cameras:
+`godot --path game -- --auto=perf --map=mesaquieta --views=<repo>/tools/perf_views_mesa.json --quality=0 --label=mesa_low`.
 
 | Option | |
 |---|---|

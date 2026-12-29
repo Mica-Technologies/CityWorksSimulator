@@ -30,6 +30,7 @@ var tsp_seen := {}                  # through phase -> seconds a late bus goes o
 var aps := {}                       # pedestrian head index -> true where a button that speaks has been put in since
 # By phase, when somebody last pressed while its walk was on. As long from the start as it ever gets: this is sent to the others.
 var _again: Array[float] = [-99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0]
+var sent_for := {}                  # through phase -> seconds for which the dispatch center goes on asking for its green
 var evp_bad := {}                   # through phase -> "stuck" or "out"
 var sees := "loop"                  # how it sees traffic: see Sensors
 var sensors: Array[Dictionary] = [] # the devices that do it, where it is not wire in the road
@@ -454,6 +455,8 @@ func tick() -> void:
 		evp_seen[q] = maxf(0.0, evp_seen.get(q, 0.0) - 0.1)
 		if cab.evp.in and cab.evp.bad.is_empty() and evp_calls(q):
 			ctl.evp_in = q
+	if not sent_for.is_empty():
+		_sent_for()
 	ctl.tsp_in = 0
 	for q: int in tsp_seen:
 		tsp_seen[q] = maxf(0.0, tsp_seen[q] - 0.1)
@@ -471,6 +474,17 @@ func tick() -> void:
 			if pressed[pi] <= 0.0:
 				pressed.erase(pi)
 	cab.tick()
+
+
+## A unit on its way to an emergency has the lights along its route turned for it from the dispatch center, detector or not.
+## The first to ask is served first. In flash, or dark, there is nothing to turn.
+func _sent_for() -> void:
+	for q: int in sent_for.keys():
+		sent_for[q] -= 0.1
+		if sent_for[q] <= 0.0:
+			sent_for.erase(q)
+	if not sent_for.is_empty() and cab.mode == Cabinet.NORMAL:
+		ctl.evp_in = sent_for.keys()[0]
 
 
 ## Whether the detector for a phase says it sees a fire engine. A broken one says so for minutes on end.

@@ -198,6 +198,8 @@ func _graphics() -> void:
 func _game() -> void:
 	_pick("Help", "Shows part names, the keys that work them, and hints. With it off, you work from the drawings, like on the real job.", "help", ["None", "Names and keys", "Names, hints and faults"])
 	_tick("Walk me through every call", "Tells you what to do next and why. {coach} turns it on or off during a call.", "walk")
+	_tick("Sliding", "The handbrake ({handbrake}) makes the back end step out. Steer the other way to catch it. With this off, it only slows you down.", "sliding")
+	_tick("Rough ground", "Off the pavement you go slower, take longer to stop and get shaken about. With this off, a lawn drives like a street.", "rough_ground")
 	_slide("Traffic", "How many cars are on the roads. Fewer cars are easier on the processor.", "traffic_density", 0.3, 1.6, 0.1, "%")
 	_pick("Crashes", "How often drivers make mistakes.", "crashes", ["None", "Rare", "Now and then", "Often"])
 	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. Running low slows you down but never stops you. Realistic wears you out twice as fast as Relaxed, and you notice it more.", "needs", ["Off", "Relaxed", "Realistic"])
@@ -286,6 +288,7 @@ func _comfort() -> void:
 	_pick("Menu colors", "Match your computer, or pick your own. The display you see while you work stays dark, so it reads well at night.", "colours", ["Match computer", "Dark", "Light"])
 	_slide("Text and menu size", "Makes all text and menus larger or smaller.", "ui_scale", 0.8, 1.6, 0.05, "%", false, true)
 	_tick("Less flashing", "No lightning, and strobes and beacons glow instead of flashing. Turn this on if you're sensitive to flashing lights.", "reduce_flashing")
+	_tick("Steadier view", "The view doesn't bob when you walk or shake when you hit something.", "steady_view")
 	_tick("Hold the phone and tablet", "The phone, truck tablet and desk computer appear as real objects in your hands and on the desk. Turn this off to have their pages fill the screen, with larger text.", "held_devices")
 	_slide("Message time", "How long messages stay on the screen, and radio captions after the voice.", "toast_time", 0.5, 4.0, 0.25, "x")
 	_tick("Hopper camera in the corner", "While you pack in a garbage truck's cab, shows the hopper on the right of the screen. The low graphics preset leaves it out.", "hopper_cam")

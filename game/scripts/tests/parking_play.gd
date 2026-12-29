@@ -156,7 +156,8 @@ func hand(at: Vector3, second := false) -> void:
 	var eye := Vector3.ZERO
 	var about: String = c.helper.step.id
 	# A tree or a meter may be in the way: then a step to the side.
-	for step: float in [0.0, 0.7, -0.7, 1.3, -1.3]:
+	# A sign can also be read from its other side, where a tree or a pole hides it from this one.
+	for step: float in [0.0, 0.7, -0.7, 1.3, -1.3] + ([-4.4, -3.7, -5.1] if c.helper.step.id.begins_with("sign") else []):
 		var stand := from + Vector3(way[1].x, 0, way[1].y) * step
 		stand.y = game.main.world.ground(stand, at.y - 1.0, at.y + 1.5) + 0.05
 		p.global_position = stand
