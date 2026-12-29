@@ -17,6 +17,7 @@ extends Node
 ## "film": this many frames in a row, as they come, from the moment a bulb of that head comes on or goes out.
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
+## "board": a road sign next to that head, by its number in the manual, to compare the two.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## "strollers": people out along the river, after so many seconds of it.
 ## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
@@ -209,6 +210,10 @@ func _ready() -> void:
 			to = (main.signals.views[g.id] as Node3D).to_global(to) + Vector3(0, float(s.get("up", 0.0)), 0)
 			var way := Vector3(q.h[0], 0, q.h[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
 			at = to - way * float(s.get("off", 4.0)) + Vector3(0, float(s.get("over", -0.12 * float(s.get("off", 4.0)))), 0)
+			if s.has("board"):
+				var b := SignBoard.sign_(s.board)
+				main.add_child(b)
+				b.look_at_from_position(to + way.cross(Vector3.UP).normalized() * 0.95, at, Vector3.UP, true)
 		if s.has("button"):
 			# Before the push button of a pedestrian head, by its number.
 			var g: SignalSite = _signal(s.of)
