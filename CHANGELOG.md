@@ -40,6 +40,10 @@ What has landed since the fourth pre-release.
 - **Wheels:** the wheels of every car, bus and truck now roll as it drives, and the front ones steer. The handbrake locks the
   back ones, and a car on the hook rolls along on the two that are still on the road. Tires have tread, and rims have
   proper spokes with the brakes behind them
+- **Signal lights:** no longer all alike. Old signals still have light bulbs behind ribbed glass, a little yellow and uneven,
+  that glow up and fade out instead of snapping on and off, and that a low sun can make look lit. Newer ones have LEDs: in
+  rings, in rows, a few strong ones behind a lens, or one smooth, even light. Crosswalk signals differ too, and here and
+  there a lamp has been swapped for another kind
 - **Car windows:** you can see into vehicles now: the seats, the daylight on the far side and whoever is driving. Parked cars
   are empty
 - **Vehicles:** paint shines less like plastic, headlights and taillights have some depth, and there's a gap around the
@@ -55,6 +59,10 @@ What has landed since the fourth pre-release.
 - **Street signs and road paint:** they light up in your headlights now, the way real ones do, and in the beam of your
   flashlight, and you can read them from right in front of you to far down the road. With no light on them they stay dark.
   Signs used to glow a little on their own
+- **Signs at crosswalk buttons** are the real ones now, with the pointing hand, the flashing hand and the timer. Older corners
+  have older signs, and those are weathered
+- **Street name signs** are as big as real ones now: letters a foot tall over the road, and larger ones on the
+  corners of faster streets. Cones, drums and barricades shine back at you in your headlights too
 - **Headlights:** they no longer turn a post or a hydrant right in front of the truck into a white blaze
 - **Streets and houses:** utility poles and benches have wood grain, street light poles and sign posts look like galvanized
   steel, and shingle roofs have shingles. Houses in Merrimack had their roofs on inside out, so you saw the gray underside from
@@ -86,6 +94,13 @@ What has landed since the fourth pre-release.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
+- Road signs look like the real ones: every sign is made from the official federal drawings, with the right shapes, borders and
+  arrows, and is lettered in the alphabets real road signs use. That goes for street names, speed limits, work zones, parking
+  signs, bus stops, detours and railroad crossings, in both cities
+- Signs at night: they light up in your headlights and stay easy to read, instead of turning into a white blur
+- Signs are where you can see them: no light pole, utility pole or tree stands in front of a STOP sign anymore, and signs are
+  turned a little to the lane they're for
+- END ROAD WORK is a rectangle, as it should be, not a diamond
 - A car that stops half in front of you as you swing wide for a turn no longer holds you there: after a few seconds you can
   drive on. And if you're nose to nose with somebody and keep your foot down, they back up and go around you
 - Cars that go around a stopped bus or truck at a junction no longer drive through each other, or into somebody waiting on the

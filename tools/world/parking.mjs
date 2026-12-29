@@ -19,18 +19,20 @@ const clock = (m) => (m === 720 ? 'NOON' : `${((Math.floor(m / 60) + 11) % 12) +
 export const hours = (r) => (r.from === undefined ? '' : `${clock(r.from)}-${clock(r.to)}`);
 export const days = (r) => (!r.days || r.days.length === 7 ? '' : r.days.length === 1 ? DAYS[r.days[0]] : `${DAYS[r.days[0]].slice(0, 3)}-${DAYS[r.days.at(-1)].slice(0, 3)}`);
 
-/** What each regulation puts on its sign: inches, ink, and lines as [words, height in inches, how]. `how`: block, symbol. */
+/** What each regulation puts on its sign: inches, ink, and lines as [words, height in inches, how, where]. `how`: block for what
+ *  stands in the corner of its own color, symbol. `where` as the standard drawing has it: the top `y`, the series `s` of the
+ *  letters, what is left of the space between them `k`, and the middle `x` where that is not the middle of the sign. */
 export const LEGEND = {
-	none: () => ({ code: 'R7-1', w: 12, h: 18, ink: 'red', lines: [['NO', 3.2], ['PARKING', 2.2], ['ANY', 2.2], ['TIME', 2.2]] }),
-	corner: () => ({ code: 'R7-4a', w: 12, h: 18, ink: 'red', lines: [['NO', 3.2], ['STOPPING', 2.2], ['ANY', 2.2], ['TIME', 2.2]] }),
-	load: () => ({ code: 'R7-6', w: 12, h: 18, ink: 'red', lines: [['NO', 3.2], ['PARKING', 2.2], ['LOADING', 2], ['ZONE', 2]] }),
-	bus: () => ({ code: 'R7-107', w: 12, h: 18, ink: 'red', lines: [['NO', 3, 'block'], ['PARKING', 2.2], ['BUS', 2.2], ['STOP', 2.2]] }),
-	clean: (r) => ({ code: 'R7-2a', w: 12, h: 24, ink: 'red', lines: [['NO', 3.4], ['PARKING', 2.4], [hours(r), 2], [days(r), 2], ['STREET', 2], ['CLEANING', 2]] }),
-	limit: (r) => ({ code: 'R7-108', w: 12, h: 18, ink: 'green', lines: [[`${r.limit / 60} HR`, 3, 'block'], ['PARKING', 2.2], [hours(r), 2], [days(r), 2]] }),
-	meter: (r) => ({ code: 'R7-21', w: 12, h: 18, ink: 'green', lines: [[`${r.limit / 60} HR`, 2.6, 'block'], ['METERED', 2], ['PARKING', 2], [hours(r), 2], [days(r), 2]] }),
-	access: () => ({ code: 'R7-8', w: 12, h: 18, ink: 'green', lines: [['RESERVED', 2], ['PARKING', 2], ['ISA', 6, 'symbol']] }),
-	van: () => ({ code: 'R7-8aP', w: 12, h: 6, ink: 'green', bare: true, lines: [['VAN', 2], ['ACCESSIBLE', 1.6]] }),
-	pay: (r) => ({ code: 'R7-20', w: 24, h: 18, ink: 'green', down: true, lines: [['COIN', 14, 'symbol'], [`${r.limit / 60}`, 5.8], ['HOUR', 1.1]] }),
+	none: () => ({ code: 'R7-1', w: 12, h: 18, ink: 'red', lines: [['NO', 3, '', { y: 1.88, s: 'C' }], ['PARKING', 3, '', { y: 5.75, s: 'B', k: 0.4 }], ['ANY', 2, '', { y: 9.38, s: 'C' }], ['TIME', 2, '', { y: 12, s: 'C' }]] }),
+	corner: () => ({ code: 'R7-4a', w: 12, h: 18, ink: 'red', lines: [['NO', 3, '', { y: 2, s: 'C' }], ['STOPPING', 2, '', { y: 6, s: 'C', k: 0.7 }], ['ANY', 2, '', { y: 9, s: 'C' }], ['TIME', 2, '', { y: 12, s: 'C' }]] }),
+	load: () => ({ code: 'R7-6', w: 12, h: 18, ink: 'red', lines: [['NO', 3, '', { y: 1.88, s: 'C' }], ['PARKING', 3, '', { y: 5.75, s: 'B', k: 0.4 }], ['LOADING', 2, '', { y: 9.75, s: 'C' }], ['ZONE', 2, '', { y: 12.25, s: 'C' }]] }),
+	bus: () => ({ code: 'R7-107', w: 12, h: 18, ink: 'red', lines: [['NO', 2.75, 'block', { y: 1.5, s: 'B', k: 0.5, x: 2.11 }], ['PARKING', 2, '', { y: 2, s: 'B', k: 0.65, x: 7.51 }], ['BUS', 3, '', { y: 6.87, s: 'C' }], ['STOP', 3, '', { y: 10.87, s: 'C' }]] }),
+	clean: (r) => ({ code: 'R7-2a', w: 12, h: 24, ink: 'red', lines: [['NO', 3, '', { y: 1.88, s: 'C' }], ['PARKING', 3, '', { y: 5.75, s: 'B', k: 0.4 }], [hours(r), 2, '', { y: 9.5, s: 'B', k: 0.8 }], [days(r), 2, '', { y: 12.2, s: 'B', k: 0.8 }], ['STREET', 2, '', { y: 14.9, s: 'C' }], ['CLEANING', 2, '', { y: 17.6, s: 'C', k: 0.7 }]] }),
+	limit: (r) => ({ code: 'R7-108', w: 12, h: 18, ink: 'green', lines: [[`${r.limit / 60} HR`, 4, 'block', { y: 1.59, s: 'C', x: 2.13, by: [2, 1.25, 'C', 7.56, 1] }], ['PARKING', 2, '', { y: 4, s: 'B', k: 0.5, x: 7.57 }], [hours(r), 2, '', { y: 8.25, s: 'B' }], [days(r), 2, '', { y: 11.5, s: 'B' }]] }),
+	meter: (r) => ({ code: 'R7-21', w: 12, h: 18, ink: 'green', lines: [[`${r.limit / 60} HR`, 3, 'block', { y: 0.98, s: 'D', x: 2.13, by: [1.5, 4.75, 'C', 2.13, 0] }], ['METERED', 2, '', { y: 1.26, s: 'B', k: 0.6, x: 7.56 }], ['PARKING', 2, '', { y: 3.88, s: 'B', k: 0.6, x: 7.57 }], [hours(r), 1.5, '', { y: 8.4, s: 'C' }], [days(r), 1.5, '', { y: 11.2, s: 'C' }]] }),
+	access: () => ({ code: 'R7-8', w: 12, h: 18, ink: 'green', lines: [['RESERVED', 2, '', { y: 2.3, s: 'B' }], ['PARKING', 2, '', { y: 5.1, s: 'B' }], ['ISA', 6, 'symbol']] }),
+	van: () => ({ code: 'R7-8aP', w: 12, h: 6, ink: 'green', bare: true, lines: [['VAN', 2, '', { y: 1.06, s: 'D' }], ['ACCESSIBLE', 1.25, '', { y: 3.69, s: 'D' }]] }),
+	pay: (r) => ({ code: 'R7-20', w: 24, h: 18, ink: 'green', down: true, lines: [['COIN', 14, 'symbol'], [`${r.limit / 60}`, 6, 'block', { y: 1.26, s: 'EM', x: 20.06 }], ['HOUR', 1, 'block', { y: 7.75, s: 'E', x: 20.3 }]] }),
 };
 /** Arrows: L points ahead for traffic beside the curb, R back, B both ways. Which is which follows from standing before it. */
 export const face = (kind, reg, arrow = '') => {
@@ -321,52 +323,30 @@ export function build(ctx, P) {
 	return { ...n, posts: P.posts.length, faces: P.faces.length, meters: P.meters.length, stations: P.stations.length };
 }
 
-/** R7-20: a hand that puts a coin into a slot, and beside it how long one may stay, over an arrow to the meter. Inches. */
-function coin(ink, f, font) {
+/** A face as the standard drawing has it: the frame, the words, a symbol among them if there is one, and the arrow. */
+function words(ink, blue, f, fonts) {
+	const frame = SHAPES.frames[f.code] || SHAPES.frames['R7-1'];
+	// A longer sign than the drawing's has the same corners, further apart.
+	ink.fill(frame.map((l) => l.map(([x, y]) => [x, y > 9 && f.h > 18 ? y + f.h - 18 : y])));
 	f.bad = [];
-	const box = (a, b, c, d) => [[a, b], [c, b], [c, d], [a, d]], ring = (x, y, r) => Array.from({ length: 32 }, (_, i) => [x + r * Math.cos(i * Math.PI / 16), y + r * Math.sin(i * Math.PI / 16)]);
-	/** A finger from a to b, round at both ends, with a white line round it where `rim` is given. */
-	const finger = (a, b, r, rim = 0) => { for (const [k, to] of rim ? [[r + rim, 0], [r, 1]] : [[r, 1]]) { ink.fill([stroke(a, b, k * 2)], to); ink.fill([ring(...a, k)], to); ink.fill([ring(...b, k)], to); } };
-	ink.fill([box(16.9, 0.35, 23.65, 17.65)]);
-	ink.fill([box(17.5, 9.1, 23, 17)], 0);
-	ink.fill([ring(5.3, 11.4, 3.35)]);
-	// Three fingers behind, then the back of the hand, the gap over the thumb, and the thumb across the coin.
-	for (const [a, b] of [[[11.6, 8.3], [13, 8.7]], [[10.6, 9], [11.8, 10.9]], [[9.2, 10.2], [9.9, 11.9]]]) finger(a, b, 0.75);
-	ink.fill([box(3.3, 8.1, 8.3, 8.45)], 0);
-	ink.fill([[[8.1, 1.7], [16.1, 1.7], [16.1, 6.6], [14.8, 8.1], [3.4, 8.1], [3.4, 6.4]]]);
-	ink.fill([[[6, 7.9], [8.2, 5.6], [9.8, 5.6], [7.4, 8.1]]], 0);
-	finger([9.7, 7.4], [6.5, 10.9], 1.25, 0.22);
-	ink.fill([[[8.72, 6.65], [9.8, 5.6], [13.4, 8.1], [11.4, 8.1], [10.6, 8.7]]]);
-	const [, [n, high], [word, small]] = f.lines;
-	for (const [t, y, k] of [[n, 7, high], [word, 8.5, small]]) if (ink.text(font, t, 20.25, y, k, 5, 0) < 0.7) f.bad.push(t);
-	ink.fill([[[19.6, 9.9], [20.9, 9.9], [20.9, 13], [22.3, 13], [20.25, 16.2], [18.2, 13], [19.6, 13]]]);
-}
-/** Lines of capitals from the top down, a symbol among them if there is one, and the arrow at the foot. */
-function words(ink, blue, f, font) {
-	const W = f.w, T = f.h, box = (a, b, c, d) => [[a, b], [c, b], [c, d], [a, d]];
-	const arrow = f.arrow ? 1.9 : 0, sum = f.lines.reduce((t, l) => t + l[1], 0) + arrow, n = f.lines.length + (arrow ? 1 : 0), block = f.lines[0][2] === 'block';
-	const gap = Math.min(1.3, (T - 1.4 - sum - (block ? 0.5 : 0)) / (n + (block ? 0 : 1)));
-	if (gap < 0.25) throw new Error(`${f.name}: ${sum.toFixed(1)} in of lettering on ${T} in`);
-	let v = block ? 0.7 : (T - sum - gap * (n - 1)) / 2;
-	f.bad = [];
-	for (const [t, high, how] of f.lines) {
-		if (how === 'symbol') { blue.fill([box(W / 2 - high / 2, v, W / 2 + high / 2, v + high)]); for (const l of ISA) blue.fill([l.map(([a, b]) => [W / 2 + (a - 0.5) * high, v + b * high])], 0); v += high + gap; continue; }
-		if (how === 'block') { ink.fill([box(0.35, 0.35, W - 0.35, v + high + 0.9)]); v += 0.35; }
-		const k = ink.text(font, t, W / 2, v + high, high, W - 1.7, how === 'block' ? 0 : 1);
-		if (k < 0.7) f.bad.push(t);
-		v += high + gap + (how === 'block' ? 0.35 : 0);
+	const put = (t, high, y, s, x, k, most, to) => { if (ink.text(fonts[s], t, x, y + high, high, most, to, k) < 0.7) f.bad.push(t); };
+	for (const [t, high, how, at] of f.lines) {
+		if (t === 'ISA') { const [field, ...figure] = SHAPES.isa; blue.fill(field); for (const l of figure) { blue.fill(l, 0); ink.fill(l, 0); } continue; }
+		if (how === 'symbol') { ink.fill(SHAPES.coin); ink.fill(SHAPES.down); continue; }
+		const x = at.x || f.w / 2, [first, unit] = at.by ? t.split(' ') : [t];
+		put(first, high, at.y, at.s, x, at.k ?? 1, how === 'block' ? (f.down ? 5 : 2.8) : at.x ? 6.9 : f.w - 1.7, how === 'block' ? 0 : 1);
+		if (unit) { const [h, y, s, m, to] = at.by; put(unit, h, y, s, m, 1, to ? 6.9 : 2.8, to); }
 	}
-	if (arrow) {
-		const m = v + arrow / 2, half = W / 2 - 1.8, head = 1.7, thin = 0.32;
-		const L = f.arrow !== 'R', Q = f.arrow !== 'L', a = W / 2 - half, b = W / 2 + half;
-		ink.fill([box(L ? a + head - 0.1 : a, m - thin, Q ? b - head + 0.1 : b, m + thin)]);
-		if (L) ink.fill([[[a, m], [a + head, m - 0.95], [a + head, m + 0.95]]]);
-		if (Q) ink.fill([[[b, m], [b - head, m - 0.95], [b - head, m + 0.95]]]);
+	if (f.arrow && !f.down) {
+		const low = f.h - 18 + (['R7-6', 'R7-108'].includes(f.code) ? 15.73 : 15.49);
+		ink.fill(SHAPES.arrows[f.arrow === 'B' ? 'B' : 'L'].map((l) => { const q = l.map(([x, y]) => [f.arrow === 'R' ? f.w - x : x, y + low]); return f.arrow === 'R' ? q.reverse() : q; }));
 	}
 }
+/** The frames, arrows and symbols of the standard drawings, in inches: tools/signs/faces.py takes them out. */
+const SHAPES = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'parking_shapes.json'), 'utf8'));
 const PX = 128 / 12, WIDE = 1024;       // pixels to an inch, and across the picture
 /** Draws every face into one picture, and says where each is: [u0, v0, u1, v1]. */
-export function draw(P, font) {
+export function draw(P, fonts) {
 	let x = 0, y = 16, row = 0;
 	for (const f of [...P.faces].sort((a, b) => b.h - a.h || b.w - a.w)) {
 		const w = Math.round(f.w * PX), h = Math.round(f.h * PX);
@@ -375,13 +355,10 @@ export function draw(P, font) {
 		x += w; row = Math.max(row, h);
 	}
 	const H = Math.max(64, Math.ceil((y + row) / 4) * 4), rgb = new Uint8Array(WIDE * H * 3).fill(150);
-	const INK = { red: [178, 24, 34], green: [0, 98, 62] }, WHITE = [238, 238, 234], BLUE = [0, 68, 148];
+	const INK = { red: [170, 22, 36], green: [0, 98, 66] }, WHITE = [238, 238, 234], BLUE = [0, 66, 142];
 	for (const f of P.faces) {
-		const [x0, y0, w, h] = f.at, ink = new Sheet(w, h, PX), blue = new Sheet(w, h, PX), W = f.w, T = f.h, box = (a, b, c, d) => [[a, b], [c, b], [c, d], [a, d]];
-		// The border, a little in from the edge.
-		ink.fill([box(0.35, 0.35, W - 0.35, T - 0.35)]);
-		ink.fill([box(0.7, 0.7, W - 0.7, T - 0.7)], 0);
-		if (f.down) coin(ink, f, font); else words(ink, blue, f, font);
+		const [x0, y0, w, h] = f.at, ink = new Sheet(w, h, PX), blue = new Sheet(w, h, PX);
+		words(ink, blue, f, fonts);
 		for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
 			const a = ink.v[j * w + i], c = blue.v[j * w + i], o = ((y0 + j) * WIDE + x0 + i) * 3;
 			for (let k = 0; k < 3; k++) { const base = WHITE[k] + (INK[f.ink][k] - WHITE[k]) * a; rgb[o + k] = Math.round(base + (BLUE[k] - base) * c); }
@@ -417,5 +394,5 @@ export function write(out, P, picture) {
 	fs.writeFileSync(path.join(out, 'parking.json'), JSON.stringify(data));
 	png(path.join(out, 'parking.png'), picture.w, picture.h, picture.rgb);
 }
-/** The letters, from the game's own fonts. */
-export const font = () => openFont(path.resolve(import.meta.dirname, '../../game/fonts/BarlowSemiCondensed-SemiBold.ttf'));
+/** The letters of the roads, by their series, from the game's own fonts. */
+export const fonts = () => Object.fromEntries(['B', 'C', 'D', 'E', 'EM'].map((s) => [s, openFont(path.resolve(import.meta.dirname, `../../game/fonts/MicaOpenHighway-Series${s}.ttf`))]));

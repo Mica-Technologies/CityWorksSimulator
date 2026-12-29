@@ -1000,11 +1000,9 @@ func _label(l: Dictionary) -> Node3D:
 				t.shaded = false
 			root.add_child(t)
 		"street":
-			SignArt.blade(root, l.t)
+			SignArt.name_plate(root, l if l.has("c") else SignArt.spec(l.t))
 		"speed":
-			SignArt.speed(root, l.t)
-			if l.has("big"):
-				root.scale = Vector3(1.25, 1.2, 1.0)
+			SignArt.speed(root, l.t, int(l.get("size", 0)))
 		"allway":
 			SignArt.all_way(root)
 		"sign":

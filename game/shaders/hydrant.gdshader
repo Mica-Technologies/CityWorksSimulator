@@ -72,7 +72,7 @@ void fragment() {
 	bool painted = true;
 	sent = 0.0;
 	if (kind == 1) {
-		col = flow < 0.5 ? vec3(0.085, 0.36, 0.70) : (flow < 1.5 ? vec3(0.008, 0.185, 0.055) : (flow < 2.5 ? vec3(0.83, 0.17, 0.008) : (flow < 3.5 ? vec3(0.50, 0.014, 0.014) : vec3(0.36, 0.36, 0.35))));
+		col = flow < 0.5 ? vec3(0.055, 0.25, 0.50) : (flow < 1.5 ? vec3(0.008, 0.185, 0.055) : (flow < 2.5 ? vec3(0.83, 0.17, 0.008) : (flow < 3.5 ? vec3(0.50, 0.014, 0.014) : vec3(0.36, 0.36, 0.35))));
 		sent = 0.22;
 	} else if (kind == 2) {
 		col = mix(vec3(0.27, 0.26, 0.25), vec3(0.17, 0.065, 0.028), smoothstep(0.35, 0.7, broad * 0.5 + fine * 0.3 + old * 0.3) * (1.0 - 0.6 * sun));
@@ -132,6 +132,6 @@ void fragment() {
 }
 
 // Plain paint is lit like any other; sheeting is held down, and the marker in the road is a lens that glares.
-#define MOST (sent > 5.0 ? 3.0 : (sent > 1.0 ? 0.26 : 1.4))
+#define MOST (sent > 5.0 ? 3.0 : (sent > 1.0 ? 0.26 : 0.85))
 #define SENT_BACK sent
 #include "sheeting.gdshaderinc"

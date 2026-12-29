@@ -40,28 +40,11 @@ static func barricade(lean: int, folded := false) -> ArrayMesh:
 					s.box(Vector3(e * 1.18, 0.10, z), Vector3(0.20, 0.055, 0.13), "#6b5a3c:0.95", 0.05, 2))
 
 
-## The words on it: white, four feet by two and a half.
+## The words on it: ROAD CLOSED (R11-2), white, four feet by two and a half.
 static func closed_sign() -> Node3D:
-	var n := MeshInstance3D.new()
-	n.mesh = _of("closed", func(s: Solid) -> void:
-		s.box(Vector3(0, 1.17, -0.022), Vector3(0.61, 0.38, 0.003), "#f2f2ef:0.4:0:0.3", 0.002)
-		for e: float in [-1.0, 1.0]:
-			s.box(Vector3(e * 0.585, 1.17, -0.0256), Vector3(0.008, 0.364, 0.0006), "black", 0.0)
-			s.box(Vector3(0, 1.17 + e * 0.356, -0.0256), Vector3(0.593, 0.008, 0.0006), "black", 0.0))
-	for i in 2:
-		var l := Label3D.new()
-		l.text = ["ROAD", "CLOSED"][i]
-		l.font = UI.road_font()
-		l.font_size = 128
-		l.pixel_size = 0.205 / 92.0
-		l.modulate = Color(0.02, 0.02, 0.02)
-		l.outline_size = 0
-		l.shaded = true
-		l.double_sided = false
-		l.position = Vector3(0, 1.17 + (0.15 if i == 0 else -0.15), -0.030)
-		l.rotation.y = PI
-		l.visibility_range_end = 120.0
-		n.add_child(l)
+	var n := SignBoard.sign_("R11-2", Vector2.ZERO, 0.2)
+	n.position = Vector3(0, 1.17, -0.022)
+	n.rotation.y = PI
 	return n
 
 
