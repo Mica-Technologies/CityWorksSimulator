@@ -327,6 +327,7 @@ static func layout(type: String) -> Array[Vector2]:
 			s = 0.262 if type == "bike20" else 0.142
 		"oneR", "oneY": return [Vector2.ZERO]
 		"fya4": return [Vector2(0, 1.5 * s), Vector2(0, 0.5 * s), Vector2(0, -0.5 * s), Vector2(0, -1.5 * s)]
+		"hybrid": return [Vector2(-0.5 * s, 0.5 * s), Vector2(0.5 * s, 0.5 * s), Vector2(0, -0.5 * s)]
 		"doghouse": return [Vector2(0, s), Vector2(0.5 * s, 0), Vector2(0.5 * s, -s), Vector2(-0.5 * s, 0), Vector2(-0.5 * s, -s)]
 	return [Vector2(0, s), Vector2(0, 0), Vector2(0, -s)]
 
@@ -600,7 +601,14 @@ static func _plate(kit: Dictionary, at: Transform3D, type: String, body: String,
 	var b := 5.0 * INCH
 	var x := s * 0.5 + b
 	var y := (2.0 if type == "fya4" else 1.5) * s + b
+	if type == Hybrid.TYPE:
+		# Two over one: a plain rectangle round all three where there is a border, and else a sheet that follows their outline.
+		y = s + b
+		if border:
+			x = y
 	var corners := PackedVector2Array([Vector2(x, -y), Vector2(x, y), Vector2(-x, y), Vector2(-x, -y)])
+	if type == Hybrid.TYPE and not border:
+		corners = PackedVector2Array([Vector2(x, -y), Vector2(x, -b), Vector2(y, -b), Vector2(y, y), Vector2(-y, y), Vector2(-y, -b), Vector2(-x, -b), Vector2(-x, -y)])
 	if type == "doghouse":
 		var wide := s + b
 		var step := 0.5 * s + b
@@ -620,12 +628,12 @@ static func _plate(kit: Dictionary, at: Transform3D, type: String, body: String,
 			_quad(kit, "border", v[0], v[1], v[2], v[3])
 	# Louvres, two by two: lips that stand out of the sheet on both of its sides.
 	var lip := body if body == "black" else "dull"
-	var half := x if type != "doghouse" else s + b
+	var half := x if type not in ["doghouse", Hybrid.TYPE] else s + b
 	var rows := roundi((y - b) * 2.0 / s) * 2
 	var low := -(y - b)
 	for i in rows:
 		var v := low + (i + 0.5) * s * 0.5
-		var out := half if type != "doghouse" or v < 0.5 * s else x
+		var out := half if type not in ["doghouse", Hybrid.TYPE] or (v < 0.5 * s if type == "doghouse" else v > -b) else x
 		for side: float in [-1.0, 1.0]:
 			for k in 2:
 				_lip(kit, lip, at, Vector2(side * (out - b + 0.022 + k * 0.022), v), Vector2(0.0, 0.052), side)

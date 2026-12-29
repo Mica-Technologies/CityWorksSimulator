@@ -105,11 +105,13 @@ var _pre_late := false              # an emergency call has gone on too long to 
 var _pre_was := 0
 var _tsp_rest := 0.0
 var beat := 0
+var hy := 0                          # where a hybrid beacon is in its round: see Hybrid, which runs it
+var hy_t := 0.0
 
 
 static func blank() -> Dictionary:
 	var p := {"name": "", "plan": 1, "start_flash": 8.0, "start_red": 6.0, "fya": [0, 0, 0, 0, 0, 0, 0, 0, 0], "coordinated": [2, 6], "mode": "TOD", "manual_pattern": 0,
-		"patterns": [], "day_plan": [], "flash_color": [0, 1, 2, 1, 1, 1, 2, 1, 1], "pin": "", "crossing_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "speed": [0, 0, 0, 0, 0, 0, 0, 0, 0], "width_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "program_flash": false, "rail_phase": 0, "rail_green": 0.0, "rail_need": 0.0, "rail_omit": [], "bike_ch": 0, "bike": [], "bike_need": [0, 0, 0, 0, 0, 0, 0, 0, 0]}
+		"patterns": [], "day_plan": [], "flash_color": [0, 1, 2, 1, 1, 1, 2, 1, 1], "pin": "", "crossing_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "speed": [0, 0, 0, 0, 0, 0, 0, 0, 0], "width_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "program_flash": false, "hybrid": {}, "rail_phase": 0, "rail_green": 0.0, "rail_need": 0.0, "rail_omit": [], "bike_ch": 0, "bike": [], "bike_need": [0, 0, 0, 0, 0, 0, 0, 0, 0]}
 	for k: String in PHASE_KEYS:
 		var a := []
 		a.resize(9)
@@ -150,6 +152,7 @@ func _init() -> void:
 # ---------------------------------------------------------------- power
 
 func power_up() -> void:
+	ped_button.fill(0)               # nobody remembers what was pressed without power
 	state = BOOT
 	state_t = 0.0
 	cvm = false
@@ -181,7 +184,11 @@ func leave_flash() -> void:
 	state = START_RED
 	state_t = 0.0
 	start_yellow = 0.0
-	for p in range(1, 9):
+	if prog.hybrid.is_empty():
+		hy = 0
+	else:
+		Hybrid.rest(self)
+	for p in range(1, 9) if prog.hybrid.is_empty() else []:
 		if prog.in_use[p] and int(prog.flash_color[p]) == 2:
 			start_yellow = maxf(start_yellow, float(prog.yellow[p]))
 	# The outputs change with the state, or greens timed out of sight would show for a moment.
@@ -190,6 +197,9 @@ func leave_flash() -> void:
 
 ## All red, but out of yellow-red flash the main street clears through a steady yellow first.
 func _start_out() -> void:
+	if not prog.hybrid.is_empty():
+		Hybrid.output(self)              # out of a flash it goes dark
+		return
 	_all_red()
 	if state_t < start_yellow:
 		for p in range(1, 9):
@@ -198,6 +208,9 @@ func _start_out() -> void:
 
 
 func _begin() -> void:
+	if not prog.hybrid.is_empty():
+		Hybrid.rest(self)
+		return
 	group = 0
 	pending = -1
 	# A train or an engine that is there already is dealt with from the beginning.
@@ -274,7 +287,17 @@ func tick() -> void:
 	if beat % 10 == 0:
 		_choose_pattern()
 	if stop_time:
-		_output()
+		if prog.hybrid.is_empty():
+			_output()
+		else:
+			Hybrid.output(self)
+		return
+	if not prog.hybrid.is_empty():
+		Hybrid.step(self)
+		Hybrid.output(self)
+		if _wants_flash() and hy == Hybrid.DARK:
+			state = FLASHING
+			_note("PROGRAM FLASH")
 		return
 	_bikes()
 	_preempt()
@@ -534,6 +557,9 @@ func _group_sums(pl: Dictionary, g: int) -> Array[float]:
 
 
 func _lay_out() -> void:
+	if not prog.hybrid.is_empty():
+		Hybrid.lay_out(self)
+		return
 	_coord_ok = false
 	if pattern == 0 or pattern == 255:
 		coord = 0
@@ -1117,6 +1143,10 @@ func _output() -> void:
 
 
 func _flash_out() -> void:
+	if not prog.hybrid.is_empty():
+		out.fill(0)
+		out[Hybrid.LEFT] = Y if _flash_t < 0.5 else 0
+		return
 	for p in range(1, 9):
 		out[p] = 0
 		if prog.in_use[p] and _flash_t < 0.5:
@@ -1134,6 +1164,8 @@ func _flash_out() -> void:
 
 ## Seconds until a ring's present interval ends as things stand, for the display.
 func left_of(r: int) -> float:
+	if not prog.hybrid.is_empty():
+		return Hybrid.left(self) if r == 0 else 0.0
 	var p := phase[r]
 	if p == 0:
 		return 0.0
@@ -1150,6 +1182,8 @@ func left_of(r: int) -> float:
 
 
 func interval_name(r: int) -> String:
+	if not prog.hybrid.is_empty():
+		return Hybrid.NAMES[hy] if r == 0 else ""
 	var p := phase[r]
 	if p == 0:
 		return "RED RST"

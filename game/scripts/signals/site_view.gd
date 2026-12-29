@@ -846,9 +846,9 @@ func _lamp_kinds() -> void:
 func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 	var q: Dictionary = site.d.heads[hi]
 	var rides := SignalSite.is_bike(q)
-	var name_ := ("Bicycle signal, %s" if rides else "Signal head, %s") % _bound(q)
-	var tall := 0.62 if q.type != "fya4" else 0.80
-	var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.36 if q.type != "doghouse" else 0.72, tall * 2.0, 0.17), name_)
+	var name_ := ("Bicycle signal, %s" if rides else ("Hybrid beacon, %s" if q.type == Hybrid.TYPE else "Signal head, %s")) % _bound(q)
+	var tall := 0.80 if q.type == "fya4" else (0.44 if q.type == Hybrid.TYPE else 0.62)
+	var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.36 if q.type not in ["doghouse", Hybrid.TYPE] else 0.72, tall * 2.0, 0.17), name_)
 	u.basis = frame.basis
 	u.reach = 22.0
 	uses["head:%d" % hi] = u
