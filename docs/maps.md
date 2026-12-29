@@ -83,6 +83,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `schools` | where children cross to a school at STOP signs, as points: the junction gets crosswalks in the suburbs too. The build asks for it when it is missing |
 | `signStreets` | four street names for the signs in the sign shop |
 | `beacons` | how many crossings with STOP signs have a flasher overhead: `{ count: 13, arms: 3 }`, below. Without it, none |
+| `stopLights` | how many STOP signs have lights of their own: `{ count: 16, above: 9 }`, below. Without it, none |
 | `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
 | `fuel` | the fuel brands' colors, by the first word of a station's name |
 | `signs` of one of the `premises` | the words on its signs, in the order they have in its plan |
@@ -685,6 +686,33 @@ stop line; the height over the road of 4D. The state's own version of these sect
 
 They have a list of their own in `world.json`, `beacons`, which a map may be without. Traffic does not look at them: the STOP signs decide. In each,
 `hangers[].on` is the point a hanger swings about, and `drop` how far below it its heads are.
+
+## Lights on STOP signs
+
+`stopLights` in a map's settings gives some STOP signs lights of their own (`tools/world/stop_lights.mjs`): `count` is how many, and
+`above` how many of those have a red head over the sign. The others have small LEDs in the border. Each runs on a solar panel and a battery,
+so a power outage does not put it out.
+
+An approach gets one for a reason, and the kinds of reason take turns:
+
+- `fast`: the street that stops has 35 mph or more
+- `hidden`: past a bend or a crest the sign is seen later than decision sight distance, 2.4 times what it takes to stop
+- `crashes`: a made-up history, from the traffic on both streets and the seed
+
+They are at least 520 m apart, one to a junction, never where a flasher hangs overhead or within 260 m of one, nor near a railroad
+crossing. At most one in five is at the end of a dead end. A head goes only over a sign without street names, which would be in
+its place; with LEDs a thin pipe carries the panel up past the names. All of this comes last and without the build's dice, so nothing else on
+the map changes with it.
+
+`check` in the same file holds them to the MUTCD, 11th Edition, and the build stops on a broken Standard. 4S.01 and 4S.05 for a head: red, 8 or 12
+inches, 50 to 60 flashes a minute, lit for a half to two thirds of each, two side by side together and two one over the other in turn, and as
+Guidance 12 to 24 inches from the sign. 2A.12 for LEDs: red or white, a quarter of an inch at most, in the border or as far in
+again, one at each corner and at least one along each side, evenly spaced, all together, never waiting for a car, and dimmed at night.
+So eight at the corners alone are not enough.
+
+`stop_lights` in `world.json` has them for the game: the junction and leg (`node`, `leg`), the reason (`why`), the `kind` (`above` or `edge`), the foot of
+the post and the way the sign looks (`p`, `f`), how high its middle is and how wide it is (`up`, `w`), how high the post is (`high`), where the
+street names begin if it has any (`neck`), and `heads` or `leds`. A map may be without the list. Traffic does not look at it: the STOP signs decide.
 
 ## A larger map
 

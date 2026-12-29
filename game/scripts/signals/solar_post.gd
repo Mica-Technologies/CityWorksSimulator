@@ -10,7 +10,8 @@ const LIT := 0.5
 var spec: Dictionary
 var wanted := false
 var flashing := false             # and drivers see it
-var _mat: ShaderMaterial
+var _mat: ShaderMaterial          # of its heads, if it has any
+var _edge: MeshInstance3D         # the LEDs in the border of its sign, if it has any
 var _lit := PackedFloat32Array()
 
 
@@ -18,6 +19,9 @@ var _lit := PackedFloat32Array()
 func setup(s: Dictionary) -> void:
 	spec = s
 	_mat = SolarKit.build(self, s)
+	if s.has("edge"):
+		_edge = SolarKit.edge(s)
+		add_child(_edge)
 	_lit.resize(160)
 	# Nothing here was ever a bulb: a battery could not feed one.
 	var kinds := PackedFloat32Array()
@@ -25,16 +29,18 @@ func setup(s: Dictionary) -> void:
 	var h := hash("solar lamps %d" % int(s.get("lamps", 0)))
 	for i in (s.heads as Array).size():
 		kinds[i] = LampKind.pack([LampKind.ROWS, LampKind.FEW, LampKind.EVEN][h % 3], 0, 0, (h / 3 + i * 37) % 256 / 256.0)
-	_mat.set_shader_parameter("kind", kinds)
-	_mat.set_shader_parameter("lit", _lit)
+	if _mat:
+		_mat.set_shader_parameter("kind", kinds)
+		_mat.set_shader_parameter("lit", _lit)
 
 
 ## Shows it as it is at this second of the clock. Costs nothing as long as nothing changes.
 func show_(clock: float) -> void:
 	flashing = wanted
-	var turn := fposmod(clock * RATE, 1.0)
+	var turn := fposmod(clock * float(spec.get("rate", RATE * 60.0)) / 60.0, 1.0)
 	var changed := false
-	for i in (spec.heads as Array).size():
+	# The LEDs of a border all go as one lamp does.
+	for i in maxi((spec.heads as Array).size(), 1 if _edge else 0):
 		var on := false
 		if flashing:
 			# Two take turns.
@@ -43,5 +49,12 @@ func show_(clock: float) -> void:
 		if _lit[i] != v:
 			_lit[i] = v
 			changed = true
-	if changed:
+	if changed and _mat:
 		_mat.set_shader_parameter("lit", _lit)
+	if changed and _edge:
+		_edge.set_instance_shader_parameter("on", _lit[0])
+
+
+## Whether any of it is lit at this moment.
+func lit() -> bool:
+	return _lit[0] > 0.0 or _lit[1] > 0.0

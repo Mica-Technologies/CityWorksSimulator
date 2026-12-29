@@ -29,6 +29,9 @@ What has landed since the fourth pre-release.
 - **Work on the flashing lights:** as a signal technician you now get calls about them: one that stays on, one that's gone dark, a single
   light that has burned out, or one that got knocked around and faces the wrong way. Those on a wire sway in the wind. There's a small box on the pole with a plug-in flasher to meter and change, a new
   guided lesson, and a page in the guide
+- **STOP signs that flash:** a few STOP signs where people tend to miss them now have a red light flashing on top, or a ring of
+  small lights around the edge. They run on a little solar panel, so they keep going when the power is out. There are sixteen
+  in Merrimack and eight in Mesa Quieta
 - **From bulbs to LEDs:** a new kind of work order for signal technicians. Change one head from light bulbs to LEDs, or a whole
   signal. The modules are on the truck, and the signal keeps its LEDs from then on, also the ones you finished if you give up halfway
 - **Broken signal heads:** a truck, a storm or plain old age can tear a visor, crack a lens or knock a signal loose, and then it

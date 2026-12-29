@@ -180,11 +180,17 @@ func _find_sign(j: Dictionary) -> void:
 	var net: Dictionary = game.main.world.net
 	var home_: Vector3 = base().at(27.0, 0.0, 30.0) if base() else Vector3.ZERO
 	var list := []
-	for n: Dictionary in net.nodes:
+	# Not one with lights of its own: that is no job for a post and a hammer.
+	var lights := {}
+	for q: Dictionary in net.get("stop_lights", []):
+		lights[Vector2i(int(q.node), int(q.leg))] = true
+	for i in net.nodes.size():
+		var n: Dictionary = net.nodes[i]
 		if n.ctl != "stop" or n.d == "rural" or n.legs.size() < 3 or Vector2(n.p[0] - home_.x, n.p[2] - home_.z).length() > 2300.0:
 			continue
-		for l: Dictionary in n.legs:
-			if l.stops and net.edges[l.e].cls == "local":
+		for k: int in n.legs.size():
+			var l: Dictionary = n.legs[k]
+			if l.stops and net.edges[l.e].cls == "local" and not lights.has(Vector2i(i, k)):
 				list.append([n, l])
 	if list.is_empty():
 		return

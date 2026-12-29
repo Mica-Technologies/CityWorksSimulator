@@ -21,6 +21,7 @@ extends Node
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## "flash": 1 or 2, the beacons of the school zones at work whatever the light, with their first or second lamp lit, and children among
 ## the "walkers".
+## "stoplight": the STOP sign with lights of that number, from "back" meters before it. With "strip" too, as it flashes.
 ## "strollers": people out along the river, after so many seconds of it.
 ## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
 ## --still=1 nothing is made to swing, for comparing what that costs.
@@ -74,6 +75,14 @@ func _ready() -> void:
 			var t := q + h * 60.0
 			s.look = [t.x, s.get("aim", 5.0), t.y]
 			print(s.name, "  ", g.d.name, "  ", g.d.style, "  ", ap.left, "  ", ap.lanes.size(), " lanes")
+		if s.has("stoplight"):
+			# Before the STOP sign with lights of that number, "back" meters from it and "side" to the left of who looks at it.
+			var l: StopLights.Light = main.stop_lights.list[int(s.stoplight)]
+			var f := Vector3(l.d.f[0], 0, l.d.f[1])
+			var from := l.at + f * float(s.get("back", 12.0)) + f.cross(Vector3.UP) * float(s.get("side", 2.4))
+			s.at = [from.x, s.get("up", 1.4), from.z]
+			s.look = [l.at.x, s.get("aim", 3.0), l.at.z]
+			print(s.name, "  ", l.d.name, "  ", l.d.kind, "  ", l.d.why)
 		if s.has("flasher"):
 			var g: Beacon = main.beacons.list[int(s.flasher)]
 			var ap: Dictionary = g.d.approaches[int(s.get("approach", 0))]
@@ -140,6 +149,8 @@ func _ready() -> void:
 		for i in 40:
 			main.signals.refresh()
 		main.beacons.refresh()
+		for i in main.stop_lights.list.size():
+			main.stop_lights.refresh()
 		main.signals.clock = main.sky.hour * 3600.0
 		main.traffic.hour = main.sky.hour
 		main.signals.finish()
@@ -355,9 +366,37 @@ func _ready() -> void:
 	get_tree().quit(1 if over else 0)
 
 
+## The same of a STOP sign with lights of its own.
+func _strip_stop(s: Dictionary, cam: Camera3D) -> void:
+	var l: StopLights.Light = main.stop_lights.list[int(s.stoplight)]
+	var n := int(s.strip)
+	var c := int(s.get("crop", 200))
+	var out: Image
+	var says := []
+	var from: float = main.signals.clock + main.signals.since()
+	for i in n:
+		while main.signals.clock + main.signals.since() < from + i * 0.1:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var im := get_viewport().get_texture().get_image()
+		var p := cam.unproject_position(l.at + Vector3(0, float(l.d.heads[0][1]) - 0.4 if l.d.has("heads") else float(l.d.up), 0))
+		var piece := im.get_region(Rect2i(clampi(int(p.x) - c / 2, 0, im.get_width() - c), clampi(int(p.y) - c / 2, 0, im.get_height() - c), c, c))
+		piece.resize(200, 200, Image.INTERPOLATE_NEAREST)
+		if out == null:
+			out = Image.create(200 * mini(n, 8), 200 * ceili(n / 8.0), false, piece.get_format())
+		out.blit_rect(piece, Rect2i(0, 0, 200, 200), Vector2i(i % 8 * 200, i / 8 * 200))
+		says.append("%.2f %s" % [main.signals.clock + main.signals.since() - from, "lit" if l.post.lit() else "dark"])
+	main.signals.process_mode = PROCESS_MODE_INHERIT
+	out.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.92)
+	print("strip ", s.name, "  ", ", ".join(says))
+
+
 ## A flasher over STOP signs as it runs: "strip" pictures of it a tenth of a second apart, "crop" pixels of each round its heads, side
 ## by side, and what its first lamp of each color does in them.
 func _strip(s: Dictionary, cam: Camera3D) -> void:
+	if s.has("stoplight"):
+		await _strip_stop(s, cam)
+		return
 	var v: BeaconView = main.beacons.views[Beacon.FIRST + int(s.flasher)]
 	var n := int(s.strip)
 	var c := int(s.get("crop", 200))
