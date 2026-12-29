@@ -1460,7 +1460,9 @@ const stands = (p, r = 0.6) => {
 	}
 	return false;
 };
-const parkCtx = { net, width, centre, isBridge, transit, water, roadY, KERB, band, put, onRoad, chunkAt, cars: CARS, paint: PAINT, taken: (p, r) => stands(p, r) || view.hides(post('parking sign', p, roadY(p) + KERB, 0.15)), keep: (p) => (chunkAt(p).sigs ||= []).push(p) };
+// On the line between two squares the rounded place in the file could be in the other one.
+const onLine = (p) => p.some((v) => Math.abs((v + HALF) / CHUNK - Math.round((v + HALF) / CHUNK)) * CHUNK < 0.02);
+const parkCtx = { net, width, centre, isBridge, transit, water, roadY, KERB, band, put, onRoad, chunkAt, cars: CARS, paint: PAINT, taken: (p, r) => stands(p, r) || onLine(p) || view.hides(post('parking sign', p, roadY(p) + KERB, 0.15)), keep: (p) => (chunkAt(p).sigs ||= []).push(p) };
 const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.fonts());
 {
 	const found = parking.check(curbs), count = {}, shown = {};
