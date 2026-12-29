@@ -19,6 +19,8 @@ const RIGHT := 6
 const WALKS := 10
 const CHANNELS := [LEFT, RIGHT, WALKS]
 const TYPE := "hybrid"
+## The jobs of a signal that can come up at one.
+const KINDS: Array[String] = []
 const ROOM := 4.0                # s of the plan's cycle in which a round may begin
 
 

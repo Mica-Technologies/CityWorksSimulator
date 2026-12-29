@@ -78,7 +78,7 @@ func _more() -> void:
 		return
 	if count >= int(MOST * clampf(busy, 0.1, 1.0)):
 		return
-	var near := signals.awake.filter(func(s: SignalSite) -> bool: return s.at.distance_to(place) < RANGE and not s.d.crosswalks.is_empty())
+	var near := signals.awake.filter(func(s: SignalSite) -> bool: return not Hybrid.is_one(s.d) and s.at.distance_to(place) < RANGE and not s.d.crosswalks.is_empty())
 	if near.is_empty():
 		return
 	var s: SignalSite = near[_rng.randi() % near.size()]

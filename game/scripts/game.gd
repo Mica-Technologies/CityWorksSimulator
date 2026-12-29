@@ -229,7 +229,7 @@ func _stage() -> bool:
 	_staged += 1
 	var turn := _staged
 	var c: Dictionary = TitleView.SCENES[_scene]
-	_show = TitleView.site(_scene, signals.sites)
+	_show = TitleView.site(_scene, signals.corners)
 	signals.set_clock(c.hour * 3600.0)
 	main.sky.hour = c.hour
 	main.traffic.hour = c.hour
@@ -444,9 +444,9 @@ func begin(how: String, at: SignalSite = null) -> void:
 		jobs.money = 2500.0
 		jobs.done_count = 0
 		jobs.stars_sum = 0
-	var home := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized", "west"] and s.cab.used[2])
+	var home := signals.corners.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized", "west"] and s.cab.used[2])
 	if home.is_empty():
-		home = signals.sites
+		home = signals.corners
 	var s: SignalSite = home[0 if GameState.automated else randi() % home.size()]
 	if how in ["new", "continue"]:
 		if how == "continue":

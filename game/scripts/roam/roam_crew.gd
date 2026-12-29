@@ -76,7 +76,7 @@ func place(at: Vector3, near: float) -> Dictionary:
 		if p.gap(at) < near * 0.5:
 			return {"name": p.d.name, "at": p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), "go": func() -> void: await game.visit(p, false)}
 	var best: SignalSite = null
-	for s: SignalSite in game.signals.sites:
+	for s: SignalSite in game.signals.corners:
 		var d := Vector2(s.at.x - at.x, s.at.z - at.z).length()
 		if d < near:
 			near = d

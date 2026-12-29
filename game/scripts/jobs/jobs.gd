@@ -224,7 +224,7 @@ static func causes() -> Dictionary:
 
 
 static func suits(kind: String, s: SignalSite) -> bool:
-	if FlasherJobs.KINDS.has(kind):
+	if FlasherJobs.KINDS.has(kind) or Hybrid.is_one(s.d) and kind not in Hybrid.KINDS:
 		return false
 	match kind:
 		"bbs": return s.d.cabinet.get("bbs", false)

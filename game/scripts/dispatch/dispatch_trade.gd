@@ -170,7 +170,7 @@ func _muster() -> void:
 			var kind: String = "Police" if c == "Police" else n.get_slice(" ", 0)
 			if c == "Police":
 				# Each patrols a part of the city.
-				var s: SignalSite = game.signals.sites[(beat * 23 + 7) % game.signals.sites.size()]
+				var s: SignalSite = game.signals.corners[(beat * 23 + 7) % game.signals.corners.size()]
 				beat += 1
 				board.add_unit(n, kind, c, s.at)
 			elif Incidents.serves(kind):
@@ -259,7 +259,7 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 				board.add_step(c, {"Safety": 1}, 12.0, {"Safety": j})
 		return c
 	if kind in ["none", "crash_rear", "crash_angle", "crash_one", "crash_train"]:
-		var sites: Array = game.signals.sites
+		var sites: Array = game.signals.corners
 		if kind == "crash_train":
 			sites = sites.filter(func(s: SignalSite) -> bool: return not s.rail.is_empty())
 			if sites.is_empty():

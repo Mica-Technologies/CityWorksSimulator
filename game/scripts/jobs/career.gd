@@ -59,7 +59,7 @@ func weekday() -> String:
 func begin(fresh: bool) -> void:
 	var mid: Array = Maps.here().get("middle", [0, 0])
 	var home := Vector3(mid[0], 0, mid[1])
-	var list := game.signals.sites.duplicate()
+	var list := game.signals.corners.duplicate()
 	list.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(home) < b.at.distance_squared_to(home))
 	district.assign(list.slice(0, DISTRICT))
 	if fresh:
@@ -295,7 +295,7 @@ func sleep() -> Dictionary:
 	if not ring:
 		return {}
 	var kinds := ["ls_open", "supply", "ground", "monitor", "controller_dead", "police_off", "ls_short"].filter(func(k: String) -> bool: return Jobs.kinds()[k][4] <= game.jobs.level())
-	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_to(game.player.global_position) < 3000.0 and not game.jobs._busy(s))
+	var list := game.signals.corners.filter(func(s: SignalSite) -> bool: return s.at.distance_to(game.player.global_position) < 3000.0 and not game.jobs._busy(s))
 	list.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return wear(a) > wear(b))
 	if list.is_empty() or kinds.is_empty():
 		return {}

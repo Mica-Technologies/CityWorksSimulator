@@ -436,7 +436,7 @@ func _tell_caller(state: String) -> void:
 
 func _find_signal(j: Dictionary) -> void:
 	var home_: Vector3 = base().at(16.0, 0.0, 30.0) if base() else Vector3.ZERO
-	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_to(home_) < 2600.0 and s.d.style != "span")
+	var list := game.signals.corners.filter(func(s: SignalSite) -> bool: return s.at.distance_to(home_) < 2600.0 and s.d.style != "span")
 	var t: Traffic = game.main.traffic
 	for n in 40:
 		if list.is_empty():

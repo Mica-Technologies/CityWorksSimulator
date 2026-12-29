@@ -84,7 +84,7 @@ func start(near: Vector3) -> bool:
 
 ## Takes the signals round some place off the line.
 func _feeder(near: Vector3, away: float, count: int, secs: float) -> Dictionary:
-	var free := game.signals.sites.filter(func(s: SignalSite) -> bool:
+	var free := game.signals.corners.filter(func(s: SignalSite) -> bool:
 		return s.cab.utility and game.jobs.active.get("site") != s and (s.cab.healthy() or not s.visited) and s.fallen.is_empty() and not game.jobs.open.any(func(j: Dictionary) -> bool: return j.site == s))
 	if free.size() < count:
 		return {}
