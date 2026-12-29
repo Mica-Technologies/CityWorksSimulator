@@ -18,6 +18,7 @@ static var PARTS := {
 	"head_ball": ["Round-lens signal head", 340, 2], "head_arrow": ["Left arrow signal head", 360, 1], "head_five": ["Five-light signal head", 560, 1], "head_four": ["Four-arrow signal head", 470, 1],
 	"head_flash_left": ["Flashing left arrow signal head", 380, 1], "head_flash_right": ["Flashing right arrow signal head", 380, 1], "head_walk": ["Walk signal head", 290, 1],
 	"ped_module": ["Pedestrian LED module", 140, 2], "strips": ["Backplate strips", 38, 4], "push_button": ["Pedestrian push button", 95, 2], "splice": ["Splice kit", 12, 6], "filter": ["Air filter", 9, 6],
+	"solar_battery": ["Solar battery", 95, 2], "solar_panel": ["Solar panel", 180, 1], "solar_unit": ["Beacon controller", 410, 1], "led_beacon": ["Amber beacon module", 88, 2],
 }
 const KEYS := ["No. 2 cabinet key", "Police panel key", "P-17 padlock key"]
 const TOOLS := ["hands", "keys", "meter"]

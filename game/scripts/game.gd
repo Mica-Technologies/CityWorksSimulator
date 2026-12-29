@@ -140,8 +140,8 @@ func _ready() -> void:
 	add_child(over)
 	over.add_child(PerfOverlay.new())
 	jobs.setup(signals)
-	jobs.beacons = main.beacons
-	main.beacons.done.connect(jobs.at_flasher)
+	main.beacons.done.connect(jobs.at_place)
+	main.school_zones.done.connect(jobs.at_place)
 	add_child(projects)
 	projects.setup(self)
 	projects.changed.connect(windows.studied)
@@ -322,8 +322,8 @@ func lesson(id: String) -> void:
 			await _crew_lesson(c, id)
 			return
 	var kind: String = Coach.all()[id][2]
-	if FlasherJobs.KINDS.has(kind):
-		await _flasher_lesson(id, kind)
+	if Roadside.of_kind(kind):
+		await _roadside_lesson(id, kind)
 		return
 	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and (s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" or s.d.cabinet.kind == "rack_west") and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
 	if list.is_empty():
@@ -346,9 +346,9 @@ func lesson(id: String) -> void:
 	windows.close()
 
 
-## The same at a flasher over STOP signs, near the shop where there is one.
-func _flasher_lesson(id: String, kind: String) -> void:
-	var b: Beacon = main.beacons.nearest(signals.sites[0].at)
+## The same at a place that is no signal, near the shop where there is one.
+func _roadside_lesson(id: String, kind: String) -> void:
+	var b: Variant = Roadside.nearest(kind, signals.sites[0].at)
 	if b == null:
 		return
 	if not started:
@@ -498,7 +498,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 ## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass,
 ## where nothing else stands.
 func parking(s: Variant) -> Array:
-	var box: Vector3 = Beacons.box_of(s) if s is Beacon else Vector3(s.d.cabinet.p[0], 0, s.d.cabinet.p[2])
+	var box: Vector3 = Vector3(s.d.cabinet.p[0], 0, s.d.cabinet.p[2]) if s is SignalSite else Roadside.of(s).box(s)
 	var c := Vector2(box.x, box.z)
 	var best := []
 	var least := 1e9
@@ -912,9 +912,9 @@ func sent_task(from: String, d: Array) -> void:
 
 
 func practise(kind: String) -> void:
-	if FlasherJobs.KINDS.has(kind):
-		var all: Array = main.beacons.list.filter(func(b: Beacon) -> bool: return FlasherJobs.suits(kind, b) and b.powered)
-		all.sort_custom(func(a: Beacon, b: Beacon) -> bool: return a.at.distance_squared_to(player.global_position) < b.at.distance_squared_to(player.global_position))
+	if Roadside.of_kind(kind):
+		var all := Roadside.fit_for(kind, func(b: Variant) -> bool: return not Roadside.busy(b, []))
+		all.sort_custom(func(a: Variant, b: Variant) -> bool: return a.at.distance_squared_to(player.global_position) < b.at.distance_squared_to(player.global_position))
 		if not all.is_empty():
 			jobs.take(jobs.make(kind, all[randi() % mini(3, all.size())]))
 		return

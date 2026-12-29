@@ -23,6 +23,8 @@ const LESSONS := {
 	"detection": ["Never get a green", "Loops and detector cards.", "det_card"],
 	"preempt": ["Railroad preemption", "The wire between a crossing and a signal, and what a broken one does.", "rail_stuck"],
 	"pole": ["Pole down", "Making it safe, clearing it and setting a new one.", "pole"],
+	"beacon_power": ["A dark school beacon", "It makes its own power. Panel, battery and controller, with a meter and a ladder.", "sz_battery"],
+	"beacon_clock": ["A school beacon's clock", "An hour off, at both ends of the zone. Reading the controller and setting it right.", "sz_clock"],
 	"flasher": ["The flasher over the stop signs", "A light that should blink and doesn't. Finding out why with a meter.", "fl_solid"],
 }
 
@@ -39,13 +41,13 @@ static func all() -> Dictionary:
 
 
 ## Those that can be had at one of these signals: a city without a railroad beside a signal has none about it.
-## `flashers`: whether there are any over STOP signs.
-static func here(sites: Array, flashers := false) -> Dictionary:
+## The lessons that this map has a place for.
+static func here(sites: Array) -> Dictionary:
 	var out := {}
 	var l := all()
 	for id: String in l:
-		if FlasherJobs.KINDS.has(l[id][2]):
-			if flashers:
+		if Roadside.of_kind(l[id][2]):
+			if not Roadside.fit_for(l[id][2]).is_empty():
 				out[id] = l[id]
 		elif sites.is_empty() or sites.any(func(s: SignalSite) -> bool: return Jobs.suits(l[id][2], s)):
 			out[id] = l[id]
@@ -184,7 +186,7 @@ func _process(delta: float) -> void:
 
 ## Notes what the player has seen and done, whether or not the walk-through is on.
 func _watch() -> void:
-	if _job.site is Beacon:
+	if not _job.site is SignalSite:
 		if game.player.reading != "" and game.player.target and game.player.target.info.has("point"):
 			_seen["v:" + Usable.say(game.player.target.info.point)] = true
 		return
@@ -286,9 +288,8 @@ func place(id: String) -> Variant:
 	var rest := id.trim_prefix(kind + ":")
 	if kind == "cab":
 		return _cab().point(rest) if _cab() else null
-	if kind == "fl":
-		var f: BeaconView = game.main.beacons.views.get(_job.site.id)
-		return f.point(rest) if f else null
+	if not _job.site is SignalSite and kind == Roadside.of(_job.site).PLACE:
+		return Roadside.of(_job.site).point(_job, rest)
 	if kind == "view":
 		return _view().point(rest) if _view() else null
 	if rest == "bag":
@@ -315,7 +316,7 @@ func how() -> String:
 	if verb == "read":
 		return "{go_on}  continue"
 	if pl.close_up and is_instance_valid(pl.close_up):
-		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor"
+		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor" or id.begins_with("sz:key")
 		if not mine and verb != "wait":
 			return "{step_back} to step back first"
 	if not pl.perch.is_empty() and verb in ["fetch", "order", "cones", "drive"]:
@@ -352,8 +353,8 @@ func _read(id: String, at: String, do: String, why: String, know := "") -> void:
 
 
 func _make() -> void:
-	if _job.site is Beacon:
-		FlasherJobs.steps(self)
+	if not _job.site is SignalSite:
+		Roadside.of(_job.site).steps(self)
 		return
 	var s: SignalSite = _job.site
 	var pl := game.player

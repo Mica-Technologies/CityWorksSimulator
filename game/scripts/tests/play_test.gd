@@ -409,7 +409,7 @@ func pic(name_: String) -> void:
 
 
 func fast(seconds: float) -> void:
-	if game.jobs.active.get("site") is Beacon:
+	if not game.jobs.active.get("site") is SignalSite:
 		await frames(int(seconds * 30.0))
 		return
 	for i in int(seconds * 10.0):
@@ -420,13 +420,13 @@ func fast(seconds: float) -> void:
 			await get_tree().process_frame
 
 
-## The same at a flasher over STOP signs, for one of its own kinds.
+## The same at a place that is no signal, for one of its own kinds.
 func _sent_to(kind: String, want: String) -> Variant:
-	if FlasherJobs.KINDS.has(kind):
-		var all: Array = game.main.beacons.list
+	if Roadside.of_kind(kind):
+		var all := Roadside.fit_for(kind)
 		if game.jobs.active.is_empty():
-			game.jobs.take(game.jobs.make(kind, all[int(GameState.args.get("flasher", 1)) % all.size()]))
-		var b: Beacon = game.jobs.active.site
+			game.jobs.take(game.jobs.make(kind, all[int(GameState.args.get("place", 1)) % all.size()]))
+		var b: Variant = game.jobs.active.site
 		await game.arrive(b, true)
 		print(kind, " at ", b.d.name)
 		return b
@@ -655,21 +655,30 @@ func _west_look() -> void:
 	await WestLook.new(self).run()
 
 
-## Every kind of call to a flasher over STOP signs, by its walk-through, and the lesson about them.
+## Every kind of call to a flasher over STOP signs or to a school beacon, by its walk-through, and the lessons about them.
 func _walk_flasher() -> void:
-	if game.main.beacons.list.is_empty():
-		print("no flasher on this map")
+	await _walk_places(FlasherJobs, ["flasher"], "fl_dead")
+
+
+func _walk_school() -> void:
+	await _walk_places(SchoolJobs, ["beacon_power", "beacon_clock"], "sz_unit")
+
+
+func _walk_places(sort: Variant, lessons: Array, one: String) -> void:
+	if Roadside.of_sort(sort).is_empty():
+		print("no such place on this map")
 		return
-	for kind: String in FlasherJobs.KINDS:
+	for kind: String in sort.KINDS:
 		if not GameState.args.has("only") or GameState.args.only == kind:
 			await _follow(kind, "")
-			ok(game.main.beacons.list.all(func(b: Beacon) -> bool: return b.fine() and not b.state.has("door")), "%s: nothing is left wrong: %s" % [kind, game.main.beacons.changed()])
+			ok(Roadside.of_sort(sort).all(func(b: Variant) -> bool: return b.fine() and not b.state.has("door")), "%s: nothing is left wrong: %s" % [kind, sort.places().changed()])
 	if not GameState.args.has("only"):
-		await game.lesson("flasher")
-		ok(game.coach.lesson == "flasher" and game.jobs.active.get("site") is Beacon, "the lesson about it is on")
-		await _follow("fl_solid", "")
-		game.practise("fl_dead")
-		var b: Beacon = game.jobs.active.site
+		for id: String in lessons:
+			await game.lesson(id)
+			ok(game.coach.lesson == id and sort.owns(game.jobs.active.get("site")), "the lesson %s is on" % id)
+			await _follow(Coach.LESSONS[id][2], "")
+		game.practise(one)
+		var b: Variant = game.jobs.active.site
 		ok(not b.fine(), "one to practice on is broken")
 		game.jobs.give_up()
 		ok(b.fine() and game.jobs.active.is_empty(), "giving up puts it right")
@@ -1149,7 +1158,7 @@ func _follow(kind: String, want: String, page := false) -> void:
 		# Two seconds a turn. A street of a coordinated signal that just got its power back can wait into the second cycle.
 		if same > {"wait": 130, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
-			if s is Beacon:
+			if not s is SignalSite:
 				print("      %s, points at %s, at %s" % [s.state, Usable.say(p.target.label) if p.target else "nothing", p.global_position])
 				break
 			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
@@ -1179,7 +1188,7 @@ func _follow(kind: String, want: String, page := false) -> void:
 			game.windows.close()
 			await frames(3)
 			return
-		var r := game.jobs.close(kind if kind != "inspect" else (game.jobs.active.info.flaw if game.jobs.active.info.flaw != "" else "none"))
+		var r := game.jobs.close((kind if s is SignalSite else Roadside.of(s).truth(game.jobs.active)) if kind != "inspect" else (game.jobs.active.info.flaw if game.jobs.active.info.flaw != "" else "none"))
 		ok(r.total >= 95, "%s by the walk-through scores %d %s" % [kind, r.total, r.notes])
 		print("%s (%s): %d steps, %d points" % [kind, want, n, r.total])
 	else:
@@ -1273,6 +1282,18 @@ func _obey(st: Dictionary) -> void:
 	var c := game.coach
 	var verb: String = st.act[0]
 	var id: String = st.act[1] if st.act.size() > 1 else ""
+	if id.begins_with("sz:") and verb in ["go", "key"]:
+		var e := SchoolJobs._end(game.jobs.active)
+		if verb == "go":
+			await game.arrive(e, true)
+		else:
+			e.post.box.uses[id.trim_prefix("sz:")].act.call()
+			# The test goes on for a while, and is seen.
+			for i in 10:
+				game.signals.step()
+				game.main.school_zones.refresh()
+				await frames(1)
+		return
 	if p.close_up and verb != "key" and not (verb == "read" and id == "cab:ctl"):
 		p.step_back()
 	Kit.tool = "meter" if verb in ["meter", "unhook"] else "hands"
@@ -1306,7 +1327,11 @@ func _obey(st: Dictionary) -> void:
 			if game.truck.cones:
 				for i in 900:
 					game.main.traffic._step()
-		"lower": game.truck.lower()
+		"lower":
+			if p.perch.has("lower"):
+				p.perch.lower.call()
+			else:
+				game.truck.lower()
 		"zones":
 			var i: int = game.jobs.active.info.sensor
 			GameState.detector.emit(game.jobs.active.site, int(id.trim_prefix("cab:det")))
@@ -1375,7 +1400,7 @@ func _obey(st: Dictionary) -> void:
 						await fast(1)
 				"meter": await frames(3)
 				_: p.use()
-			if id in ["cab:door", "cab:police", "cab:bbs_door", "fl:door"]:
+			if id in ["cab:door", "cab:police", "cab:bbs_door", "fl:door", "sz:door"]:
 				# A door takes its time to swing, however many frames that is.
 				var swing := get_tree().create_timer(1.0)
 				await frames(60)
@@ -1410,9 +1435,10 @@ func _aim_at(id: String) -> Usable:
 	var c := game.coach
 	var s: Variant = game.jobs.active.site
 	var in_cab := id.begins_with("cab:")
-	var key := id.trim_prefix("fl:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
+	var key := id.trim_prefix("fl:").trim_prefix("sz:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
 	var box: Cabinet3D = game.signals.cabs.get(s.id)
-	var u: Usable = game.main.beacons.views[s.id].uses.get(key) if s is Beacon else (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
+	var post: SolarPost = SchoolJobs._end(game.jobs.active).post if s is SchoolZones.Way else null
+	var u: Usable = post.box.uses.get(key) if post else game.main.beacons.views[s.id].uses.get(key) if s is Beacon else (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
 	if u == null:
 		ok(false, "nothing called " + id)
 		return null
@@ -1422,6 +1448,9 @@ func _aim_at(id: String) -> Usable:
 		for q: Array in [[0.72, 0.0], [0.72, -0.35], [0.72, 0.35], [1.0, 0.9], [0.95, -0.9], [1.3, -1.4], [1.7, -0.9], [0.9, 1.4], [1.7, 0.9], [-1.9, 0.0], [0.1, 1.2], [0.1, -1.2]]:
 			stands.append(box.global_position - box.global_basis.z * (q[0] + box._l.d / 2000.0) + box.global_basis.x * q[1])
 	elif p.perch.is_empty():
+		if post:
+			for q: Array in [[1.3, 0.0], [1.1, 0.4], [1.1, -0.4], [1.0, 0.0], [1.6, 0.5], [1.6, -0.5]]:
+				stands.append(post.global_transform * Vector3(q[1], 0, q[0]))
 		if s is Beacon and not key.begins_with("head"):
 			var foot: Transform3D = game.main.beacons.views[s.id]._box_at()
 			for q: Array in [[1.1, 0.0], [1.0, 0.5], [1.0, -0.5], [1.4, 0.8], [1.4, -0.8], [0.9, 1.0], [0.9, -1.0]]:

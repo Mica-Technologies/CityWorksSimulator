@@ -793,7 +793,7 @@ func _calls(v: VBoxContainer) -> void:
 		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(learn)
 		var grid := HFlowContainer.new()
-		for k: String in Jobs.all_kinds() if not game.main.beacons.list.is_empty() else Jobs.kinds():
+		for k: String in Jobs.kinds().merged(Roadside.all("KINDS", true)):
 			grid.add_child(_button(Jobs.cause(k), func() -> void:
 				game.practise(k)
 				show_("tablet")))
@@ -937,8 +937,8 @@ func _map_page(v: VBoxContainer) -> void:
 		game.rescue.go()))
 	_map.picked.connect(func(q: Variant) -> void:
 		go.visible = true
-		if q is Beacon:
-			what.text = "%s. Flashing light over the stop signs, %s away." % [q.d.name, Hud.distance(_far(q))]
+		if not q is SignalSite:
+			what.text = "%s, %s away. %s" % [q.d.name, Hud.distance(_far(q)), Roadside.of(q).about(q)]
 			return
 		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"])
 
@@ -1360,7 +1360,7 @@ func _trades() -> Dictionary:
 
 
 func _lessons_of(t: String) -> Dictionary:
-	return game.crews[t].lessons() if game.crews.has(t) else Coach.here(game.signals.sites, not game.main.beacons.list.is_empty())
+	return game.crews[t].lessons() if game.crews.has(t) else Coach.here(game.signals.sites)
 
 
 func _title() -> void:

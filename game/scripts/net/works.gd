@@ -48,7 +48,8 @@ func _tables() -> void:
 func fill(l: Ledger, g: Game) -> void:
 	for q: Array in _streets(g.main.traffic, g.main.world, g.crews.get("power")):
 		l.table.callv(q)
-	l.table.callv(g.main.beacons.table())
+	for q: Variant in Roadside.sorts():
+		l.table.callv(q.places().table())
 	for c: Crew in g.crews.values():
 		for q: Array in c.shared():
 			l.table.callv(q)

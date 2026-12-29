@@ -30,6 +30,9 @@ What has landed since the fourth pre-release.
   on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
   present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release
   days and holidays. Traffic slows down while they flash, and you'll see children walk to school and cross the street
+- **School beacons, for the signal technician:** twelve new calls, from an old battery or a dirty, cracked or crooked solar panel to a
+  dead light. Most of all it's the clock: an hour off after the time change, the wrong plan, a missing holiday, or two ends that don't
+  agree. There's a box to open, a ladder to climb, two lessons, a walk-through for each call and a page in the guide
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta

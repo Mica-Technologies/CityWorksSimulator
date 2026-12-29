@@ -836,15 +836,19 @@ func _real() -> void:
 				s.tick()
 			ok(Fit.site(other, bytes_to_var(var_to_bytes(Share.site(s)))), "%s at a signal is taken over" % kind)
 			ok(Fit.job(Party._unwrap(Party._unpack(Party._pack(Party._wrap(j)))), "signal", g), "and the call for it")
-	for kind: String in FlasherJobs.KINDS:
-		var b: Beacon = g.main.beacons.list[i % g.main.beacons.list.size()]
+	for kind: String in Roadside.all("KINDS", true):
+		var all := Roadside.fit_for(kind)
+		var b: Variant = all[i % all.size()]
 		var j: Dictionary = g.jobs.make(kind, b)
-		FlasherJobs.inject(j, RandomNumberGenerator.new())
-		ok(b.fits(bytes_to_var(var_to_bytes(b.state))) and not b.fine(), "%s at a flasher is taken over" % kind)
+		g.jobs.inject(j)
+		var some: Array = Roadside.of(b).group(b).filter(func(q: Variant) -> bool: return not q.fine())
+		ok(not some.is_empty() and some.all(func(q: Variant) -> bool: return q.fits(bytes_to_var(var_to_bytes(q.state)))), "%s at %s is taken over" % [kind, b.d.name])
 		var got: Dictionary = Party._unwrap(Party._unpack(Party._pack(Party._wrap(j))))
 		ok(got.site == b and Fit.job(got, "signal", g), "and the call for it")
 		got.site = g.signals.sites[0]
 		ok(not Fit.job(got, "signal", g), "but not at a signal")
+		got.site = Roadside.places().filter(func(q: Variant) -> bool: return Roadside.of(q) != Roadside.of(b)).pop_back()
+		ok(got.site == null or not Fit.job(got, "signal", g), "nor at another sort of place")
 		g.jobs.heal(b)
 	var stood := 0
 	for p in g.main.premises.places:

@@ -3,7 +3,7 @@ extends Control
 ## The whole map with its signals, for the tablet. Drag to move, wheel to zoom, click a signal, or do it all
 ## with the arrows, plus, minus and Enter.
 
-signal picked(site: Variant)          # a SignalSite, or a Beacon
+signal picked(site: Variant)          # a SignalSite, or a place of Roadside
 signal placed(at: Vector3)       # in free roam: any spot at all
 
 var game: Game
@@ -69,7 +69,7 @@ func _pick_at(p: Vector2, near: float) -> void:
 		placed.emit(Vector3(at.x, 0.0, at.y))
 		return
 	var best: Variant = null
-	for s: Variant in game.signals.sites + game.main.beacons.list:
+	for s: Variant in game.signals.sites + Roadside.places():
 		var d := _to(s.at).distance_to(p)
 		if d < near:
 			near = d
@@ -143,13 +143,13 @@ func _draw() -> void:
 		if s == chosen or scale_ > 0.75:
 			draw_string_outline(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
 			draw_string(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.1, 0.1, 0.12))
-	# The flashers over STOP signs are smaller, and yellow, and pointed.
-	for b in game.main.beacons.list:
+	# Flashers over STOP signs and school beacons are smaller, and pointed.
+	for b: Variant in Roadside.places():
 		var p := _to(b.at)
 		if not Rect2(-20, -20, size.x + 40, size.y + 40).has_point(p):
 			continue
 		var r := clampf(scale_ * 14.0, 2.5, 6.0)
-		for q: Array in [[r + 1.6, Color(0.1, 0.1, 0.12)], [r, UI.AMBER]]:
+		for q: Array in [[r + 1.6, Color(0.1, 0.1, 0.12)], [r, Roadside.of(b).COLOR]]:
 			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -q[0]), p + Vector2(q[0], 0), p + Vector2(0, q[0]), p + Vector2(-q[0], 0)]), q[1])
 		if calls.has(b):
 			_flag(p, UI.AMBER)

@@ -214,7 +214,7 @@ func _follow(delta: float) -> void:
 
 ## Whether this city has crews and places for a kind of call: some have no signal beside a railroad crossing.
 func can_be(kind: String) -> bool:
-	return Incidents.fits(kind) and (kind not in ["rail", "crash_train"] or game.signals.sites.any(func(s: SignalSite) -> bool: return not s.rail.is_empty())) and (kind != "beacon" or not game.main.beacons.list.is_empty())
+	return Incidents.fits(kind) and (kind not in ["rail", "crash_train"] or game.signals.sites.any(func(s: SignalSite) -> bool: return not s.rail.is_empty())) and (kind not in ["beacon", "school"] or not Roadside.fit_for({"beacon": "fl_dead", "school": "sz_battery"}[kind]).is_empty())
 
 
 ## Kinds of call that may come in now: one group of trades is as likely as another.
@@ -302,8 +302,8 @@ func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null
 	of = of.filter(func(k: String) -> bool: return table.has(k))
 	of.shuffle()
 	for kind: String in of:
-		if FlasherJobs.KINDS.has(kind):
-			var some: Array = game.main.beacons.list.filter(func(b: Beacon) -> bool: return FlasherJobs.suits(kind, b) and (near == Vector3.INF or b.at.distance_to(near) < CLOSE))
+		if Roadside.of_kind(kind):
+			var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return (near == Vector3.INF or b.at.distance_to(near) < CLOSE))
 			if some.is_empty():
 				continue
 			return game.jobs.make(kind, some[_rng.randi() % some.size()])
