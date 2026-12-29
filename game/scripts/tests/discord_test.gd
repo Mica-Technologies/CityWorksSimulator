@@ -299,6 +299,27 @@ func _line() -> void:
 	ok(_heard(0).size() == 1 and _heard(1).is_empty(), "and is not asked again")
 	line.stop()
 	await _shut()
+	ok(await _open(["--deaf"]), "a Discord that takes the call and never answers")
+	line = _new_line("1")
+	line.patience = 60000
+	line.say({"details": "Fifth"})
+	ok(await _hears(0) and not line.stuck(), "is given some time")
+	line.give_up = 0
+	ok(line.stuck(), "but not for ever")
+	var next := line.anew()
+	next.knock()
+	await get_tree().create_timer(0.5).timeout
+	ok(await _until(func() -> bool: return next.silent and next._asked == 0) and not next.up and _heard(0).size() == 1, "and is not called again")
+	next.deaf.clear()
+	next.patience = DiscordLine.PATIENCE
+	await _shut()
+	ok(await _open(), "until it is well again")
+	next.knock()
+	ok(await _hears(1) and next.up and not next.silent and _heard(1)[0].body.args.activity.details == "Fifth", "then it is told what was said before: %s" % [_heard()])
+	ok(await _until(func() -> bool: return not line._thread.is_alive()), "the one that was left waiting ends by itself")
+	next.stop()
+	ok(DiscordLine._left.is_empty(), "and is let go of")
+	await _shut()
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))
 	DirAccess.remove_absolute(dir)

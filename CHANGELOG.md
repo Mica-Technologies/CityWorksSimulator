@@ -29,6 +29,7 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- On Windows, the game could wait for ever for a Discord that did not answer, and your status never showed. Now it tries again, and Settings, Game says whether it is connected.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
