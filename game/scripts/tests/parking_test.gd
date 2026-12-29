@@ -41,7 +41,7 @@ func _ready() -> void:
 
 
 func _picture() -> void:
-	var tex: Texture2D = (Mats.of("parking") as StandardMaterial3D).albedo_texture
+	var tex: Texture2D = (Mats.of("parking") as ShaderMaterial).get_shader_parameter("face")
 	check(tex != null and tex.get_width() == 1024, "the faces are one picture")
 	check(Mats.of("paint_blue") != Mats.of("flat"), "blue paint is paint")
 
@@ -150,7 +150,7 @@ func _squares() -> void:
 				var right := (-face).cross(Vector3.UP)
 				check((v[found + 1] - v[found]).dot(right) > 0.2 and v[found].y > v[found + 2].y, "it reads from left to right and top to bottom")
 				check(uv[found].x < uv[found + 1].x and uv[found].y < uv[found + 2].y, "with its picture the same way")
-				var tex_size := Vector2(1024, (Mats.of("parking") as StandardMaterial3D).albedo_texture.get_height())
+				var tex_size := Vector2(1024, (Mats.of("parking") as ShaderMaterial).get_shader_parameter("face").get_height())
 				var shape := (uv[found + 2] - uv[found]) * tex_size
 				var plate := Vector2(v[found].distance_to(v[found + 1]), v[found].y - v[found + 2].y)
 				check(absf(shape.x / shape.y - plate.x / plate.y) < 0.02, "neither stretched nor squeezed")

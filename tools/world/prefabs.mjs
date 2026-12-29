@@ -302,6 +302,7 @@ const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, 
 /** What stands in any region, unless a style has its own by the same name. */
 const COMMON = {
 	...LINE, ...rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']),
+	// It only stands in: the game draws its own (game/scripts/world/hydrant_shape.gd), and wetHydrant's too.
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
 		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 14);

@@ -15,6 +15,8 @@ const LESSONS := {
 var _next := -1                      # the pair of approaches to go next
 var _last := -1
 
+const NEAR_CRASH := 90.0          # m from the middle of the junction
+
 
 func _init() -> void:
 	lessons = LESSONS
@@ -80,7 +82,10 @@ func _back() -> void:
 func _make() -> void:
 	var c := police()
 	var car := c.car
-	if (away(60.0) if car.driver == null else away(40.0, "wheel")) or not c._staged and c.active.kind in ["crash", "flagger", "disabled"]:
+	# At a crash the car may stand well back from a wide junction, and whoever gets out of it there has arrived. One whose
+	# car is still somewhere else has not, however near the crash is on foot.
+	var left_it: bool = c.active.kind in ["crash", "disabled"] and c._staged and car.driver == null and not c.active.info.protected and not c.active.info.hauled and not c.covers()
+	if (away(NEAR_CRASH if c.active.kind == "crash" else 60.0) if car.driver == null else away(40.0, "wheel")) or left_it or not c._staged and c.active.kind in ["crash", "flagger", "disabled"]:
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you well.", "", crew.spot(_job).at)
 		return
 	if car.driver:

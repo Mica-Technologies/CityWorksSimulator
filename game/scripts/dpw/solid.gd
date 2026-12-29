@@ -325,6 +325,23 @@ func mesh(mat: Material = null) -> ArrayMesh:
 	return m
 
 
+## The same with what `bands` has as a second surface, of reflective sheeting: what stands in a road is seen by it at night.
+func banded(bands: Solid) -> ArrayMesh:
+	var m := mesh()
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = bands.v
+	a[Mesh.ARRAY_NORMAL] = bands.n
+	a[Mesh.ARRAY_TEX_UV] = bands.u
+	var l := PackedColorArray()
+	for q in bands.c:
+		l.append(Color(q.linear_to_srgb(), 1.0))
+	a[Mesh.ARRAY_COLOR] = l
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	m.surface_set_material(m.get_surface_count() - 1, SignBoard.sheeting())
+	return m
+
+
 func node(parent: Node3D, dirt := 0.35, mat: Material = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh(mat)

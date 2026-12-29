@@ -5,8 +5,11 @@ extends Node
 ## "beam": "low" or "high", the two headlights of a truck in whose seat the camera is, for what sends light back.
 ## "level": both heights are above the ground under the camera, for what stands where it looks.
 ## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
-## controller says: "R", "Y", "G", "none", or "hand", "walk" and "count" on its pedestrian heads.
-## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it.
+## controller says: "R", "Y", "G" or several of them, "none", or "hand", "walk" and "count" on its pedestrian heads.
+## "as": what all of them are for the picture, a name of LampKind.NAMES, "gone": how their LEDs have failed, [pattern, how much,
+## dice], as LampKind.gone has it, and "warm": how far on a bulb is, 0 to 1.
+## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
+## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
@@ -137,7 +140,14 @@ func _ready() -> void:
 			var q: Dictionary = g.d.heads[int(s.head)]
 			to = main.signals.views[g.id].head_at[int(s.head)]
 			to = (main.signals.views[g.id] as Node3D).to_global(to) + Vector3(0, float(s.get("up", 0.0)), 0)
-			at = to - Vector3(q.h[0], 0.12, q.h[1]) * float(s.get("off", 4.0))
+			var way := Vector3(q.h[0], 0, q.h[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
+			at = to - way * float(s.get("off", 4.0)) + Vector3(0, float(s.get("over", -0.12 * float(s.get("off", 4.0)))), 0)
+		if s.has("button"):
+			# Before the push button of a pedestrian head, by its number.
+			var g: SignalSite = _signal(s.of)
+			var out := PushButtons.looks(g.d, int(s.button))
+			to = (main.signals.views[g.id] as SiteView).button_at[int(s.button)] + Vector3(0, float(s.get("up", 0.12)), 0)
+			at = to + (out + out.cross(Vector3.UP) * float(s.get("side", 0.15))).normalized() * float(s.get("off", 2.0)) + Vector3(0, float(s.get("over", 0.1)), 0)
 		if s.has("ped"):
 			# The same before a pedestrian head, "turn" degrees round it from its face.
 			var g: SignalSite = _signal(s.of)
@@ -206,7 +216,7 @@ func _ready() -> void:
 		if s.has("through"):
 			_through(to, s.through == "bike", int(s.get("way", 0)))
 		if s.has("lamps"):
-			_lamps(_signal(s.of), str(s.lamps))
+			_lamps(_signal(s.of), str(s.lamps), s)
 		var gpu := 0.0
 		for i in 60:
 			await get_tree().process_frame
@@ -288,7 +298,7 @@ func _beams() -> Node3D:
 
 
 ## Holds a signal still with these lamps lit, until the picture is taken.
-func _lamps(g: SignalSite, which: String) -> void:
+func _lamps(g: SignalSite, which: String, s := {}) -> void:
 	main.signals.process_mode = PROCESS_MODE_DISABLED
 	var v: SiteView = main.signals.views[g.id]
 	v._lit.fill(0.0)
@@ -300,9 +310,18 @@ func _lamps(g: SignalSite, which: String) -> void:
 			if l.section == 0 and which == "count":
 				v._digits[i] = 12.0
 		else:
-			v._lit[i] = 1.0 if SignalSite.sections(g.d.heads[l.head].type)[l.section][0] == which else 0.0
+			v._lit[i] = 1.0 if SignalSite.sections(g.d.heads[l.head].type)[l.section][0] in which else 0.0
+	if s.has("warm"):
+		for i in v._lit.size():
+			v._lit[i] *= float(s.warm)
 	v._mat.set_shader_parameter("lit", v._lit)
+	v._glow.fill(-1.0)                  # what is in the lens is not from there
 	v._mat.set_shader_parameter("digits", v._digits)
+	v._lamp_kinds()
+	if s.has("as"):
+		var gone: Array = s.get("gone", [0, 0, 0.3])
+		v._kind.fill(LampKind.pack(LampKind.NAMES.find_key(s.as), int(gone[0]), int(gone[1]), float(gone[2])))
+		v._mat.set_shader_parameter("kind", v._kind)
 
 
 ## Puts a car or a rider a little way into the junction nearest a place, on the `n`th of the ways through it.

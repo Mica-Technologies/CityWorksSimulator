@@ -8,6 +8,10 @@ import * as parking from './parking.mjs';
 import { width, centre } from './network.mjs';
 import { packOf } from './rules.mjs';
 import { Path } from './util.mjs';
+import { sight, post as pole, slab, round, girth, check as seen } from './sight.mjs';
+import * as names from './names.mjs';
+import { prefabs } from './prefabs.mjs';
+import { styleOf } from './styles.mjs';
 
 let bad = 0, n = 0;
 const FT = 0.3048;
@@ -85,7 +89,7 @@ const town = () => {
 	edges[0].rail = crossings[0];
 	const taken = [];
 	const plan = signs.plan({ net, crossings, roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) });
-	return { net, crossings, signs: plan, line: { ...signs.LINE }, words: [{ where: 'Test Street', text: ['BUS', 'ONLY'], at: [0, 12] }], busLanes: [{ e: edges[0], sign: true, word: true, last: true, ends: true }], unmarked: [] };
+	return { net, crossings, signs: plan, line: { ...signs.LINE }, words: [{ where: 'Test Street', text: ['BUS', 'ONLY'], at: [0, 12] }], busLanes: [{ e: edges[0], sign: true, word: true, last: true, ends: 'R3-12g' }], unmarked: [] };
 };
 const street = (what, level, rule, change) => { const t = town(); change(t); expect(what, signs.check(t), level, rule); };
 const drop = (t, code) => { t.signs.splice(t.signs.findIndex((q) => q.code === code), 1); };
@@ -100,6 +104,7 @@ street('a speed limit with its back to the traffic', 'must', '2A.17', (t) => { c
 const flag = (t, f) => { t.net.lanes = [{ pts: [[8, 1.7], [392, 1.7]] }, { pts: [[392, -1.7], [8, -1.7]] }]; t.hung = [{ code: 'bus', up: 2.48, w: 0.46, h: 0.66, p: [100, 4], f, where: 'a bus stop' }]; };
 street('a bus stop flag with its back to the traffic', 'must', '2A.17', (t) => flag(t, [1, 0]));
 { const t = town(); flag(t, [-1, 0]); expect('a bus stop flag that faces the traffic', signs.check(t)); }
+street('a STOP sign turned 20 degrees away', 'should', '2A.17', (t) => { const [x, z] = t.signs[0].f, a = 20 * Math.PI / 180; t.signs[0].f = [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)]; });
 street('a sign over the curb', 'should', '2A.16', (t) => { t.signs[0].off = 0.45; });
 street('a rural sign 8 ft from the lane', 'should', '2A.16', (t) => { t.net.edges[1].rural = true; });
 street('a limit that changes unannounced', 'must', '2B.21', (t) => { t.net.edges[2].sec.mph = 30; for (const q of t.signs) if (q.e === t.net.edges[2]) q.text = '30'; });
@@ -116,6 +121,10 @@ street('words too close', 'should', '3B.20', (t) => { t.words[0].at = [0, 5]; })
 street('a busy street without a center line', 'must', '3B.02', (t) => { t.unmarked.push(t.net.edges[0]); });
 street('a bus lane without its sign', 'must', '2G.03', (t) => { t.busLanes[0].sign = false; });
 street('a bus lane without its words', 'must', '3E.03', (t) => { t.busLanes[0].word = false; });
+street('the sign of a lane for shared cars where a bus lane ends', 'must', '2G.07', (t) => { t.busLanes[0].ends = 'R3-12c'; });
+street('BUS LANE ENDS a size too small', 'must', '2G.03', (t) => { flag(t, [-1, 0]); Object.assign(t.hung[0], { code: 'R3-12g', w: 24 * 0.0254, h: 28.8 * 0.0254 }); });
+street('a speed limit drawn out of its shape', 'must', '2A.07', (t) => { const q = t.signs.find((k) => k.code === 'R2-1'); q.w = 30 * 0.0254; q.h = 36 * 0.0254; });
+street('a number that has no face', 'must', '2A.07', (t) => { t.signs.find((k) => k.code === 'R2-1').text = '72'; });
 street('a bus lane that just stops', 'must', '2G.07', (t) => { t.busLanes[0].ends = false; });
 // ---------------------------------------------------------------- parking
 /** Two blocks downtown with a hydrant and a bus stop, laid out as the build does it, and one without room to park. */
@@ -124,7 +133,7 @@ const curbs = () => {
 	const edges = [E(0, 'Test Street', 'core', 'park', 2.4), E(1, 'Trial Street', 'main', 'park', 2.4), E(2, 'Proof Street', 'minor', 'bike', 1.5), ...[3, 4, 5, 6].map((i) => E(i, 'Sample Street', 'core', 'park', 2.4))], taken = [];
 	const net = { edges, nodes: [{ ctl: 'signal' }, { ctl: 'signal' }] };
 	const P = parking.plan({ net, width, centre, isBridge: () => false, roadY: () => 0, KERB: 0.15, transit: { stops: [{ e: 0, dir: 0, zone: [40, 67] }] }, water: { pipes: [{ e: 0 }, { e: 1 }], hydrants: [[100, 0, 6.5, 0, -1, 0, 0, 0, 0, 100], [110, 0, 106.5, 0, -1, 1, 0, 0, 0, 110]] }, taken: (p, r = 0.6) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) });
-	parking.draw(P, parking.font());
+	parking.draw(P, parking.fonts());
 	return P;
 };
 const zoneOf = (P, kind, long = false) => P.blocks.flatMap((b) => b.zones).find((z) => z.kinds.includes(kind) && (!long || z.b - z.a > 16));
@@ -230,6 +239,51 @@ track('a crossing without lights and without a warning', 'must', '8B.06', (t) =>
 track('a wash that nothing warns of', 'should', '2C.34', (t) => without(t, (q) => q.code === 'W8-18'));
 track('a yield line of small triangles', 'should', '3B.19', (t) => { t.line = { ...signs.LINE, yield: { base: 0.2, gap: 0.2 } }; });
 track('a crosswalk signal 200 ft from another', 'should', '4D.01', (t) => { const a = t.net.nodes.find((k) => k.crossing), b = t.net.nodes.find((k) => k.ctl === 'signal' && k !== a); a.p = [b.p[0] + 60, b.p[1]]; });
+
+// Names of streets: over the road at a signal, and on top of a STOP sign.
+const street_ = (name, n, mph, cls = 'minor') => ({ name, cls, sec: { n, mph } });
+const named = () => {
+	const s = signal(), own = { d: [0, 1], e: street_('Test Street', 1, 30) }, other = { d: [1, 0], e: street_('North Trial Avenue', 2, 45, 'major') }, legs = [own, other], over = (p) => (p[0] < 5 && p[1] < 5 ? Math.min(5 - p[0], 5 - p[1]) : 0);
+	s.legs = legs; s.poles[0].arms[0] = { ...s.poles[0].arms[0], len: 8, phase: 2, street: 'North Trial Avenue' }; s.heads.forEach((h) => { h.u += 1; });
+	names.overhead(s, legs);
+	const posts = names.onStop({ e: own.e, p: [6, 6] }, own, other, 2.96, over).map((q) => ({ ...q, p: [6, 6], y: 0, where: 'Test Street' }));
+	return { s, posts, opts: { over, wires: [] } };
+};
+const naming = (what, level, rule, change) => { const t = named(); change(t); expect(what, names.check([t.s], t.posts, t.opts), level, rule); };
+naming('good street names', undefined, undefined, () => {});
+naming('10 in letters over the road', 'house', '2D.45', (t) => { t.s.poles[0].arms[0].sign.c = 10; });
+naming('4 in letters toward a street with more lanes', 'house', '2D.45', (t) => { t.posts[0].c = 6; });
+naming('4 in letters toward a street of 30 mph', 'house', '2D.45', (t) => { t.posts[1].c = 4; });
+naming('a name too long for its plate', 'must', '2D.45', (t) => { t.posts[0].w *= 0.7; });
+naming('Avenue in full', 'should', '2D.45', (t) => { t.posts[1].t = 'N Trial Avenue'; t.posts[1].w = 3.2; t.posts[1].o = t.posts[1].o * 1.5; });
+naming('a name 16 ft over the road', 'must', '2A.15', (t) => { t.s.poles[0].arms[0].sign.y = 16 * FT + 0.3; });
+naming('a name before a signal head', 'house', '2A.16', (t) => { t.s.poles[0].arms[0].sign.u += 2.5; });
+naming('a name in a wire', 'house', '2A.16', (t) => { t.opts.wires = [[[6, 40], 3.8, [6, -30], 3.8]]; });
+naming('a name that hangs over the lane', 'must', '2A.15', (t) => { t.posts[1].p = [5.3, 4]; t.posts[1].o = 0; });
+naming('an arm with no name', 'must', '2D.45', (t) => { delete t.s.poles[0].arms[0].sign; });
+naming('the name of a ramp', 'house', '2D.45', (t) => { t.s.legs[1].e.cls = 'ramp'; });
+for (const [e, want] of [[street_('A', 2, 45), 8], [street_('A', 2, 40), 6], [street_('A', 1, 45), 6], [street_('A', 1, 30), 6], [street_('A', 1, 25, 'local'), 4], [street_('A', 1, 25, 'collector'), 6]]) { n++; if (names.letters(e) !== want) { bad++; console.log(`FAIL  ${names.letters(e)} in letters, ${want} wanted`); } }
+for (const [a, b] of [['West Webster Street', 'W Webster St'], ['North Street', 'North St'], ['Mill Road', 'Mill Rd'], ['Canal Way', 'Canal Way'], ['Sunset Trail', 'Sunset Tr']]) { n++; if (names.short(a) !== b) { bad++; console.log(`FAIL  ${a} is ${names.short(a)}`); } }
+
+// A driver on a straight street of 25 mph, and a sign at its curb: what may stand before it and what may not.
+const road = (code, ...things) => {
+	const L = { edge: 0, dir: 0, pts: Array.from({ length: 21 }, (_, i) => [i * 6, 1.7]) }, z = signs.SIGNS[code];
+	const v = sight({ net: { edges: [{ sec: { mph: 25 } }], lanes: [L] }, roadY: () => 0, stop: signs.AHEAD });
+	v.watch({ code, p: [118, 5.5], f: [-1, 0], y: 0.15, up: z.up, w: z.w, h: z.h });
+	return { v, found: seen(v.look(things).blocked) };
+};
+const oak = girth(prefabs(styleOf('newengland').prefabs, {}).tree_oak);
+expect('a STOP sign with nothing before it', road('R1-1').found);
+expect('a lamp 2 m before a STOP sign', road('R1-1', pole('lamp', [116, 5.3], 0.15, 0.1)).found, 'must', '2A.19');
+expect('the same before a speed limit', road('R2-1', pole('lamp', [116, 5.3], 0.15, 0.1)).found, 'should', '2A.19');
+expect('a lamp 25 m before it', road('R1-1', pole('lamp', [93, 5.1], 0.15, 0.1)).found);
+expect('a lamp behind it', road('R1-1', pole('lamp', [119.5, 5.5], 0.15, 0.1)).found);
+expect('a cabinet that comes up to its foot', road('R1-1', slab('cabinet', [115, 5.3], 0.15, [0, -1], 0.4, 0.4, 0, 1.5)).found);
+expect('a cabinet as high as the sign', road('R1-1', slab('cabinet', [115, 5.3], 0.15, [0, -1], 0.4, 0.4, 0, 2.8)).found, 'must', '2A.19');
+expect('two thin poles that hide it together', road('R1-1', pole('pole', [116, 5.25], 0.15, 0.05), pole('pole', [115.9, 5.5], 0.15, 0.05)).found, 'must', '2A.19');
+expect('a tree with its trunk before it', road('R1-1', round('tree_oak', [112, 5.2], 0.15, oak)).found, 'must', '2A.19');
+expect('a tree across the street', road('R1-1', round('tree_oak', [100, -7], 0.15, oak)).found);
+for (const [what, x, hides] of [['a pole 2 m before a sign that is watched', 116, true], ['one 25 m before it', 93, false]]) { n++; if (road('R1-1').v.hides(pole('pole', [x, 5.3], 0.15, 0.15)) !== hides) { bad++; console.log(`FAIL  ${what}: ${hides ? 'may' : 'may not'} stand there`); } }
 
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

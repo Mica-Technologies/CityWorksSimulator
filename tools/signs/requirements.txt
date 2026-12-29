@@ -1,0 +1,5 @@
+# What tools/signs/faces.py was last run with. Other versions work too, but may round a pixel the other way.
+pymupdf==1.26.5
+pillow==11.3.0
+fonttools==4.60.2
+numpy==2.0.2
