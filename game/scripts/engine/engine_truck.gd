@@ -67,14 +67,14 @@ func _ready() -> void:
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.95, 0.87)
 		l.visible = false
 		add_child(l)
 		_heads.append(l)
 	_beacon.visible = false
 	add_child(_beacon)
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "truck")
 	_engine.unit_size = 7.0
 	_engine.max_distance = 90.0
 	add_child(_engine)
@@ -88,8 +88,8 @@ func _ready() -> void:
 	_voice.pitch_scale = 0.82
 	_voice.position.z = NOSE
 	_horn.stream = EngineSounds.air_horn()
-	_hum.stream = Sounds.motor()
-	_hum.pitch_scale = 1.3
+	_hum.stream = Motor.turning("m_truck")
+	_hum.pitch_scale = 1.05
 	_click.stream = Sounds.small("clunk")
 	_click.position = Vector3(-1.3, 1.6, PANEL + 0.5)
 	add_child(_click)

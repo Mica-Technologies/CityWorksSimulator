@@ -53,6 +53,10 @@ textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
+ground_depth={
+"type": "float",
+"value": 0.0
+}
 mist={
 "type": "float",
 "value": 0.0
