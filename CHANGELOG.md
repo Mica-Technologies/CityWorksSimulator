@@ -26,6 +26,11 @@ What has landed since the fourth pre-release.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
+- Barricades, drums and cones are carried low and at your side, so you can see where you're going with them
+- The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.
+  Before, they stood with their feet over the curb or in the way
+- A sidewalk job never picks a side of the street that has no sidewalk
+- A crash of your own shows one message, not "You hit something" as well
 
 ## Fourth pre-release, on the way to 0.1.0
 

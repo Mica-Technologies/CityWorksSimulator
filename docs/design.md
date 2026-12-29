@@ -347,6 +347,10 @@ mark, and what is set down within 1 m of one (1.6 m for the road crew and the to
 With it off, the work zone crew's things stay where they are put and `ZonePlan.judge` measures them. Either way
 `WorkZone.toward` says which way to move one that is too far off. A closed sidewalk is closed over its whole width (MUTCD
 Part 6, TA-28): `ZonePlan.gates` is how many barricades that takes, and no more than 16 inches may stay open beside them.
+The sign at each corner is measured by its feet. `ZoneWalk.fit` puts it behind the real curb, which `parking.json` has every
+10 m (streets swing out for turn lanes, so the class of a street isn't enough), past the ramp, in the middle of the strip beside
+the walk. Downtown has no strip: there it stands on the walk right behind the curb, and at least 48 inches stay free beside it
+(PROWAG R302.2). It moves along a little for a light or a drive, and a sidewalk with no free place at a corner gets no job.
 
 **One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
 the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around
