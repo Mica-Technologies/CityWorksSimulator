@@ -317,6 +317,12 @@ func _pole(pi: int) -> void:
 		if not HeadSwap.gone(site, hi):
 			plan.append(Hardware.head.bind(lens, frame, HeadSwap.type_at(site, hi), look, site.head_lamps[hi][0], 0.0))
 			lenses += 1
+		if Renewal.at(site, hi) > Renewal.TODO:
+			var way := Vector3.UP
+			if q.mount == "arm":
+				var a: Dictionary = p.arms[int(q.arm)]
+				way = -Vector3(a.dir[0], 0, a.dir[1])
+			_beside(plan, lens, frame, hi, look, way)
 		head_at[hi] = root.position + frame.origin
 		_head_use(root, hi, frame, fwd)
 	for m: Dictionary in held:
@@ -334,6 +340,8 @@ func _pole(pi: int) -> void:
 		if not HeadSwap.gone(site, -1 - pj):
 			plan.append(Hardware.ped_head.bind(lens, frame, coat.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id), steel, coat))
 			lenses += 1
+			if Renewal.at(site, -1 - pj) > Renewal.TODO:
+				_beside(plan, lens, frame, -1 - pj, coat, Vector3.UP)
 			if broken == "crack":
 				plan.append(Hardware.crack.bind(frame, "alu"))
 		_count_of.append(pj)
@@ -607,6 +615,8 @@ func _spans() -> void:
 				lens = null
 			else:
 				plan.append(Hardware.head.bind(lens, frame, HeadSwap.type_at(site, hi), look, site.head_lamps[hi][0], 0.0))
+				if Renewal.at(site, hi) > Renewal.TODO:
+					_beside(plan, lens, frame, hi, look, frame.basis.x)
 			plan.append(Hardware.tube.bind(_look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8))
 			plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06)))
 			var bounce: float = give.call(float(q.u))
@@ -868,6 +878,8 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 				GameState.truck.fall_short(head_at[hi])
 	if not rides and _swap_use(root, u, hi, frame, name_):
 		return
+	if not rides and _renew_use(root, u, hi, frame, name_):
+		return
 	if not rides and _strip_use(u, hi, name_):
 		return
 	if absf(site.turned.get(hi, 0.0)) > 0.01:
@@ -891,6 +903,123 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 		m.reach = 2.2 if not rides else 2.8
 		m.fallback = u
 		_module(m, i)
+
+
+## A new head next to the old one, on a strap from the same bracket: under a cover, until it has its wires.
+func _beside(plan: Array[Callable], lens: SurfaceTool, frame: Transform3D, h: int, was: Dictionary, way: Vector3) -> void:
+	var b: Dictionary = site.beside[h]
+	var tall := 0.24 if h < 0 else Hardware.layout(b.type)[0].y + 0.19
+	var wide := 0.25 if h < 0 else (0.62 if b.type == "doghouse" else 0.44)
+	var to := way.normalized() * ((tall if absf(way.y) > 0.5 else wide) * 2.0 + 0.06)
+	var on := Transform3D(frame.basis, frame.origin + to)
+	var look := was.duplicate()
+	for k: String in ["damage", "part", "door", "shade"]:
+		look.erase(k)
+	look.merge({"case": "faceted", "age": 0.0, "wear": 0.0, "body": b.body}, true)
+	var steel: String = look.get("steel", "galv")
+	plan.append(Hardware.tube.bind(steel, [frame * Vector3(0, 0, 0.1), on * Vector3(0, 0, 0.1)], [0.02, 0.02], 6))
+	if h < 0:
+		plan.append(Hardware.ped_head.bind(lens, on, b.body, site.ped_lamps[-1 - h][0], _look.walk, walk_points(site.id), steel, look))
+	else:
+		look.plate = b.plate
+		plan.append(Hardware.head.bind(lens, on, b.type, look, site.head_lamps[h][0], 0.0))
+	if b.stage < Renewal.OPEN:
+		# A canvas bag over all of its face.
+		var half := Vector3(0.255, 0.255, 0.13) if h < 0 else Vector3(0.49 if b.type == "doghouse" else 0.315, tall + 0.12, 0.17)
+		plan.append(Hardware.box.bind("paint_tan", on * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.13)), half))
+
+
+## An old head whose new one goes up beside it. False where there is none to come.
+func _renew_use(root: Node3D, u: Usable, h: int, frame: Transform3D, name_: String) -> bool:
+	if Renewal.writing == site.id and site.renew.is_empty() and h >= 0:
+		u.second_hint = func() -> String: return "Write down what hangs over this approach" if Renewal.writing == site.id else ""
+		u.second = func() -> void: _write_down(h)
+		return false
+	var st := Renewal.at(site, h)
+	if st < 0:
+		return false
+	var up := func() -> bool: return h < 0 or not GameState.player.perch.is_empty()
+	var odd := Renewal.misfit(site, h)
+	u.label = name_ + ["", ", the new one beside it is covered", ", the new one beside it has its wires", ", old and new side by side"][st] + (", and they don't match the order" if odd else "")
+	u.hold = 2.5
+	if h >= 0:
+		(u.get_child(0) as CollisionShape3D).shape.size += Vector3(0.1, 0.05, 0.0)
+	var raise := u.act
+	u.hint = func() -> String:
+		if not up.call():
+			return GameState.truck.up_hint(head_at[h])
+		return "Take the old one down now" if st in [Renewal.HUNG, Renewal.PLUGGED] and not odd else ("Write down what kind it is" if st == Renewal.TODO else "")
+	u.act = func() -> void:
+		if not up.call():
+			raise.call()
+		elif st == Renewal.TODO:
+			var r := HeadSwap.describe(HeadSwap.right(site, h))
+			GameState.deed.emit("noted", site, r)
+			GameState.toast.emit("You write down what goes here: %s." % r, "info")
+		elif st < Renewal.OPEN and not odd:
+			GameState.deed.emit("few_faces", site, h)
+			GameState.toast.emit("Until the cover was off, nothing showed here. The old one should have stayed until the new one was lit.", "warn")
+			_old_down(u, h)
+	u.second_hint = func() -> String:
+		if not up.call():
+			return ""
+		if odd:
+			return "Take the wrong one down again"
+		return ["Hang the new head beside it" if _spare() >= 0 else "Needs a new head from the truck", "Plug its wires in at the old one", "Take the cover off", "Take the old one down"][st]
+	u.second = func() -> void:
+		if not up.call():
+			return
+		if odd:
+			Kit.give_back(HeadSwap.PARTS[site.beside[h].type])
+			Renewal.take_back(site, h)
+			GameState.toast.emit("That one goes back on the truck. Ask for the right one.", "info")
+		elif st == Renewal.TODO:
+			var i := _spare()
+			if i < 0:
+				GameState.toast.emit("You need a new head from the truck.", "warn")
+				return
+			var type: String = Kit.carried[i].type
+			var q := HeadSwap.clean(Kit.carried[i].get("spec"), HeadSwap.type_of(type))
+			var no := HeadSwap.refuses(site, h, q)
+			if no != "":
+				GameState.toast.emit(no, "warn")
+				return
+			Kit.chosen = i
+			var got := Kit.draw(type)
+			Renewal.hang(site, h, q)
+			GameState.deed.emit("fitted", site, [type, Kit.PARTS[type][0], got])
+			GameState.toast.emit("It hangs beside the old one, under its cover.", "good")
+		elif st == Renewal.OPEN:
+			_old_down(u, h)
+			return
+		else:
+			site.beside[h].stage = st + 1
+			GameState.toast.emit("Plugged in. Take the cover off and see if both show the same." if st == Renewal.HUNG else "Old and new show the same.", "good")
+		_noise("unplug" if st == Renewal.HUNG else "wrench", u.global_position)
+		GameState.remake.emit(site)
+	return true
+
+
+func _old_down(u: Usable, h: int) -> void:
+	Renewal.swap(site, h)
+	GameState.deed.emit("pulled", site, [HeadSwap.PARTS[HeadSwap.type_at(site, h)], "Signal head", {"old": true}])
+	GameState.toast.emit("The old one is down, and the new one is on its bracket. Now aim it.", "good")
+	_noise("wrench", u.global_position)
+	GameState.remake.emit(site)
+
+
+func _write_down(h: int) -> void:
+	var leg := int(site.d.heads[h].leg)
+	var n := {}
+	for g: Array in Renewal.groups(site):
+		if g[0] == leg:
+			for k: int in g[1]:
+				var t: String = Kit.low(HeadSwap.PARTS[HeadSwap.right(site, k).type])
+				n[t] = int(n.get(t, 0)) + 1
+	var said := "%s: %s" % [_bound(site.d.heads[h]), ", ".join(n.keys().map(func(t: String) -> String: return "%d %s%s" % [n[t], t, "" if n[t] == 1 else "s"]))]
+	GameState.deed.emit("listed", site, leg)
+	GameState.deed.emit("listed_as", site, said)
+	GameState.toast.emit(said, "info")
 
 
 ## The plate of a head that is to get its reflective border. False where nothing is left to do up there.
@@ -1318,6 +1447,13 @@ func evp_head(q: int) -> int:
 
 
 func _ped_use(root: Node3D, pj: int, frame: Transform3D) -> void:
+	if site.beside.has(-1 - pj):
+		var b := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.49, 0.48, 0.2), "")
+		b.basis = frame.basis
+		b.reach = 3.0
+		uses["ped:%d" % pj] = b
+		_renew_use(root, b, -1 - pj, frame, "Walk signal")
+		return
 	if site.broken.has(-1 - pj) or not HeadSwap.wrong(site, -1 - pj).is_empty():
 		var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.49, 0.48, 0.2), "")
 		u.basis = frame.basis

@@ -27,6 +27,10 @@ What has landed since the fourth pre-release.
   the older ones
 - **Reflective borders:** a work order for signals with plain black backplates. Go up to each one, wipe it, put yellow strips on
   all four sides and press them down, then shine your light on them. From then on they light up in headlights at night
+- **A whole set of new signal heads:** when the paint comes off in flakes, a signal gets new housings over several visits. Write
+  down what hangs there and order the set, with the color and backplates you choose. Then change one approach at a time, walk
+  signals too. Each new head goes up beside the old one and has to show the same before the old one comes down, so the signal
+  runs the whole time. It looks new from then on
 - **LEDs that fail in part:** a signal light can lose some of its LEDs and stay on, with a dark patch, a bite out of the rim or
   whole rows missing. The cabinet doesn't notice, but drivers do. It starts small and grows over days, so you may spot it on
   an inspection before anybody calls

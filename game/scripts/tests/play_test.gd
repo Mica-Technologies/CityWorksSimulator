@@ -794,6 +794,31 @@ func _walk_borders() -> void:
 	between = Callable()
 
 
+## A new set of heads from the list to the last approach, on wires and on arms, with a head of the wrong color once.
+func _walk_housings() -> void:
+	for style: String in ["span", "arm"] if not GameState.args.has("style") else [GameState.args.style]:
+		var did := {}
+		between = func(step: String) -> bool:
+			if step.begins_with("Hang the new head beside") and not did.has("odd") and game.player.perch.is_empty() == game.coach.step.act[1].begins_with("view:ped"):
+				did.odd = true
+				Kit.carried[Kit.chosen].spec.body = "yellow"
+			if step.begins_with("Take the wrong one"):
+				did.off = true
+			return false
+		var s: SignalSite = null
+		var most := 9
+		var n := 0
+		while n < most:
+			# The first one that suits, and that stays the same one until all of it is new.
+			await _follow("housings", style, n == 1)
+			if s == null:
+				s = game.signals.sites.filter(func(q: SignalSite) -> bool: return not q.renew.is_empty() and not Renewal.next(q).is_empty())[0]
+				most = Renewal.groups(s).size() + 1
+			n += 1
+		ok(did.has("off") and Renewal.next(s).is_empty(), "%s: all of it new after %d visits, and the wrong one came down: %s" % [style, n, did])
+	between = Callable()
+
+
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
 func _walk_bike() -> void:
 	for id: int in [117, 71]:
@@ -1142,6 +1167,12 @@ func _obey(st: Dictionary) -> void:
 				ok(Kit.load_up(st.act[2], st.act[3] if st.act.size() > 3 else {}), "takes a %s" % st.act[2])
 			else:
 				Kit.put_back(0)
+		"order":
+			game.windows.show_("bins")
+			game.windows.show_("set")
+			if GameState.args.has("pics"):
+				await pic("order_set")
+			game.windows.send_set(Renewal.needs(game.jobs.active.site), {"body": "black", "plate": "border"})
 		"cones":
 			game.truck.set_cones(not game.truck.cones)
 			if game.truck.cones:
@@ -1180,8 +1211,8 @@ func _obey(st: Dictionary) -> void:
 						break
 			else:
 				# An order has nothing that is dead before it begins: there it is the next bulb.
-				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or j.info.has("plates") or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
-				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else j.info.hurt.head if j.kind == "head" else _next_plate(j) if j.info.has("plates") else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
+				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or j.info.has("plates") or j.kind == "housings" or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
+				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else j.info.hurt.head if j.kind == "head" else _next_plate(j) if j.info.has("plates") else j.info.heads.filter(func(k: int) -> bool: return k >= 0 and Renewal.todo(j.site, k))[0] if j.kind == "housings" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
 				var q: Array = j.site.d.heads[hi].h
 				h = Vector3(q[0], 0, q[1])
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0

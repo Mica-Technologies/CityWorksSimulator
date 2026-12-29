@@ -15,7 +15,7 @@ const CHANGED := "The city has changed since you last played, so your old calls 
 const LOST := ["One of your calls doesn't work in this version of the game, so it's off your list. The rest of your career is as you left it.", "%d of your calls don't work in this version of the game, so they're off your list. The rest of your career is as you left it."]
 ## What a save holds that belongs to the map the player was on. The rest goes along: money, days, parts, trucks.
 const HERE := ["city", "calls", "where", "signals", "held", "half", "left", "plans", "study"]
-const HERE_SHOP := ["care", "leds", "heads", "strips", "swapped", "moved", "visits", "lot", "log", "board"]
+const HERE_SHOP := ["care", "leds", "heads", "strips", "renew", "swapped", "moved", "visits", "lot", "log", "board"]
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game

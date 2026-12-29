@@ -15,10 +15,10 @@ var _head := -1
 ## When the technician gets there, before the truck stands in the picture.
 func _process(_delta: float) -> void:
 	var j := game.jobs.active
-	if j.is_empty() or not j.info.has("plates") or not game.signals.views.has(j.site.id):
+	if j.is_empty() or int(j.info.get("show", -1)) < 0 or not game.signals.views.has(j.site.id):
 		return
 	if (_of != j.site.id or after) and game.player.perch.is_empty() and game.player.global_position.distance_to(j.site.at) < 60.0:
-		_begin(game.signals.views[j.site.id], j.info.plates[0])
+		_begin(game.signals.views[j.site.id], j.info.show)
 
 
 func _begin(v: SiteView, h: int) -> void:

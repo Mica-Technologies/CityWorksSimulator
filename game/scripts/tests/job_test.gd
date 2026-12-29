@@ -73,6 +73,7 @@ func _ready() -> void:
 		_orders(jobs, signals)
 		_swaps(jobs, signals)
 		_strips(signals, jobs)
+		_renewal(signals, jobs)
 		_left(jobs, signals)
 		_button_wires(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
@@ -662,6 +663,90 @@ func _strips(signals: Signals, jobs: Jobs) -> void:
 	jobs.active = {}
 
 
+## A whole set, visit by visit: no approach ever has fewer faces than the map gave it, and every new one matches.
+func _renewal(signals: Signals, jobs: Jobs) -> void:
+	var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("housings", q))
+	ok(list.any(func(q: SignalSite) -> bool: return q.d.style == "span") and list.any(func(q: SignalSite) -> bool: return q.d.style != "span"), "%d signals can get a new set, on wires and on arms" % list.size())
+	for span: bool in [false, true]:
+		var s: SignalSite = list.filter(func(q: SignalSite) -> bool: return (q.d.style == "span") == span)[0]
+		var name_ := "new set at %s" % s.d.name
+		var groups := Renewal.groups(s)
+		var total: int = HeadSwap.all("head", s).size() + HeadSwap.all("walk_head", s).size()
+		ok(groups.reduce(func(n: int, g: Array) -> int: return n + g[1].size(), 0) == total, "%s: every head has its visit" % name_)
+		jobs.heal(s)
+		_run(s, 600)
+		jobs.active = {}
+		Kit.reset()
+		jobs.take(jobs.make("housings", s))
+		ok("visit 1 of %d" % (groups.size() + 1) in jobs.active.title and not jobs.mended(jobs.active), "%s: %s" % [name_, jobs.active.title])
+		var need := Renewal.needs(s)
+		ok(Renewal.mistake(s, "border", need) == "" and Renewal.mistake(s, "border", {}) != "", "%s: a wrong count comes back" % name_)
+		var old: String = HeadSwap.right(s, 0).body
+		Renewal.order(s, "gray" if old != "gray" else "black", "border")
+		for g: Array in groups:
+			jobs.active.deeds.append(["listed", g[0]])
+		ok(jobs.mended(jobs.active) and jobs.checks()[0][1], "%s: written down and ordered" % name_)
+		jobs.active = {}
+		for g: Array in groups:
+			var least := Renewal.faces(s, g[0])
+			var had := Kit.stock.duplicate()
+			jobs.practice = true
+			jobs.take(jobs.make("housings", s))
+			var j := jobs.active
+			ok(j.info.heads == g[1] and "visit %d of" % (groups.find(g) + 2) in j.title, "%s: %s" % [name_, j.title])
+			for h: int in g[1]:
+				var r := HeadSwap.right(s, h)
+				Kit.carried.clear()
+				ok(Kit.load_up(HeadSwap.PARTS[r.type], r), "%s: a %s is on the truck" % [name_, r.type])
+				var got := Kit.draw(HeadSwap.PARTS[r.type])
+				Renewal.hang(s, h, r.merged({"body": old}, true))
+				ok(Renewal.misfit(s, h), "%s: the old color stands out" % name_)
+				Renewal.hang(s, h, r)
+				ok(not Renewal.misfit(s, h) and Renewal.faces(s, g[0]) >= least, "%s: up beside the old one" % name_)
+				jobs.active.deeds.append(["fitted", [got.type, "", got]])
+				if h == g[1][0]:
+					var st: Dictionary = bytes_to_var(var_to_bytes(Share.site(s)))
+					var twin := SignalSite.new(s.d, 36000.0)
+					Fit.why = ""
+					ok(Fit.site(twin, st) and Share.into_site(twin, st) and twin.beside == s.beside and twin.renew == s.renew, "%s: others see it too: %s" % [name_, Fit.why])
+					st.site.beside = {h: {"type": "x", "body": "black", "plate": "none", "stage": 2}, 150: Renewal.blank()}
+					st.site.renew = {"body": 5}
+					Share.into_site(twin, st)
+					ok(twin.beside.is_empty() and twin.renew.is_empty(), "%s: what cannot be is passed over: %s %s" % [name_, twin.beside, twin.renew])
+				s.beside[h].stage = Renewal.OPEN
+				ok(Renewal.faces(s, g[0]) == least + int(h >= 0), "%s: both show" % name_)
+				Renewal.swap(s, h)
+				ok(Renewal.faces(s, g[0]) == least and s.dead_lamps().is_empty() and s.cab.healthy(), "%s: never a face too few" % name_)
+				ok(Renewal.todo(s, h), "%s: not aimed yet" % name_)
+				HeadSwap.aim(s, h)
+			ok(jobs.mended(j), "%s: this approach is done" % name_)
+			s.awake = true
+			for k in 4000:
+				if k % 50 == 0:
+					for q in s.ctl.detectors:
+						q.on = true
+					for pj in s.d.peds.size():
+						s.press_button(pj)
+				s.tick()
+				jobs._process(0.1)
+			jobs.active.deeds.append(["looked", "monitor"])
+			ok(jobs.ready_to_close() and j.info.seen.size() == j.info.lamps.size(), "%s: %s" % [name_, jobs.checks()])
+			var done := jobs.close("housings")
+			ok(done.total >= 95 and is_zero_approx(done.parts) and Kit.stock.keys().all(func(k: String) -> bool: return Kit.stock[k] == had[k]), "%s: %d points, %.0f dollars of parts, %s" % [name_, done.total, done.parts, done.notes])
+			s.awake = false
+			# As the career has it the next day.
+			var back := SignalSite.new(s.d, 36000.0)
+			back.renew = Renewal.sane(JSON.parse_string(JSON.stringify(s.renew)))
+			HeadSwap.put_up(back, JSON.parse_string(JSON.stringify(HeadSwap.done(s))))
+			ok(back.fresh == s.fresh and Renewal.visit(back) == Renewal.visit(s), "%s: it goes on from there after a save" % name_)
+		jobs.practice = false
+		ok(s.fresh.size() == total and not Jobs.suits("housings", s) and not Jobs.suits("borders", s), "%s: all new, and never again" % name_)
+		s.fresh.clear()
+		s.renew = {}
+		s.leds.clear()
+	jobs.active = {}
+
+
 func _swaps(jobs: Jobs, signals: Signals) -> void:
 	var sorts := {}
 	for s in signals.sites:
@@ -793,6 +878,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
+		"housings": return s.cab.healthy() and s.renew.is_empty()
 		"borders": return s.cab.healthy() and s.strips.values().has(Strips.TODO)
 		"relamp", "relamp_all": return s.cab.healthy() and s.dead_lamps().is_empty() and not LampKind.bulbs(s).is_empty()
 		"led_part": return _part_dark(s)
@@ -884,6 +970,7 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 		"relamp", "relamp_all":
 			for i: int in j.info.lamps:
 				s.leds[i] = true
+		"housings": Renewal.order(s, "black", "border")
 		"borders":
 			for h: int in j.info.plates:
 				s.strips[h] = Strips.ON

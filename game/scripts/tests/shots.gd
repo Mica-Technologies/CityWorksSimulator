@@ -13,6 +13,7 @@ extends Node
 ## "swap": a head of the signal "of" by its number in HeadSwap, and how it is: "tilt" and the like, "gone", "new", "crossed", or
 ## what a new one is instead of the right thing, as {"body": "gray"}.
 ## "strips": how far the reflective border of each plate of the signal "of" is, {"0": 2}, as in Strips.
+## "set": new heads for the signal "of", {"0": 1}, as far as Renewal has them, and 4 for one that has taken over. "body": their paint.
 ## "film": this many frames in a row, as they come, from the moment a bulb of that head comes on or goes out.
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
@@ -153,6 +154,21 @@ func _ready() -> void:
 				g.losing = {i: int(s.fault)}
 			if int(s.get("head", 0)) < 0:
 				s.head = g.lamps[i].head
+		if s.has("set"):
+			var g: SignalSite = _signal(s.of)
+			g.beside.clear()
+			g.fresh.clear()
+			g.renew = {"body": s.get("body", "black"), "plate": "border", "wait": false}
+			for h: String in s.set:
+				Renewal.hang(g, int(h), HeadSwap.right(g, int(h)))
+				g.beside[int(h)].stage = mini(int(s.set[h]), Renewal.OPEN)
+				if int(s.set[h]) > Renewal.OPEN:
+					Renewal.swap(g, int(h))
+					HeadSwap.aim(g, int(h))
+			main.signals.rebuild(g)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			main.signals.finish()
 		if s.has("strips"):
 			var g: SignalSite = _signal(s.of)
 			g.strips.clear()

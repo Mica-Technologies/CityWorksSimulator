@@ -23,6 +23,7 @@ const CAUSES := {
 	"rail_stuck": "The railroad interconnect relay had failed open", "rail_short": "The track clearance green was too short",
 	"bike_min": "The minimum green was too short for bicycles",
 	"relamp": "The bulbs in one signal head were changed for LEDs", "relamp_all": "All the bulbs of a signal were changed for LEDs",
+	"housings": "Worn-out signal heads were changed for a new set",
 	"borders": "The backplates of a signal got a reflective border",
 }
 ## id: [title, what the caller says, minutes allowed, invoice, level]
@@ -84,6 +85,8 @@ const ORDERS := {
 	"relamp": ["Change bulbs to LEDs", ["Work order: one of the heads here still has light bulbs. Change them for LED modules. They're on the truck."], 60, 240, 0],
 	"relamp_all": ["Change a whole signal to LEDs", ["Work order: this signal still has light bulbs. Change every one of them for an LED module. They're on the truck."], 60, 380, 1],
 	"borders": ["Reflective borders", ["Work order: the backplates here are plain black. Put a yellow reflective border on every one of them, so drivers can find the signal at night, even with the power out. The strips are on the truck."], 60, 260, 0],
+	"housings": ["New signal heads", ["Work order: the paint is coming off these signals in flakes, and the whole set gets replaced. Go and write down what hangs over each approach, and order the new heads.",
+		"Work order: the next part of the new set is ready. Change the heads of one approach, and its walk signals. The old ones stay in service until the new ones show the same."], 60, 320, 1],
 }
 ## So many modules make a whole signal: fewer are one head's work, and more an evening of it. Those get done head by head.
 const ALL := [8, 30]
@@ -172,6 +175,10 @@ func restore() -> bool:
 func fill(near: Vector3, count := 4) -> void:
 	if Party.helps() and not practice:
 		return
+	# A signal that is half done comes first.
+	for s in signals.sites:
+		if not s.renew.is_empty() and Renewal.suits(s) and not _busy(s):
+			open.append(make("housings", s))
 	var tries := 0
 	while open.size() < count and tries < 80:
 		tries += 1
@@ -229,6 +236,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"turned": return s.d.heads.any(func(q: Dictionary) -> bool: return q.mount == "arm")
 		"head", "walk_head": return not HeadSwap.all(kind, s).is_empty()
 		"borders": return Strips.suits(s)
+		"housings": return Renewal.suits(s)
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
 		"clock": return s.d.coordinated
@@ -259,6 +267,10 @@ static func _loop_of(s: SignalSite) -> int:
 func make(kind: String, s: SignalSite) -> Dictionary:
 	var k: Array = kinds()[kind]
 	var j := {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}.merged(_order(kind, s, int(k[2] * 0.6), k[3]), true)
+	if kind == "housings":
+		var v := Renewal.visit(s)
+		j.title += ", visit %d of %d" % v
+		j.text = k[1][mini(v[0] - 1, 1)]
 	if kind in HeadSwap.KINDS:
 		j.info.hurt = HeadSwap.trouble(kind, s, _rng)
 		j.text = j.info.hurt.said
@@ -270,6 +282,10 @@ func make(kind: String, s: SignalSite) -> Dictionary:
 static func _order(kind: String, s: SignalSite, minutes_: int, pay: float) -> Dictionary:
 	if kind not in ORDERS:
 		return {}
+	if kind == "housings":
+		var g := Renewal.next(s)
+		var n: int = 0 if s.renew.is_empty() or g.is_empty() else g[1].size()
+		return {"limit": 40 + 14 * n, "pay": pay + 130.0 * n}
 	var heads := {}
 	for i in to_change(kind, s) if kind != "borders" else []:
 		heads[s.lamps[i].head] = true
@@ -552,8 +568,26 @@ func inject(j: Dictionary) -> void:
 			j.info.brought = modules(s, j.info.lamps)
 			for type: String in j.info.brought:
 				Kit.stock[type] = int(Kit.stock.get(type, 0)) + int(j.info.brought[type])
+		"housings":
+			j.info.first = s.renew.is_empty()
+			j.info.heads = [] if j.info.first else Array(Renewal.next(s)[1]).duplicate()
+			if not j.info.first:
+				j.info.show = j.info.heads[0]
+				j.info.lamps = []
+				j.info.seen = {}
+				j.info.brought = {}
+				for h: int in j.info.heads:
+					if Renewal.todo(s, h):
+						s.beside[h] = Renewal.blank()
+						var type: String = HeadSwap.PARTS[HeadSwap.right(s, h).type]
+						j.info.brought[type] = int(j.info.brought.get(type, 0)) + 1
+					j.info.lamps.append_array(HeadSwap.lamps(s, h))
+				j.info.crate = true
+				if practice or not weigh.is_valid():
+					load_crate()
 		"borders":
 			j.info.plates = Strips.bare(s)
+			j.info.show = j.info.plates[0]
 			for h: int in j.info.plates:
 				s.strips[h] = Strips.TODO
 			j.info.brought = {Strips.PART: j.info.plates.size()}
@@ -706,8 +740,33 @@ func mended(j: Dictionary) -> bool:
 		"splice", "ground": return s.bad_splice < 0
 		"pole": return s.fallen.is_empty()
 		"relamp", "relamp_all": return changed_over(j) >= j.info.lamps.size()
+		"housings": return not s.renew.is_empty() if j.info.first else renewed(j) >= j.info.heads.size()
 		"borders": return bordered(j) >= j.info.plates.size()
 	return true
+
+
+## The heads for this visit go from the yard onto the truck. `sent`: somebody else drives them out, which takes a while.
+func load_crate(sent := false) -> void:
+	if not active.info.get("crate", false):
+		return
+	active.info.crate = false
+	for type: String in active.info.brought:
+		Kit.stock[type] = int(Kit.stock.get(type, 0)) + int(active.info.brought[type])
+	if sent:
+		minutes += 25.0
+
+
+## The approaches whose heads have been written down.
+func listed() -> Array:
+	var out := []
+	for d: Array in active.deeds:
+		if d[0] == "listed" and not d[1] in out:
+			out.append(d[1])
+	return out
+
+
+static func renewed(j: Dictionary) -> int:
+	return j.info.heads.filter(func(h: int) -> bool: return not Renewal.todo(j.site, h)).size()
 
 
 ## How many of the plates of an order have their border.
@@ -734,6 +793,8 @@ func _read_after() -> bool:
 ## Takes what is left of the modules for an order off the truck again. Those that went in are on the shop's bill, not on the job's.
 func _hand_in() -> void:
 	var over: Dictionary = active.info.get("brought", {})
+	if active.info.get("crate", false):
+		return
 	for type: String in over:
 		var new_: int = active.deeds.filter(func(d: Array) -> bool: return d[0] == "fitted" and d[1][0] == type and d[1][2].new).size()
 		Kit.spent = maxf(0.0, Kit.spent - mini(new_, int(over[type])) * float(Kit.PARTS[type][1]))
@@ -762,7 +823,15 @@ func checks() -> Array:
 		list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open and not c.bbs_open)])
 		return list
 	var planned: bool = active.kind in ORDERS
-	list.append(["Borders on, %d of %d" % [bordered(active), active.info.plates.size()] if active.kind == "borders" else "Bulbs changed for LEDs, %d of %d" % [changed_over(active), active.info.lamps.size()] if planned else "Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
+	var said := ""
+	if active.kind == "borders":
+		said = "Borders on, %d of %d" % [bordered(active), active.info.plates.size()]
+	elif active.kind == "housings":
+		said = "Set ordered" if active.info.first else "New heads up, %d of %d" % [renewed(active), active.info.heads.size()]
+		if active.info.first:
+			var all := Renewal.groups(s).size()
+			list.append(["Approaches written down, %d of %d" % [listed().size(), all], listed().size() >= all])
+	list.append([said if said != "" else "Bulbs changed for LEDs, %d of %d" % [changed_over(active), active.info.lamps.size()] if planned else "Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	if active.kind.begins_with("evp") or active.kind.begins_with("rail"):
 		list.append(["Preemption tested or seen working", active.info.has("tested")])
@@ -875,15 +944,16 @@ func _process(delta: float) -> void:
 	if active.is_empty():
 		return
 	minutes += delta / 60.0
+	Renewal.writing = active.site.id if active.kind == "housings" and active.info.first else -1
 	var s: SignalSite = active.site
 	if active.kind == "inspect":
 		_look()
-	elif active.info.has("plates"):
+	elif active.kind in ORDERS and not active.info.has("lamps"):
 		pass
 	elif active.kind in ORDERS or active.kind in HeadSwap.KINDS:
 		# Seen on a head with its wires crossed, a light has shown nothing yet.
 		for i: int in active.info.lamps:
-			if s.leds.has(i) and s.lamps[i].bad == "" and s.awake and s.lit(i) and (active.kind in ORDERS or mended(active)):
+			if s.leds.has(i) and s.lamps[i].bad == "" and s.awake and s.lit(i) and (active.kind in ORDERS and (active.kind != "housings" or s.fresh.has(s.lamps[i].head)) or mended(active)):
 				active.info.seen[i] = true
 	elif mended(active):
 		# Long enough in flash to see both halves of it.
@@ -1006,6 +1076,9 @@ func close(cause: String) -> Dictionary:
 	if _did("track") > 0:
 		safety -= 10
 		notes.append([-10, "On the track with a train coming"])
+	if _did("few_faces") > 0:
+		safety -= 12
+		notes.append([-12, "Took a signal down before the new one was showing"])
 	if _did("bump") > 0:
 		safety -= 5
 		notes.append([-5, "Hit something with the truck"])
@@ -1043,6 +1116,14 @@ func close(cause: String) -> Dictionary:
 	Strips.settle(active.site)
 	if active.kind in ORDERS:
 		_hand_in()
+	if _did("miscount") > 0:
+		right -= 4
+		notes.append([-4, "Ordered the wrong number of heads at first"])
+	if active.kind == "housings":
+		active.site.beside.clear()
+		# The next part comes tomorrow.
+		if weigh.is_valid() and not practice:
+			active.site.renew.wait = true
 	var known := 0
 	if active.kind in ORDERS:
 		known = 20
@@ -1105,6 +1186,7 @@ func heal(s: SignalSite) -> void:
 		l.bad = ""
 	s.fallen.clear()
 	s.turned.clear()
+	s.beside.clear()
 	Strips.settle(s)
 	HeadSwap.settle(s)
 	s.stuck_button.clear()

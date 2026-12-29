@@ -103,11 +103,13 @@ static func damage(s: SignalSite, h: int, what: String, part: int) -> void:
 
 ## What a new head has to be to match: {type, body, plate, mount}.
 static func right(s: SignalSite, h: int) -> Dictionary:
-	var body: String = Housings.casing(s.id, s.d).body
+	var body: String = s.renew.get("body", Housings.casing(s.id, s.d).body)
 	if h < 0:
 		return {"type": "ped", "body": body, "plate": "none", "mount": "post"}
 	var q: Dictionary = s.d.heads[h]
 	var plate := SiteView.plate(s.id, s.d, q)
+	if plate != "none" or q.mount != "post":
+		plate = s.renew.get("plate", plate)
 	return {"type": q.type, "body": body, "plate": "border" if plate == "plain" and Strips.done(s, h) else plate, "mount": q.mount}
 
 

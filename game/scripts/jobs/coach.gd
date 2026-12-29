@@ -74,6 +74,7 @@ const TELLS := {
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
 	"led_part": "The light still came on, and the monitor had stored nothing: it only checks for voltage, and the voltage was right. LEDs hang on strings, and some of the strings in this module had died.",
 	"relamp": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
+	"housings": "Nothing had failed yet. Once the paint is gone the housing goes next, and then the lens falls out. Beside the old one, the new one could prove itself first.",
 	"borders": "Nothing had failed. At night, or in a power failure, headlights light up the border and drivers can still see where the signal is.",
 	"relamp_all": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
@@ -302,7 +303,7 @@ func how() -> String:
 		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor"
 		if not mine and verb != "wait":
 			return "{step_back} to step back first"
-	if not pl.perch.is_empty() and verb in ["fetch", "cones", "drive"]:
+	if not pl.perch.is_empty() and verb in ["fetch", "order", "cones", "drive"]:
 		return "{down} to come down first"
 	match verb:
 		"use": return "Point at it, {use}" if pl.close_up == null else "Click it"
@@ -312,7 +313,7 @@ func how() -> String:
 		"meter": return "{meter} for the meter, then point at it"
 		"key": return "Click the key, or use the keyboard"
 		"fetch" when id == "truck:bag": return "Point at the bike, hold {work}"
-		"fetch", "drive", "cones": return "" if pl.truck else "Point at it, {use}"
+		"fetch", "order", "drive", "cones": return "" if pl.truck else "Point at it, {use}"
 		"lower": return "{down}"
 		"zones": return "Point at the card, {use}"
 		"report": return "{tablet}"
@@ -905,6 +906,55 @@ func _relamp(s: SignalSite, _c: Cabinet) -> void:
 		_up(hi)
 	_add("pull", s.lamps[i].bad == "out", ["hold", "view:mod:%d" % i], "Take out the bulb, mirror and lens.", "The signal keeps running, and the other heads on this approach still show drivers what to do. The old parts go in the scrap.")
 	_add("fit", false, ["hold", "view:mod:%d" % i], "Fit the %s." % Kit.low(s.part_of(i)), "Seat its gasket in the door, and connect its two wires where the bulb's were.")
+
+
+## The first visit is for the list and the order. Later ones change one approach: always the new one up before the old one down.
+func _housings(s: SignalSite, _c: Cabinet) -> void:
+	if _job.info.first:
+		_read("see", "view:near", "Look at the signal heads.", "The paint is coming off in flakes, and what's under it has begun to rust. One new head would only stand out. This signal gets a whole new set, and first the yard has to know what to order.")
+		var have := game.jobs.listed()
+		for g: Array in Renewal.groups(s):
+			if not g[0] in have and g[1][0] >= 0:
+				_add("list%d" % g[0], false, ["hold", "view:head:%d" % g[1][0]], "Write down what hangs over this approach.", "How many heads there are, which lights each one has, and the walk signals that go with it.")
+				return
+		_add("order", false, ["order", "truck:bins"], "Order the set at the truck.", "Add up what you wrote down. All the housings get the same color. A reflective border on the backplates costs little when they're new anyway.")
+		return
+	if _job.info.get("crate", false):
+		_add("crate", false, ["crate", "truck:bins"], "Load the new heads.", "They're in the parts room at the shop. If you're already out here, the yard can bring them to the truck.")
+		return
+	var todo: Array = _job.info.heads.filter(func(k: int) -> bool: return Renewal.todo(s, k))
+	var h: int = todo[0]
+	for k: int in todo:
+		if Renewal.at(s, k) != Renewal.TODO:
+			h = k
+			break
+	var at := "view:" + HeadSwap.name_of(h)
+	var st := Renewal.at(s, h)
+	var want := HeadSwap.right(s, h)
+	var part: String = HeadSwap.PARTS[want.type]
+	var held := Kit.carried.any(func(k: Dictionary) -> bool: return k.type == part and k.new and _fits(k, want))
+	var perch := game.player.perch
+	if not perch.is_empty() and (h < 0 or st == Renewal.TODO and not held or perch.at.distance_to(_view().head_at[h]) >= 3.0):
+		_add("down", false, ["lower"], "Come down.")
+	if st == Renewal.TODO:
+		if not held and Kit.carried.size() >= Kit.CARRY:
+			_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You need both hands for the new head.")
+		_add("fetch", held, ["fetch", "truck:bins", part, want], "Get the new head from the truck: %s." % Kit.low(part), "Ask for it the way it was ordered: %s." % HeadSwap.describe(want))
+	if h >= 0:
+		_reach(_view().head_at[h], "head")
+		_up(h)
+	if Renewal.misfit(s, h):
+		_add("wrong", false, ["hold", at], "Take the wrong one down again.", "Side by side you can see it. It should be: %s." % HeadSwap.describe(want))
+	elif st == Renewal.TODO:
+		_add("hang", false, ["hold", at], "Hang the new head beside the old one.", "The signal keeps running. Every approach needs at least two faces for its main movement, so the old one stays until the new one can take over.")
+	elif st == Renewal.HUNG:
+		_add("plug", false, ["hold", at], "Plug its wires in at the old one.", "The plugs are covered, so nothing live is in your hand. Then both get the same wires, and show the same.")
+	elif st == Renewal.PLUGGED:
+		_add("bare", false, ["hold", at], "Take the cover off.", "Watch both of them for a moment.")
+	elif st == Renewal.OPEN:
+		_add("old", false, ["hold", at], "Take the old one down.", "The new one shows the same, so nobody misses the old one. Then the new one moves over to its place.")
+	else:
+		_add("aim", false, ["hold", at], "Aim it and tighten the bolts.", "It should face the people who wait for it, and no one else.")
 
 
 ## Plate by plate, one approach after another. What was begun comes first.
