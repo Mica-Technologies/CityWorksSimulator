@@ -22,7 +22,8 @@ What has landed since the fourth pre-release.
 - **Cones that fit the street:** the cones around the bucket truck used to land in the same row wherever you parked, even right
   across an intersection. Now they close only what the truck is in the way of, and traffic gets a lane past you in each
   direction where there's room. In the middle of an intersection, only the turns you're blocking are closed. On a narrow street
-  drivers take turns, or two flaggers let them by. If there's no room at all, you're told to park closer to the curb
+  drivers take turns, or two flaggers let them by. If there's no room at all, you're told to park closer to the curb.
+  When your bucket goes out over a lane, the cones close that one too, so nobody drives under you
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
 ### Better

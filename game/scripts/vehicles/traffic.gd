@@ -1072,6 +1072,12 @@ func _think(c: Car) -> void:
 				var a: Car = q.cars[-1]
 				gap = c.link.length - c.s + a.s - a.length
 				lead_v = a.v
+		if closed.has(c.link.to) and not c.beacon:
+			# Closed not far past the junction: it slows down for that while it is still on its way across.
+			var g: float = c.link.length - c.s + closed[c.link.to] - float(c.link.get("enter", 0.0))
+			if g > 0.0 and g < gap:
+				gap = g
+				lead_v = 0.0
 		if not rules.is_empty() and rules.has(c.link.to):
 			after = rules[c.link.to]
 			var g := after.gap(c, c.s - c.link.length)
