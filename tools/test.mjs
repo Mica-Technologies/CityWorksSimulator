@@ -126,6 +126,7 @@ for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'p
 for (const [p, n] of [['downtown', 5], ['blocked', 3], ['corner', 1], ['flash', 1]]) jobs.push(['pass-' + p, ['res://scenes/pass_test.tscn', '--', '--test', `--only=${p}`, `--seeds=${n}`]]);
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
 for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'flag', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0], ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
+jobs.push(['hydrants', ['--fixed-fps', '30', '--', '--auto=hydrants']]);
 jobs.push(['world', ['res://scenes/world_test.tscn', '--', '--test']]);
 jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--test']]);
 jobs.push(['sweep', ['res://scenes/sweep_test.tscn', '--', '--test']]);

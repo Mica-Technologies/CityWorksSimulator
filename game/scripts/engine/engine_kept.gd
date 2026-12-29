@@ -72,6 +72,9 @@ static func unpack(e: EngineCompany, d: Dictionary) -> void:
 	for k: String in d.lines:
 		var l: EngineLine = e._line(k)
 		l.lay(d.lines[k])
+		if k == "supply" and l.joined.is_finite() and i.has("hyd"):
+			var w: World = e.game.main.world
+			l.join(HydrantGear.outlet(w, int(i.hyd), 0.09), HydrantGear.faces(w, int(i.hyd)))
 		if k == "fdc" and i.get("fdc", false):
 			for x: Device in FireFaults.of_kind(e.place(), ["fdc"]):
 				if x.global_position.distance_to(l.joined) < 0.5:

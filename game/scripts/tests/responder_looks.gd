@@ -173,6 +173,7 @@ func look_flush() -> void:
 class Flush:
 	extends EnginePlay
 	var took := false
+	var joined := false
 
 	func call_(_part: String) -> void:
 		await _job("room_fire")
@@ -181,6 +182,10 @@ class Flush:
 		var id: String = c.step.id
 		var before: int = e.info().get("flushed", {}).size()
 		await super(c, same)
+		if e.info().get("hyd", -1) >= 0 and e.net().hyd_open.has(e.info().hyd) and not joined:
+			joined = true
+			var on: Transform3D = t.game.main.world.hydrants.place(e.info().hyd)
+			await PolicePlay.new(t).view("look_hydrant_line", on * Vector3(-1.5, 1.3, -1.7), on * Vector3(0, 0.45, -0.3))
 		if id != "flush" or e.info().get("flushed", {}).size() == before:
 			return
 		took = true

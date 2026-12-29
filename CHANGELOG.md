@@ -23,6 +23,9 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Hydrants:** they look like the real thing now, with bolts, chains, rust and faded paint, red in Merrimack and yellow in Mesa
+  Quieta. The color of the top and the caps shows how much water each one can give, and a flow test agrees with it. The gauge,
+  the diffuser, the wrench and the hose coupling are there to see while you work
 - **Real sounds:** engines, air brakes, skids, crashes, breaking glass, footsteps, vehicle doors, the saw, the leaf blower, the
   trash compactor, water, thunder and rain are real recordings now. Cab doors shut with a thump when you get in or out. The
   people who recorded them are named under Credits

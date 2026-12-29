@@ -588,6 +588,12 @@ function named after it with the steps. The `walk_` tests fail until those steps
 
 Facts and sizes only; no text or drawing was taken over.
 
+- Hydrant colors: NFPA 291, a recommended practice. The barrel is chrome yellow unless a city has adopted another color. Tops
+  and caps go by the flow with 20 psi left: light blue from 1500 gpm, green from 1000, orange from 500, red below, and violet
+  for water nobody may drink. Merrimack kept its red barrels. `WaterNet.rated` works the flow out as a flow test would, with
+  the next hydrant on the main open, so the paint and a test of the player's own agree.
+- Blue markers in the road beside hydrants, in the city without snow: MUTCD 11th edition, 1A.02, says that what shows firefighters
+  where a hydrant is, is no traffic control device.
 - Wet-barrel hydrants: AWWA C503. Full of water at all times, a valve of its own at each outlet, for places without frost.
   That they break at a flange and have a gate valve of their own in the street is in
   [San Diego's specification 15118](https://www.sandiego.gov/sites/default/files/legacy/mwwd/business/cwpspecs/pdf/15118.pdf).
