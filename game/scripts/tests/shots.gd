@@ -308,6 +308,7 @@ func _lamps(g: SignalSite, which: String, s := {}) -> void:
 		for i in v._lit.size():
 			v._lit[i] *= float(s.warm)
 	v._mat.set_shader_parameter("lit", v._lit)
+	v._glow.fill(-1.0)                  # what is in the lens is not from there
 	v._mat.set_shader_parameter("digits", v._digits)
 	v._lamp_kinds()
 	if s.has("as"):

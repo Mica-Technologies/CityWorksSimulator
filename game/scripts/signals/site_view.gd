@@ -18,7 +18,8 @@ var uses := {}                          # the things to point at, by name, for t
 var _mat := Hardware.lenses_of()
 var _lit := PackedFloat32Array()
 var _kind := PackedFloat32Array()      # what each lamp is, for the shader: LampKind.code
-var _hot := PackedFloat32Array()       # and how hot the filament of a bulb is
+var _hot := PackedFloat32Array()       # how hot the filament of a bulb is
+var _glow := PackedFloat32Array()      # and what is seen of it: as _lit, but a bulb takes a moment
 var _calm := false                      # whether less flashing was asked for when that was worked out
 var _fades: Array[int] = []             # bulbs that are neither quite lit nor quite dark
 var _digits := PackedFloat32Array()
@@ -44,6 +45,7 @@ func _init(s: SignalSite, slowly := false) -> void:
 	site = s
 	_rng.seed = s.id * 31 + 5
 	_lit.resize(MAX)
+	_glow.resize(MAX)
 	_kind.resize(MAX)
 	_hot.resize(MAX)
 	_hot.fill(Filament.COLD)
@@ -94,7 +96,7 @@ func build() -> void:
 	for i in mini(site.lamps.size(), MAX):
 		_hot[i] = 1.0 if site.lit(i) else Filament.COLD
 	# Dark until something says otherwise: a list that was never sent is full of noughts, and they would be shown.
-	_mat.set_shader_parameter("lit", _lit)
+	_mat.set_shader_parameter("lit", _glow)
 	_mat.set_shader_parameter("digits", _digits)
 	_todo = d.poles.size()
 
@@ -642,6 +644,8 @@ func update() -> void:
 		_fades.clear()
 	for i in mini(site.lamps.size(), MAX):
 		var v := 1.0 if site.lit(i) else 0.0
+		var full := 0.3 if site.lamps[i].bad == "dim" else 1.0
+		_lit[i] = v * full
 		if is_bulb(i):
 			if i in _fades:
 				continue
@@ -650,15 +654,13 @@ func update() -> void:
 					_fades.append(i)
 					continue
 				v = _warm(i, v > 0.0, 0.1)
-		if site.lamps[i].bad == "dim":
-			v *= 0.3
-		if _lit[i] != v:
-			_lit[i] = v
+		if _glow[i] != v * full:
+			_glow[i] = v * full
 			changed = true
 	if not _fades.is_empty():
 		set_process(true)
 	if changed:
-		_mat.set_shader_parameter("lit", _lit)
+		_mat.set_shader_parameter("lit", _glow)
 	changed = false
 	for pj in _count_of:
 		# The numbers are in the same module as the hand, and have its place.
@@ -683,8 +685,8 @@ func _process(delta: float) -> void:
 		var v := _warm(i, on, delta)
 		if v == (1.0 if on else 0.0):
 			_fades.erase(i)
-		_lit[i] = v * (0.3 if site.lamps[i].bad == "dim" else 1.0)
-	_mat.set_shader_parameter("lit", _lit)
+		_glow[i] = v * (0.3 if site.lamps[i].bad == "dim" else 1.0)
+	_mat.set_shader_parameter("lit", _glow)
 	set_process(not _fades.is_empty())
 
 
