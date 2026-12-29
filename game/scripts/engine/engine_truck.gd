@@ -51,7 +51,7 @@ func _ready() -> void:
 	_view.mesh = Vehicles.mesh("engine")
 	_view.instance_count = 1
 	_view.set_instance_transform(0, Transform3D.IDENTITY)
-	_view.set_instance_color(0, Color(0.82, 0.82, 0.80))
+	painted(Color(0.82, 0.82, 0.80))
 	mi.multimesh = _view
 	mi.layers = OWN_LAYER
 	add_child(mi)
@@ -67,7 +67,7 @@ func _ready() -> void:
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.95, 0.87)
 		l.visible = false
 		add_child(l)

@@ -321,9 +321,14 @@ func _lifting() -> void:
 	check(c.car.global_basis.z.y < -0.08, "the nose is up")
 	check(t.stowed(), "and the truck may go")
 	# Drawn round a corner.
+	var hung: float = c.car.wheels.front
+	var rolls := 0
 	for i in 600:
+		var before: float = c.car.wheels.back
 		t.global_transform = t.global_transform * Transform3D(Basis(Vector3.UP, 0.002), Vector3(0, 0, -0.05))
 		await get_tree().physics_frame
+		rolls += 1 if c.car.wheels.back != before else 0
+	check(c.car.wheels.front == hung and rolls > 100, "its lifted wheels hang still and its others roll (%.2f, %d)" % [c.car.wheels.front - hung, rolls])
 	var a := c.car.to_global(Vector3(0, 0, c.wheels[0].at.z))
 	check(Vector2(a.x - t.bar().origin.x, a.z - t.bar().origin.z).length() < 0.25, "it follows, %.2f m off" % Vector2(a.x - t.bar().origin.x, a.z - t.bar().origin.z).length())
 	check((-c.car.global_basis.z).dot(-t.global_basis.z) > 0.9, "in line behind the truck")

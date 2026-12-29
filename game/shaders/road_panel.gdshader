@@ -36,3 +36,6 @@ void fragment() {
 		ALPHA = keep * 0.98;
 	}
 }
+
+#define SENT_BACK (plate ? 0.0 : 0.6)
+#include "sheeting.gdshaderinc"

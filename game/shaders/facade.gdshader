@@ -56,7 +56,7 @@ void fragment() {
 	float fine = clamp(0.06 / max(px.x, px.y), 0.0, 1.0);
 	vec3 col = vec3(0.5);
 	float rough = 0.9;
-	float metal = 0.0;
+	float metal;
 	vec3 glow = vec3(0.0);
 	vec2 grid = vec2(3.0, 3.5);
 	vec2 win = vec2(0.58, 0.95);
@@ -101,7 +101,7 @@ void fragment() {
 		joint = sign(fract(t) - 0.5) * vec2(smoothstep(0.38, 0.47, q.x), smoothstep(0.28, 0.45, q.y)) * sharp;
 	} else if (style == 5) {
 		col *= 0.90 + 0.16 * abs(sin(uv.x * 10.0)) * fine;   // ribbed metal
-		rough = 0.5; metal = 0.2;
+		rough = 0.6;               // painted: the steel under it does not show
 	} else if (style >= 7) {
 		col *= 0.92 + 0.14 * texture(noise_tex, uv * 1.4).g * fine + 0.06 * texture(noise_tex, vec2(uv.x * 0.45, uv.y * 0.03)).r;
 		if (style == 9) {
@@ -240,7 +240,7 @@ void fragment() {
 	}
 	if (curtain) col = mix(col, pick(key, vec3(0.30, 0.19, 0.07), vec3(0.05, 0.12, 0.19), vec3(0.17, 0.10, 0.06), vec3(0.06, 0.13, 0.13)) * (0.75 + 0.5 * h), glass);
 	rough = mix(rough, 0.07, glass);
-	metal = mix(metal, 0.12, glass);
+	metal = curtain ? 0.12 * glass : 0.0;      // only coated glass mirrors more than plain
 	glow += wall * vec3(0.055, 0.043, 0.030) * night * 0.5 * exp(-max(uv.y, 0.0) * 0.16);
 	ALBEDO = clamp(col * 0.74, 0.0, 1.0);
 	ROUGHNESS = clamp(rough, 0.02, 1.0);

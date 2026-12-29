@@ -237,7 +237,7 @@ void fragment() {
 		// Orange turns to salmon sooner than red does, and a wide even face is seen from close by.
 		if (ped && c.r > c.b) power *= mix(0.80, 0.46, smoothstep(0.15, 0.9, day_in));
 		// In the dark the middle of a lens is nearly white hot, and its colour is in the rim and the glow around it.
-		if (round_lens) power *= 1.0 + night * (shape == 0 ? 3.6 + 5.0 * exp(-r * r * 3.0) : 1.1);
+		if (round_lens) power *= 1.0 + night * (shape == 0 ? 3.6 + 5.0 * exp(-r * r * 3.0) : 1.1) * (1.0 + 3.0 * mist);
 		EMISSION = c * glow * on * power;
 	}
 }

@@ -24,7 +24,7 @@ static func sane(kind: String, d: Variant) -> bool:
 		"who": return d is Dictionary and d.size() <= 64 and d.keys().all(func(id: Variant) -> bool: return id is int and d[id] is Dictionary and _keys(d[id], {"name": TYPE_STRING, "trade": TYPE_STRING}))
 		"pose": return _pose(d)
 		"doing": return _list(d, 2, 4) and d[0] is String and d[1] is String and d[0].length() < 300 and d[1].length() < 300
-		"clock": return _list(d, 4, 12) and Fit.num(d[0], 0.0, 86400.0) and Fit.num(d[1], -1.0, 1e8) and Fit.whole(d[2], 0, 3) and _outages(d[3]) and (d.size() < 5 or Winter.fits(d[4])) and (d.size() < 6 or d[5] is bool)
+		"clock": return _list(d, 4, 12) and Fit.num(d[0], 0.0, 86400.0) and Fit.num(d[1], -1.0, 1e8) and Fit.whole(d[2], 0, 3) and _outages(d[3]) and (d.size() < 5 or Winter.fits(d[4])) and (d.size() < 6 or d[5] is bool) and (d.size() < 8 or Fit.num(d[6], 0.0, 1.0) and d[7] is bool)
 		"cars": return d is PackedByteArray and d.size() >= 6 and d.size() <= PACKET and d[3] > 0 and d[2] < d[3]
 		"folk": return _list(d, 0, WALKERS) and d.all(_walker)
 		"riders": return _riders(d)

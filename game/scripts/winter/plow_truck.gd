@@ -163,7 +163,7 @@ func _lights() -> void:
 		l.rotation_degrees.x = -6.0
 		l.spot_range = 60.0
 		l.spot_angle = 34.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.95, 0.87)
 		l.visible = false
 		add_child(l)
@@ -365,8 +365,9 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 		speed *= 0.2
 		skid.stop()
 	spin -= speed * delta / TrashModels.TYRE
+	var behind := _back_wheels(-speed * delta / TrashModels.TYRE)
 	for w in _wheels:
-		w.rotation = Vector3(spin, steer if w.get_meta("front") else 0.0, 0)
+		w.rotation = Vector3(spin, steer, 0) if w.get_meta("front") else Vector3(behind, 0, 0)
 	_turning = 1 if turn > 0.1 else (2 if turn < -0.1 else 0)
 	_braking = brake or speed == 0.0
 

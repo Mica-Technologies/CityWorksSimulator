@@ -14,6 +14,7 @@ var steer := 0.0
 var driver: Player = null:
 	set(v):
 		driver = v
+		_show_wheels()
 		if v and cab == null and CabKit.has(kind):
 			cab = CabKit.fit(self)
 		if cab:
@@ -37,6 +38,10 @@ var too_high := Vector3.INF            # what somebody last wanted to go up to a
 var traffic: Traffic
 var world: World
 var _view: MultiMesh
+var wheels := Rolling.new()          # of the ones that are part of its body
+var _coat := Color(0.84, 0.84, 0.82)
+var _body_lamps := Color(0, 0, 0, 0)
+var _spin_back := 0.0                # of the wheels that are drawn by themselves: the back ones, which the handbrake holds
 var _boom: Node3D
 var _cones: Node3D
 var zone_maker := Callable()                  # lays out a whole work zone instead of the row of cones, or returns null
@@ -87,7 +92,7 @@ func _ready() -> void:
 	_view.mesh = Vehicles.mesh("bucket")
 	_view.instance_count = 1
 	_view.set_instance_transform(0, Transform3D.IDENTITY)
-	_view.set_instance_color(0, Color(0.84, 0.84, 0.82))
+	painted(Color(0.84, 0.84, 0.82))
 	mi.multimesh = _view
 	add_child(mi)
 	var cs := CollisionShape3D.new()
@@ -103,7 +108,7 @@ func _ready() -> void:
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.95, 0.87)
 		l.visible = false
 		add_child(l)
@@ -122,6 +127,26 @@ func _ready() -> void:
 	for s: float in [-1.0, 1.0]:
 		bins.append(Usable.make(self, Vector3(s * 1.12, 1.15, 1.2), Vector3(0.14, 1.3, 3.4), "Parts bins", _bay_open.bind(0 if s < 0.0 else 1), "Open the bins"))
 	_rear = Usable.make(self, Vector3(0, 1.1, 3.75), Vector3(2.0, 1.2, 0.2), func() -> String: return "Cones and signs" + (" are out" if cones else ""), func() -> void: set_cones(not cones), func() -> String: return "Pick them up" if cones else "Set out the work zone")
+
+
+func painted(c: Color) -> void:
+	_coat = c
+	_show_wheels()
+
+
+## Its paint and its lamps, with how the wheels stand in them.
+func _show_wheels() -> void:
+	if _view:
+		_view.set_instance_color(0, wheels.coat(_coat, driver != null))
+		_view.set_instance_custom_data(0, wheels.lamps(_body_lamps))
+
+
+## How far round the back wheels are, for a vehicle whose wheels are drawn by themselves: as far as it has gone, but for
+## the handbrake. In radians; `by` is this step's.
+func _back_wheels(by: float) -> float:
+	if not skid.hand:
+		_spin_back += by
+	return _spin_back
 
 
 ## What it looks like just now, as Fleet or Vehicles knows it. Others are told this.
@@ -311,7 +336,7 @@ func be_van() -> void:
 	eyes = CabKit.eye(kind)
 	_bays_shut()
 	_view.mesh = Vehicles.mesh("service")
-	_view.set_instance_color(0, Color(0.88, 0.88, 0.86))
+	painted(Color(0.88, 0.88, 0.86))
 	_shape.size = Vector3(1.98, 1.9, 5.8)
 	for i in 2:
 		bins[i].position.x = (i * 2 - 1) * 1.03
@@ -332,7 +357,7 @@ func be_van() -> void:
 func be_line_truck() -> Array[Usable]:
 	plain = true
 	_redress()
-	_view.set_instance_color(0, Fleet.colour("plain"))
+	painted(Fleet.colour("plain"))
 	var out: Array[Usable] = []
 	for s: float in [-1.0, 1.0]:
 		out.append(Usable.make(self, Vector3(s * 1.17, 1.25, 2.55), Vector3(0.14, 1.1, 0.95), "Gear locker"))
@@ -552,9 +577,12 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			say_bump()
 		speed *= 0.2
 		skid.stop()
+	wheels.roll(kind, (global_position - was).dot(-global_basis.z), delta, false, skid.hand)
+	wheels.steer = steer
 	_engine.pitch_scale = 0.75 + absf(speed) / 17.0
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3)
-	_view.set_instance_custom_data(0, Color(1.0 if GameState.night > 0.1 else 0.0, 1.0 if brake or speed == 0.0 else 0.0, 1.0 if turn > 0.1 else 0.0, 1.0 if turn < -0.1 else 0.0))
+	_body_lamps = Color(1.0 if GameState.night > 0.1 else 0.0, 1.0 if brake or speed == 0.0 else 0.0, 1.0 if turn > 0.1 else 0.0, 1.0 if turn < -0.1 else 0.0)
+	_show_wheels()
 
 
 ## Sits on the road by its four wheels.

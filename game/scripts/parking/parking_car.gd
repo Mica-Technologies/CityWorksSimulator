@@ -41,7 +41,7 @@ func _ready() -> void:
 	_view.mesh = Vehicles.mesh(kind)
 	_view.instance_count = 1
 	_view.set_instance_transform(0, Transform3D.IDENTITY)
-	_view.set_instance_color(0, Fleet.colour(kind))
+	painted(Fleet.colour(kind))
 	mi.multimesh = _view
 	add_child(mi)
 	var cs := CollisionShape3D.new()
@@ -56,7 +56,7 @@ func _ready() -> void:
 		l.rotation_degrees.x = -3.0
 		l.spot_range = 55.0
 		l.spot_angle = 32.0
-		l.light_energy = 11.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.95, 0.87)
 		l.visible = false
 		add_child(l)

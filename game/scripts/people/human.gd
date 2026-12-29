@@ -127,6 +127,12 @@ static func _make_all() -> void:
 		_lock.unlock()
 
 
+## The skin that goes with the settings, for everybody.
+static func dress() -> void:
+	if _mat:
+		_mat.shader = load("res://shaders/person_skin.gdshader" if GameState.g_detail > 1 else "res://shaders/person.gdshader")
+
+
 ## Before the game goes: nobody else is made.
 static func settle() -> void:
 	_lock.lock()
@@ -141,7 +147,7 @@ func _show() -> void:
 	ready_ = true
 	if _mat == null:
 		_mat = ShaderMaterial.new()
-		_mat.shader = load("res://shaders/person.gdshader")
+		dress()
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh
 	mi.material_override = _mat

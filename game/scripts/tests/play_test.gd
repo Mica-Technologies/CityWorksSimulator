@@ -874,8 +874,7 @@ func _walkers() -> void:
 		var ph := int(s.d.peds[pj].phase)
 		var v: SiteView = game.signals.views[s.id]
 		var f := Vector3(s.d.peds[pj].face[0], 0, s.d.peds[pj].face[1])
-		var pole: Array = s.d.poles[int(s.d.peds[pj].pole)].p
-		var mid := Vector3(pole[0], pole[1] + 2.72, pole[2]) + f * 0.3
+		var mid := v.ped_at[pj]
 		var eye := Camera3D.new()
 		game.main.add_child(eye)
 		eye.fov = 40.0

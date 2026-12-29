@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/life/exit_sign_clear.gdshader" id="1_p58el"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_p58el")
+shader_parameter/legend = null
+shader_parameter/chevron_left = null
+shader_parameter/chevron_right = null
+shader_parameter/knockouts = null
+shader_parameter/arrow_angle = null
+shader_parameter/face_color = null
+shader_parameter/lit_color = null
+shader_parameter/energy = null
+shader_parameter/metal = null
+shader_parameter/face_roughness = null
+shader_parameter/leak = null

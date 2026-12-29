@@ -226,15 +226,73 @@ three frames over 33 ms the first time and one the second, the longest 49 and 52
 
 ## Starting and arriving
 
-From the start of the program to the title it takes 11 to 15 seconds without a window on a computer with a load of about
-100, and 8 to 9 with a load of 10. The largest parts at the high load:
+`node tools/startup.mjs` starts the game, prints how long each stage took and how many cores it kept busy, watches the title for a
+while and ends it. `--headless` leaves out the window and with it everything about shaders, `--quality=0` to `3` picks a
+preset, and `--cold` begins without prepared shaders, as on a computer that has
+never run the game. Each run has a data folder of its own under `.tmp/startup`, never the player's.
+Give it a built game as the first argument to measure that. `--against=` a folder with an older `game` runs both,
+each as for the first time and again, and prints one table.
 
-- 5 to 7 seconds pass before the first line of ours runs. The engine reads every script in that time.
-- 2 seconds for the map, its streets, its traffic and its trains.
-- 2 seconds to add the game, nearly all of it for the radio and cell sites, which are built in full.
-- 2 seconds until the city stands ready around the player. This was 4 to 4.7 seconds. The signals now run forward side by
-  side and are drawn side by side, and all the squares go in at once while somebody stands waiting for them. A jump
-  across the map gains from it in the same way.
+Without a window, at a load of 15 to 19 on 18 cores, the title is there after 7 to 8 seconds:
+
+| Stage | Seconds | Cores |
+|---|---|---|
+| until the opening picture | 0.1 | |
+| reading every script | 3.5 | 1 |
+| the map, its signals, traffic and trains | 1.2 | 1 |
+| the game with all its trades | 1.1 | 1 |
+| the city around the title scene | 0.6 to 1.3 | 3 to 6 |
+| traffic, the view and opening it up | 0.5 | 1 to 2 |
+
+**The opening picture.** The engine reads every script of the game before it draws anything. So the first autoload,
+`start/boot.gd`, puts the picture up and has another thread do the reading. It and `start/opening_picture.gd` must not name another of the
+game's classes, or that one is read first with all it names in turn; the `start` test looks for that. While the city is put together,
+long loops call `Boot.breathe()`: at most every 40 ms it lets the window answer and draws the picture again. It costs nothing
+once the title is there. `WAIT` in the output of `startup.mjs` says how long the window went without a
+picture: 130 to 170 ms at a load of 5 to 12. `SLOW` names each wait over 200 ms.
+The signals run ahead three at a time while the game opens (`Boot.hands`), and all at once in play. A new loop that takes longer than 100 ms at the start needs a call of its own.
+
+**Cores left to others.** The engine takes a thread for every core and cannot be told otherwise once it runs. `Boot._leave_cores` gives some of
+them a task that only waits at a gate, so that half of the cores work up to six, and three fewer than there are above that, twelve at
+most. That holds from the very first start on, and until the game ends. What the engine does before the first line of ours still uses all of them.
+
+**At the title** the game draws 60 pictures a second at most, and 15 while another window is in front.
+
+**Prepared shaders.** The engine keeps what it has compiled in `shader_cache` in the game's data folder, and what the graphics driver has made
+of it beside that in `vulkan` (on a Mac the system keeps that part itself). Both are on by default, in a finished build too. The folder is
+`%APPDATA%\Godot\app_userdata\City Works Simulator` on Windows, `~/.local/share/godot/app_userdata/City Works Simulator` on Linux
+and `~/Library/Application Support/Godot/app_userdata/City Works Simulator` on a Mac. A shader's code goes to the threads as
+soon as a material with it exists. The main thread waits for a shader that isn't finished when the first thing that wears it is taken into the renderer's lists
+(`_geometry_instance_add_surface_with_material_chain`), in the first picture after it was added, whether it can be seen or not. The first picture of
+a whole city waits for all of them. So:
+
+1. `shaders/ready` has one bare material for each shader that the front pages of both maps need. `Boot` has them made while the scripts are read, and
+   goes on when the last is finished. Each material is parted from its shader at once: the next picture would wait for it. The sky's and the
+   particles' come first, because the engine waits for those as soon as it gets their code.
+2. The engine has a second set of kinds for every shader, for when the shine of things is drawn apart. Skin that light goes into
+   (`SSS_STRENGTH`) needs it, and the first such thing in the city had 40 shaders made while everything stood still, on every preset. So only the presets that
+   show it have `person_skin.gdshader`, and there an empty place with an effect that asks for the second set has it made with the first. **A shader that
+   writes `SSS_STRENGTH` costs all of that again on the other presets.** Temporal smoothing and FSR 2 need the second set too.
+3. The engine writes a shader into its cache when something wears it. The ones that a start has made and not shown are therefore worn for a moment, or
+   the next start would make them again. After the first start on High that goes on for half a minute at the title, one at a time.
+4. When there is a sky, it is drawn with nothing under it, one effect after another.
+5. A camera that sees nothing has the pipelines made while the city is put together, and the view then opens from 10 m to its full depth,
+   as something may still turn up that nobody could ask for before.
+6. The engine prepares pipelines for one number of samples only: `msaa_3d` of the project as it starts, whatever the window is set to later. With another number
+   all that work is for nothing, and each pipeline is made in the middle of a picture, in play as well. The project has none, as Low and Medium do.
+   `Graphics.share` writes the number of the chosen preset into `user://start.cfg`, which the engine reads at the next start.
+7. The first turn of the city and that of the crews are in different pictures, a few squares at a time come in, and physics does not
+   catch up while the game opens.
+
+The `ready` test goes to the front pages without a window and fails if a material there is not in the folder; it says how to add it. A new
+shader file belongs there or in `shaders/ready/later`, which only the export looks at. With a window, `--most-wait=300` makes `startup.mjs` fail if the picture stood still for longer.
+
+Godot can compile shaders during an export (`shader_baker/enabled`), but
+not with `--headless`, which is how our builds are made: it then bakes nothing and doesn't say so.
+
+At a load of about 100 the squares and signals around the player used to take 4 to 4.7 seconds, and take 2. The signals now run forward side by
+side and are drawn side by side, and all the squares go in at once while somebody stands waiting for them. A jump
+across the map gains from it in the same way.
 
 The squares themselves are read in a few hundredths of a second, so there is nothing to gain by asking for them earlier.
 A large building goes up in pieces of 3.5 milliseconds, and each piece has to be small for that to help. The longest frame

@@ -11,10 +11,12 @@ config/icon="res://icon.svg"
 boot_splash/bg_color=Color(0.0862745, 0.0980392, 0.113725, 1)
 boot_splash/show_image=false
 run/main_scene="res://scenes/main.tscn"
+config/project_settings_override="user://start.cfg"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]
 
+Boot="*res://scripts/start/boot.gd"
 Catalogue="*res://scripts/life/catalogue.gd"
 GameState="*res://scripts/core/game_state.gd"
 Party="*res://scripts/net/party.gd"
@@ -41,7 +43,6 @@ common/physics_jitter_fix=0.0
 [rendering]
 
 limits/global_shader_variables/buffer_size=262144
-anti_aliasing/quality/msaa_3d=1
 anti_aliasing/quality/screen_space_aa=1
 lights_and_shadows/directional_shadow/size=4096
 reflections/reflection_atlas/reflection_size=128
@@ -53,6 +54,10 @@ textures/vram_compression/import_etc2_astc=true
 [shader_globals]
 
 ground_depth={
+"type": "float",
+"value": 0.0
+}
+mist={
 "type": "float",
 "value": 0.0
 }

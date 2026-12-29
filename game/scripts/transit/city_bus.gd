@@ -165,7 +165,7 @@ func _lights() -> void:
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.96, 0.90)
 		l.visible = false
 		add_child(l)
@@ -445,9 +445,10 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 		jolted.emit("rough", 0.5)
 	_feel(delta, (speed - before) / maxf(delta, 0.001), speed * (yaw + skid.turns))
 	_spin -= speed * delta / TrashModels.TYRE
+	var behind := _back_wheels(-speed * delta / TrashModels.TYRE)
 	for w in rig.wheels:
 		w.rotation.y = steer if w.get_meta("front") else 0.0
-		(w.get_node("Spin") as Node3D).rotation.x = _spin
+		(w.get_node("Spin") as Node3D).rotation.x = _spin if w.get_meta("front") else behind
 	# A signal cancels itself when the wheel comes back from a turn, but not on a bus that stands and waits for a gap.
 	if absf(steer) > 0.25 and signf(steer) == -signf(float(sys.turn)):
 		_was_turn = 1.0

@@ -32,7 +32,9 @@ func _process(delta: float) -> void:
 	_t -= delta
 	if _t <= 0.0:
 		_t = 1.2
-		_more()
+		Boot.breathe()
+		_more()                  # the first of them all takes a while
+		Boot.breathe()
 	for i in range(list.size() - 1, -1, -1):
 		var w := list[i]
 		if not _go(w, delta):
