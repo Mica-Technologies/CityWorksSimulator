@@ -311,7 +311,7 @@ export function furnish(ctx, transit) {
 		// The lane goes on past the junction when the street straight ahead has one too.
 		const n = net.nodes[dir === 0 ? e.b : e.a], on = n.legs[Z.leg?.moves?.T]?.e;
 		mine.last = !on || !transit.lanes.has(on.id);
-		if (mine.last) mine.ends = raise('busend', 'R3-12c', e.len - (Z.stop || Z.cut || 0) - 8);
+		if (mine.last) mine.ends = raise('busend', 'R3-12g', e.len - (Z.stop || Z.cut || 0) - 8) && 'R3-12g';
 	}
 	return { stops: transit.stops.length, shelters };
 }
