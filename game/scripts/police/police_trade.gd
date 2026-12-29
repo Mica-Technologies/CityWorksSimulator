@@ -736,6 +736,11 @@ func packed() -> bool:
 
 # ---------------------------------------------------------------- directing traffic
 
+## Whether the car is near enough to keep the traffic off the scene.
+func covers() -> bool:
+	return car.global_position.distance_to(scene_at()) < 45.0
+
+
 ## Where the job is: for a crash, between the wrecks.
 func scene_at() -> Vector3:
 	if not event.is_empty() and event.wrecks.size() > 1 and is_instance_valid(event.wrecks[0]) and is_instance_valid(event.wrecks[1]):
@@ -952,7 +957,7 @@ func _look() -> void:
 	if active.kind == "radar":
 		_read()
 	_safe()
-	if not active.info.protected and active.kind in ["crash", "disabled"] and _staged and car.driver == null and car.lights == "scene" and car.global_position.distance_to(scene_at()) < 45.0:
+	if not active.info.protected and active.kind in ["crash", "disabled"] and _staged and car.driver == null and car.lights == "scene" and covers():
 		active.info.protected = true
 		GameState.toast.emit("Your car covers the scene.", "good")
 

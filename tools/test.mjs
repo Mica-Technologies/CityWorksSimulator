@@ -229,6 +229,8 @@ for (const [a, b] of [['room_fire', 'pipe'], ['car_fire', 'wires'], ['medical', 
 for (const p of ['alarm', 'alarm_b', 'alarm_d', 'look_people', 'look_siren', 'look_flush', 'look_crash', 'look_slide']) jobs.push(['play-' + p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 for (const p of groups(some(listed('tests/alarm_test.gd', 'const PLACES := {'), 'the buildings of --auto=alarm_e'), 3)) jobs.push(['play-alarm_e-' + p[0], ['--fixed-fps', '30', '--', '--auto=alarm_e', `--place=${p}`]]);
 for (const k of ['dark', 'crash', 'flagger', 'gates', 'school', 'disabled', 'letout', 'radar']) jobs.push(['play-police-' + k, ['--', '--auto=' + ({ dark: 'police', crash: 'police_b', flagger: 'police_b', gates: 'police_b' }[k] ?? 'police_c'), '--only=' + k]]);
+// A crash round the corner from where the officer begins the day, with the car still standing there.
+jobs.push(['play-police-crash-near', ['--', '--auto=police_b', '--only=crash', '--corner=Granite Street at South Myrtle Street']]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
 // Careers of the first pre-release, each left in the middle of a job.
