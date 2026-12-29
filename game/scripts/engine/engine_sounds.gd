@@ -19,11 +19,7 @@ static func yelp() -> AudioStreamWAV:
 
 
 static func air_horn() -> AudioStreamWAV:
-	return _loop("e_horn", 0.5, func(t: float) -> float:
-		var v := 0.0
-		for f: float in [150.0, 186.0, 224.0]:
-			v += sin(TAU * f * t) + 0.6 * sin(TAU * 2.0 * f * t) + 0.4 * sin(TAU * 3.0 * f * t)
-		return tanh(v * 0.7) * 0.7)
+	return Recordings._of("e_horn", true)
 
 
 ## The station's tones: two notes, then a long one.

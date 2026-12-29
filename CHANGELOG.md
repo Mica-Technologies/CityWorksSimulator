@@ -23,6 +23,9 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Real sounds:** engines, air brakes, skids, crashes, breaking glass, footsteps, vehicle doors, the saw, the leaf blower, the
+  trash compactor, water, thunder and rain are real recordings now. Cab doors shut with a thump when you get in or out. The
+  people who recorded them are named under Credits
 - **Starting the game:** a loading screen comes up almost at once, with a bar that moves and a line about what is happening. The window
   answers while the game loads, and the game leaves part of your processor free for everything else you have open
 - The main menu draws at most 60 frames per second, and far fewer while you're in another window, so it keeps your computer cooler

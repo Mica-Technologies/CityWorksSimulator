@@ -1,11 +1,11 @@
 extends Node
-## Every sound the game makes in code, found by SoundList, measured against its tier in data/loudness.json (docs/sound.md):
+## Every sound of the game, found by SoundList, measured against its tier in data/loudness.json (docs/sound.md):
 ##   godot --headless --path game res://scenes/sounds_test.tscn -- --test
 ##   ... -- --test --set      works out the gains again, after a sound or a tier has changed, and writes them down
 ## A sound without a tier fails, and so does one that is off it by 3 dB, one that is cut off at the top, a loop that clicks
 ## or bursts, and a piercing note. The recordings are measured as the radio's bus lets them out. For sirens see siren_test.gd.
 
-const EVEN := ["motor", "hum", "tires", "rain", "spray", "metro_whine", "discharge0.0"]
+const EVEN := ["motor", "m_truck_idle", "m_truck", "m_bus_idle", "hum", "tires", "rolling", "metro_whine", "discharge0.0"]
 const PIERCING := 2600.0                                      # Hz: a clear note above it hurts
 const HIGH := ["s_bike_bell", "freewheel", "fare_coins", "d_glass", "glass0", "glass1", "glass2"]     # small and short, and glass is glass
 
@@ -46,7 +46,7 @@ func _levels(made: Dictionary) -> void:
 	for key: String in made:
 		if key.begins_with("radio_"):
 			continue
-		var x := RadioVoice.samples(made[key])
+		var x := _heard_at(made[key])
 		var is_ := Loudness.loud(x)
 		var due := Loudness.due(key)
 		var top := 0.0
@@ -62,9 +62,23 @@ func _levels(made: Dictionary) -> void:
 		ok(made.has(key) or key in ["radio_recordings"], "%s: it is in data/loudness.json, and nothing makes it" % key)
 
 
+## At the rate Loudness measures by. Recordings have twice as many samples.
+func _heard_at(s: AudioStreamWAV) -> PackedFloat32Array:
+	var x := RadioVoice.samples(s)
+	if s.mix_rate < 40000:
+		return x
+	var out := PackedFloat32Array()
+	out.resize(x.size() / 2)
+	for i in out.size():
+		out[i] = (x[i * 2] + x[i * 2 + 1]) / 2.0
+	return out
+
+
 func _write_gains(made: Dictionary) -> void:
 	var t := Loudness.table()
 	for key: String in made:
+		if FileAccess.file_exists("res://sounds/real/%s.wav" % key):
+			continue                 # tools/sounds/build.mjs has put it there
 		if t.sounds.has(key) and not key.begins_with("radio_"):
 			var q: Array = t.sounds[key]
 			t.sounds[key] = [q[0], snappedf((float(q[1]) if q.size() > 1 else 0.0) + float(t.tiers[q[0]]) - Loudness.loud(RadioVoice.samples(made[key])), 0.1)]
@@ -86,7 +100,7 @@ func _loops(made: Dictionary) -> void:
 			most = maxf(most, absf(x[i + 1] - x[i]))
 		ok(absf(x[0] - x[-1]) <= most * 1.05 + 0.0005, "%s: no click where it starts again: %.4f, %.4f inside" % [key, absf(x[0] - x[-1]), most])
 		if key in EVEN:
-			var l := Loudness.levels(Loudness.heard(x), 0.05)
+			var l := Loudness.levels(Loudness.heard(_heard_at(made[key])), 0.05)
 			ok(l.max() - l.min() < 6.0, "%s: it's even, with no bursts: %.0f to %.0f dB" % [key, l.min(), l.max()])
 
 

@@ -118,7 +118,7 @@ func _ready() -> void:
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
 	_beacon.visible = false
 	add_child(_beacon)
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "truck" if kind == "bucket" else "car")
 	_engine.unit_size = 5.0
 	_engine.max_distance = 60.0
 	add_child(_engine)
@@ -309,6 +309,7 @@ func _turn_into(to: String) -> void:
 		return
 	_bays_shut()
 	kind = to
+	Motor.fit(_engine, "truck" if kind == "bucket" else "car")
 	if cab:
 		cab.queue_free()
 		cab = null
@@ -333,6 +334,7 @@ func be_van() -> void:
 	if _view == null or bins.size() < 2:
 		return
 	kind = "service"
+	Motor.fit(_engine, "truck" if kind == "bucket" else "car")
 	eyes = CabKit.eye(kind)
 	_bays_shut()
 	_view.mesh = Vehicles.mesh("service")
@@ -454,6 +456,7 @@ func get_in(p: Player) -> void:
 	_bays_shut()
 	driver = p
 	p.truck = self
+	Motor.door(self, _engine)
 	p.face(0.0, -0.06)
 	p.collision_layer = 0
 	p.collision_mask = 0
@@ -471,6 +474,7 @@ func get_out() -> void:
 	driver = null
 	speed = 0.0
 	p.truck = null
+	Motor.door(self, _engine)
 	p.collision_layer = 4
 	p.collision_mask = 3
 	p.global_position = at
@@ -579,7 +583,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 		skid.stop()
 	wheels.roll(kind, (global_position - was).dot(-global_basis.z), delta, false, skid.hand)
 	wheels.steer = steer
-	_engine.pitch_scale = 0.75 + absf(speed) / 17.0
+	Motor.run(_engine, absf(speed) / 27.0)
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3)
 	_body_lamps = Color(1.0 if GameState.night > 0.1 else 0.0, 1.0 if brake or speed == 0.0 else 0.0, 1.0 if turn > 0.1 else 0.0, 1.0 if turn < -0.1 else 0.0)
 	_show_wheels()

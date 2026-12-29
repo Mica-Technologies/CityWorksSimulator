@@ -170,7 +170,7 @@ func _buses() -> void:
 		if not (n is AudioStreamPlayer or n is AudioStreamPlayer3D):
 			return
 		if n.bus == &"Master":
-			n.bus = &"Engines" if n.stream != null and n.stream == Sounds.motor() else &"City"
+			n.bus = &"Engines" if n.stream != null and Motor.is_one(n.stream) else &"City"
 		# Nothing is turned up because an ear is close to it: a sound is as loud as its tier says, and no louder.
 		if n is AudioStreamPlayer3D and not n.stream is AudioStreamGenerator:
 			n.max_db = minf(n.max_db, 0.0))
