@@ -25,6 +25,9 @@ What has landed since the fourth pre-release.
 
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
 - Signal arrows have the shape of real ones, with an open head and a shaft that stops short of it. Up close, a lens shows its LEDs in rings, the fine pattern of its cover, or the glass of an old bulb.
+- Crosswalk signals have a deep rounded housing with a black door, latches and bolts, and hang the way real ones do: between
+  two pipes on the left or the right of the pole, in front of it, clamped to its side, or on top of a short post. Each
+  intersection has its own way.
 - When the power fails, everything on that line goes dark. Signals run on their batteries if they have them and then go out, and so do the lamps on signal poles, at gas stations and at depots. Before, only a storm did that.
 
 ### Fixed

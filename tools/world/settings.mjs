@@ -25,10 +25,10 @@ const LIVERY = { bus: 3, police: 3, ambulance: 2, engine: 1, police_clothes: 2, 
 export const EQUIPMENT = { southwest: 'west' };
 
 /** The shares a map may give of what stands at its crosswalks: see PushButtons.SHARES and docs/maps.md. */
-const CROSSWALKS = { heads: ['bare', 'hood', 'crate'], old: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], middle: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], new: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], west: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'] };
+const CROSSWALKS = { heads: ['bare', 'hood', 'crate'], mounts: ['left', 'right', 'front', 'clamp'], old: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], middle: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], new: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'], west: ['cast', 'dome', 'flat', 'large', 'drop', 'slab'] };
 function crosswalks(MAP) {
 	for (const [k, v] of Object.entries(MAP.crosswalks || {})) {
-		if (['rebuilt', 'yellow', 'touchless'].includes(k)) {
+		if (['rebuilt', 'yellow', 'touchless', 'tops'].includes(k)) {
 			if (!(v >= 0 && v <= 100)) throw new Error(`${MAP.id}: crosswalks ${k} is out of a hundred, and not ${v}`);
 			continue;
 		}
