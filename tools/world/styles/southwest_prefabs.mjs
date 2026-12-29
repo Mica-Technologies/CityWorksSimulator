@@ -1,20 +1,20 @@
 // What stands many times over in the Southwest: stucco houses, palms and desert trees, scrub, block walls and the street
 // furniture that differs. Each is modelled about its foot with its front to -Z, like the rest in prefabs.mjs.
 // The roughness of a "flat" surface also says what it is made of where the style draws plaster (flat.gdshader):
-// 2 + r the instance's own color, 4 + r roof tiles, 6 + r blocks in the instance's color.
+// 2 + r the instance's own color, 4 + r roof tiles, 6 + r blocks in the instance's color. `made` in mesh.mjs has the rest.
 import { P, leaves, tree } from '../prefabs.mjs';
-import { faceNormal } from '../mesh.mjs';
+import { faceNormal, made, STEEL, SHINGLES } from '../mesh.mjs';
 import { rng } from '../util.mjs';
 
 const OWN = null, TRIM = [0.80, 0.76, 0.68], GLASS = [0.055, 0.07, 0.085], FRAME = [0.12, 0.105, 0.09], CONC = [0.47, 0.44, 0.39];
-const CHAR = [0.105, 0.10, 0.098], ZINC = [0.60, 0.61, 0.60], GREEN = [0.17, 0.27, 0.21], GRAVEL = [0.40, 0.385, 0.345];   // roofs of the old city and of the desert town
-const TILE = [0.40, 0.165, 0.085], TILE_B = [0.30, 0.17, 0.115], SHINGLE = [0.27, 0.225, 0.18], FOAM = [0.62, 0.59, 0.53];
-const METAL = [0.42, 0.42, 0.41], DARK = [0.075, 0.07, 0.066], BARK = [0.21, 0.165, 0.125], SKIRT = [0.30, 0.22, 0.125];
+const CHAR = made([0.105, 0.10, 0.098], SHINGLES), ZINC = made([0.60, 0.61, 0.60], STEEL), GREEN = [0.17, 0.27, 0.21], GRAVEL = [0.40, 0.385, 0.345];   // roofs of the old city and of the desert town
+const TILE = [0.40, 0.165, 0.085], TILE_B = [0.30, 0.17, 0.115], SHINGLE = made([0.27, 0.225, 0.18], SHINGLES), FOAM = [0.62, 0.59, 0.53];
+const METAL = made([0.42, 0.42, 0.41], STEEL), DARK = [0.075, 0.07, 0.066], BARK = [0.21, 0.165, 0.125], SKIRT = [0.30, 0.22, 0.125];
 
 /** A flat face, turned so that it looks along `out`. */
 function face(kit, pts, col, rough, out) {
 	const n = faceNormal(...pts), q = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts, c = col || [1, 1, 1];
-	kit.get('flat').quad(q[0], q[1], q[2], q[3], Array(4).fill([c[0], c[1]]), [c[2], (col ? 0 : 2) + rough]);
+	kit.get('flat').quad(q[0], q[1], q[2], q[3], Array(4).fill([c[0], c[1]]), [c[2], (col ? c.made || 0 : 2) + rough]);
 }
 /** A low roof with a slope on every side, or gables at the ends of x (`hip` 0). Tiles by its roughness. */
 function roof(kit, x0, x1, y, z0, z1, pitch, { over = 0.5, hip = 1, col = TILE, rough = 4.85 } = {}) {
