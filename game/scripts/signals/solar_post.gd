@@ -32,6 +32,8 @@ var pages: Array = []
 var _mat: ShaderMaterial          # of its heads, if it has any
 var _edge: MeshInstance3D         # the LEDs in the border of its sign, if it has any
 var _lit := PackedFloat32Array()
+var _body: Mesh                   # the post without its box and its panel
+var _whole: Mesh                  # and with them
 var _until := -1.0                # the test goes on till then
 var _dust: MeshInstance3D
 var _crack: MeshInstance3D
@@ -41,6 +43,9 @@ var _crack: MeshInstance3D
 func setup(s: Dictionary) -> void:
 	spec = s
 	_mat = SolarKit.build(self, s)
+	_body = get_node("Body").get_meta("bare")
+	_whole = (get_node("Body") as MeshInstance3D).mesh
+	_come_apart()
 	if s.has("edge"):
 		_edge = SolarKit.edge(s)
 		add_child(_edge)
@@ -181,17 +186,44 @@ func change(what: String, v: Variant) -> void:
 	put(s)
 
 
+## The box and the panel are drawn by themselves only while somebody is near or something is wrong with it.
+func _come_apart() -> bool:
+	var yes := box != null or not state.is_empty()
+	var body: MeshInstance3D = get_node("Body")
+	body.mesh = _body if yes else _whole
+	if yes == has_node("Panel"):
+		return yes
+	if not yes:
+		for k: String in ["Case", "Panel"]:
+			if has_node(k):
+				get_node(k).free()
+		_dust = null
+		_crack = null
+		return yes
+	var parts := SolarKit.parts(spec)
+	if parts.size() > 1:
+		var case := SolarKit.show_(self, parts[0][0], 200.0)
+		case.name = "Case"
+		case.transform = parts[0][1]
+	var panel := Node3D.new()
+	panel.name = "Panel"
+	add_child(panel)
+	SolarKit.show_(panel, parts[-1][0], SolarKit.REACH)
+	return yes
+
+
 ## Shows it as `state` has it, whoever changed that.
 func follow() -> void:
 	_kinds()
-	var case: MeshInstance3D = get_node_or_null("Case")
-	if case:
-		case.mesh = SolarKit.case_of(state.get("door", false))
-	var panel: Node3D = get_node("Panel")
-	panel.transform = SolarKit.panel_at(spec, state.get("turned", 0.0))
-	panel.visible = item("panel").in
-	_crack = _over(_crack, item("panel").bad.has("cracked"), func() -> Mesh: return SolarKit.shared("cracks", SolarKit._cracks))
-	_dust = _over(_dust, state.has("dirt"), SolarKit.dust)
+	if _come_apart():
+		var case: MeshInstance3D = get_node_or_null("Case")
+		if case:
+			case.mesh = SolarKit.case_of(state.get("door", false))
+		var panel: Node3D = get_node("Panel")
+		panel.transform = SolarKit.panel_at(spec, state.get("turned", 0.0))
+		panel.visible = item("panel").in
+		_crack = _over(_crack, item("panel").bad.has("cracked"), func() -> Mesh: return SolarKit.shared("cracks", SolarKit._cracks))
+		_dust = _over(_dust, state.has("dirt"), SolarKit.dust)
 	if box:
 		box.follow()
 
@@ -215,9 +247,11 @@ func near(yes: bool) -> void:
 	if yes and box == null:
 		box = SolarBox.new(self)
 		add_child(box)
+		follow()
 	elif not yes and box and not box.up():
 		box.queue_free()
 		box = null
+		follow()
 
 
 ## Shows it as it is at this second of the clock. Costs nothing as long as nothing changes.

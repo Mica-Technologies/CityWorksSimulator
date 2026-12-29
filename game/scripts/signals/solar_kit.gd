@@ -48,18 +48,12 @@ static func build(root: Node3D, spec: Dictionary) -> ShaderMaterial:
 		_straps(kit)
 	_heads(kit, lens, spec)
 	var body := MeshInstance3D.new()
-	body.mesh = Hardware.commit(kit)
+	body.name = "Body"
+	var bare := Hardware.commit(kit)
+	body.mesh = whole(bare, spec)
+	body.set_meta("bare", bare)
 	body.visibility_range_end = REACH
 	root.add_child(body)
-	# The box and the panel are the same on every post of a kind, and each can change by itself.
-	if not spec.get("slim", false):
-		show_(root, case_of(false), 200.0).name = "Case"
-	var panel := Node3D.new()
-	panel.name = "Panel"
-	panel.transform = panel_at(spec, 0.0)
-	root.add_child(panel)
-	var thick := POLE if not spec.get("slim", false) else THIN if spec.has("neck") else SLIM
-	show_(panel, shared("panel %s" % thick, _panel.bind(size_of(spec), thick)), REACH)
 	if (spec.heads as Array).is_empty():
 		return null
 	var glass := MeshInstance3D.new()
@@ -69,6 +63,29 @@ static func build(root: Node3D, spec: Dictionary) -> ShaderMaterial:
 	glass.visibility_range_end = 1100.0
 	root.add_child(glass)
 	return glass.material_override
+
+
+## The box and the panel are the same on every post of a kind, and each can change by itself: [mesh, where].
+static func parts(spec: Dictionary) -> Array:
+	var thick := POLE if not spec.get("slim", false) else THIN if spec.has("neck") else SLIM
+	var out := [] if spec.get("slim", false) else [[case_of(false), Transform3D.IDENTITY]]
+	return out + [[shared("panel %s" % thick, _panel.bind(size_of(spec), thick)), panel_at(spec, 0.0)]]
+
+
+## All of a post in one mesh, as it is for everybody who only drives by: one draw for each material, and no more.
+static func whole(body: Mesh, spec: Dictionary) -> ArrayMesh:
+	var by := {}
+	for q: Array in [[body, Transform3D.IDENTITY]] + parts(spec):
+		for i in (q[0] as Mesh).get_surface_count():
+			var m: Material = q[0].surface_get_material(i)
+			if not by.has(m):
+				by[m] = SurfaceTool.new()
+			(by[m] as SurfaceTool).append_from(q[0], i, q[1])
+	var out := ArrayMesh.new()
+	for m: Material in by:
+		(by[m] as SurfaceTool).commit(out)
+		out.surface_set_material(out.get_surface_count() - 1, m)
+	return out
 
 
 static func size_of(spec: Dictionary) -> Vector2:
