@@ -11,6 +11,8 @@ extends Node
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
+## "flash": 1 or 2, the beacons of the school zones at work whatever the light, with their first or second lamp lit, and children among
+## the "walkers".
 ## "strollers": people out along the river, after so many seconds of it.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
@@ -68,6 +70,10 @@ func _ready() -> void:
 		beams.visible = s.get("beams", false)
 		main.sky.hour = s.get("hour", 14.0)
 		main.sky.weather = int(s.get("weather", 0))
+		# A quarter to eight: every school has its children on the way.
+		if s.has("flash"):
+			main.signals.set_clock(475.0 * 60.0)
+			main.school_zones.refresh()
 		main.sky.fog = float(s.get("fog", 0.0))
 		main.sky.settle()
 		cam.fov = s.get("fov", 65.0)
@@ -204,6 +210,7 @@ func _ready() -> void:
 			pd.signals = main.signals
 			pd.world = main.world
 			pd.traffic = main.traffic
+			pd.schools = main.school_zones
 			pd.hour = main.sky.hour
 			pd.raining = main.sky.weather >= SkyDome.RAIN
 			add_child(pd)
@@ -227,6 +234,9 @@ func _ready() -> void:
 			_through(to, s.through == "bike", int(s.get("way", 0)))
 		if s.has("lamps"):
 			_lamps(_signal(s.of), str(s.lamps), s)
+		main.school_zones.set_process(not s.has("flash"))
+		for w: SchoolZones.Way in main.school_zones.ways if s.has("flash") else []:
+			w.post.show_(0.2 if int(s.flash) == 1 else 0.2 + 0.5 / SolarPost.RATE)
 		var gpu := 0.0
 		for i in 60:
 			await get_tree().process_frame
