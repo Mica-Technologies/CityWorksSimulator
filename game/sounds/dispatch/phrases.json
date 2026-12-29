@@ -70,6 +70,7 @@
 	},
 	"desk": {
 		"Police": {
+			"crash_one": ["{unit}, respond to a vehicle crash,"],
 			"crash_angle": ["{unit}, respond to a two car crash,", "{unit}, two cars have collided,"],
 			"crash_rear": ["{unit}, respond to a rear end crash,"],
 			"crash_many": ["{unit}, respond to a crash with several cars,"],
@@ -100,6 +101,7 @@
 			"caller": ["A caller reports a fire inside."],
 			"run": ["{engine}, respond with lights and siren,"],
 			"assist": ["{engine}, respond to a crash and assist police,"],
+			"medic": ["Medic 3, respond to a crash and check the driver,"],
 			"wires": ["{engine}, respond to wires down,"],
 			"train": ["{engine}, respond to a car hit by a train,"],
 			"drill": ["All companies, there is a fire drill,"],
@@ -125,6 +127,8 @@
 			"yellow": ["{signal_unit}, the yellow light is too short,"],
 			"ped": ["{signal_unit}, there is not enough time to cross,"],
 			"turned": ["{signal_unit}, a signal head is facing the wrong way,"],
+			"head": ["{signal_unit}, a signal head is damaged,"],
+			"walk_head": ["{signal_unit}, a walk signal is damaged,"],
 			"no_green": ["{signal_unit}, a side street never gets a green,"],
 			"long_green": ["{signal_unit}, one street gets all the green,"],
 			"one_lane": ["{signal_unit}, one lane never gets a green,"],
@@ -148,6 +152,7 @@
 	"crew": {
 		"Police": {
 			"ack": ["{unit}, copy. En route.", "{unit}, responding."],
+			"scene_one": ["{unit}, on scene. One vehicle."],
 			"scene_two": ["{unit}, on scene. Two cars. The drivers are out and talking."],
 			"scene_many": ["{unit}, on scene. Several cars. The drivers are out and talking."],
 			"scene_pole": ["{unit}, on scene. The signal pole is down. Send city works."],
