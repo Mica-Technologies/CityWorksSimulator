@@ -218,6 +218,8 @@ What has landed since the fourth pre-release.
 - Drivers who go around a crash or a tow truck on the wrong side of the street hardly ever meet somebody head on now, and no
   longer drive into the wreck from a turn lane that hasn't opened yet. Those who come the other way wait far enough back until
   everybody is by
+- A driver who has waited to turn left doesn't set off anymore when the cross street is about to get green, and whoever gets
+  green lets out everybody who is still turning. Now and then the two drove into each other
 - A driver who has waited to turn left no longer runs the red light at the next signal. Nobody changes into a turn lane too
   fast to slow down for the turn, or stays out in the other lane for a second bicycle when somebody is coming
 
