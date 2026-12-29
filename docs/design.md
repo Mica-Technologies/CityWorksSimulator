@@ -144,6 +144,11 @@ hanger (`gather`), which the game sees from their place on the wire (`HeadMounts
 `HeadMounts.around` its middle, which `headAt` in `mutcd.mjs` allows for, and swing slower. `SignalSite.refit` fits careers from when
 such a signal had four poles.
 
+**Frames and hung signs.** At a few of the signals on posts the heads of a corner are on one frame at the top, and those for
+people on another below (`HeadMounts.framed`). They stand round the pole as they do round a hanger. Where turns on red are not
+allowed at a signal on wires, the sign also hangs between two heads of that approach (`HeadMounts.sign_at`), at least 17 ft
+up. Both follow from the map as it is and need no field of their own.
+
 **Drawing a signal again.** After a head is aimed or a part is changed, `Signals.rebuild` makes a new `SiteView` that takes over
 the meshes of every pole and wire that would come out the same (`SiteView._again` compares what they are made from). So what
 the drawing of a pole or a wire depends on has to be among the values bound to its plan.

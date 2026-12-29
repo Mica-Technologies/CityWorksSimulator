@@ -833,8 +833,9 @@ static func side_mount(kit: Dictionary, f: Transform3D, look: Dictionary, r: flo
 
 
 ## What holds a cluster together: a hub over the middle and one below it, and from both a pipe to each head. `frames`: where
-## the heads are, `tall`: from the middle of each to its top and its foot, `up`: the wire above.
-static func cluster(kit: Dictionary, frames: Array, tall: Array, up: Vector3, look: Dictionary) -> void:
+## the heads are, `tall`: from the middle of each to its top and its foot, `up`: the wire above, `r`: half of the
+## pole that goes up through the middle, if there is one.
+static func cluster(kit: Dictionary, frames: Array, tall: Array, up: Vector3, look: Dictionary, r := 0.034) -> void:
 	var key: String = look.body
 	if look.get("age", 0.0) > 0.0:
 		kit[COAT] = [look.age, look.wear]
@@ -842,14 +843,15 @@ static func cluster(kit: Dictionary, frames: Array, tall: Array, up: Vector3, lo
 	var foot := Vector3(up.x, (frames[0] as Transform3D).origin.y, up.z)
 	for s: float in [1.0, -1.0]:
 		var hub := foot + Vector3(0, s * (most + 0.078), 0)
-		tube(kit, key + "+", [hub - Vector3(0, 0.040, 0), hub - Vector3(0, 0.036, 0), hub + Vector3(0, 0.036, 0), hub + Vector3(0, 0.040, 0)], [0.030, 0.046, 0.046, 0.030], 12)
-		tube(kit, key + "-", [hub - Vector3(0, 0.040, 0), hub + Vector3(0, 0.040, 0)], [0.046, 0.046], 6)
+		tube(kit, key + "+", [hub - Vector3(0, 0.040, 0), hub - Vector3(0, 0.036, 0), hub + Vector3(0, 0.036, 0), hub + Vector3(0, 0.040, 0)], [r - 0.004, r + 0.012, r + 0.012, r - 0.004], 12)
+		tube(kit, key + "-", [hub - Vector3(0, 0.040, 0), hub + Vector3(0, 0.040, 0)], [r + 0.012, r + 0.012], 6)
 		for i in frames.size():
 			var end: Vector3 = (frames[i] as Transform3D) * Vector3(0, 0, 0.075)
 			end.y = hub.y
 			bent(kit, key, hub, end, -s * (0.078 + most - float(tall[i])), 0.0235, 0.042, look.get("tee", false))
 	var top := foot + Vector3(0, most + 0.10, 0)
-	tube(kit, key, [top, up], [0.024, 0.024], 8)
+	if up.y > top.y:
+		tube(kit, key, [top, up], [0.024, 0.024], 8)
 	kit.erase(COAT)
 
 

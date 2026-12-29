@@ -23,7 +23,8 @@ What has landed since the fourth pre-release.
   green, so people are out in the crosswalk before anyone turns. Those corners have buttons that speak and NO TURN ON RED signs
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 - **One wire across:** a few small intersections in the Merrimack Valley now have their signals on a single wire from corner to
-  corner, with heads for two streets sharing a hanger
+  corner, with heads for two streets sharing a hanger. Downtown, a few corners carry all their signals on one frame at the top
+  of the post, and where you can't turn on red under a span wire, the sign hangs right between the signals
 - **Down by the river:** the Merrimack has a riverwalk now, with lamps, benches and a railing along the old mill walls, a park
   with a bandstand and a wide stair down to the water, and a wooded gravel trail on the far bank. The river itself has shallows,
   a current, rocks and a stretch of rapids, the lamps shine in it at night, and by day a few people are out for a walk there

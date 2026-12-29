@@ -264,6 +264,8 @@ func _pole(pi: int) -> void:
 			for q: Dictionary in d.heads:
 				has_head = has_head or (q.get("pole", -1) == pi and q.mount == "post")
 			h = 4.35 if has_head else 3.1
+			if HeadMounts.framed(d, pi):
+				h += HeadMounts.RAISED - 0.09
 			if held.any(func(m: Dictionary) -> bool: return m.kind == "top"):
 				h = HeadMounts.TOP
 			r = 0.057
@@ -278,6 +280,11 @@ func _pole(pi: int) -> void:
 	var steel: String = "galv" if _key in ["galv", "alu"] or (p.kind in ["mast", "strain"] and d.style != "ornamental") else _look.arms
 	var hang := {"arms": _look.arms, "tee": _look.tee, "steel": steel, "banded": p.kind in ["mast", "strain"], "age": _look.age, "wear": _look.wear}
 	var bands := {}
+	var framed := HeadMounts.framed(d, pi)
+	if framed:
+		hang.arms = _look.body
+	var frames := []
+	var tall := []
 	for hi in d.heads.size():
 		var q: Dictionary = d.heads[hi]
 		if q.mount == "span" or int(q.pole) != pi:
@@ -292,7 +299,11 @@ func _pole(pi: int) -> void:
 		if q.mount == "post":
 			# Beside the pole, held by two short pipes.
 			frame = HeadMounts.beside(d, q, r)
-			plan.append(Hardware.side_mount.bind(frame, hang, r))
+			if framed:
+				frames.append(frame)
+				tall.append(Hardware.layout(q.type)[0].y + Hardware.SECTION / 2.0)
+			else:
+				plan.append(Hardware.side_mount.bind(frame, hang, r))
 			if hang.banded:
 				for y: float in [HeadMounts.SIGNAL_PIPE, -HeadMounts.SIGNAL_PIPE]:
 					bands[q.y + y - 0.024] = true
@@ -317,6 +328,8 @@ func _pole(pi: int) -> void:
 		lenses += 1
 		head_at[hi] = root.position + frame.origin
 		_head_use(root, hi, frame, fwd)
+	if framed:
+		plan.append(Hardware.cluster.bind(frames, tall, Vector3.ZERO, _look, r))
 	for m: Dictionary in held:
 		var pj: int = m.pj
 		var q: Dictionary = d.peds[pj]
@@ -627,6 +640,10 @@ func _spans() -> void:
 			var slow := 1.0 if group.size() == 1 else 1.8
 			var how := Vector4(bounce, Wind.TIED * bounce, beat, beat) if tied else Vector4(bounce, 1.0 if group.size() == 1 else 0.8, Wind.phase("%d swing %d" % [site.id, hi]), beat)
 			parts.append([plan, lens, [on, DROP if tied else (on.y - site.at.y - 6.0) * slow, how]])
+		for ap: Dictionary in d.approaches:
+			var spot := HeadMounts.sign_at(d, ap)
+			if not spot.is_empty() and spot[0] == wi:
+				_wire_sign(wire.call(spot[1]), Vector3(ap.heading[0], 0, ap.heading[1]), int(ap.leg), tied)
 		if tied and not heads.is_empty():
 			var line: Array[Callable] = []
 			var t0 := Vector3(a.x, site.at.y + 5.25, a.z)
@@ -671,6 +688,30 @@ func _spans() -> void:
 		await _breath()
 		if _kept[part][2]:
 			Wind.watch(_show_lenses(root, _kept[part][2]), heads)
+
+
+## NO TURN ON RED on a bracket under the wire, for whoever drives toward `fwd`.
+func _wire_sign(on: Vector3, fwd: Vector3, leg: int, tied: bool) -> void:
+	var n := Node3D.new()
+	n.name = "Sign%d" % leg
+	var kit := {}
+	var low := HeadMounts.SIGN_UNDER + HeadMounts.SIGN.y
+	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, -0.02, 0)), Vector3(0.04, 0.045, 0.03))
+	for x: float in [-0.15, 0.15]:
+		Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(x, -low / 2.0 - 0.04, -0.012)), Vector3(0.012, low / 2.0 - 0.06, 0.003))
+	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, -0.10, -0.012)), Vector3(0.165, 0.012, 0.004))
+	var mi := MeshInstance3D.new()
+	mi.mesh = Hardware.commit(kit)
+	mi.visibility_range_end = 260.0
+	n.add_child(mi)
+	var face := SignBoard.sign_("R10-11a", HeadMounts.SIGN)
+	face.position.y = -HeadMounts.SIGN_UNDER - HeadMounts.SIGN.y / 2.0
+	n.add_child(face)
+	n.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), on)
+	add_child(n)
+	if Wind.on:
+		face.material_override = SignBoard.hanging()
+		Wind.swing(n, 0.8, site.id * 8 + leg, PackedVector3Array(), Wind.TIED if tied else 0.8)
 
 
 const DROP := 2.0                        # of heads that are tied together, for how long they take to swing

@@ -648,6 +648,20 @@ func _one_wire(list: Array) -> void:
 		s.refit(st)
 		check(st.site.fallen.keys() == [foot] and st.site.turned == {3: 0.4}, "%s: the same pole is down as before, and the same head turned: %s" % [d.name, st.site.fallen])
 		check(range(s.sensors.size()).all(func(i: int) -> bool: return st.site.sensors[i].pole == s.sensors[i].pole), "%s: what sees the cars is on a pole that is there" % d.name)
+	# NO TURN ON RED between two heads, at every signal on wires that has it.
+	var hung := 0
+	for d: Dictionary in list:
+		for ap: Dictionary in d.approaches.filter(func(q: Dictionary) -> bool: return q.get("ntor", false)):
+			var v := SiteView.new(SignalSite.new(d, 0.0))
+			var n := v.find_child("Sign%d" % int(ap.leg), true, false) as Node3D
+			check(n != null, "%s: a sign for those %s" % [d.name, ap.bound])
+			if n:
+				hung += 1
+				check(n.basis.z.dot(Vector3(ap.heading[0], 0, ap.heading[1])) < -0.99, "%s: it faces them" % d.name)
+				var foot: float = n.position.y - HeadMounts.SIGN_UNDER - HeadMounts.SIGN.y - float(d.p[1])
+				check(foot > 17.0 * 0.3048, "%s: it is %.1f ft over the road, and 17 is the least by 2A.15" % [d.name, foot / 0.3048])
+			v.free()
+	print("signs on wires: %d" % hung)
 	print("one wire: %d signals, %d hangers with more than one head" % [few.size(), pairs])
 	check(few.is_empty() or pairs >= few.size() * 2, "heads share hangers on them")
 
@@ -721,6 +735,7 @@ func _mounts() -> void:
 		var sites := {}
 		var wrong := []
 		var least := 99.0
+		var frames := {}
 		for d: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(from)).signals:
 			var s := SignalSite.new(d, 36000.0)
 			var seen := {}
@@ -728,6 +743,8 @@ func _mounts() -> void:
 				var held: Array = HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi))
 				if held != HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi)):
 					wrong.append("%s changes" % d.name)
+				if HeadMounts.framed(d, pi):
+					frames[d.name] = frames.get(d.name, 0) + 1
 				var blocks := []
 				for q: Dictionary in d.heads:
 					if q.mount == "post" and int(q.pole) == pi:
@@ -757,6 +774,7 @@ func _mounts() -> void:
 			for k: String in seen:
 				sites[k] = sites.get(k, 0) + 1
 		print("%s: pedestrian heads %s, signals that have some %s, the lowest %.1f ft up" % [id, of, sites, least])
+		print("%s: signal heads on one frame at the top of a post: %s" % [id, frames])
 		check(wrong.is_empty(), "%s: %d heads hang badly: %s" % [id, wrong.size(), wrong.slice(0, 6)])
 		check(["left", "right", "front", "clamp", "top"].all(func(k: String) -> bool: return sites.get(k, 0) > 10 or (k == "left" and id == "mesaquieta")), "%s has every way to hang one: %s" % [id, sites])
 	check(maps > 0, "there is a map to look at")

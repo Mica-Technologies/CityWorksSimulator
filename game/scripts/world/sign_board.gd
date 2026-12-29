@@ -79,6 +79,17 @@ static func material(lit := false) -> ShaderMaterial:
 	return _mats[lit]
 
 
+static var _hanging: ShaderMaterial
+
+## The same for a sign that hangs from a wire and swings: see Wind.swing.
+static func hanging() -> ShaderMaterial:
+	if _hanging == null:
+		_hanging = material().duplicate()
+		_hanging.shader = load("res://shaders/sign_hung.gdshader")
+		share(_hanging, "face")
+	return _hanging
+
+
 ## Sheeting in the colors of a mesh, with no picture: the bands of a cone or a drum.
 static func sheeting() -> ShaderMaterial:
 	if _sheeting == null:
