@@ -149,6 +149,7 @@ jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
 const DRY = path.join(root, '.tmp', 'dry');
 jobs.push(['dry', ['res://scenes/dry_test.tscn', '--', '--test', '--map=testdry', `--maps=${DRY}`]]);
 jobs.push(['smooth', ['res://scenes/smooth_test.tscn', '--', '--test']]);
+jobs.push(['bike-flow', ['res://scenes/bike_flow_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
 jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
