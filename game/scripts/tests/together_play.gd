@@ -136,6 +136,9 @@ func _look_on() -> void:
 			continue
 		if game.trade == "parking" and _ahead.is_empty() and not SweepDays.on_route(game).is_empty():
 			_go_ahead()
+		if not game._moving and _in_their_way():
+			# Whoever has parked where the other has to go by moves on, as a friend would: to behind them.
+			await game.join_mate(Party.mates.keys()[0])
 		if "lamps on" in heard or "lamps off" in heard:
 			var on := "lamps on" in heard
 			heard.erase("lamps on" if on else "lamps off")
@@ -168,6 +171,13 @@ func _look_on() -> void:
 	if OS.is_process_running(pid):
 		OS.kill(pid)
 	_theirs()
+
+
+## Whether the other drives up to where this one has parked.
+func _in_their_way() -> bool:
+	var m: Mate = Party.mates.values()[0]
+	var to := m.truck_at.affine_inverse() * game.truck.global_position
+	return m.driving and game.player.truck == null and to.z < 0.0 and to.z > -30.0 and absf(to.x) < 2.6 and absf(to.y) < 3.0
 
 
 ## The walk-through makes a call of its own. Here it goes on the list of whoever keeps it, and is taken off that.
@@ -349,6 +359,10 @@ func _other() -> void:
 	GameState.trade = trade
 	await game.begin("new")
 	t.ok(await until(func() -> bool: return Party.mates.size() == 1, 30.0), "the host is seen")
+	for m: Mate in Party.mates.values():
+		var long: float = (m._box.shape as BoxShape3D).size.z
+		var seen_: float = Vehicles.LENGTH.get(m._kind.get_slice(":", 0), long)
+		t.ok(absf(long - seen_) < 0.1, "the host's %s is as long to run into as it looks: %.1f m, %.1f m" % [m._kind, long, seen_])
 	await _lamps()
 	await _whole(trade)
 	Party.say("all done")
