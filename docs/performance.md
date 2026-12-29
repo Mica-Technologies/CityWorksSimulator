@@ -278,7 +278,10 @@ a whole city waits for all of them. So:
 4. When there is a sky, it is drawn with nothing under it, one effect after another.
 5. A camera that sees nothing has the pipelines made while the city is put together, and the view then opens from 10 m to its full depth in small
    steps, as each new distance brings some pipelines that nobody could ask for before.
-6. The first turn of the city and that of the crews are in different pictures, a few squares at a time come in, and physics does not
+6. The engine prepares pipelines for one number of samples only: `msaa_3d` of the project as it starts, whatever the window is set to later. With another number
+   all that work is for nothing, and each pipeline is made in the middle of a picture, in play as well. The project has none, as Low and Medium do.
+   `Graphics.share` writes the number of the chosen preset into `user://start.cfg`, which the engine reads at the next start.
+7. The first turn of the city and that of the crews are in different pictures, a few squares at a time come in, and physics does not
    catch up while the game opens.
 
 The `ready` test goes to the front pages without a window and fails if a material there is not in the folder; it says how to add it. A new

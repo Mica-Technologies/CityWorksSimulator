@@ -136,6 +136,7 @@ func _ready() -> void:
 	if not Party.changed.is_connected(GameState.pace):      # another map opens in the same game
 		Party.changed.connect(GameState.pace)
 	Boot.over()
+	GameState.pace()
 	loading.queue_free()
 	Boot.mark("title")
 	if Boot.marks:

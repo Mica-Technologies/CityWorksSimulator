@@ -255,6 +255,7 @@ func apply() -> void:
 		return
 	if not automated or args.has("marks"):
 		Graphics.window()
+		Graphics.share()
 	Graphics.apply(get_tree().root)
 
 

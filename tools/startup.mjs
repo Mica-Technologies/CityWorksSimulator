@@ -57,6 +57,12 @@ const data = path.resolve(flags.data ?? path.join(root, '.tmp', 'startup', 'one'
 if (flags.cold) fs.rmSync(data, { recursive: true, force: true, maxRetries: 5 });
 const fresh = !fs.existsSync(data);
 fs.mkdirSync(data, { recursive: true });
+// What the game leaves for its next start when a preset is chosen (Graphics.share): here the preset is given, not chosen before.
+const under = { win32: 'Godot/app_userdata', darwin: 'Library/Application Support/Godot/app_userdata' }[process.platform] ?? 'godot/app_userdata', user = path.join(data, under, 'City Works Simulator');
+if (flags.quality && !fs.existsSync(path.join(user, 'start.cfg'))) {
+	fs.mkdirSync(user, { recursive: true });
+	fs.writeFileSync(path.join(user, 'start.cfg'), `[rendering]\n\nanti_aliasing/quality/msaa_3d=${Number(flags.quality) >= 2 ? 2 : 0}\n`);
+}
 const own = { win32: { APPDATA: data, LOCALAPPDATA: data }, darwin: { HOME: data } }[process.platform] ?? { XDG_DATA_HOME: data, XDG_CACHE_HOME: data, XDG_CONFIG_HOME: data };
 
 const began = Date.now(), child = spawn(exe, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...own } });

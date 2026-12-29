@@ -16,6 +16,7 @@ func _ready() -> void:
 	_alone()
 	_look()
 	_threads()
+	_ahead()
 	_frames()
 	print("%d checks, %d failed" % [count, failed])
 	get_tree().quit(1 if failed else 0)
@@ -81,6 +82,18 @@ func _threads() -> void:
 	ok(at[1] > 1 and at[1] <= most, "%d at work at once, %d at most" % [at[1], most])
 	Boot._exit_tree()
 	ok(Boot._free.is_empty() and Boot._held_back == 0, "and the threads are let go at the end")
+
+
+## What the renderer can prepare ahead has to be what the game draws with.
+func _ahead() -> void:
+	var was := GameState.g_aa
+	GameState.g_aa = Graphics.LEVELS.g_aa[1]
+	ok(int(Graphics.samples()) == int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")), "a first start prepares for the preset that it has")
+	GameState.g_aa = was
+	ok(str(ProjectSettings.get_setting("application/config/project_settings_override")) == Graphics.START, "and the engine reads what the game writes for the next")
+	for f in ResourceLoader.list_directory("res://shaders"):
+		if f.get_extension() == "gdshader" and f != "person_skin.gdshader":
+			ok(not FileAccess.get_file_as_string("res://shaders/" + f).contains("SSS_STRENGTH"), f + " needs no second set of every shader")
 
 
 func _frames() -> void:
