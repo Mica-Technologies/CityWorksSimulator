@@ -28,7 +28,7 @@ const SIGNAL_CALLS := {
 	"surge": "dark", "evp_dead": "evp", "evp_stuck": "long_green", "rail_stuck": "no_green", "rail_short": "rail", "monitor": "flash",
 	"contactor": "flash", "splice": "flash", "ground": "dark", "pole": "pole", "flasher": "lamp", "walk_led": "lamp", "walk_half": "lamp", "count_dark": "lamp", "count_wrong": "lamp", "relay_flash": "lamp", "relay_open": "flash", "supply_weak": "flash",
 	"cam_dirty": "long_green", "cam_dead": "long_green", "radar_dead": "long_green", "cam_aim": "no_green", "zones": "no_green",
-	"radar_aim": "no_green", "puck_flat": "one_lane", "fish_dead": "all_long", "puck_hub": "all_long", "bike_min": "timing", "bbs": "service", "head": "service", "walk_head": "service", "relamp": "service", "relamp_all": "service", "borders": "service", "housings": "service", "masts": "service",
+	"radar_aim": "no_green", "puck_flat": "one_lane", "fish_dead": "all_long", "puck_hub": "all_long", "bike_min": "timing", "bbs": "service", "head": "head", "walk_head": "walk_head", "relamp": "service", "relamp_all": "service", "borders": "service", "housings": "service", "masts": "service",
 }
 const CAUSES := ["smoke", "heat", "pull", "flow", "caller"]
 
@@ -100,7 +100,7 @@ func say(msg: Dictionary) -> bool:
 
 # ---------------------------------------------------------------- police
 
-## Cars have met. `how` is "angle", "rear", "pole" or "train", as in Crashes. More that may be known:
+## Cars have met. `how` is "one", "angle", "rear", "pole" or "train", as in Crashes. More that may be known:
 ## {cars: 3, middle: true when they stand in the intersection, wires: true}. Gives the number of the call,
 ## or 0 when the place has no recording.
 func crash(place: String, how: String, more := {}) -> int:
@@ -171,6 +171,13 @@ func engine_run(place: String, why := "run", unit := "") -> int:
 	_say(x, "", [talk.desk("Fire", "copy", {"unit": unit})] + _time(), 0.6)
 	_send(x)
 	return id
+
+
+## An ambulance is sent as well. It has no voice of its own, so nobody answers.
+func medic(place: String) -> void:
+	var x := _exchange("Fire", URGENT, 0)
+	_say(x, "", [talk.desk("Fire", "medic")] + talk.at("Fire", place) + _time())
+	_send(x)
 
 
 ## The engine came to a signal that did not see it. City works hears where.

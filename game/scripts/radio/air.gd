@@ -229,7 +229,7 @@ func _crashes(dt: float) -> void:
 				c.fire = desk.engine_run(e.site.d.name, "wires")
 		if e.came > 0.0 and not c.came:
 			c.came = true
-			desk.on_scene(c.id, "" if e.how == "one" else "pole" if e.pole >= 0 else ("train" if e.how == "train" else ("many" if e.wrecks.size() > 2 else "two")))
+			desk.on_scene(c.id, "one" if e.how == "one" else "pole" if e.pole >= 0 else ("train" if e.how == "train" else ("many" if e.wrecks.size() > 2 else "two")))
 			if e.flashed:
 				desk.update(c.id, "put_flash")
 			elif not e.closed.is_empty():
@@ -241,27 +241,15 @@ func _crashes(dt: float) -> void:
 			_crash.erase(key)
 
 
-## A player has crashed, and three units go at once. There is no recording of a crash with one vehicle in it, nor of an
-## ambulance being sent, so those words are only written.
+## A player has crashed, and three units go at once.
 func _player_crash(c: Dictionary, middle: bool) -> void:
 	var e: Dictionary = c.e
 	var where: String = e.site.d.name
-	if e.how == "one":
-		_write("Police", "Unit 12, respond to a vehicle crash, %s." % where)
-	else:
-		c.id = desk.crash(where, e.how, {"cars": e.wrecks.size() + 1, "middle": middle, "wires": false})
+	c.id = desk.crash(where, e.how, {"cars": e.wrecks.size() + 1, "middle": middle and e.how != "one", "wires": false})
 	if e.units > 1:
 		c.fire = desk.engine_run(where, "assist")
 		if e.how != "one":
-			_write("Fire", "Medic 3, respond to a crash and check the driver, %s." % where)
-
-
-## Words on the air that nobody has recorded.
-func _write(channel: String, text: String) -> void:
-	log.push_front({"t": game.signals.clock, "talkgroup": channel, "who": "Dispatch", "text": text})
-	if radio.on and channel in radio.talkgroups:
-		_caption(channel, "Dispatch", text, 1.0)
-		_fade()
+			desk.medic(where)
 
 
 func _storms() -> void:

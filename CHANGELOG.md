@@ -18,7 +18,8 @@ What has landed since the fourth pre-release.
   A patrol car, an ambulance and a fire engine come right away, with the lights turned green for them. They check on you, look
   over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
-  you get another one
+  you get another one. The dispatcher says every call about it
+  out loud, the ambulance's too. Damaged signal heads and walk signals have calls of their own as well
 - **Cones that fit the street:** the cones around the bucket truck used to land in the same row wherever you parked, even right
   across an intersection. Now they close only what the truck is in the way of, and traffic gets a lane past you in each
   direction where there's room. In the middle of an intersection, only the turns you're blocking are closed. On a narrow street
