@@ -4,7 +4,7 @@ extends Node
 ## "through": "car" or "bike" has one on its way through the junction it looks at.
 ## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
 ## controller says: "R", "Y", "G", "none", or "hand", "walk" and "count" on its pedestrian heads.
-## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it.
+## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
@@ -129,7 +129,8 @@ func _ready() -> void:
 			var q: Dictionary = g.d.heads[int(s.head)]
 			to = main.signals.views[g.id].head_at[int(s.head)]
 			to = (main.signals.views[g.id] as Node3D).to_global(to) + Vector3(0, float(s.get("up", 0.0)), 0)
-			at = to - Vector3(q.h[0], 0.12, q.h[1]) * float(s.get("off", 4.0))
+			var way := Vector3(q.h[0], 0, q.h[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
+			at = to - way * float(s.get("off", 4.0)) + Vector3(0, float(s.get("over", -0.12 * float(s.get("off", 4.0)))), 0)
 		if s.has("ped"):
 			# The same before a pedestrian head, "turn" degrees round it from its face.
 			var g: SignalSite = _signal(s.of)

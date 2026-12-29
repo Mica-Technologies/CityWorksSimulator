@@ -261,30 +261,147 @@ static func layout(type: String) -> Array[Vector2]:
 
 
 ## One signal face in the frame `at`: -Z toward the driver, X to the driver's left.
-## `look`: {body: "black"|"yellow", plate: "border"|"plain"|"none", visor: "tunnel"|"cut"}, and `empty` for one that is
-## drawn without its lenses.
+## `look`: {body: "black"|"yellow", plate: "border"|"plain"|"none", visor: "tunnel"|"cut"}, and if they are not the usual,
+## `case`: how its back is cast (see `_case`), `door` and `shade`: the paint of its doors and of its visors outside, `wear`:
+## whether paint has come off, `steel`: what its bolts are made of, and `empty` for one that is drawn without its lenses.
 static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: String, look: Dictionary, first: int, dots: float) -> void:
 	var spots := layout(type)
 	var body: String = look.body
+	var door: String = look.get("door", body)
+	var shade: String = look.get("shade", body)
+	var steel: String = look.get("steel", door)
+	var worn: float = 1.0 if look.get("wear", false) else 0.0
 	var shapes := SignalSite.sections(type)
 	var arrow := 2.0 if type == "fyaR" else 1.0
+	var h := SECTION / 2.0 - 0.002
 	for i in spots.size():
 		# Drivers see the frame's X reversed.
 		var c := at * Transform3D(Basis.IDENTITY, Vector3(-spots[i].x, spots[i].y, 0))
-		var h := SECTION / 2.0 - 0.002
-		box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.075)), Vector3(h, h, 0.075))
-		box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.008)), Vector3(h - 0.007, h - 0.007, 0.010))
+		_case(kit, body, c, look.get("case", "faceted"), worn, steel)
+		_door(kit, door, c, h - 0.003, worn)
 		_ring(kit, c, body)
 		var col: Color = {"R": RED, "Y": YELLOW, "G": GREEN}[shapes[i][0]]
-		_visor(kit, c, look.visor, body, LENS, null if look.get("empty", false) else lenses, col, first + i)
-		for s: float in [-1.0, 1.0]:
-			box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(h + 0.006, s * 0.10, 0.0)), Vector3(0.008, 0.018, 0.013))
+		_visor(kit, c, look.visor, shade, LENS, null if look.get("empty", false) else lenses, col, first + i)
+		for x: float in [-1.0, 1.0]:
+			for y: float in [-0.10, 0.10]:
+				# The lugs of the hinges and latches, a wing nut on each latch, and the tabs that hold the visor.
+				box(kit, door + "+", c * Transform3D(Basis.IDENTITY, Vector3(x * (h + 0.007), y, 0.0)), Vector3(0.008, 0.014, 0.012))
+				if x > 0.0:
+					box(kit, steel + "+", c * Transform3D(Basis.IDENTITY, Vector3(h + 0.012, y, -0.017)), Vector3(0.003, 0.013, 0.005))
+				box(kit, shade + "+", c * Transform3D(Basis(Vector3.BACK, PI / 4.0), Vector3(x * 0.117, y * 1.17, -0.021)), Vector3(0.010, 0.010, 0.004))
 		_lens(lenses, c, LENS, col, arrow if shapes[i][1] else 0.0, first + i, dots)
 	var plate: String = look.plate
 	if plate != "none":
 		_plate(kit, at, type, body, plate == "border")
 	# Plugs top and bottom where the mounting goes.
-	tube(kit, body, [at * Vector3(0, spots[0].y + SECTION * 0.5, 0.075), at * Vector3(0, spots[0].y + SECTION * 0.5 + 0.03, 0.075)], [0.04, 0.035], 10)
+	for y: float in [1.0, -1.0]:
+		tube(kit, body + "+", [at * Vector3(0, y * (spots[0].y + SECTION * 0.5 - 0.004), 0.075), at * Vector3(0, y * (spots[0].y + SECTION * 0.5 + 0.020), 0.075)], [0.042, 0.037], 10)
+
+
+## The back of one section. "round": it bulges like a ball and draws in to a short neck above and below, as old castings
+## do. "faceted": a flat middle between two broad slanted sides, as nearly all are made now. "grooved": an older one of that
+## shape with upright grooves in the middle. None is deeper than 155 mm, so that the pipe behind it stays clear.
+static func _case(kit: Dictionary, key: String, at: Transform3D, kind: String, worn: float, steel: String) -> void:
+	var h := SECTION / 2.0 - 0.002
+	if kind == "round":
+		box(kit, key, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.014)), Vector3(h, h, 0.014))
+		# How high, how far out, and how much of the paint is gone.
+		_bulge(kit, key + "+", at, [[-h, 0.112, 0.9], [-0.144, 0.112, 0.75], [-0.120, 0.139, 0.36], [-0.064, 0.160, 0.07], [0.0, 0.166, 0.09], [0.064, 0.160, 0.07], [0.120, 0.139, 0.45], [0.144, 0.112, 0.85], [h, 0.112, 0.95]], 9, worn)
+		_bulge(kit, key + "-", at, [[-h, 0.112, 0.9], [-0.115, 0.142, 0.25], [0.0, 0.166, 0.05], [0.115, 0.142, 0.32], [h, 0.112, 0.95]], 5, worn)
+		for x: float in [-0.022, 0.022]:
+			# What runs in runs out here.
+			box(kit, "dull+", at * Transform3D(Basis.IDENTITY, Vector3(x, -h + 0.010, 0.028 + 0.0835)), Vector3(0.010, 0.004, 0.003))
+		return
+	var mid := 0.100
+	var deep := 0.145
+	var out := [Vector2(-h, 0), Vector2(-h, 0.055), Vector2(-mid, deep), Vector2(mid, deep), Vector2(h, 0.055), Vector2(h, 0)]
+	var p := func(q: Vector2, y: float) -> Vector3: return at * Vector3(q.x, y, q.y)
+	for i in 5:
+		if i == 2 and kind == "grooved":
+			continue
+		var w := [0.25 * worn, 0.25 * worn, 0.45 * worn, 0.45 * worn]
+		_skin(kit, key, [p.call(out[i], -h), p.call(out[i + 1], -h), p.call(out[i + 1], h), p.call(out[i], h)], w)
+	for y: float in [-h, h]:
+		for q: Array in [[0, 1, 4, 5], [1, 2, 3, 4]]:
+			var v := q.map(func(k: int) -> Vector3: return p.call(out[k], y))
+			if y < 0.0:
+				v.reverse()
+			_skin(kit, key, v, [0.0, 0.0, 0.0, 0.0])
+	for x: float in [-1.0, 1.0]:
+		var slant := at * Transform3D(Basis(Vector3.UP, x * atan2(deep - 0.055, h - mid)), Vector3(x * (h - 0.012), 0, 0.055 + 0.0155))
+		for y: float in [-0.13, 0.13]:
+			box(kit, steel + "+", slant * Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), Vector3(0.004, 0.004, 0.003))
+	if kind != "grooved":
+		return
+	_grooves(kit, key + "+", at, mid, deep, h, worn)
+	_skin(kit, key + "-", [p.call(out[2], -h), p.call(out[3], -h), p.call(out[3], h), p.call(out[2], h)], [0.2 * worn, 0.2 * worn, 0.2 * worn, 0.2 * worn])
+
+
+## The middle of a grooved back: four grooves that end short of the seams.
+static func _grooves(kit: Dictionary, key: String, at: Transform3D, mid: float, deep: float, h: float, worn: float) -> void:
+	var y := 0.128
+	var w := [0.15 * worn, 0.15 * worn, 0.15 * worn, 0.15 * worn]
+	var face := func(x0: float, z0: float, x1: float, z1: float, a: float, b: float) -> void:
+		_skin(kit, key, [at * Vector3(x0, a, z0), at * Vector3(x1, a, z1), at * Vector3(x1, b, z1), at * Vector3(x0, b, z0)], w)
+	face.call(-mid, deep, mid, deep, -h, -y)
+	face.call(-mid, deep, mid, deep, y, h)
+	var x := -mid
+	for i in 4:
+		var l := -0.066 + i * 0.044 - 0.011
+		var r := l + 0.022
+		var low := deep - 0.008
+		face.call(x, deep, l, deep, -y, y)
+		face.call(l, deep, l + 0.004, low, -y, y)
+		face.call(l + 0.004, low, r - 0.004, low, -y, y)
+		face.call(r - 0.004, low, r, deep, -y, y)
+		for s: float in [-1.0, 1.0]:
+			var v := [at * Vector3(l, s * y, deep), at * Vector3(l + 0.004, s * y, low), at * Vector3(r - 0.004, s * y, low), at * Vector3(r, s * y, deep)]
+			if s < 0.0:
+				v.reverse()
+			_skin(kit, key, v, w)
+		x = r
+	face.call(x, deep, mid, deep, -y, y)
+
+
+## Half a turned shape behind a section, through `rows` of [how high, how far out, how worn], `n` faces round.
+static func _bulge(kit: Dictionary, key: String, at: Transform3D, rows: Array, n: int, worn: float) -> void:
+	var p := func(row: Array, k: int) -> Vector3:
+		var a := PI * k / n
+		return at * Vector3(-cos(a) * row[1], row[0], 0.028 + sin(a) * row[1] * 0.765)
+	for j in rows.size() - 1:
+		var a: Array = rows[j]
+		var b: Array = rows[j + 1]
+		# The neck is cast straight, with an edge where the ball begins.
+		var group := 2 if a[1] == b[1] else 1
+		for k in n:
+			_skin(kit, key, [p.call(a, k), p.call(a, k + 1), p.call(b, k + 1), p.call(b, k)], [a[2] * worn, a[2] * worn, b[2] * worn, b[2] * worn], group)
+	for e: Array in [rows[0], rows[-1]]:
+		for k in range(1, n):
+			var v := [p.call(e, 0), p.call(e, k), p.call(e, k + 1), p.call(e, 0)]
+			if e[0] < 0.0:
+				v.reverse()
+			_skin(kit, key, v, [0.7 * worn, 0.7 * worn, 0.7 * worn, 0.7 * worn])
+
+
+## The door of a section: a flat frame before it. Its paint goes along the edges first.
+static func _door(kit: Dictionary, key: String, at: Transform3D, h: float, worn: float) -> void:
+	var v := [Vector2(-h, -h), Vector2(h, -h), Vector2(h, h), Vector2(-h, h)]
+	var p := func(k: int, z: float) -> Vector3: return at * Vector3(v[k % 4].x, v[k % 4].y, z)
+	_skin(kit, key, [p.call(3, -0.018), p.call(2, -0.018), p.call(1, -0.018), p.call(0, -0.018)], [0.0, 0.0, 0.0, 0.0])
+	for k in 4:
+		_skin(kit, key, [p.call(k, -0.018), p.call(k + 1, -0.018), p.call(k + 1, 0.001), p.call(k, 0.001)], [0.5 * worn, 0.5 * worn, 0.65 * worn, 0.65 * worn])
+
+
+## Four corners, counter-clockwise from outside, and how much of the paint is gone at each, which housing.gdshader reads.
+static func _skin(kit: Dictionary, key: String, v: Array, worn: Array, smooth := -1) -> void:
+	var st := Vehicles._st(kit, key)
+	for t: Array in [[0, 2, 1], [0, 3, 2]]:
+		if ((v[t[1]] - v[t[0]]) as Vector3).cross(v[t[2]] - v[t[0]]).length_squared() < 1.0e-17:
+			continue
+		for k: int in t:
+			st.set_smooth_group(smooth)
+			st.set_color(Color(1.0, 1.0 - worn[k], 1.0))
+			st.add_vertex(v[k])
 
 
 static func _lens(st: SurfaceTool, at: Transform3D, r: float, col: Color, shape: float, n: int, dots: float) -> void:
@@ -328,7 +445,7 @@ static func _ring(kit: Dictionary, at: Transform3D, _body: String, lens := LENS)
 ## there are any, so that the lamp can colour it.
 static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String, lens := LENS, lenses: SurfaceTool = null, col := Color.BLACK, lamp := 0) -> void:
 	var n := 22
-	var span := deg_to_rad(300.0 if kind == "tunnel" else 250.0)
+	var span := deg_to_rad(326.0 if kind == "tunnel" else 250.0)
 	var tilt := tan(deg_to_rad(7.0))
 	for i in n:
 		var ps: Array[Vector3] = []
@@ -337,7 +454,8 @@ static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String,
 			var f := float(k) / n
 			var a := PI / 2.0 + span * (f - 0.5)
 			var high := clampf(sin(a) * 0.5 + 0.5, 0.0, 1.0)
-			var l := (0.25 if kind == "tunnel" else 0.07 + 0.17 * smoothstep(0.15, 0.85, high)) * lens / LENS
+			# A tunnel is cut away along its foot, in a curve that runs back to the door.
+			var l := (lerpf(0.03, 0.25, smoothstep(0.0, 0.11, minf(f, 1.0 - f))) if kind == "tunnel" else 0.07 + 0.17 * smoothstep(0.15, 0.85, high)) * lens / LENS
 			var r := lens + 0.011
 			ps.append(at * Vector3(cos(a) * r, sin(a) * r, -0.022))
 			ps.append(at * Vector3(cos(a) * r, sin(a) * r - l * tilt, -0.022 - l))
@@ -354,7 +472,7 @@ static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String,
 				lenses.set_normal((at.basis * Vector3(-cos(a), -sin(a), 0)).normalized())
 				lenses.add_vertex(ps[k])
 		Vehicles.quad(kit, body, qs[2], qs[3], qs[1], qs[0], 1)
-		Vehicles.quad(kit, body, ps[1], qs[1], qs[3], ps[3])
+		Vehicles.quad(kit, body + "+", ps[1], qs[1], qs[3], ps[3])
 
 
 ## The backplate: a thin dull sheet with round corners, a rectangle or the stepped outline of a doghouse, with pairs of
@@ -556,20 +674,53 @@ static func ped_mount(kit: Dictionary, m: Dictionary, look: Dictionary, r: float
 			tube(kit, key + "+", [c + way * (side - 0.018) + level.x * 0.056 + Vector3(0, s * 0.10 - 0.02, 0), c + way * (side - 0.018) + level.x * 0.056 + Vector3(0, s * 0.10 + 0.02, 0)], [0.009, 0.009], 6)
 			tube(kit, look.steel + "+", [c + way * (side - 0.018) - level.x * 0.054 + Vector3(0, s * 0.10 - 0.026, 0), c + way * (side - 0.018) - level.x * 0.054 + Vector3(0, s * 0.10 + 0.026, 0)], [0.006, 0.006], 5)
 		return
+	_pipes(kit, to, HeadMounts.PIPE, look, r)
+
+
+## The two pipes from a pole to a head, `up` over and under `to`, which is on the axis that they turn into.
+static func _pipes(kit: Dictionary, to: Vector3, up: float, look: Dictionary, r: float, plate := 0.062) -> void:
+	var key: String = look.arms
+	var way := (to * Vector3(1, 0, 1)).normalized()
+	var out := (to * Vector3(1, 0, 1)).length()
+	var level := Basis.looking_at(-way, Vector3.UP)
 	var inside := r * 0.8
 	for s: float in [1.0, -1.0]:
-		var y := to.y + s * HeadMounts.PIPE
+		var y := to.y + s * up
 		var hub := Vector3(0, y, 0) + way * r
 		var end := Vector3(0, y, 0) + way * out
-		box(kit, key + "+", Transform3D(level, hub), Vector3(0.036, 0.062, 0.016))
+		box(kit, key + "+", Transform3D(level, hub), Vector3(0.036, plate, 0.016))
 		tube(kit, key + "+", [hub, hub + way * 0.030, hub + way * 0.044, hub + way * 0.046], [0.038, 0.036, 0.032, 0.026], 10)
-		for b: float in [-0.046, 0.046]:
+		for b: float in [0.016 - plate, plate - 0.016]:
 			if look.banded:
 				box(kit, look.steel + "+", Transform3D(level, hub + way * 0.0165 + Vector3(0, b, 0)), Vector3(0.0365, 0.007, 0.001))
 			else:
 				tube(kit, look.steel + "+", [hub + way * 0.014 + Vector3(0, b, 0), hub + way * 0.026 + Vector3(0, b, 0)], [0.010, 0.010], 6)
 		bent(kit, key + "+", hub + way * 0.04, end, s * -0.056, 0.0235, 0.042, look.tee)
 		tube(kit, key + "-", [Vector3(0, y, 0) + way * inside, end - way * 0.012, end - Vector3(0, s * 0.056, 0)], [0.026, 0.026, 0.026], 4, way.cross(Vector3.UP))
+
+
+## What holds a signal head beside its pole, in the frame `f` of the head: a pipe over it and one under it.
+static func side_mount(kit: Dictionary, f: Transform3D, look: Dictionary, r: float) -> void:
+	_pipes(kit, f * Vector3(0, 0, 0.075), HeadMounts.SIGNAL_PIPE, look, r, 0.040)
+
+
+## What holds a head before an arm: an upright pipe clamped to it, and from its ends a flat bar over the head and one under
+## it. `on`: the middle of the arm there, `thick` its half width, `along` its direction.
+static func hanger(kit: Dictionary, key: String, frame: Transform3D, on: Vector3, thick: float, along: Vector3, top: float, bottom: float) -> void:
+	var z := clampf(0.30 - thick - 0.028, 0.180, 0.215)
+	var back := frame * Vector3(0, 0, z)
+	tube(kit, key, [back + Vector3(0, top + 0.05, 0), back + Vector3(0, bottom - 0.05, 0)], [0.021, 0.021], 8)
+	for y: float in [top, bottom]:
+		box(kit, key, frame * Transform3D(Basis.IDENTITY, Vector3(0, y, (0.055 + z) / 2.0)), Vector3(0.019, 0.006, (z - 0.055) / 2.0))
+		box(kit, key + "+", frame * Transform3D(Basis.IDENTITY, Vector3(0, y, z)), Vector3(0.030, 0.020, 0.028))
+		tube(kit, key + "+", [frame * Vector3(0, y - signf(y) * 0.010, 0.075), frame * Vector3(0, y + signf(y) * 0.016, 0.075)], [0.017, 0.017], 6)
+	# The casting between them, and its band round the arm.
+	var deep := maxf(0.30 - thick - z, 0.0) / 2.0 + 0.030
+	box(kit, key, frame * Transform3D(Basis.IDENTITY, Vector3(0, on.y - frame.origin.y, z - 0.006 + deep)), Vector3(0.046, 0.058, deep))
+	tube(kit, key + "+", [on - along * 0.020, on + along * 0.020], [thick + 0.005, thick + 0.005], 14)
+	# The cable comes out of the arm and hangs in a loop before it goes in at the top of the head.
+	var s := frame.basis.x * 0.10
+	tube(kit, "cable", [on + s, on + s - Vector3(0, thick + 0.05, 0) - frame.basis.z * 0.03, back + s * 0.9 + Vector3(0, 0.02, 0), back + s * 0.7 + Vector3(0, top * 0.55, 0), frame * Vector3(0.03, top - 0.04, 0.12)], [0.008, 0.008, 0.008, 0.008, 0.008], 5)
 
 
 ## A pipe that runs level from `from` to over `end` and turns there, `turn` metres up or down, in an elbow with a collar
@@ -655,6 +806,11 @@ static func arm(kit: Dictionary, key: String, dir: Vector3, length: float, y: fl
 		box(kit, key, frame * Transform3D(Basis.IDENTITY, Vector3(0, 0, -pole_r * 0.55)), Vector3(0.15, 0.17, pole_r * 0.55))
 		for s: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			tube(kit, "galv", [frame * Vector3(s.x * 0.16, s.y * 0.16, -pole_r - 0.01), frame * Vector3(s.x * 0.16, s.y * 0.16, -pole_r - 0.10)], [0.02, 0.02], 6)
+
+
+## Half as thick as an arm is `u` metres out, as `arm` and `swept_arm` draw it.
+static func arm_thick(swept: bool, u: float, length: float) -> float:
+	return lerpf(0.09 if swept else clampf(0.055 + length * 0.0062, 0.08, 0.15), 0.05 if swept else 0.055, clampf(u / length, 0.0, 1.0))
 
 
 ## The curved arm of a town-centre signal: up at forty-odd degrees, then nearly level at `y`.

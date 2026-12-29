@@ -35,6 +35,7 @@ func _ready() -> void:
 		_desks()
 		_lights()
 		_walk_heads()
+		_heads()
 		_mounts()
 		_limb()
 		await _walls()
@@ -271,6 +272,48 @@ func _walk_heads() -> void:
 	kept.convert(Image.FORMAT_RGB8)
 	check(kept.get_data() == WalkSymbols.picture().get_data(), "the picture of the hand and the walking person is that of their outlines")
 	check(of.size() == 3 and of.crate > 80 and of.crate < 250 and of.bare > 300 and of.hood > 300, "a lattice on the fewest: %s" % of)
+
+
+## A signal head in every style: whole faces, not too many, none farther back than the pipe behind it leaves room for, and
+## no draw beyond the paints it has. And at the signals of the maps: each keeps its style, and every style is there.
+func _heads() -> void:
+	for case: String in ["round", "faceted", "grooved"]:
+		for type: String in ["ball3", "fya4", "doghouse"]:
+			for door: String in ["yellow", "dull"]:
+				var kit := {}
+				var lens := SurfaceTool.new()
+				lens.begin(Mesh.PRIMITIVE_TRIANGLES)
+				lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+				Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": "yellow", "plate": "plain", "visor": "tunnel", "case": case, "door": door, "wear": true}, 0, 0.0)
+				var what := "%s %s head, %s doors" % [case, type, door]
+				check(kit.keys().all(func(k: String) -> bool: return k.trim_suffix("+").trim_suffix("-") in ["yellow", "dull"]), "%s: only its paints: %s" % [what, kit.keys()])
+				var n := _sizes(kit)
+				var each := Hardware.layout(type).size()
+				if door == "yellow":
+					print("signal head, %s %s: %d triangles, %d from farther off" % [case, type, n.x, n.y])
+				check(n.x < 560 * each and n.y < 240 * each, "%s: %s triangles" % [what, n])
+				check(Hardware.commit(kit).get_surface_count() == 2, "%s: its small parts are no draws of their own" % what)
+				var b := Hardware.commit({"yellow": kit["yellow"]}).get_aabb()
+				check(b.end.z < 0.157, "%s: it leaves room for the pipe behind it, not %.3f deep" % [what, b.end.z])
+				for tail: String in ["", "+", "-"]:
+					if kit.has("yellow" + tail):
+						var m := Hardware.commit({"yellow": kit["yellow" + tail]})
+						sound(what + " " + tail, m, true)
+						check(m.get_aabb().end.z < 0.157, "%s: no part of it is farther back" % what)
+	for id: String in DirAccess.get_directories_at("res://maps"):
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		var of := {"round": 0, "faceted": 0, "grooved": 0, "black doors": 0, "worn": 0}
+		var list: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals
+		for i in list.size():
+			var look := SiteView.casing(i, list[i])
+			check(look == SiteView.casing(i, list[i]), "signal %d keeps its heads" % i)
+			of[look.case] += 1
+			of["black doors"] += 1 if look.has("door") else 0
+			of["worn"] += 1 if look.wear else 0
+		print("%s: backs of signal heads %s of %d signals" % [id, of, list.size()])
+		check(of.round > 8 and of.grooved > 8 and of.faceted > of.grooved, "%s has every kind: %s" % [id, of])
 
 
 ## How many triangles a kit has near by, and from farther off.

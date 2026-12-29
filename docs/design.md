@@ -93,6 +93,13 @@ street lamps through `softened` in `soft_sun.gdshaderinc`, or they bloom. A cabi
 mirrors the sky softly in upright streaks on every setting) or painted, as `Cabinet3D.skin_of` says.
 `tools/signal_views.json` has the pictures for all of it.
 
+**Signal heads.** `SiteView.casing` says how the backs of a signal's heads are cast, by its age, its paint and its number:
+"round" (a ball behind each section), "grooved" or "faceted"; and whether its doors or visors have another paint than the
+body and whether some of it has flaked off. All the heads of a signal are alike. `Hardware._case` draws the backs, none
+deeper than 155 mm: the pipe that holds a head before its arm (`Hardware.hanger`) stands right behind it. A piece of the
+shop asks for one in its seventh word: `head:ball3:black:none:cut::grooved`. The flakes are in `housing.gdshader`, by the
+green of the corners' color.
+
 **Pedestrian heads.** `HeadMounts` says what each hangs on: left or right of its pole between two pipes, before it, in a
 clamp along its side, or on top of a pedestal. All the heads of a signal hang alike, by its number; where one would be in
 the way of another head or its pipes it takes the nearest place that is free. On the hardware of the Southwest none hangs to

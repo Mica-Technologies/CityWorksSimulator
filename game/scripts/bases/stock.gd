@@ -311,7 +311,7 @@ static func _head(k: StockKit, a: PackedStringArray) -> void:
 	var lens := SurfaceTool.new()
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 	lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": word(a, 2, "black"), "plate": word(a, 3, "border"), "visor": word(a, 4, "tunnel"), "empty": true}, 0, 0.0)
+	Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": word(a, 2, "black"), "plate": word(a, 3, "border"), "visor": word(a, 4, "tunnel"), "case": word(a, 6, "faceted"), "empty": true}, 0, 0.0)
 	k.take(kit)
 	if word(a, 5, "") == "lit":
 		return
@@ -357,7 +357,7 @@ static func _head_rack(k: StockKit, a: PackedStringArray) -> void:
 		k.box("ply", v3(-h + 0.03, y, -0.44), v3(h - 0.03, y + 0.018, 0.44), 0.002)
 	k.rod("galv", v3(-h, 2.30, 0), v3(h, 2.30, 0), 0.03, 10)
 	# Hanging: complete faces, by turns to one side and the other.
-	var types := ["head:ball3:black:none:tunnel", "head:ball3:yellow:none:cut", "head:arrow3:black:none:tunnel", "head:ball3:black:none:cut", "head:fyaL:black:none:tunnel"]
+	var types := ["head:ball3:black:none:tunnel", "head:ball3:yellow:none:cut::round", "head:arrow3:black:none:tunnel", "head:ball3:black:none:cut::grooved", "head:fyaL:black:none:tunnel"]
 	var m := int((w - 0.4) / 0.55)
 	for i in m:
 		var x := -h + 0.42 + (w - 0.84) * i / maxf(m - 1, 1.0)
