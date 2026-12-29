@@ -94,13 +94,16 @@ static func rightward(d: Dictionary, pj: int) -> bool:
 	return (-looks(d, pj)).cross(Vector3.UP).dot(Vector3(d.peds[pj].face[0], 0, d.peds[pj].face[1])) > 0.0
 
 
-## The sign of a button, by its number in the manual. Every head here counts down, so the one that explains the signs is
-## the one with a countdown on it. Two are none of the manual's: the "plaque" is older than the signs of today, and "wave"
-## is an R10-3 that says what a button without a push takes.
+## The sign of a button, by its number in the manual (2B.58). Older ones say what to push for: R10-3a in words, R10-3 with a symbol.
+## Newer ones explain the signal, and for that every head here counts down: R10-3e. The one for a head that does not is R10-3b.
 static func sign_of(b: Dictionary) -> String:
-	if b.touchless:
-		return "wave"
 	match b.kind:
-		"cast": return "plaque"
-		"large", "slab": return "R10-3e"
-	return "R10-3"
+		"cast": return "R10-3a"
+		"dome", "flat": return "R10-3"
+	return "R10-3e"
+
+
+## How weathered the button and its sign are, from 0 to 1: by the age of the signal, or less where it was put in since.
+static func age(id: int, d: Dictionary, pj: int, b: Dictionary) -> float:
+	var of := Housings.weather(id, d) / 35.0 * (0.4 if b.kind in SPEAKS else 1.0)
+	return clampf(of + (hash("%d %d worn" % [id, pj]) % 100) / 100.0 * 0.3 - 0.15, 0.0, 1.0)

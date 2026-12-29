@@ -41,12 +41,14 @@ static func setup() -> void:
 	_m.wire = _shader("wire")
 	_m.sign = _shader("sign")
 	_m.sign.set_shader_parameter("pictured", true)
-	_m.sign.set_shader_parameter("face", _stop_sign())
+	var stop := SignBoard.cell("R1-1")
+	_m.sign.set_shader_parameter("cell", Vector4(stop.position.x, stop.position.y, stop.size.x, stop.size.y))
+	_m.board = SignBoard.material()
+	_m.board_lit = SignBoard.material(true)
+	SignBoard.dress()
 	# Its picture comes with the map: see parking_signs.
-	var p := StandardMaterial3D.new()
-	p.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	p.roughness = 0.5
-	_m.parking = p
+	_m.parking = _shader("sign")
+	_m.parking.set_shader_parameter("papered", true)
 
 
 ## The faces of a map's parking signs, one picture for all of them. A map without parking has none.
@@ -55,7 +57,7 @@ static func parking_signs(dir: String) -> void:
 	var im := Image.load_from_file(file) if FileAccess.file_exists(file) else null
 	if im:
 		im.generate_mipmaps()
-	(_m.parking as StandardMaterial3D).albedo_texture = ImageTexture.create_from_image(im) if im else null
+	_m.parking.set_shader_parameter("face", ImageTexture.create_from_image(im) if im else null)
 
 
 ## The ground and the houses as they are where the map is. For every map that is opened: the materials are the same ones.
@@ -180,14 +182,6 @@ static func _leaves(pine: bool) -> ImageTexture:
 							im.set_pixelv(i, Color(v, v, v, 1.0))
 	im.generate_mipmaps()
 	# Mipmaps thin a cut-out away: keep the same share of it covered at every size.
-	return ImageTexture.create_from_image(im)
-
-
-static func _stop_sign() -> ImageTexture:
-	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" fill="#f4f4f0"/><path d="M80 14h96l66 66v96l-66 66H80l-66-66V80z" fill="#b01217"/><g fill="none" stroke="#f6f6f2" stroke-width="13"><path d="M81 103c-4-8-10-11-17-11-9 0-16 5-16 14 0 20 35 12 35 34 0 10-8 17-19 17-9 0-16-4-20-12"/><path d="M92 97h42M113 97v66"/><rect x="142" y="97" width="28" height="60" rx="12"/><path d="M188 163V98h13c10 0 16 6 16 15s-6 16-16 16h-13"/></g></svg>'
-	var im := Image.new()
-	im.load_svg_from_string(svg, 1.0)
-	im.generate_mipmaps()
 	return ImageTexture.create_from_image(im)
 
 

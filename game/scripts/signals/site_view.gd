@@ -312,7 +312,7 @@ func _pole(pi: int, dots: float) -> void:
 			# It stands square to the crosswalk, for whoever waits there, and its arrow points across.
 			var out := PushButtons.looks(d, pj)
 			var kind := site.button(pj)
-			var mesh := ButtonArt.hang(root, kind, PushButtons.rightward(d, pj), out, r)
+			var mesh := ButtonArt.hang(root, kind, PushButtons.rightward(d, pj), out, r, PushButtons.age(site.id, d, pj, kind))
 			_pilots.append([mesh, int(q.phase), pj, false])
 			var b := Transform3D(Basis.looking_at(out, Vector3.UP), Vector3(0, kind.up, 0) + out * r)
 			button_at[pj] = root.position + b.origin
@@ -479,28 +479,29 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 	if "evp" in p.extras:
 		plan.append(Hardware.evp.bind(top.call(a.len * 0.8)))
 		_evp_use(root, int(a.phase), top.call(a.len * 0.8))
-	# The street name, between the pole and the first head.
-	if a.get("street", "") != "":
-		var nearest := 99.0
-		for q: Dictionary in d.heads:
-			if q.mount == "arm" and int(q.pole) == d.poles.find(p) and p.arms.find(a) == int(q.arm):
-				nearest = minf(nearest, q.u)
-		var room := nearest - 0.55
-		if d.style == "west":
-			if room > 1.5:
-				var s := Node3D.new()
-				var w := SignArt.lit_blade(s, a.street)
-				var k := minf(1.0, (room - 0.5) / w)
-				s.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP).scaled(Vector3.ONE * k), dir * (0.45 + w * k / 2.0) + Vector3(0, a.y - 0.40 * k, 0) - fwd * 0.05)
-				root.add_child(s)
-		elif room > 1.4:
-			var s := Node3D.new()
-			var w := SignArt.blade(s, a.street, 0.40, 0.20)
-			var k := minf(1.0, (room - 0.5) / w)
-			var u := 0.45 + w * k / 2.0
-			var y: float = Hardware.swept_y(u, a.len, a.y) if d.style == "ornamental" else a.y
-			s.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP).scaled(Vector3.ONE * k), dir * u + Vector3(0, y - 0.02, 0) - fwd * 0.17)
-			root.add_child(s)
+	# The street name, on the arm or on the pole: tools/world/names.mjs says where and how large.
+	# A map from before that has it on the pole. One that says null wants none: the street is a ramp.
+	var q: Dictionary = {}
+	if a.has("sign"):
+		q = a.sign if a.sign else {}
+	elif a.get("street", "") and a == p.arms[0]:
+		q = SignArt.spec(a.street, 6)
+		q.merge({"u": -q.w / 2.0 - 0.2, "y": 5.35, "post": 1})
+	if q:
+		var s := Node3D.new()
+		var before := 0.17
+		if d.style == "west" and not q.has("post"):
+			SignArt.lit_plate(s, q)
+			before = 0.05
+		else:
+			SignArt.name_plate(s, q)
+			if q.has("post"):
+				before = 0.0
+				# A flat bar from the pole along the top and the bottom of the plate.
+				for y: float in [-1.0, 1.0]:
+					plan.append(Hardware.box.bind("galv", Transform3D(Basis.looking_at(fwd, Vector3.UP), dir * float(q.u) * 0.5 + Vector3(0, float(q.y) + y * 0.13, 0)), Vector3(absf(q.u) * 0.5, 0.012, 0.006)))
+		s.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), dir * float(q.u) + Vector3(0, float(q.y), 0) - fwd * before)
+		root.add_child(s)
 
 
 func _spans(dots: float) -> void:

@@ -34,7 +34,9 @@ import * as buses from './transit.mjs';
 import { Spill } from './spill.mjs';
 import { writeRegions } from './regions.mjs';
 import * as signing from './signs.mjs';
+import { sight, girth, round, post, slab, check as hidden } from './sight.mjs';
 import * as parking from './parking.mjs';
+import * as names from './names.mjs';
 import { line } from './line.mjs';
 import { drawMedians, across } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
@@ -783,6 +785,9 @@ const clear = (p, r = 1.1) => { for (const s of chunkAt(p).sigs || []) if (dist(
 for (const s of signals) for (const q of [...s.poles.map((p) => p.p), s.cabinet.p]) (chunkAt([q[0], q[2]]).sigs ||= []).push([q[0], q[2]]);
 const guarded = [...crossings, ...spurs.flatMap((t) => t.crossings)];
 const signs = signing.plan({ net, crossings: guarded, waters: waters ? waters.list.flatMap((w) => w.crossings) : [], roadY, isBridge, KERB, log, taken: (p, r) => !clear(p, r), keep: (p) => { (chunkAt(p).sigs ||= []).push(p); mark(p, 1); } });
+// And nothing is put up in front of one: see sight.mjs.
+const view = sight({ net, roadY, stop: signing.AHEAD });
+for (const q of signs) view.watch(q);
 
 // -------------------------------------------------------------- pavement, kerbs and sidewalks
 const tone = (e) => [e.age, 0];
@@ -1210,9 +1215,10 @@ log('bicycles: ' + Object.entries(bikes.build(bikeCtx)).map(([k, v]) => `${k} ${
 put_by();
 {
 	// The signs, the lines and the lettering beside and on the streets, held to the MUTCD like the signals.
-	const hung = [], KIND = { stop: 'bus', buslane: 'R3-11', busend: 'R3-12c' }, SIGN = { NTOR: 'R10-11', XBIKE: 'R3-7bP' };
+	const hung = [], KIND = { stop: 'bus', buslane: 'R3-11', busend: 'R3-12g' }, SIGN = { NTOR: 'R10-11', XBIKE: 'R3-7bP' };
 	for (const c of chunks.values()) for (const l of c.labels) {
 		const code = l.k === 'bike' ? SIGN[l.t] || l.t : KIND[l.k], z = signing.SIGNS[code];
+		if (z && l.k !== 'stop') view.watch({ code, p: [l.p[0], l.p[2]], f: l.f, y: l.p[1], up: 0, w: z.w, h: z.h, where: `${code} at ${Math.round(l.p[0])}, ${Math.round(l.p[2])}` });
 		if (z) hung.push({ code, up: l.p[1] - roadY([l.p[0], l.p[2]]) - KERB, w: z.w, h: z.h, under: code === 'R3-7bP', p: [l.p[0], l.p[2]], f: l.f, where: `${code} at ${Math.round(l.p[0])}, ${Math.round(l.p[2])}` });
 	}
 	const found = signing.check({ net, crossings: guarded, waters: waters ? waters.list.flatMap((w) => w.crossings) : [], signs, unmarked, pack: net.pack, hung, words: transit?.words, busLanes: transit?.laneSigns }), count = {}, shown = {};
@@ -1246,23 +1252,29 @@ for (const e of net.edges) {
 	const foot = (s, side) => (e.rural ? 1.6 : 0.6), facing = (s, side) => mul(right(e.path.dir(s)), -side);
 	const free = (s, side, r) => !(e.rail && Math.abs(s - e.rail.s) < 9 + r) && !(e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + r) && !isBridge(e.path.at(s)) && !(e.over || []).some((t) => Math.abs(t - s) < 3 + r);
 	const topY = (p) => roadY(p) + (e.rural ? 0 : KERB);
+	/** Where a pole goes that would stand at `s`: a little along the street if it hid a sign there. */
+	const beside = (s, side, o, ok, far = 6) => { const at = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((t) => t * 1.5 <= far).flatMap((t) => [s + t * 1.5, s - t * 1.5]).filter((q) => q >= a - 0.01 && q <= b + 0.01); return at.find((q) => ok(q) && !view.hides(post('pole', spot(q, side, o), topY(spot(q, side, o)), 0.15))) ?? null; };
 	if (town) {
-		for (const side of [1, -1]) for (let s = a + (side > 0 ? 2 : 14); s < b; s += 26) if (clear(spot(s, side, 0.6), 2.5)) { put('light_acorn', spot(s, side, 0.6), topY(spot(s, side, 0.6)), facing(s, side)); lamps.push({ t: 'acorn', p: spot(s, side, 0.6), y: topY(spot(s, side, 0.6)), f: facing(s, side), e: e.id, reach: 0, up: 3.5 }); }
+		for (const side of [1, -1]) for (let from = a + (side > 0 ? 2 : 14); from < b; from += 26) { const s = beside(from, side, 0.6, (q) => clear(spot(q, side, 0.6), 2.5)); if (s === null) continue; put('light_acorn', spot(s, side, 0.6), topY(spot(s, side, 0.6)), facing(s, side)); lamps.push({ t: 'acorn', p: spot(s, side, 0.6), y: topY(spot(s, side, 0.6)), f: facing(s, side), e: e.id, reach: 0, up: 3.5 }); }
 		for (const side of [1, -1]) for (let s = a + 9; s < b; s += 21) if (e.sec.walk >= 3 && R() < 0.6 && clear(spot(s, side, 0.8), 3)) tree(spot(s, side, 0.85), trees.town, topY(spot(s, side, 0.8)));
 		if (R() < 0.5 && b > a + 8) put('bin', spot(a + 3, 1, 0.7), topY(spot(a + 3, 1, 0.7)), facing(a, 1));
 		if (R() < 0.4 && b > a + 16) put('bench', spot(a + 12, -1, 1.4), topY(spot(a + 12, -1, 1.4)), mul(facing(a, -1), 1));
 	} else if (e.cls === 'major' && !e.rural) {
-		for (let s = a, side = 1; s < b; s += 34, side = -side) if (free(s, side, 1) && clear(spot(s, side, 0.7), 4)) { put('light_cobra', spot(s, side, 0.7), topY(spot(s, side, 0.7)), facing(s, side)); lamps.push({ t: 'cobra', p: spot(s, side, 0.7), y: topY(spot(s, side, 0.7)), f: facing(s, side), e: e.id, reach: 2.5, up: 9.32 }); }
+		for (let from = a, side = 1; from < b; from += 34, side = -side) { const s = beside(from, side, 0.7, (q) => free(q, side, 1) && clear(spot(q, side, 0.7), 4)); if (s === null) continue; put('light_cobra', spot(s, side, 0.7), topY(spot(s, side, 0.7)), facing(s, side)); lamps.push({ t: 'cobra', p: spot(s, side, 0.7), y: topY(spot(s, side, 0.7)), f: facing(s, side), e: e.id, reach: 2.5, up: 9.32 }); }
 	} else if (buried(MAP, e)) {
 		// The lines are under the ground here, and the lamps stand on steel poles.
-		for (let s = a, side = 1; s < b; s += 46, side = -side) if (free(s, side, 1) && clear(spot(s, side, 0.7), 4)) { const p = spot(s, side, 0.7); put('light_cobra', p, topY(p), facing(s, side)); lamps.push({ t: 'cobra', p, y: topY(p), f: facing(s, side), e: e.id, reach: 2.5, up: 9.32 }); }
+		for (let from = a, side = 1; from < b; from += 46, side = -side) { const s = beside(from, side, 0.7, (q) => free(q, side, 1) && clear(spot(q, side, 0.7), 4)); if (s === null) continue; const p = spot(s, side, 0.7); put('light_cobra', p, topY(p), facing(s, side)); lamps.push({ t: 'cobra', p, y: topY(p), f: facing(s, side), e: e.id, reach: 2.5, up: 9.32 }); }
 	} else {
 		// Wooden poles down one side, wired from one to the next; every third carries a lamp.
 		const side = hash2(e.name.charCodeAt(0), e.name.length, 4) < 0.5 ? 1 : -1, ps = [];
 		const n = Math.max(1, Math.round((b - a) / 40));
 		for (let k = 0; k <= n; k++) {
 			let s = lerp(a, b, n === 0 ? 0.5 : k / n);
-			for (const t of [0, 4, -4, 7, -7]) if (free(clamp(s + t, a, b), side, 0.5) && clear(spot(clamp(s + t, a, b), side, foot(s, side)), 1.6)) { s = clamp(s + t, a, b); break; }
+			const ok = (q) => free(q, side, 0.5) && clear(spot(q, side, foot(q, side)), 1.6), open = beside(s, side, foot(s, side), ok, 15);
+			if (open !== null) s = open;
+			else for (const t of [0, 4, -4, 7, -7]) if (ok(clamp(s + t, a, b))) { s = clamp(s + t, a, b); break; }
+			// Rather a longer span of wire than a sign that nobody sees.
+			if (open === null && (ps.length || k < n) && view.hides(post('pole', spot(s, side, foot(s, side)), topY(spot(s, side, foot(s, side))), 0.15))) continue;
 			if (b < a || !free(s, side, 0.4)) continue;
 			const p = spot(s, side, foot(s, side)), y = topY(p);
 			const lit = k % (['urban', 'industrial', 'office', 'retail'].includes(D) ? 2 : 3) === 0 && !e.rural;
@@ -1310,19 +1322,21 @@ const grid = yards.length ? buildGrid({
 }) : null;
 const high = grid ? layHigh({ MAP, net, yards, poles: grid.data.poles, spot: byWalk, put, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) }) : null;
 if (high) grid.data.high = high;
-// Street signs, and street names over the first STOP sign of each corner.
+// Street signs, and street names over the first STOP sign of each corner; and at signals, see names.mjs.
+const paved = pavement(net, medians.islands), over = (p) => paved(p).in, named = [];
+signals.forEach((s, i) => names.overhead(s, net.signals[i].legs));
 for (const q of signs) {
 	const label = (k, up, f, t = '', more = {}) => chunkAt(q.p).labels.push({ k, t, p: [q.p[0], q.y + up, q.p[1]].map(r2), f: f.map(r3), ...more });
-	if (q.code.startsWith('R2-1')) { put('sign_post', q.p, q.y, q.f); label('speed', q.up, q.f, q.text, q.code === 'R2-1' ? {} : { big: 1 }); }
+	if (q.code.startsWith('R2-1')) { put('sign_post', q.p, q.y, q.f); label('speed', q.up, q.f, q.text, q.code === 'R2-1' ? {} : { size: 36 }); }
 	else if (q.code === 'R1-3P') label('allway', q.up, q.f);
 	else if (/^(R3-2|R4-7|R6-1|OM3|R1-2|R15-1|W8-18)/.test(q.code)) { if (q.post !== false) put('sign_post', q.p, q.y, q.f); label('sign', q.up, q.f, q.code.split(' ')[0], { p: [q.p[0] + q.f[0] * 0.02, q.y + q.up, q.p[1] + q.f[1] * 0.02].map(r3), w: r3(q.w), h: r3(q.h), ...(q.dir && { d: q.dir }) }); }
 	else if (q.code.startsWith('R1-1')) {
 		put(q.code === 'R1-1' ? 'sign_stop' : 'sign_stop_wide', q.p, q.y + q.up - signing.SIGNS[q.code].up, q.f);
-		const n = q.node, i = n.legs.indexOf(q.leg), top = q.up + q.h / 2 + 0.12;
+		const n = q.node, i = n.legs.indexOf(q.leg), top = q.up + q.h / 2 + 0.018;
 		if (n.named) continue;
 		n.named = true;
 		const o = n.legs.find((l) => l.e.name !== q.e.name) || n.legs[(i + 1) % n.legs.length];
-		label('street', top, right(q.leg.d), q.e.name); label('street', top + 0.25, right(o.d), o.e.name);
+		for (const b of names.onStop(q, q.leg, o, top, over)) { named.push({ ...b, p: q.p, y: q.y, where: `${q.e.name} at ${o.e.name}` }); label('street', b.up, b.f, b.t, { c: b.c, s: b.s, w: r3(b.w), ...(b.o && { o: r3(b.o) }) }); }
 	}
 }
 
@@ -1460,8 +1474,10 @@ const stands = (p, r = 0.6) => {
 	}
 	return false;
 };
-const parkCtx = { net, width, centre, isBridge, transit, water, roadY, KERB, band, put, onRoad, chunkAt, cars: CARS, paint: PAINT, taken: stands, keep: (p) => (chunkAt(p).sigs ||= []).push(p) };
-const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.font());
+// On the line between two squares the rounded place in the file could be in the other one.
+const onLine = (p) => p.some((v) => Math.abs((v + HALF) / CHUNK - Math.round((v + HALF) / CHUNK)) * CHUNK < 0.02);
+const parkCtx = { net, width, centre, isBridge, transit, water, roadY, KERB, band, put, onRoad, chunkAt, cars: CARS, paint: PAINT, taken: (p, r) => stands(p, r) || onLine(p) || view.hides(post('parking sign', p, roadY(p) + KERB, 0.15)), keep: (p) => (chunkAt(p).sigs ||= []).push(p) };
+const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.fonts());
 {
 	const found = parking.check(curbs), count = {}, shown = {};
 	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
@@ -1482,13 +1498,66 @@ log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => 
 }
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
-	const on = pavement(net, medians.islands);
 	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
-	const bad = stood.map(([name, p]) => ({ name, p, ...on(p) })).filter((q) => q.in > 0.02).sort((a, b) => b.in - a.in);
+	const bad = stood.map(([name, p]) => ({ name, p, ...paved(p) })).filter((q) => q.in > 0.02).sort((a, b) => b.in - a.in);
 	log(`kerbs: ${stood.length} things that stand, ${bad.length} of them on the pavement`);
 	for (const q of bad.slice(0, 40)) console.log(`    ${q.name} ${q.in.toFixed(2)} m inside the kerb of ${q.street} at ${q.p.map((v) => v.toFixed(1)).join(', ')}`);
 	if (bad.length) process.exit(2);
 	if (process.argv.includes('--kerbs')) process.exit();
+}
+{
+	// No sign may be hidden from the drivers it is for by anything that stands by now.
+	const things = [], cars = [], girths = new Map(Object.entries(prefabs(LOOK.prefabs, MAP)).filter(([k]) => !/^(house_|car_|line_)|~far$/.test(k)).map(([k, v]) => [k, girth(v)]));
+	// A tree that would hide one is not planted.
+	const GREEN = /^(tree_|bush|scrub_)/, cutAt = new Set();
+	let cut = 0;
+	for (const c of chunks.values()) for (const k of Object.keys(c.inst)) if (GREEN.test(k)) {
+		const l = c.inst[k], keep = [];
+		for (let i = 0; i < l.length; i += 16) {
+			const p = [l[i + 3], l[i + 11]];
+			if (girths.has(k) && view.hides(round(k, p, l[i + 7], girths.get(k), Math.hypot(l[i], l[i + 8]), l[i + 5]))) { cut++; if (c.far.trees) c.far.trees = c.far.trees.filter((t) => t[0] !== p[0] || t[1] !== p[1]); } else keep.push(...l.slice(i, i + 16));
+		}
+		c.inst[k] = keep;
+	}
+	for (const c of chunks.values()) {
+		for (const [k, l] of Object.entries(c.inst)) for (let i = 0; i < l.length; i += 16) {
+			const p = [l[i + 3], l[i + 11]];
+			if (k.startsWith('car_')) cars.push(slab(k, p, l[i + 7], [-l[i + 2], -l[i + 10]], 0.95, 2.3, 0, k === 'car_van' ? 2.1 : k === 'car_suv' ? 1.75 : 1.5));
+			else if (girths.get(k)?.some((v, n) => n > 3 && v)) things.push(round(k, p, l[i + 7], girths.get(k), Math.hypot(l[i], l[i + 8]), l[i + 5]));
+		}
+	}
+	for (const { ps } of chains) for (const [p, y] of ps) things.push(post('pole', p, y, 0.15));
+	for (const b of buildings) things.push(slab('building', b.p, 0, b.f, b.hw, b.hd, -100, 500));
+	for (const s of signals) {
+		things.push(slab('cabinet', [s.cabinet.p[0], s.cabinet.p[2]], s.cabinet.p[1], s.cabinet.f || [0, 1], 0.45, 0.4, 0, 1.75));
+		s.poles.forEach((q, i) => {
+			const at = [q.p[0], q.p[2]], heads = s.heads.some((h) => h.mount === 'post' && h.pole === i), walk = s.peds.some((h) => h.pole === i);
+			things.push(post(`signal ${q.kind}`, at, q.p[1], q.kind === 'pedestal' || q.kind === 'post' ? 0.06 : 0.17));
+			if (heads || walk) things.push(slab('signal head', at, q.p[1], [0, 1], 0.25, 0.25, walk ? 2.15 : 2.9, walk && !heads ? 2.75 : 4.2));
+		});
+	}
+	for (const q of [...signs, ...curbs.posts.flatMap((q) => q.hung.map((k) => ({ code: k.face.code, p: q.p, y: q.y, f: q.f, up: k.up, w: k.face.w * 0.0254, h: k.face.h * 0.0254 })))]) things.push(slab(q.code, q.p, q.y, q.f, q.w / 2, 0.02, q.up - q.h / 2, q.up + q.h / 2));
+	// Two of them may hide it together, or one with a pole.
+	for (const b of view.look(things).blocked) for (const k of b.by) if (GREEN.test(k.what)) cutAt.add(k);
+	for (const k of cutAt) {
+		const c = chunkAt(k.p), l = c.inst[k.what], i = l.findIndex((v, j) => j % 16 === 3 && v === k.p[0] && l[j + 8] === k.p[1]);
+		l.splice(i - 3, 16); things.splice(things.indexOf(k), 1); cut++;
+		if (c.far.trees) c.far.trees = c.far.trees.filter((t) => t[0] !== k.p[0] || t[1] !== k.p[1]);
+	}
+	for (const q of named) { const m = add(q.p, mul(right(q.f), q.o)); things.push(slab('street name', m, q.y, q.f, q.w / 2, 0.02, q.up - names.tall(q) / 2, q.up + names.tall(q) / 2)); }
+	const { signs: n, blocked } = view.look(things), found = hidden(blocked), first = found.filter((f) => f.level === 'must').length;
+	log(`sight: ${n} signs looked at, ${blocked.length} hidden from their drivers, ${first} of those STOP or YIELD; ${cut} trees left out; ${view.look([...things, ...cars]).blocked.length} hidden with the parked cars of the map`);
+	for (const f of found.sort((a, b) => a.level.localeCompare(b.level)).slice(0, process.argv.includes('--all') ? found.length : Math.max(first, 6))) console.log('   ', f.level, f.rule, f.text);
+	if (first) process.exit(2);
+}
+{
+	// The names of the streets, by their letters, their plates and what hangs beside them.
+	const low = (p, y) => y + 6.8, wires = chains.flatMap(({ ps }) => ps.slice(1).map(([b, yb], i) => [ps[i][0], low(ps[i][0], ps[i][1]), b, low(b, yb)])).filter(([a, , b]) => dist(a, b) < 75);
+	const found = names.check(signals, named, { over, wires, legs: (s) => net.signals[signals.indexOf(s)].legs }), count = {}, arms = signals.flatMap((s) => s.poles.flatMap((p) => p.arms.filter((a) => a.sign)));
+	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
+	log(`street names: ${named.length} on STOP signs, ${arms.filter((a) => !a.sign.post).length} on arms and ${arms.filter((a) => a.sign.post).length} on poles ${JSON.stringify(count)}`);
+	for (const f of process.argv.includes('--all') ? found : found.slice(0, 20)) console.log('   ', f.level, f.rule, f.text);
+	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
 // Everything that was put up has to be this style's, or belong anywhere.
 const models = new Set();

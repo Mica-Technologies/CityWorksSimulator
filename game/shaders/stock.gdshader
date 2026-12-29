@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "common.gdshaderinc"
 uniform float live = 1.0;
+uniform sampler2D signs : source_color, filter_linear_mipmap_anisotropic;      // the faces of road signs: see SignBoard
 varying vec3 at;
 varying vec3 facing;
 varying vec4 made;
@@ -64,6 +65,12 @@ void fragment() {
 		vec3 w = abs(fract(at * 160.0) - 0.5);
 		col *= 1.0 - 0.25 * close * step(0.25, max(w.x, max(w.y, w.z)) - 0.1);
 	}
+	else if (k == 11 || k == 12) {
+		// A road sign: UV is its place in the picture, or it is one color.
+		col = k == 12 ? pow(COLOR.rgb, vec3(2.2)) : mix(pow(COLOR.rgb, vec3(2.2)), vec3(0.95), texture(signs, made.xy).rgb);
+		col *= 0.90 + 0.10 * n.r;
+		rough = 0.5;
+	}
 	float glow = made.z;
 	// Fluorescent plastic and sheeting are brighter than white by day. After dark there is nothing for them to turn into light.
 	if (k == 10) glow *= 1.0 - night;
@@ -72,6 +79,6 @@ void fragment() {
 	ALBEDO = col;
 	EMISSION = col * abs(glow) * on * (glow < 0.0 ? 1.0 : 1.3);
 	ROUGHNESS = rough;
-	METALLIC = made.y;
+	METALLIC = k == 11 || k == 12 ? 0.0 : made.y;
 	SPECULAR = 0.45;
 }

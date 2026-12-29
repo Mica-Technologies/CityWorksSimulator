@@ -1,6 +1,7 @@
 // The water and the sewers under the streets: a main in every street outside the country, gate valves near each
 // corner, hydrants, manholes and a tower on high ground that keeps it all under pressure.
 import { zoned, sortZones, joinZones } from './wzones.mjs';
+import { centre } from './network.mjs';
 import { hash2, add, mul, dist, right, clamp, lerp } from './util.mjs';
 
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
@@ -19,6 +20,7 @@ function trunks(MAP, net) {
 export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, chunkAt, isBridge, hydrants, manholes, KERB, HALF, log, MAP, spot }) {
 	// A map may ask for other sizes, by class of street: a city laid out in square miles has its big mains under the big streets.
 	const size = { ...SIZE, ...MAP.water?.mains };
+	const blue = MAP.water?.hydrants === 'wet';
 	const pipes = [], valves = [], hyds = [], covers = [], of = new Map(), long = trunks(MAP, net);
 	for (const e of net.edges) {
 		if (e.cls === 'ramp' || e.cls === 'alley' || e.rural && !long.has(e.id) || e.len < 12) continue;
@@ -51,7 +53,11 @@ export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, 
 		const o = side * (width(e, s, side) - 0.55), q = onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), o);
 		put('valve_box', [q[0], q[2]], q[1], [1, 0]);
 		noParking([q[0], q[2]]);
-		hyds.push([r2(p[0]), r2(y), r2(p[1]), r3(f[0]), r3(f[1]), i, ...q.map(r2), r2(s)]);
+		// A blue marker in the road shows it from far off at night: how far away on the way out of the hydrant, and how high. It
+		// lies just off the line between the two directions, on the hydrant's side. It is no traffic control device (MUTCD 1A.02).
+		// The game draws it. Where plows run there are none: a blade would take them along.
+		const m = blue ? onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), side * ((e.oneway ? 0 : Math.max(centre(e, s), 0)) + 0.22)) : null;
+		hyds.push([r2(p[0]), r2(y), r2(p[1]), r3(f[0]), r3(f[1]), i, ...q.map(r2), r2(s), ...(m ? [r2(Math.hypot(m[0] - p[0], m[2] - p[1])), r3(m[1])] : [])]);
 	};
 	for (const h of hydrants) add1(h.e, h.s, h.side, h.p, h.y, h.f);
 	for (const e of net.edges) {
