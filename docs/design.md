@@ -82,6 +82,12 @@ to leave for the phase grows with it, and an engine or a train ends it at once. 
 least 3 seconds for one. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
 reached the stop line. It holds a green and never calls for one, as NTCIP 1202 has it.
 
+**How a signal looks.** The tone mapper turns a light paler the brighter it is, so a lamp's colour depends on its energy: at
+about 1 after the exposure red is still red, and at 4 every lamp is white. `Hardware.RED`, `YELLOW`, `GREEN` and `HAND` are
+chosen for that, `lens.gdshader` sets the energy by the daylight, and the lamps of a rail crossing keep to the same. Raise an
+energy only after a look at the color it gives. Housings, poles and cabinets are rough (0.55 to 0.84) and hardly mirror the
+sky; the lens has a visor before it, which its shader takes into account. `tools/signal_views.json` has the pictures for it.
+
 **Pedestrian heads.** `Hardware.ped_head` builds the box and one plain face; `lens.gdshader` draws all that is on the face,
 the lattice before some of them included. The number has the hand's place in `digits` and comes from
 `SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module.

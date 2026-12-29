@@ -2,6 +2,8 @@ extends Node
 ## Takes pictures for checking the look of things: --shot=<file.json>, a list of
 ## {name, at: [x, up, z] (up above the ground), look: [x, up, z], hour, weather, fov}.
 ## "through": "car" or "bike" has one on its way through the junction it looks at.
+## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
+## controller says: "R", "Y", "G", "none", or "hand", "walk" and "count" on its pedestrian heads.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
 
@@ -152,6 +154,8 @@ func _ready() -> void:
 			folk.append(pd)
 		if s.has("through"):
 			_through(to, s.through == "bike", int(s.get("way", 0)))
+		if s.has("lamps"):
+			_lamps(_signal(s.of), str(s.lamps))
 		var gpu := 0.0
 		for i in 60:
 			await get_tree().process_frame
@@ -164,15 +168,35 @@ func _ready() -> void:
 			for i in 3:
 				await get_tree().process_frame
 			var n := _tally(s.name, cam)
+			main.signals.process_mode = PROCESS_MODE_INHERIT
 			if n > int(GameState.args.get("most", 1000000000)):
 				print("FAIL %s: %d thousand triangles, and %s are the most there may be" % [s.name, n, GameState.args.most])
 				over += 1
 			continue
 		await RenderingServer.frame_post_draw
+		main.signals.process_mode = PROCESS_MODE_INHERIT
 		var im := get_viewport().get_texture().get_image()
 		im.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
 		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms  video ", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), " MB")
 	get_tree().quit(1 if over else 0)
+
+
+## Holds a signal still with these lamps lit, until the picture is taken.
+func _lamps(g: SignalSite, which: String) -> void:
+	main.signals.process_mode = PROCESS_MODE_DISABLED
+	var v: SiteView = main.signals.views[g.id]
+	v._lit.fill(0.0)
+	v._digits.fill(-1.0)
+	for i in mini(g.lamps.size(), SiteView.MAX):
+		var l: Dictionary = g.lamps[i]
+		if l.head < 0:
+			v._lit[i] = 1.0 if (l.section == 0 and which in ["hand", "count"]) or (l.section == 1 and which == "walk") else 0.0
+			if l.section == 0 and which == "count":
+				v._digits[i] = 12.0
+		else:
+			v._lit[i] = 1.0 if SignalSite.sections(g.d.heads[l.head].type)[l.section][0] == which else 0.0
+	v._mat.set_shader_parameter("lit", v._lit)
+	v._mat.set_shader_parameter("digits", v._digits)
 
 
 ## Puts a car or a rider a little way into the junction nearest a place, on the `n`th of the ways through it.

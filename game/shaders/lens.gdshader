@@ -5,6 +5,7 @@ shader_type spatial;
 // the lamp after the hand, and the countdown has the hand's place in `digits`. COLOR is the lit colour.
 render_mode cull_disabled;
 #include "common.gdshaderinc"
+global uniform float day_in;
 uniform float lit[160];
 uniform float digits[160];
 uniform float bulb[160];
@@ -153,7 +154,7 @@ void fragment() {
 			bool walk = lit[n + 1] > on;
 			d = walk ? dw : dh;
 			on = max(on, lit[n + 1]);
-			if (walk) c = vec3(0.80, 0.91, 1.0);
+			if (walk) c = vec3(1.05, 1.40, 1.65);
 			ghost = min(dh, dw);
 		}
 		ghost = clamp(0.5 - ghost / px, 0.0, 1.0);
@@ -166,7 +167,7 @@ void fragment() {
 	g.x += 0.5 * mod(floor(g.y), 2.0);
 	float dots = smoothstep(0.52, 0.22, length(fract(g) - 0.5));
 	float close = (round_lens ? smoothstep(0.10, 0.03, px) : smoothstep(0.024, 0.010, px)) * what.z;
-	float glow = face * mix(1.0, 0.35 + 1.5 * dots, close);
+	float glow = face * mix(1.0, 0.45 + 1.15 * dots, close);
 	if (shape == 0) glow *= mix(1.0, 0.72, smoothstep(0.55, 1.0, r));
 	bool filament = shape <= 2 && bulb[n] > 0.5;
 	float ribs = 0.0;
@@ -175,23 +176,27 @@ void fragment() {
 		// beads of the lens over it.
 		vec2 h = p * vec2(9.0, 15.0);
 		ribs = abs(fract(h.x) - 0.5) + abs(fract(h.y) - 0.5);
-		c = mix(c, vec3(1.0, 0.62, 0.22), 0.10);
+		c = mix(c, vec3(1.0, 0.62, 0.22), 0.05);
 		glow = face * (0.30 + 1.15 * exp(-r * r * 2.2)) * mix(1.0, 0.70 + 0.55 * ribs, smoothstep(0.10, 0.03, px)) * 0.72;
 	}
 	// Unlit, a lens is a dark tint of its colour behind a clear cover.
-	vec3 off = round_lens ? c * 0.05 + 0.006 : vec3(0.012);
+	vec3 off = round_lens ? c * 0.05 + 0.007 : vec3(0.012);
 	if (filament) off = shape == 0 ? c * mix(0.10 + 0.08 * ribs, 0.02, night) : mix(vec3(0.008), c * 0.16, face);
 	// Symbols that are out are a shade lighter than the face, so that they can just be made out from near by. From
 	// across the street they should not be: MUTCD 4I.02.
 	if (ped) off += ghost * 0.013 * smoothstep(0.09, 0.03, px);
 	ALBEDO = mix(off * (1.0 - 0.6 * on), vec3(0.010), behind);
-	ROUGHNESS = mix(0.22, 0.9, behind);
-	SPECULAR = mix(0.5, 0.15, behind);
+	// The cover is smooth, but it sits deep in a visor that is black inside, which keeps most of the sky, the sun and the
+	// street lights off it, and more so toward the top. An unlit lens that shines looks like a lit one.
+	ROUGHNESS = mix(0.45, 0.9, behind);
+	SPECULAR = mix(0.25, 0.15, behind);
+	AO = round_lens ? mix(0.55, 0.25, 0.5 + 0.5 * p.y) : 0.7;
+	AO_LIGHT_AFFECT = 0.5;
 	if (round_lens) NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(-p.x, p.y, 0.0, 0.0)).xyz * 0.35);
-	float day = mix(5.2, 2.6, night);
-	// Brighter than this the orange of a hand washes out to amber.
-	if (ped) EMISSION = c * (glow + 0.03 * exp(-14.0 * max(d, 0.0))) * on * day * 0.37 * (1.0 - behind);
-	else EMISSION = c * glow * on * day;
-	// A lit ball bleaches toward white in its middle, as the eye and a camera see it.
-	if (shape == 0) EMISSION += vec3(0.16) * glow * on * smoothstep(0.7, 0.0, r) * (0.6 + 0.4 * c);
+	// The picture turns a colour paler the brighter it is: at about 1, after the exposure, a lamp is as bright as it can be
+	// and still red, amber or green, and at 4 every one of them is white. The eye opens wider as the day goes, so a lamp
+	// burns lower then. One that is only a pixel or two across is a little brighter, to be seen from down the street.
+	float power = mix(0.42, 0.83, smoothstep(0.15, 0.9, day_in)) * (1.0 + 0.35 * smoothstep(0.3, 1.3, px));
+	if (ped) glow = (glow + 0.03 * exp(-14.0 * max(d, 0.0))) * (1.0 - behind);
+	EMISSION = c * glow * on * power;
 }

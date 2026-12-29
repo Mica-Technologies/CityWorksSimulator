@@ -29,6 +29,9 @@ fixes for what an evening of play in the third pre-release turned up.
 
 ### Better
 
+- **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
+  above all at night. Signal heads, poles and cabinets have a dull finish and no longer look wet, and a light that is out stays
+  dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
 - **Sound levels:** everything you hear has been measured and set to one scale, so nothing jumps out at you any more. Hand
   tools are quieter than voices, voices quieter than sirens, and horns and alarms are held to a limit however close you stand.
   The slider for alarms is silent when it says Off

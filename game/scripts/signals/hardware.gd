@@ -6,11 +6,12 @@ extends RefCounted
 const INCH := 0.0254
 const SECTION := 13.5 * INCH
 const LENS := 0.149
-const RED := Color(1.0, 0.045, 0.02)
-const YELLOW := Color(1.0, 0.50, 0.0)
-const GREEN := Color(0.0, 1.0, 0.42)
-## Portland orange as light. With more green in it, it looks yellow once the picture is toned.
-const HAND := Color(1.0, 0.135, 0.008)
+## The colours as light, each as bright as it can be and keep its colour once the picture is toned, which draws every one
+## of them toward white and orange toward yellow. So they hold less of a second colour than a lamp is measured to have.
+const RED := Color(0.92, 0.0, 0.015)
+const YELLOW := Color(1.0, 0.31, 0.0)
+const GREEN := Color(0.0, 0.66, 0.33)
+const HAND := Color(0.95, 0.08, 0.0)
 ## Half as wide as the face of a pedestrian head. The lens shader has it as well.
 const PED := 0.205
 
@@ -25,14 +26,22 @@ static func mat(key: String) -> Material:
 	match key:
 		"galv":
 			m.albedo_color = Color(0.50, 0.52, 0.53)
-			m.metallic = 0.35
-			m.roughness = 0.58
+			m.metallic = 0.30
+			m.metallic_specular = 0.4
+			m.roughness = 0.84
 			m.roughness_texture = Mats.grain()
 			m.uv1_triplanar = true
 			m.uv1_scale = Vector3(1.4, 1.4, 1.4)
-		"alu": m.albedo_color = Color(0.62, 0.63, 0.63); m.metallic = 0.55; m.roughness = 0.42
-		"black": m.albedo_color = Color(0.020, 0.020, 0.022); m.roughness = 0.38
-		"green": m.albedo_color = Color(0.025, 0.055, 0.04); m.roughness = 0.45
+		"alu":
+			# Weathered, like most of it in a street: it takes the light of the sky and mirrors nothing.
+			m.albedo_color = Color(0.60, 0.61, 0.61)
+			m.metallic = 0.40
+			m.roughness = 0.74
+			m.roughness_texture = Mats.grain()
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(1.4, 1.4, 1.4)
+		"black": m.albedo_color = Color(0.022, 0.022, 0.023); m.roughness = 0.70; m.metallic_specular = 0.3
+		"green": m.albedo_color = Color(0.025, 0.055, 0.04); m.roughness = 0.65; m.metallic_specular = 0.35
 		"dull": m.albedo_color = Color(0.012, 0.012, 0.013); m.roughness = 0.95; m.metallic_specular = 0.2; m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		"yellow":
 			var y := ShaderMaterial.new()
@@ -41,11 +50,11 @@ static func mat(key: String) -> Material:
 			_mats[key] = y
 			return y
 		"border":
-			m.albedo_color = Color(0.95, 0.72, 0.02)
-			m.roughness = 0.5
+			m.albedo_color = Color(0.80, 0.52, 0.015)
+			m.roughness = 0.65
 			m.emission_enabled = true
-			m.emission = Color(0.95, 0.72, 0.02)
-			m.emission_energy_multiplier = 0.10
+			m.emission = Color(0.95, 0.62, 0.01)
+			m.emission_energy_multiplier = 0.05
 		"lit_green":
 			# A street-name sign with a lamp in it.
 			m.albedo_color = Color(0.0, 0.22, 0.11)
@@ -56,15 +65,15 @@ static func mat(key: String) -> Material:
 		"concrete": m.albedo_color = Color(0.36, 0.355, 0.34); m.roughness = 0.95
 		"wood": m.albedo_color = Color(0.155, 0.115, 0.08); m.roughness = 0.95
 		"cable": m.albedo_color = Color(0.018, 0.018, 0.019); m.roughness = 0.75
-		"white": m.albedo_color = Color(0.80, 0.80, 0.78); m.roughness = 0.4
+		"white": m.albedo_color = Color(0.80, 0.80, 0.78); m.roughness = 0.55
 		"dark": m.albedo_color = Color(0.03, 0.03, 0.033); m.roughness = 0.25
 		"inner": m.albedo_color = Color(0.66, 0.67, 0.67); m.metallic = 0.3; m.roughness = 0.5
-		"bare": m.albedo_color = Color(0.72, 0.73, 0.73); m.metallic = 0.4; m.roughness = 0.38
+		"bare": m.albedo_color = Color(0.72, 0.73, 0.73); m.metallic = 0.4; m.roughness = 0.52
 		"face": m.albedo_color = Color(0.56, 0.57, 0.56); m.metallic = 0.1; m.roughness = 0.62
 		"charcoal": m.albedo_color = Color(0.075, 0.077, 0.085); m.roughness = 0.55
 		"blue": m.albedo_color = Color(0.02, 0.16, 0.55); m.roughness = 0.4
 		"ivory": m.albedo_color = Color(0.82, 0.77, 0.62); m.roughness = 0.6
-		"red": m.albedo_color = Color(0.60, 0.02, 0.02); m.roughness = 0.4
+		"red": m.albedo_color = Color(0.60, 0.02, 0.02); m.roughness = 0.55
 		"pcb": m.albedo_color = Color(0.02, 0.17, 0.07); m.roughness = 0.4
 		"copper": m.albedo_color = Color(0.72, 0.38, 0.20); m.metallic = 0.7; m.roughness = 0.35
 		"conduit": m.albedo_color = Color(0.45, 0.46, 0.47); m.roughness = 0.6
@@ -444,9 +453,9 @@ static func damper(kit: Dictionary, on: Vector3, dir: Vector3, r: float) -> void
 
 
 static func evp(kit: Dictionary, at: Transform3D) -> void:
-	tube(kit, "dark", [at.origin, at.origin + Vector3(0, 0.10, 0)], [0.018, 0.018], 6)
+	tube(kit, "black", [at.origin, at.origin + Vector3(0, 0.10, 0)], [0.018, 0.018], 6)
 	var c := at * Transform3D(Basis.IDENTITY, Vector3(0, 0.14, 0))
-	tube(kit, "dark", [c * Vector3(0, 0, 0.06), c * Vector3(0, 0, -0.09)], [0.045, 0.04], 10)
+	tube(kit, "black", [c * Vector3(0, 0, 0.06), c * Vector3(0, 0, -0.09)], [0.045, 0.04], 10)
 
 
 ## A loose push button on the bench in the shop. Those in the street are in PushButtons.
