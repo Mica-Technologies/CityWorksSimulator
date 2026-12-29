@@ -78,7 +78,9 @@ const ramp = (a, legs) => legs.some((l) => l.e.cls === 'ramp' && l.e.name === a.
 /** The names at one signal, whose streets are `legs`: writes `sign` into its arms. */
 export function overhead(sig, legs) {
 	sig.poles.forEach((p, pi) => p.arms.forEach((a, ai) => {
-		if (!a.street || ramp(a, legs)) return;
+		if (!a.street) return;
+		// None, and said so, for the game gives a name to the arms of older maps.
+		if (ramp(a, legs)) { a.sign = null; return; }
 		const ap = sig.approaches.find((q) => q.phase === a.phase), heads = sig.heads.filter((h) => h.mount === 'arm' && h.pole === pi && h.arm === ai).map((h) => [h.u, SIZE[h.type][1] / 2]).sort((x, y) => x[0] - y[0]);
 		const gaps = [[0.4, heads[0][0] - heads[0][1] - CLEAR], ...heads.slice(1).map(([u, r], i) => [heads[i][0] + heads[i][1] + CLEAR, u - r - CLEAR])];
 		for (const [from, to] of gaps) {

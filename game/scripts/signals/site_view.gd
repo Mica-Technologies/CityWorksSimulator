@@ -298,7 +298,7 @@ func _pole(pi: int, dots: float) -> void:
 			# It stands square to the crosswalk, for whoever waits there, and its arrow points across.
 			var out := PushButtons.looks(d, pj)
 			var kind := site.button(pj)
-			var mesh := ButtonArt.hang(root, kind, PushButtons.rightward(d, pj), out, r)
+			var mesh := ButtonArt.hang(root, kind, PushButtons.rightward(d, pj), out, r, PushButtons.age(site.id, d, pj, kind))
 			_pilots.append([mesh, int(q.phase), pj, false])
 			var b := Transform3D(Basis.looking_at(out, Vector3.UP), Vector3(0, kind.up, 0) + out * r)
 			button_at[pj] = root.position + b.origin
@@ -453,8 +453,14 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 		plan.append(Hardware.evp.bind(top.call(a.len * 0.8)))
 		_evp_use(root, int(a.phase), top.call(a.len * 0.8))
 	# The street name, on the arm or on the pole: tools/world/names.mjs says where and how large.
+	# A map from before that has it on the pole. One that says null wants none: the street is a ramp.
+	var q: Dictionary = {}
 	if a.has("sign"):
-		var q: Dictionary = a.sign
+		q = a.sign if a.sign else {}
+	elif a.get("street", "") and a == p.arms[0]:
+		q = SignArt.spec(a.street, 6)
+		q.merge({"u": -q.w / 2.0 - 0.2, "y": 5.35, "post": 1})
+	if q:
 		var s := Node3D.new()
 		var before := 0.17
 		if d.style == "west" and not q.has("post"):

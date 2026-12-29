@@ -136,16 +136,17 @@ func _things() -> void:
 	await shoot("more", Vector3(4.0, 1.6, 7.6), Vector3(4.0, 1.5, 0), 46.0)
 	await shoot("more_back", Vector3(4.0, 1.6, -7.6), Vector3(4.0, 1.5, 0), 46.0)
 	i = 0
-	for b: Array in [["R10-3", "drop"], ["R10-3e", "slab"], ["plaque", "cast"]]:
+	for b: Array in [["R10-3", "drop"], ["R10-3e", "slab"], ["R10-3a", "cast"], ["R10-3b", ""], ["R10-24", ""], ["R10-25", ""], ["R10-26", ""]]:
 		var mi := MeshInstance3D.new()
 		var mk := ButtonArt.Maker.new()
 		ButtonArt._sign(mk, b[0], Vector2.ZERO, 0.0, true)
 		mi.mesh = mk.done()
 		mi.material_override = ButtonArt.material()
+		mi.set_instance_shader_parameter("age", i / 6.0)
 		mi.position = Vector3(i * 0.3, 1.5, 3.0)
 		root.add_child(mi)
 		i += 1
-	await shoot("buttons", Vector3(0.3, 1.5, 3.8), Vector3(0.3, 1.5, 3.0), 40.0)
+	await shoot("buttons", Vector3(0.9, 1.5, 4.4), Vector3(0.9, 1.5, 3.0), 45.0)
 	root.queue_free()
 
 

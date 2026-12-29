@@ -6,6 +6,7 @@ extends RefCounted
 ## In a board's own space its middle is at 0, +Z is the way it faces and all is in metres.
 
 const PICTURE := "res://textures/signs.png"
+const NEAR := "res://textures/buttons.png"
 const TABLE := "res://data/signs.json"
 const INCH := 0.0254
 const THICK := 0.002             # half of a plate of aluminum 0.16 in thick with its sheeting
@@ -38,6 +39,8 @@ var dirt := 0.0
 # ---------------------------------------------------------------- the picture
 
 static var _sheeting: ShaderMaterial
+static var _near: Texture2D
+static var _near_for := []
 
 
 static func table() -> Dictionary:
@@ -87,17 +90,32 @@ static func sheeting() -> ShaderMaterial:
 ## Gives them all the picture: whole, or for the lowest graphics half as large, which is its own first mipmap.
 static func dress() -> void:
 	var small := GameState.quality == 0 and DisplayServer.get_name() != "headless"
-	if _picture == null or small != (_picture is ImageTexture):
-		_picture = load(PICTURE)
-		if small:
-			var im := _picture.get_image()
-			_picture = ImageTexture.create_from_image(Image.create_from_data(im.get_width() / 2, im.get_height() / 2, true, im.get_format(), im.get_data().slice(im.get_mipmap_offset(1))))
+	_picture = _sized(_picture, PICTURE, small)
 	for m: Material in [material(), material(true), Mats._m.get("sign")]:
 		if m:
 			(m as ShaderMaterial).set_shader_parameter("face", _picture)
+	if _near_for:
+		_near = _sized(_near, NEAR, small)
+		(_near_for[0] as ShaderMaterial).set_shader_parameter(_near_for[1], _near)
 	_others = _others.filter(func(q: Array) -> bool: return q[0].get_ref() != null)
 	for q in _others:
 		(q[0].get_ref() as ShaderMaterial).set_shader_parameter(q[1], _picture)
+
+
+static func _sized(have: Texture2D, path: String, small: bool) -> Texture2D:
+	if have != null and small == (have is ImageTexture):
+		return have
+	have = load(path)
+	if small:
+		var im := have.get_image()
+		have = ImageTexture.create_from_image(Image.create_from_data(im.get_width() / 2, im.get_height() / 2, true, im.get_format(), im.get_data().slice(im.get_mipmap_offset(1))))
+	return have
+
+
+## The same with the picture of the signs that are read from near by, at push buttons.
+static func share_near(m: ShaderMaterial, name: String) -> void:
+	_near_for = [m, name]
+	dress()
 
 
 ## Gives the picture to a material of somebody else's, now and whenever it changes.

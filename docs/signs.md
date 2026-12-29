@@ -8,11 +8,12 @@ Administration that goes with the 11th edition of the MUTCD. Both cities follow 
 | | |
 | --- | --- |
 | `game/textures/signs.png` | all faces, the letters and the bus, 2048 by 3072 |
+| `game/textures/buttons.png` | the signs at push buttons, 2048 by 1792 |
 | `game/data/signs.json` | where each face is in it, how large the sign is, the outline of its plate; where each letter is and how far it reaches |
 | `game/scripts/world/sign_board.gd` | puts a sign together: face, plate, edges, bare back, bolts, or words on a panel |
 | `game/scripts/world/sign_art.gd`, `transit/stop_art.gd`, `zone/zone_models.gd` and others | which sign goes where |
 | `game/fonts/MicaOpenHighway-*.ttf` | the Standard Alphabets, Series B, C, D, E and E Modified |
-| `tools/signs/shs.py`, `faces.py` | read the drawings and make the first two |
+| `tools/signs/shs.py`, `faces.py` | read the drawings and make the first three |
 | `tools/world/parking.mjs`, `parking_shapes.json` | the faces of the parking signs, which the map build draws into each map's `parking.png` |
 
 A sign is one draw and all signs share two materials, one of them for street names with a lamp behind them. The ground color of a
@@ -25,11 +26,11 @@ beams at most. So a white face stays below white, red stays red, and a legend ca
 With no light on it a sign is dark. The sun has no limit. `Solid.banded` gives such bands to a thing made of `Solid`.
 
 With graphics on Low the game keeps only the picture's first mipmap, a quarter of the memory. On the others it takes
-8.4 MB.
+8.4 MB, and that of the push buttons 4.9 MB.
 
 ## Making the faces again
 
-The two files are in the repository, so building the game needs none of this. To change one, with Python 3.9 or later:
+The three files are in the repository, so building the game needs none of this. To change one, with Python 3.9 or later:
 
 ```
 python3 -m venv .tmp/signs/venv
@@ -75,8 +76,11 @@ and only says whether it differs.
 - **BUS LANE ENDS** is R3-12g. R3-12a to 12d have the diamond of a lane for shared cars, which a bus lane does not have.
 - **Street cleaning** is an R7-2a on a narrow plate, with the day and the hours of the street.
 - **R7-8** has its words 2 in tall and in Series B, where the drawing has 1.75 in and C, for `mutcd.mjs` asks for 2 in.
-- **R10-3 and R10-3e** at the push buttons are cut from outlines, since they are read from an arm's length. R10-3 has the
-  walking person where the drawing has a finger on a button.
+- **The signs at push buttons** (R10-3, 3a, 3b, 3e, 24, 25, 26) are in a picture of their own, `buttons.png`, at 40 pixels an
+  inch, because they are read from an arm's length. The book draws each with its arrow one way. `button()` turns the hand and the
+  arrow round for the other, and words that stand beside them change sides (2B.58 wants the finger and the arrow to agree).
+  `PushButtons.sign_of` says which hangs where; every head in the game counts down, so R10-3b is not used yet, nor are
+  the bicycle signs or R10-25, which is for warning lights. `push_button.gdshader` weathers them by the age of the signal.
 
 ## What it goes by
 

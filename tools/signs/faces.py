@@ -1,5 +1,5 @@
-"""Makes the faces of the road signs: game/textures/signs.png, one picture with all of them, and game/data/signs.json, which says
-where in it each one is, how large the sign is and what outline its plate has. docs/signs.md has the how and why.
+"""Makes the faces of the road signs: game/textures/signs.png, one picture with all of them, buttons.png with those at push
+buttons, and game/data/signs.json, which says where in it each one is, how large the sign is and what outline its plate has. docs/signs.md has the how and why.
 
     python3 -m venv .tmp/signs/venv
     .tmp/signs/venv/bin/pip install -r tools/signs/requirements.txt         (Windows: .tmp\\signs\\venv\\Scripts\\pip)
@@ -24,6 +24,7 @@ import shs
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 PICTURE = os.path.join(ROOT, 'game', 'textures', 'signs.png')
+CLOSE = os.path.join(ROOT, 'game', 'textures', 'buttons.png')
 TABLE = os.path.join(ROOT, 'game', 'data', 'signs.json')
 PARKING = os.path.join(ROOT, 'tools', 'world', 'parking_shapes.json')
 
@@ -116,9 +117,9 @@ class Face:
         self.size, self.sheet, self.shapes, self.edge, self.fine, self.turn = size, sheet, shapes, edge, fine, turn
 
 
-def drawn(code, size, sheet=1, pick=None, fine=10.0, orange=False, flip=False):
+def drawn(code, size, sheet=1, pick=None, fine=10.0, orange=False, flip=False, small=False):
     """A sign as the book has it. One that stands on its point is kept lying flat, which takes half the room."""
-    s = shs.Sign(code, sheet, pick)
+    s = shs.Sign(code, sheet, pick, small)
     diamond = code[0] == 'W' and code not in ('W10-1',)
     a = math.radians(45) if diamond else 0.0
     turn = lambda p: (p[0] * math.cos(a) - p[1] * math.sin(a), p[0] * math.sin(a) + p[1] * math.cos(a))
@@ -225,6 +226,34 @@ def crossbuck(which):
     return Face((48, 9), WHITE, shapes, [(0, 0), (48, 0), (48, 9), (0, 9)], 8)
 
 
+def button(code, tall, right=None):
+    """A sign at a push button, 9 in wide, with its finger and its arrow to the right or to the left: they go one way (2B.58).
+    The book has each in one of the two. For the other the hand, the post and the arrow are mirrored; words are not, but
+    those that stand beside one of them change sides with it."""
+    f = drawn(code, (9, tall), fine=40, small=True)
+    wide, high = lambda s: box(s)[2] - box(s)[0], lambda s: box(s)[3] - box(s)[1]
+    boards = [box(s) for s in f.shapes if s[0] == INK and 1.1 < wide(s) < 2.9 and 1.1 < high(s) < 2.9]
+    on = lambda s: any(b[0] < box(s)[0] and b[1] < box(s)[1] and b[2] > box(s)[2] and b[3] > box(s)[3] for b in boards)
+    # White is the sheet and who walks on a black board. All else in white belongs to the measures of the page.
+    f.shapes = [s for s in f.shapes if s[0] != WHITE or wide(s) > 7 or on(s)]
+    if right is None or right == (code not in ('R10-3a', 'R10-26')):
+        return f
+    shaft = [box(s) for s in f.shapes if wide(s) > 3 and high(s) < 0.4 and box(s)[1] > 0.75 * tall]
+    turns = lambda s: (4.6 < wide(s) < 5.4 and 1.9 < high(s) < 2.7) or (wide(s) < 1 and high(s) > 2.8) or \
+        any(abs(b[1] + b[3] - box(s)[1] - box(s)[3]) < 0.1 for b in shaft) or (code == 'R10-3a' and 7.1 < box(s)[1] < 8.8 and box(s)[2] < 3.2)
+    out, rows = [], {'R10-3': [(3.9, 4.8)], 'R10-3a': [(3.9, 4.8), (7.4, 8.6)]}.get(code, [])
+    for s in f.shapes:
+        row = [r for r in rows if box(s)[1] > r[0] and box(s)[3] < r[1]]
+        if turns(s):
+            s = (s[0], [[(9 - x, y) for x, y in c] for c in s[1]], s[2])
+        elif row:
+            all_ = [box(q) for q in f.shapes if box(q)[1] > row[0][0] and box(q)[3] < row[0][1] and not turns(q)]
+            by = 9 - min(b[0] for b in all_) - max(b[2] for b in all_)
+            s = (s[0], [[(x + by, y) for x, y in c] for c in s[1]], s[2])
+        out.append(s)
+    return Face(f.size, f.sheet, out, f.edge, f.fine)
+
+
 def paddle():
     """The SLOW side of a flagger's paddle: the diamond on a black octagon."""
     s = shs.Sign('W20-8')
@@ -290,6 +319,12 @@ CELLS = {
     'M4-9:R': lambda: drawn('M4-9', (30, 24)),
     'M4-9:L': lambda: drawn('M4-9', (30, 24), pick=1),
     'OM3-L': lambda: drawn('OM3-L', (12, 36)),
+}
+# What is over the button at a crosswalk: a picture of its own, four times as sharp, since it is read from an arm's length.
+BUTTONS = {
+    **{f'{k}:{w}': (lambda k=k, t=t, w=w: button(k, t, w == 'R')) for k, t in [('R10-3', 12), ('R10-3a', 15), ('R10-3b', 12), ('R10-3e', 15), ('R10-26', 15)] for w in 'LR'},
+    'R10-24': lambda: button('R10-24', 15),
+    'R10-25': lambda: button('R10-25', 12),
 }
 # Letters for what is not the same everywhere: names of streets and stops, numbers of routes. White on black, to be colored.
 LETTERS = {s: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789&\'.-/#:,' for s in 'BCD'}
@@ -394,7 +429,29 @@ def make():
     table['bus'] = [x, y, w, h]
     used = sum((w + 16) * (h + 16) for w, h in ((q[2], q[3]) for q in at.values()))
     print(f'{len(faces)} faces and {len(glyphs)} letters on {WIDE} x {tall}, {used * 100 // (WIDE * tall)}% of it used')
-    return Image.fromarray(np.clip(np.rint(shown(np.clip(sheet, 0, 1))), 0, 255).astype(np.uint8)), table
+    return whole(sheet), table
+
+
+def near():
+    """The picture of the signs at push buttons, and what the table says of it."""
+    faces = {k: f() for k, f in BUTTONS.items()}
+    at, x, y, row = {}, 0, 0, 0
+    for k, f in sorted(faces.items(), key=lambda q: (-q[1].size[1], q[0])):
+        w, h = (round(v * f.fine) for v in f.size)
+        if x + w + 2 * PAD > WIDE:
+            x, y, row = 0, y + row, 0
+        at[k] = [x + PAD, y + PAD, w, h]
+        x, row = x + w + 2 * PAD, max(row, h + 2 * PAD)
+    tall = math.ceil((y + row) / 128) * 128
+    sheet = np.ones((tall, WIDE, 3)) * light(128)
+    for k, (x, y, w, h) in at.items():
+        f = faces[k]
+        sheet[y - PAD:y + h + PAD, x - PAD:x + w + PAD] = paint(w + 2 * PAD, h + 2 * PAD, f.sheet, f.shapes, w / f.size[0], h / f.size[1], PAD, PAD)
+    return whole(sheet), {'size': [WIDE, tall], 'faces': {k: {'inches': list(faces[k].size), 'at': at[k]} for k in BUTTONS}}
+
+
+def whole(sheet):
+    return Image.fromarray(np.clip(np.rint(shown(np.clip(sheet, 0, 1))), 0, 255).astype(np.uint8))
 
 
 def parking():
@@ -427,13 +484,15 @@ def parking():
 
 def main():
     im, table = make()
+    close, table['buttons'] = near()
     text = json.dumps(table, separators=(',', ':'), ensure_ascii=False) + '\n'
     shapes = json.dumps(parking(), separators=(',', ':')) + '\n'
     if '--check' in sys.argv:
-        same = open(PARKING, encoding='utf-8').read() == shapes and os.path.exists(PICTURE) and np.array_equal(np.asarray(Image.open(PICTURE).convert('RGB')), np.asarray(im)) and open(TABLE, encoding='utf-8').read() == text
+        same = open(PARKING, encoding='utf-8').read() == shapes and all(os.path.exists(p) and np.array_equal(np.asarray(Image.open(p).convert('RGB')), np.asarray(q)) for p, q in [(PICTURE, im), (CLOSE, close)]) and open(TABLE, encoding='utf-8').read() == text
         print('the same' if same else 'NOT the same as what is in game/')
         return 0 if same else 1
     im.save(PICTURE, optimize=True)
+    close.save(CLOSE, optimize=True)
     with open(TABLE, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
     with open(PARKING, 'w', encoding='utf-8', newline='\n') as f:

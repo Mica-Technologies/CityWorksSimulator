@@ -5,6 +5,7 @@ the number of the sign. All of it is vectors, the letters too, so a sign can be 
 filled shape larger than an arrowhead of a dimension line. How to tell the two apart was worked out in the owner's own
 Minecraft City Super Mod (dev-env-utils/scripts/shs_signs.py), from which the limits here come.
 """
+import math
 import os
 from urllib.request import Request, urlopen
 
@@ -115,7 +116,7 @@ class Sign:
     """One sign off its page: `rect` its edges on the page, `shapes` what it is made of from the back to the front, as
     (color, contours), and `outline` the contours of its plate."""
 
-    def __init__(self, code, sheet=1, pick=None):
+    def __init__(self, code, sheet=1, pick=None, small=False):
         p = page(code, sheet)
         every = p.get_drawings()
         fills = [d for d in every if max(d['rect'].width, d['rect'].height) >= LEAST and (d.get('fill') is not None or (d.get('color') is not None and (d.get('width') or 0) >= 0.75 and _solid(d)))]
@@ -163,6 +164,29 @@ class Sign:
             r = d['rect']
             if d.get('fill') is not None and 3.0 <= min(r.width, r.height) and max(r.width, r.height) < LEAST and 0.8 < r.width / r.height < 1.25 and rect.contains(r) and area(contours(d)) > 0.7 * r.width * r.height:
                 self.shapes.append((tuple(d['fill'][:3]), contours(d), d))
+
+        if small:
+            self._small(every, rect)
+
+    def _small(self, every, rect):
+        """Adds what is smaller than a mark on a sign of 9 in: the dots over an i, the head of somebody walking, and the rays
+        round a hand, which lie askew where the ticks of the page do not."""
+        have = [d['rect'] for c, l, d in self.shapes]
+        for d in every:
+            r = d['rect']
+            if d.get('fill') is None or max(r.width, r.height) >= HEAD or not rect.contains(r) or any(max(abs(a - b) for a, b in zip(q, r)) < 0.1 for q in have):
+                continue
+            lines = contours(d)
+            if len(lines) != 1:
+                continue
+            c = lines[0][:-1] if math.dist(lines[0][0], lines[0][-1]) < 1e-3 else lines[0]
+            dot = min(r.width, r.height) >= 2.0 and 0.95 < r.width / r.height < 1.05 and 0.75 < area(lines) / (r.width * r.height) < 0.82 and all(i[0] == 'c' for i in d['items'])
+            ray = False
+            if len(c) == 4:
+                a, b = math.dist(c[0], c[1]), math.dist(c[1], c[2])
+                ray = min(a, b) > THIN and max(a, b) > 2.5 * min(a, b) and abs(area(lines) - a * b) < 0.12 * a * b
+            if dot or ray:
+                self.shapes.append((tuple(d['fill'][:3]), lines, d))
 
     @staticmethod
     def _insets(rect, fills, outmost):
