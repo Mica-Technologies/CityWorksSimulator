@@ -1258,6 +1258,10 @@ func _puck_flat(s: SignalSite, _c: Cabinet) -> void:
 	_waits()
 	_see_card(0, "Sensor %d has a dead battery and has gone silent." % (i + 1))
 	_fetch("det_puck", false, "The battery is sealed inside, so you replace the whole sensor.")
+	var ph := int(s.ctl.detectors[i].phase)
+	if not s.ctl.detectors[i].get("flat", false):
+		return
+	_enter("rec", "options", "MIN RECALL %d" % ph, "", s.ctl.prog.recall[ph] or s.ctl.prog.soft_recall[ph], "Put phase %d on MIN RECALL while you work." % ph, "Nobody in that lane gets a green while its sensor is dead, so a car would stand right where you have to kneel. Recall sends them on every cycle.")
 	var at: Vector3 = _view().puck_at.get(i, s.at)
 	var tr := game.truck
 	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Park the truck by the lane, before the stop line.", "It shields you from the traffic. Never kneel in a lane without it.")
@@ -1346,6 +1350,13 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 	for k: String in ["main", "signal", "aux"]:
 		_add("brk", c.breaker[k], ["use", "cab:breaker:" + k], "Turn the %s breaker on." % k.to_upper())
 	_add("sw", c.sw.controller, ["use", "cab:sw:CONTROLLER"], "Turn the CONTROLLER switch on.")
+	if _job.kind == "puck_flat":
+		if _sheet.is_empty():
+			_sheet = SignalSite.new(s.d, game.signals.clock).ctl.prog
+		var ph := int(s.ctl.detectors[_job.info.det].phase)
+		if s.ctl.prog.recall[ph] and not _sheet.recall[ph]:
+			_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
+			_enter("rec_off", "options", "MIN RECALL %d" % ph, "", false, "Take phase %d off MIN RECALL." % ph, "The new sensor calls for its green when somebody is there. On recall it would get one with nobody waiting.")
 	_add("sw", c.sw.stop_time == "AUTO", ["use", "cab:sw:STOP TIME"], "Switch STOP TIME to AUTO.")
 	if _job.kind not in Jobs.IN_FLASH or _job.info.has("flashed"):
 		_add("sw", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on AUTO.")
