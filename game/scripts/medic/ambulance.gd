@@ -209,26 +209,10 @@ static func cot_back() -> ArrayMesh:
 
 ## A bag or a box that stands beside the patient.
 static func bag(what: String) -> ArrayMesh:
+	if what in ["airway", "monitor", "drugs", "splints"]:
+		return BagCloseup.of(what)
 	var kit := {}
 	match what:
-		"airway":
-			Vehicles.block(kit, "col:1d5fa8", Vector3(-0.30, 0, -0.15), Vector3(0.30, 0.28, 0.15), 0.03, 0.03, 0.03)
-			Vehicles.drum(kit, "col:3f8f4f", Vector3(0, 0.34, 0), 0.06, 0.52)
-			Vehicles.drum(kit, "steel", Vector3(0.29, 0.34, 0), 0.03, 0.07)
-		"monitor":
-			Vehicles.block(kit, "col:cfd4d2", Vector3(-0.19, 0, -0.11), Vector3(0.19, 0.31, 0.11), 0.01, 0.01, 0.01)
-			Vehicles.block(kit, "trim", Vector3(-0.17, 0.09, -0.118), Vector3(0.17, 0.29, -0.108))
-			Vehicles.block(kit, "col:27434c", Vector3(-0.12, 0.31, -0.02), Vector3(0.12, 0.36, 0.02))
-			Vehicles.block(kit, "engine_red", Vector3(0.10, 0.03, -0.122), Vector3(0.15, 0.07, -0.108))
-			Vehicles.block(kit, "yellow", Vector3(0.0, 0.03, -0.122), Vector3(0.05, 0.07, -0.108))
-		"drugs":
-			Vehicles.block(kit, "col:d8571a", Vector3(-0.22, 0, -0.13), Vector3(0.22, 0.24, 0.13))
-			Vehicles.block(kit, "trim", Vector3(-0.23, 0.15, -0.14), Vector3(0.23, 0.165, 0.14))
-			Vehicles.block(kit, "steel", Vector3(-0.08, 0.24, -0.015), Vector3(0.08, 0.275, 0.015))
-		"splints":
-			Vehicles.block(kit, "col:b5391f", Vector3(-0.34, 0, -0.13), Vector3(0.34, 0.24, 0.13), 0.03, 0.03, 0.03)
-			for i in 3:
-				Vehicles.block(kit, "yellow", Vector3(-0.42, 0.25 + i * 0.022, -0.10 + i * 0.05), Vector3(0.42, 0.268 + i * 0.022, -0.02 + i * 0.05))
 		"cart":
 			for y: float in [0.18, 0.60, 1.02]:
 				Vehicles.block(kit, "steel", Vector3(-0.5, y, -0.25), Vector3(0.5, y + 0.03, 0.25))

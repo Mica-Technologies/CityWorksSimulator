@@ -9,6 +9,7 @@ extends Node
 
 var bad := 0
 var n := 0
+var fronts := 0                       # how many cabinets were looked at, see _one_front
 var game: Game
 
 
@@ -42,6 +43,7 @@ func _ready() -> void:
 			for i in 4:
 				await _in_order(k)
 			await _taken_up(k)
+		ok(fronts > 200, "the cabinets were looked at at every step: %d" % fronts)
 		await _shops()
 		await _astray()
 		await _begin(game.water)
@@ -149,6 +151,27 @@ func _step(w: PowerTrade) -> Dictionary:
 	return a
 
 
+## A cabinet that stands open is not drawn shut as well, or nobody could see what is in it, and one that is shut is there.
+func _one_front(w: PowerTrade, k: String, after: String) -> void:
+	var world: World = game.main.world
+	var all := [["gear", "pad_gear", w.jobs.loops._gear_at(w.active).origin]]
+	for n in (w.active.ring as Array).size():
+		var i: int = w.active.ring[n]
+		all.append(["pad%d" % n, "pad_three" if w.jobs._pad_kind(i) else "pad_one", w.grid().tx_at(i)])
+	for q: Array in all:
+		if q[0] == "pad%d" % int(w.active.get("bad", -1)) and k == "car_pad":
+			continue                       # that one has been knocked off its pad
+		var square: Variant = world._near.get(world.key_at(q[2]))
+		if not square is Node3D or not square.has_node(NodePath(q[1])):
+			continue
+		# Without a window nobody can ask where one of many was drawn, so what the world wrote down about it counts.
+		var many: Node = square.get_node(NodePath(q[1]))
+		var shown: bool = not many.has_meta("data") or not world.grid.hidden.has(world.gone_key(q[1], q[2]))
+		fronts += 1
+		if shown == w.pieces.has(q[0]):
+			ok(false, "%s: after %s the front of %s is drawn %s" % [k, after, q[0], "twice" if shown else "not at all"])
+
+
 func _in_order(k: String) -> void:
 	var w := game.power
 	Kit.reset()
@@ -185,6 +208,8 @@ func _in_order(k: String) -> void:
 		ok(w.things.has(a.on) or a.on in ["locker", "phone"], "%s: there is a %s to do it to" % [k, a.on])
 		if not w.did_act(a.id):
 			break
+		if buried:
+			_one_front(w, k, a.id)
 	ok(not w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "%s: nothing in the right order costs: %s" % [k, w.active.deeds])
 	ok(w.ready_to_close(), "%s: then it is done: %s" % [k, w.checks()])
 	ok(dark.call() == 0, "%s: everybody has power" % k)

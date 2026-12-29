@@ -82,7 +82,7 @@ const TREES_PLAINER: Array[float] = [100.0, 230.0, 300.0]
 const RIVER_PLAINER := 170.0
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
 ## What the power company and the other crews can take down or put up, besides every kind of pole and what hangs on it.
-const POSTS: Array[String] = ["light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
+const POSTS: Array[String] = ["light_cobra", "light_acorn", "pad_one", "pad_three", "pad_gear", "vault_grate", "substation",
 	"hydrant", "manhole", "sign_stop"]
 
 
@@ -140,6 +140,15 @@ func setup(map: Dictionary) -> void:
 		_prefabs["hydrant~far"] = HydrantShape.of(hydrants.wet, HydrantShape.FAR)
 		_prefabs["valve_box"] = HydrantShape.lid()
 		Boot.breathe()
+	for kind: String in GearCloseup.SIZES:
+		if _prefabs.has(kind):
+			_prefabs[kind] = GearCloseup.shut(kind)
+			_prefabs[kind + "~far"] = GearCloseup.shut(kind, true)
+			Boot.breathe()
+	for kind: String in StreetShape.KINDS:
+		if _prefabs.has(kind):
+			_prefabs[kind] = StreetShape.of(kind)
+			Boot.breathe()
 	if _prefabs.has("container"):
 		containers = Containers.new(self)
 		add_child(containers)

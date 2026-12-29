@@ -115,6 +115,14 @@ What has landed since the fourth pre-release.
   in your headlights at night and is dark otherwise
 - **Walk signals:** the hand and the walking person now have the shapes of the real ones, on the signals and on the signs at
   the buttons. Some signals show them in single points of light
+- **Power gear up close:** green cabinets have hinged doors, a lock, warning labels and a bit of rust at the foot, and when you open
+  one you see real bushings, cables and a ground bar inside. The plugs, fuses, gauges, house meters, street light cabinets,
+  cable thumper and vault blower look like the real thing too, and the thermometer shows the temperature the job talks about
+- **Holes and heaps:** dug-up earth lies in lumpy heaps, a filled hole gets a neat asphalt patch sealed with tar, and there's a
+  real water meter at the bottom of its pit. The little digger and the vault under the sidewalk have been rebuilt
+- **Medic bags:** the airway bag, heart monitor, drug box and splints look like what an ambulance carries
+- **On the sidewalk:** parking meters and pay stations have a screen, keys, slots and a coin door, and manhole lids and storm drains
+  are proper cast iron
 - **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan
 - **Street signs and road paint:** they light up in your headlights now, the way real ones do, and in the beam of your
   flashlight, and you can read them from right in front of you to far down the road. With no light on them they stay dark.

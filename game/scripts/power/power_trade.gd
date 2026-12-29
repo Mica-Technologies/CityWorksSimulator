@@ -499,7 +499,7 @@ func piece(name_: String, make_: Callable, frame: Transform3D) -> MeshInstance3D
 	var kit := {}
 	make_.call(kit)
 	var mi := MeshInstance3D.new()
-	mi.mesh = Hardware.commit(kit)
+	mi.mesh = GearCloseup.finish(kit)
 	root.add_child(mi)
 	mi.global_transform = frame
 	pieces[name_] = mi
