@@ -603,21 +603,24 @@ export function designSignal(n, net, ground, R, force = null) {
 	const offRoad = (p, by) => legs.every((l) => {
 		const q = sub(p, n.p), a = dot(q, l.d), o = dot(q, right(l.d)), s = l.end === 0 ? a : l.e.len - a;
 		return a < 0 || Math.abs(o) > width(l.e, clamp(s, 0, l.e.len), (o > 0) === (l.end === 0) ? 1 : -1) + by;
-	}) && n.corners.every((c) => {
+	}) && besideCorners(p, by);
+	const besideCorners = (p, by) => n.corners.every((c) => {
 		if (!c || !c.centre) return true;
 		const q = sub(p, c.centre), out = norm(sub(c.apex, c.centre));
 		return dot(q, out) < c.r * 0.7 || len(q) < c.r - by || len(sub(p, c.apex)) > len(sub(c.centre, c.apex));
 	});
-	/** Beside the pavement where a street that bends has come under it. */
-	const aside = (p) => {
+	/** Beside the pavement where a street that bends has come under it: moved off if it is nearer to the curb than `by`. */
+	const aside = (p, by = 0.1) => {
 		for (const l of legs) {
 			let s = 0, bd = 1e9;
 			for (let d = 0; d < Math.min(40, l.e.len); d += 0.25) { const at = l.end === 0 ? d : l.e.len - d, D = dist(l.e.path.at(at), p); if (D < bd) { bd = D; s = at; } }
 			const r = right(l.e.path.dir(s)), o = dot(sub(p, l.e.path.at(s)), r), w = width(l.e, s, o > 0 ? 1 : -1);
-			if (Math.abs(dot(sub(p, l.e.path.at(s)), l.e.path.dir(s))) < 0.3 && Math.abs(o) < w + 0.1) p = add(l.e.path.at(s), mul(r, Math.sign(o) * (w + 0.35)));
+			if (Math.abs(dot(sub(p, l.e.path.at(s)), l.e.path.dir(s))) < 0.3 && Math.abs(o) < w + by) p = add(l.e.path.at(s), mul(r, Math.sign(o) * (w + by + 0.25)));
 		}
 		return p;
 	};
+	/** Whether a pedestrian head on a pole here is 2 ft clear of the curb, as 4D.10 asks of others this low: no mirror of a truck reaches it. */
+	const headClear = (p, thick = false) => { const by = 0.61 + (thick ? 0.57 : 0.48); return besideCorners(p, by) && aside(p, by) === p; };
 	const settle = (p, s2 = null, h = null, least = 0) => {
 		if (!inPath(p)) return p;
 		for (let r = 0.3; r < 4.6; r += 0.3) for (let k = 0; k < 16; k++) {
@@ -835,10 +838,12 @@ export function designSignal(n, net, ground, R, force = null) {
 		for (const [p, face] of [[a, d], [b, mul(d, -1)]]) {
 			// The nearest pole to this end where the button is in reach and beside the crosswalk, not in line with it (4I.05), or a pedestal of its own.
 			let pole = null, bd = 6.5;
-			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p), [s, o] = buttonAt(q.p, c, { face }); if (D < bd && (!button || (o >= 0.25 && buttonOk(s, o, c)))) { bd = D; pole = q; } }
+			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p), [s, o] = buttonAt(q.p, c, { face }); if (D < bd && headClear([q.p[0], q.p[2]], !['pedestal', 'post'].includes(q.kind)) && (!button || (o >= 0.25 && buttonOk(s, o, c)))) { bd = D; pole = q; } }
 			if (!pole) {
 				// Beside the ramp, on the side away from the junction, so that nobody has to walk round it.
-				const at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
+				let at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
+				const good = (q) => { const [s, o] = buttonAt([q[0], 0, q[1]], c, { face }); return headClear(q) && !inPath(q) && o >= 0.25 && buttonOk(s, o, c); };
+				for (let r = 0.1, from = at; r < 3 && !headClear(at); r += 0.1) for (let k = 0; k < 24; k++) { const q = add(from, [Math.cos(k * Math.PI / 12) * r, Math.sin(k * Math.PI / 12) * r]); if (good(q)) { at = q; break; } }
 				pole = { p: P3(at, 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 				poles.push(pole);
 			}
