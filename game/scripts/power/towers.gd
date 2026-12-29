@@ -10,10 +10,13 @@ const SOLID: Array[float] = [90.0, 230.0, 340.0]
 const FULL: Array[float] = [0.0, 50.0, 75.0]
 ## To where their wires are drawn.
 const WIRES: Array[float] = [900.0, 1700.0, 2800.0]
+## And the webs: as far as the haze lets one see, but on the lowest setting not so far.
+const WEBS: Array[float] = [1500.0, 4000.0, 0.0]
 const SPANS := 3                    # to a mesh of wires
 
 var world: World
 var _webs := {}                     # kind -> the mesh for far off
+var _dressed := -1                  # the setting that the distances are for
 var _trims := {}                    # kind -> its thin wires, or null
 
 
@@ -103,8 +106,14 @@ static func deep(l: float) -> float:
 	return minf(0.000062 * l * l, 0.019 * l)
 
 
+func _process(_delta: float) -> void:
+	if _dressed != GameState.g_detail:
+		dress()
+
+
 ## Puts the distances to the setting for detail.
 func dress() -> void:
+	_dressed = GameState.g_detail
 	var g := clampi(GameState.g_detail, 0, 2)
 	for m: MeshInstance3D in get_children():
 		match m.get_meta("what"):
@@ -118,5 +127,6 @@ func dress() -> void:
 				m.visibility_range_end = SOLID[g]
 			"web":
 				m.visibility_range_begin = SOLID[g]
+				m.visibility_range_end = WEBS[g]
 			"wires":
 				m.visibility_range_end = WIRES[g]

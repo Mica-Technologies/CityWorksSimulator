@@ -839,7 +839,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		if name.begins_with("house_"):
 			for i in inst[name].size() / 16:
 				homes.append(Vector2(inst[name][i * 16 + 3], inst[name][i * 16 + 11]))
-		if not _prefabs.has(name):
+		# The little things on a few poles are not worth it on the lowest setting.
+		if not _prefabs.has(name) or GameState.g_detail == 0 and name in ["line_weather", "line_radio"]:
 			continue
 		var data: PackedFloat32Array = inst[name] if name != "hydrant" else hydrants.fit(inst[name])
 		if name == "container":
