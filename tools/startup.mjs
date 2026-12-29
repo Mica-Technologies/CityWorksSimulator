@@ -4,9 +4,9 @@
 // cores: 1.00 is one core kept fully busy. --cold puts the prepared shaders aside first, as on a computer that has
 // never run the game, and back afterwards. (A Mac keeps some of that itself, where this does not reach.)
 //   node tools/startup.mjs --against=<folder of an older game> [--quality=0]
-// With --most-wait=300 it ends with 1 if this game's window stood still for longer than that, and --most-title=115 if the title came
-// later than 115 per cent of the older game's time.
 // starts both the older game and this one, each as for the first time and then again, and prints one table.
+// With --most-wait=300 it ends with 1 if this game's window stood still for longer than that, and with --most-title=115 if
+// the title came later than 115 per cent of the older game's time.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

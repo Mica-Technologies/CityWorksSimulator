@@ -10,6 +10,7 @@ const REST := "res://scenes/main.tscn"
 const READ := 0.3                    # how much of the bar the reading gets
 const HANDS := 3
 const SHADERS := "res://shaders/ready"      # every shader of the front page: tests/ready_test.gd keeps the list
+const LAST := 300                    # ms: those that are in hand when the last of the line has its turn
 const EVERY := 40                    # ms from one picture to the next
 
 var on := false                      # until the front page is there
@@ -29,7 +30,11 @@ var _files: Array = []               # what is still to be prepared of SHADERS,
 var _kept: Array[Material] = []      # what has been: held, or the engine would throw it away and make it again
 var _marks: Array[int] = []          # and work that stands in line behind each of them
 var _made := 0
-var _t_all := 0
+var _names: Array[String] = []
+var _last := 0                       # when the last was made, and which kept the others waiting longest
+var _slowest := 0
+var _which := ""
+var _told := false
 var _city: Viewport                  # not drawn before its shaders are there
 var _gate := Semaphore.new()
 var _count := Mutex.new()
@@ -128,9 +133,9 @@ func breathe(now := false) -> void:
 
 
 ## The engine takes a thread for every core, and with shaders to make it keeps all of them busy. This leaves two cores to
-## others besides the one the game itself runs on, and half of them on a small computer. The engine cannot be told once it runs, so some of its threads are given
-## something to do that never ends: they stand at a gate and take no time. As many tasks as there are threads are handed out, as each holds one
-## thread, and then all but a few are let through.
+## others besides the one the game itself runs on, and half of them on a small computer. The engine cannot be told once it
+## runs, so some of its threads are given something to do that never ends: they stand at a gate and take no time. As many
+## tasks as there are threads are handed out, as each holds one thread, and then all but a few are let through.
 static func threads(cores: int) -> int:
 	return clampi(cores - 3, 4, 12) if cores > 6 else maxi(2, cores / 2)
 
@@ -175,18 +180,24 @@ func _exit_tree() -> void:
 func _shaders() -> void:
 	var began := Time.get_ticks_msec()
 	while not _files.is_empty() and Time.get_ticks_msec() - began < 12:
-		var m: Material = load(SHADERS.path_join(_files.pop_front()))
+		var f: String = _files.pop_front()
+		var m: Material = load(SHADERS.path_join(f))
 		if m:
 			m.get_rid()
 			_kept.append(m)
-			_mark_line()
+			_mark_line(f)
 	while not _marks.is_empty() and WorkerThreadPool.is_task_completed(_marks[0]):
 		WorkerThreadPool.wait_for_task_completion(_marks.pop_front())
+		var of: String = _names.pop_front()
+		if _made > 0 and began - _last > _slowest:
+			_slowest = began - _last
+			_which = of
+		_last = began
 		_made += 1
-	if marks and shaders_left() == 0 and _t_all == 0 and _made > 0:
-		_t_all = Time.get_ticks_msec()
-		print("SHADERS %d ready at %d ms" % [_made, _t_all])
-	if _city and shaders_left() == 0:
+	if marks and shaders_left() == 0 and not _told and _made > 0:
+		_told = true
+		print("SHADERS %d ready at %d ms, longest from one to the next %d ms: %s" % [_made, _last, _slowest, _which])
+	if _city and shaders_left() == 0 and began - _last >= (LAST if _slowest > 100 else 0):
 		_city.disable_3d = false
 		_city = null
 		if marks:
@@ -194,12 +205,17 @@ func _shaders() -> void:
 
 
 ## Work is taken up in the order it was handed out, so once this has had its turn, all before it is done or in hand.
-func _mark_line() -> void:
+func _mark_line(of: String) -> void:
+	_names.append(of)
 	_marks.append(WorkerThreadPool.add_task(func() -> void: pass, true))
 
 
 func shaders_left() -> int:
 	return _files.size() + _marks.size()
+
+
+func holds() -> bool:
+	return _city != null
 
 
 func count_shaders() -> String:
@@ -211,7 +227,7 @@ func count_shaders() -> String:
 func hold(city: Viewport) -> void:
 	city.disable_3d = true
 	_city = city
-	_mark_line()
+	_mark_line("the kinds for this preset")
 
 
 ## How many pieces of work are handed to other threads at a time where a lot of them come at once: a few while the game

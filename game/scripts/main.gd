@@ -182,8 +182,9 @@ func _bare() -> void:
 ## blind camera has asked for is finished first. Then the view opens a little farther with each picture, so that no
 ## single one has to wait for everything.
 func _drawn(blind: Camera3D, cam: Camera3D, loading: LoadingScreen) -> void:
-	while Boot.shaders_left() > 0:
-		loading.picture.what = Boot.count_shaders()
+	while Boot.holds():
+		if Boot.shaders_left() > 0:
+			loading.picture.what = Boot.count_shaders()
 		await get_tree().process_frame
 	loading.picture.what = "Getting the graphics ready"
 	var began := Time.get_ticks_msec()
