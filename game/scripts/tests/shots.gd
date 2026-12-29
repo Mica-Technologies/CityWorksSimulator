@@ -6,6 +6,8 @@ extends Node
 ## "level": both heights are above the ground under the camera, for what stands where it looks.
 ## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
 ## controller says: "R", "Y", "G", "none", or "hand", "walk" and "count" on its pedestrian heads.
+## "as": what all of them are for the picture, a name of LampKind.NAMES, "gone": how their LEDs have failed, [pattern, how much,
+## dice], as LampKind.gone has it, and "warm": how far on a bulb is, 0 to 1.
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
@@ -207,7 +209,7 @@ func _ready() -> void:
 		if s.has("through"):
 			_through(to, s.through == "bike", int(s.get("way", 0)))
 		if s.has("lamps"):
-			_lamps(_signal(s.of), str(s.lamps))
+			_lamps(_signal(s.of), str(s.lamps), s)
 		var gpu := 0.0
 		for i in 60:
 			await get_tree().process_frame
@@ -289,7 +291,7 @@ func _beams() -> Node3D:
 
 
 ## Holds a signal still with these lamps lit, until the picture is taken.
-func _lamps(g: SignalSite, which: String) -> void:
+func _lamps(g: SignalSite, which: String, s := {}) -> void:
 	main.signals.process_mode = PROCESS_MODE_DISABLED
 	var v: SiteView = main.signals.views[g.id]
 	v._lit.fill(0.0)
@@ -302,8 +304,16 @@ func _lamps(g: SignalSite, which: String) -> void:
 				v._digits[i] = 12.0
 		else:
 			v._lit[i] = 1.0 if SignalSite.sections(g.d.heads[l.head].type)[l.section][0] == which else 0.0
+	if s.has("warm"):
+		for i in v._lit.size():
+			v._lit[i] *= float(s.warm)
 	v._mat.set_shader_parameter("lit", v._lit)
 	v._mat.set_shader_parameter("digits", v._digits)
+	v._lamp_kinds()
+	if s.has("as"):
+		var gone: Array = s.get("gone", [0, 0, 0.3])
+		v._kind.fill(LampKind.pack(LampKind.NAMES.find_key(s.as), int(gone[0]), int(gone[1]), float(gone[2])))
+		v._mat.set_shader_parameter("kind", v._kind)
 
 
 ## Puts a car or a rider a little way into the junction nearest a place, on the `n`th of the ways through it.
