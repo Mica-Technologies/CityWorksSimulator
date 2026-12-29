@@ -1,11 +1,11 @@
 extends Node3D
 ## How long the queues get at signals, by themselves and without a window:
 ##   godot --headless --path game res://scenes/queue_bench.tscn -- --test --hour=17.25 [--map=merrimack] [--maps=<folder>]
-##         [--signals=3,14,15] [--minutes=7] [--density=1.0] [--moves]
+##         [--signals=3,14,15] [--minutes=7] [--density=1.0] [--moves] [--seed=5]
 ## The same drivers come every time, so two builds of a map can be laid side by side. For each signal it prints the lanes
 ## for lefts and the others by themselves: cars that went through, the longest queue, how much of the time the queue
 ## reached back to the start of its lane, and the seconds a car stood, in the mean and at most. --moves has a line for each
-## lane as well: which way it goes, its phase and its turns.
+## lane as well: which way it goes, its phase and its turns, and how long the five who stood longest did.
 
 const WARM := 150.0          # seconds before anything is counted
 const CLOSE := 230.0         # metres from the middle of a run
@@ -41,9 +41,10 @@ func _ready() -> void:
 
 
 func _measure(at: Vector3, sites: Array, minutes: float) -> void:
-	seed(5)
-	traffic._rng.seed = 99
-	traffic.riders._rng.seed = 99
+	var first := int(GameState.args.get("seed", 5))
+	seed(first)
+	traffic._rng.seed = 94 + first
+	traffic.riders._rng.seed = 94 + first
 	traffic.clear()
 	traffic.focus = at
 	signals.focus = at
@@ -60,7 +61,7 @@ func _measure(at: Vector3, sites: Array, minutes: float) -> void:
 			for q: Dictionary in a.lanes:
 				var t: Dictionary = sums[s.id][int(q.mv == "L" and a.leftPhase > 0)]
 				t.lanes += 1
-				lanes.append([traffic.lane(int(q.id)), t, {}, _none(), "%d %s phase %d %s" % [s.id, a.bound, a.leftPhase if q.mv == "L" and a.leftPhase > 0 else a.phase, q.mv]])
+				lanes.append([traffic.lane(int(q.id)), t, {}, _none(), "%d %s phase %d %s" % [s.id, a.bound, a.leftPhase if q.mv == "L" and a.leftPhase > 0 else a.phase, q.mv], {}])
 	for i in int((WARM + minutes * 60.0) * 15.0):
 		if i % 15 == 0:
 			traffic._find_near()
@@ -81,7 +82,10 @@ func _measure(at: Vector3, sites: Array, minutes: float) -> void:
 		print("QUEUE %d%s" % [id, said])
 	if GameState.args.has("moves"):
 		for q: Array in lanes:
-			print("MOVE %s: n %d most %d mean %.0f wait %d" % [q[4], q[3].n, q[3].most, float(q[3].stood) / maxf(1.0, q[3].n), q[3].wait])
+			var long: Array = q[5].values()
+			long.sort()
+			long.reverse()
+			print("MOVE %s: n %d most %d mean %.0f longest %s" % [q[4], q[3].n, q[3].most, float(q[3].stood) / maxf(1.0, q[3].n), long.slice(0, 5)])
 
 
 func _none() -> Dictionary:
@@ -108,4 +112,6 @@ func _look(q: Array, counts: bool) -> void:
 			t.n += int(not now.has(uid))
 		t.most = maxi(t.most, stood)
 		t.back += int(stood > 1 and last < 9.0)
+	if counts:
+		q[5].merge(now, true)
 	q[2] = now
