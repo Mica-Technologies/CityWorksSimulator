@@ -79,6 +79,9 @@ What has landed since the fourth pre-release.
 - **Power gear up close:** green cabinets have hinged doors, a lock, warning labels and a bit of rust at the foot, and when you open
   one you see real bushings, cables and a ground bar inside. The plugs, fuses, gauges, house meters, street light cabinets,
   cable thumper and vault blower look like the real thing too, and the thermometer shows the temperature the job talks about
+- **Holes and heaps:** dug-up earth lies in lumpy heaps, a filled hole gets a neat asphalt patch sealed with tar, and there's a
+  real water meter at the bottom of its pit. The little digger and the vault under the sidewalk have been rebuilt
+- **Medic bags:** the airway bag, heart monitor, drug box and splints look like what an ambulance carries
 - **On the sidewalk:** parking meters and pay stations have a screen, keys, slots and a coin door, and manhole lids and storm drains
   are proper cast iron
 - **Signal cabinets:** bare ones look like brushed aluminum, and others are painted black, bronze, green or tan

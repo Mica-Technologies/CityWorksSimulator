@@ -1306,6 +1306,7 @@ const DEEP := 4.2
 
 
 func _begin_vault(j: Dictionary) -> void:
+	GearCloseup.ready([], false, false, [DigCloseup.vault])
 	var p := g.tx_at(j.tx)
 	for q: String in ["grate", "air", "fan_", "tape", "ladder", "prot", "relay"]:
 		j.where[q] = p

@@ -38,7 +38,7 @@ static func _of(key: Variant, build: Callable) -> ArrayMesh:
 
 
 ## Has the large ones made beside the game while the crew is on its way, so that nothing stops when the doors open.
-static func ready(three: Array, lines_left: bool, switch: bool) -> void:
+static func ready(three: Array, lines_left: bool, switch: bool, more: Array[Callable] = []) -> void:
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)
 	Solid.material()
@@ -46,7 +46,9 @@ static func ready(three: Array, lines_left: bool, switch: bool) -> void:
 		for big: bool in three:
 			pad(big, lines_left)
 		if switch:
-			gear())
+			gear()
+		for what in more:
+			what.call())
 
 
 ## Hands a mesh to whoever builds in kits: see `finish`.

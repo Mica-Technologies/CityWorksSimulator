@@ -287,28 +287,7 @@ static func broken_pole(k: Dictionary) -> void:
 
 ## The vault: walls, a ladder up to the light, the transformer, the protector, cables on racks.
 static func vault(k: Dictionary) -> void:
-	for q: Array in [[Vector3(0, -0.1, 0), Vector3(3.1, 0.1, 1.6)], [Vector3(0, 3.1, 0), Vector3(3.1, 0.1, 1.6)], [Vector3(0, 1.5, 1.6), Vector3(3.1, 1.6, 0.1)], [Vector3(0, 1.5, -1.6), Vector3(3.1, 1.6, 0.1)], [Vector3(3.1, 1.5, 0), Vector3(0.1, 1.6, 1.6)], [Vector3(-3.1, 1.5, 0), Vector3(0.1, 1.6, 1.6)]]:
-		_box(k, "concrete", q[0], q[1])
-	# The network transformer.
-	_box(k, "conduit", Vector3(1.5, 0.95, 0.85), Vector3(1.1, 0.75, 0.5))
-	for i in 12:
-		_box(k, "conduit", Vector3(0.55 + i * 0.17, 0.95, 0.27), Vector3(0.012, 0.6, 0.09))
-	# The protector, bolted to its end.
-	_box(k, "green", Vector3(-0.15, 1.15, 0.95), Vector3(0.48, 0.75, 0.40))
-	_box(k, "charcoal", Vector3(-0.15, 1.15, 0.545), Vector3(0.40, 0.66, 0.008))
-	_box(k, "clear", Vector3(-0.15, 1.40, 0.535), Vector3(0.18, 0.13, 0.006))
-	for i in 4:
-		Hardware.tube(k, "copper", [Vector3(-0.45 + i * 0.2, 1.9, 0.95), Vector3(-0.45 + i * 0.2, 2.5, 0.95), Vector3(-0.45 + i * 0.2, 2.62, 1.4)], [0.022, 0.022, 0.022], 8)
-	for i in 3:
-		Hardware.tube(k, "charcoal", [Vector3(-3.0, 1.2 + i * 0.5, 1.38), Vector3(-1.2, 1.15 + i * 0.5, 1.38), Vector3(-0.7, 2.62, 1.38), Vector3(3.0, 2.6, 1.38 - i * 0.1)], [0.04, 0.04, 0.04, 0.04], 10)
-		for x: float in [-2.4, -1.5]:
-			_box(k, "galv", Vector3(x, 1.12 + i * 0.5, 1.42), Vector3(0.03, 0.02, 0.1))
-	for x: float in [-2.75, -2.35]:
-		_rod(k, "yellow", Vector3(x, 0, -1.40), Vector3(x, 3.0, -1.40), 0.022, 8)
-	for i in 9:
-		_rod(k, "yellow", Vector3(-2.75, 0.3 + i * 0.3, -1.40), Vector3(-2.35, 0.3 + i * 0.3, -1.40), 0.014, 8)
-	_box(k, "dark", Vector3(1.6, 0.008, -0.6), Vector3(0.9, 0.004, 0.45))
-	_box(k, "charcoal", Vector3(2.4, 0.12, -1.1), Vector3(0.14, 0.12, 0.14))
+	GearCloseup.give(k, DigCloseup.vault())
 
 
 static func gauge_panel(k: Dictionary) -> void:

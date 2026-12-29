@@ -2,7 +2,7 @@ class_name ToolCloseup
 ## What a power crew sets down in the street for a while: the thumper that finds a break in a cable, the blower for a vault,
 ## and the little boxes in the sidewalk and in the foot of a light pole. Front to -Z, about the foot.
 
-const ORANGE := "#cf5410:0.46:0.0:0.8"
+const ORANGE := "#a83f0b:0.60:0.0:1.0"
 const YELLOW := "#d9a312:0.48:0.0:0.8"
 const BLACK := "#1b1c1e:0.6:0.0:0.6"
 const STEEL := GearCloseup.STEEL

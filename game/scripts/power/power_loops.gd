@@ -112,7 +112,10 @@ func begin(j: Dictionary) -> void:
 		for on: String in ["door", "flag", "in", "out", "can", "house"]:
 			j.where[on + str(n)] = g.tx_at(j.ring[n])
 	call("_begin_" + str(j.kind), j)
-	GearCloseup.ready([false], true, true)
+	var more: Array[Callable] = []
+	if j.kind == "dig_in":
+		more = [DigCloseup.pit, DigCloseup.digger.bind(false), DigCloseup.digger.bind(true)]
+	GearCloseup.ready([false], true, true, more)
 
 
 func build(j: Dictionary) -> void:

@@ -129,6 +129,19 @@ func _item(what: String) -> MeshInstance3D:
 			mi.mesh = Catalogue.mesh(a[1])
 		"street" when a[1] in GearCloseup.SIZES:
 			mi.mesh = GearCloseup.shut(a[1])
+		"bag":
+			mi.mesh = Ambulance.bag(a[1])
+		"dig" when a[1] == "meter":
+			var hole := PlaneMesh.new()
+			hole.size = Vector2(0.5, 0.5)
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/pit.gdshader")
+			for q: Array in [["half_size", Vector2(0.24, 0.24)], ["depth", 0.7], ["pipe_r", 0.05], ["pipe_y", 0.42], ["pipe_color", Color(0.45, 0.24, 0.07)], ["crack", 0.0], ["meter", true]]:
+				m.set_shader_parameter(q[0], q[1])
+			hole.material = m
+			mi.mesh = hole
+		"dig":
+			mi.mesh = DigCloseup.patch() if a[1] == "patch" else DigCloseup.heap(Vector3(0.78, 0.80, 1.22))
 		"street" when a[1] in StreetShape.KINDS:
 			mi.mesh = StreetShape.of(a[1])
 		"street":
