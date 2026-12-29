@@ -147,6 +147,7 @@ for (let p = 0; p < 3; p++) jobs.push(['district-walk-' + p, ['--fixed-fps', '30
 jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
 jobs.push(['school', ['res://scenes/school_test.tscn', '--', '--test']]);
 jobs.push(['crossing', ['res://scenes/crossing_test.tscn', '--', '--test']]);
+jobs.push(['hybrid', ['res://scenes/hybrid_test.tscn', '--', '--test']]);
 for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 jobs.push(['sweep_officer', ['--', '--auto=sweep_officer']]);
 jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
@@ -260,7 +261,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing', 'hybrid']) add(n, jobs.find(([j]) => j === n)[1]);
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {

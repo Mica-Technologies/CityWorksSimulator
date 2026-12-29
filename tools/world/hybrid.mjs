@@ -13,6 +13,8 @@ export const LINE = { least: 4 * FT, aim: 30 * FT, most: 50 * FT };
 export const SEEN = { least: 40 * FT, most: 180 * FT };
 /** Nobody parks so near to it (4J.02). */
 export const NO_PARKING = { before: 100 * FT, after: 20 * FT };
+/** The numbers of their signals begin here, far beyond those of the corners. */
+export const FIRST = 9001;
 export const ARM = 6.0;
 /** The foot of the lowest lens, and the top of the housing (4D.09): two sections of 14 in. */
 const TALL = 2 * 14 * IN;
@@ -29,9 +31,9 @@ export const times = (mph, long) => ({ yellow: clamp(up10(1 + 1.467 * (mph + 7) 
 
 /**
  * Puts the parts of one at the crossing `x`, or says why there is no room. `taken(p, r)`: whether something stands there; `drives`:
- * where cars come over the sidewalk.
+ * where cars come over the sidewalk. `seen(sign)`: whether its drivers see that one and all the others.
  */
-export function equip(x, { taken, spot }) {
+export function equip(x, { taken, spot, seen = () => true }) {
 	const { e, s, wide } = x, n = e.sec.n, masts = [];
 	const free = (p, r, at, side) => !taken(p, r) && !(e.drives || []).some((k) => k.side === side && k.cross !== x && Math.abs(k.s - at) < k.hw + r);
 	const out = x.ramp + 1.1 + 0.35;
@@ -49,9 +51,9 @@ export function equip(x, { taken, spot }) {
 	for (const dir of [0, 1]) {
 		const sgn = dir === 0 ? 1 : -1, back = e.sec.verge + e.sec.walk + 0.45 + HERE.w / 2;
 		let found = null;
-		for (const t of [LINE.aim, 27 * FT, 33 * FT, 36 * FT, 40 * FT, 45 * FT]) for (const off of [2 * FT + HERE.w / 2, back]) {
+		for (const t of [LINE.aim, 27 * FT, 33 * FT, 36 * FT, 40 * FT, 45 * FT]) for (const off of [back, 2 * FT + HERE.w / 2]) {
 			const at = s - sgn * (wide / 2 + t), p = spot(e, at, sgn, off);
-			if (!found && free(p, 0.8, at, sgn)) found = { at, p, off };
+			if (!found && free(p, 0.8, at, sgn) && seen({ ...HERE, dir, s: at, p, side: sgn })) found = { at, p, off };
 		}
 		if (!found) return 'no room for the sign at the stop line';
 		x.lines.push({ dir, s: found.at, kind: 'stop' });

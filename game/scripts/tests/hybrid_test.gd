@@ -20,6 +20,7 @@ func _ready() -> void:
 	_outages()
 	_in_step()
 	_maps()
+	await _streets()
 	print("hybrid: %d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -193,6 +194,133 @@ func _in_step() -> void:
 
 
 ## Every one in the maps that are here.
+## The ones of this map in the traffic of the afternoon, two of them or `--all`: nobody drives over the line at steady reds, or at the reds
+## in turn without a stop, nobody is hit, and everybody gets over.
+func _streets() -> void:
+	var world := World.new()
+	var signals := Signals.new()
+	var traffic := Traffic.new()
+	var crossings := Crossings.new()
+	var peds := Pedestrians.new()
+	add_child(world)
+	world.setup(Maps.find(GameState.map_id))
+	add_child(signals)
+	signals.setup(world.net, 16.5 * 3600.0)
+	add_child(crossings)
+	crossings.setup(world.net, signals)
+	add_child(traffic)
+	traffic.crossed = crossings.lines()
+	traffic.setup(world.net, signals)
+	add_child(peds)
+	peds.signals = signals
+	peds.world = world
+	peds.traffic = traffic
+	peds.crossings = crossings
+	crossings.peds = peds
+	for n: Node in [world, signals, crossings, traffic, peds]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	var of := crossings.list.filter(func(w: Crossings.Walk) -> bool: return w.site != null)
+	check(not of.is_empty(), "this map has hybrid beacons")
+	for w: Crossings.Walk in of if GameState.args.has("all") else of.slice(0, 2):
+		await _street(w, signals, traffic, crossings, peds)
+
+
+func _street(w: Crossings.Walk, signals: Signals, traffic: Traffic, crossings: Crossings, peds: Pedestrians) -> void:
+	var s := w.site
+	var what := "%s, %d" % [w.d.street, w.id]
+	peds.clear()
+	signals.focus = w.at
+	traffic.focus = w.at
+	signals.refresh()
+	check(s.awake, "%s: it runs when a player is near" % what)
+	for q in signals.awake:
+		q.catch_up = 0
+	crossings.refresh()
+	traffic.clear()
+	traffic._find_near()
+	traffic.populate()
+	peds.hour = 16.5
+	traffic.hour = 16.5
+	peds._rng.seed = int(GameState.args.get("dice", 5))
+	traffic._rng.seed = int(GameState.args.get("dice", 5))
+	var last := {}                   # car -> where its nose was
+	var stops := {}                  # car -> the round in which it last stood at the line
+	var ran := []
+	var rolled := []
+	var after := 0
+	var flowed := 0
+	var crossed := {}
+	var hit := []
+	var hard := {}
+	var blocked := false
+	var waited := 0.0
+	var line := 0
+	for i in 300 * 15:
+		if i % 3 < 2:
+			signals.step()
+		if i % 375 == 0:
+			peds._between(w.at)
+		traffic.obstacles = peds.in_road()
+		traffic._step()
+		peds._process(1.0 / 15.0)
+		crossings._process(1.0 / 15.0)
+		for p in peds.list:
+			if p.post != w:
+				continue
+			if p.stage == 1:
+				waited = maxf(waited, p.t)
+			elif p.stage == 2:
+				crossed[p.node] = true
+				for c in traffic.cars:
+					var d := p.node.position - c.pos
+					if absf(d.dot(c.dir)) < c.length * 0.5 and absf(d.dot(c.dir.cross(Vector3.UP))) < 0.85 and absf(d.y) < 2.0:
+						hit.append(c.v)
+		var see := s.aspect({})
+		var queue := 0
+		for c in traffic.cars:
+			if not c.link.is_empty():
+				last.erase(c)
+				continue
+			for q: Array in traffic.lane(c.lane).walks:
+				if q[3] != w:
+					continue
+				if c.v < 0.3 and c.s > q[0] - 4.0 and c.s <= q[0] + 0.6:
+					stops[c] = s.ctl.hy_n
+				blocked = blocked or c.v < 0.3 and s.may_walk(Hybrid.PEOPLE) and c.s > q[1] and c.s - c.length < q[2]
+				if c.v < 0.5 and c.s <= q[1] and c.s > q[0] - 90.0:
+					queue += 1
+				var over: float = q[0] + 0.6
+				if last.has(c) and last[c][0] == c.lane and last[c][1] <= over and c.s > over and not c.beacon:
+					if see == "R" and s.ctl.hy == Hybrid.WALK:
+						ran.append("%s at %.1f m/s" % [c.kind, c.v])
+					elif see == "FR":
+						if stops.get(c, -1) == s.ctl.hy_n:
+							after += 1
+						else:
+							rolled.append("%s at %.1f m/s" % [c.kind, c.v])
+					else:
+						flowed += 1
+				last[c] = [c.lane, c.s]
+				# Whoever stops for a yellow needs 3 m/s2 at most, as at any signal.
+				if c.acc < -6.0 and c.v > 4.0 and c.s < q[0] and c.v * c.v / (2.0 * (q[0] - c.s)) > 3.8 and see != "":
+					if not hard.has(c):
+						hard[c] = "%s, %.1f m/s, %.1f m from the line, %s for %.1f s, %d in the road" % [c.kind, c.v, q[0] - c.s, see, s.ctl.hy_t, w.over.size()]
+		line = maxi(line, queue)
+		if i % 600 == 0:
+			await get_tree().process_frame
+	print("  %s: %d rounds; %d people over, longest wait %.0f s; %d cars at the reds in turn, %d otherwise; at most %d waiting%s" % [what, s.ctl.hy_n, crossed.size(), waited, after, flowed, line, "; a car stood in their way" if blocked else ""])
+	check(ran.is_empty(), "%s: nobody drives at the steady reds: %s" % [what, ran])
+	check(rolled.is_empty(), "%s: nobody drives at the reds in turn without a stop: %s" % [what, rolled])
+	check(hit.is_empty(), "%s: nobody is hit: %s" % [what, hit])
+	check(hard.size() <= 2, "%s: next to nobody brakes hard: %s" % [what, hard.values()])
+	check(s.ctl.hy_n >= 3 and crossed.size() >= 4, "%s: people press, and cross: %d" % [what, crossed.size()])
+	# When the traffic is backed up from the next corner and a car stands on the crosswalk, they miss a walk and take the next.
+	check(waited < (75.0 if not blocked else 130.0), "%s: nobody waits for long: %.0f s%s" % [what, waited, ", a car stood in their way" if blocked else ""])
+	check(flowed > 10, "%s: the traffic goes on" % what)
+	check(s.cab.mode == Cabinet.NORMAL, "%s: its monitor is content" % what)
+	peds.clear()
+
+
 func _maps() -> void:
 	for m in DirAccess.get_directories_at("res://maps"):
 		var f := FileAccess.get_file_as_string("res://maps/%s/world.json" % m)

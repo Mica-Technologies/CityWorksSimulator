@@ -51,6 +51,7 @@ class Rider:
 	var kind := "city"
 	var seed_ := 0
 	var go := true                  # may go on past the next line
+	var halted := 0                 # as a car's: see HybridDrivers
 	var gone_by := -1              # the crossing in the middle of a block at which it has waited long enough
 	var line := 999.0               # how far off the line is that it has to stop at
 	var waited := 0.0
@@ -577,6 +578,10 @@ func _think(r: Rider) -> void:
 			var g: float = q[0] - r.s
 			if g < -0.3 or g > 40.0:
 				continue
+			if q[2].site != null and HybridDrivers.holds(r, q[2].site, g, r.v * r.v / 7.0, r.v * r.v / 4.0 + r.v * 0.2) and g < free:
+				free = maxf(g, 0.0)
+				r.line = free
+				r.why = "line"
 			var must: int = q[2].wants(r.uid + 500000, q[3])
 			if must == 1 and r.stopped > Crossings.STAYS:
 				r.gone_by = q[2].id

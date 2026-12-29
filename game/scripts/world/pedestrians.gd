@@ -321,7 +321,7 @@ func _place(w: Walker, line: Array[Vector3]) -> void:
 func _round(w: Walker, line: Array[Vector3]) -> void:
 	if w.site == null and w.post == null:
 		return
-	var poles: Array = w.site.d.poles if w.site else w.post.d.posts
+	var poles: Array = w.site.d.poles if w.site else (w.post.site.d.poles if w.post.site else w.post.d.posts)
 	for turn in 9:
 		var clear := true
 		for q: Dictionary in poles:
@@ -455,6 +455,24 @@ func _go(w: Walker, delta: float) -> bool:
 ## They press the button, if there is one, and wait until the cars have stopped or there is a gap; then they go.
 func _at_post(w: Walker) -> void:
 	var q := w.post
+	if q.site != null and q.site.cab.mode == Cabinet.NORMAL:
+		# A hybrid beacon: they press its button, and go with its walk once they see that the cars stop. Where none comes for long, they
+		# do without it.
+		var s := q.site
+		if w.t > 0.9 and (w.pressed < 0.0 or w.t - w.pressed > 15.0):
+			w.pressed = w.t
+			var best := 0
+			for i in s.d.peds.size():
+				if _pole_of(s, i).distance_squared_to(w.pts[w.cross]) < _pole_of(s, best).distance_squared_to(w.pts[w.cross]):
+					best = i
+			s.press_button(best)
+		if s.may_walk(Hybrid.PEOPLE):
+			if s.ctl.ped_t[Hybrid.PEOPLE] > 0.6 and _gap(w, true):
+				w.stage = 2
+				w.k = w.cross + 1
+			return
+		if w.t < 60.0 or s.ctl.hy != Hybrid.DARK:
+			return
 	if q.beacon and w.t > 0.9 and q.left < float(q.d.lasts) * 0.6 and (w.pressed < 0.0 or w.t - w.pressed > 6.0):
 		w.pressed = w.t
 		crossings.press(q)
@@ -473,8 +491,14 @@ func _at_post(w: Walker) -> void:
 		_back(w)
 
 
-## Whether every car has stopped, stops, or is far enough off for them to step into the road.
-func _gap(w: Walker) -> bool:
+func _pole_of(s: SignalSite, ped: int) -> Vector3:
+	var p: Array = s.d.poles[int(s.d.peds[ped].pole)].p
+	return Vector3(p[0], p[1], p[2])
+
+
+## Whether every car has stopped, stops, or is far enough off for them to step into the road. With a `red` for the cars only those
+## count that could not stop any more.
+func _gap(w: Walker, red := false) -> bool:
 	if traffic == null:
 		return true
 	var a := Vector2(w.pts[w.cross].x, w.pts[w.cross].z)
@@ -489,6 +513,8 @@ func _gap(w: Walker) -> bool:
 		var reach := c.v * on + (0.0 if c.v < 0.5 else 1.5)
 		if c.acc < -0.8 and c.v < 7.0:
 			reach = c.v * 1.6
+		if red:
+			reach = minf(reach, c.v * 0.5 + c.v * c.v / 10.0)
 		var q := Geometry2D.get_closest_points_between_segments(a, b, p - d * c.length * 0.5, p + d * (c.length * 0.5 + reach))
 		if q[0].distance_squared_to(q[1]) < 3.6:
 			return false

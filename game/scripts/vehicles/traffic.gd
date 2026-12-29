@@ -1057,6 +1057,7 @@ func _think(c: Car) -> void:
 	var first := false                   # in line, with nobody between it and the junction
 	var gap := 999.0
 	var lead_v := 99.0
+	var line := 999.0                    # and to where it stops for a crossing, even if somebody ahead of it goes on over that
 	var after: FlagZone.Rule = null      # of the lane it is going into
 	var rule: FlagZone.Rule = null if rules.is_empty() or not street else rules.get(c.lane)
 	var aim := 0.0                       # what lies ahead is seen from where it is going to be
@@ -1177,6 +1178,7 @@ func _think(c: Car) -> void:
 			top = 6.2 if c.link.mv == "L" else 4.8
 	if not crossed.is_empty():
 		var g := _for_walkers(c, l, street)
+		line = maxf(g, 0.0) + GAP - 0.4
 		if g + GAP - 0.4 < gap:
 			gap = maxf(g, 0.0) + GAP - 0.4
 			lead_v = 0.0
@@ -1360,6 +1362,8 @@ func _think(c: Car) -> void:
 	var free := 1.0 - full * full * full * full
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2 * c.grip)))
 	var hold := want / maxf(gap, 0.3) if gap < 200.0 else 0.0
+	if line < 200.0:
+		hold = maxf(hold, (GAP + c.v * 1.35 + c.v * c.v / (2.0 * sqrt(c.a_max * 2.2 * c.grip))) / maxf(line, 0.3))
 	hold *= hold
 	c.acc = clampf(c.a_max * (free - hold), -7.5 * maxf(c.grip, 0.3), c.a_max * maxf(c.grip, 0.4))
 	# Room was left to swing out. It takes a slow roll forward to do it.
@@ -1377,7 +1381,7 @@ func _for_walkers(c: Car, l: Lane, street: bool) -> float:
 		return out if on.walks.is_empty() else _for_walkers_in(c, on, c.s - c.link.length)
 	if not l.walks.is_empty():
 		out = _for_walkers_in(c, l, c.s)
-	if l.length - c.s < 45.0 and c.want >= 0 and c.want < l.next.size():
+	if l.length - c.s < 80.0 and c.want >= 0 and c.want < l.next.size():
 		var w: Dictionary = l.next[c.want]
 		var on := lane(w.to)
 		if not on.walks.is_empty():
@@ -1392,6 +1396,9 @@ func _for_walkers_in(c: Car, l: Lane, s: float) -> float:
 		if s > q[1] or g > 160.0:
 			continue
 		var w: Crossings.Walk = q[3]
+		var held := w.site != null and not c.beacon and HybridDrivers.holds(c, w.site, g, _hard(c), c.v * c.v / (6.0 * maxf(c.grip, 0.3)) + c.v * 0.2)
+		if held:
+			out = minf(out, maxf(0.0, g))
 		if g < -0.6:
 			g = q[1] - s - 0.8           # past the line, but there is still the crosswalk
 		var must := w.wants(c.uid, q[4])
@@ -1402,7 +1409,9 @@ func _for_walkers_in(c: Car, l: Lane, s: float) -> float:
 			var i := l.cars.find(c) - 1 if c.link.is_empty() and c.lane == l.id else l.cars.size() - 1
 			while i >= 0 and l.cars[i].s <= q[0]:
 				i -= 1
-			if i >= 0 and q[0] - s > -0.3 and l.cars[i].v < 2.5 and l.cars[i].s - l.cars[i].length < q[2] + c.length + GAP:
+			# While a hybrid beacon warns, whoever is still rolling there may well stop.
+			var slow := 6.0 if w.site != null and w.site.ctl.hy != Hybrid.DARK else 2.5
+			if i >= 0 and q[0] - s > -0.3 and l.cars[i].v < slow and l.cars[i].s - l.cars[i].length < q[2] + c.length + GAP:
 				out = minf(out, maxf(0.0, g))
 			continue
 		# As hard as one brakes for somebody who stands there, or for somebody who is in the road.

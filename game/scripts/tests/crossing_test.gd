@@ -65,7 +65,7 @@ func _lay_out() -> void:
 	for w in crossings.list:
 		var what := "%s, %d" % [w.d.street, w.id]
 		var e: Dictionary = world.net.edges[int(w.d.e)]
-		check(w.beacon == (w.d.level != "signs"), "%s: beacons where they belong" % what)
+		check(w.beacon == (w.d.level == "rrfb") and (w.site != null) == (w.d.level == "hybrid"), "%s: beacons where they belong" % what)
 		check(w.d.posts.size() == (0 if not w.beacon else (3 if w.d.has("isle") else 2)), "%s: %d posts" % [what, w.d.posts.size()])
 		var lanes := 0
 		for dir in 2:
@@ -126,7 +126,7 @@ func _lamps() -> void:
 # ---------------------------------------------------------------- the drivers
 
 func _drivers() -> void:
-	for level: String in ["signs", "rrfb", "hybrid"]:
+	for level: String in ["signs", "rrfb"]:      # a hybrid beacon has a test of its own
 		var of := crossings.list.filter(func(w: Crossings.Walk) -> bool: return w.d.level == level)
 		check(not of.is_empty(), "there is one of the level %s" % level)
 		if of.is_empty():

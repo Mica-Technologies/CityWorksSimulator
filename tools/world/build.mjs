@@ -828,8 +828,10 @@ const draws = [...premises.map((q) => ({ p: [q.origin[0], q.origin[2]], much: /s
 const frontCells = new Map(), frontsBy = (p) => { const k = p.map((v) => Math.floor(v / 60)).join(); if (!frontCells.has(k)) { const m = p.map((v) => Math.floor(v / 60) * 60 + 30); frontCells.set(k, fronts.filter((q) => dist(q.p, m) < 260)); } return frontCells.get(k); };
 const crossPosts = new Set(), walks = midblock.plan({
 	net, want: MAP.midblock, trails: banks ? banks.crosses : [], draws, stops: transit?.stops, zones, ahead: signing.AHEAD, SIGNS: signing.SIGNS, roadY, isBridge, KERB, log, taken: (p, r) => !clear(p, r), keep: (p) => { crossPosts.add(p); (chunkAt(p).sigs ||= []).push(p); mark(p, 1); },
-	blocked: (q, others) => view.blocked(q, [...frontsBy(q.p), ...others.map(plate)]),
+	blocked: (q, others) => view.blocked(q, [...frontsBy(q.p), ...others.map(plate)]), west: MAP.equipment === 'southwest',
 });
+const everySignal = [...signals, ...walks.filter((x) => x.signal).map((x) => x.signal)];
+for (const s of everySignal) if (s.hybrid) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
 for (const x of walks) if (!x.trail) for (const side of [1, -1]) { if (!drops.has(x.e.id)) drops.set(x.e.id, []); drops.get(x.e.id).push([side, x.s - x.ramp, x.s + x.ramp]); }
 /** What would grow in front of a crossing is left out, once its dice have fallen: so nothing else moves. */
 atWalk = (p) => walks.some((x) => { const v = sub(p, x.e.path.at(x.s)), d = x.e.path.dir(x.s); return Math.abs(dot(v, d)) < x.wide / 2 + 6 && Math.abs(dot(v, right(d))) < Math.max(x.hl, x.hr) + 6; }) || [...crossPosts].some((q) => dist(q, p) < 3);
@@ -1631,7 +1633,7 @@ const beacons = !MAP.beacons ? [] : (() => {
 })();
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
-	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
+	for (const s of everySignal) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
 	for (const s of beacons) for (const q of s.poles) stood.push(['flasher pole', [q.p[0], q.p[2]]]);
 	const bad = stood.map(([name, p]) => ({ name, p, ...paved(p) })).filter((q) => q.in > 0.02).sort((a, b) => b.in - a.in);
 	log(`kerbs: ${stood.length} things that stand, ${bad.length} of them on the pavement`);
@@ -1663,7 +1665,7 @@ const beacons = !MAP.beacons ? [] : (() => {
 	for (const { ps } of chains) for (const [p, y] of ps) things.push(post('pole', p, y, 0.15));
 	for (const s of beacons) for (const q of s.poles) things.push(post('flasher pole', [q.p[0], q.p[2]], q.p[1], 0.16));
 	for (const b of buildings) things.push(slab('building', b.p, 0, b.f, b.hw, b.hd, -100, 500));
-	for (const s of signals) {
+	for (const s of everySignal) {
 		things.push(slab('cabinet', [s.cabinet.p[0], s.cabinet.p[2]], s.cabinet.p[1], s.cabinet.f || [0, 1], 0.45, 0.4, 0, 1.75));
 		s.poles.forEach((q, i) => {
 			const at = [q.p[0], q.p[2]], heads = s.heads.some((h) => h.mount === 'post' && h.pole === i), walk = s.peds.some((h) => h.pole === i);
@@ -1749,7 +1751,7 @@ const world = {
 	nodes: net.nodes.map((n) => ({ p: [r2(n.p[0]), r2(roadY(n.p)), r2(n.p[1])], ctl: n.ctl, sig: n.sig ?? -1, d: n.district, legs: n.legs.map((l) => ({ e: l.e.id, end: l.end, stops: !!l.stops, d: l.d.map(r3), cut: r2(l.cut) })), ...(n.outline ? { road: [[n.p[0], n.my, n.p[1]], ...n.outline].flat().map(r2) } : {}) })),
 	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, bike: bikes.tracks(bikeCtx, e), drives: (e.drives || []).filter((d) => !d.ramp).flatMap((d) => [d.side, r2(d.s), r2(d.hw)]), ...(e.sec.median ? { median: r2(e.sec.c * 2), w: e.sec.w } : {}), pts: e.path.trace(30, 0.05).flatMap((p) => p.map(r2)) })),
 	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]); return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: wayOver(net.nodes[x.node], x.pts, [net.edges[L.edge], net.edges[q.edge]], (t) => lerp(end, y1, t)).flatMap((p) => p.map(r2)) }; }) }; }),
-	signals,
+	signals: everySignal,
 	...(beacons.length ? { beacons } : {}),
 	premises: premises.map((p) => ({ id: p.id, plan: p.plan, name: p.name, trade: p.trade, address: p.address, origin: p.origin.map(r2), size: p.size, e: p.e.id, s: r2(p.drives[0]?.[0] ?? 0), side: p.side })),
 	...(dumpsters.length ? { dumpsters: dumpsters.map((q) => ({ ...q, p: q.p.map(r2), t: q.t.map(r3), s: r2(q.s) })) } : {}),

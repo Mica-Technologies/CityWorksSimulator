@@ -433,7 +433,7 @@ const long = ({ n = 1, mph = 30, vol = 12000, c = 0, trail = false } = {}) => {
 const across = (what, level, rule, change, how) => { const t = long(how); change(t); expect(what, midblock.check(t), level, rule); };
 const at = (t, code, role = 'curb') => { const q = t.x.signs.find((k) => k.code.startsWith(code) && k.role === role); if (!q) throw new Error(`no ${code} at the ${role} of the test crossing`); return q; };
 const strip = (t, q) => { t.x.signs = t.x.signs.filter((k) => !q(k)); };
-const WIDE = { n: 2, mph: 40, vol: 21000, c: 1.8 }, QUIET = { mph: 25, vol: 2500 };
+const WIDE = { n: 2, mph: 40, vol: 21000, c: 1.8 }, FOUR = { ...WIDE, mph: 35 }, QUIET = { mph: 25, vol: 2500 };
 expect('a good crossing with beacons', midblock.check(long()));
 expect('a good one over four lanes with an island', midblock.check(long(WIDE)));
 expect('a good one on a quiet street, with signs alone', midblock.check(long(QUIET)));
@@ -443,7 +443,25 @@ expect('the level of each', ['signs', 'rrfb', 'hybrid'].every((k, i) => long([QU
 across('a crosswalk 5 ft wide', 'must', '3C.03', (t) => { t.x.wide = 5 * FT; t.x.ramp = 0.7; });
 across('one of 7 ft on a street of 40 mph', 'must', '3C.03', (t) => { t.x.wide = 7 * FT; t.x.ramp = 1; }, WIDE);
 across('a ramp wider than its crosswalk', 'must', '3C.03', (t) => { t.x.ramp = 2; });
-across('signs alone on a fast street', 'should', '3C.02', (t) => { t.x.beacon = false; }, WIDE);
+across('signs alone on a fast street', 'should', '3C.02', (t) => { t.x.beacon = false; }, FOUR);
+{
+	// Hybrid beacons, Chapter 4J.
+	const hy = (what, level, rule, change) => across(`hybrid beacon: ${what}`, level, rule, (t) => change(t.x.signal, t.x, t), WIDE);
+	hy('one face for one way', 'must', '4J.02', (q) => { q.heads.pop(); });
+	hy('an ordinary face', 'must', '4J.02', (q) => { q.heads[0].type = 'three'; });
+	hy('no stop line', 'must', '4J.02', (q, x) => { x.lines.pop(); });
+	hy('a stop line 56 ft from the crosswalk', 'should', '3B.19', (q, x) => { x.lines[0].s = x.s - x.wide / 2 - 17; });
+	hy('a stop line right under the faces', 'must', '4D.08', (q, x) => { x.lines[0].s = x.s - x.wide / 2 - 2; });
+	hy('faces 13 ft up', 'must', '4D.09', (q) => { q.poles[0].arms[0].y = 4.3; });
+	hy('faces side by side', 'must', '4D.10', (q) => { q.heads[1].u = q.heads[0].u + 1; });
+	hy('two seconds of yellow', 'should', '4F.17', (q) => { q.phases[2].yellow = 2; });
+	hy('no walk signal at one end', 'must', '4J.02', (q) => { q.peds.pop(); });
+	hy('nothing to press', 'must', '4J.02', (q) => { q.peds[0].button = false; });
+	hy('no time to get over', 'must', '4I.06', (q) => { q.phases[4].fdw = 5; });
+	hy('a stop line without its sign', 'should', '2B.59', (q, x, t) => strip(t, (k) => k.role === 'stop'));
+	hy('a sign that says yield', 'must', '2B.19', (q, x) => { x.signs.push({ ...x.signs[0], code: 'R1-5', role: 'yield' }); });
+	expect('hybrid beacon: a good one over two fast lanes each way', midblock.check(long({ ...WIDE, c: 0 })));
+}
 across('beacons right before a signal', 'must', '4L.01', (t) => { t.x.s = 687; for (const q of [...t.x.signs, ...t.x.posts]) q.s += 687 - t.x.s; });
 across('no sign on the left', 'must', '4L.02', (t) => strip(t, (q) => q.hand === 'left'));
 across('no sign on the right of a quiet street', 'must', '2C.55', (t) => strip(t, (q) => q.hand === 'right'), QUIET);
@@ -452,14 +470,14 @@ across('an arrow that points to the sidewalk', 'must', '2C.63', (t) => { at(t, '
 across('a sign that looks away', 'must', '2A.17', (t) => { const q = at(t, 'W11-2'); q.f = q.f.map((v) => -v); });
 across('the walker alone where a trail crosses', 'should', '9C.04', (t) => { at(t, 'W11-15').code = 'W11-2 lime'; }, { trail: true });
 across('a sign for a deer', 'must', '4L.01', (t) => { at(t, 'W11-2').code = 'W11-3'; });
-across('small signs over four lanes', 'must', '2C.04', (t) => { at(t, 'W11-2').w *= 30 / 36; }, WIDE);
+across('small signs over four lanes', 'must', '2C.04', (t) => { at(t, 'W11-2').w *= 30 / 36; }, FOUR);
 across('a sign a foot from the curb under a beacon', 'should', '4D.10', (t) => { const q = at(t, 'W11-2'); q.hold = q.w / 2 + 0.31; });
-across('a yield line without its sign', 'must', '3B.19', (t) => strip(t, (q) => q.role === 'yield'), WIDE);
-across('no yield line over four lanes', 'should', '3B.19', (t) => { t.x.lines = []; }, WIDE);
+across('a yield line without its sign', 'must', '3B.19', (t) => strip(t, (q) => q.role === 'yield'), FOUR);
+across('no yield line over four lanes', 'should', '3B.19', (t) => { t.x.lines = []; }, FOUR);
 across('YIELD HERE on a street with two lanes', 'must', '2B.19', (t) => { t.x.signs.push({ ...at(t, 'W11-2'), code: 'R1-5', role: 'yield', p: [0, 0] }); });
-across('a yield line 60 ft ahead', 'should', '2B.19', (t) => { t.x.lines[0].s -= 10; }, WIDE);
-across('YIELD HERE TO PEDESTRIANS at a trail', 'must', '2B.19', (t) => { at(t, 'R1-5d', 'yield').code = 'R1-5'; }, { ...WIDE, trail: true });
-across('an island that nothing tells one to keep right of', 'must', '2B.39', (t) => strip(t, (q) => q.role === 'nose'), WIDE);
+across('a yield line 60 ft ahead', 'should', '2B.19', (t) => { t.x.lines[0].s -= 10; }, FOUR);
+across('YIELD HERE TO PEDESTRIANS at a trail', 'must', '2B.19', (t) => { at(t, 'R1-5d', 'yield').code = 'R1-5'; }, { ...FOUR, trail: true });
+across('an island that nothing tells one to keep right of', 'must', '2B.39', (t) => strip(t, (q) => q.role === 'nose'), FOUR);
 across('a beacon under the arrow', 'should', '4L.02', (t) => { t.x.posts[0].bar = 2.2; });
 across('a beacon 6 ft up', 'must', '4L.02', (t) => { t.x.posts[0].bar = 1.9; });
 across('a beacon wider than its sign', 'must', '4L.02', (t) => { t.bar.wide = 1.2; });

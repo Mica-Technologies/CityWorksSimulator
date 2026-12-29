@@ -20,6 +20,7 @@ class Walk:
 	var at := Vector3.ZERO
 	var right := Vector3.RIGHT       # across the street, to the right of its own meters
 	var beacon := false
+	var site: SignalSite             # the hybrid beacon there, which tells drivers and walkers what to do
 	var left := 0.0                  # s for which it still flashes
 	var fresh := 0                   # goes up whenever somebody new comes: every driver decides again
 	var waits := 0                   # who stands at the curb and means to cross
@@ -52,6 +53,8 @@ class Walk:
 			if how == 2:
 				return 2
 			soon = soon or how == 1
+		if site != null and site.cab.mode == Cabinet.NORMAL:
+			return 0                     # all else is up to its lights: see HybridDrivers
 		if soon:
 			return 1
 		if waits > 0 and hash(uid * 7919 + id * 131 + fresh) % 100 < int(SHARE["signs" if not beacon else ("flash" if left > 0.0 else "dark")]):
@@ -87,6 +90,8 @@ func setup(net: Dictionary, s: Signals) -> void:
 	_net = net
 	for q: Dictionary in net.get("midblock", []):
 		list.append(Walk.new(q))
+		if q.has("signal"):
+			list[-1].site = s.site(int(q.signal))
 	set_process(not list.is_empty())
 
 

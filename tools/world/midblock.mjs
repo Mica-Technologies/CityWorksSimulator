@@ -2,11 +2,12 @@
 // or a store, and where a trail comes to a street. Planned against the MUTCD, 11th Edition: the crosswalk (3C), its signs
 // (2C.54, 2C.55, 2C.63, 2B.19) and the rapid flashing beacons at it (Chapter 4L).
 // There are three levels, by the street. A narrow, slow one has the crosswalk and its signs. A wider or faster one has beacons that
-// flash when somebody has pressed the button. On the widest and fastest there is room for a hybrid beacon, and until
-// one is built there the crossing has rapid flashing beacons as well.
+// flash when somebody has pressed the button. The widest and fastest have a hybrid beacon, a small signal of its own (hybrid.mjs).
+// Where a trail comes to such a street and there is no room for that, it has rapid flashing beacons.
 import { add, mul, sub, dot, right, dist, clamp } from './util.mjs';
 import { width, centre, strip } from './network.mjs';
 import { chainOf } from './schools.mjs';
+import * as hybrid from './hybrid.mjs';
 
 const FT = 0.3048, IN = 0.0254, r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 
@@ -50,7 +51,8 @@ export const lasts = (long, pace = 3.5) => Math.ceil(7 + 3 + long / FT / pace);
  * one. `draws`: [{ p, much, far }], what people walk to. `ahead` as in signs.mjs. `taken(p, r)`, `keep(p)`: as there. `stops`: the bus stops. `shut(e, s)`: not there.
  * `blocked(sign, others)`: whether its drivers cannot see it, past the houses and these.
  */
-export function plan({ net, want = {}, trails = [], draws = [], stops = [], zones = [], ahead, roadY, isBridge, KERB, taken, keep, shut = () => false, blocked = () => false, SIGNS, log = () => {} }) {
+export function plan({ net, want = {}, trails = [], draws = [], stops = [], zones = [], ahead, roadY, isBridge, KERB, taken, keep, shut = () => false, blocked = () => false, SIGNS, west = false, log = () => {} }) {
+	const P3 = (p, up = 0) => [r2(p[0]), r2(roadY(p) + up), r2(p[1])];
 	const list = [], chains = new Map();
 	const chain = (e) => { if (!chains.has(e.id)) chains.set(e.id, chainOf(net, e, 450)); return chains.get(e.id); };
 	const spot = (e, s, side, o) => add(e.path.at(s), mul(right(e.path.dir(s)), side * (width(e, s, side) + o)));
@@ -85,7 +87,7 @@ export function plan({ net, want = {}, trails = [], draws = [], stops = [], zone
 
 	/** The crossing at a place, with its posts: or why not: one of them would not stand free, or nobody sees its signs. */
 	const lay = (e, s, level, trail) => {
-		const wide = trail ? SIZE.trail : SIZE.wide, ramp = trail ? SIZE.trailRamp : SIZE.ramp, big = e.sec.n > 1, beacon = level !== 'signs';
+		const wide = trail ? SIZE.trail : SIZE.wide, ramp = trail ? SIZE.trailRamp : SIZE.ramp, big = e.sec.n > 1, beacon = level === 'rrfb';
 		const raised = !!e.sec.median, isle = raised || (e.sec.c > 1.4 && !e.sec.median), [l, r] = isle ? between(e, s) : [0, 0];
 		// A post with a sign needs a foot to each side of it, and who waits there six feet.
 		if (isle && r - l < (big ? 36 : 30) * IN * Math.SQRT2 + 2 * FT) return 'the median is too narrow';
@@ -122,6 +124,14 @@ export function plan({ net, want = {}, trails = [], draws = [], stops = [], zone
 			for (const code of ['OM3-L', 'R4-7c']) { const z = SIGNS[code]; x.signs.push({ code, w: z.w, h: z.h, up: z.up, e, s: at, side: 0, p, f, y: roadY(p) + KERB, median: x.isle.wide - 2 * ASIDE, text: '', cross: x, way: dir, role: 'nose', post: code === 'OM3-L' }); }
 		}
 		for (const q of x.signs) if (q.role !== 'nose' && blocked(q, x.signs.filter((k) => k.p !== q.p))) return 'its signs cannot be seen';
+		if (level === 'hybrid') {
+			const made = (h) => ({ ...h, e, f: mul(e.path.dir(h.s), -h.side), y: roadY(h.p) + KERB, up: LOW + h.h / 2, text: '', cross: x, way: h.dir, role: 'stop', post: true });
+			const why = hybrid.equip(x, { taken, spot, seen: (h) => { const q = made(h); return !blocked(q, x.signs) && !x.signs.some((k) => k.way === h.dir && blocked(k, [q])); } });
+			if (why) return why;
+			x.hybrid = true;
+			x.signs.push(...x.here.map(made));
+			return x;
+		}
 		// With more lanes one car that stops hides who is crossing from the next: all stop well before it.
 		if (big) for (const dir of [0, 1]) {
 			const sgn = dir === 0 ? 1 : -1, sign = board(trail ? 'R1-5d' : 'R1-5', 36, trail ? 42 : 36), back = e.sec.verge + e.sec.walk + 0.45 + sign.w / 2;
@@ -174,11 +184,17 @@ export function plan({ net, want = {}, trails = [], draws = [], stops = [], zone
 		for (const q of x.signs) if (q.role === 'yield') for (const far of [3, 6]) keep(add(q.p, mul(q.f, far)));
 		for (const side of [1, -1]) (x.e.drives ||= []).push({ s: x.s, side, hw: x.wide / 2 + 0.2, ramp: true, cross: x });
 		(x.e.crosses ||= []).push(x);
+		if (x.hybrid) {
+			x.signal = hybrid.signal(x, hybrid.FIRST + x.id, P3, west);
+			for (const p of [...x.signal.poles.map((k) => k.p), x.signal.cabinet.p, ...(x.signal.cabinet.service ? [x.signal.cabinet.service] : [])]) keep([p[0], p[2]]);
+		}
 		list.push(x);
 	};
 
 	for (const t of trails) {
-		const level = levelOf(t.e), x = wrong(t.e, t.s, level, true) || lay(t.e, t.s, level, true);
+		const level = levelOf(t.e);
+		let x = wrong(t.e, t.s, level, true) || lay(t.e, t.s, level, true);
+		if (level === 'hybrid' && typeof x === 'string') { log(`no hybrid beacon where the trail crosses ${t.e.name}, but rapid flashing ones: ${x}`); x = wrong(t.e, t.s, 'rrfb', true) || lay(t.e, t.s, 'rrfb', true); }
 		if (typeof x === 'string') { log(`no signs where the trail crosses ${t.e.name}: ${x}`); continue; }
 		take(x);
 	}
@@ -208,13 +224,14 @@ export function plan({ net, want = {}, trails = [], draws = [], stops = [], zone
 		left[q.level]--;
 		take(x);
 	}
+	if (left.hybrid) log(`${left.hybrid} hybrid beacons fewer than asked for: no room for more`);
 	for (const x of list) warn(x);
 	if (list.length) log(`crossings in the middle of a block: ${list.length}, ${['signs', 'rrfb', 'hybrid'].map((k) => `${list.filter((x) => x.level === k).length} ${k}`).join(', ')}, ${list.filter((x) => x.trail).length} of them of a trail ${JSON.stringify(tally)}`);
 	return list;
 }
 
 /** From where to where nobody parks on the side of those who drive toward `dir`, along the street. */
-export const keepClear = (x, dir) => { const sgn = dir === 0 ? 1 : -1, line = x.lines.find((l) => l.dir === dir), before = Math.max(NO_PARKING.before, line ? Math.abs(line.s - x.s) - x.wide / 2 : 0); return [x.s - sgn * (x.wide / 2 + before), x.s + sgn * (x.wide / 2 + NO_PARKING.after)]; };
+export const keepClear = (x, dir) => { const sgn = dir === 0 ? 1 : -1, line = x.lines.find((l) => l.dir === dir), before = Math.max(x.hybrid ? hybrid.NO_PARKING.before : NO_PARKING.before, line ? Math.abs(line.s - x.s) - x.wide / 2 : 0); return [x.s - sgn * (x.wide / 2 + before), x.s + sgn * (x.wide / 2 + NO_PARKING.after)]; };
 
 /** The crosswalk and the yield lines. `band`, `tactile(e, from, to, side)` and `teeth(e, s, dir, a, b)` as in the build. */
 export function paint({ list, band, tactile, teeth }) {
@@ -227,7 +244,11 @@ export function paint({ list, band, tactile, teeth }) {
 			if (x.trail) for (const [u, v] of [[a, a + SIZE.edge], [b - SIZE.edge, b]]) band(e, u, v, lo + 0.15, hi - 0.15, 'paint_white', 0.012, Math.min(e.age, 0.45));
 		}
 		if (!x.trail) for (const side of [1, -1]) tactile(e, s - ramp, s + ramp, side);
-		for (const l of x.lines) { const sgn = l.dir === 0 ? 1 : -1; teeth(e, l.s, l.dir, centre(e, l.s) + 0.08, width(e, l.s, sgn) - strip(e, l.s) + 0.02); }
+		for (const l of x.lines) if (l.kind === 'stop') {
+			const lo = centre(e, l.s) + 0.08, hi = width(e, l.s, l.dir === 0 ? 1 : -1) - strip(e, l.s) + 0.02;
+			band(e, l.s - 0.3, l.s + 0.3, l.dir === 0 ? lo : -hi, l.dir === 0 ? hi : -lo, 'paint_white', 0.012, Math.min(e.age, 0.45));
+		}
+		for (const l of x.lines) if (l.kind === 'yield') { const sgn = l.dir === 0 ? 1 : -1; teeth(e, l.s, l.dir, centre(e, l.s) + 0.08, width(e, l.s, sgn) - strip(e, l.s) + 0.02); }
 	}
 }
 
@@ -253,7 +274,7 @@ export function data(list, P3, walks = []) {
 			return paths;
 		});
 		return {
-			id: x.id, e: e.id, s: r2(s), street: e.name, level: x.level, ...(x.trail ? { trail: true } : {}), p: P3(e.path.at(s), 0), d: d.map(r3), w: r2(x.wide), hl: r2(x.hl), hr: r2(x.hr), ...(x.beacon ? { lasts: x.lasts } : {}),
+			id: x.id, e: e.id, s: r2(s), street: e.name, level: x.level, ...(x.trail ? { trail: true } : {}), p: P3(e.path.at(s), 0), d: d.map(r3), w: r2(x.wide), hl: r2(x.hl), hr: r2(x.hr), ...(x.beacon ? { lasts: x.lasts } : {}), ...(x.hybrid ? { signal: x.signal.id } : {}),
 			lines: x.lines.map((l) => ({ dir: l.dir, s: r2(l.s) })), ...(x.isle ? { isle: [r2(x.isle.l), r2(x.isle.r)] } : {}),
 			walk: { on, wide: e.sec.walk, a: P3(at(1, 0), 0.15), b: P3(at(-1, 0), 0.15), w: r2(x.wide) },
 			posts: x.beacon ? x.posts.map((q) => ({ p: [r2(q.p[0]), r2(q.y), r2(q.p[1])], faces: q.faces.map((k) => k.f.map(r3)), bar: r3(q.bar), top: r3(q.top), ...(q.button ? { button: { up: r2(q.button.up), f: q.button.f.map(r3) } } : {}) })) : [],
@@ -275,7 +296,7 @@ export function check({ list = [], net, bar = BAR, signs = [] }) {
 		if (SIZE.gap < 12 * IN - 1e-6 || SIZE.gap > Math.min(60 * IN, 2.5 * SIZE.bar) + 1e-6) say('must', '3C.06', 'bars not 12 to 60 in apart, or more than 2.5 times their width');
 		if (x.trail && (SIZE.edge < 6 * IN || SIZE.edge > 24 * IN)) say('must', '3C.07', 'lines of the ladder not 6 to 24 in wide');
 		// 3C.02, 06: on a wide or fast street more than the paint and the signs.
-		if (!x.beacon && (e.sec.mph >= 40 || (e.sec.n > 1 && e.vol >= (x.isle ? 15000 : 12000)))) say('should', '3C.02', `nothing but signs on a street of ${e.sec.mph} mph with ${e.sec.n * 2} lanes`);
+		if (!x.beacon && !x.hybrid && (e.sec.mph >= 40 || (e.sec.n > 1 && e.vol >= (x.isle ? 15000 : 12000)))) say('should', '3C.02', `nothing but signs on a street of ${e.sec.mph} mph with ${e.sec.n * 2} lanes`);
 		for (const n of [e.a, e.b].map((i) => net.nodes[i])) for (const l of n.legs) if (l.e === e && l.in && (n.ctl === 'signal' || l.stops)) {
 			const E = e.ends[l.end], far = (l.end === 0 ? x.s : e.len - x.s) - (E.stop || l.cut);
 			if (far < x.wide) say('must', x.beacon ? '4L.01' : '2C.55', `on the way up to ${n.ctl === 'signal' ? 'a signal' : 'a STOP sign'}`);
@@ -304,17 +325,19 @@ export function check({ list = [], net, bar = BAR, signs = [] }) {
 			}
 			// 2B.19 and 3B.19: a yield line and its sign belong together, 20 to 50 ft ahead of it, where there are more lanes.
 			const line = x.lines.find((l) => l.dir === dir), give = here.find((q) => /^R1-5/.test(q.code)), gap = (s) => Math.abs(s - x.s) - x.wide / 2;
-			if (line && !give) say('must', '3B.19', `a yield line without its sign, ${to}`);
+			if (x.hybrid && line && !here.some((q) => q.role === 'stop' && Math.abs(q.s - line.s) < 1)) say('should', '2B.59', `a stop line without STOP HERE ON RED, ${to}`);
+			if (line && !give && !x.hybrid) say('must', '3B.19', `a yield line without its sign, ${to}`);
 			if (give && e.sec.n < 2) say('must', '2B.19', `YIELD HERE where there is one lane each way, ${to}`);
-			if (x.big && !line) say('should', '3B.19', `no yield line before a crosswalk over more lanes, ${to}`);
+			if (x.big && !line && !x.hybrid) say('should', '3B.19', `no yield line before a crosswalk over more lanes, ${to}`);
 			if (give && base(give) !== (x.trail ? 'R1-5d' : 'R1-5')) say('must', '2B.19', `${give.code} is not the sign for ${x.trail ? 'a trail' : 'people on foot'}`);
 			if (give && at.some((q) => q.p === give.p)) say('must', '2B.19', 'YIELD HERE on the post of the crossing sign');
-			for (const s of [line?.s, give?.s]) if (s !== undefined && (gap(s) < YIELD.least - 0.01 || gap(s) > YIELD.most + 0.01)) say('should', '2B.19', `yield ${ft(gap(s))} ft ahead of the crosswalk, not 20 to 50`);
+			for (const s of x.hybrid ? [] : [line?.s, give?.s]) if (s !== undefined && (gap(s) < YIELD.least - 0.01 || gap(s) > YIELD.most + 0.01)) say('should', '2B.19', `yield ${ft(gap(s))} ft ahead of the crosswalk, not 20 to 50`);
 			for (const q of here.filter((k) => k.role === 'ahead' && /^W11/.test(k.code))) {
 				if (!here.some((k) => k.p === q.p && k.code === 'W16-9P')) say('should', '2C.55', `a sign ahead that does not say so, ${to}`);
 			}
 		}
 		if (signs.length && mine.some((q) => q.role !== 'gone' && !signs.includes(q))) say('must', '2C.55', 'one of its signs was never put up');
+		if (x.hybrid) out.push(...hybrid.check(x, x.signal));
 		if (!x.beacon) continue;
 		// ---------------------------------------------- the beacons, 4L.02 and 4L.03
 		for (const q of x.posts) {
