@@ -664,11 +664,18 @@ func _walk_school() -> void:
 	await _walk_places(SchoolJobs, ["beacon_power", "beacon_clock"], "sz_unit")
 
 
+func _walk_stop() -> void:
+	await _walk_places(StopJobs, [], "st_lamp")
+
+
 func _walk_places(sort: Variant, lessons: Array, one: String) -> void:
 	if Roadside.of_sort(sort).is_empty():
 		print("no such place on this map")
 		return
 	for kind: String in sort.KINDS:
+		if Roadside.fit_for(kind).is_empty():
+			print("nowhere on this map for ", kind)
+			continue
 		if not GameState.args.has("only") or GameState.args.only == kind:
 			await _follow(kind, "")
 			ok(Roadside.of_sort(sort).all(func(b: Variant) -> bool: return b.fine() and not b.state.has("door")), "%s: nothing is left wrong: %s" % [kind, sort.places().changed()])
@@ -1435,9 +1442,9 @@ func _aim_at(id: String) -> Usable:
 	var c := game.coach
 	var s: Variant = game.jobs.active.site
 	var in_cab := id.begins_with("cab:")
-	var key := id.trim_prefix("fl:").trim_prefix("sz:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
+	var key := id.trim_prefix("fl:").trim_prefix("sz:").trim_prefix("st:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
 	var box: Cabinet3D = game.signals.cabs.get(s.id)
-	var post: SolarPost = SchoolJobs._end(game.jobs.active).post if s is SchoolZones.Way else null
+	var post: SolarPost = SchoolJobs._end(game.jobs.active).post if s is SchoolZones.Way else s.post if s is StopLights.Light else null
 	var u: Usable = post.box.uses.get(key) if post else game.main.beacons.views[s.id].uses.get(key) if s is Beacon else (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
 	if u == null:
 		ok(false, "nothing called " + id)

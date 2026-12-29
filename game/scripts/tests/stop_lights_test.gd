@@ -40,7 +40,8 @@ func _ready() -> void:
 	GameState.outages = [Vector4(0, 0, 900, 1)]
 	await _flash(all, 1.0, 5.0)
 	GameState.outages = []
-	# What a job will do: it is told to stop, and drivers see nothing.
+	_faults(all)
+	# Told to stop, drivers see nothing.
 	all.near[1].post.wanted = false
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -95,6 +96,44 @@ func _shape(l: StopLights.Light) -> void:
 				out = maxf(out, p.dot(Vector2.from_angle(k * PI / 4.0)))
 			ok = ok and out < 0.381 - SolarKit.LED + 0.0001 and out > 0.381 - 0.0191
 		check(ok, "%s: every LED is in the white border" % l.d.name)
+
+
+## Every fault of one: what drivers see then, that it is told to others as it is, and that nothing is left of it afterwards.
+func _faults(all: StopLights) -> void:
+	var bad := {"battery": {"in": true, "bad": {"worn": true}}, "unit": {"in": true, "bad": {"dead": true}}, "lamps": {0: "dead"}, "mode": "OFF"}
+	for l in all.near:
+		var parts := l.post.get_child_count()
+		for k: String in bad:
+			all.put(l, {k: bad[k]})
+			l.post.show_(20.0)
+			check(not l.post.flashing and not l.post.lit() and not l.fine(), "%s: %s makes it dark" % [l.d.name, k])
+		all.put(l, {"lamps": {0: "few"}})
+		l.post.show_(20.0)
+		check(l.post.flashing and not l.fine(), "%s: half of a light still flashes" % l.d.name)
+		all.put(l, {"unit": {"in": true, "bad": {"stuck": true}}})
+		var always := true
+		for i in 20:
+			l.post.show_(20.0 + i * 0.13)
+			always = always and l.post.lit()
+		check(always and not l.post.flashing, "%s: a stuck one is on and does not flash" % l.d.name)
+		var was := l.post.basis
+		all.put(l, {"twist": 1.0})
+		check(absf(was.z.angle_to(l.post.basis.z) - 1.0) < 0.01, "%s: knocked round, it looks elsewhere" % l.d.name)
+		var told: Variant = bytes_to_var(var_to_bytes(l.state))
+		check(l.fits({"battery": bad.battery, "door": true}) and l.fits(told) == l.turns and not l.fits({"twist": INF}) and not l.fits({"lamps": {3: "dead"}}) and not l.fits({"clock": 5}), "%s: only what can be is let in" % l.d.name)
+		check(all.changed().keys() == [l.id] and all.find(l.id) == l, "%s is the one that is saved" % l.d.name)
+		all.put(l, {})
+		check(l.fine() and l.post.basis.is_equal_approx(was) and all.changed().is_empty() and l.post.get_child_count() <= parts, "%s: put right, nothing is left of it" % l.d.name)
+		all.at_hand(l)
+		check(l.post.has_node("Case") and l.post.box.uses.has("lamp0") and not l.post.box.uses.has("battery"), "%s: with the door shut the battery is out of reach" % l.d.name)
+		l.post.change("door", true)
+		check(l.post.box.uses.has("battery") and l.post.box.uses.has("out0"), "%s: with the door open it is not" % l.d.name)
+		all.put(l, {})
+		l.post.near(false)
+		check(not l.post.has_node("Case"), "%s: with nobody near it is one piece again" % l.d.name)
+	var far := all.list[3]
+	all.put(far, {})
+	check(far.post == null, "one that nobody has seen is not made for nothing")
 
 
 func _flash(all: StopLights, speed: float, seconds: float) -> void:

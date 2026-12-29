@@ -267,6 +267,11 @@ switch belong to the kit. `clock`, `plan` and `year` belong to `SchoolZones`, wh
 the day for. A call is about one end of a zone, but calls about the schedule end only when both have been looked at. `SolarBox` is what
 can be touched, and is there only while somebody is within 45 m.
 
+**Trouble with a light on a STOP sign** (`stop_jobs.gd`). The same kit as a school beacon's: `state` of its post, `SolarBox` to work at,
+with the box at half the size up by the panel (`SolarKit.box_frame`). A post is one mesh until somebody is near or something is wrong
+with it (`SolarPost._come_apart`). The sign itself is part of the city: while its post is knocked round, it is hidden and a copy turns with the
+post. Only a sign with nothing else on its post can be. Traffic looks at none of it.
+
 **Trouble with a flasher over STOP signs** (`flasher_jobs.gd`). A technician can be sent to a `Beacon` as to a signal: `site` of a job in
 `Jobs` is either. `Beacon.state` holds what is not as it was hung and nothing else: the flasher unit, hangers that have been turned,
 lamps that failed (`dead`, `part`, `out`), those changed for LEDs, and the open door. What a lamp is and how its LEDs go is `LampKind`'s, as at a signal.
@@ -691,7 +696,7 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job. One in a flasher over STOP
 signs goes in `flasher_jobs.gd` instead, with its steps, and `walk_flasher` plays it. One at a school beacon goes in `school_jobs.gd`,
-and `walk_school` plays it.
+and `walk_school` plays it. `stop_jobs.gd` has those on STOP signs, and `walk_stop` plays them.
 
 ## Sources for buried lines, desert faults, wet hydrants, pressure zones and purple pipe
 

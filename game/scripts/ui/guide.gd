@@ -175,6 +175,7 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - Each end of a zone has its own controller. After you change a schedule, check both, or one side of the street slows down and the other doesn't.
 - TEST has the lights flash for 30 seconds at any hour. Watch it at every end you worked on.
 - The panel and the lights are low enough for the ladder. No bucket truck, no cones.
+- Some STOP signs have a light of the same kind, on top or in the border. Its box is up by the panel, so you need the ladder for that too. It has no schedule and flashes day and night. If the post got knocked round, turn it back from the ground.
 - A power outage doesn't touch them."""],
 	["Flashing lights over stop signs", """Some crossings with STOP signs have red or yellow lights flashing overhead. The signs are what counts. The lights only help people see them sooner, so a broken one never changes who has to stop.
 - They blink about once a second. The plug-in flasher in the box on the pole does that. It has two circuits that take turns.

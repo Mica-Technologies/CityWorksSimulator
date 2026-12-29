@@ -1,6 +1,7 @@
 class_name Roadside
 extends RefCounted
-## What a signal technician is sent to besides signals: flashers over STOP signs, and the beacons of a school zone. Jobs, the
+## What a signal technician is sent to besides signals: flashers over STOP signs, the beacons of a
+## school zone, and STOP signs with lights of their own. Jobs, the
 ## walk-through, the map, a save and other players' computers ask here, and no kind of place by name. For another sort of place,
 ## write its jobs like these and put it in `sorts`.
 ##
@@ -15,7 +16,7 @@ extends RefCounted
 ##   box(place) -> where one works at it, note(place) -> what the work order adds, about(place) -> what the map says of it, COLOR of it there
 
 static func sorts() -> Array:
-	return [FlasherJobs, SchoolJobs]
+	return [FlasherJobs, SchoolJobs, StopJobs]
 
 
 static func main() -> Node3D:
@@ -38,12 +39,14 @@ static func of(place: Variant) -> Variant:
 	return null
 
 
-## KINDS, CAUSES or TELLS of all of them, or of those that this map has.
+## KINDS, CAUSES or TELLS of all of them, or of the kinds that this map has a place for.
 static func all(what: String, here := false) -> Dictionary:
 	var out := {}
 	for q: Variant in sorts():
 		if not here or not of_sort(q).is_empty():
-			out.merge(q.get_script_constant_map()[what])
+			for k: String in q.get_script_constant_map()[what]:
+				if not here or not fit_for(k).is_empty():
+					out[k] = q.get_script_constant_map()[what][k]
 	return out
 
 

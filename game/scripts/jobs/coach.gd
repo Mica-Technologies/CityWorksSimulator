@@ -316,7 +316,7 @@ func how() -> String:
 	if verb == "read":
 		return "{go_on}  continue"
 	if pl.close_up and is_instance_valid(pl.close_up):
-		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor" or id.begins_with("sz:key")
+		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor" or id.begins_with("sz:key") or id.begins_with("st:key")
 		if not mine and verb != "wait":
 			return "{step_back} to step back first"
 	if not pl.perch.is_empty() and verb in ["fetch", "order", "cones", "drive"]:
