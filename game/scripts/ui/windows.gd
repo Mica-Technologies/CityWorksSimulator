@@ -175,6 +175,7 @@ func show_(what: String) -> void:
 		"bins": _bins()
 		"head": _new_head()
 		"set": _order_set()
+		"arms": _order_arms()
 		"bag": BikePage.fill(self, _panel("Supply bag", 980, 640))
 		"food": _food()
 		"shelf": game.shop_day.shelves(self)
@@ -958,6 +959,10 @@ func _bins() -> void:
 			v.add_child(_button("Have the yard bring the new heads out (25 minutes)", func() -> void:
 				game.jobs.load_crate(true)
 				show_("bins"), true))
+	if game.crew == null and job.get("kind", "") == "masts" and job.info.survey and job.site.masts.is_empty():
+		v.add_child(_button("Order the new mast arms", func() -> void:
+			_feet = {}
+			show_("arms"), true))
 	var two := HBoxContainer.new()
 	two.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	two.add_theme_constant_override("separation", 24)
@@ -1060,6 +1065,57 @@ func _order_set() -> void:
 			show_("set")))
 		grid.add_child(row)
 	v.add_child(_button("Send the order", func() -> void: send_set(_count, _spec), true))
+
+
+var _feet := {}                      # the arms on an order: pole -> feet
+var _finish := "galv"
+
+## The order for the mast arms of a signal: the size of each by what was measured, and what all of them are coated with.
+func _order_arms() -> void:
+	var s: SignalSite = game.jobs.active.site
+	var v := _panel("New mast arms for %s" % s.d.name, 900, 0)
+	v.add_child(_words("The maker has arms in steps of five feet and cuts each one to your measure. Take the shortest that will do.", 17, UI.MUTED))
+	v.add_child(_tabs(MastWork.FINISHES.values(), MastWork.FINISHES[_finish], func(t: String) -> void:
+		_finish = MastWork.FINISHES.find_key(t)
+		show_("arms")))
+	var known := game.jobs.corners("surveyed")
+	for pi: int in MastWork.masts(s):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		row.add_child(_words("%s: %s" % [MastWork.corner(s, pi), "%s needed" % MastView.feet(MastWork.reach(s.d.poles[pi])) if pi in known else "not measured yet"], 18))
+		var n: int = _feet.get(pi, 0)
+		var i := MastWork.SIZES.find(n)
+		var less := _button("Shorter", func() -> void:
+			_feet[pi] = MastWork.SIZES[i - 1]
+			show_("arms"))
+		less.disabled = i < 1
+		row.add_child(less)
+		row.add_child(UI.label("%d ft" % n if n else "none", 20))
+		var more := _button("Longer", func() -> void:
+			_feet[pi] = MastWork.SIZES[i + 1]
+			show_("arms"))
+		more.disabled = i == MastWork.SIZES.size() - 1 or not pi in known
+		row.add_child(more)
+		v.add_child(row)
+	v.add_child(_button("Send the order", func() -> void: send_arms(_feet, _finish), true))
+
+
+func send_arms(n: Dictionary, finish: String) -> void:
+	var s: SignalSite = game.jobs.active.site
+	var all := MastWork.masts(s).size()
+	if game.jobs.corners("surveyed").size() < all or game.jobs.corners("marked").size() < all:
+		GameState.toast.emit("Measure every arm and mark every new foundation first.", "warn")
+		return
+	var no := MastWork.mistake(s, n)
+	if no != "":
+		GameState.deed.emit("miscount", s, null)
+		GameState.toast.emit(no, "warn")
+		return
+	s.masts = MastWork.blank(finish)
+	GameState.deed.emit("ordered", s, null)
+	GameState.toast.emit("Ordered. The utilities come and mark their lines, and then the drill rig can start.", "good")
+	GameState.remake.emit(s)
+	close()
 
 
 func send_set(n: Dictionary, look: Dictionary) -> void:

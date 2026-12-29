@@ -74,6 +74,7 @@ func _ready() -> void:
 		_swaps(jobs, signals)
 		_strips(signals, jobs)
 		_renewal(signals, jobs)
+		_masts(signals, jobs)
 		_left(jobs, signals)
 		_button_wires(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
@@ -747,6 +748,113 @@ func _renewal(signals: Signals, jobs: Jobs) -> void:
 	jobs.active = {}
 
 
+## New mast arms, visit by visit: everything stays over its lane, an approach without its heads has STOP signs, and what is
+## left half done goes back to what it was.
+func _masts(signals: Signals, jobs: Jobs) -> void:
+	var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("masts", q))
+	ok(list.size() >= 20, "%d signals can get new mast arms" % list.size())
+	var watched := list.filter(func(q: SignalSite) -> bool: return not q.sensors.is_empty())
+	for s: SignalSite in [list[0], watched[0] if not watched.is_empty() else list[1]]:
+		var name_ := "new mast arms at %s" % s.d.name
+		var all := MastWork.masts(s)
+		var plan := JSON.stringify(s.d)
+		var over := func() -> Array:
+			return range(s.d.heads.size()).filter(func(h: int) -> bool: return s.d.heads[h].mount == "arm").map(func(h: int) -> Vector3:
+				var p: Dictionary = s.d.poles[int(s.d.heads[h].pole)]
+				return Vector3(p.p[0], p.p[1], p.p[2]) + MastWork.dir(p) * float(s.d.heads[h].u))
+		var same := func(a: Array, b: Array) -> bool:
+			return range(a.size()).all(func(i: int) -> bool: return a[i].distance_to(b[i]) < 0.002)
+		var were: Array = over.call()
+		var saw := s.sensors.duplicate(true)
+		jobs.heal(s)
+		_run(s, 600)
+		jobs.active = {}
+		Kit.reset()
+		jobs.practice = true
+		jobs.take(jobs.make("masts", s))
+		ok("visit 1 of %d" % (all.size() + 2) in jobs.active.title and not jobs.mended(jobs.active), "%s: %s" % [name_, jobs.active.title])
+		var need := {}
+		for pi: int in all:
+			need[pi] = MastWork.size(s.d.poles[pi])
+			jobs.active.deeds.append(["surveyed", pi])
+			jobs.active.deeds.append(["marked", pi])
+		ok(MastWork.mistake(s, need) == "" and MastWork.mistake(s, {}) != "" and MastWork.mistake(s, need.merged({all[0]: need[all[0]] + 5}, true)) != "", "%s: an arm too short or too long comes back" % name_)
+		s.masts = MastWork.blank("black")
+		ok(jobs.mended(jobs.active), "%s: ordered" % name_)
+		jobs.close("masts")
+		jobs.take(jobs.make("masts", s))
+		ok("visit 2 of" in jobs.active.title and MastWork.depth(s, MastWork.short(s)) < 12.0, "%s: %s" % [name_, jobs.active.title])
+		for pi: int in all:
+			ok(not jobs.mended(jobs.active), "%s: not all of them are poured yet" % name_)
+			s.raising[pi] = MastWork.FULL
+		ok(jobs.mended(jobs.active), "%s: all of them are poured" % name_)
+		jobs.close("masts")
+		ok(s.masts.stage == MastWork.POURED and s.raising.is_empty() and same.call(over.call(), were), "%s: the old arms are still up" % name_)
+		for pi: int in all:
+			jobs.take(jobs.make("masts", s))
+			var j := jobs.active
+			var ap: Dictionary = s.approaches.filter(func(a: Dictionary) -> bool: return int(a.phase) == int(s.d.poles[pi].arms[0].phase))[0]
+			ok(j.info.corner == pi and "visit %d of" % (all.find(pi) + 3) in j.title, "%s: %s" % [name_, j.title])
+			for half: bool in [true, false]:
+				s.cab.sw.flash = true
+				_run(s, 30)
+				if s.raising.is_empty():
+					s.raising[pi] = MastWork.OLD
+				MastWork.step(s, pi)
+				MastWork.unplug(s, pi)
+				ok(s.aspect(ap) == "FR" and s.aspect(ap, true) == "FR", "%s: STOP signs stand in for the heads" % name_)
+				while MastWork.at(s, pi) < MastWork.WIRED:
+					MastWork.step(s, pi)
+					ok(same.call(over.call(), were), "%s: all heads belong over the same lanes at step %d" % [name_, MastWork.at(s, pi)])
+					if half and MastWork.at(s, pi) == MastWork.STOOD:
+						var st: Dictionary = bytes_to_var(var_to_bytes(Share.site(s)))
+						var twin := SignalSite.new(JSON.parse_string(plan), 36000.0)
+						Fit.why = ""
+						ok(Fit.site(twin, st) and Share.into_site(twin, st) and twin.raising == s.raising and twin.masts == s.masts and twin.d.poles[pi].p == s.d.poles[pi].p, "%s: others see it too: %s" % [name_, Fit.why])
+						st.site.raising = {pi: 7, 150: 12}
+						st.site.masts = {"stage": 9, "finish": "gold"}
+						Share.into_site(twin, st)
+						ok(twin.raising.is_empty() and twin.masts.is_empty() and twin.d.poles[pi].p == JSON.parse_string(plan).poles[pi].p, "%s: what cannot be is passed over" % name_)
+						break
+				if half:
+					jobs.heal(s)
+					ok(s.raising.is_empty() and s.dead_lamps().is_empty() and same.call(over.call(), were) and s.fresh.size() == all.slice(0, all.find(pi)).reduce(func(n: int, q: int) -> int: return n + MastWork.heads(s, q).size(), 0), "%s: left half done, the old arm is what stands there" % name_)
+					ok(is_zero_approx(float(s.d.poles[pi].get("back", 0.0))) and s.d.poles[pi].arms[0].len == JSON.parse_string(plan).poles[pi].arms[0].len, "%s: and in its place" % name_)
+			ok(not jobs.mended(j), "%s: not aimed yet" % name_)
+			for h: int in MastWork.heads(s, pi):
+				HeadSwap.aim(s, h)
+			ok(jobs.mended(j) and s.dead_lamps().is_empty(), "%s: this corner is done" % name_)
+			ok(range(saw.size()).all(func(i: int) -> bool: return saw[i].pole == s.sensors[i].pole and (saw[i].arm < 0 or saw[i].at.distance_to(s.sensors[i].at) < 0.002)), "%s: what watches the traffic looks at the same place" % name_)
+			s.cab.sw.flash = false
+			s.awake = true
+			for k in 4000:
+				if k % 50 == 0:
+					for q in s.ctl.detectors:
+						q.on = true
+				s.tick()
+				jobs._process(0.1)
+			jobs.active.deeds.append(["looked", "monitor"])
+			ok(jobs.ready_to_close() and j.info.seen.size() == j.info.lamps.size(), "%s: %s" % [name_, jobs.checks()])
+			if pi == all[0]:
+				jobs.active.deeds.append(["shallow", pi])
+				var r := jobs.close("masts")
+				ok(r.total < 95 and r.notes.any(func(n: Array) -> bool: return "deep enough" in n[1]), "%s: a mistake costs points: %d" % [name_, r.total])
+			else:
+				var r := jobs.close("masts")
+				ok(r.total >= 95 and is_zero_approx(r.parts), "%s: %d points, %.0f dollars of parts, %s" % [name_, r.total, r.parts, r.notes])
+			s.awake = false
+			var back := SignalSite.new(JSON.parse_string(plan), 36000.0)
+			MastWork.put_up(back, JSON.parse_string(JSON.stringify(s.masts)))
+			ok(back.masts == s.masts and back.d.poles[pi].p == s.d.poles[pi].p, "%s: it stands there after a save" % name_)
+		ok(MastWork.next(s) < 0 and not Jobs.suits("masts", s), "%s: all new, and never again" % name_)
+		jobs.practice = false
+		MastWork.put_up(s, {})
+		ok(same.call(over.call(), were) and s.masts.is_empty(), "%s: another career finds the old ones" % name_)
+		s.fresh.clear()
+		s.leds.clear()
+	jobs.active = {}
+
+
 func _swaps(jobs: Jobs, signals: Signals) -> void:
 	var sorts := {}
 	for s in signals.sites:
@@ -879,6 +987,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
 		"housings": return s.cab.healthy() and s.renew.is_empty()
+		"masts": return s.cab.healthy() and s.masts.is_empty()
 		"borders": return s.cab.healthy() and s.strips.values().has(Strips.TODO)
 		"relamp", "relamp_all": return s.cab.healthy() and s.dead_lamps().is_empty() and not LampKind.bulbs(s).is_empty()
 		"led_part": return _part_dark(s)
@@ -971,6 +1080,7 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			for i: int in j.info.lamps:
 				s.leds[i] = true
 		"housings": Renewal.order(s, "black", "border")
+		"masts": s.masts = MastWork.blank()
 		"borders":
 			for h: int in j.info.plates:
 				s.strips[h] = Strips.ON

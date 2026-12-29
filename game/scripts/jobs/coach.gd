@@ -80,6 +80,7 @@ const TELLS := {
 	"led_part": "The light still came on, and the monitor had stored nothing: it only checks for voltage, and the voltage was right. LEDs hang on strings, and some of the strings in this module had died.",
 	"relamp": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
 	"housings": "Nothing had failed yet. Once the paint is gone the housing goes next, and then the lens falls out. Beside the old one, the new one could prove itself first.",
+	"masts": "Nothing had fallen yet. But a mast arm is held up by its weld, and once that begins to crack, the wind does the rest.",
 	"borders": "Nothing had failed. At night, or in a power failure, headlights light up the border and drivers can still see where the signal is.",
 	"relamp_all": "Nothing had failed. An LED needs about a tenth of the power of a bulb, lasts for years, and doesn't look lit when the low sun shines into it.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
@@ -993,6 +994,81 @@ func _housings(s: SignalSite, _c: Cabinet) -> void:
 		_add("aim", false, ["hold", at], "Aim it and tighten the bolts.", "It should face the people who wait for it, and no one else.")
 
 
+func _masts(s: SignalSite, c: Cabinet) -> void:
+	var all := MastWork.masts(s)
+	if _job.info.survey:
+		_read("see", "view:near", "Look at the mast arms.", "Each one carries the heads for one approach, and all of its weight hangs on one weld. These have had their years of wind. The new poles go four feet behind the old ones, so the signal can stay in service while the concrete hardens.")
+		var checked := game.jobs.corners("surveyed")
+		var marked := game.jobs.corners("marked")
+		for pi: int in _near_first(s, all):
+			_add("measure", pi in checked, ["hold", "view:mast:%d" % pi], "Check this pole and measure its arm.", "Look at the weld, measure out to the end of the arm, and look up: a crane has to stay ten feet away from power lines.")
+			_add("mark", pi in marked, ["hold", "view:spot:%d" % pi], "Mark where the new foundation goes.", "White paint tells the utilities where somebody is going to dig. They mark what they have there in their own colors.")
+		_add("order", false, ["order", "truck:bins"], "Order the new arms at the truck.", "They come in steps of five feet. Take the shortest one that reaches as far as you measured.")
+		return
+	if not _job.info.has("corner"):
+		_read("see", "view:near", "Look at the marks around the holes.", "Red is electric, yellow is gas, orange is telephone. The drill kept clear of all of them. Now it's about the holes: once the concrete is in, nothing can be changed.")
+		for pi: int in _near_first(s, all.filter(func(q: int) -> bool: return MastWork.at(s, q) < MastWork.FULL)):
+			var at := "view:spot:%d" % pi
+			var st := MastWork.at(s, pi)
+			_add("depth", st > MastWork.HOLE, ["hold", at], "Measure how deep the hole is.", "The foundation is all that keeps a pole with a long arm from tipping over. The plan wants 12 feet.")
+			_add("deeper", st != MastWork.SHALLOW, ["use", at], "Send the crew back to digging.", "It isn't deep enough yet.")
+			_add("turn", st >= MastWork.TURNED, ["hold", at], "Turn the bolts in line with the arm.", "The pole stands on these four bolts, and they decide which way the arm points.")
+			_add("pour", st >= MastWork.FULL, ["hold", at], "Have the concrete poured.")
+		return
+	var pi: int = _job.info.corner
+	var st := MastWork.at(s, pi)
+	var at := "view:mast:%d" % pi
+	var foot := MastWork.place(s.d.poles[pi])
+	_read("see", "view:pole:%d" % pi, "Look at the corner.", "Today this arm comes down and the new one goes up behind it. The approach it stands for has no signal in the meantime, so it gets STOP signs, and the rest of the intersection flashes.")
+	if st < MastWork.WIRED and MastWork.live(s, pi) or st == MastWork.OLD:
+		_open()
+		_add("flash", c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on FLASH.", "With one approach dark, the signal can't take turns any more.")
+	_add("stop", st > MastWork.OLD, ["hold", at], "Have STOP signs put out for this approach.", "They go out before its heads go dark. Drivers must never come up to nothing at all.")
+	if st < MastWork.WIRED:
+		for ch: int in _channels(s, pi):
+			if not c.lifted.has(ch) and MastWork.live(s, pi):
+				_open()
+				_add("lift", false, ["hold", "cab:terms/%d" % ch], "Lift the field wires of channel %d." % ch, "In flash the wires to this arm still carry 120 volts.")
+	_add("apart", st > MastWork.SIGNED, ["hold", at], "Take the wires of the arm apart at the foot of the pole.", "Every one gets a cap and a tag with its color.")
+	if st < MastWork.HUNG:
+		_reach(foot, "new foundation", " The crane truck parks in line with yours.")
+		if _view().crane == null and game.truck.cones:
+			_add("again", false, ["cones", "truck:cones"], "Pick the cones up and set them out again closer to the corner.", "The crane comes when there's room for it inside the cones.")
+	_add("down", st > MastWork.LOOSE, ["hold", at], "Have the crane take the arm down.", "Stay out from under it. Nobody walks below a load.")
+	_add("pole", st > MastWork.NO_ARM, ["hold", at], "Have the crane take the pole down.")
+	_add("stand", st > MastWork.BARE, ["hold", at], "Have the crane set the new pole.", "It comes down over the four bolts, and the nuts underneath level it.")
+	_add("nuts", st > MastWork.STOOD, ["hold", at], "Tighten the nuts, corner to corner.", "Going around in a circle would pull the pole to one side.")
+	_add("arm", st > MastWork.TIGHT, ["hold", at], "Have the crane hang the new arm.", "Its heads, the street name sign and whatever watches the traffic were put on while it lay on the ground.")
+	if st == MastWork.HUNG and MastWork.live(s, pi):
+		_read("live", "cab:terms", "Somebody has connected the wires again.", "Lift them before you touch the other end.")
+	_add("join", st > MastWork.HUNG, ["hold", at], "Join the wires at the foot of the new pole.")
+	for h: int in MastWork.heads(s, pi):
+		if absf(HeadSwap.off(s, h)) > 0.01:
+			if not game.player.perch.is_empty() and game.player.perch.at.distance_to(_view().head_at[h]) >= 3.0:
+				_add("down", false, ["lower"], "Come down.")
+			_reach(_view().head_at[h], "head")
+			_up(h)
+			_add("aim", false, ["hold", "view:head:%d" % h], "Aim it and tighten the bolts.", "It was put on lying down. It should face the drivers who wait for it, and no one else.")
+			return
+
+
+static func _channels(s: SignalSite, pi: int) -> Array:
+	var out := []
+	for h: int in MastWork.heads(s, pi):
+		for ch: int in HeadSwap.channels(s, h):
+			if not ch in out:
+				out.append(ch)
+	return out
+
+
+## The one that was begun stays the next, and else the nearest one is.
+func _near_first(s: SignalSite, l: Array) -> Array:
+	var from := game.player.global_position
+	var out := l.duplicate()
+	out.sort_custom(func(a: int, b: int) -> bool: return MastWork.place(s.d.poles[a]).distance_squared_to(from) < MastWork.place(s.d.poles[b]).distance_squared_to(from))
+	return out
+
+
 ## Plate by plate, one approach after another. What was begun comes first.
 func _borders(s: SignalSite, _c: Cabinet) -> void:
 	var todo: Array = _job.info.plates.filter(func(h: int) -> bool: return not Strips.done(s, h))
@@ -1045,9 +1121,9 @@ func _new_lights() -> void:
 		if not game.player.perch.is_empty():
 			_add("down", false, ["lower"], "Come down.")
 		_open()
-		if _job.kind in HeadSwap.KINDS:
+		if _job.kind in HeadSwap.KINDS or _job.kind == "masts":
 			_lights_back()
-		_add("after", false, ["look", "cab:mmu"], "Read the monitor.", "The lights have been off their wires. MONITOR OK means every channel feeds what it should again." if _job.kind in HeadSwap.KINDS else "LEDs draw very little current. A load switch or a monitor that has only ever known bulbs can take a dark light for a lit one, or the other way around. MONITOR OK now means they get along.")
+		_add("after", false, ["look", "cab:mmu"], "Read the monitor.", "The lights have been off their wires. MONITOR OK means every channel feeds what it should again." if _job.kind in HeadSwap.KINDS or _job.kind == "masts" else "LEDs draw very little current. A load switch or a monitor that has only ever known bulbs can take a dark light for a lit one, or the other way around. MONITOR OK now means they get along.")
 	# Nobody else may come along to ask for a walk.
 	var s: SignalSite = _job.site
 	if not seen[0][1] and (s.cab.mode != Cabinet.NORMAL or s.ctl.state != Controller.RUN):

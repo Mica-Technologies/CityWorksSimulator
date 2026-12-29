@@ -208,6 +208,28 @@ func _set_kept(c: Career) -> void:
 	ok(s.renew.is_empty() and s.fresh.is_empty(), "a file without a set opens too")
 
 
+## New mast arms stand after a save, and the concrete takes its days.
+func _masts_kept(c: Career) -> void:
+	var s: SignalSite = c.game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("masts", q)).front()
+	s.masts = MastWork.blank("black")
+	s.masts.stage = MastWork.POURED
+	MastWork.finish(s, MastWork.next(s), 3)
+	var file: Dictionary = JSON.parse_string(JSON.stringify(c.pack()))
+	var had := s.masts.duplicate(true)
+	var pi: int = had.up[0]
+	file.masts["999999"] = {"stage": 2}
+	c._remast({})
+	ok(s.masts.is_empty() and float(s.d.poles[pi].back) == 0.0, "another career has the old arms")
+	c.unpack(file)
+	ok(s.masts == had and float(s.d.poles[pi].back) == MastWork.BACK, "a corner that is done comes back from the file: %s" % s.masts)
+	var days := 0
+	while not Jobs.suits("masts", s) and days < 5:
+		c.morning()
+		days += 1
+	ok(days >= 1 and days <= 3 and c.game.jobs.open.any(func(j: Dictionary) -> bool: return j.kind == "masts" and j.site == s), "and the next one is on the list after %d mornings" % days)
+	c._remast({})
+
+
 ## A module that has begun to lose its LEDs shows it, more of it every day and after a save as well, until it is changed.
 func _fading(c: Career) -> void:
 	var s: SignalSite = null
@@ -252,6 +274,7 @@ func _lights() -> void:
 	_order_kept(c)
 	_heads_kept(c)
 	_set_kept(c)
+	_masts_kept(c)
 	c.unpack({"now": 430.0})
 	ok(s.leds.is_empty() and c.now == 430.0, "an older file without them opens too")
 	c.begin(true)

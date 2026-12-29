@@ -29,6 +29,8 @@ var _fades: Array[int] = []             # bulbs that are neither quite lit nor q
 var _digits := PackedFloat32Array()
 var _count_of: Array[int] = []          # the pedestrian heads that are up
 var _key := "galv"
+var _steel := ""                    # what its poles are of, but for new ones: see MastWork
+var crane: CraneTruck = null
 var _look := {}
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
@@ -83,7 +85,9 @@ func build() -> void:
 	var made := SignalSite.generation(site.id, d)
 	var old := made == 0
 	_rng.seed = site.id * 77 + 5
-	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv", "west": "galv"}[d.style]
+	crane = null
+	_steel = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv", "west": "galv"}[d.style]
+	_key = _steel
 	_look = {
 		"plate": _plates(site.id, d),
 		"visor": "cut" if old or d.style == "post" else "tunnel",
@@ -131,6 +135,11 @@ func _next() -> void:
 		return
 	if site.d.style == "span":
 		await _spans()
+	if not site.masts.is_empty() or MastWork.surveying == site.id or not site.crane.is_empty():
+		if is_inside_tree():
+			MastView.rest(self)
+		else:
+			ready.connect(MastView.rest.bind(self), CONNECT_ONE_SHOT)
 	_todo = 0
 	if site.sees == "puck":
 		# The road can be felt for only once this is in the world.
@@ -207,6 +216,15 @@ func _pole(pi: int) -> void:
 	if site.fallen.has(pi) and site.fallen[pi].stage == 2:
 		_stump(root, pi)
 		return
+	var step := MastWork.at(site, pi)
+	if step == MastWork.BARE:
+		var there := MastWork.place(p) - MastWork.was(p) + Vector3(0, 0.4, 0)
+		MastView.corner(self, root, there, pi)
+		for hi: int in MastWork.heads(site, pi):
+			head_at[hi] = root.position + Vector3(0, 6, 0)
+		return
+	var armless := MastWork.armless(site, pi)
+	_key = MastWork.steel(site, pi, _steel)
 	var plan: Array[Callable] = []   # what it is made of: drawn all at once, on another thread
 	var lens := SurfaceTool.new()
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -274,9 +292,10 @@ func _pole(pi: int) -> void:
 			plan.append(Hardware.pedestal.bind("alu" if _key == "galv" else _key, h))
 	for ai in p.arms.size():
 		await _breath()
-		_arm(root, plan, p, p.arms[ai], r)
+		if not armless:
+			_arm(root, plan, p, p.arms[ai], r)
 	for i in site.sensors.size():
-		if site.sensors[i].pole == pi:
+		if site.sensors[i].pole == pi and not armless:
 			_sensor(root, plan, i, r)
 	# Bolts and bands are bare steel where the pole has some already. Elsewhere they are painted with the rest.
 	var steel: String = "galv" if _key in ["galv", "alu"] or (p.kind in ["mast", "strain"] and d.style != "ornamental") else _look.arms
@@ -314,6 +333,10 @@ func _pole(pi: int) -> void:
 			var a: Dictionary = p.arms[int(q.arm)]
 			var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
 			var on := Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0)
+			if armless:
+				head_at[hi] = root.position + on
+				_rng.randf()
+				continue
 			frame.origin = on - fwd * 0.30
 			var spots := Hardware.layout(q.type)
 			var along := Vector3(a.dir[0], 0, a.dir[1])
@@ -399,6 +422,13 @@ func _pole(pi: int) -> void:
 			_pull_box(root, pi)
 		else:
 			_handhole(root, pi, r)
+		if step >= MastWork.OLD:
+			MastView.corner(self, root, Vector3(0, 1.15, 0), pi)
+		elif MastWork.surveying == site.id and site.masts.is_empty() and p.kind == "mast":
+			var u := Usable.make(root, Vector3(0, 1.3, 0), Vector3(0.6, 1.0, 0.6), "")
+			uses["mast:%d" % pi] = u
+			u.reach = 3.0
+			MastView.measure(self, u, pi)
 		var body := StaticBody3D.new()
 		body.collision_layer = 2
 		var cs := CollisionShape3D.new()

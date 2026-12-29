@@ -157,6 +157,7 @@ func _ready() -> void:
 	GameState.stop_sign.connect(storms.sign_)
 	GameState.plug_in.connect(storms.plug)
 	GameState.bucket_wanted.connect(_send_bucket)
+	truck.mate_maker = func(on: bool) -> float: return jobs.crane(truck, on)
 	truck.left_behind = func() -> bool: return bikes.by_bike()
 	add_child(watch)
 	add_child(winter)

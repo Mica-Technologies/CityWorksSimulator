@@ -47,6 +47,9 @@ var broken := {}                    # heads that are broken or being taken down,
 var fresh := {}                     # and new ones that have been hung since: {type, body, plate, off, wires}
 var renew := {}                     # the set of new heads that was ordered for it, see Renewal: {body, plate, wait}
 var beside := {}                    # new heads that hang next to the old ones: {type, body, plate, stage}
+var masts := {}                     # new mast arms, see MastWork: {stage, finish, wait, up}
+var raising := {}                   # pole index -> how far it is in the visit that is on
+var crane := []                     # where the crane truck stands, and which way it faces: [x, y, z, yaw]
 var strips := {}                    # plain backplates that get a reflective border, see Strips
 var losing := {}                    # a lamp whose LEDs have begun to go, and nobody has been asked about yet -> how many, 1 to 5
 var filed := {}                     # pattern number -> the plan a timing study put on file
@@ -560,6 +563,8 @@ func aspect(ap: Dictionary, left := false) -> String:
 	var lp := int(ap.leftPhase) if left else 0
 	if cab.mode == Cabinet.DARK:
 		return ""
+	if not raising.is_empty() and MastWork.stops(self, ph):
+		return "FR"
 	if cab.mode == Cabinet.FLASH or ctl.state == Controller.FLASHING:
 		var ch: int = lp if lp > 0 and ap.left != "doghouse" else ph
 		var c := cab.flash_prog[ch]

@@ -182,7 +182,7 @@ func _plan_it() -> void:
 	var f := -truck.global_basis.z
 	var ahead := Vector2(f.x, f.z).normalized()
 	var mid := _flat(truck.global_position)
-	_boxes = [[mid, ahead, truck.half_wide(), truck.half_long() + 0.35]]
+	_boxes = [[mid + ahead * truck.mate / 2.0, ahead, truck.half_wide(), truck.half_long() + 0.35 + absf(truck.mate) / 2.0]]
 	if truck.hole.is_finite() and mid.distance_to(_flat(truck.hole)) < 22.0:
 		_round = [[_flat(truck.hole), WORK]]
 	for p: Vector3 in _high:

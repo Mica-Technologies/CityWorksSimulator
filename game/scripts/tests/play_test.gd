@@ -1193,6 +1193,27 @@ func _next_plate(j: Dictionary) -> int:
 	return todo.filter(func(h: int) -> bool: return Strips.at(j.site, h) != Strips.TODO).front() if todo.any(func(h: int) -> bool: return Strips.at(j.site, h) != Strips.TODO) else todo[0]
 
 
+## New mast arms from the survey to the last corner. Where the crew has dug too little, it is sent back.
+func _walk_masts() -> void:
+	var did := {}
+	between = func(step: String) -> bool:
+		if step.begins_with("Send the crew back"):
+			did.deeper = true
+		if step.begins_with("Have the crane"):
+			did[step] = int(did.get(step, 0)) + 1
+			ok(not game.jobs.active.site.crane.is_empty(), "the crane stands there: %s" % step)
+		return false
+	await _follow("masts", "arm", true)
+	var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return not q.masts.is_empty())[0]
+	var n := 1
+	while n < 9 and MastWork.next(s) >= 0:
+		await _follow("masts", "arm", n == 1)
+		n += 1
+	ok(did.has("deeper") and MastWork.next(s) < 0 and n == 2 + MastWork.masts(s).size() and did.size() == 5, "all of them new after %d visits: %s" % [n, did])
+	ok(s.crane.is_empty() and s.raising.is_empty(), "and the crane has gone")
+	between = Callable()
+
+
 func _obey(st: Dictionary) -> void:
 	if st.act[0] == "drive" and game.jobs.active.get("site") is Beacon:
 		var b: Beacon = game.jobs.active.site
@@ -1215,6 +1236,15 @@ func _obey(st: Dictionary) -> void:
 				ok(Kit.load_up(st.act[2], st.act[3] if st.act.size() > 3 else {}), "takes a %s" % st.act[2])
 			else:
 				Kit.put_back(0)
+		"order" when game.jobs.active.kind == "masts":
+			game.windows.show_("bins")
+			game.windows.show_("arms")
+			if GameState.args.has("pics"):
+				await pic("order_arms")
+			var feet := {}
+			for pi: int in MastWork.masts(game.jobs.active.site):
+				feet[pi] = MastWork.size(game.jobs.active.site.d.poles[pi])
+			game.windows.send_arms(feet, "black")
 		"order":
 			game.windows.show_("bins")
 			game.windows.show_("set")
@@ -1241,7 +1271,21 @@ func _obey(st: Dictionary) -> void:
 			var v: SiteView = game.signals.views[j.site.id]
 			var at: Vector3
 			var h := Vector3(0, 0, 1)
-			if j.info.has("sensor"):
+			if j.info.has("corner"):
+				var to: Vector3 = c.where() if c.step.id != "reach" or MastWork.at(j.site, j.info.corner) >= MastWork.HUNG else MastWork.place(j.site.d.poles[j.info.corner])
+				if MastWork.at(j.site, j.info.corner) >= MastWork.HUNG:
+					for hi: int in MastWork.heads(j.site, j.info.corner):
+						if absf(HeadSwap.off(j.site, hi)) > 0.01:
+							to = v.head_at[hi]
+							break
+				game.truck.set_cones(false)
+				var spot := await BucketSpot.find(game.truck, to, to, get_tree())
+				ok(not spot.is_empty(), "there is a place for the truck")
+				if spot.is_empty():
+					return
+				at = spot[0]
+				h = spot[1]
+			elif j.info.has("sensor"):
 				var q: Dictionary = j.site.sensors[j.info.sensor]
 				h = -q.out
 				at = q.at * Vector3(1, 0, 1) + h * -5.0

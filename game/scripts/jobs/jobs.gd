@@ -25,6 +25,7 @@ const CAUSES := {
 	"relamp": "The bulbs in one signal head were changed for LEDs", "relamp_all": "All the bulbs of a signal were changed for LEDs",
 	"housings": "Worn-out signal heads were changed for a new set",
 	"borders": "The backplates of a signal got a reflective border",
+	"masts": "Old mast arms were replaced",
 }
 ## id: [title, what the caller says, minutes allowed, invoice, level]
 const KINDS := {
@@ -87,6 +88,9 @@ const ORDERS := {
 	"borders": ["Reflective borders", ["Work order: the backplates here are plain black. Put a yellow reflective border on every one of them, so drivers can find the signal at night, even with the power out. The strips are on the truck."], 60, 260, 0],
 	"housings": ["New signal heads", ["Work order: the paint is coming off these signals in flakes, and the whole set gets replaced. Go and write down what hangs over each approach, and order the new heads.",
 		"Work order: the next part of the new set is ready. Change the heads of one approach, and its walk signals. The old ones stay in service until the new ones show the same."], 60, 320, 1],
+	"masts": ["New mast arms", ["Work order: the inspector found rust at the welds of these mast arms, and all of them get replaced. Survey the corners, mark the new foundations and order the arms.",
+		"Work order: the utilities have marked their lines, and the drill rig has been there since early morning. Check every hole before the concrete goes in.",
+		"Work order: the concrete is hard. Meet the crane and its crew, and change the mast arm of one corner."], 100, 420, 2],
 }
 ## So many modules make a whole signal: fewer are one head's work, and more an evening of it. Those get done head by head.
 const ALL := [8, 30]
@@ -180,6 +184,8 @@ func fill(near: Vector3, count := 4) -> void:
 	for s in signals.sites:
 		if not s.renew.is_empty() and Renewal.suits(s) and not _busy(s):
 			open.append(make("housings", s))
+		if not s.masts.is_empty() and MastWork.suits(s) and not _busy(s):
+			open.append(make("masts", s))
 	var tries := 0
 	while open.size() < count and tries < 80:
 		tries += 1
@@ -222,6 +228,8 @@ static func kinds() -> Dictionary:
 		_more = _all.merged(SignalGear.KINDS)
 		# There every backplate came with its border.
 		_more.erase("borders")
+		# And its poles carry more than the arm.
+		_more.erase("masts")
 	return _more
 
 
@@ -252,6 +260,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"head", "walk_head": return not HeadSwap.all(kind, s).is_empty()
 		"borders": return Strips.suits(s)
 		"housings": return Renewal.suits(s)
+		"masts": return MastWork.suits(s)
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
 		"clock": return s.d.coordinated
@@ -287,6 +296,10 @@ func make(kind: String, s: Variant) -> Dictionary:
 		var v := Renewal.visit(s)
 		j.title += ", visit %d of %d" % v
 		j.text = k[1][mini(v[0] - 1, 1)]
+	if kind == "masts":
+		var v := MastWork.visit(s)
+		j.title += ", visit %d of %d" % v
+		j.text = k[1][mini(v[0] - 1, 2)]
 	if kind in HeadSwap.KINDS:
 		j.info.hurt = HeadSwap.trouble(kind, s, _rng)
 		j.text = j.info.hurt.said
@@ -302,6 +315,11 @@ static func _order(kind: String, s: Variant, minutes_: int, pay: float) -> Dicti
 		var g := Renewal.next(s)
 		var n: int = 0 if s.renew.is_empty() or g.is_empty() else g[1].size()
 		return {"limit": 40 + 14 * n, "pay": pay + 130.0 * n}
+	if kind == "masts":
+		var n := MastWork.masts(s).size()
+		if s.masts.is_empty():
+			return {"limit": 25 + 5 * n, "pay": pay}
+		return {"limit": 30 + 8 * n, "pay": pay + 90.0 * n} if s.masts.stage == MastWork.ORDERED else {"limit": minutes_ + 40, "pay": pay * 3.0}
 	var heads := {}
 	for i in to_change(kind, s) if kind != "borders" else []:
 		heads[s.lamps[i].head] = true
@@ -502,6 +520,9 @@ func unpack_job(d: Dictionary) -> bool:
 	for k: String in full:
 		full[k].merge(d.site[k], true)
 	Share.into_site(s, full)
+	s.crane = []                     # it comes back with the cones
+	for pi: int in corners("marked"):
+		MastWork.marked[[s.id, pi]] = true
 	_ok_t = float(d.ok)
 	if _did("door_open") > 0 and _did("door_closed") == 0:
 		active.deeds.append(["door_closed", null])
@@ -633,6 +654,23 @@ func inject(j: Dictionary) -> void:
 				j.info.crate = true
 				if practice or not weigh.is_valid():
 					load_crate()
+		"masts":
+			j.info.survey = s.masts.is_empty()
+			if j.info.survey:
+				MastWork.marked.clear()
+			elif s.masts.stage == MastWork.ORDERED:
+				for pi: int in MastWork.masts(s):
+					s.raising[pi] = MastWork.HOLE
+			else:
+				var pi := MastWork.next(s)
+				s.raising[pi] = MastWork.OLD
+				j.info.corner = pi
+				j.info.show = MastWork.heads(s, pi)[0]
+				# With the last corner the whole signal starts up again, so every new light has to be seen.
+				j.info.lamps = []
+				for q: int in MastWork.masts(s) if MastWork.up(s).size() + 1 >= MastWork.masts(s).size() else [pi]:
+					j.info.lamps.append_array(MastWork.lamps(s, q))
+				j.info.seen = {}
 		"borders":
 			j.info.plates = Strips.bare(s)
 			j.info.show = j.info.plates[0]
@@ -792,7 +830,47 @@ func mended(j: Dictionary) -> bool:
 		"relamp", "relamp_all": return changed_over(j) >= j.info.lamps.size()
 		"housings": return not s.renew.is_empty() if j.info.first else renewed(j) >= j.info.heads.size()
 		"borders": return bordered(j) >= j.info.plates.size()
+		"masts": return not s.masts.is_empty() if j.info.survey else MastWork.corner_done(s, j.info.corner) if j.info.has("corner") else poured(s) >= MastWork.masts(s).size()
 	return true
+
+
+static func poured(s: SignalSite) -> int:
+	return MastWork.masts(s).filter(func(pi: int) -> bool: return MastWork.at(s, pi) == MastWork.FULL or s.masts.get("stage", 0) == MastWork.POURED).size()
+
+
+## The poles where something of the survey has been done, by the name of the deed.
+func corners(what: String) -> Array:
+	var out := []
+	for d: Array in active.deeds:
+		if d[0] == what and not d[1] in out:
+			out.append(d[1])
+	return out
+
+
+## The crane truck comes and goes with the cones. It parks in line with the bucket truck, away from the middle of the
+## intersection where it can, and the cones go round both. How much longer that makes the place, below 0 behind the truck.
+func crane(truck: Truck, on: bool) -> float:
+	var s: Variant = active.get("site")
+	if active.get("kind", "") != "masts" or not active.info.has("corner"):
+		return 0.0
+	var had: bool = not s.crane.is_empty()
+	s.crane = []
+	var out := 0.0
+	if on and truck.can_reach(MastWork.place(s.d.poles[active.info.corner])):
+		var h := -truck.global_basis.z
+		h.y = 0.0
+		h = h.normalized()
+		var way := -1.0 if h.dot(s.at - truck.global_position) > 0.0 else 1.0
+		for side: float in [way, -way]:
+			var at := truck.global_position + h * side * (truck.half_long() + 1.0 + CraneTruck.LONG / 2.0)
+			if BucketSpot._fits(truck, at + h * 1.2, h) and BucketSpot._fits(truck, at - h * 1.2, h) or side == -way:
+				at.y = truck.world.ground(at, at.y, at.y + 2.5)
+				s.crane = [at.x, at.y, at.z, atan2(-h.x, -h.z)]
+				out = side * (1.0 + CraneTruck.LONG)
+				break
+	if had or not s.crane.is_empty():
+		GameState.remake.emit(s)
+	return out
 
 
 ## The heads for this visit go from the yard onto the truck. `sent`: somebody else drives them out, which takes a while.
@@ -883,6 +961,17 @@ func checks() -> Array:
 		if active.info.first:
 			var all := Renewal.groups(s).size()
 			list.append(["Approaches written down, %d of %d" % [listed().size(), all], listed().size() >= all])
+	elif active.kind == "masts":
+		var all := MastWork.masts(s).size()
+		if active.info.survey:
+			said = "New arms ordered"
+			for q: Array in [["surveyed", "Mast arms checked"], ["marked", "New foundations marked"]]:
+				var n := corners(q[0]).size()
+				list.append(["%s, %d of %d" % [q[1], n, all], n >= all])
+		elif active.info.has("corner"):
+			said = "New mast arm up, wired and aimed"
+		else:
+			said = "Foundations poured, %d of %d" % [poured(s), all]
 	list.append([said if said != "" else "Bulbs changed for LEDs, %d of %d" % [changed_over(active), active.info.lamps.size()] if planned else "Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	if active.kind.begins_with("evp") or active.kind.begins_with("rail"):
@@ -996,6 +1085,7 @@ func _process(delta: float) -> void:
 	if active.is_empty():
 		return
 	minutes += delta / 60.0
+	MastWork.surveying = active.site.id if active.kind == "masts" and active.info.survey else -1
 	Renewal.writing = active.site.id if active.kind == "housings" and active.info.first else -1
 	if active.site is Beacon:
 		var b: Beacon = active.site
@@ -1009,7 +1099,7 @@ func _process(delta: float) -> void:
 	elif active.kind in ORDERS or active.kind in HeadSwap.KINDS:
 		# Seen on a head with its wires crossed, a light has shown nothing yet.
 		for i: int in active.info.lamps:
-			if s.leds.has(i) and s.lamps[i].bad == "" and s.awake and s.lit(i) and (active.kind in ORDERS and (active.kind != "housings" or s.fresh.has(s.lamps[i].head)) or mended(active)):
+			if s.leds.has(i) and s.lamps[i].bad == "" and s.awake and s.lit(i) and (active.kind in ORDERS and (active.kind not in ["housings", "masts"] or s.fresh.has(s.lamps[i].head)) or mended(active)):
 				active.info.seen[i] = true
 	elif mended(active):
 		# Long enough in flash to see both halves of it.
@@ -1183,12 +1273,21 @@ func close(cause: String) -> Dictionary:
 		_hand_in()
 	if _did("miscount") > 0:
 		right -= 4
-		notes.append([-4, "Ordered the wrong number of heads at first"])
+		notes.append([-4, "Ordered arms of the wrong length at first" if active.kind == "masts" else "Ordered the wrong number of heads at first"])
 	if active.kind == "housings":
 		active.site.beside.clear()
 		# The next part comes tomorrow.
 		if weigh.is_valid() and not practice:
 			active.site.renew.wait = true
+	if active.kind == "masts":
+		active.site.crane = []
+		if _did("shallow") > 0:
+			right -= 8
+			notes.append([-8, "Wanted concrete in a hole that wasn't deep enough"])
+		# The utilities take two days to mark their lines, concrete three to harden, and the next corner is for tomorrow.
+		var days: int = 2 if active.info.survey else 1 if active.info.has("corner") else MastWork.CURE
+		MastWork.finish(active.site, active.info.get("corner", -1), days if weigh.is_valid() and not practice else 0)
+		GameState.remake.emit(active.site)
 	var known := 0
 	if active.kind in ORDERS:
 		known = 20
@@ -1256,6 +1355,8 @@ func heal(at: Variant) -> void:
 	s.fallen.clear()
 	s.turned.clear()
 	s.beside.clear()
+	s.crane = []
+	MastWork.settle(s)
 	Strips.settle(s)
 	HeadSwap.settle(s)
 	s.stuck_button.clear()

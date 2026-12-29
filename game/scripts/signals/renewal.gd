@@ -50,7 +50,7 @@ static func suits(s: SignalSite) -> bool:
 	if not s.renew.is_empty():
 		return not s.renew.get("wait", false) and not next(s).is_empty()
 	var n := HeadSwap.all("head", s).size() + HeadSwap.all("walk_head", s).size()
-	return s.d.style != "post" and Housings.grade(Housings.weather(s.id, s.d)) in ["chipped", "flaking"] and n >= 4 and n <= MOST
+	return s.d.style != "post" and s.masts.is_empty() and Housings.grade(Housings.weather(s.id, s.d)) in ["chipped", "flaking"] and n >= 4 and n <= MOST
 
 
 ## Which visit this is, and of how many.

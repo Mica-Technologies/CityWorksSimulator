@@ -44,6 +44,8 @@ var _body_lamps := Color(0, 0, 0, 0)
 var _spin_back := 0.0                # of the wheels that are drawn by themselves: the back ones, which the handbrake holds
 var _boom: Node3D
 var _cones: Node3D
+var mate_maker := Callable()                  # brings what works beside the truck, or sends it away: see Jobs.crane
+var mate := 0.0                               # how much longer it makes the place they take, ahead of the truck, or behind it below 0
 var zone_maker := Callable()                  # lays out a whole work zone instead of the row of cones, or returns null
 var _face := Vector3.FORWARD         # the way the bucket faces
 var _way := Vector3.INF             # where the bucket is going by itself
@@ -636,6 +638,9 @@ func set_cones(on: bool) -> void:
 	elif _cones:
 		_cones.queue_free()
 	_cones = null
+	mate = 0.0
+	if mate_maker.is_valid():
+		mate = mate_maker.call(on)
 	if not on:
 		return
 	GameState.deed.emit("cones", null, true)
