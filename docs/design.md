@@ -93,6 +93,14 @@ street lamps through `softened` in `soft_sun.gdshaderinc`, or they bloom. A cabi
 mirrors the sky softly in upright streaks on every setting) or painted, as `Cabinet3D.skin_of` says.
 `tools/signal_views.json` has the pictures for all of it.
 
+**Lamps.** `LampKind` says what each lamp is: a bulb, or an LED module with its LEDs in rings, in rows, a few strong ones or
+an even face. It follows from the signal's number and age and the map alone, so nothing of it is saved; only a lamp that has
+become an LED since is, in `SignalSite.leds`. The lamps of a signal are mostly alike, with replaced ones among them. The lens
+gets it as one number per lamp (`LampKind.pack`), with how its LEDs have failed. A bulb follows its wire (`Filament`): it heats
+fast, cools faster at first and then slowly, and is redder when it isn't hot. `SiteView` works that out per frame only while a
+bulb near the camera changes; farther off, and on Low, it goes in tenths of a second. The lens has its own `light()`, which is the engine's formula plus what the
+mirror behind a bulb sends back of a low sun; change both together. In `shots.gd`, "as", "gone" and "warm" show any lamp.
+
 **Signal heads.** `Housings` says what the hardware of a signal looks like, from its number and the map alone, so nothing is
 saved. `years` is its age, within what goes with its lamps (`SignalSite.generation`); `paint` its color, one for all its
 housings; and `casing` how the backs are cast, "round" (a ball behind each section), "grooved" or "faceted", and whether

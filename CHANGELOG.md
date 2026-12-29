@@ -34,6 +34,10 @@ What has landed since the fourth pre-release.
 - **Wheels:** the wheels of every car, bus and truck now roll as it drives, and the front ones steer. The handbrake locks the
   back ones, and a car on the hook rolls along on the two that are still on the road. Tires have tread, and rims have
   proper spokes with the brakes behind them
+- **Signal lights:** no longer all alike. Old signals still have light bulbs behind ribbed glass, a little yellow and uneven,
+  that glow up and fade out instead of snapping on and off, and that a low sun can make look lit. Newer ones have LEDs: in
+  rings, in rows, a few strong ones behind a lens, or one smooth, even light. Crosswalk signals differ too, and here and
+  there a lamp has been swapped for another kind
 - **Car windows:** you can see into vehicles now: the seats, the daylight on the far side and whoever is driving. Parked cars
   are empty
 - **Vehicles:** paint shines less like plastic, headlights and taillights have some depth, and there's a gap around the
