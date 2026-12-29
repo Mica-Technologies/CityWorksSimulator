@@ -6,7 +6,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "small_sweeper", "flood", "drains", "room_fire", "crush", "work_zone", "metro_desk", "parking"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "small_sweeper", "flood", "drains", "room_fire", "crush", "work_zone", "metro_desk", "parking", "school_zone", "school_zone_dark"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -590,6 +590,44 @@ func _work_zone() -> bool:
 	var to := c.at_(20.0, 0.0) - from
 	from.y = game.main.world.ground(from) + 0.1
 	_stand(from, atan2(-to.x, -to.z), -0.03)
+	return true
+
+
+## On the sidewalk beside the beacon of a school zone while children come, at dusk so that its lamps glow.
+func _school_zone() -> bool:
+	if game.trade != "signal":
+		await _trade("signal")
+	var z: SchoolZones = game.main.school_zones
+	if z.ways.is_empty():
+		return false
+	var w := z.ways[0]
+	_set_time((SchoolDays.bells(w.zone.id).start - 25) / 60.0)
+	var b := w.post.global_transform
+	var at := b * Vector3(1.5, 0, 22.0)
+	await game._travel("the school", at, false, func() -> Array: return [at, -b.basis.z])
+	_stand(at, b.basis.get_euler().y, 0.04)
+	return true
+
+
+## The same without any of it, as a map without zones would be: what they cost is the difference.
+func _school_zone_dark() -> bool:
+	if not await _school_zone():
+		return false
+	var z: SchoolZones = game.main.school_zones
+	var tr: Traffic = game.main.traffic
+	var hold := [tr.schools, tr.zoned]
+	z.set_process(false)
+	z.on = 0
+	for w in z.ways:
+		w.on = false
+		w.post.wanted = false
+		w.post.show_(0.0)
+	tr.schools = null
+	game.peds.schools = null
+	_after = func() -> void:
+		z.set_process(true)
+		tr.schools = hold[0]
+		game.peds.schools = z
 	return true
 
 
