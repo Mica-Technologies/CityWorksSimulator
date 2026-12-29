@@ -69,6 +69,7 @@ static func step(c: Controller) -> void:
 static func _go(c: Controller, to: int) -> void:
 	c.hy = to
 	c.hy_t = 0.0
+	c.hy_n += int(to == FLASH_YELLOW)
 	# Each flash begins with its light on.
 	if to in [FLASH_YELLOW, CLEAR]:
 		c._flash_t = 0.0

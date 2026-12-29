@@ -107,6 +107,7 @@ var _tsp_rest := 0.0
 var beat := 0
 var hy := 0                          # where a hybrid beacon is in its round: see Hybrid, which runs it
 var hy_t := 0.0
+var hy_n := 0                        # and how many it has begun
 
 
 static func blank() -> Dictionary:

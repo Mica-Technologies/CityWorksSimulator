@@ -57,6 +57,7 @@ class Car:
 	var lamps := Color(0, 0, 0, 0)  # headlights, brake lights, left and right blinker
 	var back := 0.0                 # how far it still means to back up, from nose to nose with somebody
 	var wheels := Rolling.new()     # how far round they have come, as it is drawn
+	var halted := 0                 # the round of a hybrid beacon in which it has made its stop: see HybridDrivers
 	var looked := false            # a bus that has stopped, looked and listened
 
 	func _init() -> void:
