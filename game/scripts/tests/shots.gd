@@ -2,6 +2,9 @@ extends Node
 ## Takes pictures for checking the look of things: --shot=<file.json>, a list of
 ## {name, at: [x, up, z] (up above the ground), look: [x, up, z], hour, weather, fov}.
 ## "through": "car" or "bike" has one on its way through the junction it looks at.
+## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
+## controller says: "R", "Y", "G", "none", or "hand", "walk" and "count" on its pedestrian heads.
+## "beams": true has the headlights of a car on, whose driver the camera is.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
 
@@ -51,7 +54,10 @@ func _ready() -> void:
 			var t := q + h * 60.0
 			s.look = [t.x, s.get("aim", 5.0), t.y]
 			print(s.name, "  ", g.d.name, "  ", g.d.style, "  ", ap.left, "  ", ap.lanes.size(), " lanes")
+	var beams := _beams()
+	cam.add_child(beams)
 	for s: Dictionary in list:
+		beams.visible = s.get("beams", false)
 		main.sky.hour = s.get("hour", 14.0)
 		main.sky.weather = int(s.get("weather", 0))
 		main.sky.settle()
@@ -59,6 +65,14 @@ func _ready() -> void:
 		var at := Vector3(s.at[0], 0, s.at[2])
 		if s.has("place"):
 			at = main.premises.find(s.place).at(s.at[0], 0, s.at[2])
+		# "out": how far around the power is off, in metres.
+		if main.world.grid:
+			var g: PowerGrid = main.world.grid
+			g.set_out("shot", [], g.within([Vector4(at.x, at.z, s.out, 1.0)]) if s.has("out") else [])
+			for q in main.signals.sites:
+				q.cab.utility = not g.cut_off(q.at)
+				if not q.cab.battery.is_empty():
+					q.cab.battery.left = q.cab.battery.cap if q.cab.utility else 0.0
 		main.focus_on(at)
 		main.world.refresh()
 		var t := Time.get_ticks_msec()
@@ -153,9 +167,11 @@ func _ready() -> void:
 					main.signals.step()
 			print("walkers ", pd.list.size())
 			folk.append(pd)
-		_line_up(s.get("cars", []), at, to, float(s.get("lamps", 0.0)))
+		_line_up(s.get("cars", []), at, to, float(s.get("lit", 0.0)))
 		if s.has("through"):
 			_through(to, s.through == "bike", int(s.get("way", 0)))
+		if s.has("lamps"):
+			_lamps(_signal(s.of), str(s.lamps))
 		var gpu := 0.0
 		for i in 60:
 			await get_tree().process_frame
@@ -168,11 +184,13 @@ func _ready() -> void:
 			for i in 3:
 				await get_tree().process_frame
 			var n := _tally(s.name, cam)
+			main.signals.process_mode = PROCESS_MODE_INHERIT
 			if n > int(GameState.args.get("most", 1000000000)):
 				print("FAIL %s: %d thousand triangles, and %s are the most there may be" % [s.name, n, GameState.args.most])
 				over += 1
 			continue
 		await RenderingServer.frame_post_draw
+		main.signals.process_mode = PROCESS_MODE_INHERIT
 		var im := get_viewport().get_texture().get_image()
 		im.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
 		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms  video ", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), " MB")
@@ -218,6 +236,38 @@ func _line_up(all: Array, eye: Vector3, to: Vector3, lamps: float) -> void:
 		add_child(v)
 		v.global_transform = Transform3D(Basis.looking_at(-way.rotated(Vector3.UP, deg_to_rad(float(d.get("turn", 0.0))))), p)
 		_shown.append(v)
+
+
+## Two headlights where a driver has them, below him and ahead.
+func _beams() -> Node3D:
+	var out := Node3D.new()
+	for x: float in [-0.4, 1.1]:
+		var l := SpotLight3D.new()
+		l.position = Vector3(x, -0.55, -1.9)
+		l.spot_range = 60.0
+		l.spot_angle = 32.0
+		l.light_energy = 12.0
+		l.light_color = Color(1.0, 0.95, 0.87)
+		out.add_child(l)
+	return out
+
+
+## Holds a signal still with these lamps lit, until the picture is taken.
+func _lamps(g: SignalSite, which: String) -> void:
+	main.signals.process_mode = PROCESS_MODE_DISABLED
+	var v: SiteView = main.signals.views[g.id]
+	v._lit.fill(0.0)
+	v._digits.fill(-1.0)
+	for i in mini(g.lamps.size(), SiteView.MAX):
+		var l: Dictionary = g.lamps[i]
+		if l.head < 0:
+			v._lit[i] = 1.0 if (l.section == 0 and which in ["hand", "count"]) or (l.section == 1 and which == "walk") else 0.0
+			if l.section == 0 and which == "count":
+				v._digits[i] = 12.0
+		else:
+			v._lit[i] = 1.0 if SignalSite.sections(g.d.heads[l.head].type)[l.section][0] == which else 0.0
+	v._mat.set_shader_parameter("lit", v._lit)
+	v._mat.set_shader_parameter("digits", v._digits)
 
 
 ## Puts a car or a rider a little way into the junction nearest a place, on the `n`th of the ways through it.

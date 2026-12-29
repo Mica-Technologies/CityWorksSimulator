@@ -15,8 +15,8 @@ void vertex() {
 void fragment() {
 	ALBEDO = ink.rgb;
 	METALLIC = ink.a * 0.75;
-	ROUGHNESS = 0.42 - 0.12 * ink.a;
-	EMISSION = ink.rgb * 0.06 * what.y + vec3(3.2, 0.12, 0.06) * what.x * lamp;
+	ROUGHNESS = 0.62 - 0.10 * ink.a;
+	EMISSION = ink.rgb * 0.06 * what.y + vec3(1.25, 0.0, 0.02) * what.x * lamp;
 }
 
 #include "soft_sun.gdshaderinc"

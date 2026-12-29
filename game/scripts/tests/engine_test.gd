@@ -699,8 +699,9 @@ func _map() -> void:
 			if not s.cab.healthy():
 				bad += 1
 				print("   ", d.name, ": ", s.cab.fault, " ", s.cab.fault_ch)
-		if not m.get("playable", true) and not w.edges.any(func(e: Dictionary) -> bool: return e.get("bike") is Dictionary and e.bike.k == "path"):
-			print("%s: a test map without a bicycle path, so bicycle signals are not looked for" % m.name)
+		# Bicycle signals stand where a path or a protected lane meets a signal. A city with neither has none.
+		if not w.edges.any(func(e: Dictionary) -> bool: return e.get("bike") is Dictionary and e.bike.k in ["path", "protected"]):
+			check(bikes == 0, "%s: no path or protected lane, and %d bicycle signals" % [m.name, bikes])
 		else:
 			check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
 		check(traps.is_empty(), "%s: no yellow trap (%d: %s)" % [m.name, traps.size(), traps])

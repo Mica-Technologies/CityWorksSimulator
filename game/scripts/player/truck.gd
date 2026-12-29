@@ -202,6 +202,13 @@ func mend() -> void:
 		_view.mesh = Vehicles.mesh(look)
 
 
+## Tells of a bump. When it was hard enough for a crash, that has its own words and these are left out.
+func say_bump() -> void:
+	GameState.deed.emit("bump", null, speed)
+	if not broken:
+		GameState.toast.emit("You hit something.", "warn")
+
+
 ## How much speed what it has just run into takes from it at a stroke: only what goes straight at it counts, and somebody
 ## who drives the same way takes less.
 func blow() -> float:
@@ -567,8 +574,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if went < absf(speed) * 0.6 and absf(speed) > 1.5:
 		if absf(speed) > 4.0:
 			lost = blow()
-			GameState.toast.emit("You hit something.", "warn")
-			GameState.deed.emit("bump", null, speed)
+			say_bump()
 		speed *= 0.2
 		skid.stop()
 	wheels.roll(kind, (global_position - was).dot(-global_basis.z), delta, false, skid.hand)

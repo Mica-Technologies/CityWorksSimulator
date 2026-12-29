@@ -15,6 +15,8 @@ const REACH := 70.0               # how near the truck has to be to carry someth
 const RISK := {"dark": 1.0, "signs": 0.3, "flash": 0.25, "normal": 0.0}
 const WORD := {"dark": "Dark", "signs": "Dark, stop signs out", "flash": "In flash", "normal": "Running"}
 
+var _off := {}                       # signals the grid took down: true while it is down, false while they charge
+var _grid_t := 0.0
 var game: Game
 var active := {}                  # empty when all is quiet
 var _rng := RandomNumberGenerator.new()
@@ -206,8 +208,35 @@ func dark() -> void:
 		World.black_out(n)
 
 
+## Signals on a line that a power job took down lose it as well: they run on their batteries, then go dark. The one
+## that the player has a job at is left alone.
+func _follow_grid(secs: float) -> void:
+	var g: PowerGrid = game.main.world.grid
+	if not g or g._cut.is_empty() and _off.is_empty():
+		return
+	for s in game.signals.sites:
+		var c := s.cab
+		if g.cut_off(s.at):
+			if c.utility and game.jobs.active.get("site") != s:
+				c.utility = false
+				_off[s] = true
+		elif _off.get(s, false):
+			c.utility = true
+			_off[s] = false
+		if _off.has(s):
+			c.run_battery(secs)
+			if not _off[s] and (c.battery.is_empty() or not c.bbs_good() or c.battery.left >= c.battery.cap):
+				_off.erase(s)
+
+
 func _process(delta: float) -> void:
-	if not game.started or active.is_empty():
+	if not game.started:
+		return
+	_grid_t += delta
+	if _grid_t >= 1.0:
+		_follow_grid(_grid_t)
+		_grid_t = 0.0
+	if active.is_empty():
 		return
 	_since += delta
 	if _since >= 0.25:
