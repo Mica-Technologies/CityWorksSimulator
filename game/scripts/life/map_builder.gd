@@ -9,16 +9,16 @@ const SURFACE_SHADER := preload("res://shaders/life/surface.gdshader")
 const WALL_INTERIOR := 0.14
 const WALL_EXTERIOR := 0.3
 
-## name: [pattern, base colour, alt colour, tile size, roughness]
+## name: [pattern, base colour, alt colour, tile size, roughness, and how metallic if it is]
 const SURFACES := {
 	"paint": [0, Color(0.78, 0.77, 0.73), Color(0.8, 0.8, 0.8), 1.0, 0.85],
 	"paint_blue": [0, Color(0.55, 0.66, 0.78), Color(0.5, 0.5, 0.5), 1.0, 0.85],
 	"paint_green": [0, Color(0.66, 0.75, 0.62), Color(0.5, 0.5, 0.5), 1.0, 0.85],
 	"paint_beige": [0, Color(0.86, 0.8, 0.68), Color(0.5, 0.5, 0.5), 1.0, 0.85],
-	"block": [1, Color(0.86, 0.85, 0.8), Color(0.7, 0.69, 0.66), 0.4, 0.9],
+	"block": [11, Color(0.86, 0.85, 0.8), Color(0.7, 0.69, 0.66), 0.4, 0.8],
 	"tile": [1, Color(0.7, 0.68, 0.64), Color(0.5, 0.49, 0.47), 0.6, 0.5],
 	"tile_dark": [1, Color(0.35, 0.36, 0.38), Color(0.2, 0.2, 0.2), 0.6, 0.35],
-	"vct": [1, Color(0.66, 0.65, 0.6), Color(0.58, 0.57, 0.53), 0.3, 0.45],
+	"vct": [12, Color(0.66, 0.65, 0.6), Color(0.58, 0.57, 0.53), 0.3, 0.45],
 	"ceiling": [2, Color(0.80, 0.80, 0.78), Color(0.90, 0.90, 0.89), 0.6, 0.95],
 	"plaster": [0, Color(0.89, 0.88, 0.86), Color(0.9, 0.9, 0.9), 1.0, 0.95],
 	"carpet": [3, Color(0.3, 0.33, 0.4), Color(0.2, 0.2, 0.2), 1.0, 1.0],
@@ -38,8 +38,8 @@ const SURFACES := {
 	"walnut": [9, Color(0.27, 0.15, 0.085), Color(0.16, 0.085, 0.045), 1.0, 0.42],
 	"asphalt": [7, Color(0.18, 0.18, 0.19), Color(0.2, 0.2, 0.2), 1.0, 0.95],
 	"grass": [8, Color(0.24, 0.36, 0.14), Color(0.34, 0.42, 0.2), 1.0, 1.0],
-	"steel_paint": [0, Color(0.17, 0.20, 0.23), Color(0.5, 0.5, 0.5), 1.0, 0.5],
-	"metal": [0, Color(0.55, 0.57, 0.6), Color(0.5, 0.5, 0.5), 1.0, 0.4],
+	"steel_paint": [0, Color(0.17, 0.20, 0.23), Color(0.5, 0.5, 0.5), 1.0, 0.55],
+	"metal": [0, Color(0.55, 0.57, 0.6), Color(0.5, 0.5, 0.5), 1.0, 0.5, 0.5],
 	"dark": [0, Color(0.12, 0.12, 0.13), Color(0.1, 0.1, 0.1), 1.0, 0.6],
 	"white": [0, Color(0.95, 0.95, 0.95), Color(0.9, 0.9, 0.9), 1.0, 0.5],
 	"red": [0, Color(0.6, 0.08, 0.06), Color(0.5, 0.5, 0.5), 1.0, 0.5],
@@ -191,6 +191,7 @@ func surface(name: String) -> Material:
 	m.set_shader_parameter("alt_color", s[2])
 	m.set_shader_parameter("tile_size", s[3])
 	m.set_shader_parameter("base_roughness", s[4])
+	m.set_shader_parameter("base_metallic", s[5] if s.size() > 5 else 0.0)
 	_materials[name] = m
 	return m
 
@@ -271,7 +272,6 @@ func _open_air(p: Dictionary) -> bool:
 func show_glass(clear: bool) -> void:
 	_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if clear else BaseMaterial3D.TRANSPARENCY_DISABLED
 	_glass.albedo_color = Color(0.6, 0.75, 0.8, 0.22) if clear else Color(0.11, 0.14, 0.16)
-	_glass.metallic = 0.0 if clear else 0.35
 	_glass.emission_enabled = not clear
 	_glass.emission = Color(1.0, 0.78, 0.48)
 	_glass.emission_energy_multiplier = 0.55 * night if not clear else 0.0
