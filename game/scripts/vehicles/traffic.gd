@@ -2347,6 +2347,9 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	for i in 3:
 		var there: Array = along(o.pts, o.cum, s)
 		s = clampf(s + (nose - there[0]).dot(there[1]), 0.0, o.length - 0.5)
+	# Nobody changes over beside the cones, but for those who have to get out from behind them.
+	if not laid.is_empty() and _easy.has(side) and s > _easy[side].x and s - c.length < _easy[side].y and not closed.has(l.id):
+		return false
 	# Not into a stretch that somebody from the other side has been given.
 	for p in passes:
 		if not p.cars.is_empty() and p.over.any(func(q: Array) -> bool: return q[0] == side and s > float(q[1]) - 4.0 - _stops_in(c, false) and s - c.length < float(q[2])):
@@ -2479,7 +2482,7 @@ func lay_way(k: Variant, to: Variant, fast := 9.0, slim := false) -> void:
 	if slim:
 		_slim[k] = true
 	_past.clear()
-	if to is PackedVector3Array and to.size() > 1:
+	if to is PackedVector3Array and to.size() > 1 and net.has("lanes"):
 		var pts := _points_of(k)
 		if pts.is_empty():
 			return

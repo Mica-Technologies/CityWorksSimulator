@@ -53,6 +53,28 @@ func fill(l: Ledger, g: Game) -> void:
 			l.table.callv(q)
 
 
+## Whether a lane or a way across may run like that: it is one there is, and it begins and ends about where that does.
+static func _may_lay(k: Variant, v: Variant, traffic: Traffic) -> bool:
+	var streets := traffic.net.has("lanes")
+	if k is String:
+		if k.length() > 24 or k.count(">") != 1 or not k.get_slice(">", 0).is_valid_int() or not k.get_slice(">", 1).is_valid_int() or streets and traffic._link(k).is_empty():
+			return false
+	elif not k is int or k < 0 or k >= (traffic.net.lanes.size() if streets else 1 << 20):
+		return false
+	if v == null or v is bool and v or v is PackedVector3Array and v.is_empty() and k is String:
+		return true
+	if not v is PackedVector3Array or v.size() < 2 or v.size() > 2000 or not Array(v).all(func(p: Vector3) -> bool: return Fit.spot(p)):
+		return false
+	var now: PackedVector3Array = traffic._points_of(k) if streets else v
+	var long := func(l: PackedVector3Array) -> float:
+		var out := 0.0
+		for i in range(1, l.size()):
+			out += l[i].distance_to(l[i - 1])
+		return out
+	var was: float = long.call(now)
+	return now.size() > 1 and v[0].distance_to(now[0]) < 8.0 and v[-1].distance_to(now[-1]) < 8.0 and long.call(v) > was * 0.7 and long.call(v) < was * 1.4 + 6.0
+
+
 ## What belongs to no one trade: lanes that are closed, and things that are gone from the street.
 func _streets(traffic: Traffic, w: World, power: PowerTrade) -> Array:
 	var out := [["streets.closed", func() -> Dictionary: return traffic.closed, Ledger.into(traffic.closed), false, Ledger.steps(2.0), func(k: Variant, v: Variant) -> bool:
@@ -62,10 +84,7 @@ func _streets(traffic: Traffic, w: World, power: PowerTrade) -> Array:
 		if v == null:
 			traffic.unlay_way(k)
 		else:
-			traffic.lay_way(k, v, BucketZone.SLOW if k is int else BucketZone.ACROSS), false, Callable(), func(k: Variant, v: Variant) -> bool:
-		if not (k is int and k >= 0 and k < traffic.net.lanes.size() or k is String and k.length() < 24 and not traffic._link(k).is_empty()):
-			return false
-		return v == null or v is bool and v or v is PackedVector3Array and v.size() < 2000 and v.size() != 1 and Array(v).all(func(p: Vector3) -> bool: return Fit.spot(p))])
+			traffic.lay_way(k, v, BucketZone.SLOW if k is int else BucketZone.ACROSS, true), false, Callable(), _may_lay.bind(traffic)])
 	if w.grid == null:
 		return out
 	out.append(["streets.gone", func() -> Dictionary: return _hidden(w.grid), func(k: String, v: Variant) -> void:

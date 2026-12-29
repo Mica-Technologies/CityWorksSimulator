@@ -378,6 +378,8 @@ func _spoiled(dir: String) -> void:
 	h.cell.net.sites[0].rec.link.dirt = 13.5
 	h.cell.cells.values()[0].rec.breaker = false
 	h.traffic.closed[17] = 42.0
+	h.traffic.lay_way(17, PackedVector3Array([Vector3.ZERO, Vector3(0.5, 0, 9), Vector3(0, 0, 20)]))
+	h.traffic.lay_way("17>19", PackedVector3Array())
 	_settle()
 	_alike("before anything is spoiled")
 	var good := []
@@ -392,7 +394,8 @@ func _spoiled(dir: String) -> void:
 		had[c[0]] = true
 	ok(had.size() == h.works.facts.tables.size(), "of every table: %s" % [h.works.facts.tables.keys().filter(func(k: String) -> bool: return not had.has(k))])
 	for c: Array in [["power.broken", -1, 1], ["power.broken", 1 << 40, 1], ["power.broken", 3, 99], ["power.mended", -5, 0], ["power.mended", -5, null], ["power.heads", -1, 1], ["power.heads", 4, 90], ["power.moved", 4, -2], ["power.moved", -4, 2], ["power.cut", "9999999-1", "0"], ["power.cut", "a-b", "0"], ["power.out", "x", {"secs": [-1], "tx": []}],
-			["power.out", "x", {"secs": [], "tx": [1 << 40]}], ["water.valves", -1, 0.0], ["water.valves", 3, NAN], ["water.breaks", 1 << 30, 5.0], ["water.hydrants", 2, 7.0], ["streets.closed", -2, 5.0], ["streets.closed", 2, INF], ["streets.gone", "x", ["Lights", Vector3.ZERO]], ["radio.sites", "nowhere.tx", {}],
+			["power.out", "x", {"secs": [], "tx": [1 << 40]}], ["water.valves", -1, 0.0], ["water.valves", 3, NAN], ["water.breaks", 1 << 30, 5.0], ["water.hydrants", 2, 7.0], ["streets.closed", -2, 5.0], ["streets.closed", 2, INF], ["streets.laid", -1, true], ["streets.laid", 3, PackedVector3Array()], ["streets.laid", 3, PackedVector3Array([Vector3.ZERO, Vector3(NAN, 0, 0)])],
+			["streets.laid", "a>b", true], ["streets.laid", 3, false], ["streets.gone", "x", ["Lights", Vector3.ZERO]], ["radio.sites", "nowhere.tx", {}],
 			["radio.sites", h.radio.net.sites[0].id + ".tx", {}], ["radio.repeaters", h.radio.net.repeaters.keys()[0], {"on": 1}], ["cell.small", h.cell.cells.keys()[0], [1, 2, 3]], ["nothing", 1, 1]]:
 		ok(not h.works.facts._sound(c), "%s is refused" % [c])
 	var watch := Spite.watch()

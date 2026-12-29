@@ -48,7 +48,11 @@ func call_() -> void:
 		v.set_cones(true)
 		var took := (Time.get_ticks_usec() - t0) / 1000.0
 		var z := v._cones as BucketZone
-		await t.get_tree().create_timer(25.0).timeout
+		# The last ones wait until nobody has to drive over the place, and somebody may stand there at a red light.
+		for i in 12:
+			await t.get_tree().create_timer(10.0).timeout
+			if z._waiting.is_empty() and i > 0:
+				break
 		t.ok(z != null and not z.cones.is_empty() and z._waiting.size() == 0, "%s: the cones are out, %d of them, laid in %.0f ms, as \"%s\"" % [q[0], z.cones.size(), took, " ".join(z.how.keys())])
 		print("  %s: %d cones, laid in %.0f ms, %s" % [q[0], z.cones.size(), took, " ".join(z.how.keys())])
 		cam.current = true

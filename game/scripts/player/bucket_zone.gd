@@ -756,15 +756,16 @@ func _clear_of_all(p: Vector2) -> bool:
 	return true
 
 
-## What a bus or a truck takes as it comes through the junction from one lane into another: it lies across the bends, and
-## more so where two lanes do not meet. Each is a line from its back wheels to its nose, for every other meter of the way.
+## What a bus or a truck takes where it is led past, and as it comes through the junction from one lane into another: it
+## lies across the bends, and more so where two lanes do not meet. Each line is its middle, from end to end, for every
+## meter of the way.
 func _sweep() -> void:
 	for w: Way in ways.values():
-		if w.link.is_empty() or not w.open:
+		if not w.open or w.link.is_empty() and not w.bent():
 			continue
 		var on := PackedVector2Array()
-		var a: Way = ways.get(int(w.link.from))
-		var b: Way = ways.get(int(w.link.to))
+		var a: Way = ways.get(int(w.link.from)) if not w.link.is_empty() else null
+		var b: Way = ways.get(int(w.link.to)) if not w.link.is_empty() else null
 		if a:
 			for i in a.s.size():
 				if a.s[i] > a.length - 2.0 * LONG:
@@ -829,7 +830,10 @@ func _beside() -> void:
 	for q: Way in ways.values():
 		if q.link.is_empty() and not q.turn and (w == null or q.gap < w.gap):
 			w = q
-	if w == null or w.gap > 6.0:
+	if w == null or w.gap > 6.0 or ways.values().any(func(q: Way) -> bool: return not q.link.is_empty() and q.gap < w.gap):
+		# In the middle of a wide junction, and yet in nobody's way.
+		how.erase("shoulder")
+		how.middle = true
 		return
 	var r := _reach_of(w)
 	var d := _side_of(w)
@@ -1102,6 +1106,10 @@ func _caught() -> Array[Traffic.Car]:
 			for c: Traffic.Car in traffic.lane(w.id).cars:
 				if absf(c.lat) > 0.35 and c.pos.distance_to(truck.global_position) < 45.0:
 					out.append(c)
+	var once := {}
+	for c in out:
+		once[c] = true
+	out.assign(once.keys())
 	return out
 
 
@@ -1166,6 +1174,11 @@ func empty_lane(_both := false) -> void:
 		return
 	for c in _caught():
 		traffic._remove(traffic.cars.find(c))
+	if _next:
+		for r in _next.rules:
+			for c: Traffic.Car in traffic.lane(r.lane).cars.duplicate():
+				if c.s > r.hold - 30.0 and c.s - c.length < r.out:
+					traffic._remove(traffic.cars.find(c))
 	if _timer:
 		_look()
 
