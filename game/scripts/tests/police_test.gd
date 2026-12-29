@@ -53,6 +53,7 @@ func _ready() -> void:
 		_beside()
 		_siren()
 		_names()
+		_arrived()
 		_speed()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -315,6 +316,20 @@ func _radar() -> void:
 
 
 ## In the drawing of a crash two names never lie on each other, on a car or on a skid.
+## Whoever skips the drive to a crash and gets out has arrived, at every signal there is.
+func _arrived() -> void:
+	var most := 0.0
+	var where := ""
+	for s: SignalSite in signals.sites:
+		for a: Dictionary in s.approaches:
+			var far := Vector2(a.stop[0] - a.heading[0] * PoliceTrade.BACK - s.at.x, a.stop[2] - a.heading[1] * PoliceTrade.BACK - s.at.z).length()
+			if far > most:
+				most = far
+				where = s.d.name
+	print("  a crash: the police car stands %.0f m from the middle at most, at %s" % [most, where])
+	check(most > 40.0 and most < PoliceCoach.NEAR_CRASH - 5.0, "one who is taken to a crash has arrived there, also at the widest junction: %.0f m at %s" % [most, where])
+
+
 func _names() -> void:
 	var bad := []
 	var rng := RandomNumberGenerator.new()
