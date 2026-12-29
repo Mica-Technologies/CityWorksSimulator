@@ -39,7 +39,7 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func shoot(name_: String, from: Vector3, to: Vector3, fov := 40.0, wait := 12) -> void:
+func shoot(name_: String, from: Vector3, to: Vector3, fov := 40.0, wait := 60) -> void:
 	cam.fov = fov
 	cam.look_at_from_position(from, to)
 	for i in wait:
@@ -100,7 +100,7 @@ func _things() -> void:
 	on[0] = root
 	add_child(root)
 	i = 0
-	for q: Array in [["E Concord St", 4], ["Daniel Webster Hwy", 6], ["N Commercial St", 8], ["Elm St", 12]]:
+	for q: Array in [["E Concord St", 4], ["N Montgomery Ave", 6], ["N Commercial St", 8], ["Elm St", 12]]:
 		var b := Node3D.new()
 		b.position.y = 2.9 - [0.0, 0.3, 0.72, 1.3][i]
 		SignArt.blade(b, q[0], q[1])
@@ -108,7 +108,7 @@ func _things() -> void:
 		i += 1
 	var lit := Node3D.new()
 	lit.position.y = 0.5
-	SignArt.lit_plate(lit, SignArt.spec("Camelback Rd", 12))
+	SignArt.lit_plate(lit, SignArt.spec("Mesquite Rd", 12))
 	put.call(lit, 0.2, 0.0)
 	var flag := Node3D.new()
 	flag.position.y = 1.8
