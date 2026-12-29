@@ -463,7 +463,8 @@ the bucket really is and not by how far the boom could reach, so a job at the cu
 straight on may then take the place of a second one the other way. Two directions can share a lane in a street, but not across
 a junction with its signal running: there a direction has to turn off, and the player is told. Where one would have no way at
 all, the cones stay as they are for the truck alone and the player is told to park elsewhere. What was closed for the bucket
-stays closed until the cones are picked up.
+stays closed until the cones are picked up. Where the game brings the truck, and where the walk-through sends the player,
+`BucketSpot` lays the zone out in thought at one place after another and takes the nearest where no car goes under the bucket.
 
 **One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
 the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around

@@ -156,6 +156,26 @@ static func set_out(t: Truck, high := [], had := []) -> BucketZone:
 	return z
 
 
+## What it would come to if the truck stood there with the bucket at `high`: the worst of "", "turns", "flag", "ahead" and "tight".
+static func trial(t: Truck, at: Vector3, ahead: Vector3, high: Vector3) -> String:
+	var was := t.global_transform
+	t.global_transform = Transform3D(Basis.looking_at(ahead, Vector3.UP), at)
+	var z := BucketZone.new()
+	z.truck = t
+	z.world = t.world
+	z.traffic = t.traffic
+	z._high = [high]
+	z._plan_it()
+	t.global_transform = was
+	var out := ""
+	for k: String in ["tight", "ahead", "flag", "turns"]:
+		if z.how.has(k):
+			out = k
+			break
+	z.free()
+	return out
+
+
 # ---------------------------------------------------------------- what the work takes
 
 func _plan_it() -> void:

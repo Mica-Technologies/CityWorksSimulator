@@ -63,7 +63,7 @@ func _ready() -> void:
 	if part in ["", "lay"]:
 		_lay_all()
 	if part in ["", "reach"]:
-		_reach_all()
+		await _reach_all()
 	if part in ["", "drive"]:
 		await _drive_all()
 	print("%s, %s: %d checks, %d failed" % [GameState.map_id, "the row there was" if old else "the cones as they are", checks, fails])
@@ -445,6 +445,7 @@ func _reach_all() -> void:
 	var how := {}
 	var curb := [0, 0, 0]                # from there: how often, with a direction that has to turn off, and with cars still under it
 	var told := []
+	var best := {"n": 0, "none": 0, "ahead": 0, "tight": 0, "led": 0, "ms": 0, "most": 0, "wrong": [], "never": []}
 	var only: String = GameState.args.get("at", "")
 	for s: SignalSite in signals.sites:
 		if only != "" and not str(s.d.name).contains(only):
@@ -481,6 +482,7 @@ func _reach_all() -> void:
 				curb[0] += 1
 				curb[1] += int(z.how.has("ahead"))
 				curb[2] += int(tells)
+				await _picked(s, to, best)
 			var what := " ".join(z.how.keys()) + (" below" if z._below else "") if z != was else "as it was"
 			how[what] = how.get(what, 0) + 1
 			if r[0] > 0 and not z.how.has("tight") or not left.is_empty() and not tells or r[1] > 0 and not tells and not z.how.has("ahead"):
@@ -495,11 +497,42 @@ func _reach_all() -> void:
 	truck.set_cones(false)
 	print("  the bucket went up %d times, %d of them over cars; laid anew %d times; the player is told of something %d times" % [up, under, anew, said])
 	print("  from the nearest curb %d times: a direction has to turn off %d times, cars still go under it %d times" % curb)
+	print("  from where the game brings the truck %d times: nowhere to stand %d, flaggers or turns %d, a direction has to turn off %d, cars still go under it %d; found in %d ms, at most %d" % [best.n, best.none, best.led, best.ahead, best.tight, best.ms / maxi(1, best.n), best.most])
+	# Over the center line of a street with two lanes the boom is in the way of both, wherever the truck stands.
+	check(best.none == 0 and (only != "" or best.tight <= best.n / 50), "all but at a few signals there is a place where nobody has to drive under the bucket: not at %s" % [", ".join(best.never)])
+	check(best.wrong.is_empty(), "what the game thought of the place is what comes of it: %s" % ["\n        ".join(best.wrong.slice(0, 20))])
 	var names := how.keys()
 	names.sort_custom(func(a: String, b: String) -> bool: return how[a] > how[b])
 	print("  ", ", ".join(names.map(func(k: String) -> String: return "%s %d" % [k, how[k]])))
 	check(up > 0 and told.is_empty(), "nobody drives under the bucket: %d of %d are not so: %s" % [wrong, up, "\n        ".join(told.slice(0, int(GameState.args.get("list", 25))))])
 	check(traffic.walks.is_empty() and traffic.closed.is_empty() and traffic.laid.is_empty() and traffic.rules.is_empty(), "picked up again, the streets are as they were")
+
+
+## The same head from where the game leaves the truck. Nothing but the streets is known here: no parked car, tree or post.
+func _picked(s: SignalSite, high: Vector3, best: Dictionary) -> void:
+	truck.set_cones(false)
+	var from := Time.get_ticks_msec()
+	var q := await BucketSpot.find(truck, high, high)
+	var ms := Time.get_ticks_msec() - from
+	best.n += 1
+	best.ms += ms
+	best.most = maxi(best.most, ms)
+	if q.is_empty():
+		best.none += 1
+		return
+	_park(q[0], q[1])
+	truck._goes_over(high)
+	var z := truck._cones as BucketZone
+	var tells: bool = z._below or z.how.has("tight")
+	best.led += int(z.how.has("flag") or z.how.has("turns"))
+	best.ahead += int(z.how.has("ahead"))
+	best.tight += int(tells)
+	if tells:
+		best.never.append(s.d.name)
+	if GameState.args.has("say"):
+		print("  %s, picked: %s, %.0f m away%s" % [s.d.name, " ".join(z.how.keys()), Vector2(q[0].x - high.x, q[0].z - high.z).length(), ", cars under it" if tells else ""])
+	if tells != (q[2] == "tight") or not tells and not _under(high).is_empty():
+		best.wrong.append("%s: thought %s, is %s, under it %s" % [s.d.name, q[2], " ".join(z.how.keys()), _under(high)])
 
 
 # ---------------------------------------------------------------- the traffic past it

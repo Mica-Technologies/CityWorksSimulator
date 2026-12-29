@@ -23,8 +23,9 @@ What has landed since the fourth pre-release.
   across an intersection. Now they close only what the truck is in the way of, and traffic gets a lane past you in each
   direction where there's room. In the middle of an intersection, only the turns you're blocking are closed. On a narrow street
   drivers take turns, or two flaggers let them by. If there's no room at all, you're told to park closer to the curb.
-  When your bucket goes out over a lane, the cones close that one too, so nobody drives under you. Out over a small intersection,
-  drivers from one side may have to turn off, and a few spots leave no other way past at all. You're told when that happens
+  When your bucket goes out over a lane, the cones close that one too where they can. Drivers from one side may have to turn off.
+  If you have the truck brought, it's left where cars can be kept out from under the bucket, and the walk-through marks a place like
+  that for you. Where you park yourself, the boom can still end up over every lane there is. Then you're told that cars drive under it
 - **School zones:** the streets by both cities' schools have them now, with bright yellow-green signs, a lower speed limit, SCHOOL painted
   on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
   present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release

@@ -285,6 +285,8 @@ func place(id: String) -> Variant:
 		if absf(x) > 0.5:
 			_side = signf(x)
 		return tr.global_transform * Vector3(1.12 * _side, 1.25, 1.2)
+	if rest == "spot":
+		return _spot + Vector3(0, 1.4, 0)
 	return game.truck.global_transform * Vector3(0, 1.2, 3.75)
 
 
@@ -517,8 +519,27 @@ func _reach(at: Vector3, what: String, else_ := "") -> void:
 		tr.too_high = at
 		_add("reach", false, ["drive", "truck:bins"], "Get the bucket truck.", "The pickup doesn't have a bucket. On the Jobs page you can have the bucket truck brought, or swap at the shop.")
 		return
-	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it." + else_)
+	var there := tr.can_reach(at)
+	if not there:
+		_find_spot(at)
+	var marked: bool = not there and _spot.is_finite()
+	_add("reach", there, ["drive", "truck:spot" if marked and game.player.truck else "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it." + (" The marker shows a good place, where the bucket hangs over as little traffic as possible." if marked else "") + else_)
 	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.")
+
+
+var _spot := Vector3.INF             # where to park for `_spot_for`
+var _spot_for := Vector3.INF
+
+
+## Looks for it once, as soon as the player is near enough that the lanes there are known.
+func _find_spot(at: Vector3) -> void:
+	if _spot_for.distance_to(at) < 0.5 or game.truck.cones or game.player.global_position.distance_to(at) > 90.0:
+		return
+	_spot_for = at
+	_spot = Vector3.INF
+	var q := await BucketSpot.find(game.truck, at, game.before(at), game.get_tree(), 0.3)
+	if not q.is_empty() and _spot_for == at:
+		_spot = q[0]
 
 
 func _up(hi: int) -> void:

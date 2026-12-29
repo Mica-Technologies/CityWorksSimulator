@@ -660,12 +660,18 @@ func _goes_over(at: Vector3) -> void:
 	old.clear()
 	var z := BucketZone.set_out(self, [at], had)
 	_cones = z
+	if z._below:
+		too_high = at                # the Jobs page offers a better place
 	if GameState.automated:
 		return
 	var said := z.words()
 	if said.is_empty():
 		said = ["The bucket goes out over the road here, so the cones now keep cars out from under it.", "info"]
 	GameState.toast.emit(said[0], said[1])
+
+
+func cars_below() -> bool:
+	return _cones is BucketZone and (_cones as BucketZone)._below
 
 
 ## What cars keep clear of besides the truck. A trade that lays out a zone of its own sees to that itself.
