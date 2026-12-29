@@ -6,6 +6,7 @@ extends Node3D
 ## drives through a cone, and nobody waits for ever.
 ##   --part=lay      only what is laid, at every signal
 ##   --part=drive    only the traffic: --sites= how many signals, --minutes= at each
+##   --half=0        every other one of those places, and --half=1 the rest
 ##   --old           scores the fixed row of cones that there was before
 ##   --at=, --case=  only the signals and the places with this in their name; --say lists each
 
@@ -367,6 +368,8 @@ func _drive_all() -> void:
 		for q: Array in _blocks().filter(func(b: Array) -> bool: return str(b[0]).begins_with("in the lane")):
 			places.append([""] + q)
 	places = places.filter(func(q: Array) -> bool: return _asked(q[1]))
+	if GameState.args.has("half"):
+		places = range(places.size()).filter(func(i: int) -> bool: return i % 2 == int(GameState.args.half)).map(func(i: int) -> Array: return places[i])
 	var through := 0
 	var jams := 0
 	var bad := []
