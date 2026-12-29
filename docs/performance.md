@@ -251,21 +251,30 @@ once the title is there. `WAIT` in the output of `startup.mjs` says how long the
 picture: 130 to 170 ms at a load of 5 to 12. `SLOW` names each wait over 200 ms.
 The signals run ahead three at a time while the game opens (`Boot.hands`), and all at once in play. A new loop that takes longer than 100 ms at the start needs a call of its own.
 
-**Cores left to others.** The engine takes a thread for every core unless `threading/worker_pool/max_threads` says otherwise. It reads that
-only as it begins, so `Graphics.share` works out the number and writes it to `user://start.cfg`, which project.godot names as its
-override: half of the cores up to six, and three fewer than there are above that, twelve at most. The very first start has
-the four from project.godot. On 18 cores, five threads and not eighteen cost 0.1 to 0.6 seconds of the start, and four 0.5 to 2.4.
+**Cores left to others.** The engine takes a thread for every core and cannot be told otherwise once it runs. `Boot._leave_cores` gives some of
+them a task that only waits at a gate, so that half of the cores work up to six, and three fewer than there are above that, twelve at
+most. That holds from the very first start on, and until the game ends. What the engine does before the first line of ours still uses all of them.
 
 **At the title** the game draws 60 pictures a second at most, and 15 while another window is in front.
 
 **Prepared shaders.** The engine keeps what it has compiled in `shader_cache` in the game's data folder, and what the graphics driver has made
 of it beside that in `vulkan` (on a Mac the system keeps that part itself). Both are on by default, in a finished build too. The folder is
 `%APPDATA%\Godot\app_userdata\City Works Simulator` on Windows, `~/.local/share/godot/app_userdata/City Works Simulator` on Linux
-and `~/Library/Application Support/Godot/app_userdata/City Works Simulator` on a Mac. The engine asks for the shaders of a
-thing the first time any view is drawn while it is there, seen or not, and then makes them on other threads. So a camera that sees nothing (`_blind`
-in `main.gd`) is there while the city is put together, or the first picture would want all of them and stand still for seconds. When
-the city is there, the loading screen waits until those are done, 30 seconds at most, and then opens the view from 10 m to its full depth, a little farther
-with every second picture. Half of the engine's threads may work on pipelines (`low_priority_thread_ratio`). Godot can compile shaders during an export (`shader_baker/enabled`), but
+and `~/Library/Application Support/Godot/app_userdata/City Works Simulator` on a Mac. A shader's code goes to the threads as
+soon as a material with it exists. The main thread waits for a shader that isn't finished when the first thing that wears it is taken into the renderer's lists
+(`_geometry_instance_add_surface_with_material_chain`), in the first picture after it was added, whether it can be seen or not. The first picture of
+a whole city waits for all of them. So:
+
+1. `shaders/ready` has one bare material for each shader that the front pages of both maps need. `Boot` has them made while the scripts are read, and holds them.
+2. When there is a sky, it is drawn once with nothing under it. That tells the engine which further kinds of each shader this preset needs, and
+   it makes those too.
+3. The city is not drawn before all of that is done. The loading screen counts them on a slow computer.
+4. A camera that sees nothing has the pipelines made while the city is put together, and the view then opens from 10 m to its full depth.
+
+The `ready` test goes to the front pages without a window and fails if a material there is not in the folder; it says how to add it. A new
+shader file belongs there or in `shaders/ready/later`, which only the export looks at. With a window, `--most-wait=300` makes `startup.mjs` fail if the picture stood still for longer.
+
+Godot can compile shaders during an export (`shader_baker/enabled`), but
 not with `--headless`, which is how our builds are made: it then bakes nothing and doesn't say so.
 
 At a load of about 100 the squares and signals around the player used to take 4 to 4.7 seconds, and take 2. The signals now run forward side by

@@ -63,6 +63,9 @@ func _ready() -> void:
 	sky = SkyDome.new()
 	add_child(sky)
 	var blind: Camera3D = _blind() if Boot.on else null
+	if blind:
+		await _bare()
+		Boot.hold(get_viewport())
 	world = World.new()
 	world.foci = foci
 	add_child(world)
@@ -151,10 +154,38 @@ func _blind() -> Camera3D:
 	return c
 
 
+## The sky with nothing under it, one effect after another: each has the graphics card learn something, and the engine have the kinds of
+## shaders made that go with it.
+func _bare() -> void:
+	var env: Environment = get_world_3d().environment
+	if env == null:
+		for n in sky.find_children("*", "WorldEnvironment", true, false):
+			env = n.environment
+	var on := []
+	if env:
+		for k: String in ["ssao_enabled", "ssil_enabled", "ssr_enabled", "glow_enabled", "volumetric_fog_enabled", "sdfgi_enabled", "adjustment_enabled"]:
+			if env.get(k):
+				on.append(k)
+				env.set(k, false)
+	Boot.step = ", the bare sky"
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for k: String in on:
+		Boot.step = ", " + k
+		env.set(k, true)
+		await get_tree().process_frame
+	await get_tree().process_frame
+	Boot.step = ""
+
+
 ## The first time something is seen the graphics card has to learn how, and that happens behind the loading screen. What the
 ## blind camera has asked for is finished first. Then the view opens a little farther with each picture, so that no
 ## single one has to wait for everything.
 func _drawn(blind: Camera3D, cam: Camera3D, loading: LoadingScreen) -> void:
+	while Boot.shaders_left() > 0:
+		loading.picture.what = Boot.count_shaders()
+		await get_tree().process_frame
+	loading.picture.what = "Getting the graphics ready"
 	var began := Time.get_ticks_msec()
 	Boot.step = ", shaders"
 	await _calm(began, func(i: int) -> void: loading.picture.done = 0.96 - 0.06 * exp(-i / 60.0))

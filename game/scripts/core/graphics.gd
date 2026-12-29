@@ -111,22 +111,3 @@ static func frames(chosen: int, title: bool, behind: bool) -> int:
 	if behind:
 		return 15 if title else 30
 	return (mini(chosen, 60) if chosen > 0 else 60) if title else chosen
-
-
-## How many threads the engine keeps for work beside the main one. By itself it takes as many as there are cores, and
-## then nothing is left for anybody else while a map loads or shaders are made. Two stay free besides the main one's, and half on a small
-## computer. The engine asks only once, as it begins, so what is found out here is for the next start: until
-## then it is the number in project.godot.
-const START := "user://start.cfg"        # named in project.godot as well
-
-static func threads(cores: int) -> int:
-	return clampi(cores - 3, 4, 12) if cores > 6 else maxi(2, cores / 2)
-
-
-static func share(path := START) -> void:
-	var c := ConfigFile.new()
-	c.load(path)
-	var want := threads(OS.get_processor_count())
-	if c.get_value("threading", "worker_pool/max_threads", 0) != want:
-		c.set_value("threading", "worker_pool/max_threads", want)
-		c.save(path)

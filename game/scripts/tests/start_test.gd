@@ -58,15 +58,29 @@ func _look() -> void:
 
 func _threads() -> void:
 	for cores: int in [1, 2, 4, 6, 8, 12, 16, 18, 32, 64]:
-		var n := Graphics.threads(cores)
+		var n: int = Boot.threads(cores)
 		ok(n >= 2 and n <= 12 and (cores <= 6 and n <= maxi(2, cores / 2) or n + 1 <= cores - 2), "of %d cores the game's threads take %d" % [cores, n])
-	ok(int(ProjectSettings.get_setting("threading/worker_pool/max_threads")) > 0, "and it never takes as many as there are")
-	ok(ProjectSettings.get_setting("application/config/project_settings_override") == Graphics.START, "the engine reads the number where it is written")
-	var at := "user://start_test.cfg"
-	Graphics.share(at)
-	var c := ConfigFile.new()
-	ok(c.load(at) == OK and c.get_value("threading", "worker_pool/max_threads") == Graphics.threads(OS.get_processor_count()), "it is written for the next start")
-	DirAccess.remove_absolute(at)
+	# What the opening does, here with work to count. No more than that many are at it at once, and all of it gets done.
+	Boot._leave_cores()
+	var most: int = Boot.threads(OS.get_processor_count())
+	var at := [0, 0]
+	var lock := Mutex.new()
+	var tasks: Array[int] = []
+	for i in most * 4:
+		tasks.append(WorkerThreadPool.add_task(func() -> void:
+			lock.lock()
+			at[0] += 1
+			at[1] = maxi(at[1], at[0])
+			lock.unlock()
+			OS.delay_msec(10)
+			lock.lock()
+			at[0] -= 1
+			lock.unlock(), true))
+	for id in tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	ok(at[1] > 1 and at[1] <= most, "%d at work at once, %d at most" % [at[1], most])
+	Boot._exit_tree()
+	ok(Boot._free.is_empty() and Boot._held_back == 0, "and the threads are let go at the end")
 
 
 func _frames() -> void:

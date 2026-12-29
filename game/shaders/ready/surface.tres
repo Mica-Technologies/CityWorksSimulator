@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/life/surface.gdshader" id="1_fmwfx"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_fmwfx")
+shader_parameter/pattern = null
+shader_parameter/base_color = null
+shader_parameter/alt_color = null
+shader_parameter/tile_size = null
+shader_parameter/base_roughness = null
+shader_parameter/wet = null
+shader_parameter/origin = null
