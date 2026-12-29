@@ -544,6 +544,7 @@ func _orders(jobs: Jobs, signals: Signals) -> void:
 				if s.lamps[k].head >= 0 or s.lamps[k].section == 0:
 					var t := s.part_of(k)
 					Kit.stock[t] -= 1
+					Kit.spent += Kit.PARTS[t][1]
 					jobs.active.deeds.append(["pulled", [t, "", {"bulb": true}]])
 					jobs.active.deeds.append(["fitted", [t, "", {"type": t, "new": true, "bad": {}}]])
 			if i == 0:
@@ -568,6 +569,7 @@ func _orders(jobs: Jobs, signals: Signals) -> void:
 				jobs.practice = true
 				var r := jobs.close(kind)
 				jobs.practice = false
+				ok(is_zero_approx(r.parts), "%s: the shop pays for its modules, not you: %.0f" % [kind, r.parts])
 				ok(r.total >= 90 and not r.notes.any(func(q: Array) -> bool: return "for no reason" in q[1]), "%s: %d points, %s" % [kind, r.total, r.notes])
 			for t: String in need:
 				ok(int(Kit.stock[t]) == int(was[t]), "%s: %d of %s are left on the truck, and there were %d of your own" % [kind, Kit.stock[t], t, was[t]])

@@ -696,11 +696,12 @@ func _read_after() -> bool:
 	return false
 
 
-## Takes what is left of the modules for an order off the truck again.
+## Takes what is left of the modules for an order off the truck again. Those that went in are on the shop's bill, not on the job's.
 func _hand_in() -> void:
 	var over: Dictionary = active.info.get("brought", {})
 	for type: String in over:
 		var new_: int = active.deeds.filter(func(d: Array) -> bool: return d[0] == "fitted" and d[1][0] == type and d[1][2].new).size()
+		Kit.spent = maxf(0.0, Kit.spent - mini(new_, int(over[type])) * float(Kit.PARTS[type][1]))
 		# Never more than the bins hold, where the order was begun before the game was closed.
 		Kit.stock[type] = mini(maxi(0, int(Kit.stock.get(type, 0)) - maxi(0, int(over[type]) - new_)), Kit.PARTS[type][2])
 
