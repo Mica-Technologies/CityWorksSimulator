@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/visor.gdshader" id="1_xultn"]
+
+[resource]
+shader = ExtResource("1_xultn")
+shader_parameter/smoke = null
+shader_parameter/heat = null
+shader_parameter/mask = null
+shader_parameter/colour = null

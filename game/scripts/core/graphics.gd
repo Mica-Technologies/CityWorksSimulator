@@ -5,6 +5,8 @@ extends RefCounted
 
 const PRESETS := ["Low", "Medium", "High", "Ultra"]
 const CUSTOM := 4
+const START := "user://start.cfg"      # see application/config/project_settings_override
+const SAMPLES := "anti_aliasing/quality/msaa_3d"
 ## Each setting at each preset.
 const LEVELS := {
 	"g_shadows": [0, 1, 2, 3],
@@ -54,10 +56,26 @@ static func matches() -> int:
 	return CUSTOM
 
 
+static func samples() -> Viewport.MSAA:
+	var g := GameState
+	return Viewport.MSAA_DISABLED if g.upscaler == 2 or g.upscaler == 4 else [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_DISABLED][g.g_aa]
+
+
+## The renderer prepares how things are drawn before they are seen, but for one kind of edge smoothing only: the one in the project's settings as
+## it starts. With another, all of it is made in the middle of a picture, which then takes long. So the one that is chosen is written
+## where the engine finds it at the next start.
+static func share() -> void:
+	var c := ConfigFile.new()
+	c.load(START)
+	if c.get_value("rendering", SAMPLES, 0) != int(samples()):
+		c.set_value("rendering", SAMPLES, int(samples()))
+		c.save(START)
+
+
 static func apply(vp: Viewport) -> void:
 	var g := GameState
 	var fsr2 := g.upscaler == 2 or g.upscaler == 4
-	vp.msaa_3d = Viewport.MSAA_DISABLED if fsr2 else [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_DISABLED][g.g_aa]
+	vp.msaa_3d = samples()
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if fsr2 else [Viewport.SCREEN_SPACE_AA_DISABLED, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCREEN_SPACE_AA_SMAA, Viewport.SCREEN_SPACE_AA_DISABLED, Viewport.SCREEN_SPACE_AA_SMAA, Viewport.SCREEN_SPACE_AA_DISABLED][g.g_aa]
 	vp.use_taa = g.g_aa == 5 and not fsr2
 	vp.scaling_3d_mode = [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_FSR, Viewport.SCALING_3D_MODE_FSR2, Viewport.SCALING_3D_MODE_METALFX_SPATIAL, Viewport.SCALING_3D_MODE_METALFX_TEMPORAL][clampi(g.upscaler, 0, upscalers().size() - 1)]
@@ -78,6 +96,7 @@ static func apply(vp: Viewport) -> void:
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH if g.g_bounce == 2 else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, g.g_bounce < 2, 0.5, 4, 50.0, 300.0)
 	RenderingServer.environment_set_ssr_half_size(g.g_reflections < 2)
 	RenderingServer.global_shader_parameter_set("detail", float(g.g_detail))
+	Human.dress()
 
 
 ## How large the pictures of the rooms are that shiny things indoors show. The renderer sets room aside for all of them
@@ -102,6 +121,13 @@ static func window() -> void:
 		DisplayServer.window_set_mode(want)
 
 
-## The limit on frames: the one chosen, or a low one while another window is in front.
+## The limit on frames: the one chosen, or a low one while another window is in front. The front page needs no more than
+## a film does twice over, and hardly any while nobody looks. In company it goes on as at work, for the others' sake.
 static func limit(in_front := true) -> void:
-	Engine.max_fps = CAPS[clampi(GameState.fps_cap, 0, CAPS.size() - 1)] if in_front or not GameState.rest_behind else 30
+	Engine.max_fps = frames(CAPS[clampi(GameState.fps_cap, 0, CAPS.size() - 1)], GameState.at_title and not Party.on, not in_front and GameState.rest_behind and not Boot.on)
+
+
+static func frames(chosen: int, title: bool, behind: bool) -> int:
+	if behind:
+		return 15 if title else 30
+	return (mini(chosen, 60) if chosen > 0 else 60) if title else chosen

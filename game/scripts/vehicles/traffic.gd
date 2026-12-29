@@ -439,9 +439,11 @@ func populate() -> void:
 		if cars.size() >= wanted():
 			break
 		_spawn(0.0)
+		Boot.breathe()
 	riders.populate()
 	for i in 90:
 		_step()
+		Boot.breathe()
 	_draw(1.0)
 
 

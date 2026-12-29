@@ -147,6 +147,7 @@ func lamp(x: float, z: float, y: float, yaw: float) -> void:
 
 ## Gives the picture its share while a building goes up beside the player. False: the building is gone.
 func breathe() -> bool:
+	Boot.breathe()
 	if place.builder.patient and Time.get_ticks_usec() - _since > 3500:
 		await root.get_tree().process_frame
 		_since = Time.get_ticks_usec()

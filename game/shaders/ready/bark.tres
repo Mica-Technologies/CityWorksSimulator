@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/bark.gdshader" id="1_hk7m1"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_hk7m1")
+shader_parameter/painted = null
+shader_parameter/color = null
+shader_parameter/grain = null

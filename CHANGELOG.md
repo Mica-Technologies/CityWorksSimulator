@@ -23,6 +23,9 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Starting the game:** a loading screen comes up almost at once, with a bar that moves and a line about what is happening. The window
+  answers while the game loads, and the game leaves part of your processor free for everything else you have open
+- The main menu draws at most 60 frames per second, and far fewer while you're in another window, so it keeps your computer cooler
 - **Wheels:** the wheels of every car, bus and truck now roll as it drives, and the front ones steer. The handbrake locks the
   back ones, and a car on the hook rolls along on the two that are still on the road. Tires have tread, and rims have
   proper spokes with the brakes behind them

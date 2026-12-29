@@ -202,6 +202,7 @@ var _since := 0
 
 
 func _breathe() -> void:
+	Boot.breathe()
 	if patient and Time.get_ticks_usec() - _since > 3500:
 		await root.get_tree().process_frame
 		_since = Time.get_ticks_usec()
