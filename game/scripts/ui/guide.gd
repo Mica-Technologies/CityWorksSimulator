@@ -236,6 +236,10 @@ The timing sheet in the door pouch has the approved values."""],
 - If a head gets knocked around, you can aim it again by hand: hold {work} on its body.
 - Old signals still have bulbs behind ribbed glass. An LED module takes the place of the bulb, the mirror and the lens, in the same door and on the same two wires. Sometimes there's a work order to change a head or a whole signal. The modules for it are on the truck, and what you've changed stays changed.
 - After a change like that, watch every new light come on once and read the monitor.
+- A torn visor, a cracked lens or a housing that hangs loose means a new head. Write down what the old one is before you go to the truck: its lights, the color of the housing, the backplate and the bracket.
+- To change a head, put SIGNALS on FLASH and lift its field wires in the cabinet. Then take its wires off, unbolt it and lower it. Hang the new one, join each wire to its own light, aim it and tighten the bolts.
+- The cabinet can't tell when two wires at a head are crossed. The voltage is right and the color is wrong, so go and look from the lane before you leave.
+- A broken walk signal is the same work from the sidewalk, with no bucket.
 - Red modules get reported first, and they matter most."""],
 	["Crashes", """You may see one happen. They happen far more at a signal that's dark or flashing, or one whose yellow is too short.
 - Stay out of the road. The police arrive in a minute or two, and the wrecks get towed after that.
