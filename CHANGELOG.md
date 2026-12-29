@@ -94,6 +94,9 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Mesa Quieta: a few parked cars and driveways next to gas stations were half buried, and some ONE WAY signs were hidden behind a
+  wall or a building until you were almost there. Walls are low at those corners now.
+- Merrimack: some crosswalk signals hung out over the edge of the street, where a truck would have clipped them.
 - Police: skipping the drive to a crash at a wide intersection could leave you just out of reach of the scene, and you were told to drive there over and over.
 - Police: when a crash or a broken-down car was just around the corner from your parked car, you were never told to bring the car over, and the job got stuck.
 - In Mesa Quieta, many of the signals on the side of a mast were dark to drivers because two of them stood in the same spot,

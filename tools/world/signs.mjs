@@ -78,27 +78,35 @@ export const marked = (e, chance) => !(e.cls === 'local' || e.cls === 'alley' ||
 
 /**
  * Where each sign goes. `taken(p, r)` says whether a post stands there already, `keep(p)` takes the place.
- * Each is { code, e, s, side, p, f, y, up, w, h, off, text }, `f` the way its face looks, `up` its middle.
+ * `open(sign)` says whether its drivers can see it from there. Each is { code, e, s, side, p, f, y, up, w, h, off, text }, `f` the way its face looks, `up` its middle.
  */
-export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep, KERB, log = () => {} }) {
+export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep, KERB, open = () => true, log = () => {} }) {
 	const signs = [];
 	/** Two feet clear of the kerb, one where the sidewalk begins at it; 12 ft from the lane where there is none. */
 	const offset = (e, s, side, w) => {
 		if (e.rural) return Math.max(0.6, centre(e, s) + e.sec.n * e.sec.w + 12.05 * FT - width(e, s, side)) + w / 2;
 		return (e.sec.verge > 1 ? 2 : 1.05) * FT + w / 2;
 	};
-	const put = (code, e, s, side, facing, more = {}) => {
+	const put = (code, e, s, side, facing, { or, ...more } = {}) => {
+		let first = null, shown = false;
 		const z = SIGNS[code], lo = e.st ? e.st[0].s : 0.5, hi = e.st ? e.st[e.st.length - 1].s : e.len - 0.5;
-		for (const t of more.close ? [0, 0.6, 1.2, 1.8, 2.4, 3, 3.6, 4.5, 5.5] : more.fixed ? [0, 0.6, 1.2, -0.3, 1.8, 2.4, 3, 3.6] : [0, 2, -2, 4, -4, 7, -7, 11, -11, 15, 20]) {
-			const q = clamp(s + t * facing, lo, hi), off = offset(e, q, side, z.w), p = add(e.path.at(q), mul(right(e.path.dir(q)), side * (width(e, q, side) + off)));
+		for (const t of more.close ? [0, 0.6, 1.2, 1.8, 2.4, 3, 3.6, 4.5, 5.5, -0.6, -1.2, -1.8] : more.fixed ? [0, 0.6, 1.2, -0.3, 1.8, 2.4, 3, 3.6] : [0, 2, -2, 4, -4, 7, -7, 11, -11, 15, 20]) {
+			const q = clamp(s + t * facing, lo, hi), off = more.off ?? offset(e, q, side, z.w), p = add(e.path.at(q), mul(right(e.path.dir(q)), side * (width(e, q, side) + off)));
 			if (taken(p, 0.9) || (e.drives || []).some((d) => d.side === side && Math.abs(d.s - q) < d.hw + 0.6)) continue;
 			if (isBridge(p) || (!more.rail && e.rail && Math.abs(q - e.rail.s) < 9)) continue;
-			keep(p);
 			const sign = { code, e, s: q, side, p, f: mul(e.path.dir(q), facing), y: roadY(p) + (e.rural ? 0 : KERB), up: z.up, w: z.w, h: z.h, off, text: '', ...more };
-			signs.push(sign);
-			return sign;
+			first ||= sign;
+			// One at a corner is moved along until nothing hides it.
+			shown = !more.close || open(sign, signs);
+			if (shown) { first = sign; break; }
 		}
-		return null;
+		if (!shown) {
+			// Nowhere there: then where else it may stand, if they see it there.
+			const other = or?.();
+			if (other || more.sure) return other || null;
+		}
+		if (first) { keep(first.p); signs.push(first); }
+		return first;
 	};
 
 	// STOP on the right, in advance of the crosswalk; ALL WAY under it where every street stops.

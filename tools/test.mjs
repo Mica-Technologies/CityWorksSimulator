@@ -332,6 +332,8 @@ const todo = lots[share - 1].jobs;
 if (todo.some(([n]) => n === 'world-testlook' || n === 'maps') && !done.some((r) => r.name === 'map-testlook')) await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] });
 // Nothing in it lies over open air or runs above the road.
 if (todo.some(([n]) => n === 'world-testlook')) await run('map-ground', [path.join(root, 'tools/world/ground_check.mjs'), path.join(TOWN, 'testlook'), ...(process.env.CI ? [path.join(root, 'game/maps/merrimack')] : [])], { program: process.execPath, before: [] });
+// Nor in the other cities, which are only there when their own parts run.
+for (const id of CITIES) if (process.env.CI && todo.some(([n]) => n === `${id}-ready`)) await run(`${id}-map-ground`, [path.join(root, 'tools/world/ground_check.mjs'), path.join(root, 'game/maps', id)], { program: process.execPath, before: [] });
 // The walks along the river are whole, dry and clear. A city built here before it had them is older than this check; GitHub's never is.
 const city = path.join(root, 'game/maps/merrimack');
 if (todo.some(([n]) => n === 'world-testlook') && (process.env.CI || (fs.existsSync(path.join(city, 'world.json')) && fs.readFileSync(path.join(city, 'world.json'), 'utf8').includes('"riverwalk"')))) await run('map-river', [path.join(root, 'tools/world/river_check.mjs'), city, '--must'], { program: process.execPath, before: [] });
