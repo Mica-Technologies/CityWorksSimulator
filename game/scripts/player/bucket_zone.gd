@@ -1120,6 +1120,9 @@ func _far_end(id: int) -> float:
 ## Whether a cone would stand before somebody who has still to get out.
 func _over(c: Traffic.Car, p: Vector3) -> bool:
 	var to := p - c.pos
+	# In a junction they may have to back up before they can swing out.
+	if not c.link.is_empty() and absf(to.y) < 3.0 and to.length() < 30.0:
+		return true
 	return absf(to.y) < 3.0 and to.length() < (22.0 if c.link.is_empty() and c.v < 5.0 else 110.0) and to.dot(c.dir) > -c.length * 0.5 - 0.5
 
 
