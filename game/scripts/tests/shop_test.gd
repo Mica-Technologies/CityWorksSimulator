@@ -129,6 +129,34 @@ func _order_kept(c: Career) -> void:
 	k.free()
 
 
+## A head that was changed is new the next time as well, and a call about a broken one waits with the same damage.
+func _heads_kept(c: Career) -> void:
+	var k := Keeper.new()
+	k.game = c.game
+	for kind: String in HeadSwap.KINDS:
+		var s: SignalSite = null
+		for q: SignalSite in c.district:
+			if Jobs.suits(kind, q):
+				s = q
+				break
+		ok(s != null, "the shop has a signal for %s" % kind)
+		if s == null:
+			continue
+		var j := c.game.jobs.make(kind, s)
+		var back := k.unpack_job(c.game.jobs, JSON.parse_string(JSON.stringify(Keeper.pack_job(j, true))), true)
+		ok(back.get("info", {}).get("hurt") == j.info.hurt, "%s: the same head is broken the same way: %s, and was %s" % [kind, back.get("info"), j.info.hurt])
+		HeadSwap.put_up(s, [j.info.hurt.head])
+		var was: Dictionary = s.fresh.duplicate(true)
+		var kept: Dictionary = JSON.parse_string(JSON.stringify(c.pack()))
+		s.fresh.clear()
+		c.unpack(kept)
+		ok(was.size() == 1 and s.fresh == was, "%s: the new head comes back from the file: %s" % [kind, s.fresh])
+		kept.erase("heads")
+		c.unpack(kept)
+		ok(s.fresh.is_empty(), "%s: a file without them opens too" % kind)
+	k.free()
+
+
 ## A module that has begun to lose its LEDs shows it, more of it every day and after a save as well, until it is changed.
 func _fading(c: Career) -> void:
 	var s: SignalSite = null
@@ -171,6 +199,7 @@ func _lights() -> void:
 	ok(signals.sites[5].leds.is_empty(), "and those of another career do not stay")
 	_fading(c)
 	_order_kept(c)
+	_heads_kept(c)
 	c.unpack({"now": 430.0})
 	ok(s.leds.is_empty() and c.now == 430.0, "an older file without them opens too")
 	c.begin(true)
