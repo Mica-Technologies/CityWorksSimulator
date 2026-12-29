@@ -82,9 +82,23 @@ to leave for the phase grows with it, and an engine or a train ends it at once. 
 least 3 seconds for one. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
 reached the stop line. It holds a green and never calls for one, as NTCIP 1202 has it.
 
+**How a signal looks.** The tone mapper turns a light paler the brighter it is, so a lamp's colour depends on its energy: at
+about 1 after the exposure red is still red, and at 4 every lamp is white. `Hardware.RED`, `YELLOW`, `GREEN` and `HAND` are
+chosen for that, `lens.gdshader` sets the energy by the daylight, and the lamps of a rail crossing keep to the same. Raise an
+energy only after a look at the color it gives. Housings, poles, visors and plates are rough (0.6 to 1.0) and hardly mirror
+the sky; the lens has a visor before it, which its shader takes into account, and draws the inside of that visor too, so
+that a lamp colors it at no cost. The border of a plate is `retro.gdshader`: a dull yellow that lights up at night only for
+an eye close to the lamp that shines on it. Never give it an emission. Yellow housings and that border take the sun and near
+street lamps through `softened` in `soft_sun.gdshaderinc`, or they bloom. A cabinet is bare metal (`brushed.gdshader`, which
+mirrors the sky softly in upright streaks on every setting) or painted, as `Cabinet3D.skin_of` says.
+`tools/signal_views.json` has the pictures for all of it.
+
 **Pedestrian heads.** `Hardware.ped_head` builds the box and one plain face; `lens.gdshader` draws all that is on the face,
 the lattice before some of them included. The number has the hand's place in `digits` and comes from
-`SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module.
+`SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module. The hand and the walking
+person come from the outlines in `WalkSymbols`, drawn after figure 4I-1 of the MUTCD, wherever the game shows them: the
+signs at the buttons are cut from them, and the faces read `textures/symbols.png`. After a change to an outline run
+`godot --headless --path game -s res://scripts/signals/walk_symbols_bake.gd`; the test `looks` fails while the two differ.
 
 **Push buttons.** `PushButtons.at` says which button stands at a head, by the age of the signal, and
 `SignalSite.button` is the one place that asks. `ButtonArt` draws them: each kind is one shared mesh with its sign, one
@@ -354,6 +368,10 @@ mark, and what is set down within 1 m of one (1.6 m for the road crew and the to
 With it off, the work zone crew's things stay where they are put and `ZonePlan.judge` measures them. Either way
 `WorkZone.toward` says which way to move one that is too far off. A closed sidewalk is closed over its whole width (MUTCD
 Part 6, TA-28): `ZonePlan.gates` is how many barricades that takes, and no more than 16 inches may stay open beside them.
+The sign at each corner is measured by its feet. `ZoneWalk.fit` puts it behind the real curb, which `parking.json` has every
+10 m (streets swing out for turn lanes, so the class of a street isn't enough), past the ramp, in the middle of the strip beside
+the walk. Downtown has no strip: there it stands on the walk right behind the curb, and at least 48 inches stay free beside it
+(PROWAG R302.2). It moves along a little for a light or a drive, and a sidewalk with no free place at a corner gets no job.
 
 **One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
 the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around

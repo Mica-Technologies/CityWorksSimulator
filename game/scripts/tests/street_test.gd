@@ -571,6 +571,8 @@ func _zone() -> void:
 		if k == "walk":
 			_walkers()
 		await _zone_job(k, true)
+	_corners()
+	await _carried()
 	await _by_hand()
 	await _settles()
 	# A zone for somebody else.
@@ -745,6 +747,103 @@ func _zone_step(c: ZoneCrew, s: Dictionary) -> void:
 		"out", "step":
 			if c.truck.driver:
 				c.truck.get_out()
+
+
+## The sign at every corner of every sidewalk that can be closed on this map, by all of its feet.
+func _corners() -> void:
+	var c := game.zone
+	var world: World = game.main.world
+	var rules := CurbRules.of(world.info.dir)
+	var now := {}
+	var before := {}
+	var corners := 0
+	var streets := 0
+	var left_out := 0
+	var most := 0.0
+	for i: int in world.net.edges.size():
+		if not c._fits(i, "walk"):
+			continue
+		streets += 1
+		var e: Dictionary = world.net.edges[i]
+		for side: float in [1.0, -1.0]:
+			if not ZoneWalk.there(e, side):
+				continue
+			var s := float(e.len) / 2.0 - side * 8.0
+			c.active = {"edge": i, "side": side, "s": s, "app": "walk"}
+			var ends := c._corners()
+			var was := Time.get_ticks_usec()
+			var g := c._sidewalk(c.active)
+			most = maxf(most, (Time.get_ticks_usec() - was) / 1000.0)
+			for k in 2:
+				corners += 1
+				var way := 1 - 2 * k
+				_feet(before, world, rules, i, side, s, g, ends, way, [ends[k], float(g.walk) - float(g.wide) / 2.0 - 0.15])
+				if g.tight:
+					left_out += 1
+					continue
+				_feet(now, world, rules, i, side, s, g, ends, way, ZonePlan.corner(g, ends, way))
+	c.active = {}
+	print("      %d corners on %d streets, %d of them on sidewalks left out for want of a place, the longest to find %.1f ms" % [corners, streets, left_out, most])
+	print("      signs that stood wrong before: ", before)
+	print("      now: ", now)
+	ok(corners > 1000 and left_out < corners / 20 and now.get("any", 0) == 0, "every sign at a corner stands behind the curb, off the ramp and beside those who walk: %s" % now)
+	ok(before.get("any", 0) > corners / 2, "which they did not before")
+
+
+func _feet(n: Dictionary, world: World, rules: CurbRules, i: int, side: float, s: float, g: Dictionary, ends: Array, way: int, at: Array) -> void:
+	var e: Dictionary = world.net.edges[i]
+	var kerb := 0.0
+	for d: float in [-0.35, 0.0, 0.35]:
+		kerb = maxf(kerb, ZoneWalk.kerb(rules, i, e, side, s + side * (float(at[0]) + d)))
+	var bad := []
+	var x: float = at[1]
+	if x - 0.54 < kerb + 0.1:
+		bad.append("over the curb")
+	if (float(at[0]) - float(ends[0 if way > 0 else 1])) * way - 0.38 < ZonePlan.RAMP:
+		bad.append("on the ramp")
+	var from := kerb + float(g.walk) - float(g.kerb) - float(g.wide) / 2.0
+	if maxf(x - 0.54 - from, from + float(g.wide) - x - 0.54) < 1.219:
+		bad.append("under 4 ft to walk")
+	if ZoneWalk._in_the_way(e, side, s + side * float(at[0]), side * x, ZoneWalk.standing.bind(world)) > 0.0:
+		bad.append("in something that stands there")
+	for b: String in bad:
+		n[b] = int(n.get(b, 0)) + 1
+	if not bad.is_empty():
+		n["any"] = int(n.get("any", 0)) + 1
+
+
+## Whatever is carried leaves the middle of the view free, looking level and down at where it is going.
+func _carried() -> void:
+	var c := game.zone
+	c.take(c.make("onelane"))
+	await get_tree().process_frame
+	await c.go_to(c.active)
+	var h := RoadHands.of(game.player)
+	var all := RoadHands.FULL.keys() + ["face", "scrap", "template"]
+	for k: String in all:
+		h.take(k, h.most(k))
+		var worst := INF
+		for pitch: float in [0.0, -0.25, -0.5, -0.75]:
+			game.player.face(0.0, pitch)
+			for i in 3:
+				await get_tree().physics_frame
+				await get_tree().process_frame
+			var cam := game.player.cam
+			var size := cam.get_viewport().get_visible_rect().size
+			for m: MeshInstance3D in h._node.find_children("*", "MeshInstance3D", true, false):
+				for f in m.mesh.get_surface_count():
+					var v: PackedVector3Array = m.mesh.surface_get_arrays(f)[Mesh.ARRAY_VERTEX]
+					for j in range(0, v.size(), 3):
+						# Along the edges too: a long board can cross the middle with both its ends outside.
+						for t: float in [0.0, 0.25, 0.5, 0.75]:
+							var p: Vector3 = m.global_transform * v[j].lerp(v[mini(j + 1, v.size() - 1)], t)
+							if not cam.is_position_behind(p):
+								worst = minf(worst, absf(cam.unproject_position(p).x / size.x * 2.0 - 1.0))
+		print("      %s: free to %.2f of the way to the side" % [k, worst])
+		ok(worst > 0.2, "carrying %s, the middle of the view is free: %.2f" % [k, worst])
+		h.give()
+	c.give_up()
+	await wait(0.1)
 
 
 ## With the walk-through on, what is set down near its place goes there and faces the right way; farther off it stays, and the

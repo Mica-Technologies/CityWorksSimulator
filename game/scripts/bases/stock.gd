@@ -311,7 +311,7 @@ static func _head(k: StockKit, a: PackedStringArray) -> void:
 	var lens := SurfaceTool.new()
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 	lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": word(a, 2, "black"), "plate": word(a, 3, "border"), "visor": word(a, 4, "tunnel")}, 0, 0.0)
+	Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": word(a, 2, "black"), "plate": word(a, 3, "border"), "visor": word(a, 4, "tunnel"), "empty": true}, 0, 0.0)
 	k.take(kit)
 	if word(a, 5, "") == "lit":
 		return

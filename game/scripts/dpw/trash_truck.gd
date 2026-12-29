@@ -1039,8 +1039,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if went < velocity.length() * 0.6 and absf(speed) > 1.5:
 		if absf(speed) > 3.0:
 			lost = blow()
-			GameState.toast.emit("You hit something.", "warn")
-			GameState.deed.emit("bump", null, speed)
+			say_bump()
 			hit.emit(absf(speed))
 			play("clang", 0.0, 0.7)
 			_shake = 1.5

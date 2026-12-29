@@ -14,7 +14,7 @@ var button_at: Array[Vector3] = []
 var speaking: Array[int] = []           # the push buttons that make themselves heard
 var _pilots: Array = []                 # the lamp of each push button: [what is drawn near by, phase, head, lit]
 var uses := {}                          # the things to point at, by name, for the walk-through
-var _mat := ShaderMaterial.new()
+var _mat := Hardware.lenses_of()
 var _lit := PackedFloat32Array()
 var _bulb := PackedFloat32Array()      # which lamps are bulbs still
 var _digits := PackedFloat32Array()
@@ -40,7 +40,6 @@ var _boards: Array = []                  # a portable stop sign for each approac
 func _init(s: SignalSite, slowly := false) -> void:
 	site = s
 	_rng.seed = s.id * 31 + 5
-	_mat.shader = load("res://shaders/lens.gdshader")
 	_lit.resize(MAX)
 	_bulb.resize(MAX)
 	_digits.resize(MAX)
@@ -288,10 +287,13 @@ func _pole(pi: int, dots: float) -> void:
 		await _breath()
 		var fwd := Vector3(q.face[0], 0, q.face[1])
 		var frame := Transform3D(Basis.looking_at(fwd, Vector3.UP), Vector3(0, 2.72, 0) + fwd * (r + 0.24))
-		plan.append(Hardware.ped_head.bind(lens, frame, _look.body, site.ped_lamps[pj][0], _look.walk))
+		plan.append(Hardware.ped_head.bind(lens, frame, _look.body, site.ped_lamps[pj][0], _look.walk, walk_points(site.id)))
 		_count_of.append(pj)
-		for y: float in [0.16, -0.16]:
-			plan.append(Hardware.tube.bind(_look.body, [Vector3(0, 2.72 + y, 0), Vector3(0, 2.72 + y, 0) + fwd * (r + 0.13)], [0.02, 0.02], 8))
+		for y: float in [1.0, -1.0]:
+			# A pipe out of a clamp on the pole, which turns into the head over its top and under its foot.
+			var up := Vector3(0, 2.72, 0)
+			plan.append(Hardware.tube.bind(_look.body, [up + Vector3(0, y * 0.285, 0), up + Vector3(0, y * 0.285, 0) + fwd * (r + 0.155), up + Vector3(0, y * 0.272, 0) + fwd * (r + 0.19), up + Vector3(0, y * 0.232, 0) + fwd * (r + 0.20)], [0.021, 0.021, 0.021, 0.024], 8))
+			plan.append(Hardware.box.bind(_look.body, Transform3D(frame.basis, up + Vector3(0, y * 0.285, 0) + fwd * r), Vector3(0.045, 0.034, 0.016)))
 		lenses += 1
 		_ped_use(root, pj, frame)
 		if q.get("button", false):
@@ -402,9 +404,7 @@ func _inward(p: Dictionary) -> Vector3:
 
 
 func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
-	var holder := Node3D.new()
-	holder.add_to_group("street_light")
-	holder.visible = GameState.night > 0.05
+	var holder := World.street_lamps()
 	var l := OmniLight3D.new()
 	l.position = at
 	l.omni_range = reach
@@ -421,6 +421,11 @@ func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
 ## six a lattice of slats. All the heads of one signal were bought together. A map may have other shares.
 static func walk_style(id: int) -> String:
 	return PushButtons.pick("heads", "%d walk" % id)
+
+
+## Whether the symbols of its pedestrian heads are made of single lamps that one can count from near by: on one in four.
+static func walk_points(id: int) -> bool:
+	return hash("%d points" % id) % 100 < 25
 
 
 func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: float) -> void:

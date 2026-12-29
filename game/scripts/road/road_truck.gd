@@ -550,8 +550,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if went < velocity.length() * 0.6 and absf(speed) > 1.5:
 		if absf(speed) > 3.0:
 			lost = blow()
-			GameState.toast.emit("You hit something.", "warn")
-			GameState.deed.emit("bump", null, speed)
+			say_bump()
 		speed *= 0.2
 		skid.stop()
 	spin -= speed * delta / tyre

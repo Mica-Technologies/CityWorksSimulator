@@ -264,6 +264,10 @@ func _walk_heads() -> void:
 		var style := SiteView.walk_style(id)
 		of[style] = of.get(style, 0) + 1
 		check(style == SiteView.walk_style(id), "signal %d keeps its style" % id)
+	# The lit faces read a picture of the outlines that the signs are cut from.
+	var kept := (load(WalkSymbols.PICTURE) as Texture2D).get_image()
+	kept.convert(Image.FORMAT_RGB8)
+	check(kept.get_data() == WalkSymbols.picture().get_data(), "the picture of the hand and the walking person is that of their outlines")
 	check(of.size() == 3 and of.crate > 80 and of.crate < 250 and of.bare > 300 and of.hood > 300, "a lattice on the fewest: %s" % of)
 
 

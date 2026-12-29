@@ -433,8 +433,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if went < velocity.length() * 0.6 and absf(speed) > 1.2:
 		if absf(speed) > 2.0:
 			lost = blow()
-			GameState.toast.emit("You hit something.", "warn")
-			GameState.deed.emit("bump", null, speed)
+			say_bump()
 			hit.emit(absf(speed))
 			play("thud", 2.0, 0.8)
 			jolted.emit("hit", 8.0)

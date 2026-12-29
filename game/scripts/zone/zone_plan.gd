@@ -26,6 +26,9 @@ const GATE := 1.72                   # how wide a barricade for a sidewalk is
 const OPEN := 0.40                   # the most of a sidewalk that may stay open beside one: nobody gets through sixteen inches
 const GATE_NEAR := 7.0               # how far from the end of the work it may stand
 const CORNER := 6.0                  # and the notice from the corner
+const RAMP := 2.85                   # how far past the middle of the crosswalk, where a corner counts from, the curb is still lowered
+const FOOT := Vector2(0.55, 0.39)    # half the room a sign on its stand takes, across the street and along it
+const PASS := 1.22                   # what has to stay free to walk on beside a sign: 48 inches
 const TURNED := 0.6                  # how far a sign may be turned from those it is for, in radians
 const QUIET := 1000                  # cars a day: with no more than that there are gaps enough to go by turns
 
@@ -176,14 +179,15 @@ static func lay(g: Dictionary, ends := [], clear := Callable()) -> Array:
 	var long: float = g.long
 	if g.app == "walk":
 		for way: int in [1, -1]:
-			put.call("cross", ends[0 if way > 0 else 1], float(g.walk) - float(g.wide) / 2.0 - 0.15, way)
+			var c: Array = corner(g, ends, way)
+			put.call("cross", c[0], c[1], way)
 		for way: int in [1, -1]:
-			put.call("walk", 0.0 if way > 0 else long, float(g.walk) + _gate_at(g, 0), way)
+			put.call("walk", 0.0 if way > 0 else long, walk_x(g, way) + _gate_at(g, 0), way)
 		# On a wide one, more beside the first, a step behind it so that they overlap. They come last: a save knows the
 		# others by their number.
 		for i in range(1, gates(g)):
 			for way: int in [1, -1]:
-				put.call("walk", (0.0 if way > 0 else long) + way * 0.35 * (i % 2), float(g.walk) + _gate_at(g, i), way)
+				put.call("walk", (0.0 if way > 0 else long) + way * 0.35 * (i % 2), walk_x(g, way) + _gate_at(g, i), way)
 		return out
 	var a := apart(g.mph, g.rural)
 	for way: int in [1, -1] if both(g) else [1]:
@@ -242,16 +246,49 @@ static func _gate_at(g: Dictionary, i: int) -> float:
 	return 0.0 if n == 1 else lerpf(-1.0, 1.0, i / float(n - 1)) * (float(g.wide) - GATE) / 2.0
 
 
+## The middle of the sidewalk at that end of the work. A closure on a real street knows it: see `ZoneWalk.fit`.
+static func walk_x(g: Dictionary, way: int) -> float:
+	return g.gates_x[0 if way > 0 else 1] if g.has("gates_x") else float(g.walk)
+
+
+static func kerb_at(g: Dictionary, way: int) -> float:
+	return g.kerbs[0 if way > 0 else 1] if g.has("kerbs") else float(g.kerb)
+
+
+## Where the sign for that corner goes, [u, x].
+static func corner(g: Dictionary, ends: Array, way: int) -> Array:
+	var i := 0 if way > 0 else 1
+	return g.corners[i] if g.has("corners") else [float(ends[i]) + way * (RAMP + FOOT.y + 0.4), beside(g, float(g.kerb))]
+
+
+## Whether there is a strip between the curb and the walk that a sign fits on.
+static func strip(g: Dictionary) -> float:
+	return float(g.walk) - float(g.wide) / 2.0 - float(g.kerb) - 0.15
+
+
+## Where a sign stands beside a walk whose curb is here: in the middle of the strip. Where there is none, on the walk itself
+## right behind the curb, with the rest of it left to walk on.
+static func beside(g: Dictionary, kerb: float) -> float:
+	return kerb + 0.15 + (strip(g) / 2.0 if strip(g) >= FOOT.x * 2.0 else FOOT.x + 0.03)
+
+
+## How much of the walk stays free in one piece beside a sign.
+static func left_of(g: Dictionary, kerb: float, x: float) -> float:
+	var from := kerb + 0.15 + strip(g)
+	var to := from + float(g.wide)
+	return clampf(maxf(x - FOOT.x - from, to - x - FOOT.x), 0.0, float(g.wide))
+
+
 ## The widest way past barricades that stand at these places across a sidewalk.
-static func way_past(g: Dictionary, xs: Array) -> float:
+static func way_past(g: Dictionary, xs: Array, way := 1) -> float:
 	var l := xs.duplicate()
 	l.sort()
-	var at := float(g.walk) - float(g.wide) / 2.0
+	var at := walk_x(g, way) - float(g.wide) / 2.0
 	var most := 0.0
 	for x: float in l:
 		most = maxf(most, x - GATE / 2.0 - at)
 		at = maxf(at, x + GATE / 2.0)
-	return maxf(most, float(g.walk) + float(g.wide) / 2.0 - at)
+	return maxf(most, walk_x(g, way) + float(g.wide) / 2.0 - at)
 
 
 ## Where a flagger stands: `end` 0 is before the closed lane, 1 the far end. On the shoulder, beside those they stop.
@@ -422,7 +459,7 @@ static func _walkers(g: Dictionary, things: Array, ends: Array, off: Callable, r
 		if gate.is_empty():
 			off.call(15, "The sidewalk is open at the %s" % side)
 		else:
-			var past := way_past(g, gate.map(func(t: Dictionary) -> float: return t.x))
+			var past := way_past(g, gate.map(func(t: Dictionary) -> float: return t.x), way)
 			rows.append(["%s across the sidewalk, %s" % ["Barricade" if gates(g) == 1 else "Barricades", side], "in place" if past <= OPEN else "%s left open" % feet(past), "all the way across", past <= OPEN])
 			if past > OPEN:
 				off.call(8, "A barricade that people can walk around")
@@ -440,7 +477,11 @@ static func _walkers(g: Dictionary, things: Array, ends: Array, off: Callable, r
 			off.call(10, "People find out too far from the corner")
 		if float(c.off) > 0.6:
 			off.call(6, "A sign facing the wrong way")
-		if absf(float(c.x) - float(g.walk)) < float(g.wide) / 2.0 - 0.45:
+		# All of its feet count, not only the middle of it.
+		var kerb := kerb_at(g, way)
+		if float(c.x) - FOOT.x < kerb - 0.05:
+			off.call(6, "A sign standing over the road")
+		elif (float(c.u) - end) * way < RAMP + FOOT.y - 0.1:
+			off.call(5, "A sign standing in the way of the crosswalk")
+		elif left_of(g, kerb, float(c.x)) < PASS:
 			off.call(5, "A sign standing in the way of walkers")
-		elif float(c.x) < float(g.kerb) - 0.2:
-			off.call(6, "A sign standing in the road")

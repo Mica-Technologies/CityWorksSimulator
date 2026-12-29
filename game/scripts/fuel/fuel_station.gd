@@ -118,9 +118,7 @@ static func _canopy(s: Stage, c: Array) -> void:
 	for x: float in [-8.0, 0.0, 8.0]:
 		for z: float in [-6.6, 0.0, 6.6]:
 			k.box("lens", Vector3(x - 0.3, DECK - 0.03, z - 0.3), Vector3(x + 0.3, DECK, z + 0.3), 0.0)
-	var holder := Node3D.new()
-	holder.add_to_group("street_light")
-	holder.visible = GameState.night > 0.05
+	var holder := World.street_lamps()
 	for x: float in [17.0, 29.0]:
 		var l := SpotLight3D.new()
 		l.position = s.place.at(x, DECK - 0.1, 28.5)
