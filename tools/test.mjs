@@ -166,6 +166,8 @@ for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn
 // Every kind of signal call, done in the city by its own walk-through and by nothing else.
 for (let p = 0; p < 6; p++) jobs.push(['walk-signal-' + p, ['--fixed-fps', '30', '--', `--auto=walk_${p}`]]);
 jobs.push(['walk-signal-bike', ['--fixed-fps', '30', '--', '--auto=walk_bike']]);
+jobs.push(['walk-signal-swap', ['--fixed-fps', '30', '--', '--auto=walk_swap']]);
+jobs.push(['walk-signal-quiet', ['--fixed-fps', '30', '--', '--auto=walk_quiet']]);
 jobs.push(['walk-signal-left', ['--fixed-fps', '30', '--', '--auto=walk_left']]);
 jobs.push(['walk-signal-rail', ['--fixed-fps', '30', '--', '--auto=walk_rail']]);
 jobs.push(['walk-signal-flasher', ['--fixed-fps', '30', '--', '--auto=walk_flasher']]);

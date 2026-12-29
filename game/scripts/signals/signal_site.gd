@@ -43,6 +43,8 @@ var visited := false
 var awake := false
 var catch_up := 0
 var leds := {}                      # lamps that were bulbs and have been changed for LEDs
+var broken := {}                    # heads that are broken or being taken down, see HeadSwap: {what, part, stage}
+var fresh := {}                     # and new ones that have been hung since: {type, body, plate, off, wires}
 var losing := {}                    # a lamp whose LEDs have begun to go, and nobody has been asked about yet -> how many, 1 to 5
 var filed := {}                     # pattern number -> the plan a timing study put on file
 var dusty := true                   # the filter in the door wants changing
@@ -391,6 +393,14 @@ func refit(st: Dictionary) -> void:
 	for pi: int in in_.get("fallen", {}):
 		if in_.fallen[pi].has("torn"):
 			in_.fallen[pi].torn = in_.fallen[pi].torn.map(circuit_now)
+	for h: int in in_.get("fresh", {}):
+		if HeadSwap.there(self, h):
+			# A new head was made for the lights as they are now, and its wires are where they belong.
+			in_.fresh[h].type = HeadSwap.right(self, h).type
+			in_.fresh[h].wires = []
+	for h: int in in_.get("broken", {}):
+		if HeadSwap.there(self, h):
+			in_.broken[h].part = mini(in_.broken[h].part, HeadSwap.lamps(self, h).size() - 1)
 	if in_.has("turned"):
 		var arms := range(d.heads.size()).filter(func(i: int) -> bool: return d.heads[i].mount == "arm")
 		var to := {}
@@ -489,14 +499,14 @@ static func sections(type: String) -> Array:
 
 func lit(i: int) -> bool:
 	var l := lamps[i]
-	return cab.lamp[l.circuit] == 1 and l.bad != "dead" and l.bad != "out"
+	return cab.lamp[l.circuit if fresh.is_empty() else HeadSwap.circuit(self, i)] == 1 and l.bad != "dead" and l.bad != "out"
 
 
 ## The number beside the hand of a pedestrian head, or -1 while it is dark. The module counts on the hand's own wire: it
 ## starts with the first flash, and is dark when nothing comes down that wire.
 func count_shown(pj: int) -> int:
 	var l: Dictionary = lamps[ped_lamps[pj][0]]
-	if cab.mode != Cabinet.NORMAL or l.bad in ["dead", "out"] or cab.t - cab.last_lit[l.circuit] > 0.75:
+	if cab.mode != Cabinet.NORMAL or l.bad in ["dead", "out"] or cab.t - cab.last_lit[HeadSwap.circuit(self, ped_lamps[pj][0])] > 0.75:
 		return -1
 	if l.bad == "nocount":
 		return -1
@@ -573,9 +583,10 @@ func _any_lamp_ok(circuit: int) -> bool:
 	if _good_at != cab.t:
 		_good_at = cab.t
 		_good.fill(0)
-		for l in lamps:
+		for i in lamps.size():
+			var l := lamps[i]
 			if l.bad != "dead" and l.bad != "out":
-				_good[l.circuit] = 1
+				_good[l.circuit if fresh.is_empty() else HeadSwap.circuit(self, i)] = 1
 	return _good[circuit] == 1
 
 

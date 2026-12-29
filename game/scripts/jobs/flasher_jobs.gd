@@ -147,7 +147,7 @@ static func _turned(c: Coach, b: Beacon, v: BeaconView) -> void:
 	c._reach(v.head_at[hi], "light")
 	var up: bool = not pl.perch.is_empty() and pl.perch.at.distance_to(v.head_at[hi]) < 3.0
 	c._add("up", up, ["use", "fl:head:%d" % hi], "Go up in the bucket.", "Point at the light from the ground and press {use}.")
-	c._add("fix", false, ["hold", "fl:head:%d" % hi], "Turn it back to face the road, and tighten it.")
+	c._add("fix", false, ["hold", "fl:head:%d" % hi], "Aim it down the road again and tighten the bolts.", "It should face the drivers it's for, and no one else.")
 
 
 static func _finish(c: Coach, b: Beacon) -> void:
