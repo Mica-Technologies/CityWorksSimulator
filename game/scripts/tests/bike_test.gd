@@ -307,7 +307,8 @@ func _streets() -> void:
 			var at := maxf(2.0, l.length - 70.0)
 			var pace: float = [3.5, 0.0, 5.0][round_]
 			for c in tr.cars.duplicate():
-				if c.lane == l.id and absf(c.s - at) < 14.0 + c.v * 2.0:
+				# Nor in the lane that runs into this one there, where it would stand on top of them.
+				if c.lane == l.id and absf(c.s - at) < 14.0 + c.v * 2.0 or c.pos.distance_to(Traffic.point(l.pts, l.cum, at)) < 10.0 + c.v * 2.0:
 					tr._remove(tr.cars.find(c))
 			for i in 15 * 40:
 				# To the right of the lane's middle, and on over the junction the same way.
