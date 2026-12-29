@@ -60,6 +60,7 @@ What has landed since the fourth pre-release.
 - **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
   like real block, and vinyl floors have flecks and a worn wax finish
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
+- Old street lights give a deep amber light and new LED ones a clean white, so you can tell from down the block which streets have been changed over.
 - Fog is weather now. It rolls in at night, is thickest before sunrise and burns off by the middle of the morning, and drivers turn their headlights on in it. Merrimack has it often, Mesa Quieta hardly ever, and free roam lets you ask for it. "Halos in fog" in the settings makes signals and street lamps glow through it.
 - Signal arrows have the shape of real ones, with an open head and a shaft that stops short of it. Up close, a lens shows its LEDs in rings, the fine pattern of its cover, or the glass of an old bulb.
 - Signal heads are no longer plain boxes from behind. Older ones bulge like a ball behind each light or have grooves down the
@@ -75,6 +76,7 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Police: skipping the drive to a crash at a wide intersection could leave you just out of reach of the scene, and you were told to drive there over and over.
 - In Mesa Quieta, many of the signals on the side of a mast were dark to drivers because two of them stood in the same spot,
   back to back. Now they hang clear of each other, and every light can be seen.
 - On Windows, the game could wait for ever for a Discord that did not answer, and your status never showed. Now it tries again, and Settings, Game says whether it is connected.
@@ -88,6 +90,12 @@ What has landed since the fourth pre-release.
 - Signs are where you can see them: no light pole, utility pole or tree stands in front of a STOP sign anymore, and signs are
   turned a little to the lane they're for
 - END ROAD WORK is a rectangle, as it should be, not a diamond
+- A car that stops half in front of you as you swing wide for a turn no longer holds you there: after a few seconds you can
+  drive on. And if you're nose to nose with somebody and keep your foot down, they back up and go around you
+- Cars that go around a stopped bus or truck at a junction no longer drive through each other, or into somebody waiting on the
+  other side of the street
+- **Tow truck:** cars parked right beside the place where your truck stops for a call have moved, so you can always get to the
+  lockers
 - Barricades, drums and cones are carried low and at your side, so you can see where you're going with them
 - The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.
   Before, they stood with their feet over the curb or in the way
