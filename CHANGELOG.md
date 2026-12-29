@@ -25,12 +25,18 @@ What has landed since the fourth pre-release.
   whole rows missing. The cabinet doesn't notice, but drivers do. It starts small and grows over days, so you may spot it on
   an inspection before anybody calls
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
+- **Down by the river:** the Merrimack has a riverwalk now, with lamps, benches and a railing along the old mill walls, a park
+  with a bandstand and a wide stair down to the water, and a wooded gravel trail on the far bank. The river itself has shallows,
+  a current, rocks and a stretch of rapids, the lamps shine in it at night, and by day a few people are out for a walk there
 
 ### Better
 
 - **Hydrants:** they look like the real thing now, with bolts, chains, rust and faded paint, red in Merrimack and yellow in Mesa
   Quieta. The color of the top and the caps shows how much water each one can give, and a flow test agrees with it. The gauge,
   the diffuser, the wrench and the hose coupling are there to see while you work
+- **Shipping containers:** short, long and tall ones now, with folded walls, corner castings, lock bars and hinges, and paint
+  that has seen some weather. Many carry the name of a shipping line, and every one has its own number. You'll find them at the
+  docks in Mesa Quieta, on trailers and flat cars, behind a few shops, and in a new little yard on the industrial side of Merrimack
 - **Real sounds:** engines, air brakes, skids, crashes, breaking glass, footsteps, vehicle doors, the saw, the leaf blower, the
   trash compactor, water, thunder and rain are real recordings now. Cab doors shut with a thump when you get in or out. The
   people who recorded them are named under Credits

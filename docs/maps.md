@@ -203,6 +203,17 @@ Streets that lie more than about 100 m apart leave ground between them that no l
 `retail`, `office` and `downtown` the style fills it (`inside` in `tools/world/styles/southwest.mjs`): halls, more towers, pools and
 lawns, parking; or fields of containers, tanks and sheds, and the rest paved. Where `port` meets the water, cranes stand along it.
 
+### Shipping containers
+
+`tools/world/containers.mjs` stacks them, for the southwest style and for a yard that any map can ask for: `containers: { near: [x, z] }`
+puts one of 67 containers behind the building near that place where the ground is most level, takes the trees out and gives it a way in.
+Who owns them and their paints are in `game/data/containers.json`, all made up. A real owner's code ends in U, J or Z, and these end
+in Q, so none can be anybody's. `tools/containers_art.mjs` draws the names, numbers and tables (`game/textures/containers.png`).
+
+The map says of each where it stands and, in the four numbers of its color, its paint, owner, check digit, size and number. The game
+makes the shape (`game/scripts/world/container_shape.gd`) and its shader does the rest, so a square full of them is one draw.
+After a change to the paints or owners, build the maps again: the far view has them too.
+
 For Mesa Quieta that is `style: 'southwest'` and `landAt, damp, ridge, sea: SEA` in the default export of `mesaquieta.mjs`. Without
 `sea` the gap in its mountains shows bare plain where the open water should be.
 
@@ -283,6 +294,30 @@ the way the water runs. `how` says by street name, or `'*'` for the others, how 
 `culvert`, or `dip`, in a wash only: the street goes down through the bed, with ROAD MAY FLOOD signs. A culvert has to be
 about square to the water. The build refuses a street that crosses at a sharp angle and a track that runs into water. `world.json` lists them
 under `waters`: the line and height of the bed, the shape, and `crossings` with the street, the place along it and `how`.
+
+## The banks of a river
+
+A map with a river running down it (`riverX`) can say under `riverfront` what is made of its banks (`tools/world/riverfront.mjs`).
+Without it the banks are plain grass.
+
+| | |
+|---|---|
+| `between` | the two bridges the walks run between, by street name |
+| `mills` | the two bridges between which the east bank has the paved walk with lamps, railing and benches. Elsewhere it is asphalt, and gravel on the west bank |
+| `main` | the main street that some of the ways up from the walk should reach |
+| `walls` | from where to where (`z`) the paved walk stands on a granite wall |
+| `front` | the street in front of the mills, as a function of `z` |
+| `park` | the park with the stair to the water: its `z`, where its `drive` leaves the street, and its parking `lot` |
+| `crossings` | where a way comes to a street far from a signal or corner: a curb ramp on both sides, room for a post beside each, and nothing in the way of the drivers' view. No crosswalk is painted. `world.json` lists them under `riverwalk.crossings` with the street, the place along it and its direction |
+| `overlooks`, `rapids`, `islands` | places with a bench and a view, stones with white water, and islands |
+
+The walks go down and pass under the bridges, whose streets, signals and utilities stay where they are. Everything draws from a
+random sequence of its own, so nothing else on the map moves. Their lamps come after all others in the power grid and belong to
+no street, so no job is ever at one. `world.json` has the walks under `riverwalk`. `node tools/world/river_check.mjs game/maps/<id>`
+follows every one of them: whole, clear of the water, room overhead, nothing standing on it, no track crossed, streets at the ends.
+
+The river has a shader of its own, `river.gdshader`, that knows how deep the water is and which way it runs. Channels, harbors and pools use
+`water.gdshader`.
 
 ## Ports and spurs
 

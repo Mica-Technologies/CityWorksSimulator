@@ -20,6 +20,7 @@ var far_distance := 3200.0
 var grass := Grass.new()
 var grid: PowerGrid                 # the power company's, where the map has one
 var hydrants: Hydrants              # how they look, where the map has any
+var containers: Containers          # those by the docks and in the yards, likewise
 
 
 ## Lamps under a feeder that is down are out.
@@ -64,11 +65,14 @@ var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
 const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "park_post": 130.0, "park_meter": 90.0, "park_station": 160.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0,
+	"river_rail": 210.0, "river_table": 160.0, "river_reeds": 70.0, "river_rock_a": 90.0, "river_rock_b": 90.0, "river_rock_c": 90.0, "river_shrub_a": 170.0, "river_shrub_b": 170.0,
 	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
 ## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
 const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 ## Trees change all at once in a square as well, but one of them would be seen to: none does that is nearer than this.
 const TREES_PLAINER: Array[float] = [100.0, 230.0, 300.0]
+## Rocks, reeds, brush and railing by a river are small and many: they turn plain at this on every setting.
+const RIVER_PLAINER := 170.0
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
 ## What the power company and the other crews can take down or put up.
 const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
@@ -90,6 +94,7 @@ func setup(map: Dictionary) -> void:
 	UI.warm()
 	Boot.breathe()
 	net = Streets.read(map.dir)
+	_mow()
 	Boot.breathe()
 	grid = PowerGrid.open(map.dir, self)
 	Boot.breathe()
@@ -115,6 +120,12 @@ func setup(map: Dictionary) -> void:
 		_prefabs["hydrant"] = HydrantShape.of(hydrants.wet, HydrantShape.PLAIN)
 		_prefabs["hydrant~far"] = HydrantShape.of(hydrants.wet, HydrantShape.FAR)
 		_prefabs["valve_box"] = HydrantShape.lid()
+		Boot.breathe()
+	if _prefabs.has("container"):
+		containers = Containers.new(self)
+		add_child(containers)
+		_prefabs["container"] = ContainerShape.of(ContainerShape.PLAIN)
+		_prefabs["container~far"] = ContainerShape.of(ContainerShape.FAR)
 		Boot.breathe()
 	if _prefabs.has("backdrop"):
 		_beyond(_prefabs.backdrop)
@@ -746,14 +757,14 @@ func _near_node(k: Vector2i) -> Node3D:
 	var root := Node3D.new()
 	# What lies flat takes shadows but need not cast them.
 	var flat := MeshInstance3D.new()
-	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "paint_green", "paint_blue", "sealant", "wire"]
+	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "river", "paint_white", "paint_yellow", "paint_green", "paint_blue", "sealant", "wire"]
 	flat.mesh = f.mesh(FLAT)
 	root.set_meta("lawns", Grass.lawns(f))
 	root.set_meta("under", GroundKind.of(f, Vector2(k) * chunk - Vector2(half, half), chunk))
 	flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(flat)
 	var built := MeshInstance3D.new()
-	built.mesh = f.mesh(["facade", "flat"])
+	built.mesh = f.mesh(["facade", "flat", "stone"])
 	if built.mesh.get_surface_count() > 0:
 		root.add_child(built)
 	else:
@@ -776,6 +787,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		if not _prefabs.has(name):
 			continue
 		var data: PackedFloat32Array = inst[name] if name != "hydrant" else hydrants.fit(inst[name])
+		if name == "container":
+			data = Containers.fit(data)
 		var mm := _many(_prefabs[name], data)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
@@ -789,10 +802,17 @@ func _near_node(k: Vector2i) -> Node3D:
 			mmi.set_meta("far", mm2)
 			mmi.visibility_range_end = PLAINER[clampi(GameState.g_detail, 0, PLAINER.size() - 1)]
 			off.visibility_range_begin = mmi.visibility_range_end
+			if name.begins_with("river_"):
+				mmi.visibility_range_end = RIVER_PLAINER
+				off.visibility_range_begin = RIVER_PLAINER
 			if name.begins_with("tree_"):
 				mmi.visibility_range_end = TREES_PLAINER[clampi(GameState.g_detail, 0, TREES_PLAINER.size() - 1)] + spread(data)
 				# The middles of the two are not quite the same: for a step both are there, and never neither.
 				off.visibility_range_begin = mmi.visibility_range_end - 2.0
+			elif name == "container":
+				# Hundreds to a square, and the plain one has the same picture on it.
+				mmi.visibility_range_end = Containers.PLAINER[clampi(GameState.g_detail, 0, 2)] + spread(data)
+				off.visibility_range_begin = mmi.visibility_range_end
 			if far > 0.0:
 				off.visibility_range_end = far + 140.0
 			root.add_child(off)
@@ -814,6 +834,9 @@ func _near_node(k: Vector2i) -> Node3D:
 		if name.begins_with("car_"):
 			mmi.name = name
 			mmi.set_meta("data", data)
+		if name == "container":
+			mmi.name = name
+			Containers.sort(mmi, data)
 		if name in POSTS:
 			mmi.name = name
 			mmi.set_meta("data", data)
@@ -1045,6 +1068,24 @@ func _told_of(k: Vector2i, p: Vector3) -> int:
 
 
 ## The height of the ground (or a road, or a bridge) under a point, by a ray; `y` where there is none.
+## No grass grows through the first of a way that goes off over the lawn beside a sidewalk: the ground under it is still lawn there.
+func _mow() -> void:
+	for q: Dictionary in net.get("riverwalk", {}).get("walks", []):
+		if q.w > 2.9:
+			continue
+		var gone := 0.0
+		for i in range(3, q.pts.size(), 3):
+			var a := Vector2(q.pts[i - 3], q.pts[i - 1])
+			var b := Vector2(q.pts[i], q.pts[i + 2])
+			var n := ceili(a.distance_to(b))
+			for k in n:
+				var p := a.lerp(b, (k + 0.5) / n)
+				grass.bare.append(Rect2(p, Vector2.ZERO).grow(q.w / 2.0 + 0.1))
+			gone += a.distance_to(b)
+			if gone > 9.0:
+				break
+
+
 func ground(p: Vector3, y := 0.0, top := 300.0) -> float:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z), Vector3(p.x, 0, p.z), 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)

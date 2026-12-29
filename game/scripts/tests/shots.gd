@@ -14,6 +14,7 @@ extends Node
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
+## "strollers": people out along the river, after so many seconds of it.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
 
@@ -225,6 +226,15 @@ func _ready() -> void:
 					main.signals.step()
 			print("walkers ", pd.list.size())
 			folk.append(pd)
+		if s.has("strollers"):
+			var some := Strollers.new()
+			some.setup(main.world)
+			some.hour = main.sky.hour
+			add_child(some)
+			for i in int(float(s.strollers) * 10.0):
+				some.near(at, 0.1)
+			print("strollers ", some.list.size())
+			folk.append(some)
 		_line_up(s.get("cars", []), at, to, float(s.get("lit", 0.0)))
 		if s.has("through"):
 			_through(to, s.through == "bike", int(s.get("way", 0)))

@@ -721,8 +721,11 @@ static func _surface(s: Variant) -> bool:
 		var v: Variant = a[q[0]]
 		if v != null and (typeof(v) != q[1] or v.size() != n * q[2]):
 			return false
-	# Nothing here is made with values of its own at the points, or with bones.
-	for i in range(Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_INDEX):
+	# The face of a sign has one color more at each point, in four bytes (see SignBoard). Nothing else has values of its own, or bones.
+	var ink: Variant = a[Mesh.ARRAY_CUSTOM0]
+	if ink != null and not (ink is PackedByteArray and ink.size() == n * 4):
+		return _no("Fit._surface: values at the points that are not four bytes for each")
+	for i in range(Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_INDEX):
 		if a[i] != null:
 			return _no("Fit._surface: a shape with list %d of Mesh.ArrayType, which nothing else has" % i)
 	var idx: Variant = a[Mesh.ARRAY_INDEX]

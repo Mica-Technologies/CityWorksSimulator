@@ -10,6 +10,7 @@ var jobs := Jobs.new()
 var hud := Hud.new()
 var windows := Windows.new()
 var peds := Pedestrians.new()
+var strollers := Strollers.new()
 var crashes := Crashes.new()
 var devices := Devices.new()
 var bikes := Bikes.new()
@@ -113,6 +114,8 @@ func _ready() -> void:
 	add_child(truck)
 	add_child(jobs)
 	add_child(peds)
+	add_child(strollers)
+	strollers.setup(main.world)
 	add_child(crashes)
 	coach.game = self
 	add_child(coach)
@@ -880,6 +883,9 @@ func _process(delta: float) -> void:
 		return
 	var p := truck.global_position if player.truck else player.global_position
 	main.focus_on(p, -player.cam.global_basis.z)
+	strollers.hour = main.sky.hour
+	strollers.raining = peds.raining
+	strollers.near(p, delta)
 	var list: Array = peds.in_road()
 	if player.truck == null and player.bike == null and player.perch.is_empty() and not main.metro.under:
 		list.append([p, 0.5])
