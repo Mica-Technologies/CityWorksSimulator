@@ -19,7 +19,7 @@ export const SLOWER = 125 * FT;
 /** 12 inch lenses in housings of 13.5 in; the edge of a housing a foot from the sign (4S.01). */
 export const LAMP = { lens: 12 * IN, half: 6.75 * IN, clear: 12 * IN, apart: 0.34 };
 /** Letters 8 ft tall, and what one of them takes of the lane's width. */
-export const WORD = { tall: 8 * FT, pitch: 0.54, wide: 0.42 };
+export const WORD = { tall: 8 * FT, pitch: 0.54, wide: 0.42, age: 0.35 };       // they are painted again every other summer
 const CROSS = 150, GAP = 0.02;
 
 /** The way a school's street goes straight on through its junctions: a line of its own, u meters from where the school's block begins. */
@@ -139,7 +139,7 @@ export function paint({ zones, word, words, pack }) {
 		// A foot stays free on each side of it: it is for one lane.
 		const { e, s, way } = at, from = clamp(s, 4, e.len - 4), slim = Math.min(1, (e.sec.w - 2 * FT) / long);
 		w.word = { text: 'SCHOOL', mat, tall: WORD.tall, wide: long * slim, lane: e.sec.w, lanes: e.sec.n };
-		for (let k = 0; k < e.sec.n; k++) word(e, from, centre(e, from) + (k + 0.5) * e.sec.w, way > 0 ? 0 : 1, 'SCHOOL', WORD.tall, mat, slim);
+		for (let k = 0; k < e.sec.n; k++) word(e, from, centre(e, from) + (k + 0.5) * e.sec.w, way > 0 ? 0 : 1, 'SCHOOL', WORD.tall, mat, slim, Math.min(e.age, WORD.age));
 		words.push({ where: z.name, text: ['SCHOOL'], at: [0] });
 	}
 }

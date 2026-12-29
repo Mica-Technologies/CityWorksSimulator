@@ -11,6 +11,7 @@ import { packOf } from './rules.mjs';
 import { Path } from './util.mjs';
 import { sight, post as pole, slab, round, girth, check as seen } from './sight.mjs';
 import * as names from './names.mjs';
+import { lettering } from './transit.mjs';
 import { prefabs } from './prefabs.mjs';
 import { styleOf } from './styles.mjs';
 
@@ -337,6 +338,15 @@ expect('two thin poles that hide it together', road('R1-1', pole('pole', [116, 5
 expect('a tree with its trunk before it', road('R1-1', round('tree_oak', [112, 5.2], 0.15, oak)).found, 'must', '2A.19');
 expect('a tree across the street', road('R1-1', round('tree_oak', [100, -7], 0.15, oak)).found);
 for (const [what, x, hides] of [['a pole 2 m before a sign that is watched', 116, true], ['one 25 m before it', 93, false]]) { n++; if (road('R1-1').v.hides(pole('pole', [x, 5.3], 0.15, 0.15)) !== hides) { bad++; console.log(`FAIL  ${what}: ${hides ? 'may' : 'may not'} stand there`); } }
+
+// The words on the pavement: each letter is whole but for its round ends, one stem is a quarter of its width, and a crossbar four times as thick,
+// or a driver who sees it from so low cannot read it.
+for (const word of ['SCHOOL', 'BUS', 'STOP', 'ONLY']) for (const way of [0, 1]) for (const [i, c] of [...word].entries()) {
+	const parts = []; lettering((e, a, b, l, r) => parts.push([a, b, l, r]))({ age: 0 }, 100, 0, way, c);
+	const at = (s) => parts.filter(([a, b]) => s > a && s < b).reduce((t, [, , l, r]) => t + r(s) - l(s), 0), all = Array.from({ length: 480 }, (_, k) => at(100 + (way ? -1 : 1) * (k + 0.5) * 0.005));
+	const lost = all.slice(8, -8).filter((w) => w < 0.09).length, thick = all.filter((w) => w > 0.24).length * 0.005, turned = parts.some(([a, b, l, r]) => b <= a || r((a + b) / 2) <= l((a + b) / 2));
+	n++; if (lost || turned || (/[SCHOLBPT]/.test(c) && thick < 0.25)) { bad++; console.log(`FAIL  the ${c} of ${word} (${i}), way ${way}: ${lost} gaps, bars of ${thick.toFixed(2)} m`); }
+}
 
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

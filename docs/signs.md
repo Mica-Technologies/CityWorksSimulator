@@ -76,6 +76,9 @@ and only says whether it differs.
 - **School signs** (Part 7) come in two sizes by Table 7B-1, and where these have different proportions each is a face of its own:
   `S4-3P`, `S5-3`, `W16-9P`. The page draws one of the two and `other_size()` sets the other from its table. S4-5 is drawn with 20;
   `school_ahead()` puts in another number. W16-9P is yellow in the book and yellow-green at a school.
+- **Words on the pavement** have the letters of the federal book's pavement markings, cut into bands by `tools/signs/pavement.py` into
+  `tools/world/letters.json`. A new word may need a new letter there. Old paint loses flakes, and never a whole stroke
+  (`paint.gdshader`). The word at a school is never very old.
 - **BUS LANE ENDS** is R3-12g. R3-12a to 12d have the diamond of a lane for shared cars, which a bus lane does not have.
 - **Street cleaning** is an R7-2a on a narrow plate, with the day and the hours of the street.
 - **R7-8** has its words 2 in tall and in Series B, where the drawing has 1.75 in and C, for `mutcd.mjs` asks for 2 in.

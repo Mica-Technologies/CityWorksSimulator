@@ -353,7 +353,7 @@ const onRoad = (e, s, o, up = 0) => {
 	return V3(add(q.p, mul(q.r, o)), y + up);
 };
 /** A painted band between offsets a(s) and b(s), split where the pavement bends. */
-const band = (e, s0, s1, a, b, mat = 'paint_white', up = 0.012) => {
+const band = (e, s0, s1, a, b, mat = 'paint_white', up = 0.012, age = e.age) => {
 	if (s1 - s0 < 0.05) return;
 	const fa = typeof a === 'function' ? a : () => a, fb = typeof b === 'function' ? b : () => b;
 	const cuts = [s0, ...e.st.map((q) => q.s).filter((s) => s > s0 + 0.02 && s < s1 - 0.02), s1];
@@ -364,7 +364,7 @@ const band = (e, s0, s1, a, b, mat = 'paint_white', up = 0.012) => {
 		const rows = (fa(u) < -0.05 && fb(u) > 0.05) ? [[fa, () => 0], [() => 0, fb]] : [[fa, fb]];
 		for (const [g, h] of rows) {
 			const c = [onRoad(e, u, g(u), up), onRoad(e, u, h(u), up), onRoad(e, v, h(v), up), onRoad(e, v, g(v), up)];
-			S.quad(c[0], c[3], c[2], c[1], c.map((q) => [q[0], q[2]]).filter(Boolean).map((q, k, all) => all[[0, 3, 2, 1][k]]), [e.age, 0], UPN);
+			S.quad(c[0], c[3], c[2], c[1], c.map((q) => [q[0], q[2]]).filter(Boolean).map((q, k, all) => all[[0, 3, 2, 1][k]]), [age, 0], UPN);
 		}
 	}
 };

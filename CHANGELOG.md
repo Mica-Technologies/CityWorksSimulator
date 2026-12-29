@@ -26,6 +26,8 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Road paint:** words like BUS ONLY have the letters of real pavement markings, and you can read them from the driver's seat. Old paint
+  loses flakes now, and no longer half a line or the middle of a letter
 - **Hydrants:** they look like the real thing now, with bolts, chains, rust and faded paint, red in Merrimack and yellow in Mesa
   Quieta. The color of the top and the caps shows how much water each one can give, and a flow test agrees with it. The gauge,
   the diffuser, the wrench and the hose coupling are there to see while you work
