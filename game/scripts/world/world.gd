@@ -19,6 +19,7 @@ var foci := Foci.new()              # others, for whom only what is solid is kep
 var far_distance := 3200.0
 var grass := Grass.new()
 var grid: PowerGrid                 # the power company's, where the map has one
+var hydrants: Hydrants              # how they look, where the map has any
 
 
 ## Lamps under a feeder that is down are out.
@@ -110,6 +111,14 @@ func setup(map: Dictionary) -> void:
 		pf.seek(int(at[0]))
 		var m := PackFile.open(pf.get_buffer(int(at[1]))).mesh([], {"flat": "house"} if name.begins_with("house") else {})
 		_prefabs[name] = m
+		Boot.breathe()
+	if _prefabs.has("hydrant"):
+		# The map says where they stand, and the game what they look like: see Hydrants.
+		hydrants = Hydrants.new(self)
+		add_child(hydrants)
+		_prefabs["hydrant"] = HydrantShape.of(hydrants.wet, HydrantShape.PLAIN)
+		_prefabs["hydrant~far"] = HydrantShape.of(hydrants.wet, HydrantShape.FAR)
+		_prefabs["valve_box"] = HydrantShape.lid()
 		Boot.breathe()
 	if _prefabs.has("backdrop"):
 		_beyond(_prefabs.backdrop)
@@ -252,6 +261,8 @@ func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 	if root is Node3D and root.has_node(prefab) and root.get_node(prefab) is MultiMeshInstance3D and root.get_node(prefab).has_meta("data"):
 		_hide(root.get_node(prefab), at, on)
 	set_standing(at, on)
+	if hydrants and prefab == "hydrant":
+		hydrants.again()
 
 
 ## Whether anybody runs into the post of a sign at a place: not while it lies on the ground.
@@ -304,6 +315,8 @@ func _catch_up(k: Vector2i) -> void:
 		if _near[k].has_node(q[0]):
 			_hide(_near[k].get_node(q[0]), q[1], q[2])
 		set_standing(q[1], q[2])
+	if hydrants and _near[k].has_node("hydrant"):
+		hydrants.caught_up(_near[k].get_node("hydrant"))
 
 
 static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
@@ -766,7 +779,7 @@ func _near_node(k: Vector2i) -> Node3D:
 				homes.append(Vector2(inst[name][i * 16 + 3], inst[name][i * 16 + 11]))
 		if not _prefabs.has(name):
 			continue
-		var data: PackedFloat32Array = inst[name]
+		var data: PackedFloat32Array = inst[name] if name != "hydrant" else hydrants.fit(inst[name])
 		var mm := _many(_prefabs[name], data)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
@@ -978,11 +991,9 @@ func _label(l: Dictionary) -> Node3D:
 				t.shaded = false
 			root.add_child(t)
 		"street":
-			SignArt.blade(root, l.t)
+			SignArt.name_plate(root, l if l.has("c") else SignArt.spec(l.t))
 		"speed":
-			SignArt.speed(root, l.t)
-			if l.has("big"):
-				root.scale = Vector3(1.25, 1.2, 1.0)
+			SignArt.speed(root, l.t, int(l.get("size", 0)))
 		"allway":
 			SignArt.all_way(root)
 		"sign":

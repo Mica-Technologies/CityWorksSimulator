@@ -21,3 +21,4 @@ docs/research/
 CLAUDE.local.md
 *.local.*
 .env*
+__pycache__/

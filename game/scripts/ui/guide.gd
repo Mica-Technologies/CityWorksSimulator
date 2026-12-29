@@ -7,7 +7,8 @@ const CREDITS := [
 	["Made by", "mica-alex, with AngelWingsPanda. This game grew out of two: a signal engineer's and a fire alarm technician's."],
 	["The city", "{city} isn't a real place. Its streets, buildings, plates and brands are made up, and any likeness to a real company or product is chance."],
 	["Engine", "Godot Engine, by Juan Linietsky, Ariel Manzur and the Godot contributors. MIT license. Physics by Jolt, by Jorrit Rouwe. MIT license. FSR by Advanced Micro Devices. MIT license."],
-	["Lettering", "Barlow Semi Condensed by Jeremy Tribby. Atkinson Hyperlegible Next by the Braille Institute. B612 Mono by the B612 project, for Airbus. All three under the SIL Open Font License 1.1; the licenses are in the fonts folder of the source."],
+	["Lettering", "Barlow Semi Condensed by Jeremy Tribby. Atkinson Hyperlegible Next by the Braille Institute. B612 Mono by the B612 project, for Airbus. MicaOpenHighway by Mica Technologies, on the road signs. All four under the SIL Open Font License 1.1; the licenses are in the fonts folder of the source."],
+	["Road signs", "Made from the drawings in Standard Highway Signs, 2024, by the Federal Highway Administration. Public domain. The agency has no part in this game."],
 	["License", "Free software under the GNU General Public License, version 3. You may use it, study it, share it and change it. It comes without any warranty."],
 	["Not for real work", "This game shows how these trades think, not how to do the real thing. Real cabinets, lines and panels can kill, and people's lives depend on them. Leave them to people who are trained and authorized. The paramedic's treatments are simplified for play and aren't medical training: in a real emergency, call for help."],
 ]

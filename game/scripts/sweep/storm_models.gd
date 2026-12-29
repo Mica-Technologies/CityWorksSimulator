@@ -40,28 +40,11 @@ static func barricade(lean: int, folded := false) -> ArrayMesh:
 					s.box(Vector3(e * 1.18, 0.10, z), Vector3(0.20, 0.055, 0.13), "#6b5a3c:0.95", 0.05, 2))
 
 
-## The words on it: white, four feet by two and a half.
+## The words on it: ROAD CLOSED (R11-2), white, four feet by two and a half.
 static func closed_sign() -> Node3D:
-	var n := MeshInstance3D.new()
-	n.mesh = _of("closed", func(s: Solid) -> void:
-		s.box(Vector3(0, 1.17, -0.022), Vector3(0.61, 0.38, 0.003), "#f2f2ef:0.4:0:0.3", 0.002)
-		for e: float in [-1.0, 1.0]:
-			s.box(Vector3(e * 0.585, 1.17, -0.0256), Vector3(0.008, 0.364, 0.0006), "black", 0.0)
-			s.box(Vector3(0, 1.17 + e * 0.356, -0.0256), Vector3(0.593, 0.008, 0.0006), "black", 0.0))
-	for i in 2:
-		var l := Label3D.new()
-		l.text = ["ROAD", "CLOSED"][i]
-		l.font = UI.road_font()
-		l.font_size = 128
-		l.pixel_size = 0.205 / 92.0
-		l.modulate = Color(0.02, 0.02, 0.02)
-		l.outline_size = 0
-		l.shaded = true
-		l.double_sided = false
-		l.position = Vector3(0, 1.17 + (0.15 if i == 0 else -0.15), -0.030)
-		l.rotation.y = PI
-		l.visibility_range_end = 120.0
-		n.add_child(l)
+	var n := SignBoard.sign_("R11-2", Vector2.ZERO, 0.2)
+	n.position = Vector3(0, 1.17, -0.022)
+	n.rotation.y = PI
 	return n
 
 
@@ -152,17 +135,17 @@ static func jet() -> ArrayMesh:
 ## run on a leg. The hydrant is at the origin, and it sticks out toward -Z.
 static func meter() -> ArrayMesh:
 	return _of("meter", func(s: Solid) -> void:
-		s.rod(Vector3(0, 0.50, -0.14), Vector3(0, 0.50, -0.96), 0.036, "#8a6a2c:0.35:0.8", 14)
-		s.turned(Vector3(0, 0.50, -0.14), Vector3.FORWARD, [Vector2(0.0, 0.0), Vector2(0.062, 0.0), Vector2(0.062, 0.05), Vector2(0.036, 0.06)], "steel", 18)
-		s.box(Vector3(0, 0.52, -0.36), Vector3(0.075, 0.075, 0.075), "#1f5c8c:0.45", 0.02)
-		s.turned(Vector3(0, 0.595, -0.36), Vector3.UP, [Vector2(0.060, 0.0), Vector2(0.060, 0.03), Vector2(0.0, 0.034)], "white", 18)
-		s.box(Vector3(0, 0.50, -0.64), Vector3(0.060, 0.080, 0.135), "#7c6428:0.4:0.7", 0.02)
+		s.rod(Vector3(0, 0.43, -0.14), Vector3(0, 0.43, -0.96), 0.036, "#8a6a2c:0.35:0.8", 14)
+		s.turned(Vector3(0, 0.43, -0.165), Vector3.FORWARD, [Vector2(0.0, 0.0), Vector2(0.090, 0.0), Vector2(0.090, 0.05), Vector2(0.036, 0.06)], "steel", 18)
+		s.box(Vector3(0, 0.45, -0.36), Vector3(0.075, 0.075, 0.075), "#1f5c8c:0.45", 0.02)
+		s.turned(Vector3(0, 0.525, -0.36), Vector3.UP, [Vector2(0.060, 0.0), Vector2(0.060, 0.03), Vector2(0.0, 0.034)], "white", 18)
+		s.box(Vector3(0, 0.43, -0.64), Vector3(0.060, 0.080, 0.135), "#7c6428:0.4:0.7", 0.02)
 		for z: float in [-0.72, -0.56]:
-			s.rod(Vector3(0, 0.58, z), Vector3(0, 0.63, z), 0.014, "steel", 8)
-			s.box(Vector3(0, 0.638, z), Vector3(0.034, 0.005, 0.010), "red", 0.003)
-		s.turned(Vector3(0, 0.50, -0.93), Vector3.FORWARD, [Vector2(0.036, 0.0), Vector2(0.056, 0.01), Vector2(0.056, 0.06), Vector2(0.0, 0.06)], "red", 18)
+			s.rod(Vector3(0, 0.51, z), Vector3(0, 0.56, z), 0.014, "steel", 8)
+			s.box(Vector3(0, 0.568, z), Vector3(0.034, 0.005, 0.010), "red", 0.003)
+		s.turned(Vector3(0, 0.43, -0.93), Vector3.FORWARD, [Vector2(0.036, 0.0), Vector2(0.056, 0.01), Vector2(0.056, 0.06), Vector2(0.0, 0.06)], "red", 18)
 		for e: float in [-1.0, 1.0]:
-			s.rod(Vector3(0, 0.45, -0.64), Vector3(e * 0.16, 0.0, -0.70), 0.012, "steel", 8))
+			s.rod(Vector3(0, 0.38, -0.64), Vector3(e * 0.16, 0.0, -0.70), 0.012, "steel", 8))
 
 
 ## The bar that keeps a raised hopper up while somebody works behind it, from its foot.

@@ -598,9 +598,7 @@ static func barricade(text: String) -> StaticBody3D:
 		var sign_ := Node3D.new()
 		sign_.position = Vector3(0, 1.95, 0.05)
 		root.add_child(sign_)
-		SignArt.plate(sign_, 1.22, 0.76, Color(0.93, 0.93, 0.91), Color(0.05, 0.05, 0.05))
-		SignArt.text(sign_, "ROAD", 0.20, Color(0.05, 0.05, 0.05), Vector3(0, 0.16, 0.006), 1.0)
-		SignArt.text(sign_, "CLOSED", 0.20, Color(0.05, 0.05, 0.05), Vector3(0, -0.16, 0.006), 1.0)
+		sign_.add_child(SignBoard.sign_("R11-2"))
 	return root
 
 
