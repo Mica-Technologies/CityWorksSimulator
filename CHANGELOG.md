@@ -20,6 +20,9 @@ What has landed since the fourth pre-release.
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
   you get another one
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
+- **Down by the river:** the Merrimack has a riverwalk now, with lamps, benches and a railing along the old mill walls, a park
+  with a bandstand and a wide stair down to the water, and a wooded gravel trail on the far bank. The river itself has shallows,
+  a current, rocks and a stretch of rapids, the lamps shine in it at night, and by day a few people are out for a walk there
 
 ### Better
 
