@@ -1043,6 +1043,16 @@ func _track(c: Car, l: Lane, ahead: Car) -> float:
 		var room: float = ahead.s - ahead.length - (l.rail.at + Railway.CLEAR)
 		if room > -Railway.STOP * 2.0 and room < c.length + GAP + 0.5 and ahead.v < 3.5:
 			return left
+		if x.has("failed"):
+			# Those ahead may be moving now and stand at a red light in a moment: there has to be room for all of them to stop.
+			room = l.length - l.rail.at - Railway.CLEAR
+			for q in l.cars:
+				if q == c:
+					break
+				if q.trouble == 0.0:
+					room -= q.length + GAP
+			if room < c.length + 0.5:
+				return left
 	return 999.0
 
 
