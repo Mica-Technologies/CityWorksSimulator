@@ -35,7 +35,7 @@ func _shop(s: Stage) -> void:
 	for y: float in [1.72, 2.30, 2.98, 3.56]:
 		s.put(0, 0)
 		s.k.box("galv", Vector3(21.35, y - 0.02, 18.17), Vector3(25.65, y + 0.02, 18.21), 0.002)
-	var types := ["head:ball3:black:none:tunnel", "head:ball3:yellow:none:tunnel", "head:ball3:black:none:tunnel:lit", "", "head:arrow3:black:none:cut", "head:fyaL:black:none:tunnel", "head:ball3:black:none:cut", "head:arrow3:yellow:none:tunnel"]
+	var types := ["head:ball3:black:none:tunnel", "head:ball3:yellow:none:tunnel", "head:ball3:black:none:tunnel:lit", "", "head:arrow3:black:none:cut", "head:fyaL:black:none:tunnel", "head:ball3:black:none:cut::grooved", "head:arrow3:yellow:none:tunnel"]
 	var upper := ["head:ball3:black:border:tunnel", "head:arrow3:black:border:tunnel", "head:ball3:black:border:tunnel", "head:fyaL:black:border:tunnel", "head:ball3:yellow:none:tunnel", "head:ball3:black:border:cut"]
 	for i in 8:
 		if types[i] != "":
