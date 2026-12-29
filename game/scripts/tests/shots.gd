@@ -122,6 +122,13 @@ func _ready() -> void:
 				c.panel.key(k)
 			at = c.to_global(c._p(s.from[0], s.from[1], c._l.d + s.from[2]))
 			to = c.to_global(c._p(s.to[0], s.to[1], s.to[2]))
+		if s.has("head"):
+			# Face to face with one head of the signal in "of", "off" metres before it.
+			var g: SignalSite = _signal(s.of)
+			var q: Dictionary = g.d.heads[int(s.head)]
+			to = main.signals.views[g.id].head_at[int(s.head)]
+			to = (main.signals.views[g.id] as Node3D).to_global(to) + Vector3(0, float(s.get("up", 0.0)), 0)
+			at = to - Vector3(q.h[0], 0.12, q.h[1]) * float(s.get("off", 4.0))
 		if at.distance_to(to) > 0.01:
 			cam.look_at_from_position(at, to)
 		if int(s.get("at_phase", 0)) > 0:
