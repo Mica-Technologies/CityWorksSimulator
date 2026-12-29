@@ -404,9 +404,7 @@ func _inward(p: Dictionary) -> Vector3:
 
 
 func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
-	var holder := Node3D.new()
-	holder.add_to_group("street_light")
-	holder.visible = GameState.night > 0.05
+	var holder := World.street_lamps()
 	var l := OmniLight3D.new()
 	l.position = at
 	l.omni_range = reach

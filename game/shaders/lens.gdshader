@@ -97,7 +97,7 @@ float slats(float a, float b, float px) {
 }
 
 // The eye opens wider as the day goes, so a lamp burns lower then.
-float strength() { return mix(0.42, 0.83, smoothstep(0.15, 0.9, day_in)); }
+float strength() { return mix(0.52, 0.83, smoothstep(0.15, 0.9, day_in)); }
 
 void fragment() {
 	if (what.x > 5.5) {
@@ -208,6 +208,10 @@ void fragment() {
 		// brighter, to be seen from down the street.
 		float power = strength() * (1.0 + 0.35 * smoothstep(0.3, 1.3, px));
 		if (ped) glow = (glow + 0.03 * exp(-14.0 * max(d, 0.0))) * (1.0 - behind);
+		// Orange turns to salmon sooner than red does, and a wide even face is seen from close by.
+		if (ped && c.r > c.b) power *= mix(0.80, 0.46, smoothstep(0.15, 0.9, day_in));
+		// In the dark the middle of a lens is nearly white hot, and its colour is in the rim and the glow around it.
+		if (round_lens) power *= 1.0 + night * (3.6 + 5.0 * exp(-r * r * 3.0));
 		EMISSION = c * glow * on * power;
 	}
 }
