@@ -123,7 +123,7 @@ jobs.push(['tow-layout', ['--fixed-fps', '30', 'res://scenes/tow_test.tscn', '--
 for (const k of some(listed('tow/tow_trade.gd', 'const KINDS := {'), 'the kinds of tow call')) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
 jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);
 for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'power', 'weft', 'turn', 'red', 'ride', 'ways']) jobs.push(['metro-' + p, ['--fixed-fps', '10', 'res://scenes/metro_city_test.tscn', '--', '--test', `--part=metro_${p}`]]);
-for (const [p, n] of [['downtown', 5], ['blocked', 3], ['corner', 1], ['flash', 1]]) jobs.push(['pass-' + p, ['res://scenes/pass_test.tscn', '--', '--test', `--only=${p}`, `--seeds=${n}`]]);
+for (const [p, n] of [['downtown', 5], ['blocked', 3], ['corner', 1], ['flash', 1], ['lefts', 1]]) jobs.push(['pass-' + p, ['res://scenes/pass_test.tscn', '--', '--test', `--only=${p}`, `--seeds=${n}`]]);
 jobs.push(['cones-laid', ['res://scenes/bucket_test.tscn', '--', '--test', '--part=lay']]);
 jobs.push(['cones-reach', ['res://scenes/bucket_test.tscn', '--', '--test', '--part=reach']]);
 for (const p of [0, 1]) jobs.push(['cones-traffic-' + p, ['res://scenes/bucket_test.tscn', '--', '--test', '--part=drive', '--sites=4', '--minutes=3', `--half=${p}`]]);

@@ -2317,6 +2317,8 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 	# The wider the junction, the longer it takes to get across. And whoever has set off in an opening uses it: to stop at the
 	# line again and then roll on after all costs the second or two that there were.
 	var need := 5.0 + clampf((float(w.length) - 24.0) * 0.06, 0.0, 1.0) if w.mv == "L" else 4.2
+	# A bus or a truck has to have its tail out of the way as well.
+	need += clampf((c.length - 5.5) * 0.45, 0.0, 3.2) if w.mv == "L" else 0.0
 	if _off:
 		need -= 1.6
 	if left > 22.0:
@@ -2360,7 +2362,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if o.length < 75.0 and not o.stops and not o.next.is_empty():
 			# A short block: whoever comes into it from the junction before is close as well.
 			for a: Car in _on_node.get(_begins(o), []):
-				if a.link.to == o.id and (a.link.length - a.s + o.length) / maxf(a.v, 1.5) < 5.0 and a.v > 0.8 and o.next.any(func(q: Dictionary) -> bool: return q.mv == "T" and _cross(w, q, c.length > 7.0 or a.length > 7.0)):
+				if a.link.to == o.id and (a.link.length - a.s + o.length) / maxf(a.v, 1.5) < maxf(5.0, need) and a.v > 0.8 and o.next.any(func(q: Dictionary) -> bool: return q.mv == "T" and _cross(w, q, c.length > 7.0 or a.length > 7.0)):
 					return true
 	return false
 
