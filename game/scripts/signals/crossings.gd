@@ -49,7 +49,7 @@ class Walk:
 
 
 	## Whether the driver with this number, whose lane is `o` to the right of the middle, has to let somebody go: 0 no, 1 who
-	## waits at the curb or comes over from the other half of the street, 2 who is in the road before them.
+	## waits at the curb, stands on the island or comes from the other half of the street, 2 who is in the road before them.
 	func wants(uid: int, o: float) -> int:
 		var soon := false
 		for q in over:
@@ -73,13 +73,13 @@ class Walk:
 		return out
 
 
-	## Whether somebody in the road is before this lane or on the way there: 2, or 1 while they are still on the other side of an island, 0 for not.
+	## Whether somebody in the road is before this lane or on the way there: 2, or 1 while they are still on an island or beyond it, 0 for not.
 	func _in_way(q: Vector2, o: float) -> int:
 		if q.y == 0.0:
 			return 2 if absf(q.x - o) < 4.5 else 0
 		if (o - q.x) * q.y < -2.0:
 			return 0                     # past it
-		return 2 if not d.has("isle") or q.x * o > 0.0 or absf(q.x) < float(d.isle[1]) + 0.4 else 1
+		return 2 if not d.has("isle") or q.x * o > 0.0 and absf(q.x) > float(d.isle[1]) + 0.1 else 1
 
 
 var list: Array[Walk] = []

@@ -620,7 +620,7 @@ const lend = {
 	/** How far off the water is; under 0 in it. */
 	water: (p) => (waters ? waters.gap(p) : Math.abs(p[0] - riverX(p[1])) - RIVER_HALF),
 	/** `level` is how much the size may vary: rows of palms are planted alike. */
-	tree: (p, kinds, y, level = 0.2) => { const s = R.range(1 - level, 1 + level), g = R.range(0.85, 1.12), a = R() * 6.28, kind = R.pick(kinds), at = y ?? landY(...p), tone = LOOK.tones[kind] || [1, 1, 1]; put(kind, p, at - 0.05, [Math.cos(a), Math.sin(a)], s, tone.map((v) => v * g)); (chunkAt(p).far.trees ||= []).push([...p, at, s, kind]); },
+	tree: (p, kinds, y, level = 0.2) => { const s = R.range(1 - level, 1 + level), g = R.range(0.85, 1.12), a = R() * 6.28, kind = R.pick(kinds), at = y ?? landY(...p), tone = LOOK.tones[kind] || [1, 1, 1]; if (atWalk(p)) return; put(kind, p, at - 0.05, [Math.cos(a), Math.sin(a)], s, tone.map((v) => v * g)); (chunkAt(p).far.trees ||= []).push([...p, at, s, kind]); },
 	/** Something solid, `f` along its front. */
 	box: (m, y, f, hw, hh, hd) => chunkAt(m).boxes.push(m[0], y, m[1], hw, hh, hd, Math.atan2(-f[0], -f[1])),
 	/** Shapes added to a building, about the middle of its foot; `far` for those that also show from far away. */

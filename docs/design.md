@@ -73,7 +73,7 @@ cross near the school. They count toward the most people there may be.
 
 **Crossings in the middle of a block.** `Crossings` knows who waits and who is in the road, and for how long the lamps still flash. People and
 players press, and drivers ask it. Out of a hundred drivers 62 stop for somebody at the curb where there are only signs, 30 where the lamps are dark and 90 while they flash;
-all of them stop for who is in the road, if they still can. Nobody on foot steps out before the cars have stopped or there is a gap. A queue leaves
+all of them stop for who is in the road, if they still can. Nobody on foot steps out before the cars have stopped or there is a gap. On an island they look again. A queue leaves
 the crosswalk free. The flash itself is in the shader of the lamps (`rapid.gdshader`), so a crossing at rest costs nothing, and one that flashes sets a
 number twice. With less flashing asked for in Settings the lamps glow instead. In a company who runs the streets runs these too, and a press goes to them.
 
