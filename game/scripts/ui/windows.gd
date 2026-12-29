@@ -1026,7 +1026,7 @@ func _order_set() -> void:
 	var s: SignalSite = game.jobs.active.site
 	if not _spec.has("body") or not _spec.has("plate"):
 		_spec = {"body": Housings.casing(s.id, s.d).body, "plate": "border"}
-	var v := _panel("New heads for %s" % s.d.name, 820, 0)
+	var v := _panel("New heads for %s" % s.d.name, 1080, 0)
 	for d: Array in game.jobs.active.deeds:
 		if d[0] == "listed_as":
 			v.add_child(_words(d[1], 17, UI.MUTED))
@@ -1037,8 +1037,13 @@ func _order_set() -> void:
 			_spec[q[1]] = names.find_key(t)
 			show_("set")))
 	v.add_child(UI.label("How many of each", 20, UI.TEXT, true))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 40)
+	v.add_child(grid)
 	for t: String in HeadSwap.PARTS:
 		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_theme_constant_override("separation", 12)
 		row.add_child(_words(Kit.PARTS[HeadSwap.PARTS[t]][0], 18))
 		var less := _button("Fewer", func() -> void:
@@ -1050,7 +1055,7 @@ func _order_set() -> void:
 		row.add_child(_button("More", func() -> void:
 			_count[t] = mini(Renewal.MOST, int(_count.get(t, 0)) + 1)
 			show_("set")))
-		v.add_child(row)
+		grid.add_child(row)
 	v.add_child(_button("Send the order", func() -> void: send_set(_count, _spec), true))
 
 
