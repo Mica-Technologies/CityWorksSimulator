@@ -1717,6 +1717,8 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 	var brake := c.v * c.v / (6.0 * maxf(c.grip, 0.3)) + c.v * 0.2
 	if left > maxf(25.0, brake):
 		return false
+	if not beacons.is_empty() and left > brake and _for_siren(l):
+		return true
 	var w: Dictionary = l.next[c.want]
 	# One who can still stop lets whoever has started go first.
 	var trusts: bool = officers.has(l.to) and officers[l.to].crossed(officers[l.to].index(l))
@@ -1728,6 +1730,15 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 		stay = r.hold < c.length + GAP and r.shut()
 	c.goes = left < maxf(3.0 if w.mv == "L" or l.stops else 6.0, brake) and not stay
 	return stay
+
+
+## Whether somebody with a siren has been waiting at another line of this junction for a gap: whoever can still stop gives
+## them one, green light or not. After a while it is something else that holds them, and traffic goes on.
+func _for_siren(l: Lane) -> bool:
+	for b in beacons:
+		if b.trouble == 0.0 and b.lane != l.id and b.stopped > 1.5 and b.stopped < 25.0 and b.link.is_empty() and lane(b.lane).to == l.to and lane(b.lane).length - b.s < 12.0:
+			return true
+	return false
 
 
 ## One with a siren waits for no signal, but for whoever is in its way or has started and could not stop any more.

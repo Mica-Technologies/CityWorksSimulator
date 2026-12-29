@@ -289,6 +289,14 @@ static func surfaces(kind: String) -> Array:
 	return _surfaces[kind]
 
 
+## The same of any mesh made here, whatever is on it.
+static func parted(m: Mesh) -> Array:
+	var out := []
+	for i in m.get_surface_count():
+		out.append([str(_mats.find_key(m.surface_get_material(i))), m.surface_get_arrays(i)])
+	return out
+
+
 static func from_surfaces(list: Array) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	for q: Array in list:

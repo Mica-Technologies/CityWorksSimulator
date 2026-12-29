@@ -155,6 +155,7 @@ jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
 jobs.push(['sounds', ['res://scenes/sounds_test.tscn', '--', '--test']]);
 jobs.push(['sirens', ['res://scenes/siren_test.tscn', '--', '--test']]);
 jobs.push(['skids', ['res://scenes/skid_test.tscn', '--', '--test']]);
+jobs.push(['player-crash', ['res://scenes/player_crash_test.tscn', '--', '--test']]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 // Every kind of signal call, done in the city by its own walk-through and by nothing else.
@@ -222,7 +223,7 @@ for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the tr
 for (const [a, b] of [['room_fire', 'pipe'], ['car_fire', 'wires'], ['medical', 'room_fire']]) jobs.push(['engine-' + a, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=engine', `--only=${a}+${b}`]]);
 // The life safety trade and the police detail by the walk-through alone, and what their players see from close by. Without
 // a screen they take no pictures.
-for (const p of ['alarm', 'alarm_b', 'alarm_d', 'look_people', 'look_siren', 'look_flush']) jobs.push(['play-' + p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+for (const p of ['alarm', 'alarm_b', 'alarm_d', 'look_people', 'look_siren', 'look_flush', 'look_crash']) jobs.push(['play-' + p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 for (const p of groups(some(listed('tests/alarm_test.gd', 'const PLACES := {'), 'the buildings of --auto=alarm_e'), 3)) jobs.push(['play-alarm_e-' + p[0], ['--fixed-fps', '30', '--', '--auto=alarm_e', `--place=${p}`]]);
 for (const k of ['dark', 'crash', 'flagger', 'gates', 'school', 'disabled', 'letout', 'radar']) jobs.push(['play-police-' + k, ['--', '--auto=' + ({ dark: 'police', crash: 'police_b', flagger: 'police_b', gates: 'police_b' }[k] ?? 'police_c'), '--only=' + k]]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.

@@ -938,7 +938,7 @@ func lightness() -> float:
 
 
 func held_still() -> bool:
-	return dry or packer.air < 60.0
+	return super() or packer.air < 60.0
 
 
 func get_in(pl: Player) -> void:
@@ -1038,6 +1038,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	var went := Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001)
 	if went < velocity.length() * 0.6 and absf(speed) > 1.5:
 		if absf(speed) > 3.0:
+			lost = blow()
 			GameState.toast.emit("You hit something.", "warn")
 			GameState.deed.emit("bump", null, speed)
 			hit.emit(absf(speed))

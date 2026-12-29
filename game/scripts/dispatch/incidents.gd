@@ -22,7 +22,7 @@ const IDLE := 60.0                  # and a crew may stand about for its turn
 
 ## The types on the console, in groups.
 const GROUPS := {
-	"Crashes": ["crash_rear", "crash_angle", "crash_pole", "crash_train", "pole_power", "light_down"],
+	"Crashes": ["crash_rear", "crash_angle", "crash_one", "crash_pole", "crash_train", "pole_power", "light_down"],
 	"Fire": ["alarm", "fire", "wires", "car_fire", "lift"],
 	"Signals": ["dark", "flash", "button", "timing", "rail", "dark_feeder"],
 	"Power": ["feeder", "voltage", "street_light", "station"],
@@ -38,6 +38,7 @@ const GROUPS := {
 const CALLS := {
 	"crash_rear": {"title": "Crash, rear end", "says": ["Somebody just ran into the back of me at the light.", "There's been a fender bender. They're out of their cars, arguing."], "steps": [{"Police": 1}], "minutes": [9.0], "urgent": 2, "level": 0},
 	"crash_angle": {"title": "Crash in an intersection", "says": ["Two cars just hit each other, right in the middle of the intersection!", "One of them ran the red. It's a bad one, there's glass everywhere."], "steps": [{"Police": 1}], "minutes": [12.0], "urgent": 1, "level": 0},
+	"crash_one": {"title": "Crash, one vehicle", "says": ["A truck just ran into something, hard. The driver's moving, but he looks dazed.", "Somebody drove straight into the side of the street here. There's steam coming out of the hood."], "steps": [{"Police": 1}], "minutes": [9.0], "urgent": 2, "level": 0},
 	"crash_pole": {"title": "Car into a signal pole", "says": ["A car took the light pole down. There are wires all over the road!", "He hit the pole and it came down on the hood."], "steps": [{"Police": 1, "Engine": 1, "Signal": 1, "Line": 1}], "minutes": [22.0], "urgent": 1, "level": 1,
 		"jobs": {"Line": ["power", ["wire_down"]], "Signal": ["signal", ["pole"]]}},
 	"crash_train": {"title": "Train and car", "says": ["The train just hit a car at the crossing! Oh my God.", "A car was stuck on the tracks. The train couldn't stop."], "steps": [{"Police": 2, "Engine": 1}], "minutes": [30.0], "urgent": 1, "level": 2},
