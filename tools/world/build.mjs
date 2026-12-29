@@ -37,6 +37,7 @@ import { drawMedians, across } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
 import { planWaters } from './channels.mjs';
 import { backLot, LANE } from './backlots.mjs';
+import { planRiver } from './riverfront.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -259,6 +260,8 @@ for (const n of net.nodes) if (n.ctl !== 'gate') for (const c of n.corners || []
 	});
 }
 // What is laid or put on a lot lies on the land as it is, which by the railroad or a large building is not that of the street.
+// The banks of the river, before anything is laid on them (riverfront.mjs).
+const banks = planRiver({ MAP, net, width, HALF, STEP, NG, HT, sample });
 const land0 = HT.slice(), lieY = (p) => sample(land0, p[0], p[1]);
 for (let k = 0; k < HT.length; k++) if (cover[k] && Math.abs(HT[k] - HR[k]) < 0.6) HT[k] -= 0.45;
 const landY = (x, z) => sample(HT, x, z);
@@ -357,6 +360,7 @@ const band = (e, s0, s1, a, b, mat = 'paint_white', up = 0.012) => {
 };
 
 const drops = new Map();   // kerbs lowered at driveways: edge -> [side, from, to]
+banks?.drops(drops);
 const kerbH = (e, s, side) => {
 	let h = KERB;
 	const dip = (a, b) => { h = Math.min(h, KERB * clamp(Math.max(a - s, s - b) / 1.1, 0, 1) + 0.006); };
@@ -858,7 +862,7 @@ function bridgeDeck(e) {
 				const c = chunkAt(a.p), S = c.kit.get('concrete'), W = e.sec.verge + e.sec.walk + 0.4;
 				for (const side of [1, -1]) {
 					const edge = (q, o, y) => V3(add(q.p, mul(q.r, side * ((side > 0 ? q.hr : q.hl) + W + o))), (side > 0 ? q.yr : q.yl) + y);
-					const n = mul(a.r, side), q = (p0, p1, p2, p3, nn) => { const w = side > 0 ? [p0, p1, p2, p3] : [p1, p0, p3, p2]; S.quad(w[0], w[1], w[2], w[3], w.map((v) => [v[0] + v[2], v[1]]), [0.5, 0], nn); solid(c, w[0], w[1], w[2]); solid(c, w[0], w[2], w[3]); };
+					const n = mul(a.r, side), q = (p0, p1, p2, p3, nn) => { const w = side > 0 ? [p1, p0, p3, p2] : [p0, p1, p2, p3]; S.quad(w[0], w[1], w[2], w[3], w.map((v) => [v[0] + v[2], v[1]]), [0.5, 0], nn); solid(c, w[0], w[1], w[2]); solid(c, w[0], w[2], w[3]); };
 					q(edge(b, 0, 1.15), edge(a, 0, 1.15), edge(a, 0, -1.5), edge(b, 0, -1.5), [n[0], 0, n[1]]);
 					q(edge(a, -0.3, 1.15), edge(b, -0.3, 1.15), edge(b, -0.3, 0), edge(a, -0.3, 0), [-n[0], 0, -n[1]]);
 					q(edge(a, 0, 1.15), edge(b, 0, 1.15), edge(b, -0.3, 1.15), edge(a, -0.3, 1.15), UPN);
@@ -1399,9 +1403,10 @@ function ground(c) {
 	const x0 = c.i * CHUNK - HALF, z0 = c.j * CHUNK - HALF, S = c.kit.get('ground'), F = c.far.get('ground');
 	const n = CHUNK / STEP, ids = [];
 	const nrm = (x, z) => { const h = 5, a = landY(x - h, z), b = landY(x + h, z), p = landY(x, z - h), q = landY(x, z + h); return norm3([a - b, 2 * h, p - q]); };
-	const soil = (x, z) => LOOK.soil([x, z], districtAt([x, z]), landAt([x, z]), lend);
+	const plain = (x, z) => LOOK.soil([x, z], districtAt([x, z]), landAt([x, z]), lend), soil = banks ? (x, z) => banks.soil(x, z, plain(x, z)) : plain;
 	for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = x0 + a * STEP, z = z0 + b * STEP; ids.push(S.vert([x, landY(x, z), z], nrm(x, z), [x, z], soil(x, z))); }
 	for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+		if (banks?.cell(x0 + a * STEP, z0 + b * STEP, S, (...t) => solid(c, ...t), soil)) continue;
 		const k = b * (n + 1) + a, q = [k, k + 1, k + n + 2, k + n + 1].map((v) => ids[v]);
 		S.tri(q[0], q[1], q[2]); S.tri(q[0], q[2], q[3]);
 		const P = q.map((v) => S.v.slice(v * 10, v * 10 + 3));
@@ -1411,7 +1416,7 @@ function ground(c) {
 	const m = 8, fi = [];
 	for (let b = 0; b <= m; b++) for (let a = 0; a <= m; a++) { const x = x0 + a * CHUNK / m, z = z0 + b * CHUNK / m, r = Math.max(landY(x, z), Math.abs(landY(x, z) - roadY([x, z])) < 0.6 ? roadY([x, z]) - 0.1 : -99); fi.push(F.vert([x, r, z], nrm(x, z), [x, z], soil(x, z))); }
 	for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const k = b * (m + 1) + a; F.tri(fi[k], fi[k + 1], fi[k + m + 2]); F.tri(fi[k], fi[k + m + 2], fi[k + m + 1]); }
-	if (wet(c)) for (const kit of [c.kit, c.far]) kit.get('water').quad([x0, WATER, z0], [x0 + CHUNK, WATER, z0], [x0 + CHUNK, WATER, z0 + CHUNK], [x0, WATER, z0 + CHUNK], null, [0, 0], UPN);
+	if (banks) { if (wet(c)) for (const kit of [c.kit, c.far]) banks.water(x0, z0, CHUNK, kit, kit === c.far); } else if (wet(c)) for (const kit of [c.kit, c.far]) kit.get('water').quad([x0, WATER, z0], [x0 + CHUNK, WATER, z0], [x0 + CHUNK, WATER, z0 + CHUNK], [x0, WATER, z0 + CHUNK], null, [0, 0], UPN);
 	// Far trees are lumps: enough of them to keep the woods full.
 	const T = c.far.trees || [];
 	delete c.far.trees;
@@ -1459,6 +1464,11 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.font(
 	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
+if (banks) {
+	banks.ready(landY, (x, z) => { for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) { const i = oi(x + a), j = oi(z + b); if (i >= 0 && j >= 0 && i < NO && j < NO && occ[j * NO + i] === 2) return true; } return false; });
+	banks.draw({ net, width, put, chunkAt, solid, roadY, occ, oi, NO, stamp, log, rail, cars: CARS, paint: PAINT, chunks, isBridge, holes: metro?.holes || [] });
+	if (grid) banks.lights(grid);
+}
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
 	const on = pavement(net, medians.islands);
@@ -1533,6 +1543,7 @@ const world = {
 		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.at)), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk, signs: ahead(x) })),
 	} : null,
 	...(waters ? { waters: waters.data() } : {}),
+	...(banks ? { riverwalk: banks.data() } : {}),
 	...(spurs.length ? { spurs: spurs.map((t) => ({ name: t.name, cars: t.cars, pts: Array.from({ length: (t.rail.b - t.rail.a) / 10 + 1 }, (_, k) => t.rail.a + k * 10).flatMap((s) => { const q = t.rail.at(s); return [r2(q[0]), r2(t.railY(s)), r2(q[1])]; }), crossings: t.crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(t.railY(x.at)), r2(x.p[1])], signs: ahead(x) })) })) } : {}),
 };
 const regionBytes = writeRegions(OUT, world);
@@ -1554,6 +1565,7 @@ for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
 }
 const stroke = (p, w, c) => { const r = Math.max(0.5, w * mk / 2), X = (p[0] + HALF) * mk, Y = (p[1] + HALF) * mk; for (let j = Math.floor(Y - r); j <= Y + r; j++) for (let i = Math.floor(X - r); i <= X + r; i++) if (i >= 0 && j >= 0 && i < M && j < M && Math.hypot(i - X, j - Y) <= r + 0.3) img.set(c, (j * M + i) * 3); };
 waters?.paint(stroke);
+banks?.paint(stroke);
 for (const b of buildings) stroke(b.p, 18, [176, 168, 158]);
 if (MAP.freeway) for (let z = fwy.a; z < fwy.b; z += 3) stroke(fwy.at(z), 40, [222, 150, 84]);
 const MW = { main: 26, major: 26, minor: 20, collector: 16, core: 13, side: 11, industrial: 12, local: 9, alley: 5, ramp: 12 };

@@ -3,6 +3,7 @@
 import { Kit } from './mesh.mjs';
 import { rng } from './util.mjs';
 import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
+import { riverProps } from './river_props.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
@@ -285,6 +286,7 @@ export const NEWENGLAND = {
 	'tree_maple_a~far': (k) => tree(k, 'maple', 3, true), 'tree_maple_b~far': (k) => tree(k, 'maple', 8, true), 'tree_oak~far': (k) => tree(k, 'oak', 5, true), 'tree_birch~far': (k) => tree(k, 'birch', 9, true), 'tree_pine~far': (k) => pine(k, 4, true),
 	bush: (k) => leaves(k, rng(12), [0, 0.55, 0], [0.75, 0.62, 0.75], 14, 0.55, LEAF.bush),
 };
+Object.assign(NEWENGLAND, riverProps({ leaves }));
 /** The houses once more for squares farther off: `name~far` is drawn there in place of `name` (world.gd). */
 Object.assign(NEWENGLAND, Object.fromEntries(Object.entries(NEWENGLAND).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [`${k}~far`, (kit) => { kit.simple = true; make(kit); }])));
 /** Draws what it is asked to for somebody far off: four sides to a pole, no bolts, no wires as thin as a finger. */

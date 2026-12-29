@@ -479,6 +479,14 @@ export default {
 	makePlan, districtAt, hill,
 	// Optional: a north-south river and freeway, each a line x(z) with a half width.
 	river: { x: riverX, half: RIVER_HALF, water: 40, bed: 35.5, bank: 46.4 },
+	// Optional: what is made of its banks (tools/world/riverfront.mjs). The walks run `between` two bridges, on the side of the
+	// `mills` between two others paved and, where `walls` says so, on top of one; `front` is the street in front of the mills.
+	riverfront: {
+		between: ['Webster Street', 'Mill City Avenue'], mills: ['Bridge Street', 'Mill City Avenue'], main: 'Elm Street',
+		walls: [[-1480, -940], [130, 860], [1500, 1990]], front: (z) => lerp(0, riverX(z) + 84, 0.66),
+		park: { z: 330, drive: [-284, 307], lot: [138, 307] }, overlooks: [[1, -1720], [1, -760], [1, 1180], [-1, -1240], [-1, -420], [-1, 640], [-1, 1500], [-1, -2700]],
+		rapids: [{ z: -190, long: 55, stones: 150 }], islands: [{ z: -1960, long: 62, off: -14, wide: 11 }, { z: 1330, long: 40, off: 12, wide: 8 }],
+	},
 	// Optional: a north-south railroad, a line x(z). It crosses every street it meets on the level.
 	rail: { x: railX, name: 'Boston & Merrimack' },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
