@@ -11,10 +11,15 @@ extends Node
 ## controller says: "R", "Y", "G" or several of them, "none", or "hand", "walk" and "count" on its pedestrian heads.
 ## "as": what all of them are for the picture, a name of LampKind.NAMES, "gone": how their LEDs have failed, [pattern, how much,
 ## dice], as LampKind.gone has it, and "warm": how far on a bulb is, 0 to 1.
+## "fault": the lamp of the signal "of" whose LEDs go first is failing, 1 to 5 for one nobody has been called about yet, and
+## "part" for a call; "head" -1 is the head it is in.
+## "film": this many frames in a row, as they come, from the moment a bulb of that head comes on or goes out.
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## "strollers": people out along the river, after so many seconds of it.
+## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
+## --still=1 nothing is made to swing, for comparing what that costs.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
 
@@ -149,6 +154,16 @@ func _ready() -> void:
 				c.panel.key(k)
 			at = c.to_global(c._p(s.from[0], s.from[1], c._l.d + s.from[2]))
 			to = c.to_global(c._p(s.to[0], s.to[1], s.to[2]))
+		if s.has("fault"):
+			var g: SignalSite = _signal(s.of)
+			var i := LampKind.first_to_go(g)
+			if s.fault is String:
+				g.lamps[i].bad = s.fault
+			else:
+				g.lamps[i].bad = ""
+				g.losing = {i: int(s.fault)}
+			if int(s.get("head", 0)) < 0:
+				s.head = g.lamps[i].head
 		if s.has("head"):
 			# Face to face with one head of the signal in "of", "off" metres before it.
 			var g: SignalSite = _signal(s.of)
@@ -250,6 +265,9 @@ func _ready() -> void:
 			cam.look_at_from_position(to - way * float(s.get("off", 4.0)) + Vector3(0, float(s.get("over", -1.0)), 0), to)
 		# "beat": how far through a flash all flashers over STOP signs stand still.
 		main.beacons.held = float(s.get("beat", -1.0))
+		main.sky.wind.set_process(not s.has("wind"))
+		if s.has("wind"):
+			main.sky.wind.settle(float(s.wind))
 		var gpu := 0.0
 		for i in 60:
 			await get_tree().process_frame
@@ -269,6 +287,9 @@ func _ready() -> void:
 			continue
 		if s.has("strip"):
 			await _strip(s, cam)
+			continue
+		if s.has("film"):
+			await _film(s, cam)
 			continue
 		await RenderingServer.frame_post_draw
 		main.signals.process_mode = PROCESS_MODE_INHERIT
@@ -348,6 +369,36 @@ func _line_up(all: Array, eye: Vector3, to: Vector3, lamps: float) -> void:
 		add_child(v)
 		v.global_transform = Transform3D(Basis.looking_at(-way.rotated(Vector3.UP, deg_to_rad(float(d.get("turn", 0.0))))), p)
 		_shown.append(v)
+
+
+## The signal goes on by itself, with somebody standing at the camera.
+func _film(s: Dictionary, cam: Camera3D) -> void:
+	var g: SignalSite = _signal(s.of)
+	var v: SiteView = main.signals.views[g.id]
+	var p := Player.new()
+	p.process_mode = PROCESS_MODE_DISABLED
+	add_child(p)
+	p.global_position = cam.global_position
+	GameState.player = p
+	cam.make_current()
+	var of_head := func(i: int) -> bool: return g.lamps[i].head == int(s.head)
+	var until := Time.get_ticks_msec() + 120000
+	while not v._fades.any(of_head) and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	var ims: Array[Image] = []
+	var from := Time.get_ticks_usec()
+	for n in int(s.film):
+		await RenderingServer.frame_post_draw
+		var line := ""
+		for i in g.lamps.size():
+			if of_head.call(i):
+				line += "  %s %.2f" % ["RYG"[g.lamps[i].section] if g.lamps[i].section < 3 else "?", v._glow[i]]
+		print("film %s %d  %d ms%s" % [s.name, n, (Time.get_ticks_usec() - from) / 1000, line])
+		ims.append(get_viewport().get_texture().get_image())
+	for n in ims.size():
+		ims[n].save_jpg("res://../.tmp/a/%s_%02d.jpg" % [s.name, n], 0.9)
+	GameState.player = null
+	p.queue_free()
 
 
 ## Two headlights where a driver has them, below him and ahead.
