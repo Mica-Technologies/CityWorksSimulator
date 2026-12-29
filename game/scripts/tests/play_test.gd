@@ -1313,7 +1313,7 @@ func _aim_at(id: String) -> Usable:
 ## there what the cabinet says it is. One cabinet of each kind.
 func _probes() -> void:
 	var done := {}
-	for s in game.signals.sites:
+	for s in game.signals.corners:
 		if done.has(s.d.cabinet.kind):
 			continue
 		done[s.d.cabinet.kind] = true
@@ -1846,7 +1846,7 @@ func _flow_c() -> void: await _flow(6)
 
 func _flow(n: int) -> void:
 	game.crashes.set_process(false)
-	var list: Array = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
+	var list: Array = game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
 	var q: SignalSite = list[n]
 	await game.arrive(q, true)
 	var tr: Traffic = game.main.traffic
@@ -2251,7 +2251,7 @@ func _touch(a: Traffic.Car, b: Traffic.Car) -> bool:
 ## Cars move as cars do: they turn only as they roll, along the way they point, and never jump.
 func _cars(n: int, wreck: bool) -> void:
 	game.crashes.set_process(false)
-	var list: Array = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
+	var list: Array = game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
 	var q: SignalSite = list[n]
 	await game.arrive(q, true)
 	var tr: Traffic = game.main.traffic
@@ -2330,7 +2330,7 @@ func _crash_auto() -> void:
 	GameState.crashes = 3
 	c.by_chance = true
 	c.set_process(false)
-	var q: SignalSite = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)[0]
+	var q: SignalSite = game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)[0]
 	await game.arrive(q, true)
 	var waits := []
 	var t0 := Time.get_ticks_msec()
@@ -2393,7 +2393,7 @@ func _crash_a3() -> void: await _crash(["angle"])
 func _pp() -> void:
 	var hit := 0
 	var n := 0
-	var list: Array = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x))
+	var list: Array = game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x))
 	var from: int = int(GameState.args.get("from", "0"))
 	for q: SignalSite in list.slice(from, from + 9):
 		await game.arrive(q, true)
@@ -2432,7 +2432,7 @@ func _crash(sorts: Array) -> void:
 		var c := game.crashes
 		var s: SignalSite = null
 		var tries := 0
-		for q in game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x)):
+		for q in game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x)):
 			tries += 1
 			if tries > 6:
 				break
@@ -2901,7 +2901,7 @@ func _bikes() -> void:
 	tr.set_process(false)
 	var near := 0
 	var ways := 0
-	for s: SignalSite in game.signals.sites:
+	for s: SignalSite in game.signals.corners:
 		var poles: Array = s.d.poles.filter(func(q: Dictionary) -> bool: return q.kind != "wood").map(func(q: Dictionary) -> Vector2: return Vector2(q.p[0], q.p[2]))
 		for leg: Dictionary in game.main.world.net.nodes[int(s.d.node)].legs:
 			var t := ri.track(int(leg.e) * 2 + 1 - int(leg.end))

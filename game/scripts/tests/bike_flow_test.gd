@@ -66,7 +66,7 @@ func _ways() -> void:
 ## The signals with the most ways for bicycles across lanes that turn right, one of each size.
 func _places(n: int) -> Array:
 	var all: Array = []
-	for s in signals.sites:
+	for s in signals.corners:
 		var lanes := 0
 		var long := 0.0
 		for leg: Dictionary in net.nodes[int(s.d.node)].legs:
@@ -171,7 +171,7 @@ func _flow() -> void:
 			traffic._rng.seed = seed_
 			riders._rng.seed = seed_
 			signals.awake.clear()
-			for q in signals.sites:
+			for q in signals.corners:
 				if q.at.distance_to(s.at) < 450.0:
 					signals.awake.append(q)
 			traffic.populate()
@@ -300,7 +300,7 @@ func _flow() -> void:
 ## across is short and where it is as long as there is on this map.
 func _crossings() -> void:
 	var all: Array = []
-	for s in signals.sites:
+	for s in signals.corners:
 		for leg: Dictionary in net.nodes[int(s.d.node)].legs:
 			var t := riders.track(int(leg.e) * 2 + 1 - int(leg.end))
 			if t == null or t.kind in ["", "path"] or t.cross >= 0 or t.length < 60.0 or t.ap.is_empty():
@@ -638,7 +638,7 @@ func _two_to_pass() -> void:
 
 ## A left turn that has waited may finish on red. That is for the signal it waited at.
 func _owed() -> void:
-	for s in signals.sites:
+	for s in signals.corners:
 		for id: int in traffic._into[int(s.d.node)]:
 			var l := traffic.lane(id)
 			for i in l.next.size():

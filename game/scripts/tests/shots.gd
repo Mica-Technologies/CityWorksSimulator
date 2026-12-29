@@ -287,7 +287,17 @@ func _ready() -> void:
 					pd.crossings = main.crossings
 					pd._between(main.crossings.list[int(s.crossing)].at)
 			for i in int(float(s.walkers) * 10.0):
-				pd._process(0.1)
+				if s.has("crossing"):
+					# Until somebody is in the road: with the cars, who have to stop for them.
+					var w: Crossings.Walk = main.crossings.list[int(s.crossing)]
+					main.traffic.obstacles = pd.in_road()
+					main.traffic._step()
+					main.crossings._process(1.0 / 15.0)
+					pd._process(1.0 / 15.0)
+					if w.over.any(func(q: Vector2) -> bool: return absf(q.x) < 4.0):
+						break
+				else:
+					pd._process(0.1)
 				if i % 3 < 2:
 					main.signals.step()
 			print("walkers ", pd.list.size())

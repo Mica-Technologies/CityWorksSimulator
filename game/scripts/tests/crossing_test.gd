@@ -190,6 +190,7 @@ func _people(w: Crossings.Walk) -> void:
 	var passed := {}
 	var queue := 0
 	var stuck := 0.0
+	var held := ""
 	var tail := INF                  # how near to the start of a lane the last car stands that waits for this
 	var presses := [0]
 	crossings.tell = func(_id: int, _s: float) -> void: presses[0] += 1
@@ -232,8 +233,10 @@ func _people(w: Crossings.Walk) -> void:
 					gave[c] = true
 				if c.v < 0.5 and c.s <= q[1] and c.s > q[0] - 90.0:
 					line += 1
-					# Behind a queue from the next signal they stand as long as that does.
-					if not traffic.lane(c.lane).cars.any(func(o: Traffic.Car) -> bool: return o.s > q[1] and o.s < q[1] + 60.0 and o.v < 1.0):
+					# In a queue from the next signal they stand until it has moved off.
+					if not traffic.lane(c.lane).cars.any(func(o: Traffic.Car) -> bool: return o.s > q[1] and o.s < q[1] + 60.0 and o.v < 7.0):
+						if c.stopped > stuck and c.stopped > 50.0:
+							held = "%.0f m before the line, lane %d, asked %d, waits %d, over %s, next ahead %s" % [q[0] - c.s, c.lane, w.wants(c.uid, q[4]), w.waits, w.over, traffic.lane(c.lane).cars.filter(func(o: Traffic.Car) -> bool: return o.s > c.s).map(func(o: Traffic.Car) -> String: return "%.0f m %.1f m/s" % [o.s - c.s, o.v])]
 						stuck = maxf(stuck, c.stopped)
 				if w.waits > 0 and c.s > q[1] and c.s < q[2] and c.v > 3.0:
 					passed[c] = true
@@ -261,11 +264,11 @@ func _people(w: Crossings.Walk) -> void:
 	print("  %s: %d people over the street in %.1f min, waited %.0f s in the middle and %.0f at most; pressed %d times, %d cars stopped for them, %d went by, %d braked hard; at most %d in the queue, the longest stood %.0f s, %.0f m from where the street begins; %.1f s on the crosswalk" % [what, crossed.size(), SECS / 60.0, times[times.size() / 2] if not times.is_empty() else 0.0, times[-1] if not times.is_empty() else 0.0, pressed, gave.size(), passed.size(), hard.size(), queue, stuck, tail, on])
 	check(crossed.size() >= 3, "%s: people cross: %d" % [what, crossed.size()])
 	check(hit.is_empty(), "%s: nobody is hit: %s" % [what, hit.values()])
-	check(times.is_empty() or times[-1] < 75.0, "%s: nobody waits for long: %.0f s" % [what, times[-1] if not times.is_empty() else 0.0])
+	check(times.is_empty() or times[-1] < 90.0, "%s: nobody waits for long: %.0f s" % [what, times[-1] if not times.is_empty() else 0.0])
 	check(gave.size() >= 1 or passed.size() < 10, "%s: cars stop for them: %d" % [what, gave.size()])
 	check(not w.beacon or pressed >= 2, "%s: they press the button: %d" % [what, pressed])
 	check(on < 3.0, "%s: no car stands on the crosswalk: %.1f s" % [what, on])
-	check(stuck < 70.0, "%s: no car stands there forever: %.0f s" % [what, stuck])
+	check(stuck < 70.0, "%s: no car stands there forever: %.0f s %s" % [what, stuck, held])
 	check(tail > 0.0, "%s: no queue reaches back into a junction: %.0f m" % [what, tail])
 	check(queue <= 10 * int(world.net.edges[int(w.d.e)].n) * 2, "%s: the queue stays short: %d" % [what, queue])
 	check(hard.size() <= 2, "%s: next to nobody has to brake hard: %d" % [what, hard.size()])

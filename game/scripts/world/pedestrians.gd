@@ -11,6 +11,7 @@ class Walker:
 	var seed_ := 0
 	var site: SignalSite          # none at a crosswalk with STOP signs, or in the middle of a block
 	var post: Crossings.Walk      # and there it is this one
+	var half := false             # they have looked again on its island and walk on
 	var way: Dictionary
 	var pts: Array[Vector3] = []      # the way they go
 	var k := 1                # the point they are making for
@@ -60,7 +61,8 @@ func in_road() -> Array:
 			out.append([w.node.position, 0.6])
 			if w.post != null:
 				# Drivers see to these by themselves (Traffic._for_walkers). A step ahead is as near as they come.
-				out.append([w.node.position + (w.pts[w.cross + 1] - w.node.position).limit_length(1.6), 0.6])
+				if not w.post.d.has("isle") or absf((w.node.position - w.post.at).dot(w.post.right)) > float(w.post.d.isle[1]):
+					out.append([w.node.position + (w.pts[w.cross + 1] - w.node.position).limit_length(1.2), 0.6])
 			elif w.site == null:
 				# Nothing holds the cars at a STOP sign but the sight of them: drivers wait until the whole of the way is free.
 				var f := (w.pts[w.cross + 1] - w.node.position) / 3.0
@@ -422,6 +424,17 @@ func _go(w: Walker, delta: float) -> bool:
 			w.k = w.cross + 1
 		w.node.stand(delta)
 		return true
+	if w.stage == 2 and w.post != null and not w.half and w.post.d.has("isle"):
+		var way := signf((w.pts[w.cross + 1] - w.pts[w.cross]).dot(w.post.right))
+		if (w.node.position - w.post.at).dot(w.post.right) * way > -0.3:
+			w.t += delta
+			w.half = _gap(w, true, w.post.site != null and w.post.site.ctl.hy != Hybrid.DARK)
+			if not w.half:
+				if w.post.beacon and w.post.left <= 0.0:
+					crossings.press(w.post)      # there is a button on the island as well
+				w.node.stand(delta)
+				return true
+			w.t = 0.0
 	var to := goal - w.node.position
 	to.y = 0.0
 	var far := to.length()
@@ -469,7 +482,7 @@ func _at_post(w: Walker) -> void:
 					best = i
 			s.press_button(best)
 		if s.may_walk(Hybrid.PEOPLE):
-			if s.ctl.ped_t[Hybrid.PEOPLE] > 0.6 and _gap(w, true):
+			if s.ctl.ped_t[Hybrid.PEOPLE] > 0.6 and _gap(w, false, true):
 				w.stage = 2
 				w.k = w.cross + 1
 			return
@@ -484,6 +497,8 @@ func _at_post(w: Walker) -> void:
 			crossings.press(q)           # whoever has waited long needs its time from now on
 		w.stage = 2
 		w.k = w.cross + 1
+		w.half = false
+		w.t = 0.0
 	elif w.t > 100.0:
 		# They think of another way.
 		w.pts.resize(w.cross + 1)
@@ -499,17 +514,20 @@ func _pole_of(s: SignalSite, ped: int) -> Vector3:
 	return Vector3(p[0], p[1], p[2])
 
 
-## Whether every car has stopped, stops, or is far enough off for them to step into the road. With a `red` for the cars only those
-## count that could not stop any more.
-func _gap(w: Walker, red := false) -> bool:
+## Whether every car has stopped, stops, or is far enough off for them to step into the road. Where there is an island they
+## look at one half of the street at a time: `second` is for whoever stands on it. With a `red` for the cars only those count that
+## could not stop any more.
+func _gap(w: Walker, second := false, red := false) -> bool:
 	if traffic == null:
 		return true
 	var a := Vector2(w.pts[w.cross].x, w.pts[w.cross].z)
 	var b := Vector2(w.pts[w.cross + 1].x, w.pts[w.cross + 1].z)
 	if w.post.d.has("isle"):
-		# Only as far as the island: by the time they are there, whoever drives on the other side has seen them and stopped.
-		var m := Vector2(w.post.at.x, w.post.at.z)
-		b = a + (b - a).normalized() * ((m - a).dot((b - a).normalized()) + float(w.post.d.isle[1]))
+		var m := a + (b - a).normalized() * (Vector2(w.post.at.x, w.post.at.z) - a).dot((b - a).normalized())
+		if second:
+			a = m
+		else:
+			b = m
 	var on := 4.2 if w.t < 30.0 else 3.2
 	for c in traffic.cars:
 		if c.pos.distance_squared_to(w.node.position) > 10000.0:

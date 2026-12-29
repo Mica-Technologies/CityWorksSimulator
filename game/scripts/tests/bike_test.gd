@@ -254,7 +254,7 @@ func _streets() -> void:
 	var ways := 0
 	var lanes := 0
 	var by_lane := 0
-	for s in signals.sites:
+	for s in signals.corners:
 		for leg: Dictionary in net.nodes[int(s.d.node)].legs:
 			var t := tr.riders.track(int(leg.e) * 2 + 1 - int(leg.end))
 			if t == null or t.kind == "" or t.site != s or t.cross >= 0 or t.ap.is_empty():
@@ -286,11 +286,11 @@ func _streets() -> void:
 	var hits := 0
 	var near := 0
 	for id: int in [117, 20, 119, 40]:
-		var s: SignalSite = signals.sites[id]
+		var s: SignalSite = signals.corners[id]
 		tr.focus = s.at
 		# Awake without being drawn: there is nobody to see them.
 		signals.awake.clear()
-		for q in signals.sites:
+		for q in signals.corners:
 			q.awake = q.at.distance_to(s.at) < 500.0
 			if q.awake:
 				signals.awake.append(q)
@@ -349,7 +349,7 @@ func _streets() -> void:
 func _loops(signals: Signals, tr: Traffic, me: Cyclists.Rider) -> void:
 	var n := 0
 	var seen := 0
-	for s in signals.sites.slice(0, 60):
+	for s in signals.corners.slice(0, 60):
 		for d: Dictionary in s.ctl.detectors:
 			var l := tr.lane(d.lane)
 			var a: float = l.length + d.at
