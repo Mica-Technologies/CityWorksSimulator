@@ -33,6 +33,10 @@ func _go() -> void:
 		await LessonsPlay.new(self).call_()
 	elif part == "free-roam":
 		await RoamPlay.new(self).call_()
+	elif part == "cones":
+		GameState.trade = "signal"
+		await game.begin("practice")
+		await ConesPlay.new(self).call_()
 	elif part == "minimap":
 		await MinimapPlay.new(self).call_()
 	elif part == "title":

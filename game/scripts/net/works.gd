@@ -57,6 +57,15 @@ func fill(l: Ledger, g: Game) -> void:
 func _streets(traffic: Traffic, w: World, power: PowerTrade) -> Array:
 	var out := [["streets.closed", func() -> Dictionary: return traffic.closed, Ledger.into(traffic.closed), false, Ledger.steps(2.0), func(k: Variant, v: Variant) -> bool:
 		return k is int and k >= 0 and k < (traffic.net.lanes.size() if traffic.net.has("lanes") else 1 << 20) and (v == null or Fit.num(v, -1000.0, 20000.0))]]
+	# The lanes and the ways across junctions that lead past somebody's truck: how each runs, or that it is shut.
+	out.append(["streets.laid", func() -> Dictionary: return traffic.laid, func(k: Variant, v: Variant) -> void:
+		if v == null:
+			traffic.unlay_way(k)
+		else:
+			traffic.lay_way(k, v, BucketZone.SLOW if k is int else BucketZone.ACROSS), false, Callable(), func(k: Variant, v: Variant) -> bool:
+		if not (k is int and k >= 0 and k < traffic.net.lanes.size() or k is String and k.length() < 24 and not traffic._link(k).is_empty()):
+			return false
+		return v == null or v is bool and v or v is PackedVector3Array and v.size() < 2000 and v.size() != 1 and Array(v).all(func(p: Vector3) -> bool: return Fit.spot(p))])
 	if w.grid == null:
 		return out
 	out.append(["streets.gone", func() -> Dictionary: return _hidden(w.grid), func(k: String, v: Variant) -> void:
@@ -344,6 +353,8 @@ func _scenes() -> void:
 			Party._toss(id, "moves", b)
 	var c: Crew = _for.crews.get(_for.trade)
 	var way: Array = c.in_the_way() if c else []
+	if is_instance_valid(_for.truck):
+		way = way + _for.truck.cones_out()
 	if _way != hash(way) or near != had:
 		_way = hash(way)
 		for id: int in near:

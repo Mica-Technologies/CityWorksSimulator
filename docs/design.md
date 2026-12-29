@@ -348,6 +348,16 @@ With it off, the work zone crew's things stay where they are put and `ZonePlan.j
 `WorkZone.toward` says which way to move one that is too far off. A closed sidewalk is closed over its whole width (MUTCD
 Part 6, TA-28): `ZonePlan.gates` is how many barricades that takes, and no more than 16 inches may stay open beside them.
 
+**Cones round the bucket truck.** `BucketZone` lays them from where the truck stands, for every trade that uses the row. It looks
+at each lane and each way across the junction within reach of the truck (and of an open hole), and tries what costs traffic
+least: nothing but the shoulder, then lanes led past it, then a closed turn lane or a closed lane with another beside it, then
+one lane that both directions share, by turns on a quiet street and with flaggers on others. In a junction, ways
+straight across are led round the truck where there is pavement for it, and only turns that it is in the way of are closed. A
+lane is never led with less than 10 feet between its edges. When no lane is left, nothing is closed and the player is told to park
+closer to the curb. `Traffic.lay_way` bends or shuts a lane or a way across, so cars follow it like any other and nothing is
+worked out while they drive. No cone is put down where an open lane runs or where a bus sweeps round a corner. Each waits until
+nobody has to drive over its place any more. A crosswalk with the truck in it is closed with a barricade at each end.
+
 **One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
 the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around
 what stands in a lane works the same way without a zone: whoever has to cross the middle of the street, past a wreck, a

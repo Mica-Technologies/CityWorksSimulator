@@ -19,10 +19,15 @@ What has landed since the fourth pre-release.
   over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
   you get another one
+- **Cones that fit the street:** the cones around the bucket truck used to land in the same row wherever you parked, even right
+  across an intersection. Now they close only what the truck is in the way of, and traffic gets a lane past you in each
+  direction where there's room. In the middle of an intersection, only the turns you're blocking are closed. On a narrow street
+  drivers take turns, or two flaggers let them by. If there's no room at all, you're told to park closer to the curb
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
 ### Fixed
 
+- Nobody drives through the cones around a bucket truck any more, and nobody walks over a crosswalk it's parked in
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn
 - A fire engine can now start out on a long road with no junctions. Before, none came to a call there
