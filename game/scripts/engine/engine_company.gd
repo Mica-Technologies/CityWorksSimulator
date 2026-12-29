@@ -422,7 +422,7 @@ func _mate_there(m: EngineMate) -> void:
 	var l := _line("supply")
 	if not l.out:
 		l.pull()
-	l.join(HydrantGear.outlet(game.main.world, h, 0.09))
+	l.join(HydrantGear.outlet(game.main.world, h, 0.09), HydrantGear.faces(game.main.world, h))
 	info().hyd = h
 	_open(h)
 	if truck.pump.main_gpm > 5.0:
@@ -1008,8 +1008,10 @@ func _couple(h: int) -> void:
 	if not l.out or not l.nozzle_held:
 		GameState.toast.emit("Bring the supply line from the back of the engine.", "warn")
 		return
-	l.join(HydrantGear.outlet(game.main.world, h, 0.09))
+	l.join(HydrantGear.outlet(game.main.world, h, 0.09), HydrantGear.faces(game.main.world, h))
 	info().hyd = h
+	if things.has("flush%d" % h):
+		(things["flush%d" % h] as Gush).power = 0.0
 	_noise(net().hydrant_at(h), "clunk")
 
 

@@ -365,7 +365,7 @@ difference only when it is larger than the one between two runs of the same code
 
 ## Hydrants
 
-A hydrant is 332 triangles in Merrimack and 323 in Mesa Quieta, about 70 from afar, and one draw to a square like before. All makes,
+A hydrant is 326 triangles in Merrimack and 323 in Mesa Quieta, about 70 from afar, and one draw to a square like before. All makes,
 colors and caps come out of one mesh by what each one is told (`hydrant_shape.gd`), so none of that costs a draw. On
 Medium and High those within 14 and 22 metres of the eye are drawn once more in full, 5,200 and 3,900 triangles each, in one draw
 for all of them, and their square leaves them out. Low never does. A color is worked out once, when its square comes in.

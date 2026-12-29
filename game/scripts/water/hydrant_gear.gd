@@ -123,6 +123,10 @@ static func outlet(w: World, h: int, out := 0.0) -> Vector3:
 	return w.hydrants.place(h) * Vector3(0, HydrantShape.PUMPER, -HydrantShape.OUTLET - out)
 
 
+static func faces(w: World, h: int) -> Vector3:
+	return -w.hydrants.place(h).basis.z
+
+
 func _stand(h: int, what: String) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
 	n.mesh = {"diffuser": diffuser, "gauge": gauge, "wrench": wrench, "hose": coupling}[what].call()

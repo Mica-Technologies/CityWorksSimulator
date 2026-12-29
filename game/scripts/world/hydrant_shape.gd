@@ -177,7 +177,9 @@ func _outlet(t: Array[Transform3D], r: float, cap: int, level: int) -> void:
 		_turn(t, [[0.09, 0.092 * r, 0.0], [0.153, 0.092 * r, 0.7]], n, BARREL)
 		_turn(t, [[0.153, 0.072 * r, 0.0], [OUTLET - 0.02, 0.0, 0.0]], n, DARK)
 		_piece = cap
-		_turn(t, [[0.153, 0.089 * r, 0.5], [0.196, 0.087 * r, 0.9], [0.236, 0.016, 0.0]], n, TOP)
+		_turn(t, [[0.153, 0.089 * r, 0.5], [0.196, 0.087 * r, 0.9], [0.214, 0.0, 0.1]], n, TOP)
+		if r > 0.9:
+			_stub(t, 5, 0.022, 0.019, 0.205, 0.240, TOP)
 		_piece = FIXED
 
 

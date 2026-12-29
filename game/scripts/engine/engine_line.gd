@@ -10,6 +10,7 @@ var what := "attack"
 var truck: EngineTruck
 var fog := false
 var joined := Vector3.INF            # what its far end is screwed to
+var way := Vector3.ZERO              # and which way that faces, for a line that hangs from it
 var _past: Array[RID] = []           # what a line of hose does not catch on
 
 
@@ -57,16 +58,30 @@ func pull() -> void:
 	points.append(_anchor())
 	nozzle_held = true
 	joined = Vector3.INF
+	way = Vector3.ZERO
 	_last_foot = Vector3.INF
 	if what == "attack":
 		_player().hands.hold_nozzle(self)
 
 
 ## Screws its end to something.
-func join(at: Vector3) -> void:
+func join(at: Vector3, faces := Vector3.ZERO) -> void:
 	nozzle_held = false
 	joined = at
+	way = faces
 	_redraw(at)
+
+
+## From an outlet it goes straight out, and bends down to the street.
+func _redraw(end: Vector3) -> void:
+	if way == Vector3.ZERO or end != joined:
+		super(end)
+		return
+	var low := Vector3(end.x, minf(points[-1].y, end.y - 0.38), end.z) + way * 0.95
+	drawn = PackedVector3Array(points)
+	for k in 9:
+		drawn.append(low.bezier_interpolate(low - way * 0.40, end + way * 0.42, end, k / 8.0))
+	HoseLine.draw(_mesh.mesh as ImmediateMesh, drawn)
 
 
 ## How it lies, for a save. A nozzle in the hands is where the player stands.

@@ -287,12 +287,14 @@ static func draw(im: ImmediateMesh, path: PackedVector3Array, r := RADIUS) -> vo
 		var d := b - a
 		if d.length() < 0.01:
 			continue
-		var side := d.normalized().cross(Vector3.UP).normalized()
+		var ahead := d.normalized()
+		var side := ahead.cross(Vector3.UP if absf(ahead.y) < 0.98 else Vector3.RIGHT).normalized()
+		var over := side.cross(ahead)
 		for s in sides:
 			var a0 := TAU * s / sides
 			var a1 := TAU * (s + 1) / sides
-			var o0 := (side * cos(a0) + Vector3.UP * sin(a0)) * r
-			var o1 := (side * cos(a1) + Vector3.UP * sin(a1)) * r
+			var o0 := (side * cos(a0) + over * sin(a0)) * r
+			var o1 := (side * cos(a1) + over * sin(a1)) * r
 			var n0 := o0.normalized()
 			var n1 := o1.normalized()
 			for v in [[a + o0, n0], [b + o0, n0], [b + o1, n1], [a + o0, n0], [b + o1, n1], [a + o1, n1]]:
