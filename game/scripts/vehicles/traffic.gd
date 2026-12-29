@@ -1120,6 +1120,8 @@ func _think(c: Car) -> void:
 				lead_v = 0.0
 		if c.want >= 0 and not closed.is_empty() and not c.beacon and barred(l.next[c.want].to):
 			_turn_off(c, l)
+		elif first and c.stopped > TIRED and c.want >= 0 and l.next.size() > 1 and not c.beacon and c.route.is_empty() and l.length - c.s < 3.0:
+			_another_way(c, l)
 		if closed.has(c.lane) and not c.beacon:
 			var g: float = closed[c.lane] - c.s
 			if g > 0.0 and g < gap:
@@ -2215,6 +2217,19 @@ func _turn_off(c: Car, l: Lane) -> void:
 			_hold(c, nose)
 			c.want = _way(c, o)
 			_enter(o, c)
+			return
+
+
+const TIRED := 40.0                  # so long at the line, and who finds the street they want full takes another
+
+## First at the line for a long time, with the street it wants full from end to end: another way that has room, if its lane
+## has one. When the streets around a block all wait for each other, that is what gets them moving.
+func _another_way(c: Car, l: Lane) -> void:
+	if not _full(l.next[c.want], c):
+		return
+	for i in l.next.size():
+		if i != c.want and not _full(l.next[i], c) and not barred(l.next[i].to):
+			c.want = i
 			return
 
 
