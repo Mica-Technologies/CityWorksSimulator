@@ -139,19 +139,6 @@ static func _jersey(k: StockKit, a: PackedStringArray) -> void:
 
 # ---------------------------------------------------------------- signs
 
-static func _diamond(s: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	var h := s * 0.7071
-	var r := 0.04 * s / 0.76
-	for i in 4:
-		var c := Vector2.from_angle(i * PI / 2.0)
-		var t := c.orthogonal()
-		out.append(c * (h - r) + t * r)
-		out.append(c * h)
-		out.append(c * (h - r) - t * r)
-	return out
-
-
 static func _rect(w: float, h: float, r := 0.03) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for q: Array in [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]:
@@ -161,104 +148,21 @@ static func _rect(w: float, h: float, r := 0.03) -> PackedVector2Array:
 	return out
 
 
-static func _round(r: float, n: int, turn := 0.0) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for i in n:
-		out.append(Vector2.from_angle(TAU * i / n + turn) * r)
-	return out
+const CODES := {"stop": "R1-1", "yield": "R1-2", "warn": "W3-3", "ahead": "W20-1", "crew": "W21-7", "lane": "R3-5", "oneway": "R6-1:L", "nopark": "R7-1", "detour": "M4-9:R", "keep": "R4-7", "ped": "W11-2"}
 
-
-static func _arrow(s: float, turned: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for q: Vector2 in [Vector2(-0.12, -0.8), Vector2(0.12, -0.8), Vector2(0.12, 0.2), Vector2(0.42, 0.2), Vector2(0, 0.85), Vector2(-0.42, 0.2), Vector2(-0.12, 0.2)]:
-		out.append(q.rotated(turned) * s)
-	return out
-
-
-## A sign's plate, its middle at the origin: stop, yield, speed, warn, ahead, crew, lane, oneway, nopark, detour, keep, dead, ped.
+## A sign's plate, its middle at the origin: one of CODES, speed, street or blank.
 static func _sign(k: StockKit, a: PackedStringArray) -> void:
 	var kind := word(a, 1, "stop")
-	var z := -0.003
 	match kind:
-		"stop":
-			k.sheet("sheet_white", "body_alu", _round(0.41, 8, PI / 8), 0.0)
-			k.flat("sheet_red", _round(0.385, 8, PI / 8), z)
-			k.text("sheet_white", "STOP", 0.25, v3(0, 0, z * 1.6), 0.62)
-		"yield":
-			var t := PackedVector2Array([Vector2(-0.45, 0.30), Vector2(-0.41, 0.36), Vector2(0.41, 0.36), Vector2(0.45, 0.30), Vector2(0.03, -0.42), Vector2(-0.03, -0.42)])
-			k.sheet("sheet_red", "body_alu", t, 0.0)
-			var u := PackedVector2Array()
-			for q in t:
-				u.append((q - Vector2(0, 0.10)) * 0.52 + Vector2(0, 0.11))
-			k.flat("sheet_white", u, z)
-			k.text("sheet_red", "YIELD", 0.075, v3(0, 0.18, z * 1.6), 0.30)
-		"speed":
-			k.sheet("sheet_white", "body_alu", _rect(0.61, 0.76), 0.0)
-			k.text("ink", "SPEED", 0.10, v3(0, 0.27, z), 0.5)
-			k.text("ink", "LIMIT", 0.10, v3(0, 0.13, z), 0.5)
-			k.text("ink", word(a, 2, "30"), 0.25, v3(0, -0.14, z), 0.46)
-		"warn", "ahead", "crew":
-			var paint := "sheet_yellow" if kind == "warn" else "sheet_orange"
-			var s := 0.76 if kind == "warn" else 0.91
-			k.sheet("ink", "body_alu", _diamond(s), 0.0)
-			k.flat(paint, _diamond(s - 0.035), z)
-			if kind == "warn":
-				# The three lights of a signal ahead.
-				k.flat("ink", _rect(0.17, 0.42, 0.05), z * 1.6)
-				for i in 3:
-					k.flat(["sheet_red", "sheet_yellow", "sheet_green"][i], _circle(0.056, 0.0, 0.13 - i * 0.13), z * 2.2)
-			else:
-				var words := (["ROAD", "WORK", "AHEAD"] if kind == "ahead" else ["UTILITY", "WORK", "AHEAD"])
-				for i in 3:
-					k.text("ink", words[i], 0.125, v3(0, 0.19 - i * 0.19, z * 1.6), 0.62 if i == 1 else 0.48)
-		"lane":
-			k.sheet("sheet_white", "body_alu", _rect(0.76, 0.91), 0.0)
-			k.flat("ink", _shift(_arrow(0.30, PI / 2.0), Vector2(0.0, 0.18)), z)
-			k.text("ink", "ONLY", 0.19, v3(0, -0.25, z), 0.6)
-		"oneway":
-			k.sheet("ink", "body_alu", _rect(0.91, 0.30), 0.0)
-			var t := PackedVector2Array([Vector2(0.42, 0.075), Vector2(-0.22, 0.075), Vector2(-0.22, 0.125), Vector2(-0.42, 0.0), Vector2(-0.22, -0.125), Vector2(-0.22, -0.075), Vector2(0.42, -0.075)])
-			k.flat("sheet_white", t, z)
-			k.text("ink", "ONE WAY", 0.085, v3(0.06, 0, z * 1.6), 0.52)
-		"nopark":
-			k.sheet("sheet_white", "body_alu", _rect(0.305, 0.455), 0.0)
-			for i in 3:
-				k.text("sheet_red", ["NO", "PARKING", "ANY TIME"][i], [0.075, 0.055, 0.045][i], v3(0, 0.14 - i * 0.095, z), 0.25)
-			k.flat("sheet_red", _shift(_arrow(0.10, PI / 2.0), Vector2(0, -0.15)), z)
-		"detour":
-			k.sheet("sheet_orange", "body_alu", _rect(0.76, 0.61), 0.0)
-			k.text("ink", "DETOUR", 0.13, v3(0, 0.15, z), 0.62)
-			k.flat("ink", _shift(_arrow(0.26, -PI / 2.0), Vector2(0, -0.12)), z)
-		"keep":
-			k.sheet("sheet_white", "body_alu", _rect(0.61, 0.76), 0.0)
-			k.text("ink", "KEEP", 0.10, v3(0, 0.27, z), 0.5)
-			k.text("ink", "RIGHT", 0.10, v3(0, -0.28, z), 0.5)
-			k.flat("ink", _arrow(0.20, -PI * 0.75), z)
-		"ped":
-			k.sheet("ink", "body_alu", _diamond(0.76), 0.0)
-			k.flat("sheet_yellow", _diamond(0.725), z)
-			k.flat("ink", _circle(0.045, 0.02, 0.20), z * 1.6)
-			for q: Array in [[0.01, 0.14, 0.01, -0.02, 0.09], [0.0, -0.02, 0.10, -0.22, 0.05], [0.02, -0.02, -0.09, -0.22, 0.05], [0.0, 0.10, -0.11, 0.0, 0.035], [0.0, 0.10, 0.11, 0.02, 0.035]]:
-				k.flat("ink", _stroke(Vector2(q[0], q[1]), Vector2(q[2], q[3]), q[4]), z * 1.6)
 		"street":
-			k.sheet("sheet_white", "sheet_white", _rect(0.91, 0.23, 0.02), 0.0)
-			k.flat("sheet_green", _rect(0.89, 0.21, 0.015), z)
-			k.text("sheet_white", word(a, 2, "Main St"), 0.115, v3(0, 0, z * 1.6), 0.78)
+			var root := Node3D.new()
+			SignArt.blade(root, word(a, 2, "Main St"))
+			k.board((root.get_child(0) as MeshInstance3D).mesh)
+			root.free()
 		"blank":
 			k.sheet("body_alu", "body_alu", _rect(0.61, 0.76), 0.0)
-
-
-static func _circle(r: float, x: float, y: float) -> PackedVector2Array:
-	return _shift(_round(r, 18), Vector2(x, y))
-
-
-static func _shift(p: PackedVector2Array, by: Vector2) -> PackedVector2Array:
-	return Transform2D(0.0, by) * p
-
-
-static func _stroke(a: Vector2, b: Vector2, w: float) -> PackedVector2Array:
-	var t := (b - a).normalized().orthogonal() * w / 2.0
-	return PackedVector2Array([a + t, b + t, b - t, a - t])
+		_:
+			k.board(SignBoard.sign_mesh("R2-1:" + word(a, 2, "30") if kind == "speed" else CODES[kind]))
 
 
 const SIGNS := ["sign:stop", "sign:warn", "sign:speed:30", "sign:lane", "sign:yield", "sign:keep", "sign:ped", "sign:speed:25", "sign:oneway", "sign:nopark", "sign:detour", "street 0", "street 3", "sign:blank"]

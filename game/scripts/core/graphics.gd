@@ -97,6 +97,7 @@ static func apply(vp: Viewport) -> void:
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH if g.g_bounce == 2 else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, g.g_bounce < 2, 0.5, 4, 50.0, 300.0)
 	RenderingServer.environment_set_ssr_half_size(g.g_reflections < 2)
 	RenderingServer.global_shader_parameter_set("detail", float(g.g_detail))
+	SignBoard.dress()
 	RenderingServer.global_shader_parameter_set("ground_depth", float(g.g_ground))
 	Human.dress()
 

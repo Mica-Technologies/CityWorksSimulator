@@ -98,8 +98,14 @@ an even face. It follows from the signal's number and age and the map alone, so 
 become an LED since is, in `SignalSite.leds`. The lamps of a signal are mostly alike, with replaced ones among them. The lens
 gets it as one number per lamp (`LampKind.pack`), with how its LEDs have failed. A bulb follows its wire (`Filament`): it heats
 fast, cools faster at first and then slowly, and is redder when it isn't hot. `SiteView` works that out per frame only while a
-bulb near the camera changes; farther off, and on Low, it goes in tenths of a second. The lens has its own `light()`, which is the engine's formula plus what the
-mirror behind a bulb sends back of a low sun; change both together. In `shots.gd`, "as", "gone" and "warm" show any lamp.
+bulb near the camera changes; farther off, and on Low, it goes in tenths of a second. The lens has its own `light()`, which is
+the engine's formula plus what the mirror behind a bulb sends back of a low sun. In `shots.gd`, "as", "gone" and "warm" show any
+lamp.
+
+**Road signs.** A road sign is a `SignBoard`: one mesh with one shared material, however much is on it. Its face comes out of
+`textures/signs.png`, made from the drawings of the Federal Highway Administration; names, routes and numbers are set in
+the road's own alphabets, which are in the same picture. No road sign has a `Label3D` or another font: `looks` fails on
+one, and `looks-city` on a sign of any map that has no face. How the picture is made, and how to add a sign: [signs.md](signs.md).
 
 **Signal heads.** `Housings` says what the hardware of a signal looks like, from its number and the map alone, so nothing is
 saved. `years` is its age, within what goes with its lamps (`SignalSite.generation`); `paint` its color, one for all its
@@ -122,7 +128,7 @@ the left, where one-way signs stand. `SiteView.ped_at` is where each one is.
 the lattice before some of them included. The number has the hand's place in `digits` and comes from
 `SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module. The hand and the walking
 person come from the outlines in `WalkSymbols`, drawn after figure 4I-1 of the MUTCD, wherever the game shows them: the
-signs at the buttons are cut from them, and the faces read `textures/symbols.png`. After a change to an outline run
+hand on a button that takes a wave is cut from them, and the faces read `textures/symbols.png`. After a change to an outline run
 `godot --headless --path game -s res://scripts/signals/walk_symbols_bake.gd`; the test `looks` fails while the two differ.
 
 **Small parts.** What a kit has under a key with a `+` (bolts, bands, ears, elbows) is drawn near by only, and what it has
@@ -151,7 +157,7 @@ government's own; PROWAG is the Access Board's text of 2023, and ADA its 2010 st
 | A walk that rests | heard for 7 s, and again after a press | MUTCD 4K.03 |
 | Loudness | up to 5 dBA over the street | MUTCD 4K.03, PROWAG R308.4 |
 | Lamp | from the press until the walk | MUTCD 4I.05 |
-| Sign | R10-3, 9 by 12 in, or R10-3e, 9 by 15 in, which explains a head with a countdown; its arrow the way across | MUTCD 2B.58 |
+| Sign | R10-3a, 9 by 15 in, or R10-3, 9 by 12, at older signals; R10-3e, 9 by 15, at the others, which explains a head with a countdown; finger and arrow the way across | MUTCD 2B.58 |
 
 Where the game departs from them:
 
@@ -161,10 +167,8 @@ Where the game departs from them:
 - **In flash they are silent**, as MUTCD 4K.04 has it. PROWAG R307.8.4 wants the tick to go on and a spoken message instead.
 - **Loudness** follows day and night and does not listen to the street.
 - **No long press.** There is no extra time to cross and no beacon from the far side (MUTCD 4K.05), so there is no R10-32P sign.
-- **A wave** works like a press. Its sign has the layout of an R10-3 with words of its own, as such buttons are sold with,
-  because the federal signs have none for a wave.
-- **The cast plaque** of the oldest signals is older than the signs of today and says things in its own words. A real one has
-  no arrow. This one has, because each button has to show whose it is (MUTCD 4I.05).
+- **A wave** works like a press. Its sign is the usual one, because the federal signs have none for a wave; the hand and the
+  waves are on the button itself.
 - **Not everywhere.** PROWAG asks for one that speaks wherever a signal is new or rebuilt. Here some new ones still have a
   plain button, so that there is something left to put in.
 
@@ -238,7 +242,7 @@ must stand off more than that.
 **What things are made of.** Paint is no metal: painted steel has 0 metal and a roughness of 0.5 to 0.6, bare zinc about half
 metal, chrome and stainless steel nearly all. Shine belongs to glass, water, glazed china and polished metal. Whatever stands in
 the map many times over is one surface in `flat.gdshader`, and the roughness of a corner also says what it is made of: `made` in
-`tools/world/mesh.mjs` gives a color its material (zinc, wood, shingles). Signs and road paint shine back only at whoever sits
+`tools/world/mesh.mjs` gives a color its material (zinc, wood, shingles). Signs, road paint and the bands of cones and drums shine back only at whoever sits
 behind the lamp (`sheeting.gdshaderinc`), and never more than lets one read them, however many lamps are on them; nothing of them glows by
 itself. All headlights come from `Headlamps.lit`. `tools/polish_views.json` has the pictures for it.
 
