@@ -176,6 +176,7 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - TEST has the lights flash for 30 seconds at any hour. Watch it at every end you worked on.
 - The panel and the lights are low enough for the ladder. No bucket truck, no cones.
 - Some STOP signs have a light of the same kind, on top or in the border. Its box is up by the panel, so you need the ladder for that too. It has no schedule and flashes day and night. If the post got knocked round, turn it back from the ground.
+- The posts of a crossing with flashing lights are the same again, with a push button and a radio between them. A press at one sets off all of them. If only one post flashes, look at the switch. If all of them flash all the time, a button is stuck. If each side only flashes for its own button, one radio is on the wrong channel. The right channel is on the work order. When you're done, press the button and look at every post.
 - A power outage doesn't touch them."""],
 	["Flashing lights over stop signs", """Some crossings with STOP signs have red or yellow lights flashing overhead. The signs are what counts. The lights only help people see them sooner, so a broken one never changes who has to stop.
 - They blink about once a second. The plug-in flasher in the box on the pole does that. It has two circuits that take turns.

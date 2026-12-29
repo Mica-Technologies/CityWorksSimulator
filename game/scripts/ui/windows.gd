@@ -793,8 +793,12 @@ func _calls(v: VBoxContainer) -> void:
 		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(learn)
 		var grid := HFlowContainer.new()
-		for k: String in Jobs.kinds().merged(Roadside.all("KINDS", true)):
-			grid.add_child(_button(Jobs.cause(k), func() -> void:
+		var all := Jobs.kinds().merged(Roadside.all("KINDS", true))
+		var causes := Roadside.all("CAUSES")
+		for k: String in all:
+			# A checkup has no cause, so its button says what it is.
+			var plain: bool = Roadside.of_kind(k) != null and not causes.has(k)
+			grid.add_child(_button(all[k][0] if plain else Jobs.cause(k), func() -> void:
 				game.practise(k)
 				show_("tablet")))
 		b.add_child(grid)

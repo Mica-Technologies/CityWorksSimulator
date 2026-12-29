@@ -164,6 +164,7 @@ jobs.push(['bike-flow', ['res://scenes/bike_flow_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
 jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
+jobs.push(['police-track', ['res://scenes/police_test.tscn', '--', '--test', '--track=300']]);
 jobs.push(['sounds', ['res://scenes/sounds_test.tscn', '--', '--test']]);
 jobs.push(['sirens', ['res://scenes/siren_test.tscn', '--', '--test']]);
 jobs.push(['skids', ['res://scenes/skid_test.tscn', '--', '--test']]);
@@ -185,6 +186,7 @@ jobs.push(['walk-signal-flasher', ['--fixed-fps', '30', '--', '--auto=walk_flash
 jobs.push(['walk-signal-hybrid', ['--fixed-fps', '30', '--', '--auto=walk_hybrid']]);
 jobs.push(['walk-signal-school', ['--fixed-fps', '30', '--', '--auto=walk_school']]);
 jobs.push(['walk-signal-stop', ['--fixed-fps', '30', '--', '--auto=walk_stop']]);
+jobs.push(['walk-signal-crossing', ['--fixed-fps', '30', '--', '--auto=walk_crossing']]);
 jobs.push(['signal-pole-far', ['--fixed-fps', '30', '--', '--auto=pole_far']]);
 for (const p of ['heads', 'buttons']) jobs.push(['walk-' + p, ['--fixed-fps', '30', '--', '--auto=walk_' + p]]);
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.

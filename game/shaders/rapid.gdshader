@@ -7,6 +7,8 @@ render_mode shadows_disabled;
 uniform float on = 0.0;
 // For whoever has asked for less flashing they glow.
 uniform bool calm = false;
+// The right one of the two has failed.
+uniform bool half = false;
 varying flat vec2 which;
 
 void vertex() {
@@ -18,7 +20,7 @@ void fragment() {
 	int slot = int(t);
 	// Sixteen parts of 50 ms: lit in the even ones up to the eleventh, the first four of these by turns.
 	bool lit = slot < 12 && slot % 2 == 0 && (slot >= 8 || (slot / 2) % 2 == int(which.x + 0.5));
-	float glow = on * (calm ? 0.30 : (lit ? 1.0 : 0.0));
+	float glow = (half && which.x > 0.5 ? 0.0 : on) * (calm ? 0.30 : (lit ? 1.0 : 0.0));
 	// Rows of small light-emitting diodes under a clear cover: eight by three.
 	vec2 n = which.y > 0.5 ? vec2(1.0) : vec2(8.0, 3.0);
 	vec2 g = fract(UV * n) - 0.5;

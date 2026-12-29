@@ -70,6 +70,7 @@ static func build(root: Node3D, spec: Dictionary) -> ShaderMaterial:
 	if (spec.heads as Array).is_empty() and not spec.has("bar"):
 		return null
 	var glass := MeshInstance3D.new()
+	glass.name = "Glass"
 	glass.mesh = lens.commit()
 	glass.material_override = spec.rapid if spec.has("bar") else Hardware.lenses_of()
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -78,10 +79,15 @@ static func build(root: Node3D, spec: Dictionary) -> ShaderMaterial:
 	return glass.material_override
 
 
-## The box and the panel are the same on every post of a kind, and each can change by itself: [mesh, where], the box first.
+## The box and the panel are the same on every post of a kind, and each can change by itself: [mesh, where], the box first and
+## the panel last. Between them is the bar, if it has one.
 static func parts(spec: Dictionary) -> Array:
 	var thick := POLE if not spec.get("slim", false) else THIN if spec.has("neck") else SLIM
-	return [[case_of(false, coat(spec)), box_frame(spec)], [shared("panel %s" % thick, _panel.bind(size_of(spec), thick)), panel_at(spec, 0.0)]]
+	var out := [[case_of(false, coat(spec)), box_frame(spec)]]
+	if spec.has("bar"):
+		var both: bool = spec.get("both", false)
+		out.append([shared("bar %s" % both, _bar_box.bind(both)), Transform3D(Basis.IDENTITY, Vector3(0, spec.bar, 0))])
+	return out + [[shared("panel %s" % thick, _panel.bind(size_of(spec), thick)), panel_at(spec, 0.0)]]
 
 
 ## All of a post in one mesh, as it is for everybody who only drives by: one draw for each material, and no more.
@@ -181,7 +187,7 @@ static func _foot(kit: Dictionary, high: float, paint: String) -> void:
 	Hardware.tube(kit, paint, [Vector3(0, 0.3, 0), Vector3(0, high, 0), Vector3(0, high + 0.012, 0)], [POLE, POLE, 0.03], 14)
 
 
-## The material of all lamps of one crossing: they flash together, and the pattern is in its shader.
+## The material of the lamps of one post. Those of a crossing flash together, as all of them read the same clock in the shader.
 static func rapid() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/rapid.gdshader")
@@ -193,17 +199,24 @@ static func rapid() -> ShaderMaterial:
 static func _bars(kit: Dictionary, lens: SurfaceTool, spec: Dictionary) -> void:
 	for face: float in ([-1.0, 1.0] if spec.get("both", false) else [-1.0]):
 		var b := Transform3D(Basis.IDENTITY if face < 0.0 else Basis(Vector3.UP, PI), Vector3(0, spec.bar, 0))
-		Hardware.box(kit, "paint_black", b * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.092)), Vector3(BAR.x, BAR.y, 0.026))
 		for s: float in [-1.0, 1.0]:
-			# A thin frame round each lamp.
-			var c := Vector3(s * BAR_OUT, 0, -0.120)
-			for y: float in [-1.0, 1.0]:
-				Hardware.box(kit, "paint_black+", b * Transform3D(Basis.IDENTITY, c + Vector3(0, y * (BAR_LAMP.y + 0.006), 0)), Vector3(BAR_LAMP.x + 0.010, 0.005, 0.006))
-				Hardware.box(kit, "paint_black+", b * Transform3D(Basis.IDENTITY, c + Vector3(y * (BAR_LAMP.x + 0.006), 0, 0)), Vector3(0.005, BAR_LAMP.y, 0.006))
 			_lamp(lens, b * Transform3D(Basis.IDENTITY, Vector3(s * BAR_OUT, 0, -0.1185)), BAR_LAMP, 0.0 if s > 0.0 else 1.0, 0.0)
 			_lamp(lens, b * Transform3D(Basis(Vector3.UP, -s * PI / 2.0), Vector3(s * (BAR.x + 0.0008), 0, -0.092)), Vector2(0.013, 0.020), 0.0 if s > 0.0 else 1.0, 1.0)
 	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, spec.bar, 0)), Vector3(0.020, 0.020, 0.068))
 	Hardware.band(kit, "galv", spec.bar, POLE)
+
+
+## Its housing, round the middle of the bar.
+static func _bar_box(kit: Dictionary, both: bool) -> void:
+	for face: float in ([-1.0, 1.0] if both else [-1.0]):
+		var b := Basis.IDENTITY if face < 0.0 else Basis(Vector3.UP, PI)
+		Hardware.box(kit, "paint_black", Transform3D(b, b * Vector3(0, 0, -0.092)), Vector3(BAR.x, BAR.y, 0.026))
+		for s: float in [-1.0, 1.0]:
+			# A thin frame round each lamp.
+			var c := Vector3(s * BAR_OUT, 0, -0.120)
+			for y: float in [-1.0, 1.0]:
+				Hardware.box(kit, "paint_black+", Transform3D(b, b * (c + Vector3(0, y * (BAR_LAMP.y + 0.006), 0))), Vector3(BAR_LAMP.x + 0.010, 0.005, 0.006))
+				Hardware.box(kit, "paint_black+", Transform3D(b, b * (c + Vector3(y * (BAR_LAMP.x + 0.006), 0, 0))), Vector3(0.005, BAR_LAMP.y, 0.006))
 
 
 ## One lamp, flat, looking to its own -Z. COLOR.r: whether it is the right one of the two, as a driver sees them. COLOR.g: a small one.

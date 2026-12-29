@@ -16,9 +16,9 @@ const LIT := 0.5
 const TEST := 30.0                # seconds that the TEST key has it flash
 
 ## Its parts, as Kit.PARTS has them.
-const NAMES := {"battery": "solar_battery", "unit": "solar_unit", "panel": "solar_panel"}
-const SPOILS := {"battery": ["flat", "worn"], "unit": ["dead", "stuck"], "panel": ["cracked"]}
-const OWN := ["battery", "unit", "panel", "dirt", "turned", "twist", "lamps", "mode"]
+const NAMES := {"battery": "solar_battery", "unit": "solar_unit", "panel": "solar_panel", "button": "push_button", "bar": "rapid_bar"}
+const SPOILS := {"battery": ["flat", "worn"], "unit": ["dead", "stuck"], "panel": ["cracked"], "button": ["dead", "stuck"], "bar": ["half"]}
+const OWN := ["battery", "unit", "panel", "dirt", "turned", "twist", "lamps", "mode", "button", "bar"]
 
 var spec: Dictionary
 var wanted := false
@@ -27,7 +27,7 @@ var box: SolarBox                 # while somebody is near
 var clock := 0.0                  # the time of day it was last shown at, in seconds
 ## What differs from how it was put up, and nothing else. Of the kit's own: `battery`, `unit` and `panel` {in, bad}, `dirt` on the
 ## panel from 0 to 1, `turned` the panel away from the south, `twist` all of the post round its foot, `lamps` {which: "dead", "few" or "out"}, `mode` "ON" or "OFF" where the
-## switch isn't on AUTO, and `door`. Its owner may keep more in it, as what is wrong with the schedule.
+## switch isn't on AUTO, and `door`. At a crossing also `button` and `bar` {in, bad}. Its owner may keep more in it, as what is wrong with the schedule.
 var state := {}
 ## The pages on the controller's screen that belong to the owner, before the kit's own: [name, lines, what SET does, its hint].
 var pages: Array = []
@@ -58,6 +58,11 @@ func setup(s: Dictionary) -> void:
 	_kinds()
 	if _mat and not s.has("bar"):
 		_mat.set_shader_parameter("lit", _lit)
+
+
+## The wires in its box that go to a light.
+func wires() -> int:
+	return 2 if spec.has("bar") else lamps()
 
 
 ## How many lamps go by themselves. The LEDs of a border all go as one does.
@@ -176,6 +181,11 @@ static func tidy(s: Dictionary) -> Dictionary:
 
 ## Whether that can be one of the kit's own entries: it may come from another computer or out of a file.
 func fits(k: Variant, v: Variant) -> bool:
+	return may(k, v, lamps(), spec.has("bar"))
+
+
+## The same without a post, for one with so many lamps that go by themselves, or with a `bar`.
+static func may(k: Variant, v: Variant, n: int, bar: bool) -> bool:
 	if not k is String:
 		return false
 	match k:
@@ -183,9 +193,9 @@ func fits(k: Variant, v: Variant) -> bool:
 		"mode": return v is String and v in ["ON", "OFF"]
 		"dirt": return Fit.num(v, 0.0, 1.0)
 		"turned", "twist": return Fit.num(v, -PI, PI)
-		"lamps": return v is Dictionary and v.keys().all(func(i: Variant) -> bool: return Fit.whole(i, 0, lamps() - 1)) and v.values().all(func(w: Variant) -> bool: return w is String and w in ["dead", "few", "out"])
-		"battery", "unit", "panel":
-			return v is Dictionary and v.size() == 2 and v.get("in") is bool and v.get("bad") is Dictionary and v.bad.keys().all(func(b: Variant) -> bool: return b is String and b in SPOILS[k] and v.bad[b] is bool)
+		"lamps": return v is Dictionary and v.keys().all(func(i: Variant) -> bool: return Fit.whole(i, 0, n - 1)) and v.values().all(func(w: Variant) -> bool: return w is String and w in ["dead", "few", "out"])
+		"battery", "unit", "panel", "button", "bar":
+			return (bar or k not in ["button", "bar"]) and v is Dictionary and v.size() == 2 and v.get("in") is bool and v.get("bad") is Dictionary and v.bad.keys().all(func(b: Variant) -> bool: return b is String and b in SPOILS[k] and v.bad[b] is bool)
 	return false
 
 
@@ -212,7 +222,7 @@ func _come_apart() -> bool:
 	if yes == has_node("Panel"):
 		return yes
 	if not yes:
-		for k: String in ["Case", "Panel"]:
+		for k: String in ["Case", "Panel", "Bar"]:
 			if has_node(k):
 				get_node(k).free()
 		_dust = null
@@ -227,6 +237,10 @@ func _come_apart() -> bool:
 	panel.name = "Panel"
 	add_child(panel)
 	SolarKit.show_(panel, parts[-1][0], SolarKit.REACH)
+	if spec.has("bar"):
+		var bar := SolarKit.show_(self, parts[1][0], SolarKit.REACH)
+		bar.name = "Bar"
+		bar.transform = parts[1][1]
 	return yes
 
 
@@ -243,6 +257,13 @@ func follow() -> void:
 		panel.visible = item("panel").in
 		_crack = _over(_crack, item("panel").bad.has("cracked"), func() -> Mesh: return SolarKit.shared("cracks", SolarKit._cracks))
 		_dust = _over(_dust, state.has("dirt"), SolarKit.dust)
+	if spec.has("bar"):
+		(get_node("Glass") as MeshInstance3D).visible = item("bar").in
+		if has_node("Bar"):
+			(get_node("Bar") as MeshInstance3D).visible = item("bar").in
+		_mat.set_shader_parameter("half", item("bar").bad.has("half"))
+		if has_node("Button"):
+			(get_node("Button") as Node3D).visible = item("button").in
 	if box:
 		box.follow()
 	shown.emit()
@@ -283,7 +304,7 @@ func show_(at: float) -> void:
 	var going := asked() and not held
 	if spec.has("bar"):
 		# The pattern is in the shader: here it is only on or off.
-		flashing = going or held
+		flashing = (going or held) and item("bar").in
 		if float(flashing) != _bar:
 			_bar = float(flashing)
 			_mat.set_shader_parameter("on", _bar)
