@@ -405,12 +405,28 @@ func pic(name_: String) -> void:
 
 
 func fast(seconds: float) -> void:
+	if game.jobs.active.get("site") is Beacon:
+		await frames(int(seconds * 30.0))
+		return
 	for i in int(seconds * 10.0):
 		game.signals.step()
 		game.jobs._ok_t += 0.1 if game.jobs.active.get("site") and game.jobs.active.site.cab.healthy() else -999.0
 		game.jobs._ok_t = maxf(0.0, game.jobs._ok_t)
 		if i % 40 == 0:
 			await get_tree().process_frame
+
+
+## The same at a flasher over STOP signs, for one of its own kinds.
+func _sent_to(kind: String, want: String) -> Variant:
+	if FlasherJobs.KINDS.has(kind):
+		var all: Array = game.main.beacons.list
+		if game.jobs.active.is_empty():
+			game.jobs.take(game.jobs.make(kind, all[int(GameState.args.get("flasher", 1)) % all.size()]))
+		var b: Beacon = game.jobs.active.site
+		await game.arrive(b, true)
+		print(kind, " at ", b.d.name)
+		return b
+	return await call_out(kind, want)
 
 
 func call_out(kind: String, want := "") -> SignalSite:
@@ -542,7 +558,7 @@ func _walk_5() -> void: await _walk(5)
 
 ## Does what the walk-through says, and nothing else, for every kind of call and both controllers.
 func _walk(n: int) -> void:
-	var kinds := Jobs.KINDS.keys()
+	var kinds := Jobs.KINDS.keys() + Jobs.ORDERS.keys()
 	for i in kinds.size():
 		if i % 6 != n or (GameState.args.has("only") and GameState.args.only != kinds[i]):
 			continue
@@ -635,6 +651,26 @@ func _west_look() -> void:
 	await WestLook.new(self).run()
 
 
+## Every kind of call to a flasher over STOP signs, by its walk-through, and the lesson about them.
+func _walk_flasher() -> void:
+	if game.main.beacons.list.is_empty():
+		print("no flasher on this map")
+		return
+	for kind: String in FlasherJobs.KINDS:
+		if not GameState.args.has("only") or GameState.args.only == kind:
+			await _follow(kind, "")
+			ok(game.main.beacons.list.all(func(b: Beacon) -> bool: return b.fine() and not b.state.has("door")), "%s: nothing is left wrong: %s" % [kind, game.main.beacons.changed()])
+	if not GameState.args.has("only"):
+		await game.lesson("flasher")
+		ok(game.coach.lesson == "flasher" and game.jobs.active.get("site") is Beacon, "the lesson about it is on")
+		await _follow("fl_solid", "")
+		game.practise("fl_dead")
+		var b: Beacon = game.jobs.active.site
+		ok(not b.fine(), "one to practice on is broken")
+		game.jobs.give_up()
+		ok(b.fine() and game.jobs.active.is_empty(), "giving up puts it right")
+
+
 ## The railroad lesson, started as a player starts it. On the way ENTER is pressed on something else of the PREEMPT page: a test
 ## call for a fire engine that stays on, or the RAIL TEST before there is anything to test. It is asked for once afterwards.
 func _walk_rail() -> void:
@@ -685,6 +721,93 @@ func _walk_left() -> void:
 		marked[0] = false
 		await _follow("ls_open", want)
 	between = Callable()
+
+
+## A new head of the wrong color, and then a wire on the wrong light: the walk-through has both put right.
+func _walk_swap() -> void:
+	for kind: String in HeadSwap.KINDS:
+		var did := {}
+		between = func(step: String) -> bool:
+			var s: SignalSite = game.jobs.active.site
+			var h: int = game.jobs.active.info.hurt.head
+			var st := game.coach.step
+			if step.begins_with("Get the new head") and not did.has("paint"):
+				did.paint = true
+				var want: Dictionary = st.act[3].duplicate()
+				want.body = "gray" if want.body != "gray" else "black"
+				# Asked for at the bins, on the page that a head has there.
+				game.windows.show_("bins")
+				ok(game.windows._ask_head(st.act[2]) and game.windows.open_ == "head", "the truck asks what kind of head")
+				game.windows._spec = want
+				game.windows.show_("head")
+				if GameState.args.has("pics"):
+					await pic("ask_%s" % kind)
+				for b: Button in game.windows.find_children("*", "Button", true, false):
+					if b.text == "Take it" and not b.is_queued_for_deletion():
+						b.pressed.emit()
+						break
+				game.windows.close()
+				ok(Kit.in_hand() == st.act[2] and Kit.carried[Kit.chosen].spec == want, "%s: it comes as it was asked for: %s" % [kind, Kit.carried])
+				# Up it goes, as if nobody had looked.
+				HeadSwap.unwire(s, h)
+				HeadSwap.lower(s, h)
+				HeadSwap.hang(s, h, HeadSwap.clean(Kit.draw(st.act[2]).spec, want.type))
+				GameState.remake.emit(s)
+				return true
+			if step.begins_with("Join the") and not did.has("wire"):
+				did.wire = true
+				HeadSwap.next_wire(s, h)
+			if step.begins_with("Pick the") and not did.has("crossed"):
+				did.crossed = true
+				await _obey({"act": ["hold", st.act[1]]})
+				return true
+			if step.begins_with("Take the") and "wire off again" in step:
+				did.off = true
+			if step.begins_with("Unbolt"):
+				did.down = true
+			return false
+		await _follow(kind, "")
+		ok(did.has("off") and did.has("down") and did.has("crossed"), "%s: it was wrong twice, and put right: %s" % [kind, did])
+	between = Callable()
+
+
+## New arrows in lanes that nobody drives in: they are called for from the controller, and it goes back to how it was.
+func _walk_quiet() -> void:
+	var did := {}
+	var was := []
+	between = func(step: String) -> bool:
+		var s: SignalSite = game.jobs.active.site
+		for d: Dictionary in s.ctl.detectors if was.is_empty() else []:
+			if int(d.phase) % 2:
+				was.append([d, d.delay])
+				d.delay = 1e6
+		if "on MIN RECALL" in step:
+			did.on = true
+		if "off MIN RECALL" in step:
+			did.off = true
+		return false
+	await _follow("relamp_all", "nema_p")
+	between = Callable()
+	for q: Array in was:
+		q[0].delay = q[1]
+	ok(did.has("on") and did.has("off"), "recall was needed, and came off again: %s" % did)
+	# A lane whose loop was given up on in an earlier call keeps its recall.
+	var deaf := [0]
+	between = func(_step: String) -> bool:
+		var s: SignalSite = game.jobs.active.site
+		if deaf[0] == 0:
+			for i: int in game.jobs.active.info.lamps:
+				var ph := Coach._phase_of(s, i)
+				for d: Dictionary in s.ctl.detectors:
+					if deaf[0] == 0 and int(d.phase) == ph and not s.ctl.prog.recall[ph]:
+						d.failed = true
+						d.open_loop = true
+						s.ctl.prog.recall[ph] = true
+						deaf[0] = ph
+		return false
+	await _follow("relamp", "nema_p")
+	between = Callable()
+	ok(deaf[0] > 0, "there was a lane with a broken loop: %d" % deaf[0])
 
 
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
@@ -951,12 +1074,12 @@ func _follow(kind: String, want: String) -> void:
 	Kit.reset()
 	game.truck.set_cones(false)
 	c.turn(true)
-	var s: SignalSite
+	var s: Variant
 	if kind.begins_with("inspect"):
 		s = await _to_inspect(kind.get_slice(":", 1), want)
 		kind = "inspect"
 	else:
-		s = await call_out(kind, want)
+		s = await _sent_to(kind, want)
 	await frames(3)
 	var was := ""
 	var same := 0
@@ -977,7 +1100,14 @@ func _follow(kind: String, want: String) -> void:
 		# Two seconds a turn. A street of a coordinated signal that just got its power back can wait into the second cycle.
 		if same > {"wait": 130, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
+			if s is Beacon:
+				print("      %s, points at %s, at %s" % [s.state, Usable.say(p.target.label) if p.target else "nothing", p.global_position])
+				break
 			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
+			for i: int in game.jobs.active.info.get("lamps", []):
+				if not game.jobs.active.info.get("seen", {}).has(i):
+					var l: Dictionary = s.lamps[i]
+					print("      never lit: %s of %s, calls %s, walks called %s, green %s" % [l, s.d.heads[l.head].type if l.head >= 0 else "a walk signal with button %s" % s.d.peds[-1 - l.head].get("button", false), s.ctl.call, s.ctl.ped_call, s.ctl.phase])
 			break
 		if st.act[0] == "report":
 			break
@@ -1002,6 +1132,11 @@ func _follow(kind: String, want: String) -> void:
 
 
 func _obey(st: Dictionary) -> void:
+	if st.act[0] == "drive" and game.jobs.active.get("site") is Beacon:
+		var b: Beacon = game.jobs.active.site
+		var way: Vector3 = b.lamps[b.state.lamps.keys()[0] if b.state.has("lamps") else 0].way
+		game.truck.put(b.at + Vector3(0, 0.2, 0) + way * -4.0, way)
+		return
 	var c := game.coach
 	var verb: String = st.act[0]
 	var id: String = st.act[1] if st.act.size() > 1 else ""
@@ -1015,7 +1150,7 @@ func _obey(st: Dictionary) -> void:
 		"key": game.signals.cabs[game.jobs.active.site.id].panel.key(id.get_slice("/", 1))
 		"fetch":
 			if st.act.size() > 2:
-				ok(Kit.load_up(st.act[2]), "takes a %s" % st.act[2])
+				ok(Kit.load_up(st.act[2], st.act[3] if st.act.size() > 3 else {}), "takes a %s" % st.act[2])
 			else:
 				Kit.put_back(0)
 		"cones":
@@ -1055,7 +1190,9 @@ func _obey(st: Dictionary) -> void:
 					if at.distance_to(cab) > 6.0:
 						break
 			else:
-				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[j.site.dead_lamps()[0]].head)
+				# An order has nothing that is dead before it begins: there it is the next bulb.
+				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
+				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else j.info.hurt.head if j.kind == "head" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
 				var q: Array = j.site.d.heads[hi].h
 				h = Vector3(q[0], 0, q[1])
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0
@@ -1076,7 +1213,7 @@ func _obey(st: Dictionary) -> void:
 						await fast(1)
 				"meter": await frames(3)
 				_: p.use()
-			if id in ["cab:door", "cab:police", "cab:bbs_door"]:
+			if id in ["cab:door", "cab:police", "cab:bbs_door", "fl:door"]:
 				# A door takes its time to swing, however many frames that is.
 				var swing := get_tree().create_timer(1.0)
 				await frames(60)
@@ -1109,11 +1246,11 @@ func _road_clear(at: Vector3) -> void:
 ## Stands somewhere a person could, and points at the place the ring is round.
 func _aim_at(id: String) -> Usable:
 	var c := game.coach
-	var s: SignalSite = game.jobs.active.site
+	var s: Variant = game.jobs.active.site
 	var in_cab := id.begins_with("cab:")
-	var key := id.trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
-	var box: Cabinet3D = game.signals.cabs[s.id]
-	var u: Usable = (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
+	var key := id.trim_prefix("fl:").trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
+	var box: Cabinet3D = game.signals.cabs.get(s.id)
+	var u: Usable = game.main.beacons.views[s.id].uses.get(key) if s is Beacon else (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
 	if u == null:
 		ok(false, "nothing called " + id)
 		return null
@@ -1123,6 +1260,10 @@ func _aim_at(id: String) -> Usable:
 		for q: Array in [[0.72, 0.0], [0.72, -0.35], [0.72, 0.35], [1.0, 0.9], [0.95, -0.9], [1.3, -1.4], [1.7, -0.9], [0.9, 1.4], [1.7, 0.9], [-1.9, 0.0], [0.1, 1.2], [0.1, -1.2]]:
 			stands.append(box.global_position - box.global_basis.z * (q[0] + box._l.d / 2000.0) + box.global_basis.x * q[1])
 	elif p.perch.is_empty():
+		if s is Beacon and not key.begins_with("head"):
+			var foot: Transform3D = game.main.beacons.views[s.id]._box_at()
+			for q: Array in [[1.1, 0.0], [1.0, 0.5], [1.0, -0.5], [1.4, 0.8], [1.4, -0.8], [0.9, 1.0], [0.9, -1.0]]:
+				stands.append(foot * Vector3(q[1], 0, -q[0]))
 		for r: float in ([6.0, 9.0, 13.0] if key.begins_with("head") else [1.1, 1.8, 2.6]):
 			for i in 12:
 				stands.append(at + Vector3(cos(i * TAU / 12.0) * r, 0, sin(i * TAU / 12.0) * r))
@@ -1164,7 +1305,7 @@ func _aim_at(id: String) -> Usable:
 	var ray := PhysicsRayQueryParameters3D.create(from, at + (at - from).normalized() * 0.3, 3 | Usable.LAYER, [p.get_rid()])
 	var hit := p.get_world_3d().direct_space_state.intersect_ray(ray)
 	var what: Variant = null if hit.is_empty() else (hit.collider.name + " " + (Usable.say(hit.collider.label) if hit.collider is Usable else "") + " of " + str(hit.collider.get_parent().name))
-	print("could not point at %s this time: %s, %.1f m from it, which is at %s in the cabinet" % [id, what, hit.position.distance_to(at) if hit else 0.0, box.to_local(at)])
+	print("could not point at %s this time: %s, %.1f m from it, which is at %s in the cabinet" % [id, what, hit.position.distance_to(at) if hit else 0.0, box.to_local(at) if box else at])
 	return null
 
 

@@ -123,4 +123,4 @@ static func pages(all: Array) -> Array:
 static func tell(kind: String) -> String:
 	if west() and TELLS.has(kind):
 		return TELLS[kind]
-	return say(Coach.TELLS.get(kind, ""))
+	return say(Coach.TELLS.get(kind, FlasherJobs.TELLS.get(kind, "")))

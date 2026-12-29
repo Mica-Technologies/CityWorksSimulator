@@ -48,7 +48,7 @@ func _ready() -> void:
 			jobs.take(jobs.make(kind, s))
 			_run(s, 2400)
 			var j := jobs.active
-			ok(_shows(kind, s), "%s shows at %s (%s %s)" % [kind, s.d.name, s.cab.fault, s.cab.mode])
+			ok(_shows(kind, s), "%s shows at %s (%s %s on %s)" % [kind, s.d.name, s.cab.fault, s.cab.mode, s.cab.fault_ch])
 			ok(not (jobs.mended(j) and s.dead_lamps().is_empty()), "%s is not done before it is mended" % kind)
 			_mend(kind, s, j)
 			if s.cab.m_state == Cabinet.M_FAULT:
@@ -70,6 +70,8 @@ func _ready() -> void:
 		_rail_tested(jobs, signals)
 		_relay_burns(jobs, signals)
 		_reports(jobs, signals)
+		_orders(jobs, signals)
+		_swaps(jobs, signals)
 		_left(jobs, signals)
 		_button_wires(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
@@ -496,6 +498,218 @@ func _counts(kind: String, s: SignalSite) -> bool:
 	return s.dead_lamps().size() == 1 and hand > 0 and (numbers == 0 if kind == "count_dark" else early > 5)
 
 
+## One lamp with a good part of it dark. It still lights in its turn, and the monitor has nothing to say about it.
+func _part_dark(s: SignalSite) -> bool:
+	var bad_ := s.dead_lamps()
+	if bad_.size() != 1 or s.lamps[bad_[0]].bad != "part" or not LampKind.dotted(LampKind.of(s, bad_[0])):
+		return false
+	var lit := 0
+	for k in 6000:
+		_drive(s, k)
+		s.tick()
+		lit += int(s.lit(bad_[0]))
+	return lit > 0 and s.cab.healthy() and LampKind.gone(s, bad_[0])[1] >= 11
+
+
+## The orders to change bulbs for LEDs: what goes on the truck, what counts as done, what the report says, and what is
+## left of it when somebody gives up halfway.
+func _orders(jobs: Jobs, signals: Signals) -> void:
+	for kind: String in Jobs.ORDERS:
+		var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))
+		ok(list.size() > 5, "%s suits %d signals" % [kind, list.size()])
+		var rows := list.map(func(q: SignalSite) -> Array:
+			var o := jobs.make(kind, q)
+			return [Jobs.count(Jobs.modules(q, Jobs.to_change(kind, q))), o.limit, roundi(o.pay)])
+		rows.sort()
+		print("%s, [modules, minutes, dollars]: %s to %s, mostly like %s" % [kind, rows[0], rows[-1], rows[rows.size() / 2]])
+		for i in 4:
+			var s: SignalSite = list[i * 7 % list.size()]
+			s.leds.clear()
+			# What the tests before this one broke here is mended first.
+			jobs.heal(s)
+			_run(s, 600)
+			Kit.reset()
+			var was := Kit.stock.duplicate()
+			jobs.active = {}
+			var j := jobs.make(kind, s)
+			jobs.take(j)
+			var lamps: Array = j.info.lamps
+			ok(_shows(kind, s) and not lamps.is_empty() and not jobs.mended(j) and jobs.choices() == [kind], "%s: %d bulbs to change at %s (healthy %s, wrong %s)" % [kind, lamps.size(), s.d.name, s.cab.healthy(), s.dead_lamps()])
+			ok(kind != "relamp" or lamps.all(func(k: int) -> bool: return s.lamps[k].head == s.lamps[lamps[0]].head), "%s is about one head" % kind)
+			var need := Jobs.modules(s, lamps)
+			for t: String in need:
+				ok(Kit.stock[t] >= need[t], "%s: %d of %s are on the truck, and it takes %d" % [kind, Kit.stock[t], t, need[t]])
+			var some := lamps.slice(0, lamps.size() / 2) if i == 0 else lamps
+			for k: int in some:
+				s.leds[k] = true
+				if s.lamps[k].head >= 0 or s.lamps[k].section == 0:
+					var t := s.part_of(k)
+					Kit.stock[t] -= 1
+					Kit.spent += Kit.PARTS[t][1]
+					jobs.active.deeds.append(["pulled", [t, "", {"bulb": true}]])
+					jobs.active.deeds.append(["fitted", [t, "", {"type": t, "new": true, "bad": {}}]])
+			if i == 0:
+				ok(not jobs.mended(j), "%s isn't done halfway" % kind)
+				jobs.give_up()
+				ok(some.all(func(k: int) -> bool: return s.leds.has(k)) and LampKind.bulbs(s).size() >= lamps.size() - some.size(), "%s: what was changed stays changed" % kind)
+			else:
+				s.awake = true
+				# With somebody waiting everywhere every light gets its turn.
+				for k in 6000:
+					if k % 50 == 0:
+						for q in s.ctl.detectors:
+							q.on = true
+						for pj in s.d.peds.size():
+							s.press_button(pj)
+					s.tick()
+					jobs._process(0.1)
+				ok(jobs.mended(j) and j.info.seen.size() == lamps.size(), "%s: %d of %d new lights were seen lit at %s: %s" % [kind, j.info.seen.size(), lamps.size(), s.d.name, lamps.map(func(k: int) -> String: return "%s %s %d" % [s.part_of(k), s.d.heads[s.lamps[k].head].type if s.lamps[k].head >= 0 else "walk", s.lamps[k].circuit])])
+				ok(not jobs.checks()[3][1], "the monitor has not been read yet")
+				jobs.active.deeds.append(["looked", "monitor"])
+				ok(jobs.checks()[3][1] and jobs.ready_to_close(), "%s can be closed: %s" % [kind, jobs.checks()])
+				jobs.practice = true
+				var r := jobs.close(kind)
+				jobs.practice = false
+				ok(is_zero_approx(r.parts), "%s: the shop pays for its modules, not you: %.0f" % [kind, r.parts])
+				ok(r.total >= 90 and not r.notes.any(func(q: Array) -> bool: return "for no reason" in q[1]), "%s: %d points, %s" % [kind, r.total, r.notes])
+			for t: String in need:
+				ok(int(Kit.stock[t]) == int(was[t]), "%s: %d of %s are left on the truck, and there were %d of your own" % [kind, Kit.stock[t], t, was[t]])
+			s.awake = false
+			s.leds.clear()
+	jobs.active = {}
+
+
+## The old head down and another one up, with no wire on it yet.
+func _swap(s: SignalSite, h: int, q: Dictionary) -> void:
+	HeadSwap.unwire(s, h)
+	HeadSwap.lower(s, h)
+	HeadSwap.hang(s, h, q)
+
+
+## A broken head of every sort and mount: what does not fit is refused, what is wrong is told, and the right one stays.
+func _swaps(jobs: Jobs, signals: Signals) -> void:
+	var sorts := {}
+	for s in signals.sites:
+		for h: int in HeadSwap.all("head", s) + HeadSwap.all("walk_head", s):
+			var r := HeadSwap.right(s, h)
+			sorts.get_or_add("%s %s" % [r.type, r.mount], [s, h])
+	ok(sorts.size() >= 8, "there are heads of %d sorts to change" % sorts.size())
+	for name_: String in sorts:
+		var s: SignalSite = sorts[name_][0]
+		var h: int = sorts[name_][1]
+		var kind := "head" if h >= 0 else "walk_head"
+		var on := HeadSwap.lamps(s, h)
+		var want := HeadSwap.right(s, h)
+		jobs.heal(s)
+		_run(s, 900)
+		ok(s.cab.healthy(), "%s: %s is healthy before: %s" % [name_, s.d.name, s.cab.fault])
+		Kit.reset()
+		var j := jobs.make(kind, s)
+		j.info.hurt = {"head": h, "what": "tilt", "part": 0}
+		jobs.active = {}
+		jobs.take(j)
+		ok(s.broken.has(h) and not jobs.mended(j), "%s: it is broken" % name_)
+		ok(HeadSwap.live(s, h), "%s: its wires are live" % name_)
+		for ch in HeadSwap.channels(s, h):
+			s.cab.lifted[ch] = true
+		ok(not HeadSwap.live(s, h), "%s: and dead once they are lifted in the cabinet" % name_)
+		s.cab.lifted.clear()
+		HeadSwap.unwire(s, h)
+		HeadSwap.lower(s, h)
+		ok(HeadSwap.gone(s, h) and on.all(func(i: int) -> bool: return not s.lit(i)), "%s: with the old one down nothing is lit" % name_)
+		for t: String in HeadSwap.LENSES:
+			var q := want.merged({"type": t}, true)
+			var same: bool = (t == "ped") == (h < 0) and (h < 0 or SignalSite.sections(t).size() == SignalSite.sections(want.type).size())
+			ok((HeadSwap.refuses(s, h, q) == "") == same, "%s: %s %s" % [name_, t, "goes on" if same else "is refused"])
+		if h >= 0:
+			for m: String in HeadSwap.MOUNTS:
+				ok((HeadSwap.refuses(s, h, want.merged({"mount": m}, true)) == "") == (m == want.mount), "%s: a bracket for %s" % [name_, m])
+		# The wrong paint, with two of its wires crossed.
+		HeadSwap.hang(s, h, want.merged({"body": "gray" if want.body != "gray" else "black"}, true))
+		ok(HeadSwap.misfit(s, h) and not jobs.mended(j), "%s: another paint is not the right one" % name_)
+		_swap(s, h, want)
+		ok(not HeadSwap.misfit(s, h) and on.all(func(i: int) -> bool: return not s.lit(i) and s.leds.has(i)), "%s: the right one is dark until it has wires" % name_)
+		HeadSwap.next_wire(s, h)
+		for k in on.size():
+			HeadSwap.join(s, h, k)
+		HeadSwap.aim(s, h)
+		ok(s.fresh[h].wires.size() == on.size() and s.dead_lamps().is_empty() and not jobs.mended(j), "%s: with crossed wires it isn't done" % name_)
+		var wrong := 0
+		var over := 0
+		for i in 3000:
+			_drive(s, i)
+			s.tick()
+			over += int(s.lit(on[0]) != (s.cab.lamp[s.lamps[on[0]].circuit] == 1))
+			wrong += int(s.lit(on[0]) != (s.cab.lamp[s.lamps[on[1]].circuit] == 1))
+		ok(over > 0 and wrong == 0 and s.cab.healthy(), "%s: the first light shows what the second should, and the cabinet notices nothing: %d %d %s %s at %s" % [name_, over, wrong, s.cab.fault, s.cab.fault_ch, s.d.name])
+		ok(jobs.checks().any(func(q: Array) -> bool: return "wire" in q[0] and not q[1]), "%s: the list says so" % name_)
+		# As another player gets it.
+		var st: Dictionary = bytes_to_var(var_to_bytes(Share.site(s)))
+		var twin := SignalSite.new(s.d, 36000.0)
+		Fit.why = ""
+		ok(Fit.site(twin, st), "%s: it is let in: %s" % [name_, Fit.why])
+		ok(Share.into_site(twin, st) and twin.fresh == s.fresh and twin.lit(on[0]) == s.lit(on[0]), "%s: and is the same there" % name_)
+		# What is made like it and cannot be is let in by nobody.
+		for bad: Array in [["fresh", 150, {}], ["fresh", -150, {}], ["fresh", h, {"type": "x"}], ["fresh", h, {"type": "ped" if h >= 0 else "ball3"}], ["fresh", h, {"body": "x"}], ["fresh", h, {"plate": "x"}], ["fresh", h, {"off": 9.0}],
+				["fresh", h, {"wires": [0]}], ["fresh", h, {"wires": range(on.size()).map(func(_k: int) -> int: return 4 if on.size() < 5 else -2)}],
+				["broken", 150, {}], ["broken", h, {"what": "x"}], ["broken", h, {"part": 4 if on.size() < 5 else -1}], ["broken", h, {"stage": 5}]]:
+			var odd: Dictionary = bytes_to_var(var_to_bytes(st))
+			var whole: Dictionary = s.fresh[h] if bad[0] == "fresh" else {"what": "tilt", "part": 0, "stage": 0}
+			odd.site.fresh = {}
+			odd.site.broken = {}
+			odd.site[bad[0]] = {bad[1]: whole.merged(bad[2], true)}
+			var other := SignalSite.new(s.d, 36000.0)
+			Share.into_site(other, odd)
+			ok(other.fresh.is_empty() and other.broken.is_empty(), "%s: %s is passed over: %s %s" % [name_, bad, other.fresh, other.broken])
+		for k in on.size():
+			HeadSwap.take_off(s, h, k)
+		HeadSwap.pick = 0
+		for k in on.size():
+			HeadSwap.join(s, h, k)
+		ok(s.fresh[h].wires.is_empty() and jobs.mended(j) and on.all(func(i: int) -> bool: return HeadSwap.circuit(s, i) == s.lamps[i].circuit), "%s: every wire on its own light" % name_)
+		jobs.active.deeds.append(["pulled", ["head_ball", "", {"broken": true}]])
+		jobs.active.deeds.append(["fitted", ["head_ball", "", {"type": "head_ball", "new": true, "bad": {}}]])
+		s.awake = true
+		for k in 6000:
+			if k % 50 == 0:
+				for q in s.ctl.detectors:
+					q.on = true
+				for pj in s.d.peds.size():
+					s.press_button(pj)
+			s.tick()
+			jobs._process(0.1)
+		ok(j.info.seen.size() == on.size(), "%s: %d of %d lights were seen lit" % [name_, j.info.seen.size(), on.size()])
+		jobs.active.deeds.append(["looked", "monitor"])
+		ok(jobs.ready_to_close(), "%s can be closed: %s" % [name_, jobs.checks()])
+		ok(kind in jobs.choices(), "%s: the report has it" % name_)
+		jobs.practice = true
+		var done := jobs.close(kind)
+		jobs.practice = false
+		ok(done.total >= 90, "%s: %d points, %s" % [name_, done.total, done.notes])
+		s.awake = false
+		# It stays, in a career as well.
+		jobs.heal(s)
+		ok(HeadSwap.done(s) == [h] and s.broken.is_empty(), "%s: the new one stays" % name_)
+		var back := SignalSite.new(s.d, 36000.0)
+		HeadSwap.put_up(back, JSON.parse_string(JSON.stringify(HeadSwap.done(s))))
+		ok(back.fresh == s.fresh, "%s: also after a save" % name_)
+		HeadSwap.put_up(back, [999, -999, "x", null])
+		ok(back.fresh.is_empty(), "and a save with nonsense in it puts up nothing")
+		# Given up halfway, somebody else sees to it.
+		jobs.take(jobs.make(kind, s))
+		_swap(s, h, want.merged({"body": "gray"}, true))
+		jobs.give_up()
+		ok(s.broken.is_empty() and HeadSwap.wrong(s, h).is_empty() and s.dead_lamps().is_empty(), "%s: given up, and all is well again" % name_)
+		s.fresh.clear()
+		s.leds.clear()
+	for junk: Variant in [null, 5, {}, {"head": 900, "what": "tilt", "part": 0}, {"head": -900, "what": "tilt", "part": 0}, {"head": 0, "what": "nothing", "part": 0}, {"head": 0, "what": "visor", "part": 99}]:
+		for kind: String in HeadSwap.KINDS:
+			var s: SignalSite = sorts.values()[0][0]
+			var v := HeadSwap.sane(kind, s, junk, jobs._rng)
+			ok(HeadSwap.there(s, v.head) and v.part < HeadSwap.lamps(s, v.head).size() and (v.head >= 0) == (kind == "head"), "%s: %s comes out as something that can be" % [kind, junk])
+	jobs.active = {}
+
+
 ## What the caller complains of must be there to see.
 func _shows(kind: String, s: SignalSite) -> bool:
 	match kind:
@@ -504,6 +718,8 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
+		"relamp", "relamp_all": return s.cab.healthy() and s.dead_lamps().is_empty() and not LampKind.bulbs(s).is_empty()
+		"led_part": return _part_dark(s)
 		"walk_half":
 			# One half of it dark, and the other half has to light still.
 			var i := s.dead_lamps()[0]
@@ -538,6 +754,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 			s.cab.sw.flash = false
 			return ran and told and not dark.is_empty() and (kind == "flasher" or dark.size() <= 2)
 		"turned": return not s.turned.is_empty()
+		"head", "walk_head": return s.broken.size() == 1 and s.cab.healthy()
 		"button_dead", "button_stuck", "button_wire": return not s.stuck_button.is_empty()
 		"clock": return absf(s.ctl.clock_error) > 3600.0
 		"evp_stuck": return s.ctl.pre > 0 or s.ctl.log.any(func(e: Variant) -> bool: return "PREEMPT" in str(e))
@@ -580,13 +797,25 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			c.breaker.main = true
 			_run(s, 3)
 			ok(not c.breaker.main, "MAIN will not hold on a burnt surge protector")
+			c.surge.in = false
+			ok(not Jobs._parts_in(c), "a new one has to go in where the burnt one came out")
+			c.surge.in = true
 			c.surge.bad = {}
 			c.breaker.main = true
-		"led", "walk_led", "walk_half", "count_dark", "count_wrong":
+		"led", "led_part", "walk_led", "walk_half", "count_dark", "count_wrong":
 			for i in s.dead_lamps():
 				s.lamps[i].bad = ""
+		"relamp", "relamp_all":
+			for i: int in j.info.lamps:
+				s.leds[i] = true
 		"flasher": c.flasher.bad = {}
 		"turned": s.turned.clear()
+		"head", "walk_head":
+			var h: int = j.info.hurt.head
+			_swap(s, h, HeadSwap.right(s, h))
+			for k in HeadSwap.lamps(s, h).size():
+				HeadSwap.join(s, h, k)
+			HeadSwap.aim(s, h)
 		"button_dead", "button_stuck", "button_wire": s.stuck_button.clear()
 		"clock":
 			_page(p, "clock")

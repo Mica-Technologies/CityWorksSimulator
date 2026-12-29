@@ -65,6 +65,13 @@ save from before a signal changed its kind.
 **Cabinets.** Four kinds: a large and a small NEMA cabinet, a 332 rack, and the tall rack of the Southwest. One set of parts
 serves all; a table says where each goes. Makers' names are invented.
 
+**School zones.** A post with a solar panel, a battery and one or two amber lights stands at each end of a school's street (`SchoolZones`).
+The post itself knows nothing of schools (`SolarKit`), so other lights that run on their own power can use it.
+`SchoolDays` works out weekends, holidays, early release and the bells from the number of the day alone, so all players have the same
+without a word between them, and both ends flash by the one clock. Traffic slows for what drivers see: a way through a zone is slow while its own
+beacon flashes, and at no other time. Drivers ease off well ahead of it. While children come and go, small groups of them walk and
+cross near the school. They count toward the most people there may be.
+
 **Equipment.** A map picks its set (`equipment`, see [maps.md](maps.md#signal-hardware-by-region)). `SignalGear` puts the words of
 the set in place where they are shown, so jobs, coach and guide are written once. A call that only one set can have is in
 `SignalGear.KINDS`; ask `Jobs.kinds()`, not `Jobs.KINDS`, for all there are on this map.
@@ -104,7 +111,10 @@ mirrors the sky softly in upright streaks on every setting) or painted, as `Cabi
 **Lamps.** `LampKind` says what each lamp is: a bulb, or an LED module with its LEDs in rings, in rows, a few strong ones or
 an even face. It follows from the signal's number and age and the map alone, so nothing of it is saved; only a lamp that has
 become an LED since is, in `SignalSite.leds`. The lamps of a signal are mostly alike, with replaced ones among them. The lens
-gets it as one number per lamp (`LampKind.pack`), with how its LEDs have failed. A bulb follows its wire (`Filament`): it heats
+gets it as one number per lamp (`LampKind.pack`), with how its LEDs have failed. A module with some of its LEDs out has `bad` "few" or
+"part" and still counts as lit, as the monitor measures voltage alone; `LampKind.first_to_go` picks which, so a small start found on an
+inspection and the call it becomes are the same lamp, and `Career._fade` shows it growing before that. `Jobs.ORDERS` are the orders to change bulbs for LEDs; the shop puts the
+modules on the truck and takes the rest back (`_hand_in`). A bulb follows its wire (`Filament`): it heats
 fast, cools faster at first and then slowly, and is redder when it isn't hot. `SiteView` works that out per frame only while a
 bulb near the camera changes; farther off, and on Low, it goes in tenths of a second. The lens has its own `light()`, which is
 the engine's formula plus what the mirror behind a bulb sends back of a low sun. In `shots.gd`, "as", "gone" and "warm" show any
@@ -230,6 +240,12 @@ short, or the module. The game's bad one runs out two fifths of the time to cros
 green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
 a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of
 both at once (RED FAIL on a pair), burned on its flash side the pair is dark only in flash, and pulled out it does both.
+
+**Trouble with a flasher over STOP signs** (`flasher_jobs.gd`). A technician can be sent to a `Beacon` as to a signal: `site` of a job in
+`Jobs` is either. `Beacon.state` holds what is not as it was hung and nothing else: the flasher unit, hangers that have been turned,
+lamps that failed (`dead`, `part`, `out`), those changed for LEDs, and the open door. What a lamp is and how its LEDs go is `LampKind`'s, as at a signal.
+On a wire each hanger swings by `Wind.swing`; under an arm none does. Only `Beacons.put` and `change` write it, everybody in the city shares it as the table `signal.flashers`, and it is
+saved with what else a technician left changed. A circuit can be dead or stuck on. Traffic never looks at any of it: the STOP signs decide.
 
 **A tired supply** (`supply.bad.tired`) sags while the signal runs and recovers in flash. The monitor trips under 20 V and lets
 go over 22 V, so it goes in and out of flash with nobody touching it, and only the monitor's stored faults and a patient meter
@@ -628,7 +644,8 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 
 **A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
-function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.
+function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job. One in a flasher over STOP
+signs goes in `flasher_jobs.gd` instead, with its steps, and `walk_flasher` plays it.
 
 ## Sources for buried lines, desert faults, wet hydrants, pressure zones and purple pipe
 

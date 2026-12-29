@@ -5,12 +5,15 @@
 import { check, checkLead, headAt, kinematic, CLUSTER, HOUSE } from './mutcd.mjs';
 import { leadFor } from './leads.mjs';
 import * as signs from './signs.mjs';
+import * as schools from './schools.mjs';
 import * as parking from './parking.mjs';
 import { width, centre } from './network.mjs';
 import { packOf } from './rules.mjs';
 import { Path } from './util.mjs';
 import { sight, post as pole, slab, round, girth, check as seen } from './sight.mjs';
 import * as names from './names.mjs';
+import { lettering } from './transit.mjs';
+import * as beacons from './beacons.mjs';
 import { prefabs } from './prefabs.mjs';
 import { styleOf } from './styles.mjs';
 
@@ -234,6 +237,58 @@ streetCa('a STOP sign at gates', 'must', 'CA 8B.04', (t) => { t.crossings[0].e =
 	expect('a crosswalk across a fast, wide, busy street', signs.check(t).filter((f) => f.rule.startsWith('CA')), 'should', 'CA 3C.02');
 }
 
+// ---------------------------------------------------------------- schools
+/** A school beside a street of 35 mph with the all-way stop as its crossing, as the build plans it. `mph` for the street. */
+const learned = (pack, mph = 35) => {
+	const t = town(), taken = [];
+	for (const e of t.net.edges) e.sec.mph = mph;
+	t.crossings = []; delete t.net.edges[0].rail;
+	const zones = [schools.zoneOf(t.net, pack, { id: 'school', name: 'Trial School', e: t.net.edges[0], a: 60, b: 130 })];
+	t.signs = signs.plan({ net: t.net, crossings: [], zones, roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) });
+	schools.paint({ zones, word: () => {}, words: t.words, pack });
+	return { ...t, zones, pack };
+};
+const MA = packOf('ma');
+const part = (t, role, code) => { const q = t.signs.find((k) => k.role === role && k.code.startsWith(code)); if (!q) throw new Error(`no ${code} at the ${role} of the test zone`); return q; };
+const takeOff = (t, role, code) => t.signs.splice(t.signs.indexOf(part(t, role, code)), 1);
+const school = (what, level, rule, change, pack = MA, mph = 35) => { const t = learned(pack, mph); change(t); expect(what, signs.check(t), level, rule); };
+const schoolCa = (what, level, rule, change, mph = 35) => school(what, level, rule, change, CA, mph);
+expect('a good school zone', signs.check(learned(MA)));
+expect('a good one in California', signs.check(learned(CA)));
+expect('and one in California where 25 is the limit anyway', signs.check(learned(CA, 25)));
+school('a school sign of 30 in', 'must', '7B.01', (t) => { const q = part(t, 'ahead', 'S1-1'); q.w *= 30 / 36; q.h *= 30 / 36; });
+school('small signs on a fast street of four lanes', 'should', '7B.01', (t) => { t.zones[0].big = true; });
+school('a lower limit that nothing says', 'must', '7B.05', (t) => takeOff(t, 'limit', 'S5-1'));
+school('a number that is not that of the zone', 'must', '7B.05', (t) => { part(t, 'limit', 'S5-1').text = '25'; });
+school('a zone that does not end', 'must', '7B.05', (t) => takeOff(t, 'end', 'S5-3'));
+school('a zone that nobody announces', 'must', '7B.05', (t) => takeOff(t, 'ahead', 'S1-1'));
+school('a school sign right before the lower limit', 'must', '7B.05', (t) => { const q = part(t, 'ahead', 'S1-1'); q.u = part(t, 'limit', 'S5-1').u - q.way * 30; });
+school('WHEN FLASHING, and no beacon', 'must', '7B.05', (t) => { t.zones[0].ways[0].begin.beacon = null; });
+school('a drop of 15 mph unannounced', 'should', '7B.05', (t) => takeOff(t, 'drop', 'S4-5'));
+school('25 ahead, and then 20', 'must', '7B.05', (t) => { part(t, 'drop', 'S4-5').text = '25'; });
+school('a zone that begins at the school', 'should', '7B.05', (t) => { const q = part(t, 'limit', 'S5-1'); q.u = q.way > 0 ? t.zones[0].lo - 20 : t.zones[0].hi + 20; });
+school('a zone that ends before the crossing', 'must', '7B.05', (t) => { const q = t.signs.find((k) => k.role === 'end' && k.way < 0 && k.code.startsWith('S5-3')); q.u = 40; });
+school('the limit that follows, wrong', 'must', '2B.21', (t) => { part(t, 'end', 'R2-1').text = '45'; });
+school('a red beacon', 'must', '4S.04', (t) => { t.zones[0].ways[0].begin.beacon.color = 'red'; });
+school('a beacon with 10 in lenses', 'must', '4S.01', (t) => { t.zones[0].ways[0].begin.beacon.lens = 0.254; });
+school('a beacon in its sign', 'must', '4S.01', (t) => { for (const h of t.zones[0].ways[0].begin.beacon.heads) h[1] = 3; });
+school('a beacon 4 in over its sign', 'should', '4S.01', (t) => { for (const h of t.zones[0].ways[0].begin.beacon.heads) h[1] -= 0.2; });
+school('a beacon 6 ft up', 'must', '4D.09', (t) => { t.zones[0].ways[0].begin.beacon.heads[0][1] = 2; });
+school('two beacons that flash at once', 'must', '4S.04', (t) => { t.zones[0].ways[0].begin.beacon.turns = false; });
+school('SCHOOL in yellow, outside California', 'must', '3B.20', (t) => { t.zones[0].ways[0].word.mat = 'paint_yellow'; });
+school('SCHOOL in letters of 5 ft', 'should', '3B.20', (t) => { t.zones[0].ways[0].word.tall = 5 * FT; });
+school('SCHOOL over two lanes in letters of 8 ft', 'should', '7C.02', (t) => { t.zones[0].ways[0].word.wide = 5; });
+schoolCa('WHEN FLASHING in California', 'must', 'CA 7B.05', (t) => { Object.assign(part(t, 'limit', 'R2-1'), { code: 'S5-1', text: '20' }); });
+schoolCa('a limit that does not say when', 'must', '7B.05', (t) => takeOff(t, 'limit', 'S4-2P'));
+schoolCa('a limit that does not say it is for a school', 'must', '7B.05', (t) => takeOff(t, 'limit', 'S4-3P'));
+schoolCa('a SCHOOL plaque alone', 'must', 'CA 7B.02', (t) => { takeOff(t, 'limit', 'R2-1'); });
+schoolCa('a school sign that does not say AHEAD', 'must', 'CA 7B.05', (t) => takeOff(t, 'ahead', 'W16-9P'));
+schoolCa('SCHOOL in white in California', 'must', 'CA 7C.02', (t) => { t.zones[0].ways[0].word.mat = 'paint_white'; });
+schoolCa('SCHOOL over two lanes in California', 'must', 'CA 7C.02', (t) => { t.zones[0].ways[0].word.wide = 5; });
+schoolCa('letters of 7 ft in California', 'must', 'CA 7C.02', (t) => { t.zones[0].ways[0].word.tall = 7 * FT; });
+schoolCa('a quiet street without its school sign', 'must', 'CA 7B.02', (t) => takeOff(t, 'school', 'S1-1'), 25);
+schoolCa('one whose sign has no plaque', 'must', 'CA 7B.02', (t) => takeOff(t, 'school', 'S4-3P'), 25);
+
 // The signs of streets with a median, on the test district's own streets.
 const { buildNetwork } = await import('./network.mjs');
 const { default: SW } = await import('./maps/southwest_test.mjs');
@@ -319,6 +374,59 @@ expect('two thin poles that hide it together', road('R1-1', pole('pole', [116, 5
 expect('a tree with its trunk before it', road('R1-1', round('tree_oak', [112, 5.2], 0.15, oak)).found, 'must', '2A.19');
 expect('a tree across the street', road('R1-1', round('tree_oak', [100, -7], 0.15, oak)).found);
 for (const [what, x, hides] of [['a pole 2 m before a sign that is watched', 116, true], ['one 25 m before it', 93, false]]) { n++; if (road('R1-1').v.hides(pole('pole', [x, 5.3], 0.15, 0.15)) !== hides) { bad++; console.log(`FAIL  ${what}: ${hides ? 'may' : 'may not'} stand there`); } }
+
+// The words on the pavement: each letter is whole but for its round ends, one stem is a quarter of its width, and a crossbar four times as thick,
+// or a driver who sees it from so low cannot read it.
+for (const word of ['SCHOOL', 'BUS', 'STOP', 'ONLY']) for (const way of [0, 1]) for (const [i, c] of [...word].entries()) {
+	const parts = []; lettering((e, a, b, l, r) => parts.push([a, b, l, r]))({ age: 0 }, 100, 0, way, c);
+	const at = (s) => parts.filter(([a, b]) => s > a && s < b).reduce((t, [, , l, r]) => t + r(s) - l(s), 0), all = Array.from({ length: 480 }, (_, k) => at(100 + (way ? -1 : 1) * (k + 0.5) * 0.005));
+	const lost = all.slice(8, -8).filter((w) => w < 0.09).length, thick = all.filter((w) => w > 0.24).length * 0.005, turned = parts.some(([a, b, l, r]) => b <= a || r((a + b) / 2) <= l((a + b) / 2));
+	n++; if (lost || turned || (/[SCHOLBPT]/.test(c) && thick < 0.25)) { bad++; console.log(`FAIL  the ${c} of ${word} (${i}), way ${way}: ${lost} gaps, bars of ${thick.toFixed(2)} m`); }
+}
+
+// ---------------------------------------------------------------- flashers over a STOP sign
+/** Two streets that cross, one of 35 mph that goes on and one that stops, with four heads under one hanger in the middle. */
+const flasher = (allway = false) => {
+	const legs = [['northbound', [0, -1]], ['eastbound', [1, 0]], ['southbound', [0, 1]], ['westbound', [-1, 0]]];
+	const approaches = legs.map(([bound, heading], leg) => ({ leg, bound, heading, stop: [-heading[0] * 8, 0, -heading[1] * 8], mph: 35, stops: allway || leg % 2 === 1, lanes: [{ o: 1.7 }] }));
+	return {
+		name: 'Test Street at Trial Avenue', rate: 55, lit: 0.5, approaches,
+		poles: [{ p: [-9, 0, -9] }, { p: [9, 0, 9] }],
+		hangers: [{ on: [0, 6.2, 0], drop: 0.7, faces: approaches.map((a) => ({ leg: a.leg, c: a.stops ? 'R' : 'Y', circuit: a.stops ? 1 : 0, size: 12 })) }],
+	};
+};
+const over = (what, level, rule, change, allway = false, ctx = {}) => { const b = flasher(allway); change(b); expect(what, beacons.check(b, ctx), level, rule); };
+expect('a good flasher over a street that stops', beacons.check(flasher()));
+expect('a good flasher over an all-way stop', beacons.check(flasher(true)));
+const face = (b, leg) => b.hangers[0].faces.find((f) => f.leg === leg);
+over('yellow at an all-way stop', 'must', '4S.02', (b) => { face(b, 0).c = 'Y'; }, true);
+over('yellow all round an all-way stop', 'must', '4S.02', (b) => { for (const f of b.hangers[0].faces) f.c = 'Y'; }, true);
+over('yellow toward a street that stops', 'must', '4S.02', (b) => { face(b, 1).c = 'Y'; });
+over('red toward a street that does not stop', 'must', '4S.02', (b) => { face(b, 0).c = 'R'; });
+over('red where the STOP sign is missing', 'must', '4S.02', () => {}, true, { stops: (leg) => leg !== 2 });
+over('yellow toward two streets that cross', 'must', '4S.02', (b) => { b.approaches[1].stops = false; face(b, 1).c = 'Y'; });
+over('an approach without a face', 'must', '4S.02', (b) => { b.hangers[0].faces.pop(); });
+over('green on a flasher', 'must', '4S.02', (b) => { face(b, 0).c = 'G'; });
+over('red and yellow toward one approach', 'must', '4S.02', (b) => { b.hangers[0].faces.push({ leg: 1, c: 'Y', circuit: 0, size: 12 }); });
+const second = (circuit, down = 0) => (b) => { const [x, y, z] = b.hangers[0].on; b.hangers.push({ on: [x, y - down, z - 1.6], drop: 0.7, faces: [{ leg: 1, c: 'R', circuit, size: 12 }] }); };
+over('two reds side by side in turn', 'must', '4S.02', second(0));
+over('two reds side by side together', null, null, second(1));
+over('two reds one over the other in turn', null, null, second(0, -0.7));
+over('a flasher at a signal', 'must', '4S.02', () => {}, false, { control: 'signal' });
+over('45 flashes a minute', 'must', '4S.01', (b) => { b.rate = 45; });
+over('65 flashes a minute', 'must', '4S.01', (b) => { b.rate = 65; });
+over('lit for a third of the time', 'must', '4S.01', (b) => { b.lit = 0.33; });
+over('lit for three quarters of it', 'must', '4S.01', (b) => { b.lit = 0.75; });
+over('lit for two thirds of it', null, null, (b) => { b.lit = 2 / 3; });
+over('a lens of 10 in', 'must', '4S.01', (b) => { face(b, 0).size = 10; });
+over('an 8 in lens on a street of 35 mph', null, null, (b) => { face(b, 0).size = 8; });
+over('an 8 in lens on a street of 45 mph', 'should', '4S.02', (b) => { b.approaches[0].mph = 45; face(b, 0).size = 8; });
+over('an 8 in lens 130 ft on', 'must', '4S.02', (b) => { b.approaches[0].stop[2] = 130 * FT; face(b, 0).size = 8; });
+over('heads 14 ft over the road', 'must', '4D.09', (b) => { b.hangers[0].on[1] = 14 * FT + 0.7 + beacons.HALF; });
+over('heads far too high', 'should', '4D.09', (b) => { b.hangers[0].on[1] = 9; for (const a of b.approaches) a.stop = [-a.heading[0] * 14, 0, -a.heading[1] * 14]; });
+over('a head far beside its lane', 'should', '4D.07', (b) => { for (const a of b.approaches) a.lanes = [{ o: 6 }]; });
+over('a head behind the stop line', 'must', '4S.02', (b) => { b.approaches[0].stop[2] = -1; });
+over('a pole in the road', 'must', '4S.02', () => {}, false, { paved: (p) => (p[0] < 0 ? 0.4 : -1) });
 
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

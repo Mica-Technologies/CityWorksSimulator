@@ -42,7 +42,7 @@ func tick(delta: float) -> void:
 	_line()
 	_rail()
 	_corner(delta)
-	var limit := lane.speed if lane else 13.4
+	var limit := traffic.limit(lane, s) if lane else 13.4
 	_fast = _fast + delta if bus.speed > limit * 1.12 + 0.9 else 0.0
 	if _fast > 3.0:
 		wrong.emit(6, "Drove faster than the limit")

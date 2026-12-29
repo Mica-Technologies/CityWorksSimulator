@@ -54,7 +54,7 @@ func _ready() -> void:
 	GameState.dressed.connect(func() -> void:
 		_dress()
 		# What is open is drawn again in its new colours. A result or a question keeps the old ones until it closes.
-		if open_ in ["tablet", "bins", "food", "shelf", "bag", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
+		if open_ in ["tablet", "bins", "head", "food", "shelf", "bag", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
 			show_.call_deferred(open_))
 
 
@@ -132,7 +132,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not esc or open_ == "wait":
 			return
 		show_("title")
-	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "food", "shelf", "bag", "paper", "panel", "detector"]):
+	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "head", "food", "shelf", "bag", "paper", "panel", "detector"]):
 		if open_ == "settings":
 			show_(_was)
 		else:
@@ -173,6 +173,7 @@ func show_(what: String) -> void:
 	match what:
 		"tablet": _tablet()
 		"bins": _bins()
+		"head": _new_head()
 		"bag": BikePage.fill(self, _panel("Supply bag", 980, 640))
 		"food": _food()
 		"shelf": game.shop_day.shelves(self)
@@ -406,7 +407,7 @@ func _parts(v: VBoxContainer) -> void:
 		var n := _words(Kit.PARTS[k][0], 18)
 		row.add_child(n)
 		row.add_child(UI.label("$%s" % Hud.money(Kit.PARTS[k][1]), 18, UI.MUTED))
-		var left := UI.label("%d of %d" % [Kit.stock[k], Kit.PARTS[k][2]], 18, UI.TEXT if Kit.stock[k] > 0 else UI.RED)
+		var left := UI.label("%d of %d" % [Kit.stock[k], maxi(Kit.PARTS[k][2], Kit.stock[k])], 18, UI.TEXT if Kit.stock[k] > 0 else UI.RED)
 		left.custom_minimum_size.x = 80
 		left.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(left)
@@ -510,6 +511,8 @@ func _order(row: HBoxContainer, k: String, from := "bins") -> void:
 	if from != "bins":
 		return
 	var take := _button("Take", func() -> void:
+		if _ask_head(k):
+			return
 		if not Kit.load_up(k):
 			GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 		show_("bins"))
@@ -710,10 +713,10 @@ func _calls(v: VBoxContainer) -> void:
 		for c: Array in jobs.checks():
 			b.add_child(UI.check(c[0], c[1]))
 		b.add_child(UI.label("Service report", 20, UI.TEXT, true))
-		b.add_child(_words("What was the cause?" if j.kind != "inspect" else "What did you find?", 17, UI.MUTED))
+		b.add_child(_words("What did you find?" if j.kind == "inspect" else ("What did you do?" if j.kind in Jobs.ORDERS else "What was the cause?"), 17, UI.MUTED))
 		if _choices.is_empty() or (jobs.active.kind if j.kind != "inspect" else "none") not in _choices:
 			_choices = jobs.choices()
-			_cause = ""
+			_cause = _choices[0] if _choices.size() == 1 else ""
 		var group := ButtonGroup.new()
 		for k: String in _choices:
 			var cb := Button.new()
@@ -772,11 +775,11 @@ func _calls(v: VBoxContainer) -> void:
 			go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			b.add_child(go)
 		b.add_child(UI.label("Practice an inspection", 20, UI.TEXT, true))
-		b.add_child(_words("A signal that seems to be running fine. One in five really is.", 17, UI.MUTED))
+		b.add_child(_words("A signal that seems to be running fine. Now and then one really is.", 17, UI.MUTED))
 		var ins := _button("Inspect a signal", func() -> void:
 			var near := game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("det_card", q) and q.d.coordinated and _far(q) < 1500.0)
 			var j := game.career.inspection(near[randi() % near.size()] if not near.is_empty() else game.signals.nearest(game.player.global_position))
-			j.info.flaw = ["", "weak", "dim", "drift", "det"][randi() % 5]
+			j.info.flaw = (["", "weak", "dim", "drift", "det"] + (["few"] if Jobs.suits("led_part", j.site) else [])).pick_random()
 			j.text = "Routine inspection."
 			jobs.take(j)
 			show_("tablet"))
@@ -788,14 +791,14 @@ func _calls(v: VBoxContainer) -> void:
 		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(learn)
 		var grid := HFlowContainer.new()
-		for k: String in Jobs.kinds():
+		for k: String in Jobs.all_kinds() if not game.main.beacons.list.is_empty() else Jobs.kinds():
 			grid.add_child(_button(Jobs.cause(k), func() -> void:
 				game.practise(k)
 				show_("tablet")))
 		b.add_child(grid)
 
 
-func _far(s: SignalSite) -> float:
+func _far(s: Variant) -> float:
 	var p := game.player.global_position
 	return Vector2(s.at.x - p.x, s.at.z - p.z).length()
 
@@ -895,7 +898,7 @@ func _map_page(v: VBoxContainer) -> void:
 	_map = StreetMap.new(game)
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_map)
-	var s: SignalSite = game.jobs.active.get("site")
+	var s: Variant = game.jobs.active.get("site")
 	if s:
 		_map.chosen = s
 		var a := game.player.global_position
@@ -907,7 +910,7 @@ func _map_page(v: VBoxContainer) -> void:
 	var what := _words("You're the round marker, the truck is the square one. Drag to move, scroll to zoom, click a signal.", 17, UI.MUTED)
 	row.add_child(what)
 	var go := _button("Drive there now", func() -> void:
-		var to := _map.chosen
+		var to: Variant = _map.chosen
 		close()
 		game.arrive(to, true))
 	go.visible = s != null
@@ -915,9 +918,12 @@ func _map_page(v: VBoxContainer) -> void:
 	row.add_child(_button(game.rescue.title(), func() -> void:
 		close()
 		game.rescue.go()))
-	_map.picked.connect(func(q: SignalSite) -> void:
-		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"]
-		go.visible = true)
+	_map.picked.connect(func(q: Variant) -> void:
+		go.visible = true
+		if q is Beacon:
+			what.text = "%s. Flashing light over the stop signs, %s away." % [q.d.name, Hud.distance(_far(q))]
+			return
+		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"])
 
 
 # ---------------------------------------------------------------- the truck's bins
@@ -950,6 +956,8 @@ func _bins() -> void:
 			continue
 		var take := _button("Take" if Kit.stock[k] > 0 else "Order", func() -> void:
 			if Kit.stock[k] > 0:
+				if _ask_head(k):
+					return
 				if not Kit.load_up(k):
 					GameState.toast.emit("Your hands are full. Put something back first.", "warn")
 			else:
@@ -972,6 +980,47 @@ func _bins() -> void:
 			Kit.put_back(i)
 			show_("bins")))
 		right.add_child(row)
+
+
+var _head := ""                     # the sort of signal head that is being asked for
+var _spec := {}                     # and how it is to be
+
+## A signal head comes in many kinds, so the truck asks which.
+func _ask_head(k: String) -> bool:
+	var type := HeadSwap.type_of(k)
+	if type == "":
+		return false
+	_head = k
+	_spec = HeadSwap.clean(_spec, type)
+	show_("head")
+	return true
+
+
+func _new_head() -> void:
+	var v := _panel(Kit.PARTS[_head][0], 760, 0)
+	v.add_child(_words("It has to look like the others at the signal and fit the bracket that's up there.", 17, UI.MUTED))
+	var job := game.jobs.active
+	if game.crew == null and not job.is_empty():
+		for d: Array in job.deeds:
+			if d[0] == "noted":
+				v.add_child(_words("You wrote down: %s." % d[1], 18))
+				break
+	for q: Array in [["Housing", "body", HeadSwap.PAINTS], ["Backplate", "plate", HeadSwap.PLATES], ["Bracket", "mount", HeadSwap.MOUNTS]]:
+		if _head == HeadSwap.PARTS.ped and q[1] != "body":
+			continue
+		v.add_child(UI.label(q[0], 20, UI.TEXT, true))
+		var names: Dictionary = q[2]
+		v.add_child(_tabs(names.values(), names[_spec[q[1]]], func(t: String) -> void:
+			_spec[q[1]] = names.find_key(t)
+			show_("head")))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	foot.add_child(_button("Take it", func() -> void:
+		if not Kit.load_up(_head, _spec):
+			GameState.toast.emit("Your hands are full. Put something back first.", "warn")
+		show_("bins")))
+	foot.add_child(_button("Back", func() -> void: show_("bins")))
+	v.add_child(foot)
 
 
 # ---------------------------------------------------------------- the papers in the door
@@ -1174,7 +1223,7 @@ func _trades() -> Dictionary:
 
 
 func _lessons_of(t: String) -> Dictionary:
-	return game.crews[t].lessons() if game.crews.has(t) else Coach.here(game.signals.sites)
+	return game.crews[t].lessons() if game.crews.has(t) else Coach.here(game.signals.sites, not game.main.beacons.list.is_empty())
 
 
 func _title() -> void:

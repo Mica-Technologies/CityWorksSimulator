@@ -19,11 +19,11 @@ const NOT_TESTED := ["card", "fl1"]
 ## What each fault is called when the bench finds it, by part and by what is wrong.
 const FAULTS := {
 	"controller": {"dead": "doesn't start", "screen": "screen stays blank"}, "monitor": {"dead": "doesn't start"},
-	"supply": {"dead": "no 24 volts", "low": "24 volts is low", "tired": "24 volts sags as it warms up"}, "flasher": {"1": "circuit 1 doesn't flash", "2": "circuit 2 doesn't flash"},
+	"supply": {"dead": "no 24 volts", "low": "24 volts is low", "tired": "24 volts sags as it warms up"}, "flasher": {"1": "circuit 1 doesn't flash", "2": "circuit 2 doesn't flash", "stuck1": "circuit 1 stays on", "stuck2": "circuit 2 stays on"},
 	"relay": {"normal": "no contact in normal", "flash": "no contact in flash", "weld": "contacts are welded"},
 	"contactor": {"open": "doesn't pull in"}, "surge": {"short": "burned through, trips the breaker", "dead": "used up"},
 	"detector_card": {"dead": "doesn't see the car", "stuck": "calls with no car"}, "evp_card": {"dead": "no answer to TEST"}, "bbs": {"dead": "31 volts, one battery is dead"}, "rail_relay": {"open": "doesn't close"},
-	"led": {"dead": "no light", "dim": "less than half the light", "nocount": "no numbers", "count": "countdown ends too soon"},
+	"led": {"dead": "no light", "dim": "less than half the light", "few": "some of its LEDs are out", "part": "a good part of it stays dark", "nocount": "no numbers", "count": "countdown ends too soon"},
 }
 
 var signals: Signals

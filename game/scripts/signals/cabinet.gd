@@ -337,7 +337,7 @@ func _drive(on: bool) -> void:
 			# Two circuits that alternate: yellow with red, so half the lamps are always lit.
 			var side := flash_side(ch)
 			var lit := _flash_t < 0.5 if side == "1" else _flash_t >= 0.5
-			if lit and not flasher.bad.has(side):
+			if (lit or flasher.bad.has("stuck" + side)) and not flasher.bad.has(side):
 				volts[ch * 3 + flash_prog[ch] - 1] = LINE
 		if r.bad.has("weld") and mode == NORMAL and flash_prog[ch] > 0:
 			volts[ch * 3 + flash_prog[ch] - 1] = LINE if _flash_t < 0.5 else 0.0
@@ -361,7 +361,7 @@ func flash_side(ch: int) -> String:
 ## Whether a channel's lamps get their turn in flash: its relay hands them over, and its side of the flasher works.
 func flashes(ch: int) -> bool:
 	var r := ftr[relay_of(ch)]
-	return flash_prog[ch] > 0 and flasher.in and r.in and not r.bad.has("flash") and not flasher.bad.has(flash_side(ch))
+	return flash_prog[ch] > 0 and flasher.in and r.in and not r.bad.has("flash") and not flasher.bad.has(flash_side(ch)) and not flasher.bad.has("stuck" + flash_side(ch))
 
 
 ## The channels that go over to the flasher with one relay.
@@ -475,7 +475,17 @@ func _watch(cvm: bool, dc: bool) -> void:
 					if c not in bad:
 						bad.append(c)
 	_held("CONFLICT", not bad.is_empty(), bad)
-	_held("RED FAIL", not red_fail.is_empty(), red_fail)
+	var failed := red_fail
+	if not red_fail.is_empty() or not _timer.is_empty():
+		# A flashing arrow that is only between two flashes when it trips is not one that failed.
+		for ch in range(13, 17):
+			var key := "DARK %d" % ch
+			if ch in red_fail:
+				_timer[key] = _timer.get(key, 0.0) + DT
+			else:
+				_timer.erase(key)
+		failed = red_fail.filter(func(ch: int) -> bool: return ch < 13 or _timer["DARK %d" % ch] > 0.65)
+	_held("RED FAIL", not red_fail.is_empty(), failed if not failed.is_empty() else red_fail)
 	_held("DUAL IND", not dual.is_empty(), dual)
 
 

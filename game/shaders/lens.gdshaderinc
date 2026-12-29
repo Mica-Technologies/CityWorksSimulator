@@ -78,8 +78,8 @@ float burning(vec2 p, vec2 cell, vec2 mid, int how, float much, float dice, floa
 		// Arcs of three to eight at the rim, two rings deep where it is bad.
 		float round_ = atan(mid.y, mid.x) / TAU + 0.5;
 		float piece = hash(vec2(floor(round_ * 11.0 + dice * 5.0), salt));
-		float from = 1.0 - (0.12 + share * 0.75) * (0.5 + piece);
-		float gone = step(piece, 0.35 + share * 0.9) * step(from, length(mix(mid, p, far)));
+		float from = 1.0 - (0.12 + share * 0.45) * (0.5 + piece);
+		float gone = step(piece, 0.35 + share * 0.5) * step(from, length(mix(mid, p, far)));
 		return stray * (1.0 - gone);
 	}
 	if (how == 3) {
@@ -99,7 +99,7 @@ float burning(vec2 p, vec2 cell, vec2 mid, int how, float much, float dice, floa
 		// Whole strings, two rows each. A loose one comes and goes, slowly and out of step.
 		float row = floor(mid.y * 4.5 + 20.0);
 		float first = floor(dice * 9.0) + 15.0;
-		float n = ceil(share * 9.0);
+		float n = floor(share * 6.5) + 1.0;
 		float gone = step(first, row) * step(row, first + n - 1.0) + step(first - 9.0, row) * step(row, first + n - 10.0);
 		if (how == 6) gone *= step(0.42, hash(vec2(floor(TIME * 1.7 + row * 0.31), row + salt)));
 		return stray * (1.0 - min(gone, 1.0));

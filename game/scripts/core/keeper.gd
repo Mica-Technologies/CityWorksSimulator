@@ -15,7 +15,7 @@ const CHANGED := "The city has changed since you last played, so your old calls 
 const LOST := ["One of your calls doesn't work in this version of the game, so it's off your list. The rest of your career is as you left it.", "%d of your calls don't work in this version of the game, so they're off your list. The rest of your career is as you left it."]
 ## What a save holds that belongs to the map the player was on. The rest goes along: money, days, parts, trucks.
 const HERE := ["city", "calls", "where", "signals", "held", "half", "left", "plans", "study"]
-const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot", "log", "board"]
+const HERE_SHOP := ["care", "leds", "heads", "swapped", "moved", "visits", "lot", "log", "board"]
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game
@@ -217,7 +217,7 @@ func bring_back(work: Node, d: Dictionary) -> void:
 	if not _mine(work as Crew):
 		return
 	_where = d.get("where", {})
-	var held := unpack_job(work, d.get("held", {}))
+	var held := unpack_job(work, d.get("held", {}), true)
 	var lost := int(had and held.is_empty())
 	if not held.is_empty():
 		_resumed = held.title
@@ -310,7 +310,7 @@ func take_over() -> void:
 	var file_ := file_of(game.crew)
 	var d := turn(Party.kept_open(file_) if Party.host else Saves.open(file_), GameState.map_id)
 	if d.get("city", "") == city():
-		back_on_list(unpack_job(work, d.get("held", {})))
+		back_on_list(unpack_job(work, d.get("held", {}), true))
 
 
 ## A call that somebody else was on, and has left. What they broke or began there is put right, and it starts over.
@@ -433,7 +433,12 @@ static func _take_out(from: Variant, into: Array[Dictionary], most: int) -> void
 static func pack_job(j: Dictionary, signals := false) -> Dictionary:
 	if signals:
 		# What is wrong at a signal is put in when the call is taken, so this is all there is to it.
-		return {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)} if Jobs.KINDS.has(j.kind) else {}
+		var out := {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)}
+		if j.has("head"):
+			out.head = j.head
+		if j.get("info", {}).has("hurt"):
+			out.hurt = j.info.hurt.duplicate()
+		return out if Jobs.all_kinds().has(j.kind) else {}
 	var d := j.duplicate()
 	for k: String in ["uid", "desk"]:
 		d.erase(k)
@@ -441,17 +446,26 @@ static func pack_job(j: Dictionary, signals := false) -> Dictionary:
 	return {"kind": j.kind, "all": JSON.from_native(w)} if Share.plain(w) else {}
 
 
-func unpack_job(work: Node, q: Variant) -> Dictionary:
+## An order that was begun is still the same one with its last bulb gone: `held`.
+func unpack_job(work: Node, q: Variant, held := false) -> Dictionary:
 	if not q is Dictionary or not q.has("kind"):
 		return {}
 	if work is Jobs:
-		if not Jobs.KINDS.has(q.kind):
+		if FlasherJobs.KINDS.has(q.kind):
+			var b: Beacon = game.main.beacons.find(int(q.get("site", -1)))
+			return {"kind": q.kind, "site": b, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}} if b else {}
+		if not Jobs.kinds().has(q.kind):
 			return {}
 		for s in game.signals.sites:
 			if s.id == int(q.get("site", -1)):
-				if not Jobs.suits(q.kind, s):
+				if not Jobs.suits(q.kind, s) and not (held and q.kind in Jobs.ORDERS):
 					return {}
-				return {"kind": q.kind, "site": s, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}}
+				var j := {"kind": q.kind, "site": s, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}}
+				if q.has("head"):
+					j.head = clampi(int(q.head), 0, s.d.heads.size() - 1)
+				if q.kind in HeadSwap.KINDS:
+					j.info.hurt = HeadSwap.sane(q.kind, s, q.get("hurt"), (work as Jobs)._rng)
+				return j
 		return {}
 	var c: Crew = work
 	var j: Variant = Party._unwrap(JSON.to_native(q.get("all")))

@@ -87,6 +87,8 @@ Pack the bag at the shop or beside your truck. {forward} pedals, {back} brakes, 
 const SMALL_MAP := ["Finding your way", """The corner of the screen says where you are: the nearest address or the two streets that meet there. So does the map on your tablet.
 When you're on a call and not there yet, a small map in the corner shows the way, with your next turn under it. Miss a turn and it finds another way.
 {minimap} hides it and brings it back. In Settings you can make it larger, or keep north at the top. {map} opens the big map."""]
+const SCHOOL := ["School zones", """The yellow lights over a school's speed limit sign flash on school days, before the first bell and after the last. In both cities that's when children are present, so that's when the lower limit counts.
+It ends at the next speed limit or END SCHOOL ZONE sign. On an early release day the children go home about three hours sooner. On weekends and holidays the lights stay dark."""]
 const TOGETHER := ["Playing together", """Up to eight people on one home network can share the city. Choose Play together in the main menu, or press Esc during a game. The host's computer keeps the company.
 In one trade you share the calls. In different ones each has their own work in the same city, and somebody at the dispatch desk can send a job to your phone and tablet."""]
 
@@ -102,6 +104,8 @@ static func shared(game: Game) -> Array:
 		if game.trade not in Minimap.NONE:
 			out.append(SMALL_MAP)
 		out.append(BICYCLE)
+		if not game.main.school_zones.ways.is_empty():
+			out.append(SCHOOL)
 	if game.upkeep.on():
 		out.append(FOOD)
 	return out + [TOGETHER]
@@ -164,6 +168,13 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - TEST on the card makes the same call. No power light and TEST does nothing: change the card.
 - One phase calling with no engine around: that detector is bad. Change it from the bucket.
 - A call that goes on for two minutes is dropped: that's MAX PRESENCE in the log."""],
+	["Flashing lights over stop signs", """Some crossings with STOP signs have red or yellow lights flashing overhead. The signs are what counts. The lights only help people see them sooner, so a broken one never changes who has to stop.
+- They blink about once a second. The plug-in flasher in the box on the pole does that. It has two circuits that take turns.
+- A light that stays on: the flasher is stuck. The meter shows a steady 120 volts on the wire to the lights.
+- A light that stays dark: meter the breaker first, then the wire to the lights. Power in and none out means the flasher is dead.
+- One light dark while the others blink: that light is bad. Change it from the bucket.
+- Lights that blink but face the wrong way: go up in the bucket and aim them down the road again.
+- If the whole block is dark, the light is too. Wait for the power company."""],
 	["Railroad crossings", """A signal within about 200 feet of a crossing is wired to it. Cars waiting at a red must never back up over the track.
 - TRACK CLEAR: about 40 seconds before the train, the street off the track gets a green to empty it. It can cut a walk short. Nothing else can.
 - TRAIN: then only the street beside the track runs, with no turns toward the crossing. When the gates go up, the street that waited goes first.
@@ -228,7 +239,14 @@ The timing sheet in the door pouch has the approved values."""],
 - Green boxes ahead of the cars let riders wait in front. Nobody turns right on red there. A box off to the side is for a left turn in two stages: over with one green, on with the next."""],
 	["In the bucket", """- Put the truck within 40 feet of the head and set out cones first.
 - Aim at a lens and hold {work} to take a module out. Put the new one in the same way.
+- An LED module can go dark in part: single points, a piece of the rim or whole rows. It still counts as lit for the monitor, which only measures voltage, so nobody finds it but people. Change the module. A point or two missing is harmless.
 - If a head gets knocked around, you can aim it again by hand: hold {work} on its body.
+- Old signals still have bulbs behind ribbed glass. An LED module takes the place of the bulb, the mirror and the lens, in the same door and on the same two wires. Sometimes there's a work order to change a head or a whole signal. The modules for it are on the truck, and what you've changed stays changed.
+- After a change like that, watch every new light come on once and read the monitor.
+- A torn visor, a cracked lens or a housing that hangs loose means a new head. Write down what the old one is before you go to the truck: its lights, the color of the housing, the backplate and the bracket.
+- To change a head, put SIGNALS on FLASH and lift its field wires in the cabinet. Then take its wires off, unbolt it and lower it. Hang the new one, join each wire to its own light, aim it and tighten the bolts.
+- The cabinet can't tell when two wires at a head are crossed. The voltage is right and the color is wrong, so go and look from the lane before you leave.
+- A broken walk signal is the same work from the sidewalk, with no bucket.
 - Red modules get reported first, and they matter most."""],
 	["Crashes", """You may see one happen. They happen far more at a signal that's dark or flashing, or one whose yellow is too short.
 - Stay out of the road. The police arrive in a minute or two, and the wrecks get towed after that.

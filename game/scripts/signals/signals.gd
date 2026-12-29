@@ -127,6 +127,11 @@ func _take_turns(upto: int) -> void:
 			_run(s)
 
 
+## How long ago the last tenth of a second began, for whoever wants the time finer than that.
+func since() -> float:
+	return _acc
+
+
 ## One tenth of a second for everything awake, at once.
 func step() -> void:
 	clock = fposmod(clock + 0.1, 86400.0)

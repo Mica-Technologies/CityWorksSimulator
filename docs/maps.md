@@ -80,13 +80,16 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `style` | how the region looks: `newengland` (without it) or `southwest`. See [Styles](#styles) |
 | `crosswalks` | what stands at the crosswalks, below |
 | `middle` | where the signal technician's district is, x and z in meters |
+| `schools` | where children cross to a school at STOP signs, as points: the junction gets crosswalks in the suburbs too. The build asks for it when it is missing |
 | `signStreets` | four street names for the signs in the sign shop |
+| `beacons` | how many crossings with STOP signs have a flasher overhead: `{ count: 13, arms: 3 }`, below. Without it, none |
 | `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
 | `fuel` | the fuel brands' colors, by the first word of a station's name |
 | `signs` of one of the `premises` | the words on its signs, in the order they have in its plan |
 | `radio`, `cell` | where the radio sites and the phone carrier's towers are wanted: three of each at least, for their trades |
 | `units` | who is on the radio, each with the building it works out of: `{ 'Engine 71': 'firehouse' }`, or `''` for police, who patrol. Without it, the first map's (`Maps.UNITS`). A map that has it lists all of them |
 | `yours` | the engine, the medic unit and the signal truck that a player goes out as: `{ Engine: 'Engine 71' }`. Without it, the first of each in `units` |
+| `zones` | school zones without a school that can be gone into: `{ id, name, street, near: [x, z], long }`, with the length of its grounds in meters |
 | `bases` | a building in the place of one the game knows by its id: `{ dpw: 'street_yard' }` |
 | `livery` | colors and words on vehicles and clothes, below |
 | `metro.texts` | the metro operator's stations, where the build's own choice does not suit: see [Metro](#metro) |
@@ -345,6 +348,17 @@ Class `main` with `set: { mph: 25, close: true }`: two lanes each way, a lane to
 park up to 20 ft from the crosswalks where blocks are short. Out of town give the same street `strip: 'shoulder'` and a higher `mph`, in steps, with a
 node where the number changes: the build puts the signs there. `strip: 'angle', os: 5.2` is parking at 45 degrees with the nose to the
 curb; use it on streets of one lane each way. A side street with little traffic (`vol`) gets a STOP sign and not a signal.
+
+## School zones
+
+Every one of the `premises` whose plan is a school gets a zone on its street (`tools/world/schools.mjs`): warnings ahead, a lower
+limit from 200 to 500 ft before the grounds or the junction where children cross, a post with beacons at each end, the word SCHOOL in
+each lane, and a sign that ends it. A `ma` map has SCHOOL SPEED LIMIT 20 WHEN FLASHING and white words, a `ca` map a limit of 25 WHEN CHILDREN ARE
+PRESENT and yellow words, because California has no WHEN FLASHING. A street of 25 mph there gets only its school signs.
+The zone goes straight on through junctions, so the street needs about 250 m of its own to both sides. The build stops when Part 7 of the
+MUTCD is broken, and when nothing is painted where the children cross. `schools` in `world.json` has each zone for the game: the streets of each way in the
+order they are driven, where its beacon stands, the junction where the children cross (`node`) and, where that has STOP signs instead of a
+signal, its crosswalks (`walks`). A map without it has no zones. Hours and holidays are the game's (`SchoolDays`), not the map's.
 
 ## Ramps
 
@@ -646,6 +660,25 @@ in a row, where the meter pedestal stands, and dampers on no arm. Nothing was fo
 
 Made simpler than it is: the relays and the field terminals are at the back of a real one, behind a second door. Here everything is
 reached from the front. An arm may be longer than the 45 ft of that sheet; the state has other sheets for those, which were not read.
+
+## Flashers over STOP signs
+
+`beacons` in a map's settings hangs flashing lights over the busier crossings that have STOP signs and no signal
+(`tools/world/beacons.mjs`). `count` is how many are wanted and `arms` how many of them are on a mast arm; `first: 'arm'` gives the
+arms the first choice of places, and `clear` is the least height over the road in feet, 16 without it. The map may get fewer: a
+place is taken only when the poles stand clear of the pavement, of signs and their sight lines and of what is already there, and
+the wire or arm clears the power lines.
+
+Where all approaches are narrow and meet squarely, four heads hang from one hanger over the middle. Where a street is wide or the
+crossing is offset or skewed, there are pairs along the wire, each near the lane it is for.
+
+`check` in the same file holds each of them to the MUTCD, 11th Edition, 4S.01 and 4S.02, and the build stops on a broken Standard: a face for
+every approach; red only where there is a STOP sign, and red to all where all of them stop; yellow never to two streets that cross; 50 to 60
+flashes a minute, lit for a half to two thirds of each; both reds of one approach together when they are side by side; 12 inch lenses far from the
+stop line; the height over the road of 4D. The state's own version of these sections could not be read for Mesa Quieta.
+
+They have a list of their own in `world.json`, `beacons`, which a map may be without. Traffic does not look at them: the STOP signs decide. In each,
+`hangers[].on` is the point a hanger swings about, and `drop` how far below it its heads are.
 
 ## A larger map
 
