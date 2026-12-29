@@ -9,6 +9,7 @@ import { rng, hash2, noise, add, sub, mul, dist, lerp, clamp, smooth, norm, righ
 import { faceNormal } from './mesh.mjs';
 import { P as Shape } from './prefabs.mjs';
 
+const CROSS = 1.5, SIGHT = 45;               // half the width of a curb ramp, and how far along a street its drivers see it
 const UP = [0, 1, 0], STRIP = 2.5, LAMP = 25;
 const DIP = 4.35, RAMP = 76;                 // how far a walk goes down to pass under a bridge, and over what length
 const GRANITE = [0.27, 0.267, 0.26], IRON = [0.03, 0.032, 0.034];
@@ -189,8 +190,8 @@ export function planRiver({ MAP, net, width, HALF, STEP, NG, HT, sample }) {
 		return [clamp(wood, 0, 1), clamp(yard, 0, 1)];
 	};
 
-	const R = rng(F.seed || 90125), lamps = [];
-	const G0 = { riverX, WATER, HALF, STEP, bridges, under, walkAt, spot, stair, stairY, mills, Z0, Z1, shape, groundY, soil, toWay, ways, pads, file, fine, woods, groves, level, corner, R, lamps, core, millLine, islands, off, F, first, last };
+	const R = rng(F.seed || 90125), lamps = [], crosses = [];
+	const G0 = { crosses, riverX, WATER, HALF, STEP, bridges, under, walkAt, spot, stair, stairY, mills, Z0, Z1, shape, groundY, soil, toWay, ways, pads, file, fine, woods, groves, level, corner, R, lamps, core, millLine, islands, off, F, first, last };
 	return {
 		...G0,
 		/** The curb is let down where the drive of the park's parking comes out: the street there keeps its numbers. */
@@ -201,8 +202,17 @@ export function planRiver({ MAP, net, width, HALF, STEP, NG, HT, sample }) {
 			if (!best || best.q > 30) throw new Error('riverfront: no street by the drive of the park');
 			const { e, s } = best, p = e.path.at(s), side = dot2(right(e.path.dir(s)), sub([riverX(p[1]), p[1]], p)) > 0 ? 1 : -1;
 			G0.drive = { e, s, side, hw: 3 };
-			if (!drops.has(e)) drops.set(e, []);
-			drops.get(e).push([side, s - 3, s + 3]);
+			const drop = (e, side, s, hw) => { if (!drops.has(e.id)) drops.set(e.id, []); drops.get(e.id).push([side, s - hw, s + hw]); };
+			drop(e, side, s, 3);
+			// Where a way comes to a street, both curbs are let down, one across from the other.
+			for (const p of F.crossings || []) {
+				let b = null;
+				for (const e of net.edges) for (let s = 8; s < e.len - 8; s += 0.25) { const q = dist(e.path.at(s), p); if (!b || q < b.q) b = { q, e, s }; }
+				if (!b || b.q > 3) throw new Error(`riverfront: no street at the crossing ${p}`);
+				for (const side of [1, -1]) drop(b.e, side, b.s, CROSS);
+				const c = b.e.path.at(b.s);
+				crosses.push({ e: b.e, s: b.s, p: c, d: b.e.path.dir(b.s), half: Math.max(width(b.e, b.s, 1), width(b.e, b.s, -1)) });
+			}
 		},
 		ready: (y, isTaken) => { landY = y; taken = isTaken; },
 		draw: (ctx) => draw({ ...G0, ...ctx, landY }),
@@ -239,6 +249,10 @@ export function planRiver({ MAP, net, width, HALF, STEP, NG, HT, sample }) {
 				prev = row;
 			}
 		},
+		/** Whether a curb ramp to a way is at this place on a street: the verge is paved there. */
+		ramped: (e, s) => crosses.some((x) => x.e === e && Math.abs(x.s - s) < CROSS + 0.05),
+		/** Whether a walk along the river passes here: no pier of a bridge may stand there. */
+		walked: (p) => { const o = p[0] - riverX(p[1]), w = walkAt(o < 0 ? -1 : 1, p[1]); return !!w && Math.abs(Math.abs(o) - w.D) < w.half + 1.6; },
 		touches: (x0, z0, size) => { for (let z = z0; z <= z0 + size; z += 20) if (riverX(z) + 66 > x0 && riverX(z) - 66 < x0 + size) return true; return false; },
 		/** The lamps of the walk, behind those of the streets, whose numbers stay. No street has them: nobody is sent to them. */
 		lights: (grid) => {
@@ -249,7 +263,7 @@ export function planRiver({ MAP, net, width, HALF, STEP, NG, HT, sample }) {
 				grid.data.lights.push(r2(l.p[0]), r2(l.y + 3.5), r2(l.p[1]), r3(l.f[0]), r3(l.f[1]), 2, 5, t, -1, r2(l.y));
 			}
 		},
-		data: () => ({ walks: ways.map((w) => ({ kind: w.kind, w: r2(w.half * 2), pts: w.pts.filter((_, i) => i % 2 === 0 || i === w.pts.length - 1).flatMap((p) => p.map(r2)) })), park: [r2(spot(1, stair.z, 90)[0]), r2(stair.z)] }),
+		data: () => ({ walks: ways.map((w) => ({ kind: w.kind, w: r2(w.half * 2), pts: w.pts.filter((_, i) => i % 2 === 0 || i === w.pts.length - 1).flatMap((p) => p.map(r2)) })), park: [r2(spot(1, stair.z, 90)[0]), r2(stair.z)], crossings: crosses.map((x) => ({ e: x.e.id, street: x.e.name, s: r2(x.s), p: x.p.map(r2), d: x.d.map(r3), half: r2(x.half) })) }),
 		paint: (stroke) => { for (const w of ways) for (const p of w.pts) stroke([p[0], p[2]], 5, w.kind === 'gravel' ? [196, 178, 140] : [226, 214, 196]); },
 	};
 	function groundSlope(x, z) { return shape(x, z) - bi(x, z) + landY(x, z); }
@@ -261,11 +275,14 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 
 // ================================================================ what is built and planted there
 function draw(c) {
-	const { riverX, WATER, HALF, walkAt, spot, stair, stairY, mills, Z0, Z1, groundY, toWay, ways, pads, file, fine, woods, groves, R, lamps, core, millLine, islands, off, F, first, last, under, shape } = c;
-	const { net, width, chunkAt, solid, landY, roadY, occ, oi, NO, stamp, log, rail, cars, paint, chunks, isBridge, holes } = c;
+	const { crosses, riverX, WATER, HALF, walkAt, spot, stair, stairY, mills, Z0, Z1, groundY, toWay, ways, pads, file, fine, woods, groves, R, lamps, core, millLine, islands, off, F, first, last, under, shape } = c;
+	const { net, width, chunkAt, solid, landY, roadY, occ, oi, NO, stamp, log, rail, cars, paint, chunks, isBridge, holes, stAt, KERB } = c;
 	const V = (p, y) => [p[0], y, p[1]];
+	/** The strip beside a street from which its drivers have to see who waits at a crossing: nothing grows or stands in it. */
+	const seen = (p) => crosses.some((x) => { const v = sub(p, x.p); return Math.abs(dot2(v, x.d)) < SIGHT && Math.abs(dot2(v, right(x.d))) < x.half + 5.5; });
 	/** Stones under a bridge lie below its pavement, not on it: the check against the curbs, which looks from above, is not asked. */
 	const put = (name, p, y, f, s = 1, col = [1, 1, 1], ...more) => {
+		if (/^(tree_|river_shrub|river_table|bench|bin)/.test(name) && seen(p)) return;
 		if (off(p[1]) > 1 || Math.abs(p[0] - riverX(p[1])) > 64 || !name.startsWith('river_rock')) return c.put(name, p, y, f, s, col, ...more);
 		const [a, b, d] = Array.isArray(s) ? s : [s, s, s];
 		(chunkAt(p).inst[name] ||= []).push(-f[1] * a, 0, -f[0] * d, p[0], 0, b, 0, y, f[0] * a, 0, -f[1] * d, p[1], ...col, 1);
@@ -394,7 +411,7 @@ function draw(c) {
 	/** The same for houses and lots alone: the bank itself is taken for the river. */
 	const shafts = holes.map((h) => [Math.min(...h.map((q) => q[0])), Math.min(...h.map((q) => q[1])), Math.max(...h.map((q) => q[0])), Math.max(...h.map((q) => q[1]))]);
 	const unbuilt = (p, r) => { if (shafts.some((q) => p[0] > q[0] - 4 && p[0] < q[2] + 4 && p[1] > q[1] - 4 && p[1] < q[3] + 4)) return false; for (let j = oi(p[1] - r); j <= oi(p[1] + r); j++) for (let i = oi(p[0] - r); i <= oi(p[0] + r); i++) if (occ[j * NO + i] === 2) return false; return true; };
-	const things = (p, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const C = chunkAt([p[0] + i * r, p[1] + j * r]); for (const [k, l] of Object.entries(C.inst)) if (!k.startsWith('tree_') && !k.startsWith('river_')) for (let q = 0; q < l.length; q += 16) if (Math.hypot(l[q + 3] - p[0], l[q + 11] - p[1]) < r) return true; for (const s of C.sigs || []) if (dist(s, p) < r) return true; } return false; };
+	const things = (p, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const C = chunkAt([p[0] + i * r, p[1] + j * r]); for (const [k, l] of Object.entries(C.inst)) if (!k.startsWith('tree_') && !k.startsWith('river_')) for (let q = 0; q < l.length; q += 16) if (Math.hypot(l[q + 3] - p[0], l[q + 11] - p[1]) < r) return k; for (const s of C.sigs || []) if (dist(s, p) < r) return 'a post'; } return false; };
 	/** What a way is laid on. Beside the walks along the river that is their own edge: behind a wall the land under them is lower. */
 	const bedAt = (x, z) => { const o = x - riverX(z), w = walkAt(o < 0 ? -1 : 1, z), g = groundY(x, z); return w && Math.abs(Math.abs(o) - w.D) < w.half + 1.6 ? Math.max(g, w.y - 0.07) : g; };
 	const lay = (kind, half, line, y0 = null, y1 = null) => {
@@ -435,7 +452,7 @@ function draw(c) {
 			if (!r.some((p, i) => i && (() => { const a = r[i - 1], n = Math.ceil(dist(a, p)); for (let k = 0; k <= n; k++) if (!unbuilt([lerp(a[0], p[0], k / n), lerp(a[1], p[1], k / n)], 1.25)) return true; return false; })()) && !things(q, 1.4) && !things(l[1], 1.4)) line = r;
 		}
 		if (!line) { log(`riverfront: no room for a way to ${e.name}`); continue; }
-		lay(side < 0 && !ends ? 'gravel' : 'path', 1.1, line, roadY(q) + 0.17);
+		lay(side < 0 && !ends ? 'gravel' : 'path', 1.1, line, roadY(q) + 0.24);
 		joins.push([e, q]);
 	}
 	/** A line with its corners taken off. */
@@ -482,7 +499,7 @@ function draw(c) {
 			for (let i = 0; i < line.length - 1;) { let j = line.length - 1; while (j > i + 1 && !sight(line[i], line[j])) j--; tight.push(line[j]); i = j; }
 			const end = tight[tight.length - 1], z = end[1], w = walkAt(1, z);
 			tight.push(spot(1, z - (end[0] - spot(1, z, w.D)[0]) * 0.25, w.D + w.half - 0.2));
-			lay('path', 1.25, round([t.q, ...tight]), roadY(t.q) + 0.17);
+			lay('path', 1.25, round([t.q, ...tight]), roadY(t.q) + 0.24);
 			got.push(t);
 		}
 		c.links = got.length;
@@ -555,8 +572,23 @@ function draw(c) {
 		pads.push({ at: spot(side, z, d0 + 2.5), hx: 2.9, hz: L });
 	}
 
+	// ------------------------------------------------------------ curb ramps where a way comes to a street
+	for (const x of crosses) {
+		if (!ways.some((w) => !w.side && [w.pts[0], w.pts[w.pts.length - 1]].some((q) => dist([q[0], q[2]], x.p) < x.half + 9))) throw new Error(`riverfront: no way ends at the crossing on ${x.e.name}`);
+		for (const sd of [1, -1]) {
+			const e = x.e;
+			const row = (s, o0, h0) => { const q = stAt(e, s), o = sd > 0 ? q.hr : q.hl; return V(add(q.p, mul(q.r, sd * (o + o0))), (sd > 0 ? q.yr : q.yl) + h0); };
+			const piece = (mat, o0, o1, h0, h1, hw, hard) => { const k = [row(x.s - hw, o0, h0), row(x.s + hw, o0, h0), row(x.s + hw, o1, h1), row(x.s - hw, o1, h1)]; face(mat, k, UP, [0, 0], undefined, hard); };
+			// As high as the verge there, or the sidewalk where there is none (profile, in build.mjs).
+			const back = KERB + 0.03, up = (o) => (e.sec.verge > 0 ? lerp(0.006, 0.04 + back * 0.6, (o - 0.15) / e.sec.verge) : lerp(0.006, back, (o - 0.15) / e.sec.walk)) + 0.012;
+			piece('tactile', 0.2, 0.81, up(0.2), up(0.81), CROSS - 0.2, false);
+			// Room for a post on either side of it.
+			for (const a of [1, -1]) for (const [u, v] of [[2.5, 1], [4.5, 1], [2.5, 2.4], [4.5, 2.4]]) { const q = row(x.s + a * u, v, 0), p = [q[0], q[2]]; const what = things(p, 0.9); if (what) log(`riverfront: ${what} stands beside the ramp, side ${sd}, ${a * u} m along, on ${e.name} at ${p.map((n) => n.toFixed(1))}`); }
+		}
+	}
+
 	// ------------------------------------------------------------ lamps, benches and trees along the walk by the mills
-	const busy = (p, r = 1.4) => toWay(p[0], p[1]) < r;
+	const busy = (p, r = 1.4) => toWay(p[0], p[1]) < r || seen(p);
 	const planted = new Map(), pk = (v) => Math.floor(v / 6), near = (p, r) => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const q of planted.get(`${pk(p[0]) + i},${pk(p[1]) + j}`) || []) if (dist(p, q) < Math.min(r, 12)) return true; return false; };
 	const set = (p) => { const k = `${pk(p[0])},${pk(p[1])}`; if (!planted.has(k)) planted.set(k, []); planted.get(k).push(p); };
 	// What the woods have put in the way makes room; the rest is remembered, so that nothing grows into it.
@@ -572,6 +604,7 @@ function draw(c) {
 		if (keep.length !== l.length) { if (keep.length) C.inst[k] = keep; else delete C.inst[k]; }
 	}
 	const grow = (kind, p, s0, s1, front = null, sink = 0.08) => {
+		if (seen(p)) return;
 		const s = R.range(s0, s1), g = R.range(0.82, 1.14), a = R() * 6.28, y = groundY(p[0], p[1]) - sink;
 		put(kind, p, y, front || [Math.cos(a), Math.sin(a)], [s, s * R.range(0.9, 1.12), s], [g * R.range(0.92, 1.12), g, g * R.range(0.85, 1)]);
 		if (kind.startsWith('tree_')) { (chunkAt(p).far.trees ||= []).push([...p, y, s, kind]); set(p); }
@@ -617,7 +650,7 @@ function draw(c) {
 		// Brush on the bank, thicker where nobody mows, and trees that reach over the water.
 		const lush = walled ? 0.16 : side > 0 && mills(z) ? 0.6 : 1.7;
 		for (let left = lush; left > 0; left--) if (R() < left) { const p = spot(side, z + R.range(-1, 1), R.range(edge + 2, top)); if (!busy(p, 1.5) && groundY(...p) > WATER + 0.4) grow(R.pick(['river_shrub_a', 'river_shrub_b']), p, 0.55, 1.45); }
-		if (o > 9 && R() < (walled ? 0.028 : side > 0 && mills(z) ? 0.085 : 0.2)) { const p = spot(side, z + R.range(-1, 1), clamp(edge + R.range(1.2, 6.5), 0, top - 1.2)); if (!near(p, 5.5) && !busy(p, 2) && groundY(...p) > WATER + 0.35) { if (R() < 0.55) grow('tree_river', p, 0.8, 1.15, norm([-side, R.range(-0.5, 0.5)]), 0.2); else grow(R.pick(['tree_birch', 'tree_maple_a', 'tree_oak']), p, 0.7, 1.05, null, 0.2); } }
+		if (o > 9 && R() < (walled ? 0.028 : side > 0 && mills(z) ? 0.085 : 0.2)) { const p = spot(side, z + R.range(-1, 1), clamp(edge + R.range(1.2, 6.5), 0, top - (walled ? 4.6 : 2.6))); if (!near(p, 5.5) && !busy(p, 2) && groundY(...p) > WATER + 0.35) { if (R() < 0.55) grow('tree_river', p, 0.8, 1.15, norm([-side, R.range(-0.5, 0.5)]), 0.2); else grow(R.pick(['tree_birch', 'tree_maple_a', 'tree_oak']), p, 0.7, 1.05, null, 0.2); } }
 	}
 	// Stones in the rapids, larger ones where they break the current, and the islands.
 	for (const q of F.rapids || []) for (let i = 0; i < q.stones; i++) {

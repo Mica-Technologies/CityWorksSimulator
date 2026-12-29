@@ -780,12 +780,13 @@ const signs = signing.plan({ net, crossings: guarded, waters: waters ? waters.li
 // -------------------------------------------------------------- pavement, kerbs and sidewalks
 const tone = (e) => [e.age, 0];
 for (const e of net.edges) {
-	// Kerbs also bend at driveways.
+	e.st.forEach((q, i) => { q.n = i; });
+	// Kerbs also bend at driveways. The list stays in order: the next one is looked up in it.
 	for (const [, a, b] of drops.get(e.id) || []) for (const s of [a - 1.1, a, b, b + 1.1]) if (s > e.st[0].s + 0.1 && s < e.st[e.st.length - 1].s - 0.1 && !e.st.some((q) => Math.abs(q.s - s) < 0.12)) {
 		const q = stAt(e, s), p = e.path.at(s);
-		e.st.push({ ...q, s, p, r: right(e.path.dir(s)) });
+		e.st.push({ ...q, s, p, r: right(e.path.dir(s)), n: -1 });
+		e.st.sort((a, b) => a.s - b.s);
 	}
-	e.st.sort((a, b) => a.s - b.s);
 	const kerbed = !e.rural && e.cls !== 'ramp' && e.cls !== 'alley';
 	for (let i = 0; i < e.st.length - 1; i++) {
 		const a = e.st[i], b = e.st[i + 1], c = chunkAt(mix(a.p, b.p, 0.5)), S = c.kit.get('asphalt');
@@ -836,7 +837,7 @@ function sideStrips(e, a, b, side, c, kerbed) {
 		const pad = transit?.pad(e, side), t = (s) => Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s || 1))), cut = pad ? [...new Set([0, t(pad[0]), t(pad[1]), 1])].sort((x, y) => x - y) : [0, 1];
 		const p0 = kerbed ? P.k1 : P.g, q0 = kerbed ? Q.k1 : Q.g, along = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
 		for (let i = 0; i < cut.length - 1; i++) {
-			const s = a.s + (b.s - a.s) * (cut[i] + cut[i + 1]) / 2, firm = pad && s > pad[0] && s < pad[1];
+			const s = a.s + (b.s - a.s) * (cut[i] + cut[i + 1]) / 2, firm = (pad && s > pad[0] && s < pad[1]) || banks?.ramped(e, s);
 			face(c.kit.get((paved && walk) || firm ? 'concrete' : 'grass'), along(p0, q0, cut[i]), along(P.v, Q.v, cut[i]), along(P.v, Q.v, cut[i + 1]), along(p0, q0, cut[i + 1]), (paved && walk) || firm ? [0, 0] : bed);
 		}
 	}
@@ -870,10 +871,12 @@ function bridgeDeck(e) {
 				const w = (q, sd) => V3(add(q.p, mul(q.r, sd * ((sd > 0 ? q.hr : q.hl) + W))), (sd > 0 ? q.yr : q.yl) - 1.5);
 				S.quad(w(a, 1), w(b, 1), w(b, -1), w(a, -1), null, [0.5, 0], [0, -1, 0]);
 				const g = landY(a.p[0], a.p[1]);
-				if (k % 4 === 2 && a.yc - g > 4 && Math.abs(fwy.off(a.p)) > 3) {
+				// By the stations the street has of itself, so that a driveway moves no pier.
+				if (a.n >= 0 && a.n % 4 === 2 && !banks?.walked(a.p) && a.yc - g > 4 && Math.abs(fwy.off(a.p)) > 3) {
 					const kit = new Kit(), wd = Math.min(a.hr, a.hl) * 0.8;
 					kit.box([-0.6, 0, -wd], [0.6, a.yc - 1.5 - g + 1, wd], [0.46, 0.45, 0.43], 0.95, 'ut');
 					stamp(c.kit, kit, a.p, g - 1, a.r.map((v) => v));
+					if (banks && Math.abs(a.p[0] - MAP.river.x(a.p[1])) < 100) { const h = (a.yc - 1.5 - g + 1) / 2, d = e.path.dir(a.s); c.boxes.push(a.p[0], g - 1 + h, a.p[1], 0.6, h, wd, Math.atan2(-d[1], d[0])); }
 				}
 			}
 			from = null;
@@ -1466,7 +1469,7 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.font(
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
 if (banks) {
 	banks.ready(landY, (x, z) => { for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) { const i = oi(x + a), j = oi(z + b); if (i >= 0 && j >= 0 && i < NO && j < NO && occ[j * NO + i] === 2) return true; } return false; });
-	banks.draw({ net, width, put, chunkAt, solid, roadY, occ, oi, NO, stamp, log, rail, cars: CARS, paint: PAINT, chunks, isBridge, holes: metro?.holes || [] });
+	banks.draw({ net, width, put, chunkAt, solid, roadY, occ, oi, NO, stamp, log, rail, cars: CARS, paint: PAINT, chunks, isBridge, holes: metro?.holes || [], stAt, KERB });
 	if (grid) banks.lights(grid);
 }
 {

@@ -43,7 +43,7 @@ void fragment() {
 	col = mix(col, stone, clear * 0.85);
 	// Foam: torn streaks over the rapids, a thin broken line where the water laps at the bank.
 	float torn = texture(noise_tex, vec2(p.x * 0.17, p.y * 0.055 - t * 0.075)).g * 0.5 + texture(noise_tex, vec2(p.x * 0.052, p.y * 0.021 - t * 0.026) + 0.3).r * 0.5;
-	float foam = white * smoothstep(0.66 - 0.17 * white, 0.80 - 0.14 * white, torn);
+	float foam = white * 0.72 * smoothstep(0.66 - 0.12 * white, 0.86 - 0.12 * white, torn);
 	float lap = 0.10 + 0.05 * sin(t * 0.8 + wp.z * 0.21 + 4.0 * broad);
 	foam = max(foam, 0.20 * smoothstep(lap, lap - 0.07, deep) * smoothstep(0.42, 0.62, texture(noise_tex, wp.xz * 0.23 + vec2(0.0, t * 0.01)).g) * (1.0 - smoothstep(40.0, 120.0, dist)));
 	float rough = mix(0.045, 0.20, smoothstep(20.0, 500.0, dist)) + 0.10 * white + 0.05 * wet;

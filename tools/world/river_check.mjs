@@ -54,12 +54,23 @@ export function check(dir, log = () => {}) {
 					if (!o) { if (last !== null && Math.abs(under - last) > 0.13) say(q, `a step of ${(under - last).toFixed(2)} m`, [x, y, z]); last = under; }
 				}
 				round([x, z], 60, (s) => {
-					for (const c of s.boxes) { const cs = Math.cos(c[6]), sn = Math.sin(c[6]), dx = x - c[0], dz = z - c[2], u = Math.abs(dx * cs - dz * sn) - c[3], v = Math.abs(dx * sn + dz * cs) - c[5]; if (Math.max(u, v) < q.w * 0.3 && c[1] - c[4] < y + 2 && c[1] + c[4] > y + 0.2) say(q, 'something is built on it', [x, y, z]); }
+					for (const c of s.boxes) { const cs = Math.cos(c[6]), sn = Math.sin(c[6]), dx = x - c[0], dz = z - c[2], u = Math.abs(dx * cs - dz * sn) - c[3], v = Math.abs(dx * sn + dz * cs) - c[5]; if (Math.max(u, v) < q.w * 0.42 && c[1] - c[4] < y + 2 && c[1] + c[4] > y + 0.2) say(q, 'something is built on it', [x, y, z]); }
 					for (const c of s.trees) if (Math.abs(c[1] - x) < 4 && Math.hypot(c[1] - x, c[3] - z) < q.w * 0.4 && Math.abs(c[2] - y) < 2) say(q, `a ${c[0]} stands on it`, [x, y, z]);
 				});
 				for (const l of rail) for (let m = 1; m < l.length; m++) if (Math.abs(l[m][1] - z) < 14 && near(l[m - 1], l[m], [x, z]) < 5) say(q, 'it runs over the railroad', [x, y, z]);
 			}
 		}
+	}
+	// From sidewalk to sidewalk at each crossing without a curb to climb.
+	for (const x of R.crossings || []) {
+		const r = [-x.d[1], x.d[0]];
+		let last = null, lo = 1e9;
+		for (let o = -x.half - 1.8; o <= x.half + 1.8; o += 0.1) {
+			const p = [x.p[0] + r[0] * o, x.p[1] + r[1] * o], all = heights(...p), y = Math.max(-99, ...all.filter((v) => last === null || v < last + 0.5));
+			if (last !== null && Math.abs(y - last) > 0.05) bad.push(`crossing on ${x.street} at ${p.map((v) => v.toFixed(1)).join(', ')}: a step of ${(y - last).toFixed(2)} m`);
+			last = y; lo = Math.min(lo, y);
+		}
+		if (lo < WATER) bad.push(`crossing on ${x.street}: no ground`);
 	}
 	// One net: whatever comes within reach of another way, at the same height, leads on to it. Streets count too, for the ends.
 	const joined = ways.map((_, i) => i), find = (i) => (joined[i] === i ? i : (joined[i] = find(joined[i])));

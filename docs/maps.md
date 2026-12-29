@@ -297,6 +297,7 @@ Without it the banks are plain grass.
 | `walls` | from where to where (`z`) the paved walk stands on a granite wall |
 | `front` | the street in front of the mills, as a function of `z` |
 | `park` | the park with the stair to the water: its `z`, where its `drive` leaves the street, and its parking `lot` |
+| `crossings` | where a way comes to a street far from a signal or corner: a curb ramp on both sides, room for a post beside each, and nothing in the way of the drivers' view. No crosswalk is painted. `world.json` lists them under `riverwalk.crossings` with the street, the place along it and its direction |
 | `overlooks`, `rapids`, `islands` | places with a bench and a view, stones with white water, and islands |
 
 The walks go down and pass under the bridges, whose streets, signals and utilities stay where they are. Everything draws from a
