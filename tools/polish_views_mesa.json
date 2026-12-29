@@ -1,6 +1,8 @@
 [
-	{"name": "mesa_shingles_day", "at": [-3127, 1.7, 1284], "look": [-3112, 3.5, 1290], "hour": 10, "run": 4},
-	{"name": "mesa_steel_roof_day", "at": [-568, 1.7, -4848], "look": [-551, 3, -4856], "hour": 15, "run": 4},
-	{"name": "mesa_stop_sign_headlights", "at": [-2925, 1.9, 3719.2], "look": [-2909, 2.0, 3719.7], "hour": 23, "run": 4, "fov": 45, "beam": true},
-	{"name": "mesa_shelter_day", "at": [-2460, 1.7, 2175], "look": [-2453, 1.2, 2180.5], "hour": 14, "run": 4}
+	{"name": "mesa_shingles", "at": [-3126, 7, 1296], "look": [-3112.2, 4, 1289.9], "hour": 15, "run": 4, "fov": 45, "level": true},
+	{"name": "mesa_steel_roof", "at": [-566, 6.5, -4849], "look": [-550.6, 3, -4856.4], "hour": 15, "run": 4, "fov": 45, "level": true},
+	{"name": "mesa_light_pole", "at": [-2900.9, 1.7, 3731.0], "look": [-2899.05, 1.9, 3728.54], "hour": 14, "run": 4, "fov": 50, "level": true},
+	{"name": "mesa_shelter", "at": [-2460, 1.7, 2175], "look": [-2453, 1.2, 2180.5], "hour": 14, "run": 4, "level": true},
+	{"name": "mesa_sign_low_15m", "at": [-2924, 2.0, 3716.4], "look": [-2909.2, 1.9, 3719.72], "hour": 23, "run": 4, "fov": 45, "beam": "low", "level": true},
+	{"name": "mesa_hydrant_low", "at": [-2925, 2.0, 3719.2], "look": [-2909.2, 1.9, 3719.72], "hour": 23, "run": 4, "fov": 45, "beam": "low", "level": true}
 ]

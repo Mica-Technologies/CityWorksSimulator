@@ -2,7 +2,8 @@ extends Node
 ## Takes pictures for checking the look of things: --shot=<file.json>, a list of
 ## {name, at: [x, up, z] (up above the ground), look: [x, up, z], hour, weather, fov}.
 ## "through": "car" or "bike" has one on its way through the junction it looks at.
-## "beam": the two headlights of a truck in whose seat the camera is, for what sends light back.
+## "beam": "low" or "high", the two headlights of a truck in whose seat the camera is, for what sends light back.
+## "level": both heights are above the ground under the camera, for what stands where it looks.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
 
@@ -75,7 +76,8 @@ func _ready() -> void:
 		if s.has("place"):
 			# Heights and places are the building plan's own.
 			var pl: Premises.Place = main.premises.find(s.place)
-			for i in 30:
+			# A room takes its light from a probe of its own, and until that has looked round it is lit by the sky.
+			for i in 30 if GameState.args.has("tally") else 400:
 				await get_tree().process_frame
 			at = pl.at(s.at[0], s.at[1], s.at[2])
 			if GameState.args.has("tally"):
@@ -100,7 +102,7 @@ func _ready() -> void:
 			to = main.premises.find(s.place).at(s.look[0], s.look[1], s.look[2])
 		else:
 			at.y = main.world.ground(at, 60.0) + s.at[1]
-			to.y = main.world.ground(to, at.y) + s.look[1]
+			to.y = (at.y - s.at[1] if s.get("level", false) else main.world.ground(to, at.y)) + s.look[1]
 		if s.has("cabinet"):
 			var c: Cabinet3D = main.signals.cabs[_signal(s.cabinet).id]
 			if s.get("open", true):
@@ -113,14 +115,17 @@ func _ready() -> void:
 			cam.look_at_from_position(at, to)
 		for l: Node in cam.get_children():
 			l.queue_free()
-		for x: float in ([-0.75, 0.75] if s.get("beam", false) else []):
+		for x: float in ([-0.75, 0.75] if s.has("beam") else []):
 			var l := SpotLight3D.new()
-			l.position = Vector3(x, -0.95, -1.6)
 			l.spot_range = 60.0
 			l.spot_angle = 32.0
-			l.light_energy = 12.0
 			l.light_color = Color(1.0, 0.95, 0.87)
+			Headlamps.lit(l)
+			if s.beam == "high":
+				l.light_energy *= 1.6
 			cam.add_child(l)
+			l.position = Vector3(x, -0.95, -1.6)
+			l.global_rotation.x = deg_to_rad(-4.0 if s.beam == "low" else 0.0)
 		if int(s.get("at_phase", 0)) > 0:
 			var g: SignalSite = _signal(s.site)
 			for i in 3000:

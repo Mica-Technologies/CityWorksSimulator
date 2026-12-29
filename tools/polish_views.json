@@ -1,11 +1,19 @@
 [
-	{"name": "pole_and_street", "at": [-4099.4, 1.7, 1085.6], "look": [-4101.2, 2.0, 1082.7], "hour": 10, "run": 4},
-	{"name": "hydrant", "at": [-4096.6, 1.1, 1118.4], "look": [-4098.4, 0.45, 1117.8], "hour": 10, "run": 4, "fov": 45},
-	{"name": "shingles_day", "at": [3719, 1.7, 1254], "look": [3738, 6, 1260], "hour": 10, "run": 4},
-	{"name": "triple_deckers_day", "at": [-2700, 1.7, 357], "look": [-2708, 6, 376], "hour": 15, "run": 4},
-	{"name": "stop_sign_day", "at": [-4083.6, 1.7, 1098.3], "look": [-4082.5, 2.4, 1092.4], "hour": 14, "run": 4, "fov": 45},
-	{"name": "stop_sign_dark", "at": [-4085.5, 1.9, 1107.2], "look": [-4082.5, 2.0, 1092.4], "hour": 23, "run": 4, "fov": 45},
-	{"name": "stop_sign_headlights", "at": [-4085.5, 1.9, 1107.2], "look": [-4082.5, 2.0, 1092.4], "hour": 23, "run": 4, "fov": 45, "beam": true},
-	{"name": "in_school", "place": "school", "at": [78, 1.7, 28], "look": [86, 1.6, 60], "hour": 11, "run": 4},
-	{"name": "in_signal_shop", "place": "signals", "at": [17, 1.7, 35], "look": [31, 1.5, 20], "hour": 11, "run": 4}
+	{"name": "hydrant", "at": [-4097.1, 1.2, 1119.4], "look": [-4098.38, 0.4, 1117.84], "hour": 10, "run": 4, "level": true, "fov": 40},
+	{"name": "pole_wood", "at": [-4099.6, 1.7, 1084.9], "look": [-4101.18, 2.2, 1082.66], "hour": 10, "run": 4, "level": true, "fov": 50},
+	{"name": "shingles", "at": [-1437, 9.5, -196.5], "look": [-1433, 6.8, -205], "hour": 13, "run": 4, "fov": 50, "level": true},
+	{"name": "ribbed_wall", "at": [688, 1.8, 2312], "look": [702, 3, 2300.2], "hour": 13, "run": 4, "fov": 60, "level": true},
+	{"name": "stop_sign_day", "at": [-4083.6, 1.7, 1096.8], "look": [-4082.5, 2.1, 1092.4], "hour": 14, "run": 4, "fov": 45, "level": true},
+	{"name": "yard", "at": [6.5, 2.0, 15], "look": [15, 0.8, 3], "hour": 11, "run": 4, "place": "signals"},
+	{"name": "in_signal_shop", "at": [17.8, 1.7, 33], "look": [27, 1.7, 20], "hour": 11, "run": 4, "place": "signals"},
+	{"name": "in_hospital", "place": "hospital", "at": [26, 1.7, 37], "look": [74, 1.6, 27], "hour": 11},
+	{"name": "in_mall", "place": "mall", "at": [33, 1.7, 35], "look": [110, 1.6, 35], "hour": 11},
+	{"name": "in_school", "place": "school", "at": [78, 1.7, 28], "look": [86, 1.6, 60], "hour": 11},
+	{"name": "sign_low_5m", "at": [-4085.23, 2.0, 1096.98], "look": [-4082.47, 1.9, 1092.44], "hour": 23, "run": 4, "level": true, "beam": "low", "fov": 50},
+	{"name": "sign_low_15m", "at": [-4087.23, 2.0, 1106.78], "look": [-4082.47, 1.9, 1092.44], "hour": 23, "run": 4, "level": true, "beam": "low", "fov": 45},
+	{"name": "sign_low_40m", "at": [-4092.23, 2.0, 1131.28], "look": [-4082.47, 1.9, 1092.44], "hour": 23, "run": 4, "level": true, "beam": "low", "fov": 20},
+	{"name": "sign_high_5m", "at": [-4085.23, 2.0, 1096.98], "look": [-4082.47, 1.9, 1092.44], "hour": 23, "run": 4, "level": true, "beam": "high", "fov": 50},
+	{"name": "sign_high_15m", "at": [-4087.23, 2.0, 1106.78], "look": [-4082.47, 1.9, 1092.44], "hour": 23, "run": 4, "level": true, "beam": "high", "fov": 45},
+	{"name": "sign_high_40m", "at": [-4092.23, 2.0, 1131.28], "look": [-4082.47, 1.9, 1092.44], "hour": 23, "run": 4, "level": true, "beam": "high", "fov": 20},
+	{"name": "sign_dark", "at": [-4087.23, 2.0, 1106.78], "look": [-4082.47, 1.9, 1092.44], "hour": 23, "run": 4, "level": true, "fov": 45}
 ]
