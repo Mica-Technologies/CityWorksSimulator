@@ -534,7 +534,7 @@ export function designSignal(n, net, ground, R, force = null, wire = null) {
 			const opp = legs[l.moves.T];
 			const heavy = opp.e.sec.n > 1 && opp.in;
 			const wide = ls.filter((L) => L.mv === 'L').length > 1 || (e.sec.median && (opp.e.sec.n > 2 || e.sec.n > 2));
-			const phased = wide || heavy || (e.cls === 'minor' && RANK[e.cls] >= 5);
+			const phased = wide || heavy || (e.cls === 'minor' && RANK[e.cls] >= 5) || n.arrow?.includes(bound(h));
 			// A map with a share of its own has settled it before: see lefts.mjs.
 			// An old post at the corner has nowhere to hang three arrows over a lane, and keeps its five lights.
 			if (n.lefts) left = !phased ? 'permissive' : wide || (n.lefts === 'protected' && style !== 'post') ? 'protected' : old ? 'doghouse' : 'fya';

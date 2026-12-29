@@ -606,6 +606,12 @@ a street get the same kind. `node tools/world/build.mjs <id> --check --lefts` li
 `map` part of the engine tests holds the first map to 45 to 55 in a hundred. How long the queues get is told by
 `res://scenes/queue_bench.tscn`; how to run it is written at the top of its script.
 
+`lefts.arrows` names side streets that get a phase for their lefts, by the name of the signal and the way they are bound:
+`{ 'Second Street at Pond Road': ['eastbound'] }`. It is of the same kind as the other lefts there. It takes 11 seconds or more
+of a cycle from the traffic across from it, so measure with `queue_bench.tscn` before and after. In the first city it paid at
+that one signal, where some waited nine minutes. At Granite Street and Quarry Road, and at Mill City Avenue and East Lincoln
+Road, where the lefts go on an arrow only, all drivers together waited longer with it, and those were left as they were.
+
 Where heads on two masts hang in one line of sight, `tools/world/sights.mjs` moves them a little along their arms, so that
 no driver has one covered by another. The `looks` test sees to it that none is.
 

@@ -418,7 +418,7 @@ if (fs.existsSync(DPW)) {
 	lot(m, f, 24, 32, true);
 }
 if (MAP.lefts) {
-	const chosen = chooseLefts(net, roadY, MAP.lefts.protected, { rail: MAP.rail?.x });
+	const chosen = chooseLefts(net, roadY, MAP.lefts.protected, { rail: MAP.rail?.x, arrows: MAP.lefts.arrows });
 	if (process.argv.includes('--lefts')) for (const a of chosen) console.log(`    ${a.on ? 'protected ' : 'permissive'} ${a.district.padEnd(10)} ${String(a.points).padStart(3)}  ${a.name}: ${a.why.map((w) => w[1]).join('; ') || 'nothing speaks for it'}`);
 }
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
