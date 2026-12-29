@@ -8,6 +8,7 @@ extends RefCounted
 const KINDS := {
 	"fl_solid": ["Flashing light stays on", ["The light over the stop signs used to blink. Now it just stays on, and people sit there waiting for it to change.", "That flashing light isn't flashing anymore. It's on all the time."], 35, 260, 0],
 	"fl_dead": ["Flashing light is out", ["The flashing light over the stop signs is dark. I only saw the sign at the last second.", "The overhead flasher went out last night. The houses around it have power."], 35, 260, 0],
+	"fl_lens": ["One flashing light is dark", ["From our street you don't see the light over the stop sign flash. The other ones do.", "One of the flashing lights at the stop signs has burned out. The rest are blinking."], 45, 360, 0],
 	"fl_turned": ["Flashing light faces the wrong way", ["A tall truck clipped the flashing light. Now it points at the corner and not at the road.", "After that wind, the flashing light is twisted around. You can't see it when you drive up."], 45, 420, 1],
 }
 const CAUSES := {
@@ -17,6 +18,7 @@ const CAUSES := {
 const TELLS := {
 	"fl_solid": "The wire to the lights had steady power on it. The flasher is the part that should switch it on and off about once a second, so its contact was stuck.",
 	"fl_dead": "There was power at the breaker and none on the wire to the lights. The flasher is the only thing between the two.",
+	"fl_lens": "The other lights on the same wire were blinking. So the power and the flasher were good, and only the light itself could be bad.",
 	"fl_turned": "The lights were blinking as they should, but drivers couldn't see them. Something had turned them on their hanger.",
 }
 const WATCH := 20.0                 # seconds it is to be seen flashing before the call is done
@@ -39,6 +41,12 @@ static func inject(j: Dictionary, rng: RandomNumberGenerator) -> void:
 				for k: int in have:
 					bad[str(k + 1)] = true
 			_all().change(b, "flasher", {"in": true, "bad": bad})
+		"fl_lens":
+			var i := rng.randi() % b.lamps.size()
+			# LEDs that show can also go in part.
+			_all().change(b, "lamps", {i: "part" if LampKind.dotted(b.kind(i)) and rng.randf() < 0.5 else "dead"})
+			if b.lamp(i) == "part":
+				j.text = "Half of one of the flashing lights is dark. You can hardly see it in the sun."
 		"fl_turned": _all().change(b, "turned", {rng.randi() % b.d.hangers.size(): 0.75 * (1.0 if rng.randf() < 0.5 else -1.0)})
 
 
@@ -46,8 +54,9 @@ static func _all() -> Beacons:
 	return Party.game.main.beacons
 
 
+## Everything as it should be. New LEDs stay where they were put.
 static func heal(b: Beacon) -> void:
-	_all().put(b, {})
+	_all().put(b, {"leds": b.state.leds} if b.state.has("leds") else {})
 
 
 ## As Jobs.checks. `ok`: for how long it has been flashing as it should.
@@ -80,6 +89,8 @@ static func steps(c: Coach) -> void:
 		_turned(c, b, v)
 	if b.state.has("flasher"):
 		_flasher(c, b)
+	if b.state.has("lamps") and b.turned_any() < 0:
+		_lens(c, b, v)
 
 
 static func _flasher(c: Coach, b: Beacon) -> void:
@@ -106,6 +117,20 @@ static func _flasher(c: Coach, b: Beacon) -> void:
 	c._fetch("flasher", good, "It's the plug-in unit in the middle of the box.")
 	c._add("pull", not item.in or good, ["hold", "fl:flasher"], "Pull the old flasher out.", "The lights go dark while it's out. The STOP signs do the job until you're done.")
 	c._add("fit", good, ["hold", "fl:flasher"], "Put the new one in the empty socket.")
+
+
+static func _lens(c: Coach, b: Beacon, v: BeaconView) -> void:
+	var i: int = b.state.lamps.keys()[0]
+	var bulb := b.kind(i) == LampKind.BULB
+	var type := "led_red_ball" if b.lamps[i].red else "led_yellow_ball"
+	var some := b.lamp(i) == "part"
+	c._read("see", "fl:head:%d" % i, "Find the light that's partly dark." if some else "Find the light that doesn't blink.", "The others on the same wire blink. So the power is good, and so is the flasher. It's this one light. The STOP sign under it still counts.", "The other lights blink, so only this one is bad.")
+	c._reach(v.head_at[i], "light")
+	c._fetch(type, false, "It's a round LED module that fits behind the visor." + (" The old one is a bulb with a mirror and a lens. The LED takes the place of all three." if bulb else ""))
+	var up: bool = not c.game.player.perch.is_empty() and c.game.player.perch.at.distance_to(v.head_at[i]) < 3.0
+	c._add("up", up, ["use", "fl:head:%d" % i], "Go up in the bucket.", "Point at the light from the ground and press {use}.")
+	c._add("pull", b.lamp(i) == "out", ["hold", "fl:mod:%d" % i], "Take out the old bulb, mirror and lens." if bulb else "Take the old module out.")
+	c._add("fit", false, ["hold", "fl:mod:%d" % i], "Fit the new module.")
 
 
 static func _turned(c: Coach, b: Beacon, v: BeaconView) -> void:

@@ -61,8 +61,8 @@ const CALLS := {
 		"*": ["I've pushed the walk button ten times. It does nothing.", "The button at the crosswalk is dead. I'm in a wheelchair and I can't get across."],
 		"button_stuck": ["The walk sign comes on over and over, and there's nobody there. Traffic is backing up behind it.", "Your light stops us for a walk sign every single time. Nobody is ever crossing."]}, "steps": [{"Signal": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["button_dead", "button_stuck", "button_wire"]]}},
 	"timing": {"title": "Signal timing or a light out", "steps": [{"Signal": 1}], "minutes": [16.0], "urgent": 3, "level": 0,
-		"jobs": {"Signal": ["signal", ["stop_time", "led", "walk_led", "walk_half", "count_dark", "count_wrong", "flasher", "relay_flash", "clock", "yellow", "ped", "turned", "det_card", "loop", "cam_dirty", "cam_dead", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub", "split", "evp_dead", "evp_stuck", "bike_min", "bbs"]]}},
-	"beacon": {"title": "Flashing light over stop signs", "steps": [{"Signal": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["fl_solid", "fl_dead", "fl_turned"]]}},
+		"jobs": {"Signal": ["signal", ["stop_time", "led", "led_part", "walk_led", "walk_half", "count_dark", "count_wrong", "flasher", "relay_flash", "clock", "yellow", "ped", "turned", "det_card", "loop", "cam_dirty", "cam_dead", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub", "split", "evp_dead", "evp_stuck", "bike_min", "bbs"]]}},
+	"beacon": {"title": "Flashing light over stop signs", "steps": [{"Signal": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["fl_solid", "fl_dead", "fl_turned", "fl_lens"]]}},
 	"rail": {"title": "Signal at a railroad crossing", "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 2, "jobs": {"Signal": ["signal", ["rail_stuck", "rail_short"]]}},
 	"dark_feeder": {"title": "Signal and street both dark", "says": ["The traffic light is out, and every shop on the street with it.", "Everything is dark here. The houses, the street lights, the traffic light, all of it."], "steps": [{"Line": 1, "Police": 1}, {"Signal": 1}], "minutes": [22.0, 10.0], "urgent": 2, "level": 1, "jobs": {"Line": ["power", ["recloser", "tree"]], "Signal": ["signal", ["surge"]]}},
 
@@ -113,7 +113,7 @@ const CALLS := {
 }
 ## Work that nobody telephones about: planned, or part of something else. {trade: kinds}
 const NEVER := {
-	"signal": [], "fire": [], "water": ["flow_test", "cross_check", "valve_frozen"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
+	"signal": ["relamp", "relamp_all"], "fire": [], "water": ["flow_test", "cross_check", "valve_frozen"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie", "high_line"],
 	"tow": [],
 	"parking": ["meters", "limit", "clean", "marks", "access", "round"],

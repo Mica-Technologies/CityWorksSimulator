@@ -45,6 +45,7 @@ func _ready() -> void:
 	_monitor()
 	_backup()
 	_two_players()
+	_saved()
 	_bench()
 	_lessons(real)
 	_cards()
@@ -252,6 +253,31 @@ func _street_side() -> void:
 				ok(mine.filter(func(q: Dictionary) -> bool: return int(q.phase) == int(a.leftPhase)).size() >= 2, "%s %s: two arrows at least for the left turn" % [s.d.name, a.bound])
 			# On the stem of a T the arrows run on the phase of the left turn, so it is the movement that counts.
 			ok(mine.filter(func(q: Dictionary) -> bool: return int(q.phase) == int(a.phase) or int(q.get("thru", -1)) == int(a.phase)).size() >= 2, "%s %s: two faces at least" % [s.d.name, a.bound])
+
+
+## Every kind of call on the list comes back from a save, those that only this hardware has as well.
+func _saved() -> void:
+	var jobs := Jobs.new()
+	jobs.setup(signals)
+	var k := Keeper.new()
+	k.game = Game.new()
+	k.game.signals = signals
+	var tried := {}
+	for kind: String in Jobs.kinds():
+		# A made-up signal has the number of the one it was made from, and a save knows them by that.
+		var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q) and not q.d.name.ends_with("(made up)"))
+		if list.is_empty():
+			continue
+		tried[kind] = true
+		var s: SignalSite = list[0]
+		var j := jobs.make(kind, s)
+		var back := k.unpack_job(jobs, JSON.parse_string(JSON.stringify(Keeper.pack_job(j, true))))
+		ok(back.get("kind") == kind and back.get("site") == s and back.get("text") == j.text and back.get("pay") == float(j.pay), "a call of kind %s is still there after a save" % kind)
+	ok(tried.has_all(SignalGear.KINDS.keys()), "those of this hardware alone were among them: %d kinds" % tried.size())
+	k.game.signals = null
+	k.game.free()
+	k.free()
+	jobs.free()
 
 
 ## No word of the other map's hardware is left, on a part, in the guide or in what gave a fault away.

@@ -42,6 +42,10 @@ func _ready() -> void:
 				tris += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] else a[Mesh.ARRAY_VERTEX].size()) / 3
 		print("flasher %d: %d meshes, %d surfaces, %d triangles" % [v.b.id, parts.size(), surfaces, tris])
 		check(tris < 16000 and surfaces < 16, "a flasher stays cheap to draw")
+		# What hangs on a wire swings, what sits under an arm does not.
+		var loose := v.hangers[0].find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.is_in_group(Wind.GROUP) and m.get_instance_shader_parameter(&"hang") != null and m.get_instance_shader_parameter(&"hang").z > 0.0)
+		check(loose.size() == (v.hangers[0].find_children("*", "MeshInstance3D", true, false).size() if v.b.d.has("wire") else 0), "the wind moves %d meshes of a flasher %s" % [loose.size(), "on a wire" if v.b.d.has("wire") else "under an arm"])
+		check(loose.is_empty() or loose[0].get_meta(Wind.GROUP) == PackedVector3Array(v.head_at), "and knows where somebody would work on it")
 	await _flash(all, 1.0, 10.0)
 	# With bulbs in all of them, the first one near by and the second far away.
 	for v: BeaconView in all.views.values():
@@ -184,15 +188,25 @@ func _faults(all: Beacons) -> void:
 	check(b.state.is_empty() and b.fine(), "with a good one it is as it was hung")
 	var straight: Vector3 = v.head_at[0]
 	all.change(b, "turned", {0: 0.75})
-	check(v.head_at[0].distance_to(straight) > 0.2 and (v.uses["head:0"] as Usable).global_position.distance_to(v.head_at[0]) < 0.01, "a turned head is somewhere else, and so is what one points at")
+	check(v.head_at[0].distance_to(straight) > 0.2 and (v.uses["head:0"] as Usable).global_position.distance_to(v.head_at[0] + v.hangers[0].basis * (b.lamps[0].way as Vector3) * 0.09) < 0.01, "a turned head is somewhere else, and so is what one points at")
+	check(not b.d.has("wire") or v.hangers[0].get_child(0).get_meta(Wind.GROUP) == PackedVector3Array(v.head_at), "and it is held still there too")
 	all.change(b, "turned", {})
 	check(v.head_at[0].distance_to(straight) < 0.001 and b.state.is_empty(), "and back")
+	for bad: String in ["dead", "out"]:
+		all.change(b, "lamps", {1: bad})
+		check(not b.lit(1, 0.1) and not b.lit(1, 0.6) and b.on(b.lamps[1].circuit, 0.6 if b.lamps[1].circuit == 1 else 0.1), "a lamp that is %s stays dark while its wire has power" % bad)
+		check(b.lit(3, 0.6 if b.lamps[3].circuit == 1 else 0.1) and not b.fine(), "and the one beside it blinks")
+	var whole := v._kind[1]
+	all.change(b, "leds", {1: true})
+	all.change(b, "lamps", {})
+	check(b.kind(1) == LampKind.NEW and int(v._kind[1]) % 8 == LampKind.NEW and b.fine(), "a new one is an LED, and nothing is wrong with that: %s, %s before" % [v._kind[1], whole])
+	all.put(b, {})
 	all.change(b, "door", true)
 	check(v.open and v.uses.has("flasher") and b.fine(), "the box is open, and nothing is wrong with it for that")
 	var saved: Dictionary = JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native({b.id: {"turned": {0: -0.75}, "flasher": {"in": true, "bad": {"stuck1": true}}}}))))
 	check(b.fits(saved.get(b.id)), "it comes out of a file as it went in")
 	var fits: Callable = all.table()[5]
-	for bad: Array in [[b.id, {"turned": {7: 0.5}}], [b.id, {"turned": {0: INF}}], [b.id, {"flasher": {"in": true, "bad": {"smoke": true}}}], [b.id, {"flasher": true}], [b.id, {"cat": 1}], [b.id, 4], [Beacon.FIRST + 2, {}], [3, {}], ["a", {}]]:
+	for bad: Array in [[b.id, {"turned": {7: 0.5}}], [b.id, {"turned": {0: INF}}], [b.id, {"flasher": {"in": true, "bad": {"smoke": true}}}], [b.id, {"flasher": true}], [b.id, {"cat": 1}], [b.id, {"lamps": {4: "dead"}}], [b.id, {"lamps": {0: "wet"}}], [b.id, {"leds": {-1: true}}], [b.id, 4], [Beacon.FIRST + 2, {}], [3, {}], ["a", {}]]:
 		check(not fits.call(bad[0], bad[1]), "%s is not let in" % [bad])
 	check(fits.call(b.id, null) and fits.call(b.id, {"door": true}), "what can be is let in")
 	all.put(b, {})

@@ -21,7 +21,7 @@ var _leds: Array[StandardMaterial3D] = []
 var _speaker := AudioStreamPlayer3D.new()
 var _beat := 0.0
 var ready_ := false                    # whether it is all there
-var _mat := Hardware.lenses_of()
+var _mat: ShaderMaterial
 var _glow := PackedFloat32Array()
 var _hot := PackedFloat32Array()
 var _kind := PackedFloat32Array()
@@ -35,11 +35,9 @@ func _init(of: Beacon) -> void:
 	_hot.resize(SiteView.MAX)
 	_hot.fill(Filament.COLD)
 	_kind.resize(SiteView.MAX)
-	var most := LampKind.most(b.number(), b.fashion())
-	for i in b.lamps.size():
-		_kind[i] = LampKind.pack(most, 0, hash("%d tired %d" % [b.number(), i]) % 13 if most == LampKind.BULB else 0, (hash("%d dice %d" % [b.number(), i]) % 256) / 256.0)
+	_mat = Hardware.lenses_of(_sways())
+	_kinds()
 	_mat.set_shader_parameter("lit", _glow)
-	_mat.set_shader_parameter("kind", _kind)
 	for h: Dictionary in b.d.hangers:
 		var n := Node3D.new()
 		n.position = _v(h.on)
@@ -64,6 +62,22 @@ func _heads(h: int) -> int:
 	return b.d.hangers[h].faces.size()
 
 
+## Whether the wind moves its heads. Those on a wire hang loose; under an arm they are held fast.
+func _sways() -> bool:
+	return Wind.on and b.d.has("wire")
+
+
+## Tells the lenses what is behind them.
+func _kinds() -> void:
+	for i in b.lamps.size():
+		var k := b.kind(i)
+		var how := LampKind.pattern("%d gone %d" % [b.id, i], b.lamp(i)) if LampKind.dotted(k) else [0, 0]
+		if how[0] == LampKind.LOOSE and GameState.reduce_flashing:
+			how[0] = LampKind.STRINGS
+		_kind[i] = LampKind.pack(k, how[0], hash("%d tired %d" % [b.id, i]) % 13 if k == LampKind.BULB else how[1], (hash("%d dice %d" % [b.id, i]) % 256) / 256.0)
+	_mat.set_shader_parameter("kind", _kind)
+
+
 ## Turns each hanger the way it hangs now, with the heads under it.
 func _aim() -> void:
 	for h in hangers.size():
@@ -71,6 +85,22 @@ func _aim() -> void:
 	for i in b.lamps.size():
 		var l := b.lamps[i]
 		head_at[i] = hangers[l.hanger].transform * _face(i)
+		if uses.has("mod:%d" % i):
+			# In front of a head that is turned there is only the head: first it is to be straight again.
+			uses["mod:%d" % i].collision_layer = Usable.LAYER if b.turned(l.hanger) == 0.0 else 0
+	if ready_ and _sways():
+		for h in hangers.size():
+			for m: MeshInstance3D in hangers[h].find_children("*", "MeshInstance3D", true, false):
+				m.set_meta(Wind.GROUP, _heads_of(h))
+
+
+## Where in the world somebody works on the heads of a hanger.
+func _heads_of(h: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in b.lamps.size():
+		if b.lamps[i].hanger == h:
+			out.append(head_at[i])
+	return out
 
 
 ## The middle of a head's face, from its clamp.
@@ -88,11 +118,11 @@ func show_at(beat: float, delta: float, near := false) -> void:
 	_beat = beat
 	var changed := false
 	for i in b.lamps.size():
-		var on := b.on(b.lamps[i].circuit, beat)
+		var on := b.lit(i, beat)
 		var v := 1.0 if on else 0.0
 		if GameState.reduce_flashing:
 			# It swells and fades instead.
-			v = _soft(b.lamps[i].circuit, beat)
+			v = _soft(b.lamps[i].circuit, beat) if b.lamp(i) not in ["dead", "out"] else 0.0
 		elif int(_kind[i]) % 8 == LampKind.BULB:
 			_hot[i] = Filament.after(_hot[i], on, delta if near else 0.3)
 			v = Filament.light(_hot[i], Filament.RED if b.lamps[i].red else Filament.YELLOW)
@@ -141,8 +171,12 @@ func complete() -> void:
 	add_child(_door)
 	_show(_door, _made.door)
 	_made.clear()
+	if _sways():
+		for h in hangers.size():
+			Wind.swing(hangers[h], drop[h], b.id * 8 + h, _heads_of(h))
 	for i in b.lamps.size():
 		_head_use(i)
+		_lamp_use(i)
 	_speaker.position = _door.position
 	_speaker.unit_size = 2.0
 	_speaker.max_distance = 20.0
@@ -202,6 +236,7 @@ func follow() -> void:
 	if not ready_:
 		return
 	_aim()
+	_kinds()
 	var wide: bool = b.state.get("door", false)
 	if wide != open:
 		open = wide
@@ -339,7 +374,7 @@ func _head_use(i: int) -> void:
 	var l := b.lamps[i]
 	var h: int = l.hanger
 	var name_ := "%s flashing light, %s" % ["Red" if l.red else "Yellow", b.d.approaches[l.leg].bound]
-	var u := Usable.make(hangers[h], _face(i), Vector3(0.36, 0.36, 0.17), func() -> String: return name_ + (", turned out of line" if b.turned(h) != 0.0 else ""))
+	var u := Usable.make(hangers[h], _face(i) + (l.way as Vector3) * 0.09, Vector3(0.36, 0.36, 0.17), func() -> String: return name_ + (", turned out of line" if b.turned(h) != 0.0 else ""))
 	u.basis = Basis.looking_at(-(l.way as Vector3), Vector3.UP)
 	u.reach = 22.0
 	u.hint = func() -> String: return GameState.truck.up_hint(head_at[i]) if GameState.player.perch.is_empty() else ""
@@ -361,6 +396,52 @@ func _head_use(i: int) -> void:
 		_tell("aimed", h)
 		GameState.toast.emit("Aimed down the road again and tightened.", "good")
 	uses["head:%d" % i] = u
+
+
+## The lens with what is behind it, from up close.
+func _lamp_use(i: int) -> void:
+	var l := b.lamps[i]
+	var type := "led_red_ball" if l.red else "led_yellow_ball"
+	var name_: String = Kit.PARTS[type][0]
+	var old := func() -> bool: return b.kind(i) == LampKind.BULB
+	var u := Usable.make(hangers[l.hanger], _face(i) - (l.way as Vector3) * 0.03, Vector3(0.31, 0.31, 0.09), "")
+	u.basis = Basis.looking_at(-(l.way as Vector3), Vector3.UP)
+	u.reach = 2.2
+	u.fallback = uses["head:%d" % i]
+	u.part = type
+	u.hold = 1.2
+	u.label = func() -> String: return (name_.replace("LED module", "bulb and lens") if old.call() else name_) + {"out": ", removed", "dead": ", dark", "part": ", partly dark"}.get(b.lamp(i), "")
+	u.second_hint = func() -> String:
+		if b.lamp(i) == "out":
+			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
+		return "Take out the bulb, mirror and lens" if old.call() else "Take the module out"
+	u.second = func() -> void:
+		var all: Dictionary = b.state.get("lamps", {}).duplicate()
+		if b.lamp(i) == "out":
+			var got := Kit.draw(type)
+			if got.is_empty():
+				GameState.toast.emit("You need %s from the truck." % Kit.a(type), "warn")
+				return
+			all.erase(i)
+			if str(got.bad.get("lamp", "")) != "":
+				all[i] = "part" if got.bad.lamp in ["part", "few"] else "dead"
+			if got.new or old.call():
+				_change("leds", (b.state.get("leds", {}) as Dictionary).merged({i: true}))
+			_change("lamps", all)
+			_tell("fitted", [type, name_, got])
+		else:
+			var bad := {} if b.lamp(i) == "" else {"lamp": b.lamp(i)}
+			# A bulb comes out with its mirror and its lens, and goes in the scrap.
+			if old.call():
+				bad.bulb = true
+			elif not Kit.take_out(type, bad):
+				GameState.toast.emit("Your hands are full. Put something back in the truck first.", "warn")
+				return
+			all[i] = "out"
+			_change("lamps", all)
+			_tell("pulled", [type, name_, bad])
+		_play("click")
+	uses["mod:%d" % i] = u
 
 
 # ---------------------------------------------------------------- the shapes, on another thread

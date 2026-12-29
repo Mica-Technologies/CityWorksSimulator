@@ -168,6 +168,7 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - They blink about once a second. The plug-in flasher in the box on the pole does that. It has two circuits that take turns.
 - A light that stays on: the flasher is stuck. The meter shows a steady 120 volts on the wire to the lights.
 - A light that stays dark: meter the breaker first, then the wire to the lights. Power in and none out means the flasher is dead.
+- One light dark while the others blink: that light is bad. Change it from the bucket.
 - Lights that blink but face the wrong way: go up in the bucket and aim them down the road again.
 - If the whole block is dark, the light is too. Wait for the power company."""],
 	["Railroad crossings", """A signal within about 200 feet of a crossing is wired to it. Cars waiting at a red must never back up over the track.
@@ -234,7 +235,10 @@ The timing sheet in the door pouch has the approved values."""],
 - Green boxes ahead of the cars let riders wait in front. Nobody turns right on red there. A box off to the side is for a left turn in two stages: over with one green, on with the next."""],
 	["In the bucket", """- Put the truck within 40 feet of the head and set out cones first.
 - Aim at a lens and hold {work} to take a module out. Put the new one in the same way.
+- An LED module can go dark in part: single points, a piece of the rim or whole rows. It still counts as lit for the monitor, which only measures voltage, so nobody finds it but people. Change the module. A point or two missing is harmless.
 - If a head gets knocked around, you can aim it again by hand: hold {work} on its body.
+- Old signals still have bulbs behind ribbed glass. An LED module takes the place of the bulb, the mirror and the lens, in the same door and on the same two wires. Sometimes there's a work order to change a head or a whole signal. The modules for it are on the truck, and what you've changed stays changed.
+- After a change like that, watch every new light come on once and read the monitor.
 - Red modules get reported first, and they matter most."""],
 	["Crashes", """You may see one happen. They happen far more at a signal that's dark or flashing, or one whose yellow is too short.
 - Stay out of the road. The police arrive in a minute or two, and the wrecks get towed after that.

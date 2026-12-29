@@ -558,7 +558,7 @@ func _walk_5() -> void: await _walk(5)
 
 ## Does what the walk-through says, and nothing else, for every kind of call and both controllers.
 func _walk(n: int) -> void:
-	var kinds := Jobs.KINDS.keys()
+	var kinds := Jobs.KINDS.keys() + Jobs.ORDERS.keys()
 	for i in kinds.size():
 		if i % 6 != n or (GameState.args.has("only") and GameState.args.only != kinds[i]):
 			continue
@@ -659,7 +659,7 @@ func _walk_flasher() -> void:
 	for kind: String in FlasherJobs.KINDS:
 		if not GameState.args.has("only") or GameState.args.only == kind:
 			await _follow(kind, "")
-			ok(game.main.beacons.changed().is_empty(), "%s: nothing is left wrong: %s" % [kind, game.main.beacons.changed()])
+			ok(game.main.beacons.list.all(func(b: Beacon) -> bool: return b.fine() and not b.state.has("door")), "%s: nothing is left wrong: %s" % [kind, game.main.beacons.changed()])
 	if not GameState.args.has("only"):
 		await game.lesson("flasher")
 		ok(game.coach.lesson == "flasher" and game.jobs.active.get("site") is Beacon, "the lesson about it is on")
@@ -1043,7 +1043,8 @@ func _follow(kind: String, want: String) -> void:
 func _obey(st: Dictionary) -> void:
 	if st.act[0] == "drive" and game.jobs.active.get("site") is Beacon:
 		var b: Beacon = game.jobs.active.site
-		game.truck.put(b.at + Vector3(0, 0.2, 0) + b.lamps[0].way * -4.0, b.lamps[0].way)
+		var way: Vector3 = b.lamps[b.state.lamps.keys()[0] if b.state.has("lamps") else 0].way
+		game.truck.put(b.at + Vector3(0, 0.2, 0) + way * -4.0, way)
 		return
 	var c := game.coach
 	var verb: String = st.act[0]
@@ -1098,7 +1099,9 @@ func _obey(st: Dictionary) -> void:
 					if at.distance_to(cab) > 6.0:
 						break
 			else:
-				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[j.site.dead_lamps()[0]].head)
+				# An order has nothing that is dead before it begins: there it is the next bulb.
+				var lamp: Array = j.site.dead_lamps() if j.kind not in Jobs.ORDERS or not j.site.dead_lamps().is_empty() else j.info.lamps.filter(func(i: int) -> bool: return not j.site.leds.has(i))
+				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[lamp[0]].head)
 				var q: Array = j.site.d.heads[hi].h
 				h = Vector3(q[0], 0, q[1])
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0

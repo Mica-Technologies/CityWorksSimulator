@@ -406,7 +406,7 @@ func _parts(v: VBoxContainer) -> void:
 		var n := _words(Kit.PARTS[k][0], 18)
 		row.add_child(n)
 		row.add_child(UI.label("$%s" % Hud.money(Kit.PARTS[k][1]), 18, UI.MUTED))
-		var left := UI.label("%d of %d" % [Kit.stock[k], Kit.PARTS[k][2]], 18, UI.TEXT if Kit.stock[k] > 0 else UI.RED)
+		var left := UI.label("%d of %d" % [Kit.stock[k], maxi(Kit.PARTS[k][2], Kit.stock[k])], 18, UI.TEXT if Kit.stock[k] > 0 else UI.RED)
 		left.custom_minimum_size.x = 80
 		left.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(left)
@@ -710,10 +710,10 @@ func _calls(v: VBoxContainer) -> void:
 		for c: Array in jobs.checks():
 			b.add_child(UI.check(c[0], c[1]))
 		b.add_child(UI.label("Service report", 20, UI.TEXT, true))
-		b.add_child(_words("What was the cause?" if j.kind != "inspect" else "What did you find?", 17, UI.MUTED))
+		b.add_child(_words("What did you find?" if j.kind == "inspect" else ("What did you do?" if j.kind in Jobs.ORDERS else "What was the cause?"), 17, UI.MUTED))
 		if _choices.is_empty() or (jobs.active.kind if j.kind != "inspect" else "none") not in _choices:
 			_choices = jobs.choices()
-			_cause = ""
+			_cause = _choices[0] if _choices.size() == 1 else ""
 		var group := ButtonGroup.new()
 		for k: String in _choices:
 			var cb := Button.new()
@@ -772,11 +772,11 @@ func _calls(v: VBoxContainer) -> void:
 			go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			b.add_child(go)
 		b.add_child(UI.label("Practice an inspection", 20, UI.TEXT, true))
-		b.add_child(_words("A signal that seems to be running fine. One in five really is.", 17, UI.MUTED))
+		b.add_child(_words("A signal that seems to be running fine. Now and then one really is.", 17, UI.MUTED))
 		var ins := _button("Inspect a signal", func() -> void:
 			var near := game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("det_card", q) and q.d.coordinated and _far(q) < 1500.0)
 			var j := game.career.inspection(near[randi() % near.size()] if not near.is_empty() else game.signals.nearest(game.player.global_position))
-			j.info.flaw = ["", "weak", "dim", "drift", "det"][randi() % 5]
+			j.info.flaw = (["", "weak", "dim", "drift", "det"] + (["few"] if Jobs.suits("led_part", j.site) else [])).pick_random()
 			j.text = "Routine inspection."
 			jobs.take(j)
 			show_("tablet"))
