@@ -5,6 +5,9 @@ extends TowZone
 ## where there is room, drivers merge where there is a second lane, and where one lane is all that is left the two
 ## directions take turns. Every cone keeps half a ten-foot lane from the middle of each way that stays open.
 ##
+## Nobody drives under the bucket either. Where it goes up over a lane that is open, or the boom reaches across one, all of it
+## is laid out anew with that in mind: see `Truck._goes_over`. What it is not sent out over stays open.
+##
 ## What cars do about it is in the traffic: `closed` for a lane, `laid` for a way that is shut or bent, and a FlagZone where
 ## two directions share a lane. Once it is laid nothing runs, but for the flaggers where there are any.
 
@@ -22,6 +25,8 @@ const ASIDE := 0.45                  # from the truck to the cones round it, whe
 const WORK := 1.9                    # round a hole that is part of the work
 const BACK := 75.0                   # how much of a lane before the truck is looked at, and after it
 const ON := 32.0
+const ARM := 0.35                    # half the width of the boom, from above
+const BUCKET := 0.75                 # and of the bucket, with somebody's arms and tools over the edge
 const STEP := 1.0
 const SLOW := 9.0                    # past the work, m/s
 const ACROSS := 6.0                  # and round it in a junction
@@ -49,6 +54,7 @@ class Way:
 	var gap := 1e9                   # from the truck, as it runs without
 	var where := 0                   # and there
 	var open := true
+	var swings := false              # into a lane that is shared: the FlagZone brings them over at its end, as `dx` has it
 
 	var _now := PackedVector2Array() # as it is led
 	var _box := Rect2()
@@ -106,7 +112,11 @@ var how := {}                        # what it came to: "shoulder", "shift", "la
 var cones: Array[Vector3] = []       # those that stand
 var men: Array[ZoneFlagger] = []
 var _waiting: Array[Vector3] = []    # for somebody to drive out of the way
-var _boxes := []                     # what the work takes: [middle, way ahead, half its width, half its length]
+var _boxes := []                     # what the work takes: [middle, way ahead, half its width, half its length]. The truck first, then what is up in the air
+var _high: Array = []                # where the bucket is, or goes
+var _below := false                  # and there is no way to keep everybody from under it
+var _mouth := []                     # cones across where a lane begins: [place, height]
+var _far := {}                       # lanes the other way that are given up for one that is led over the middle
 var _round := []                     # and round: [middle, radius]
 var _shuts := {}                     # lane -> from where
 var _shares := false                 # two directions take turns
@@ -118,28 +128,45 @@ var _tick := 0.0
 var _stands := []
 
 
-static func set_out(t: Truck) -> BucketZone:
-	var z := BucketZone.new()
-	z.truck = t
-	z.world = t.world
-	z.traffic = t.traffic
-	z.top_level = true
-	t.add_child(z)
-	z.global_transform = Transform3D(Basis.IDENTITY, t.global_position)
-	z.set_process(false)
-	z._lay()
+## `high` is where the bucket is or goes, and `had` where it was before and may go back to.
+static func set_out(t: Truck, high := [], had := []) -> BucketZone:
+	var z: BucketZone
+	var tries := [had + high] if not had.is_empty() else []
+	if not high.is_empty():
+		tries.append(high)
+	tries.append([])
+	for places: Array in tries:
+		z = BucketZone.new()
+		z.truck = t
+		z.world = t.world
+		z.traffic = t.traffic
+		z.top_level = true
+		z._high = places
+		t.add_child(z)
+		z.global_transform = Transform3D(Basis.IDENTITY, t.global_position)
+		z.set_process(false)
+		z._plan_it()
+		if not z.how.has("tight") or places.is_empty():
+			break
+		t.remove_child(z)
+		z.free()
+	z._below = z._high.is_empty() and not high.is_empty()
+	z._high = had + high
+	z._put_up()
 	return z
 
 
 # ---------------------------------------------------------------- what the work takes
 
-func _lay() -> void:
+func _plan_it() -> void:
 	var f := -truck.global_basis.z
 	var ahead := Vector2(f.x, f.z).normalized()
 	var mid := _flat(truck.global_position)
 	_boxes = [[mid, ahead, truck.half_wide(), truck.half_long() + 0.35]]
 	if truck.hole.is_finite() and mid.distance_to(_flat(truck.hole)) < 22.0:
 		_round = [[_flat(truck.hole), WORK]]
+	for p: Vector3 in _high:
+		_boxes.append_array(_up(p))
 	_find()
 	var streets := {}
 	for w: Way in ways.values():
@@ -148,25 +175,62 @@ func _lay() -> void:
 	for e: int in streets:
 		_street(e)
 	_junctions()
+	_one_way()
 	if how.is_empty():
 		_beside()
-	_put_up()
 
 
 static func _flat(p: Vector3) -> Vector2:
 	return Vector2(p.x, p.z)
 
 
+## What the boom and the bucket hang over while it is up there.
+func _up(p: Vector3) -> Array:
+	var a := _flat(truck.global_transform * Fleet.FOOT)
+	var b := _flat(p)
+	var on := (b - a).normalized() if a.distance_to(b) > 0.3 else Vector2(0, 1)
+	return [[(a + b) / 2.0, on, ARM, a.distance_to(b) / 2.0], [b, on, BUCKET, BUCKET]]
+
+
+## Whether nobody drives under the bucket there, as things are laid out now, or it is known that it cannot be helped.
+func keeps_clear(p: Vector3) -> bool:
+	if how.has("tight") or _high.any(func(q: Vector3) -> bool: return _flat(q).distance_to(_flat(p)) < 1.0):
+		return true
+	var up := _up(p)
+	var mid := _flat(truck.global_position)
+	for w: Way in ways.values():
+		if not w.open:
+			continue
+		for i in w.at.size():
+			var q := w.spot(i)
+			if absf(q.x - mid.x) < 18.0 and absf(q.y - mid.y) < 18.0 and _off_from(q, up) < HALF and not (w.turn and w.s[i] < traffic.lane(w.id).starts):
+				return false
+	return true
+
+
 ## How far a place is from the truck and the work.
 func gap(p: Vector2) -> float:
+	var out := _off_from(p, _boxes)
+	for b: Array in _round:
+		out = minf(out, p.distance_to(b[0]) - float(b[1]))
+	return out
+
+
+## The same for what stands on the street: a cone may well stand under the boom.
+func _low(p: Vector2) -> float:
+	var out := _off_from(p, _boxes.slice(0, 1))
+	for b: Array in _round:
+		out = minf(out, p.distance_to(b[0]) - float(b[1]))
+	return out
+
+
+static func _off_from(p: Vector2, boxes: Array) -> float:
 	var out := 1e9
-	for b: Array in _boxes:
+	for b: Array in boxes:
 		var to: Vector2 = p - b[0]
 		var x: float = absf(to.cross(b[1])) - float(b[2])
 		var z: float = absf(to.dot(b[1])) - float(b[3])
 		out = minf(out, Vector2(maxf(x, 0.0), maxf(z, 0.0)).length() if x > 0.0 or z > 0.0 else maxf(x, z))
-	for b: Array in _round:
-		out = minf(out, p.distance_to(b[0]) - float(b[1]))
 	return out
 
 
@@ -404,9 +468,11 @@ func _street(index_: int) -> void:
 			if _by_turns(index_, e, all):
 				for w in shut:
 					_shuts[w.id] = 4.0
+				_mark_far(all)
 				return
 			for w in shut:
 				w.open = true
+				_far.erase(w.id)
 			how.tight = true
 			return
 		next.open = false
@@ -419,8 +485,21 @@ func _street(index_: int) -> void:
 			how.lane = true
 		# Beside a lane that has moved over into it there is nothing left to close with cones.
 		_shuts[w.id] = 4.0
+	_mark_far(all)
 	if all.any(func(w: Way) -> bool: return w.open and w.bent()):
 		how.shift = true
+
+
+## From where to where the lanes the other way are driven in by those who are led over the middle.
+func _mark_far(all: Array) -> void:
+	for w: Way in all:
+		if not _far.has(w.id):
+			continue
+		var out := Vector2(1e9, -1e9)
+		for i in w.s.size():
+			if all.any(func(o: Way) -> bool: return o.open and o.dir != w.dir and o.bent() and o.off(w.at[i]) < APART):
+				out = Vector2(minf(out.x, w.s[i]), maxf(out.y, w.s[i]))
+		_far[w.id] = out if out.x < 1e8 else _reach_of(w)
 
 
 ## The next lane to do without: one that the truck stands in where there is another that way, or a turn lane.
@@ -438,7 +517,16 @@ func _give_up(all: Array) -> Way:
 				out = w
 		if out:
 			return out
-	return null
+	# The last lane this way is led over the middle, where those who come the other way have a lane to spare.
+	var last: Array = all.filter(func(w: Way) -> bool: return w.open and not w.turn and w.gap < NEED)
+	if last.is_empty() or traffic.net.edges[traffic.lane(last[0].id).edge].has("median"):
+		return null
+	for w: Way in all:
+		if w.open and not w.turn and w.dir != last[0].dir and not traffic.bus_lanes.has(w.id) and all.any(func(o: Way) -> bool: return o != w and o.open and not o.turn and o.dir == w.dir) and (out == null or w.at[w.where].distance_to(last[0].at[last[0].where]) < out.at[out.where].distance_to(last[0].at[last[0].where])):
+			out = w
+	if out:
+		_far[out.id] = Vector2.ZERO
+	return out
 
 
 ## One lane is left for both directions: they take turns, by themselves on a quiet street and with flaggers on others.
@@ -470,16 +558,26 @@ func _by_turns(index_: int, e: Dictionary, all: Array) -> bool:
 	var slant := clampf(room - 8.0, 3.0, ZonePlan.TWO_WAY)
 	marks = [{"kind": "cone", "at": WorkZone.spot(world, e, from - side * slant, 0.0), "node": null}]
 	_quiet = ZonePlan.two_way(e, absf(to - from)) == "yield"
+	# It asks the traffic which lanes are open, and none is closed yet.
+	var only: Array[int] = []
+	for id: int in traffic._of_edge.get(index_ * 2, []) + traffic._of_edge.get(index_ * 2 + 1, []):
+		if id != mine[0].id and id != mine[1].id and not traffic.closed.has(id):
+			traffic.closed[id] = 4.0
+			only.append(id)
 	_next = _rule()
+	for id in only:
+		traffic.closed.erase(id)
 	if _next == null:
 		index = -1
 		marks = []
 		return false
 	marks = []
 	for o: Way in all:
-		if o.turn and o.dir == w.dir:
+		if o.turn and (o.dir == w.dir or o.gap < NEED):
 			o.open = false
 			_shuts[o.id] = 4.0
+			if _next.rules[1].pocket == o.id:
+				_next.rules[1].pocket = -1
 	# Here they drive as the rule says: for the cones it is a way like any other.
 	for i in 2:
 		var r := _next.rules[i]
@@ -521,6 +619,32 @@ func _corners() -> Array[Vector2]:
 	return out
 
 
+## A lane past the junction that nobody can turn or drive into any more is closed at its mouth. Where it was to be shared there
+## is nothing to share then.
+func _one_way() -> void:
+	for w: Way in ways.values():
+		if not w.open or w.turn or not w.link.is_empty() or w.s[0] > 0.5 or w.gap >= NEED or w.s[w.where] > 25.0:
+			continue
+		var into: Array = ways.values().filter(func(q: Way) -> bool: return not q.link.is_empty() and int(q.link.to) == w.id)
+		if into.is_empty() or into.any(func(q: Way) -> bool: return q.open):
+			continue
+		if _by_rule(w):
+			if w.id != _next.rules[0].lane:
+				continue
+			for r in _next.rules:
+				ways[r.lane].straight()
+			_next = null
+			_shares = false
+			how.erase("flag")
+			how.erase("turns")
+		w.straight()
+		w.open = false
+		_shuts[w.id] = 4.0
+		how.lane = true
+		for x: float in [-1.2, 0.0, 1.2]:
+			_mouth.append([w.at[mini(1, w.at.size() - 1)] + w.n[0] * x, w.y[0]])
+
+
 # ---------------------------------------------------------------- a junction
 
 func _junctions() -> void:
@@ -548,6 +672,12 @@ func _junction(n: int, all: Array) -> void:
 		ends[w] = Vector2(a.dx[-1] if a and a.open and not _by_rule(a) else 0.0, b.dx[0] if b and b.open and not _by_rule(b) else 0.0)
 		if ends[w] != Vector2.ZERO:
 			hit = true
+		if w.open and w.gap < NEED and b and b.open and _by_rule(b) and absf(b.dx[0]) > 0.3:
+			w.swings = true
+			var dx := PackedFloat32Array()
+			for s in w.s:
+				dx.append(b.dx[0] * (1.0 - smoothstep(1.0, 9.0, w.length - s)))
+			w.dx = dx
 	if not hit:
 		return
 	Streets.road(traffic.net, n, Vector3(traffic.net.nodes[n].p[0], 0, traffic.net.nodes[n].p[2]))
@@ -561,10 +691,11 @@ func _junction(n: int, all: Array) -> void:
 			_join(w, ends[w])
 		if _tightest(w) >= NEED:
 			continue
-		if w.mv != "T" or not _round_it(w, all):
+		if w.swings or w.mv != "T" or not _round_it(w, all):
 			w.open = false
 			w.straight()
-			late.append(w)
+			if not w.swings:
+				late.append(w)
 	for w in late:
 		# Now that some are out of the way there may be room after all: for one straight on from each street, and for a turn out
 		# of a lane that has nothing else.
@@ -573,7 +704,7 @@ func _junction(n: int, all: Array) -> void:
 			w.open = true
 			if ends[w] != Vector2.ZERO:
 				_join(w, ends[w])
-			if not _round_it(w, all):
+			if not _round_it(w, all) and not _makes_room(w, all):
 				w.open = false
 				w.straight()
 	# A lane that leads nowhere any more is closed, and whoever is in it goes over to the one beside it.
@@ -598,6 +729,7 @@ func _junction(n: int, all: Array) -> void:
 		# One of the streets has no way on at all. Then nothing is closed, and drivers find their own way round the truck.
 		for w: Way in all:
 			w.open = true
+			w.swings = false
 			w.straight()
 			if by.has(int(w.link.from)) and _shuts.get(int(w.link.from), 0.0) > 4.0:
 				_shuts.erase(int(w.link.from))
@@ -620,6 +752,23 @@ func _junction(n: int, all: Array) -> void:
 			var e := traffic.lane(w.link.from).edge
 			if not all.any(func(o: Way) -> bool: return o.mv == "T" and o.open and traffic.lane(o.link.from).edge == e):
 				how.ahead = true
+
+
+## Another way straight on beside it is given up for it, where a second one goes on from that street too.
+func _makes_room(w: Way, all: Array) -> bool:
+	if w.mv != "T":
+		return false
+	for o: Way in all:
+		if o == w or not o.open or o.mv != "T" or absf(o.n[0].dot(w.n[0])) < 0.7:
+			continue
+		var e := traffic.lane(o.link.from).edge
+		if not all.any(func(q: Way) -> bool: return q != o and q.open and q.mv == "T" and traffic.lane(q.link.from).edge == e):
+			continue
+		o.open = false
+		if _round_it(w, all):
+			return true
+		o.open = true
+	return false
 
 
 func _tightest(w: Way) -> float:
@@ -717,7 +866,7 @@ func _crossings() -> void:
 			for q: Array in [[a, b], [b, a]]:
 				var f := Vector3(q[1].x - q[0].x, 0, q[1].z - q[0].z).normalized()
 				var at: Vector3 = q[0] - f * 0.35
-				if gap(_flat(at)) < 0.5:
+				if _low(_flat(at)) < 0.5:
 					continue
 				at.y = world.ground(at, at.y, at.y + 2.0)
 				var gate := ZoneModels.thing("walk")
@@ -734,7 +883,7 @@ func _cone(p: Vector2, y: float, near := 1.2) -> void:
 	var to: Vector2 = (_boxes[0][0] - p).normalized()
 	for k in 4:
 		var at := p + to * k * 0.33
-		if gap(at) < 0.12 or _round.any(func(b: Array) -> bool: return at.distance_to(b[0]) < 2.0) or _put.any(func(q: Vector3) -> bool: return Vector2(q.x - at.x, q.z - at.y).length() < near):
+		if _low(at) < 0.12 or _round.any(func(b: Array) -> bool: return at.distance_to(b[0]) < 2.0) or _put.any(func(q: Vector3) -> bool: return Vector2(q.x - at.x, q.z - at.y).length() < near):
 			return
 		if _clear_of_all(at):
 			_put.append(Vector3(at.x, y, at.y))
@@ -881,7 +1030,7 @@ func _close_lane(w: Way) -> void:
 	var l := traffic.lane(w.id)
 	var mph := int(traffic.net.edges[l.edge].mph)
 	var at_line: bool = _shuts[w.id] > 4.0 and w.gap >= NEED      # nothing stands in it, but it leads nowhere
-	var r := Vector2(w.length - 10.0, w.length - 1.0) if at_line else _reach_of(w)
+	var r: Vector2 = _far[w.id] if _far.has(w.id) else Vector2(w.length - 10.0, w.length - 1.0) if at_line else _reach_of(w)
 	var full := r.x - 3.0
 	# Whoever comes round the corner into it needs room to get over. The manual lets a taper be shorter that close to a crossing.
 	var first := (l.starts if w.turn else 0.0) + 6.0
@@ -916,15 +1065,23 @@ func _close_lane(w: Way) -> void:
 
 func _put_up() -> void:
 	_sweep()
+	for q: Array in _mouth:
+		_cone(q[0], q[1])
 	# Lanes that are closed, those that are led past, and what is left round the truck.
 	for id: int in _shuts:
-		if ways.has(id) and not how.has("shift") and not _shares or ways[id].gap >= NEED and _shuts[id] > 4.0:
+		if _far.has(id) or ways.has(id) and not how.has("shift") and not _shares or ways[id].gap >= NEED and _shuts[id] > 4.0:
 			_close_lane(ways[id])
 		elif ways.has(id):
 			# Another lane is led through it: it is closed from where that comes over.
 			_shuts[id] = maxf(4.0, maxf(traffic.lane(id).starts, _reach_of(ways[id]).x - 35.0))
 			if _shuts[id] < 20.0 and not _starts_shut(ways[id]) and _reach_of(ways[id]).x > 30.0:
 				_shuts[id] = 20.0
+	# Two that are closed side by side are closed from the same place, or the cones of one would stand in the other.
+	for turn in 3:
+		for id: int in _shuts:
+			for o: int in [traffic.lane(id).left, traffic.lane(id).right]:
+				if _shuts.has(o) and not _far.has(id) and not _far.has(o):
+					_shuts[id] = minf(_shuts[id], _shuts[o])
 	for w: Way in ways.values():
 		if not w.open or not w.bent() or w.gap >= NEED and w.link.is_empty() or _by_rule(w):
 			continue
@@ -943,7 +1100,7 @@ func _put_up() -> void:
 		var w: Way = ways[k]
 		if not w.open and not w.link.is_empty():
 			traffic.lay_way(k, PackedVector3Array())
-		elif w.open and _by_rule(w):
+		elif w.open and (_by_rule(w) or w.swings):
 			pass                             # there they drive by the rule
 		elif w.open and w.bent():
 			traffic.lay_way(k, _line(w), SLOW if w.link.is_empty() else ACROSS, _slim(w))
@@ -981,7 +1138,7 @@ func _share_row() -> void:
 
 ## Round what the work takes, where nobody drives.
 func _ring() -> void:
-	for b: Array in _boxes:
+	for b: Array in _boxes.slice(0, 1):
 		var side_ := Vector2(-b[1].y, b[1].x)
 		var x: float = b[2] + ASIDE
 		var z: float = b[3] + ASIDE
@@ -991,6 +1148,10 @@ func _ring() -> void:
 		for k in range(1, 4):
 			for q: float in [-1.0, 1.0]:
 				_cone(b[0] - b[1] * (z + k * 3.0) + side_ * q * x * (1.0 - k * 0.25), truck.global_position.y)
+	# And round the place under the bucket.
+	for k in range(2, _boxes.size(), 2):
+		for i in 6:
+			_cone(_boxes[k][0] + Vector2.from_angle(TAU * i / 6.0) * (BUCKET + ASIDE), truck.global_position.y)
 	for b: Array in _round:
 		for i in 6:
 			_cone(b[0] + Vector2.from_angle(TAU * i / 6.0) * (float(b[1]) + 0.3), truck.global_position.y)
@@ -1095,22 +1256,27 @@ func _caught() -> Array[Traffic.Car]:
 	for w: Way in ways.values():
 		if not w.link.is_empty():
 			for c: Traffic.Car in w.link.cars:
-				if not w.open or absf(c.lat) > 0.4:
+				if not w.open or _aslant(c):
 					out.append(c)
 			if not w.open:
 				# And who can no longer stop before the line.
 				for c: Traffic.Car in traffic.lane(w.link.from).cars:
 					if c.want >= 0 and c.want < traffic.lane(c.lane).next.size() and traffic.lane(c.lane).next[c.want].id == w.link.id and c.v > 1.0 and traffic.lane(c.lane).length - c.s < c.v * c.v / 5.0 + 2.0:
 						out.append(c)
-		elif w.open and w.bent():
+		elif not _by_rule(w):
 			for c: Traffic.Car in traffic.lane(w.id).cars:
-				if absf(c.lat) > 0.35 and c.pos.distance_to(truck.global_position) < 45.0:
+				if _aslant(c) and c.pos.distance_to(truck.global_position) < 45.0:
 					out.append(c)
 	var once := {}
 	for c in out:
 		once[c] = true
 	out.assign(once.keys())
 	return out
+
+
+## Whether somebody is beside the middle of their way, or about to be: on the way round something, or back from there.
+static func _aslant(c: Traffic.Car) -> bool:
+	return absf(c.lat) > 0.35 or absf(c.dodge) > 0.35
 
 
 func _far_end(id: int) -> float:
@@ -1120,8 +1286,9 @@ func _far_end(id: int) -> float:
 ## Whether a cone would stand before somebody who has still to get out.
 func _over(c: Traffic.Car, p: Vector3) -> bool:
 	var to := p - c.pos
-	# In a junction they may have to back up before they can swing out.
-	if not c.link.is_empty() and absf(to.y) < 3.0 and to.length() < 30.0:
+	# In a junction they may have to back up before they can swing out, and whoever is going round something comes over
+	# with the whole length of their side.
+	if absf(to.y) < 3.0 and to.length() < (30.0 if not c.link.is_empty() else c.length + 12.0 if _aslant(c) else 0.0):
 		return true
 	return absf(to.y) < 3.0 and to.length() < (22.0 if c.link.is_empty() and c.v < 5.0 else 110.0) and to.dot(c.dir) > -c.length * 0.5 - 0.5
 
@@ -1228,12 +1395,16 @@ func clear() -> void:
 
 ## What the player is told, where it is not what they would expect.
 func words() -> Array:
+	if _below and not how.has("tight"):
+		return ["Cars still drive under the bucket, because there's no other way past. Try to park where the boom doesn't have to reach across every lane.", "warn"]
 	if how.has("tight"):
 		return ["There's no room left for a lane past the truck. Park closer to the curb if you can.", "warn"]
 	if how.has("flag"):
 		return ["The street is too narrow for both directions here. Two flaggers are letting cars by one way at a time.", "info"]
 	if how.has("turns"):
 		return ["The street is too narrow for both directions here. Drivers will take turns getting past.", "info"]
+	if how.has("ahead") and _boxes.size() > 1:
+		return ["Cars from one side have to turn off here, because there's no lane left to go straight on past the bucket.", "warn"]
 	if how.has("ahead"):
 		return ["Cars from one side have to turn off here, because there's no lane left to go straight past the truck. Park closer to the curb if you can.", "warn"]
 	if how.has("left") or how.has("right"):

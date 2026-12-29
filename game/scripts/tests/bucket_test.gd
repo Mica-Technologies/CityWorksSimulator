@@ -5,10 +5,12 @@ extends Node3D
 ## cone may stand in a lane that is open; at least one way stays open in each direction where there is room; no car
 ## drives through a cone, and nobody waits for ever.
 ##   --part=lay      only what is laid, at every signal
+##   --part=reach    the bucket sent up from there to a signal head that hangs over the road: nobody drives under it
 ##   --part=drive    only the traffic: --sites= how many signals, --minutes= at each
 ##   --half=0        every other one of those places, and --half=1 the rest
 ##   --old           scores the fixed row of cones that there was before
-##   --at=, --case=  only the signals and the places with this in their name; --say lists each
+##   --at=, --case=  only the signals and the places with this in their name; --say lists each, and with --trace=hits
+##                   what a car did before it went through one
 
 const LANE := 1.42                   # half of the narrowest lane, less a hand's width: a cone nearer to its middle stands in it
 const JAM := 240.0                   # seconds in one place
@@ -60,6 +62,8 @@ func _ready() -> void:
 	var part: String = GameState.args.get("part", "")
 	if part in ["", "lay"]:
 		_lay_all()
+	if part in ["", "reach"]:
+		_reach_all()
 	if part in ["", "drive"]:
 		await _drive_all()
 	print("%s, %s: %d checks, %d failed" % [GameState.map_id, "the row there was" if old else "the cones as they are", checks, fails])
@@ -245,6 +249,13 @@ func _look_at(at: Vector3) -> Array:
 		for w: Dictionary in l.next:
 			if traffic.shut(w) or shut < l.length - 60.0 and shut < INF or not near:
 				continue
+			if z and z.ways.has(w.id) and z.ways[w.id].swings:
+				# Over to the side at its end, into a lane that is shared.
+				for c: Vector3 in _cones:
+					if z.ways[w.id].off(Vector2(c.x, c.z)) < LANE:
+						inside[c] = true
+						where = "way %s %s, as it swings" % [w.mv, w.id]
+				continue
 			for c: Vector3 in _cones:
 				if _far(w.pts, c) < LANE:
 					inside[c] = true
@@ -281,7 +292,7 @@ func _draw_it(z: BucketZone) -> void:
 		for r in z._next.rules:
 			print("    rule for lane %d: waits at %.0f, over by %.1f from %.0f to %.0f, out at %.0f" % [r.lane, r.hold, r.lat, r.a, r.b, r.out])
 	for w: BucketZone.Way in z.ways.values():
-		if not w.open or w.bent():
+		if not w.open or w.bent() or w.gap < BucketZone.NEED:
 			var most := 0.0
 			for x in w.dx:
 				most = x if absf(x) > absf(most) else most
@@ -343,6 +354,151 @@ func _lay_all() -> void:
 	check(old or only != "" or few < set_ * 0.15, "there is no room past the truck in few places: %d of %d" % [few, set_])
 	print("  the truck stood in %d crosswalks, %d of them open to walkers" % [_crossed, _open])
 	check(_open == 0, "a crosswalk with the truck in it is closed")
+	check(traffic.walks.is_empty() and traffic.closed.is_empty() and traffic.laid.is_empty() and traffic.rules.is_empty(), "picked up again, the streets are as they were")
+
+
+# ---------------------------------------------------------------- the bucket up over the road
+
+## Where the bucket goes for each head on an arm that the boom reaches from there.
+func _heads(s: SignalSite) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for q: Dictionary in s.d.heads:
+		if q.mount in ["span", "post"] or q.get("arm", -1) == null or not q.has("u"):
+			continue
+		var p: Dictionary = s.d.poles[int(q.pole)]
+		var a: Dictionary = p.arms[int(q.arm)]
+		var at := Vector3(p.p[0], p.p[1], p.p[2]) + Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, a.y, 0)
+		if truck.can_reach(at):
+			out.append(at - Vector3(q.h[0], 0, q.h[1]) * 1.25 - Vector3(0, 1.3, 0))
+	return out
+
+
+## Lanes and ways that are open and have cars drive under the bucket or the boom.
+func _under(up: Vector3) -> Array:
+	var out := []
+	var z := truck._cones as BucketZone
+	var foot := truck.global_transform * Fleet.FOOT
+	var spots := []
+	for k in 9:
+		var p := foot.lerp(up, k / 8.0)
+		var on := truck.global_transform.affine_inverse() * p
+		if absf(on.x) > 1.1 or absf(on.z) > 3.6:
+			spots.append(Vector3(p.x, truck.global_position.y, p.z))
+	for w: BucketZone.Way in z.ways.values():
+		if not w.link.is_empty():
+			if not traffic.shut(w.link) and spots.any(func(p: Vector3) -> bool: return (w.off(Vector2(p.x, p.z)) if w.swings else _far(w.link.pts, p)) < 1.3) and not traffic.closed.get(int(w.link.from), INF) < traffic.lane(w.link.from).length - 40.0:
+				out.append("way %s %s" % [w.mv, w.key])
+			continue
+		var l := traffic.lane(w.id)
+		var r: FlagZone.Rule = traffic.rules.get(w.id)
+		if r == null and z._next:
+			for q in z._next.rules:
+				if q.lane == w.id:
+					r = q
+		for p: Vector3 in spots:
+			var s := FlagZone.along(l, p)
+			if s > traffic.closed.get(w.id, INF) or traffic.closed.get(w.id, INF) < 5.0 or w.turn and s < l.starts:
+				continue
+			var q: Array = Traffic.along(l.pts, l.cum, s)
+			var x: float = (p - q[0]).dot(Vector3(-q[1].z, 0, q[1].x).normalized())
+			if r and r.lane == w.id and r.flagged:
+				x -= r.lat * (smoothstep(r.a, r.a + 8.0, s) if r.a > 0.0 else 1.0) * (1.0 - smoothstep(r.b, r.b + 8.0, s))
+			if absf(x) < 1.3 and absf((p - q[0]).dot(q[1])) < 0.6:
+				out.append("lane %d" % w.id)
+				break
+	return out
+
+
+## Where the game parks the truck for one of them when it is asked to: at a curb the boom reaches it from.
+func _curb(s: SignalSite) -> Array:
+	var best := 12.0
+	var out := []
+	for q: Dictionary in s.d.heads:
+		if q.mount in ["span", "post"] or not q.has("u"):
+			continue
+		var p: Dictionary = s.d.poles[int(q.pole)]
+		var a: Dictionary = p.arms[int(q.arm)]
+		var at := Vector3(p.p[0], p.p[1], p.p[2]) + Vector3(a.dir[0], 0, a.dir[1]) * float(q.u)
+		for k: Array in traffic._near:
+			var l := traffic.lane(k[0])
+			if l.right >= 0 or net.lanes[l.id].turn or l.pts[0].distance_to(at) > 60.0 and l.pts[-1].distance_to(at) > 60.0:
+				continue
+			for i in range(6, int(l.length) - 6, 2):
+				if i > 60 and i < l.length - 60.0:
+					continue
+				var on: Array = Traffic.along(l.pts, l.cum, i)
+				var f := Vector3(on[1].x, 0, on[1].z).normalized()
+				var spot: Vector3 = on[0] + Vector3(-f.z, 0, f.x) * 1.4
+				var far := Vector2(spot.x - at.x, spot.z - at.z).length()
+				if far < best and absf(spot.y - at.y) < 4.0:
+					best = far
+					out = [["at the curb it is reached from, ", spot, f]]
+	return out
+
+
+func _reach_all() -> void:
+	var up := 0
+	var anew := 0
+	var under := 0
+	var wrong := 0
+	var said := 0
+	var how := {}
+	var curb := [0, 0, 0]                # from there: how often, with a direction that has to turn off, and with cars still under it
+	var told := []
+	var only: String = GameState.args.get("at", "")
+	for s: SignalSite in signals.sites:
+		if only != "" and not str(s.d.name).contains(only):
+			continue
+		var first := true
+		traffic.focus = s.at
+		traffic._find_near()
+		for q: Array in _curb(s) + _places(s):
+			if not _asked(q[0]):
+				continue
+			traffic.focus = q[1]
+			if first:
+				traffic._find_near()
+				first = false
+			_park(q[1], q[2])
+			var heads := _heads(s)
+			if heads.is_empty():
+				continue
+			var to: Vector3 = heads[up % heads.size()]
+			var was := truck._cones
+			var z0 := was as BucketZone
+			var before := " ".join(z0.how.keys())
+			var lost: bool = z0.how.has("ahead") or z0.how.has("tight")
+			up += 1
+			under += int(not _under(to).is_empty())
+			truck._goes_over(to)
+			var z := truck._cones as BucketZone
+			anew += int(z != was)
+			var r := _look_at(q[1])
+			var left := _under(to)
+			var tells: bool = z._below or z.how.has("tight")
+			said += int(tells or z.how.has("ahead") and not lost)
+			if str(q[0]).begins_with("at the curb"):
+				curb[0] += 1
+				curb[1] += int(z.how.has("ahead"))
+				curb[2] += int(tells)
+			var what := " ".join(z.how.keys()) + (" below" if z._below else "") if z != was else "as it was"
+			how[what] = how.get(what, 0) + 1
+			if r[0] > 0 and not z.how.has("tight") or not left.is_empty() and not tells or r[1] > 0 and not tells and not z.how.has("ahead"):
+				wrong += 1
+				told.append("%s, %s (%s, before %s): %d cones in %s, %d directions shut, under it %s" % [s.d.name, q[0], what, before, r[0], r[2], r[1], left])
+			if GameState.args.has("say"):
+				print("  %s, %s: %s, then %s, under it %s" % [s.d.name, q[0], before, what, left])
+			if GameState.args.has("draw") and (GameState.args.draw != "bad" or r[0] > 0 or not left.is_empty() and not tells):
+				print("    ", s.d.name, ", ", q[0], " ", _cones.filter(func(p: Vector3) -> bool: return str(r[2]).contains("lane") and _far(traffic.lane(int(str(r[2]).get_slice(" ", 1))).pts, p) < 1.5).map(func(p: Vector3) -> Vector3: return (truck.global_transform.affine_inverse() * p).snappedf(0.1)))
+				print("    bucket %s from the truck" % (truck.global_transform.affine_inverse() * to).snappedf(0.1))
+				_draw_it(z)
+	truck.set_cones(false)
+	print("  the bucket went up %d times, %d of them over cars; laid anew %d times; the player is told of something %d times" % [up, under, anew, said])
+	print("  from the nearest curb %d times: a direction has to turn off %d times, cars still go under it %d times" % curb)
+	var names := how.keys()
+	names.sort_custom(func(a: String, b: String) -> bool: return how[a] > how[b])
+	print("  ", ", ".join(names.map(func(k: String) -> String: return "%s %d" % [k, how[k]])))
+	check(up > 0 and told.is_empty(), "nobody drives under the bucket: %d of %d are not so: %s" % [wrong, up, "\n        ".join(told.slice(0, int(GameState.args.get("list", 25))))])
 	check(traffic.walks.is_empty() and traffic.closed.is_empty() and traffic.laid.is_empty() and traffic.rules.is_empty(), "picked up again, the streets are as they were")
 
 
@@ -418,7 +574,16 @@ func _drive(q: Array, seed_: int, minutes: float) -> Array:
 	var by := {}
 	var long := 0.0
 	var jam := {}
+	var been := {}
+	var signal_: Array = signals.sites.filter(func(s: SignalSite) -> bool: return str(s.d.name) == str(q[0]))
+	var heads: Array[Vector3] = []
+	if z and not signal_.is_empty():
+		heads = _heads(signal_[0])
 	for i in int(minutes * 60.0 / Traffic.STEP):
+		if i == 450 and not heads.is_empty():
+			# Half a minute later somebody goes up.
+			truck._goes_over(heads[seed_ % heads.size()])
+			z = truck._cones as BucketZone
 		if z and z._timer and i % 4 == 0:
 			z._look()
 		if z and z.is_processing():
@@ -430,6 +595,12 @@ func _drive(q: Array, seed_: int, minutes: float) -> Array:
 			if far > 90.0:
 				continue
 			by[c.uid] = true
+			if GameState.args.get("trace", "") == "hits" and i % 8 == 0:
+				if not been.has(c.uid):
+					been[c.uid] = []
+				been[c.uid].append("%.1f s %s" % [i * Traffic.STEP, _how(c)])
+				if been[c.uid].size() > 40:
+					been[c.uid].pop_front()
 			if c.stopped > long:
 				long = c.stopped
 			if GameState.args.has("trace") and c.stopped > 60.0 and i % 300 == 0:
@@ -449,8 +620,11 @@ func _drive(q: Array, seed_: int, minutes: float) -> Array:
 						hits[[c.uid, p]] = true
 						if GameState.args.has("say"):
 							print("     at %.0f s through a cone: %s, %.2f over, cone %s from the truck" % [i * Traffic.STEP, _how(c), to.dot(Vector3(-c.dir.z, 0, c.dir.x)), (p - at).snappedf(0.1)])
+							for w: String in been.get(c.uid, []):
+								print("         ", w)
+							been.erase(c.uid)
 	var left := z._waiting.size() if z else 0
-	return [hits.size(), jam.size(), long, by.size(), " ".join(z.how.keys()) if z else "row", left]
+	return [hits.size(), jam.size(), long, by.size(), " ".join(z.how.keys()) + (", up over the road" if z and z._boxes.size() > 1 else "") if z else "row", left]
 
 
 func _how(c: Traffic.Car) -> String:

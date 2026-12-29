@@ -1174,6 +1174,7 @@ func _think(c: Car) -> void:
 	c.held = false
 	var bump := 99.0                     # to what it would drive into if it rolled on straight
 	var stays := PackedVector3Array()    # how far to the side each is, its radius, and how far ahead
+	_rows.clear()
 	for o: Array in _standing.get(Vector2i(floori(c.pos.x / CELL), floori(c.pos.z / CELL)), NOTHING):
 		var to: Vector3 = o[0] - c.pos
 		var obstacle_r: float = o[1]
@@ -1185,6 +1186,8 @@ func _think(c: Car) -> void:
 			var off := absf(across - aim)
 			var still: bool = o.size() > 2 and o[2]
 			if still and not laid.is_empty() and _leads_past(c, l, o):
+				if absf(ahead) < c.length * 0.5 + 8.0:
+					_rows.append(Vector3(across, obstacle_r, ahead))
 				continue
 			if still and rule and c.s <= rule.a and ahead > rule.a - c.s:
 				continue    # cones past where it swings out
@@ -1423,7 +1426,7 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 		return
 	# A bus or a truck is wider, and stands aslant while it moves over.
 	var wide := 1.55 if c.length > 7.0 and c.link.is_empty() else 1.25
-	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - mid, wide)):
+	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - mid, wide)) and _fits(_rows, c.dodge - mid, 1.1):
 		return
 	# The nearest clear path, if it stays on the road and nobody is coming.
 	# Not over the kerb; in the middle of a junction there is more room.
@@ -1434,7 +1437,7 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 		var x := (k + 1) / 2 * (0.4 if k % 2 == 0 else -0.4)
 		if k > 0 and (mid + x < least or mid + x > most):
 			continue
-		if _fits(stays, x, wide):
+		if _fits(stays, x, wide) and (absf(mid + x) < 0.2 or _fits(_rows, x, 1.1)):
 			go = x
 			break
 	if go > 90.0:
@@ -2543,6 +2546,7 @@ func _place(c: Car) -> void:
 var _easy := {}                      # a way that is bent -> (from here, to there, how fast)
 var _plain := {}                     # and how it ran before: [its points]
 var _slim := {}                      # those with something so near that nobody can swing out wide there
+var _rows := PackedVector3Array()    # cones beside the way of the car that is thinking, as `stays` in `_think`: not in its way, but nobody swerves over them
 var _past := {}                      # way -> {place of something that stands: whether the way leads past it}
 
 ## BucketZone has laid its cones: a lane (by its number) or a way across a junction (by its name) runs by `to` now, is shut

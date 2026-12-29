@@ -125,6 +125,7 @@ jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);
 for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'power', 'weft', 'turn', 'red', 'ride', 'ways']) jobs.push(['metro-' + p, ['--fixed-fps', '10', 'res://scenes/metro_city_test.tscn', '--', '--test', `--part=metro_${p}`]]);
 for (const [p, n] of [['downtown', 5], ['blocked', 3], ['corner', 1], ['flash', 1]]) jobs.push(['pass-' + p, ['res://scenes/pass_test.tscn', '--', '--test', `--only=${p}`, `--seeds=${n}`]]);
 jobs.push(['cones-laid', ['res://scenes/bucket_test.tscn', '--', '--test', '--part=lay']]);
+jobs.push(['cones-reach', ['res://scenes/bucket_test.tscn', '--', '--test', '--part=reach']]);
 for (const p of [0, 1]) jobs.push(['cones-traffic-' + p, ['res://scenes/bucket_test.tscn', '--', '--test', '--part=drive', '--sites=4', '--minutes=3', `--half=${p}`]]);
 jobs.push(['cones-city', ['--fixed-fps', '30', '--', '--auto=cones']]);
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
@@ -249,7 +250,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'cones-laid', 'cones-traffic-0', 'cones-traffic-1', 'cones-city']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city']) add(n, jobs.find(([j]) => j === n)[1]);
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {

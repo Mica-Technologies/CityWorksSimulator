@@ -47,6 +47,7 @@ var _cones: Node3D
 var zone_maker := Callable()                  # lays out a whole work zone instead of the row of cones, or returns null
 var _face := Vector3.FORWARD         # the way the bucket faces
 var _way := Vector3.INF             # where the bucket is going by itself
+var _looked := Vector3.INF          # where it was when somebody last looked what is under it
 var _engine := AudioStreamPlayer3D.new()
 var _beacon := OmniLight3D.new()
 var _heads: Array[SpotLight3D] = []
@@ -642,11 +643,29 @@ func set_cones(on: bool) -> void:
 		_cones = zone_maker.call()
 		if _cones:
 			return
-	var z := BucketZone.set_out(self)
+	var z := BucketZone.set_out(self, [GameState.player.perch.at] if raised and driver == null and GameState.player and not GameState.player.perch.is_empty() else [])
 	_cones = z
 	var said := z.words()
 	if not said.is_empty() and not GameState.automated:
 		GameState.toast.emit(said[0], said[1])
+
+
+## The bucket goes out over that place. If somebody still drives there, the cones are set out anew before it hangs over them.
+func _goes_over(at: Vector3) -> void:
+	_looked = at
+	if not _cones is BucketZone or (_cones as BucketZone).keeps_clear(at):
+		return
+	var old := _cones as BucketZone
+	var had := old._high
+	old.clear()
+	var z := BucketZone.set_out(self, [at], had)
+	_cones = z
+	if GameState.automated:
+		return
+	var said := z.words()
+	if said.is_empty():
+		said = ["The bucket goes out over the road here, so the cones now keep cars out from under it.", "info"]
+	GameState.toast.emit(said[0], said[1])
 
 
 ## What cars keep clear of besides the truck. A trade that lays out a zone of its own sees to that itself.
@@ -710,6 +729,7 @@ func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
 	_face = look
 	_way = Vector3.INF
 	_pose()
+	_goes_over(at)
 	GameState.deed.emit("raised", site, null)
 
 
@@ -721,6 +741,7 @@ func bring(p: Vector3, out: Vector3) -> void:
 		raise(global_transform * (Fleet.REST[2] + Vector3(0, 2.2, 0)), global_basis.z, null)
 	_face = -out
 	_way = to
+	_goes_over(to)
 
 
 func moving() -> bool:
@@ -763,6 +784,8 @@ func _ride(delta: float) -> void:
 	at.y = clampf(at.y, global_position.y + 0.7, global_position.y + 13.5)
 	p.perch.at = at
 	_pose()
+	if not moving() and Vector2(at.x - _looked.x, at.z - _looked.z).length() > 1.5:
+		_goes_over(at)
 
 
 ## Sets the boom to where the bucket is: two arms that slide out as far as they have to, and the knuckle between them.
