@@ -517,7 +517,8 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 	# Toward the traffic it faces.
 	var fwd := Vector3.ZERO
 	for ap: Dictionary in d.approaches:
-		if int(ap.phase) == int(a.phase):
+		# Both ways past a hybrid beacon have one phase: an arm there is for those who have its pole on their right.
+		if int(ap.phase) == int(a.phase) and (not Hybrid.is_one(d) or float(ap.heading[1]) * a.dir[0] > float(ap.heading[0]) * a.dir[1]):
 			fwd = Vector3(ap.heading[0], 0, ap.heading[1])
 	if fwd == Vector3.ZERO:
 		return

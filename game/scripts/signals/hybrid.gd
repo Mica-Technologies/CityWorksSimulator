@@ -21,6 +21,7 @@ const CHANNELS := [LEFT, RIGHT, WALKS]
 const TYPE := "hybrid"
 ## The jobs of a signal that can come up at one.
 const KINDS: Array[String] = []
+const AFTER := 15.0              # and s after the cars of the signal next door have gone by
 const ROOM := 4.0                # s of the plan's cycle in which a round may begin
 
 
@@ -86,6 +87,9 @@ static func rest(c: Controller) -> void:
 
 ## Beside signals that run in step it waits until the cars that they let go together have passed.
 static func _may_begin(c: Controller) -> bool:
+	if c.mate != null and c.mate.coordinated():
+		var m := c.mate
+		return fposmod(m._master() - m.offset - float(c.prog.hybrid.lead) + float(c.prog.hybrid.flash), m.cycle) < AFTER
 	if not c.coordinated():
 		return true
 	var at := fposmod(c._master() - c.offset - float(c.prog.hybrid.lead) + float(c.prog.hybrid.flash), c.cycle)

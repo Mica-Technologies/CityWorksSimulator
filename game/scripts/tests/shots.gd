@@ -24,6 +24,7 @@ extends Node
 ## "crossing": a crossing in the middle of a block by its number, from the seat of a driver "back" meters before it, "dir" 0 or 1, or with
 ## "post" from "off" meters before one of its posts, "turn" degrees round it. "press": its button has just been pressed. With "walkers"
 ## the people come to this one. "film" is then so many frames of its lamps as they come, "crop" pixels wide.
+## "round": how far a hybrid beacon there is, a number of Hybrid's and the seconds since that began; it stands still then.
 ## "strollers": people out along the river, after so many seconds of it.
 ## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
 ## --still=1 nothing is made to swing, for comparing what that costs.
@@ -308,6 +309,16 @@ func _ready() -> void:
 		if s.has("crossing"):
 			var w: Crossings.Walk = main.crossings.list[int(s.crossing)]
 			main.crossings.refresh()
+			main.signals.set_process(not s.has("round"))
+			if s.has("round"):
+				w.site.catch_up = 0
+				Hybrid.rest(w.site.ctl)
+				w.site.ctl.hy_t = 99.0
+				w.site.press_button(0)
+				for i in 900:
+					if w.site.ctl.hy == int(s.round[0]) and w.site.ctl.hy_t >= float(s.round[1]) - 0.05:
+						break
+					main.signals._run(w.site)
 			if s.get("press", false):
 				main.crossings.press(w)
 			if s.has("post"):

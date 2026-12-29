@@ -828,7 +828,7 @@ const draws = [...premises.map((q) => ({ p: [q.origin[0], q.origin[2]], much: /s
 const frontCells = new Map(), frontsBy = (p) => { const k = p.map((v) => Math.floor(v / 60)).join(); if (!frontCells.has(k)) { const m = p.map((v) => Math.floor(v / 60) * 60 + 30); frontCells.set(k, fronts.filter((q) => dist(q.p, m) < 260)); } return frontCells.get(k); };
 const crossPosts = new Set(), walks = midblock.plan({
 	net, want: MAP.midblock, trails: banks ? banks.crosses : [], draws, stops: transit?.stops, zones, ahead: signing.AHEAD, SIGNS: signing.SIGNS, roadY, isBridge, KERB, log, taken: (p, r) => !clear(p, r), keep: (p) => { crossPosts.add(p); (chunkAt(p).sigs ||= []).push(p); mark(p, 1); },
-	blocked: (q, others) => view.blocked(q, [...frontsBy(q.p), ...others.map(plate)]), west: MAP.equipment === 'southwest',
+	blocked: (q, others) => view.blocked(q, [...frontsBy(q.p), ...others.map(plate)]), west: MAP.equipment === 'southwest', inStep: (n) => !!signals[n.sig]?.coordinated,
 });
 const everySignal = [...signals, ...walks.filter((x) => x.signal).map((x) => x.signal)];
 for (const s of everySignal) if (s.hybrid) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }

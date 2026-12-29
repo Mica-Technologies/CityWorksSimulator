@@ -471,7 +471,7 @@ func _at_post(w: Walker) -> void:
 				w.stage = 2
 				w.k = w.cross + 1
 			return
-		if w.t < 60.0 or s.ctl.hy != Hybrid.DARK:
+		if w.t < (60.0 if s.ctl.mate == null else 130.0) or s.ctl.hy != Hybrid.DARK:
 			return
 	if q.beacon and w.t > 0.9 and q.left < float(q.d.lasts) * 0.6 and (w.pressed < 0.0 or w.t - w.pressed > 6.0):
 		w.pressed = w.t

@@ -43,6 +43,9 @@ func setup(net: Dictionary, now: float) -> void:
 			corners.append(s)
 			by_node[int(d.node)] = s
 		Boot.breathe()
+	for s in sites:
+		if Hybrid.is_one(s.d) and int(s.d.hybrid.get("near", -1)) >= 0:
+			s.ctl.mate = site(int(s.d.hybrid.near)).ctl
 
 
 ## Ties a level crossing to the signal beside it, if there is one close enough for its queue to reach the track.

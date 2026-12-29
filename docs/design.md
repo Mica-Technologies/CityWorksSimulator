@@ -71,6 +71,12 @@ without a word between them, and both ends flash by the one clock. Traffic slows
 beacon flashes, and at no other time. Drivers ease off well ahead of it. While children come and go, small groups of them walk and
 cross near the school. They count toward the most people there may be.
 
+**Hybrid beacons.** A pedestrian hybrid beacon is a `SignalSite` like any other, with its own round in the controller and its own watch in the
+monitor (`Hybrid`): dark, flashing yellow, yellow, both reds with the walk, the reds in turn, dark. It is in `Signals.sites` but not in `Signals.corners`, which is
+what everything asks that means a place where streets meet. `HybridDrivers` says how drivers and riders read it, with nothing left to chance: dark
+means drive, at the steady reds they wait, at the reds in turn they stop first and go on when their way is clear. Beside a signal that runs in step with others it waits
+until the cars from there have passed. People on foot press its real button and wait for its real walk; if none comes for a minute or two, they cross in a gap.
+
 **Crossings in the middle of a block.** `Crossings` knows who waits and who is in the road, and for how long the lamps still flash. People and
 players press, and drivers ask it. Out of a hundred drivers 62 stop for somebody at the curb where there are only signs, 30 where the lamps are dark and 90 while they flash;
 all of them stop for who is in the road, if they still can. Nobody on foot steps out before the cars have stopped or there is a gap. A queue leaves

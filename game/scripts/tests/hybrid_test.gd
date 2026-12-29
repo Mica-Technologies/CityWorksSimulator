@@ -191,6 +191,21 @@ func _in_step() -> void:
 			s.tick()
 		var at := fposmod(s.ctl.now() - 30.0, 100.0)
 		check(at > 11.5 and at < 16.5, "in step with its neighbors its yellow comes after their cars: %.1f" % at)
+	# And beside one that does so itself, and is only looked at.
+	var other := s
+	s = _new()
+	s.ctl.mate = other.ctl
+	s.ctl.prog.hybrid.lead = 25.0
+	for wait: float in [3.0, 41.0, 77.0]:
+		for i in roundi(wait * 10.0):
+			s.tick()
+			other.tick()
+		s.press_button(0)
+		while s.ctl.hy != Hybrid.YELLOW:
+			s.tick()
+			other.tick()
+		var at := fposmod(other.ctl.now() - 30.0, 100.0)
+		check(at > 24.5 and at < 40.5, "it waits until the cars of the signal next door are by: %.1f" % at)
 
 
 ## Every one in the maps that are here.
@@ -315,7 +330,7 @@ func _street(w: Crossings.Walk, signals: Signals, traffic: Traffic, crossings: C
 	check(hard.size() <= 2, "%s: next to nobody brakes hard: %s" % [what, hard.values()])
 	check(s.ctl.hy_n >= 3 and crossed.size() >= 4, "%s: people press, and cross: %d" % [what, crossed.size()])
 	# When the traffic is backed up from the next corner and a car stands on the crosswalk, they miss a walk and take the next.
-	check(waited < (75.0 if not blocked else 130.0), "%s: nobody waits for long: %.0f s%s" % [what, waited, ", a car stood in their way" if blocked else ""])
+	check(waited < (75.0 if not blocked else 130.0) + (s.ctl.mate.cycle * 0.8 if s.ctl.mate != null and s.ctl.mate.coordinated() else 0.0), "%s: nobody waits for long: %.0f s%s" % [what, waited, ", a car stood in their way" if blocked else ""])
 	check(flowed > 10, "%s: the traffic goes on" % what)
 	check(s.cab.mode == Cabinet.NORMAL, "%s: its monitor is content" % what)
 	peds.clear()

@@ -69,8 +69,9 @@ export function equip(x, { taken, spot, seen = () => true }) {
 	return null;
 }
 
-/** The signal of a crossing, as the game reads signals. `id`: the next one that is free. `P3(p, up)` gives a place its height. */
-export function signal(x, id, P3, west = false) {
+/** The signal of a crossing, as the game reads signals. `id`: the next one that is free. `P3(p, up)` gives a place its height. `near`: {id, far}, the signal next door that
+ * runs in step with others: this one waits until the cars that it lets go have come by. */
+export function signal(x, id, P3, west = false, near = null) {
 	const { e, s } = x, d = e.path.dir(s), long = x.hl + x.hr, mph = e.sec.mph, t = times(mph, long), h = hash2(id, 13, 7), era = r2(0.35 + 0.65 * hash2(id, 5, 41));
 	const style = west ? 'west' : ['downtown', 'mill'].includes(e.district) || h < 0.4 ? 'black' : 'galvanized';
 	const heads = [], poles = [], approaches = [], peds = [];
@@ -90,7 +91,7 @@ export function signal(x, id, P3, west = false) {
 	const phase = (kind, over) => ({ kind, leg: 0, mph: 0, v85: 0, width: 0, yellow: 3, red: 1, minGreen: 7, passage: 2, max1: 30, recall: 'none', ...over });
 	return {
 		id, node: -1 - id, bikes: [], stages: [], p: P3(e.path.at(s), 0), name: `Crosswalk on ${e.name}`, district: e.district || 'suburb', style, era, crossing: x.id,
-		hybrid: { flash: mph >= 40 ? 6 : 5, dark: 15, buffer: 2, lead: 0 },
+		hybrid: { flash: mph >= 40 ? 6 : 5, dark: 15, buffer: 2, lead: near ? Math.round(near.far / (mph * 0.44704)) : 0, ...(near ? { near: near.id } : {}) },
 		phases: { 2: phase('thru', { mph, v85: mph + 7, yellow: t.yellow, red: t.red }), 4: phase('walk', { walk: t.walk, fdw: t.fdw }) },
 		approaches, crosswalks: [{ wide: r2(e.sec.walk), leg: 0, phase: 4, a: P3(add(e.path.at(s), mul(right(d), x.hr)), 0.15), b: P3(add(e.path.at(s), mul(right(d), -x.hl)), 0.15), w: r2(x.wide), len: r2(long), walk: t.walk, fdw: t.fdw }],
 		poles, heads, spans: [], peds, cabinet, detection: { kind: 'loop', shape: 'round', make: 0, scars: false }, coordinated: false,

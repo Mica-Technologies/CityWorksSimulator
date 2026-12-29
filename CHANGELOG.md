@@ -26,6 +26,9 @@ What has landed since the fourth pre-release.
 - **Crossings with flashing lights:** some long blocks now have a crosswalk in the middle, near schools, parks, bus stops and stores, and so do
   the streets that Merrimack's river trail crosses. At the busier ones, press the button and bright amber lights flash on both sides. Most drivers stop for
   you then, but not all, so look first. Quiet streets have just the crosswalk and its signs
+- **Crosswalk signals that sleep:** the widest and fastest streets have a new kind of crosswalk light, with two reds over one yellow. It stays dark until
+  somebody presses the button. Then it flashes yellow, turns yellow, and shows two steady reds while people walk. When the reds flash back and
+  forth, stop first, then go if nobody is in your way. Dark just means drive on. There are six in Merrimack and eight in Mesa Quieta
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta

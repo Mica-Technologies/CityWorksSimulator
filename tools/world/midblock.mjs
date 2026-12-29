@@ -51,7 +51,7 @@ export const lasts = (long, pace = 3.5) => Math.ceil(7 + 3 + long / FT / pace);
  * one. `draws`: [{ p, much, far }], what people walk to. `ahead` as in signs.mjs. `taken(p, r)`, `keep(p)`: as there. `stops`: the bus stops. `shut(e, s)`: not there.
  * `blocked(sign, others)`: whether its drivers cannot see it, past the houses and these.
  */
-export function plan({ net, want = {}, trails = [], draws = [], stops = [], zones = [], ahead, roadY, isBridge, KERB, taken, keep, shut = () => false, blocked = () => false, SIGNS, west = false, log = () => {} }) {
+export function plan({ net, want = {}, trails = [], draws = [], stops = [], zones = [], ahead, roadY, isBridge, KERB, taken, keep, shut = () => false, blocked = () => false, SIGNS, west = false, inStep = () => false, log = () => {} }) {
 	const P3 = (p, up = 0) => [r2(p[0]), r2(roadY(p) + up), r2(p[1])];
 	const list = [], chains = new Map();
 	const chain = (e) => { if (!chains.has(e.id)) chains.set(e.id, chainOf(net, e, 450)); return chains.get(e.id); };
@@ -185,7 +185,9 @@ export function plan({ net, want = {}, trails = [], draws = [], stops = [], zone
 		for (const side of [1, -1]) (x.e.drives ||= []).push({ s: x.s, side, hw: x.wide / 2 + 0.2, ramp: true, cross: x });
 		(x.e.crosses ||= []).push(x);
 		if (x.hybrid) {
-			x.signal = hybrid.signal(x, hybrid.FIRST + x.id, P3, west);
+			const c = chain(x.e), k = c.list.find((q) => q.e === x.e), u = k.sgn > 0 ? k.u + x.s : k.u + x.e.len - x.s;
+			const next = c.stops.filter((q) => q.n.ctl === 'signal' && inStep(q.n)).map((q) => ({ id: q.n.sig, far: Math.abs(q.u - u) })).sort((p, q) => p.far - q.far)[0];
+			x.signal = hybrid.signal(x, hybrid.FIRST + x.id, P3, west, next);
 			for (const p of [...x.signal.poles.map((k) => k.p), x.signal.cabinet.p, ...(x.signal.cabinet.service ? [x.signal.cabinet.service] : [])]) keep([p[0], p[2]]);
 		}
 		list.push(x);

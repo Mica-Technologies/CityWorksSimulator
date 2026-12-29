@@ -364,7 +364,8 @@ signal, its crosswalks (`walks`). A map without it has no zones. Hours and holid
 
 `midblock: { signs, rrfb, hybrid, near }` says how many a map gets of each of three levels (`tools/world/midblock.mjs`). `signs` has only its
 crosswalk and signs and is for slow, quiet streets. `rrfb` has rapid flashing beacons with a push button (MUTCD Chapter 4L). `hybrid` is a wide, fast or busy street
-where a pedestrian hybrid beacon would be right; until the game has those, it gets rapid flashing beacons too. The level comes from the street, not
+and has a pedestrian hybrid beacon (Chapter 4J, `tools/world/hybrid.mjs`): two masts, a stop line and a sign for each way, and a cabinet. It is one more entry in `signals`, numbered from 9001 and
+with a negative node, since no corner belongs to it. Where a trail has no room for one, it gets rapid flashing beacons, and the build says so. The level comes from the street, not
 from the map. The build picks the places itself: near schools, parks, bus stops, a hospital and stores, far from signals, driveways, hills and
 bends. `near` is a list of `[x, z]` that go first. Where a trail along the river crosses a street there is one in any case, with two lines
 in place of bars and a bicycle on its signs. A place where a sign can't stand or be seen is left out, and the build says which and why.
