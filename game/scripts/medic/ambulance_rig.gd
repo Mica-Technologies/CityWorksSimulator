@@ -33,7 +33,7 @@ static func fit(t: Truck) -> AmbulanceRig:
 	Ambulance.build(kit, false)
 	Ambulance.inside(kit)
 	t._view.mesh = Fleet._commit(kit)
-	t._view.set_instance_color(0, Color(0.86, 0.87, 0.86))
+	t.painted(Color(0.86, 0.87, 0.86))
 	# The solid part takes in the box, so that a look from inside starts inside it.
 	t._shape.size = Vector3(2.15, 2.3, 7.2)
 	for c in t.get_children():

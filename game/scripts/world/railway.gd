@@ -174,10 +174,10 @@ func send(i: int, kind := "", secs := 44.0, way := 0, made := 0) -> Dictionary:
 	head.add_child(beam)
 	t.beam = beam
 	t.horn = _player(head, Sounds.train_horn(), 900.0, 26.0)
-	t.engine = _player(head, Sounds.motor(), 320.0, 9.0)
-	t.engine.pitch_scale = 0.55
+	t.engine = _player(head, Motor.turning("m_truck_idle"), 320.0, 9.0)
+	t.engine.pitch_scale = 0.7
 	t.engine.play()
-	t.roll = _player(t.cars[t.cars.size() / 2][0], Sounds.rain(), 260.0, 9.0)
+	t.roll = _player(t.cars[t.cars.size() / 2][0], Sounds.rolling(), 260.0, 9.0)
 	t.roll.pitch_scale = 0.32
 	t.roll.play()
 	_rng.seed = after
@@ -293,8 +293,9 @@ func _crossing(x: Dictionary, delta: float) -> void:
 		a[0].rotation.z = -deg_to_rad(87.0) * smoothstep(0.0, 1.0, x.up)
 	var beat := fmod(Time.get_ticks_msec() / 1000.0, 1.2) < 0.6
 	for q: Array in [[x.a, x.closed and beat], [x.b, x.closed and not beat], [x.steady, x.closed]]:
-		q[0].emission_energy_multiplier = 7.0 if q[1] else 0.0
-		q[0].albedo_color = Color(1.0, 0.08, 0.04) if q[1] else Color(0.16, 0.012, 0.01)
+		# As bright as a signal, and no whiter: lens.gdshader says why.
+		q[0].emission_energy_multiplier = lerpf(1.0, 0.55, GameState.night) if q[1] else 0.0
+		q[0].albedo_color = Color(0.30, 0.01, 0.008) if q[1] else Color(0.10, 0.008, 0.007)
 	x.idle = not x.closed and x.up == 1.0
 	if x.closed != x.bell.playing:
 		if x.closed:
@@ -360,11 +361,12 @@ func _out_of_the_way(t: Dictionary) -> void:
 
 func _lamp() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.16, 0.012, 0.01)
+	m.albedo_color = Color(0.10, 0.008, 0.007)
 	m.emission_enabled = true
-	m.emission = Color(1.0, 0.05, 0.02)
+	m.emission = Hardware.RED
 	m.emission_energy_multiplier = 0.0
-	m.roughness = 0.2
+	m.roughness = 0.45
+	m.metallic_specular = 0.25
 	return m
 
 

@@ -58,7 +58,11 @@ var desk: Node:
 	get: return crew if crew else career
 var helper: Node:
 	get: return crew.helper if crew else coach
-var started := false
+var started := false:
+	set(v):
+		started = v
+		if v and GameState.at_title:
+			GameState.at_title = false
 var ready_ := false
 var together := Together.new()
 var asked_at := Vector3.INF         # where another player has asked this one to go
@@ -159,28 +163,34 @@ func _ready() -> void:
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+		Boot.breathe()
 	roam.name = "Roam"
 	add_child(roam)
 	roam.setup(self)
+	Boot.breathe()
 	if not crews.has(GameState.trade):
 		GameState.trade = "signal"
 	add_child(tow_service)
 	tow_service.setup(self)
 	add_child(bikes)
 	bikes.setup(self)
+	Boot.breathe()
 	air.game = self
 	add_child(air)
 	together.game = self
 	add_child(together)
+	Boot.breathe()
 	upkeep.game = self
 	add_child(upkeep)
 	fueling.game = self
 	add_child(fueling)
+	Boot.breathe()
 	keeper.game = self
 	jobs.keeper = keeper
 	add_child(keeper)
 	rescue.game = self
 	add_child(rescue)
+	Boot.breathe()
 	wreck.game = self
 	add_child(wreck)
 	Party.game = self
@@ -190,6 +200,7 @@ func _ready() -> void:
 	Kit.PARTS = signal_parts
 	Kit.sorts = []
 	Kit.reset()
+	Boot.breathe()
 	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild(s))
 	player.frozen = true
 	player.process_mode = Node.PROCESS_MODE_DISABLED
@@ -217,8 +228,10 @@ func _stage() -> bool:
 	main.sky.hour = c.hour
 	main.traffic.hour = c.hour
 	main.sky.refresh()
+	Boot.breathe()
 	GameState.street = c.street
 	GameState.apply_street()
+	Boot.breathe()
 	await settle(_show.at)
 	if turn != _staged:
 		return false
@@ -280,12 +293,15 @@ func _leave_title() -> void:
 func settle(at: Vector3) -> void:
 	main.focus_on(at)
 	main.world.refresh()
+	Boot.breathe(true)
 	var t := Time.get_ticks_msec()
 	while not main.world.settled(1) and Time.get_ticks_msec() - t < 20000:
 		await get_tree().process_frame
+	Boot.mark("squares")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	signals.finish()
+	Boot.mark("signals ahead")
 
 
 ## A guided lesson: a practice call of the right kind at a signal that suits it.
@@ -872,7 +888,7 @@ func _process(delta: float) -> void:
 	var working: bool = truck.cones or truck is CityBus and truck.sys.hazards or truck.broken
 	# Asked while it drives too, or where it stood last would count for the next place.
 	var waits: bool = player.truck != null and main.traffic.in_line(0, truck.global_position, -truck.global_basis.z * long, truck.speed, delta)
-	var stands: bool = absf(truck.speed) < 0.3 and (working or not waits)
+	var stands: bool = (absf(truck.speed) < 0.3 or main.traffic.pinned(0)) and (working or not waits)
 	if not player.truck:
 		main.traffic.moved(0)
 	for z: float in Traffic.spread(long):
@@ -906,6 +922,8 @@ func _process(delta: float) -> void:
 			winter.end()
 		main.sky.weather = Scenery.roll()
 		main.sky.drizzle = randf() < 0.35
+		main.sky.fog = Scenery.fog()
+		main.sky.fog_stays = false
 		if snowed:
 			main.sky.weather = mini(main.sky.weather, SkyDome.CLOUDY)
 			GameState.toast.emit("It has stopped snowing, and the streets are clearing up.", "info")

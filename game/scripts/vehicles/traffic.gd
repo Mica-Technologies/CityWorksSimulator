@@ -56,6 +56,7 @@ class Car:
 	var lit := -1                  # the step in which its lamps were last seen to
 	var lamps := Color(0, 0, 0, 0)  # headlights, brake lights, left and right blinker
 	var back := 0.0                 # how far it still means to back up, from nose to nose with somebody
+	var wheels := Rolling.new()     # how far round they have come, as it is drawn
 	var looked := false            # a bus that has stopped, looked and listened
 
 	func _init() -> void:
@@ -99,6 +100,7 @@ class Pass:
 	var had := 0.0                   # how long it has been theirs
 	var others := false              # somebody waits to come through
 	var rest := 0.0                  # left of the time in which it is theirs
+	var out := false                 # they come out of a junction, round something in it
 
 
 ## How far over a car can go by the kind of street, with its wheels still on it. Elsewhere 1.7 m is all there is.
@@ -135,6 +137,7 @@ var _edges_at := {}                         # map square -> edges
 var _tails: Array[Car] = []                  # long ones that are out of a junction but for their tail
 var _on_node := {}                          # node -> cars on a way across it
 var _stood := {}                            # who drives -> [seconds at a red light, seconds with nothing to wait for, their lane or null, how far to its line, where that is]
+var _pushes := {}                           # who drives -> [where they have been stuck, seconds of pushing on there]
 var wheels: Array[Vector3] = []             # and all they sit in, moving or not, two for each: middle, and way, half its length ahead
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
@@ -153,6 +156,7 @@ var _view := CarView.new()
 var _conflicts := {}
 var _boxes: Array[AnimatableBody3D] = []
 var _box_to: Array[Transform3D] = []            # where each of them is on its way to
+var _box_held := PackedFloat32Array()           # seconds each has been kept from there while its car stands
 var _shapes: Array[BoxShape3D] = []
 var _beams: Array[SpotLight3D] = []
 
@@ -201,12 +205,13 @@ func setup(n: Dictionary, s: Signals) -> void:
 		add_child(b)
 		_boxes.append(b)
 		_box_to.append(b.transform)
+		_box_held.append(0.0)
 	for i in 10:
 		var l := SpotLight3D.new()
 		l.spot_range = 45.0
 		l.spot_angle = 34.0
 		l.spot_angle_attenuation = 1.6
-		l.light_energy = 11.0
+		Headlamps.lit(l, false)
 		l.light_color = Color(1.0, 0.95, 0.86)
 		l.visible = false
 		add_child(l)
@@ -439,9 +444,11 @@ func populate() -> void:
 		if cars.size() >= wanted():
 			break
 		_spawn(0.0)
+		Boot.breathe()
 	riders.populate()
 	for i in 90:
 		_step()
+		Boot.breathe()
 	_draw(1.0)
 
 
@@ -1085,9 +1092,12 @@ func _think(c: Car) -> void:
 		var on: Dictionary = c.link if not street else l.next[c.want]
 		for a: Car in _on_node.get(on.node, []):
 			if a.link.from == on.from and a.link.to != on.to and a.trouble == 0.0 and (street or a.s > c.s):
-				var end := a.pos - a.dir * a.length * 0.5
+				# All of it, and not only its end: one that has backed up may stand across the way with its side.
+				var half := a.dir * a.length * 0.5
 				for k in range(1, on.pts.size()):
-					var q := Geometry3D.get_closest_point_to_segment(end, on.pts[k - 1], on.pts[k])
+					var two := Geometry3D.get_closest_points_between_segments(a.pos - half, a.pos + half, on.pts[k - 1], on.pts[k])
+					var end := two[0]
+					var q := two[1]
 					if Vector2(q.x - end.x, q.z - end.z).length() < 1.95 + (0.25 if a.length > 7.0 or c.length > 7.0 else 0.0):
 						var g: float = on.cum[k - 1] + q.distance_to(on.pts[k - 1]) - (c.s if not street else c.s - l.length)
 						if g > -1.0 and g < gap:
@@ -1263,6 +1273,8 @@ func _think(c: Car) -> void:
 		c.acc = maxf(c.acc, 0.8)
 
 
+const OUT := 0.6                     # how far back to its side a car comes for each meter, out of a junction
+const ABREAST := 3.4                 # so near to the side of another from its own lane it cannot steer across in front of that one
 const ROOM := 7.5                    # what a car needs in front of it to steer round something: its middle comes over long after its nose
 
 ## Stopped with its nose right against something in a junction, a car cannot get round it, and whoever drives that may not get
@@ -1276,10 +1288,12 @@ func _back_up(c: Car, far: float) -> void:
 		var next: Car = null
 		var room := 99.0
 		for a: Car in cars:
-			if a in row or a.trouble > 0.0 or a.pos.distance_squared_to(tail) > 200.0 or a.dir.dot(last.dir) < 0.8:
+			if a in row or a.trouble > 0.0 or a.pos.distance_squared_to(tail) > 200.0 or a.dir.dot(last.dir) < (0.3 if a.lane == last.lane else 0.8):
 				continue
 			var to := a.pos + a.dir * a.length * 0.5 - tail
-			if absf(to.dot(Vector3(-last.dir.z, 0, last.dir.x))) < 1.9 and to.dot(last.dir) < 0.5 and -to.dot(last.dir) < room:
+			# Whoever came by the same lane and has begun to steer round it too comes along, or the two would end up side by side.
+			var same := a.lane == last.lane
+			if absf(to.dot(Vector3(-last.dir.z, 0, last.dir.x))) < (ABREAST if same else 1.9) and to.dot(last.dir) < (last.length * 0.5 if same else 0.5) and -to.dot(last.dir) < room:
 				next = a
 				room = -to.dot(last.dir)
 		if next == null or room - 1.0 > need[-1]:
@@ -1301,12 +1315,13 @@ func _free_behind(c: Car, row: Array[Car], far: float) -> bool:
 	var at := c.pos - c.dir * (c.length * 0.5 + 0.9)
 	for a: Car in cars:
 		if a not in row and a.pos.distance_squared_to(at) < 100.0:
-			if a.dir.dot(c.dir) > 0.8:
+			if a.dir.dot(c.dir) > (0.3 if a.lane == c.lane else 0.8):
 				# In the line behind it, or beside that: nowhere along the way it backs up.
 				if (at - a.pos - a.dir * a.length * 0.5).dot(c.dir) > far:
 					continue
 				var p := Geometry3D.get_closest_points_between_segments(at, at - c.dir * far, a.pos - a.dir * a.length * 0.5, a.pos + a.dir * a.length * 0.5)
-				if p[0].distance_squared_to(p[1]) < 4.4:
+				# One from the same lane would be in the way when this one steers across again.
+				if p[0].distance_squared_to(p[1]) < (ABREAST * ABREAST if a.lane == c.lane else 4.4):
 					return false
 				continue
 			var on := Geometry3D.get_closest_point_to_segment(at, a.pos - a.dir * a.length * 0.4, a.pos + a.dir * a.length * 0.4)
@@ -1445,7 +1460,61 @@ func _make_way(c: Car, stays: PackedVector3Array) -> void:
 			return
 	if c.link.is_empty() and mid + go < 0.0 and not take(c, l, mid + go, _reach(c, l)):
 		return
+	if not c.link.is_empty() and mid + go < -1.0 and not _way_out(c, stays, mid + go):
+		return
 	c.dodge = mid + go
+
+
+## Whether a car that goes round something in a junction by the left gets back to its own side in time. Where that is only in
+## the street beyond, those who come there wait short of it, and whoever stands there already is asked to back up.
+func _way_out(c: Car, stays: PackedVector3Array, x: float) -> bool:
+	var end := 0.0
+	for q in stays:
+		if absf(q.x) < q.y + 1.25 - x:
+			end = maxf(end, q.z + q.y)
+	# Where its nose is, in that street, once its tail is by and it has come back over.
+	var far: float = c.s - c.link.length + end + c.length * 0.5 + (-x - 1.0) / OUT
+	if far <= 0.0:
+		return true
+	var l := lane(c.link.to)
+	var mine: Pass = null
+	for p in passes:
+		if p.out and p.lane == l.id:
+			mine = p
+	if mine and c not in mine.cars and (mine.rest > 0.0 or mine.had > Pass.TURN and mine.others):
+		return false
+	var over := []
+	for k in 2:
+		for id: int in _of_edge.get(l.edge * 2 + k, []):
+			var o := lane(id)
+			if float(net.lanes[id].dir) == float(net.lanes[l.id].dir) or o.pts[-1].distance_to(l.pts[0]) > 25.0:
+				continue
+			var line := maxf(o.length - far - 1.0, 1.0)
+			for e: Car in o.cars:
+				if e.trouble > 0.0:
+					continue
+				if e.s > line + 0.5 and e.stopped > 3.0:
+					if e.back <= 0.0:
+						_back_up(e, e.s - line)
+					return false
+				if e.s + (_stops_in(e, false) if e.v > 0.5 else 0.0) > line + 0.5:
+					return false
+			if _player_on(o, line, o.length, true):
+				return false
+			over.append([id, line, o.length])
+	if over.is_empty():
+		return true
+	if mine == null:
+		mine = Pass.new()
+		mine.out = true
+		mine.lane = l.id
+		passes.append(mine)
+	mine.b = maxf(mine.b, far)
+	mine.over = over
+	mine.seen = 0.0
+	if c not in mine.cars:
+		mine.cars.append(c)
+	return true
 
 
 func _fits(stays: PackedVector3Array, x: float, wide := 1.25) -> bool:
@@ -1527,7 +1596,7 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 	var mine: Pass = null
 	var theirs: Pass = null
 	for p in passes:
-		if p.lane == l.id and p.a < b and p.b > a:
+		if p.lane == l.id and not p.out and p.a < b and p.b > a:
 			mine = p
 		elif (not p.cars.is_empty() or p.asked > Pass.ASK) and p.over.any(func(q: Array) -> bool: return q[0] == l.id and q[1] < b and q[2] > a):
 			theirs = p
@@ -1611,11 +1680,13 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 
 
 ## Whether a player drives in this part of a lane, or comes up to it too fast to stop with ease.
-func _player_on(o: Lane, a: float, b: float) -> bool:
+func _player_on(o: Lane, a: float, b: float, moves := false) -> bool:
 	for i in range(0, driven.size(), 3):
 		var at := driven[i]
 		var v := driven[i + 1].length()
 		var half := driven[i + 2].length()
+		if moves and v < 0.5:
+			continue
 		var here: Array = along(o.pts, o.cum, FlagZone.along(o, at))
 		var to: Vector3 = at - here[0]
 		if driven[i + 2].dot(here[1]) < half * 0.7 or absf(to.y) > 4.0 or absf(to.dot(Vector3(-here[1].z, 0, here[1].x))) > 2.5:
@@ -1666,7 +1737,7 @@ func _passes() -> void:
 		p.asked += STEP
 		# Only once it is theirs to take: whoever waits while the others are out there has not had a chance yet.
 		p.free = p.free + STEP if p.cars.is_empty() and p.asked > Pass.ASK and _open_to(p) else 0.0
-		p.cars = p.cars.filter(func(c: Car) -> bool: return c.lane == p.lane and c.link.is_empty() and (c.lat < -0.3 or c.dodge < -0.3))
+		p.cars = p.cars.filter(func(c: Car) -> bool: return (c.lane == p.lane if c.link.is_empty() else p.out and c.link.to == p.lane) and (c.lat < -0.3 or c.dodge < -0.3))
 		if p.cars.is_empty():
 			if p.rest > 0.0:
 				p.rest -= STEP
@@ -2245,7 +2316,7 @@ func _move(c: Car, index: int) -> void:
 		rules[c.lane].keep(c)
 	var was := c.lat
 	# Sideways only as it rolls. Whoever comes out of a junction beside its lane is back in it soon.
-	var back := 0.22 if not c.held and (c.lat > -1.0 or c.s > 15.0 and c.link.is_empty() and not rules.has(c.lane)) else 0.4
+	var back := 0.22 if not c.held and (c.lat > -1.0 or c.s > 15.0 and c.link.is_empty() and not rules.has(c.lane)) else OUT
 	c.lat = move_toward(c.lat, c.dodge, STEP * (minf(c.v * back, 1.3 if back < 0.3 else 1.6) if c.dodge == 0.0 else minf(c.v * 0.7, 1.6)))
 	c.lat_v = (c.lat - was) / STEP
 	if c.link.is_empty():
@@ -2625,6 +2696,10 @@ func _sense(s: SignalSite) -> void:
 ## moment at a green one or a stop sign. Nobody goes round one who does, as they go round a truck that is parked.
 func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -> bool:
 	if absf(speed) >= 0.3:
+		if not _pushes.has(who) or (_pushes[who][0] as Vector3).distance_squared_to(at) > 1.0:
+			_pushes[who] = [at, 0.0]
+		_pushes[who][1] += delta
+	if absf(speed) >= 0.3 and not pinned(who):
 		_stood.erase(who)
 		return false
 	if not _stood.has(who) or (_stood[who][4] as Vector3).distance_squared_to(at) > 4.0:
@@ -2658,6 +2733,12 @@ func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -
 	return q[1] < 6.0            # those in front have only just moved off
 
 
+## Whether a player steps on the gas and gets nowhere, as with the nose against a car: that is standing, whatever the
+## engine does, and others may go round.
+func pinned(who: int) -> bool:
+	return _pushes.has(who) and _pushes[who][1] > 5.0
+
+
 ## Whether somebody at the line of this lane has others to wait for: on a way across, or about to be on one. Going straight
 ## or right on green, only somebody who stands in the junction counts.
 func _held_up(l: Lane) -> bool:
@@ -2680,6 +2761,7 @@ func _held_up(l: Lane) -> bool:
 ## Whoever it was has got out, or gone.
 func moved(who: int) -> void:
 	_stood.erase(who)
+	_pushes.erase(who)
 
 
 ## Where along something this long from its middle to either end others have to mind it, a circle at each.
@@ -2767,6 +2849,9 @@ func _light(c: Car) -> void:
 	c.lamps.a = 1.0 if turn == "R" or c.trouble > 0.0 else 0.0
 
 
+const SUNK := 0.15                   # metres that a car has to be in a player's vehicle to count as stuck in it
+const LET_GO := 3.0                  # and the seconds after which it no longer holds that vehicle
+
 ## The solid boxes go along with their cars here, in the steps of the physics, and no faster than a car drives. A slow
 ## picture has several steps to it. Moved all that way in one of them, a box strikes at many times the car's speed.
 func _physics_process(delta: float) -> void:
@@ -2777,6 +2862,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		if bx.collision_layer == 0:
 			bx.transform = _box_to[i]     # it touches nothing yet
+			_box_held[i] = 0.0
 			continue
 		var gap := bx.position.distance_to(_box_to[i].origin)
 		var most := (c.v * 1.3 + 2.0) * delta
@@ -2785,7 +2871,15 @@ func _physics_process(delta: float) -> void:
 		if not wheels.is_empty():
 			var deep := _in_player(to, _shapes[i].size)
 			if deep > 0.0 and deep >= _in_player(bx.transform, _shapes[i].size):
+				# Its car has come to a stand half in that vehicle, and waits for it. Neither would ever get away from there,
+				# so the box gives way until the two are clear of each other. One that only touches it stays solid.
+				if c.v < 0.3 and _in_player(_box_to[i], _shapes[i].size) > SUNK:
+					_box_held[i] += delta
+					if _box_held[i] > LET_GO:
+						bx.collision_layer = 0
+						bx.transform = _box_to[i]
 				continue
+		_box_held[i] = 0.0
 		bx.transform = to
 
 
@@ -2811,7 +2905,7 @@ func _in_player(at: Transform3D, size: Vector3) -> float:
 func _draw(f: float) -> void:
 	_part = f
 	_view.begin(focus)
-	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
+	var dark := GameState.night > 0.3 or GameState.mist > 0.2 or (signals and GameState.night > 0.05)
 	# Those within 90 metres: how far, so that they can be put in order, and then where each stands.
 	var order := PackedVector2Array()
 	var near: Array[Car] = []
@@ -2827,7 +2921,7 @@ func _draw(f: float) -> void:
 			c.lit = _steps
 			_light(c)
 		c.lamps.r = 1.0 if dark else 0.0
-		_view.add(c.kind, at, c.paint, c.lamps)
+		_view.add(c.kind, at, c.paint, c.lamps, c.wheels)
 		if far < 8100.0:
 			order.append(Vector2(far, near.size()))
 			near.append(c)

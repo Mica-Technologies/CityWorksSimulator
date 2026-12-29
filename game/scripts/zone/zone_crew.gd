@@ -176,7 +176,7 @@ func _fits(i: int, app: String) -> bool:
 		return false
 	if app == "walk":
 		var nodes: Array = game.main.world.net.nodes
-		if nodes[int(e.a)].legs.size() < 3 or nodes[int(e.b)].legs.size() < 3 or e.get("bike", {}).get("kind", "") == "path":
+		if nodes[int(e.a)].legs.size() < 3 or nodes[int(e.b)].legs.size() < 3 or e.get("bike", {}).get("k", "") == "path" or not ZoneWalk.known(CurbRules.of(game.main.world.info.dir), i, e):
 			return false
 	return not room(app, e).is_empty()
 
@@ -205,6 +205,8 @@ func _find_place(j: Dictionary) -> void:
 func _settle_on(j: Dictionary, i: int, app: String) -> bool:
 	var e: Dictionary = game.main.world.net.edges[i]
 	var side := 1.0 if _rng.randf() < 0.5 else -1.0
+	if app == "walk" and not ZoneWalk.there(e, side):
+		side = -side
 	var r := room(app, e)
 	var u := _rng.randf_range(r[0], r[1])
 	var s := u if side > 0.0 else float(e.len) - u
@@ -215,6 +217,9 @@ func _settle_on(j: Dictionary, i: int, app: String) -> bool:
 		if f.dot(WorkZone.heading(e, clampf(s + side * q, 2.0, float(e.len) - 2.0))) < 0.97:
 			return false
 	if app not in ["walk", "mobile"] and ZoneStreet.of(game.main.world.net, i).refuses(ZonePlan.shape(app, e.cls, int(e.mph), e.d == "rural", LONG[app]), s, side, ZoneStreet.stops(game.main.world.info.dir)) != "":
+		return false
+	# Light poles, bins and drives leave no place for the sign at a few corners.
+	if app == "walk" and _sidewalk({"app": app, "edge": i, "side": side, "s": s}).tight:
 		return false
 	j.app = app
 	j.edge = i
@@ -231,17 +236,23 @@ func edge() -> Dictionary:
 	return game.main.world.net.edges[active.edge]
 
 
+## A sidewalk to close, as it is on that street.
+func _sidewalk(j: Dictionary) -> Dictionary:
+	var world: World = game.main.world
+	return ZoneWalk.fit(shape(j, world.net.edges[j.edge]), world.net, CurbRules.of(world.info.dir), j.edge, j.side, j.s, _corners(j), ZoneWalk.standing.bind(world))
+
+
 ## Where the corners of a block are, seen from the work.
-func _corners() -> Array:
-	var e := edge()
+func _corners(j := active) -> Array:
+	var e: Dictionary = game.main.world.net.edges[j.edge]
 	var out := [0.0, 0.0]
 	for q: Array in [[int(e.a), 0], [int(e.b), 1]]:
 		var cut := 12.0
 		for l: Dictionary in game.main.world.net.nodes[q[0]].legs:
-			if int(l.e) == int(active.edge):
+			if int(l.e) == int(j.edge):
 				cut = l.cut
 		var s: float = cut + 1.5 if q[1] == 0 else float(e.len) - cut - 1.5
-		var u := (s - float(active.s)) * float(active.side)
+		var u := (s - float(j.s)) * float(j.side)
 		out[0 if u < 0.0 else 1] = u
 	return out
 
@@ -317,7 +328,9 @@ func raise_() -> void:
 		_people(rng, 0.0, 2)
 		active.info.merge({"spot": 0, "t": 0.0})
 		return
-	zone = ZoneSite.lay(_scene, game.main.world, game.main.traffic, active.edge, active.side, active.s, shape(active, edge()), _corners() if active.app == "walk" else [])
+	var g := _sidewalk(active) if active.app == "walk" else shape(active, edge())
+	var ends := _corners() if active.app == "walk" else []
+	zone = ZoneSite.lay(_scene, game.main.world, game.main.traffic, active.edge, active.side, active.s, g, ends)
 	zone.near = SETTLE
 	zone.exact = helper.on
 	zone.placed.connect(_placed)

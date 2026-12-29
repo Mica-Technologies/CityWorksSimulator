@@ -21,6 +21,7 @@ var _shaded := 0.0
 var _laid: Array = []                        # the parked cars that are in the rows, and for whose eye
 var _laid_near := -1.0
 var _laid_shaded := -1.0
+var _delta := 0.0                            # since the last picture
 
 
 class Row:
@@ -38,6 +39,7 @@ class Row:
 ## Room for so many of each kind.
 func setup(kinds: Dictionary) -> void:
 	for kind: String in kinds:
+		Boot.breathe()
 		var rows: Array[Row] = []
 		for what in 5:
 			var r := Row.new()
@@ -69,6 +71,7 @@ func begin(focus: Vector3) -> void:
 	_ahead = -cam.global_basis.z if cam else Vector3.ZERO
 	_near = reach(cam)
 	_shaded = SkyDome.SHADED[GameState.g_shadows] + 12.0
+	_delta = get_process_delta_time()
 	# The world puts them together anew whenever the eye has moved by two metres.
 	if not is_same(parked, _laid) or absf(_near - _laid_near) > 0.5 or _shaded != _laid_shaded:
 		_lay()
@@ -100,10 +103,15 @@ func seen(p: Vector3) -> bool:
 	return p.distance_squared_to(_eye) < BEHIND * BEHIND or (p - _eye).dot(_ahead) > 0.0
 
 
-func add(kind: String, at: Transform3D, paint: Color, lamps: Color) -> void:
+## `wheels` is how they have rolled, for one with a driver. Without it a car stands there empty.
+func add(kind: String, at: Transform3D, paint: Color, lamps: Color, wheels: Rolling = null) -> void:
 	var rows: Array[Row] = _kinds[kind]
 	var far := at.origin.distance_to(_eye)
 	if far < _near:
+		if wheels:
+			wheels.go(kind, at, _delta)
+			paint = wheels.coat(paint, true)
+			lamps = wheels.lamps(lamps)
 		_put(rows[REAL], at, paint, lamps)
 		# Through a long lens those drawn in full are far off, where the shadow of the plain one will do. The sun draws each
 		# shadow several times over.

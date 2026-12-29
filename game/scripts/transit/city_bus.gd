@@ -124,7 +124,7 @@ static func paid(coins: bool) -> AudioStreamWAV:
 
 
 func _sounds() -> void:
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "bus")
 	_engine.unit_size = 5.0
 	_engine.max_distance = 80.0
 	_engine.position = Vector3(0, 1.0, half() - 0.5)
@@ -165,7 +165,7 @@ func _lights() -> void:
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.96, 0.90)
 		l.visible = false
 		add_child(l)
@@ -433,8 +433,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if went < velocity.length() * 0.6 and absf(speed) > 1.2:
 		if absf(speed) > 2.0:
 			lost = blow()
-			GameState.toast.emit("You hit something.", "warn")
-			GameState.deed.emit("bump", null, speed)
+			say_bump()
 			hit.emit(absf(speed))
 			play("thud", 2.0, 0.8)
 			jolted.emit("hit", 8.0)
@@ -446,9 +445,10 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 		jolted.emit("rough", 0.5)
 	_feel(delta, (speed - before) / maxf(delta, 0.001), speed * (yaw + skid.turns))
 	_spin -= speed * delta / TrashModels.TYRE
+	var behind := _back_wheels(-speed * delta / TrashModels.TYRE)
 	for w in rig.wheels:
 		w.rotation.y = steer if w.get_meta("front") else 0.0
-		(w.get_node("Spin") as Node3D).rotation.x = _spin
+		(w.get_node("Spin") as Node3D).rotation.x = _spin if w.get_meta("front") else behind
 	# A signal cancels itself when the wheel comes back from a turn, but not on a bus that stands and waits for a gap.
 	if absf(steer) > 0.25 and signf(steer) == -signf(float(sys.turn)):
 		_was_turn = 1.0
@@ -543,7 +543,7 @@ func _process(delta: float) -> void:
 	_run("beep", backing, -3.0)
 	_run("ramp", sys.ramp > 0.01 and sys.ramp < 0.99, -10.0)
 	_run("buzzer", on and sys.air < BusSystems.LOW_AIR, -8.0)
-	_engine.pitch_scale = 0.60 + absf(speed) / 24.0 + maxf(0.0, felt) * 0.10
+	Motor.run(_engine, absf(speed) / 30.0 + maxf(0.0, felt) * 0.10)
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3) + maxf(0.0, felt) * 2.0
 	if driver:
 		eyes = rig.transform * rig.eye()

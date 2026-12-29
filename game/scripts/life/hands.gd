@@ -352,7 +352,7 @@ func _physics_process(delta: float) -> void:
 	if on != _stream.emitting:
 		_stream.emitting = on
 		if on:
-			_audio.stream = Sounds.hose() if held == Held.NOZZLE else Sounds.discharge(spec().bright)
+			_audio.stream = Sounds.spray() if held == Held.NOZZLE else Sounds.discharge(spec().bright)
 			_audio.play()
 		else:
 			_audio.stop()

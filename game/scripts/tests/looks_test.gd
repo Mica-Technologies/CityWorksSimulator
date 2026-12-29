@@ -29,12 +29,16 @@ func _ready() -> void:
 	else:
 		Mats.setup()
 		_vehicles()
+		_rolling()
 		_fleet()
 		_duty_cab()
 		_floors()
 		_desks()
 		_lights()
 		_walk_heads()
+		_heads()
+		_seen()
+		_mounts()
 		_limb()
 		await _walls()
 		_title()
@@ -42,6 +46,102 @@ func _ready() -> void:
 		await _lighter()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## What car_wheel.gdshader does with a corner of a wheel, said again here: where it goes with these two of an instance.
+func _rolled(off: Vector3, front: bool, c: Color, l: Color) -> Vector3:
+	var turns := -c.a if c.a < 0.0 else c.a
+	turns = fposmod(turns, 1.0)
+	var right := floorf(l.a + 0.5)
+	if not front:
+		turns += fposmod(l.r + 0.0001, 1.0) * 2.0
+	return Basis(Vector3.UP, (l.a - right) * 2.0 if front else 0.0) * (Basis(Vector3.RIGHT, -TAU * turns) * off)
+
+
+## Wheels turn by the way over the radius, the right way round, and stand when the vehicle does. Every corner of one knows
+## its hub, and a car that is drawn from one mesh gets all this in its paint and its lamps.
+func _rolling() -> void:
+	for kind: String in Vehicles.LENGTH:
+		var r: float = Rolling.gauge(kind)[0]
+		var hubs := {}
+		for q: Array in Vehicles.surfaces(kind):
+			if q[0] != "wheel":
+				check(q[0] != "rubber" or kind == "tow", "%s: its tires are part of its wheels" % kind)
+				continue
+			for i in (q[1][Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+				var uv: Vector2 = q[1][Mesh.ARRAY_TEX_UV][i]
+				var code: Vector2 = q[1][Mesh.ARRAY_TEX_UV2][i]
+				var hub: Vector3 = (q[1][Mesh.ARRAY_VERTEX][i] - Vector3(code.x, uv.x, uv.y)).snappedf(0.01)
+				hubs[hub] = [fposmod(code.y, 1.0), code.y >= Vehicles.STEERS]
+		check(hubs.size() in [4, 6], "%s: four wheels or six: %d" % [kind, hubs.size()])
+		var axles := {}
+		for h: Vector3 in hubs:
+			axles[h.z] = true
+			check(absf(h.y - r) < 0.011 and absf(hubs[h][0] - r) < 0.002, "%s: a hub is as high as its wheel is wide, and rolls at that: %.2f, %.2f, %.2f" % [kind, h.y, hubs[h][0], r])
+			check(hubs[h][1] == (h.z < 0.0), "%s: the front ones steer and no others" % kind)
+		var ends := axles.keys()
+		check(absf(ends.max() - ends.min() - float(Rolling.gauge(kind)[1])) < 0.35, "%s: from axle to axle it is %.2f, not %.2f" % [kind, ends.max() - ends.min(), Rolling.gauge(kind)[1]])
+		# A quarter of a turn: what was on top is in front.
+		var w := Rolling.new()
+		var at := Transform3D.IDENTITY
+		w.go(kind, at, 0.02)
+		for i in 10:
+			at.origin.z -= TAU * r / 40.0
+			w.go(kind, at, 0.02)
+		check(absf(w.front - 0.25) < 0.001 and absf(w.back - 0.25) < 0.001, "%s: a quarter of the way round it is a quarter turn: %.3f" % [kind, w.front])
+		for someone: bool in [true, false]:
+			var c := w.coat(Color(0.3, 0.4, 0.5), someone)
+			var l := w.lamps(Color(1, 1, 0, 1))
+			for front: bool in [true, false]:
+				var to := _rolled(Vector3(0, r, 0), front, c, l)
+				check(to.z < -0.99 * r, "%s: the top of a wheel goes forward: %s" % [kind, to])
+			check((c.a >= 2.0) == someone and Color(c, 1.0) == Color(0.3, 0.4, 0.5), "%s: whether somebody drives is in its paint, which stays" % kind)
+			check(floorf(l.r + 0.0001) == 1.0 and floorf(l.a + 0.5) == 1.0, "%s: its lamps stay lit" % kind)
+		# It stands, and so do they.
+		var stood := [w.front, w.back]
+		for i in 30:
+			w.go(kind, at, 0.02)
+		check([w.front, w.back] == stood, "%s: it stands and its wheels do" % kind)
+		for i in 10:
+			at.origin.z += TAU * r / 40.0
+			w.go(kind, at, 0.02)
+		check(absf(wrapf(w.front, -0.5, 0.5)) < 0.001, "%s: backward they go the other way: %.3f" % [kind, w.front])
+		# Held ones slide, and what has been put elsewhere has not rolled there.
+		var front := w.front
+		at.origin.z -= 0.1
+		w.go(kind, at, 0.02, false, true)
+		check(absf(wrapf(w.back, -0.5, 0.5)) < 0.001 and w.front != front, "%s: a held axle stands while the other rolls" % kind)
+		var lag := _rolled(Vector3(0, r, 0), false, w.coat(Color.WHITE, true), w.lamps(Color(0, 0, 0, 0)))
+		check(lag.distance_to(Vector3(0, r, 0)) < 0.02, "%s: and is drawn standing: %s" % [kind, lag])
+		front = w.front
+		at.origin.x += 50.0
+		w.go(kind, at, 0.02)
+		check(w.front == front, "%s: put elsewhere, it has not rolled there" % kind)
+		# Round a bend to the left the front ones point left.
+		at = Transform3D.IDENTITY
+		w = Rolling.new()
+		for i in 60:
+			w.go(kind, at, 0.02)
+			at = at * Transform3D(Basis(Vector3.UP, 0.1 / 12.0), Vector3(0, 0, -0.1))
+		check(absf(w.steer - atan(float(Rolling.gauge(kind)[1]) / 12.0)) < 0.03, "%s: steered for the bend: %.2f" % [kind, w.steer])
+		var ahead := _rolled(Vector3(0, 0, -r), true, Color(1, 1, 1, 0), w.lamps(Color(0, 0, 0, 0)))
+		check(ahead.x < -0.05, "%s: to the left: %s" % [kind, ahead])
+	# As traffic hands it over: a car with a driver rolls, a parked one is empty and still.
+	var v := CarView.new()
+	add_child(v)
+	v.setup({"sedan": 2})
+	var wheels := Rolling.new()
+	v.begin(Vector3.ZERO)
+	v._near = 60.0
+	for z: float in [5.0, 4.9]:
+		for row: CarView.Row in v._kinds.sedan:
+			row.n = 0
+		v.add("sedan", Transform3D(Basis.IDENTITY, Vector3(0, 0, z)), Color.RED, Color(0, 0, 0, 0), wheels)
+		v.add("sedan", Transform3D(Basis.IDENTITY, Vector3(4, 0, 5)), Color.RED, Color(0, 0, 0, 0))
+	check(absf(wheels.front - 0.1 / (TAU * 0.335)) < 0.001, "a car in traffic rolls as far as it goes: %.4f" % wheels.front)
+	var row: CarView.Row = v._kinds.sedan[CarView.REAL]
+	check(row.n == 2, "both are drawn in full")
+	v.free()
 
 
 ## People are made beside the game by one thread, never two at once, whoever comes and goes meanwhile. Of other work for
@@ -245,26 +345,327 @@ func _lights() -> void:
 ## A pedestrian head in every style: whole faces, few of them, one face for all that lights, and no draw beyond what the
 ## signal beside it has. Most signals have nothing or a hood before theirs, and the same one always has the same.
 func _walk_heads() -> void:
-	for body: String in ["black", "yellow"]:
+	for body: String in ["black", "yellow", "gray"]:
 		for style: String in ["bare", "hood", "crate"]:
 			var kit := {}
 			var lens := SurfaceTool.new()
 			lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-			Hardware.ped_head(kit, lens, Transform3D.IDENTITY, body, 0, style)
-			check(kit.keys().all(func(k: String) -> bool: return k in [body, "dull"]), "%s %s: only what a signal has already: %s" % [body, style, kit.keys()])
+			Hardware.ped_head(kit, lens, Transform3D.IDENTITY, body, 0, style, false, "", {"age": 1.0, "wear": 1.0})
+			check(kit.keys().all(func(k: String) -> bool: return k.trim_suffix("+").trim_suffix("-") in [body, "dull"]), "%s %s: only what a signal has already: %s" % [body, style, kit.keys()])
 			check(lens.commit().get_faces().size() == 6, "%s: one plain face for all that lights" % style)
-			var n := 0
 			for key: String in kit.keys():
-				n += sound("%s %s head, %s" % [body, style, key], Hardware.commit({key: kit[key]}), true)
-			print("pedestrian head, %s %s: %d triangles" % [body, style, n])
-			check(n < 280, "%s %s head: %d triangles" % [body, style, n])
+				sound("%s %s head, %s" % [body, style, key], Hardware.commit({key.trim_suffix("+").trim_suffix("-"): kit[key]}), not key.ends_with("+"))
+			var n := _sizes(kit)
+			print("pedestrian head, %s %s: %d triangles, %d from farther off" % [body, style, n.x, n.y])
+			check(n.x < 900 and n.y < 260, "%s %s head: %s triangles" % [body, style, n])
+			check(Hardware.commit(kit).get_surface_count() <= 2, "%s %s: its small parts are no draws of their own" % [body, style])
 	var of := {}
 	for id in 1000:
 		var style := SiteView.walk_style(id)
 		of[style] = of.get(style, 0) + 1
 		check(style == SiteView.walk_style(id), "signal %d keeps its style" % id)
+	# The lit faces read a picture of the outlines that the signs are cut from.
+	var kept := (load(WalkSymbols.PICTURE) as Texture2D).get_image()
+	kept.convert(Image.FORMAT_RGB8)
+	check(kept.get_data() == WalkSymbols.picture().get_data(), "the picture of the hand and the walking person is that of their outlines")
 	check(of.size() == 3 and of.crate > 80 and of.crate < 250 and of.bare > 300 and of.hood > 300, "a lattice on the fewest: %s" % of)
+
+
+## A signal head in every style: whole faces, not too many, none farther back than the pipe behind it leaves room for, and
+## no draw beyond the paints it has. And at the signals of the maps: each keeps its style, and every style is there.
+func _heads() -> void:
+	for case: String in ["round", "faceted", "grooved"]:
+		for type: String in ["ball3", "fya4", "doghouse"]:
+			for door: String in ["yellow", "dull"]:
+				var kit := {}
+				var lens := SurfaceTool.new()
+				lens.begin(Mesh.PRIMITIVE_TRIANGLES)
+				lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+				Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": "yellow", "plate": "plain", "visor": "tunnel", "case": case, "door": door, "age": 1.0, "wear": 1.0}, 0, 0.0)
+				var what := "%s %s head, %s doors" % [case, type, door]
+				check(kit.keys().all(func(k: String) -> bool: return k.trim_suffix("+").trim_suffix("-") in ["yellow", "dull"]), "%s: only its paints: %s" % [what, kit.keys()])
+				var n := _sizes(kit)
+				var each := Hardware.layout(type).size()
+				if door == "yellow":
+					print("signal head, %s %s: %d triangles, %d from farther off" % [case, type, n.x, n.y])
+				check(n.x < 560 * each and n.y < 240 * each, "%s: %s triangles" % [what, n])
+				check(Hardware.commit(kit).get_surface_count() == 2, "%s: its small parts are no draws of their own" % what)
+				var b := Hardware.commit({"yellow": kit["yellow"]}).get_aabb()
+				check(b.end.z < 0.157, "%s: it leaves room for the pipe behind it, not %.3f deep" % [what, b.end.z])
+				for tail: String in ["", "+", "-"]:
+					if kit.has("yellow" + tail):
+						var m := Hardware.commit({"yellow": kit["yellow" + tail]})
+						sound(what + " " + tail, m, true)
+						check(m.get_aabb().end.z < 0.157, "%s: no part of it is farther back" % what)
+	for id: String in DirAccess.get_directories_at("res://maps"):
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		_ages(id, JSON.parse_string(FileAccess.get_file_as_string(from)).signals)
+	# One with something broken is as sound, no larger and has no paint of its own.
+	for damage: String in Housings.DAMAGE + ["new"]:
+		var look := Housings.look(3, {"style": "span", "era": 0.0, "poles": []}, "head:0", damage, 1).merged({"plate": "plain", "visor": "tunnel"})
+		check(look.wear == 0.0 if damage == "new" else look.damage == damage, "a %s one is asked for" % damage)
+		var kit := {}
+		var lens := SurfaceTool.new()
+		lens.begin(Mesh.PRIMITIVE_TRIANGLES)
+		lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		Hardware.head(kit, lens, Transform3D.IDENTITY, "ball3", look, 0, 0.0)
+		check(_sizes(kit).x < 1700, "%s: %s triangles" % [damage, _sizes(kit)])
+		check(Hardware.commit(kit).get_surface_count() <= 2, "%s: no draws of its own" % damage)
+		for key: String in kit.keys():
+			sound("%s head, %s" % [damage, key], Hardware.commit({key.trim_suffix("+").trim_suffix("-"): kit[key]}), true)
+
+
+## The hardware of a map's signals: one paint for all housings of a signal, colors and ages in the shares that are meant,
+## most with their paint whole, the backs, lamps and wear of each agreeing, and all of it the same whenever it is asked for.
+func _ages(id: String, list: Array) -> void:
+	var of := {"round": 0, "faceted": 0, "grooved": 0, "yellow": 0, "black": 0, "gray": 0}
+	for g: String in Housings.GRADES:
+		of[g] = 0
+	var heads := 0
+	var replaced := 0
+	var odd := 0
+	var years := {"round": 0.0, "faceted": 0.0}
+	for i in list.size():
+		var d: Dictionary = list[i]
+		var look := Housings.casing(i, d)
+		var again: Dictionary = d.duplicate(true)
+		check(look == Housings.casing(i, again) and Housings.state(i, d, "head:1") == Housings.state(i, again, "head:1"), "signal %d keeps its heads" % i)
+		var y := Housings.years(i, d)
+		var span: Array = Housings.SPAN_WEST if d.style == "west" else Housings.SPAN[SignalSite.generation(i, d)]
+		check(y >= span[0] and y <= span[1], "%s: %d years go with its lamps" % [d.name, y])
+		var grade := Housings.grade(Housings.weather(i, d))
+		of[look.case] += 1
+		of[look.body] += 1
+		of[grade] += 1
+		if years.has(look.case):
+			years[look.case] += y
+		var worst := 0
+		for what: String in range(d.heads.size()).map(func(k: int) -> String: return "head:%d" % k) + range(d.peds.size()).map(func(k: int) -> String: return "ped:%d" % k):
+			var s := Housings.state(i, d, what)
+			heads += 1
+			replaced += int(s.replaced)
+			odd += int(s.body != look.body)
+			check(s.body == look.body or s.replaced, "%s, %s: painted like the others" % [d.name, what])
+			check(s.replaced or absf(s.years - y) <= 3, "%s, %s: as old as the others" % [d.name, what])
+			check((s.wear > 0.0) == (s.grade in ["chipped", "flaking"]), "%s, %s: paint comes off old ones only" % [d.name, what])
+			worst += int(s.grade == "flaking")
+		check(grade != "new" or worst == 0, "%s is new" % d.name)
+	print("%s: housings of %d signals %s; %d heads, %d changed since, %d in another color" % [id, list.size(), of, heads, replaced, odd])
+	var n := float(list.size())
+	check(of.round > 8 and of.grooved > 8 and of.faceted > of.grooved, "%s has every kind: %s" % [id, of])
+	check(years.round / of.round > years.faceted / of.faceted + 4.0, "%s: round backs are the older ones" % id)
+	var most := "black" if list[0].style == "west" else "yellow"
+	var next := "yellow" if most == "black" else "black"
+	check(of[most] / n > 0.45 and of[most] / n < 0.8 and of[next] > of.gray and of.gray / n > 0.08, "%s: mostly %s, some %s, fewer gray: %s" % [id, most, next, of])
+	check((of.chipped + of.flaking) / n < 0.3 and of.flaking / n < 0.12 and of.chipped > 8 and of.new / n > 0.08, "%s: few have lost paint: %s" % [id, of])
+	check(replaced > 5 and replaced < 0.05 * heads and odd < 0.01 * heads, "%s: a few heads were changed: %d, %d" % [id, replaced, odd])
+
+
+## Signals where the map has two masts so placed that a head on one is behind those on the other from some places. They
+## wait for a change of the map. None may join them.
+const CROSSED := ["Mill City Avenue at Tri-City Turnpike ramp", "Lowell Street at North Beech Street", "Union Street at South Calef Street",
+	"Union Street at East Milton Street", "Union Street at East Parker Avenue", "Belcourt Road at West Hanover Road",
+	"Ocotillo Road at Exit 6", "Ocotillo Road at Smoketree Freeway ramp", "Paloverde Road at Exit 4", "Paloverde Road at Smoketree Freeway ramp"]
+
+
+## Every signal head of the maps can be seen by whoever it is for: nothing of another head of that signal stands between its
+## lenses and the eyes of the drivers in the lanes of its approach, from the stop line to 90 m back, wherever they look at
+## its face no more than 20 degrees aside. And no two heads on a pole are in each other.
+func _seen() -> void:
+	for id: String in DirAccess.get_directories_at("res://maps"):
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		var hidden := []
+		var crossed := []
+		var inside := []
+		var looked := 0
+		var all := 0
+		var unseen := 0
+		for d: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(from)).signals:
+			var frames := []
+			var blocks := []
+			for q: Dictionary in d.heads:
+				var f := _hung(d, q)
+				frames.append(f)
+				blocks.append(HeadMounts.solid(f, q, SiteView.plated(d, q)))
+			for i in d.heads.size():
+				all += 1
+				var q: Dictionary = d.heads[i]
+				var near := range(d.heads.size()).filter(func(j: int) -> bool: return j != i and (frames[j].origin as Vector3).distance_to(frames[i].origin) < 12.0)
+				for j: int in near:
+					if j < i and HeadMounts.meets(blocks[i], blocks[j]):
+						inside.append("%s, heads %d and %d" % [d.name, i, j])
+				var views := 0
+				var blocked := 0
+				var by := {}
+				for ap: Dictionary in d.approaches:
+					if int(ap.leg) != int(q.leg):
+						continue
+					var h := Vector3(ap.heading[0], 0, ap.heading[1])
+					for lane: Dictionary in ap.lanes:
+						for back: float in [2.0, 15.0, 40.0, 90.0]:
+							var eye := Vector3(ap.stop[0], ap.stop[1] + 1.15, ap.stop[2]) - h * back + Vector3(-h.z, 0, h.x) * float(lane.o)
+							var way: Vector3 = (eye - frames[i].origin) * Vector3(1, 0, 1)
+							if way.normalized().dot(-(frames[i] as Transform3D).basis.z) < cos(deg_to_rad(20.0)):
+								continue
+							var whole := true
+							for spot: Vector2 in Hardware.layout(q.type):
+								# The middle of the lens and four points halfway to its rim.
+								var free := 0
+								for c: Vector2 in [Vector2.ZERO, Vector2(0.075, 0), Vector2(-0.075, 0), Vector2(0, 0.075), Vector2(0, -0.075)]:
+									var at: Vector3 = frames[i] * Vector3(c.x - spot.x, spot.y + c.y, -0.022)
+									var over := near.filter(func(j: int) -> bool: return blocks[j].any(func(b: Array) -> bool: return _through(at, eye, b)))
+									free += 1 if over.is_empty() else 0
+									for j: int in over:
+										by[j] = true
+								whole = whole and free > 2
+							views += 1
+							blocked += 0 if whole else 1
+				looked += views
+				if views == 0:
+					unseen += 1
+				elif blocked > 0:
+					var line := "%s, head %d (%s, %s): %d of %d views, behind %s" % [d.name, i, q.type, q.mount, blocked, views, by.keys().map(func(j: int) -> String: return "%d %s %s %.1f m off" % [j, d.heads[j].mount, d.heads[j].type, (frames[j].origin as Vector3).distance_to(frames[i].origin)])]
+					var arms: bool = q.mount == "arm" and by.keys().all(func(j: int) -> bool: return d.heads[j].mount == "arm" and int(d.heads[j].pole) != int(q.pole))
+					(crossed if arms and d.name in CROSSED else hidden).append(line)
+		print("%s: %d signal heads, %d looks at a face; %d heads face nobody within 20 degrees" % [id, all, looked, unseen])
+		for l: String in crossed:
+			print("  behind the heads of another mast from some places: ", l)
+		check(looked > all, "%s: the faces were looked at" % id)
+		check(inside.is_empty(), "%s: %d pairs of signal heads are in each other: %s" % [id, inside.size(), inside.slice(0, 5)])
+		check(hidden.is_empty(), "%s: %d signal heads are covered by another: %s" % [id, hidden.size(), hidden.slice(0, 8)])
+
+
+## Where a signal head is in the world, as SiteView hangs it.
+func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
+	var fwd := Vector3(q.h[0], 0, q.h[1])
+	if q.mount == "span":
+		var w: Dictionary = d.spans[int(q.span)]
+		var a := Vector3(d.poles[int(w.a)].p[0], d.p[1] + 6.0, d.poles[int(w.a)].p[2])
+		var b := Vector3(d.poles[int(w.b)].p[0], d.p[1] + 6.0, d.poles[int(w.b)].p[2])
+		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), a.lerp(b, float(q.u) / a.distance_to(b)))
+	var p: Dictionary = d.poles[int(q.pole)]
+	var foot := Vector3(p.p[0], p.p[1], p.p[2])
+	if q.mount == "post":
+		var f := HeadMounts.beside(d, q, HeadMounts.thick(d, p, q.y))
+		return Transform3D(f.basis, f.origin + foot)
+	var a: Dictionary = p.arms[int(q.arm)]
+	var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
+	return Transform3D(Basis.looking_at(-fwd, Vector3.UP), foot + Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0) - fwd * 0.30)
+
+
+## Whether the line from `a` to `b` goes through an upright block of HeadMounts.
+func _through(a: Vector3, b: Vector3, box: Array) -> bool:
+	var u: Vector2 = box[1]
+	var lo := 0.0
+	var hi := 1.0
+	for k: Array in [[Vector2(a.x, a.z).dot(u) - box[0].dot(u), Vector2(b.x - a.x, b.z - a.z).dot(u), -box[2].x, box[2].x],
+			[Vector2(a.x, a.z).dot(u.orthogonal()) - box[0].dot(u.orthogonal()), Vector2(b.x - a.x, b.z - a.z).dot(u.orthogonal()), -box[2].y, box[2].y],
+			[a.y, b.y - a.y, box[3], box[4]]]:
+		if absf(k[1]) < 1e-9:
+			if k[0] < k[2] or k[0] > k[3]:
+				return false
+			continue
+		var s: float = (k[2] - k[0]) / k[1]
+		var t: float = (k[3] - k[0]) / k[1]
+		lo = maxf(lo, minf(s, t))
+		hi = minf(hi, maxf(s, t))
+	return lo < hi
+
+
+## How many triangles a kit has near by, and from farther off.
+func _sizes(kit: Dictionary) -> Vector2i:
+	var out := Vector2i.ZERO
+	for q: Array in Hardware.surfaces(kit):
+		var n: int = q[1][Mesh.ARRAY_INDEX].size() / 3
+		out += Vector2i(n, n if q[2].is_empty() else q[3])
+	return out
+
+
+## What pedestrian heads hang on. Each kind by itself: it reaches from the pole to the head, whichever way that looks. And
+## at every signal of the maps that are here: nothing on a pole is in anything's way there, and each head is as high and
+## looks the same way as the map says.
+func _mounts() -> void:
+	for style: String in ["black", "ornamental", "west", "span"]:
+		for kind: String in ["left", "right", "front", "far", "clamp_l", "clamp_r", "top"]:
+			for face: Array in [[0.0, 1.0], [-1.0, 0.0], [0.6, -0.8]]:
+				var p := {"kind": "strain" if style == "span" else "mast", "arms": [{"len": 9.0}], "h": 7.4}
+				var d := {"style": style, "peds": [{"face": face, "pole": 0}], "heads": [], "poles": [p]}
+				var f := HeadMounts._frame(d, p, 0, kind)
+				var r := HeadMounts.thick(d, p, HeadMounts.UP)
+				for tee: bool in [false, true]:
+					var kit := {}
+					Hardware.ped_mount(kit, {"kind": kind, "frame": f}, {"arms": "yellow", "steel": "galv", "banded": true, "tee": tee}, r)
+					var what := "%s %s%s" % [style, kind, " with tees" if tee else ""]
+					for tail: String in ["+", "-", ""]:
+						if not kit.has("yellow" + tail) or (kind.begins_with("clamp") and tail != ""):
+							continue
+						var m := Hardware.commit({"yellow": kit["yellow" + tail]})
+						sound(what, m, true)
+						var near_pole := 9.0
+						var near_head := 9.0
+						for v: Vector3 in m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+							near_pole = minf(near_pole, Vector2(v.x, v.z).length() - r)
+							# The box is 218 mm up and down from its middle, and 228 to the sides.
+							var q := (f.affine_inverse() * v).abs()
+							near_head = minf(near_head, maxf(q.x - 0.228, q.y - 0.218))
+						check(near_pole < 0.0, "%s: it reaches the pole, not %.3f from it" % [what, near_pole])
+						check(near_head < 0.0, "%s: it reaches the head, not %.3f from it" % [what, near_head])
+					if face == [0.0, 1.0] and style == "black":
+						print("mount %-18s %s triangles near by and far off" % [what.trim_prefix("black "), _sizes(kit)])
+	var maps := 0
+	for id: String in DirAccess.get_directories_at("res://maps"):
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		maps += 1
+		var of := {}
+		var sites := {}
+		var wrong := []
+		var least := 99.0
+		for d: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(from)).signals:
+			var s := SignalSite.new(d, 36000.0)
+			var seen := {}
+			for pi in d.poles.size():
+				var held: Array = HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi))
+				if held != HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi)):
+					wrong.append("%s changes" % d.name)
+				var blocks := []
+				for q: Dictionary in d.heads:
+					if q.mount == "post" and int(q.pole) == pi:
+						blocks.append(HeadMounts._signal(d, q, HeadMounts.thick(d, d.poles[pi], q.y)))
+				for m: Dictionary in held:
+					var q: Dictionary = d.peds[m.pj]
+					var f: Transform3D = m.frame
+					var kind: String = str(m.kind).get_slice("_", 0)
+					of[kind] = of.get(kind, 0) + 1
+					seen[kind] = true
+					var low := (f.origin.y - HeadMounts.LOW) / 0.3048
+					least = minf(least, low)
+					if low < 7.0 or low > 10.0:
+						wrong.append("%s: a head %.1f ft up" % [d.name, low])
+					if absf(f.origin.y - HeadMounts.UP) > 0.001 or (-f.basis.z).dot(Vector3(q.face[0], 0, q.face[1])) < 0.9999:
+						wrong.append("%s: a head that looks another way" % d.name)
+					# No farther aside than it takes to clear the pole.
+					if absf(f.origin.dot(f.basis.x)) > 0.56 or f.origin.dot(-f.basis.z) > 0.50:
+						wrong.append("%s: a head far off its pole" % d.name)
+					var mine := HeadMounts.boxes_of(d, d.poles[pi], m.pj, m.kind)
+					if blocks.any(func(o: Array) -> bool: return HeadMounts.meets(mine, o)):
+						wrong.append("%s: a head in the way of another, %s" % [d.name, m.kind])
+					blocks.append(mine)
+					var p: Dictionary = d.poles[pi]
+					if m.kind != "top" and Vector2(mine[0][0].x, mine[0][0].y).length() - (0.24 if kind in ["left", "right", "clamp"] else 0.12) < HeadMounts.thick(d, p, HeadMounts.UP) - 0.01:
+						wrong.append("%s: a head in its pole, %s" % [d.name, m.kind])
+			for k: String in seen:
+				sites[k] = sites.get(k, 0) + 1
+		print("%s: pedestrian heads %s, signals that have some %s, the lowest %.1f ft up" % [id, of, sites, least])
+		check(wrong.is_empty(), "%s: %d heads hang badly: %s" % [id, wrong.size(), wrong.slice(0, 6)])
+		check(["left", "right", "front", "clamp", "top"].all(func(k: String) -> bool: return sites.get(k, 0) > 10 or (k == "left" and id == "mesaquieta")), "%s has every way to hang one: %s" % [id, sites])
+	check(maps > 0, "there is a map to look at")
 
 
 func _limb() -> void:

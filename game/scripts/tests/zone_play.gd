@@ -205,6 +205,13 @@ func obey(st: Dictionary) -> void:
 		await once(id)
 		return
 	if id.begins_with("set_"):
+		# The outline of where it goes: from some way off, and close enough to turn green.
+		await stand_by(at + Vector3(0, 0.4, 0), at - c.zone.ahead_() * 7.0)
+		await t.frames(3)
+		await once("far_" + id)
+		await stand_by(at - Vector3(0, 0.3, 0), at - c.zone.ahead_() * 2.4)
+		await t.frames(3)
+		await once("near_" + id)
 		await stand_by(at - Vector3(0, 0.3, 0), at - c.zone.ahead_() * 1.6)
 		c.hands._since = 1.0
 		c.hands._unhandled_input(_use())

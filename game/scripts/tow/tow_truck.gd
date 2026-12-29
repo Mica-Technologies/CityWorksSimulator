@@ -126,7 +126,7 @@ func _ready() -> void:
 	_racks()
 	_controls()
 	_words()
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "truck")
 	_engine.unit_size = 6.0
 	_engine.max_distance = 80.0
 	_engine.position = Vector3(0, 1.0, -3.0)
@@ -235,7 +235,7 @@ func _lights() -> void:
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.95, 0.87)
 		l.visible = false
 		add_child(l)
@@ -857,6 +857,7 @@ func get_in(pl: Player) -> void:
 		return
 	let_go()
 	GameState.truck = self
+	Motor.door(self)
 	driver = pl
 	pl.truck = self
 	pl.face(0.0, -0.08)
@@ -879,6 +880,7 @@ func get_out() -> void:
 	speed = 0.0
 	_cab_light.visible = false
 	pl.truck = null
+	Motor.door(self)
 	pl.collision_layer = 4
 	pl.collision_mask = 3
 	pl.global_position = at
@@ -921,13 +923,13 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if went < velocity.length() * 0.6 and absf(speed) > 1.5:
 		if absf(speed) > 3.0:
 			lost = blow()
-			GameState.toast.emit("You hit something.", "warn")
-			GameState.deed.emit("bump", null, speed)
+			say_bump()
 		speed *= 0.2
 		skid.stop()
 	spin -= speed * delta / TrashModels.TYRE
+	var behind := _back_wheels(-speed * delta / TrashModels.TYRE)
 	for w in _wheels:
-		w.rotation = Vector3(spin, steer if w.get_meta("front") else 0.0, 0)
+		w.rotation = Vector3(spin, steer, 0) if w.get_meta("front") else Vector3(behind, 0, 0)
 	_turning = 1 if turn > 0.1 else (2 if turn < -0.1 else 0)
 	_braking = brake or speed == 0.0
 
@@ -991,7 +993,7 @@ func _process(delta: float) -> void:
 		_engine.play()
 	elif not live and _engine.playing:
 		_engine.stop()
-	_engine.pitch_scale = 0.66 + absf(speed) / 21.0 + (0.18 if not levers.is_empty() else 0.0)
+	Motor.run(_engine, absf(speed) / 27.0 + (0.16 if not levers.is_empty() else 0.0))
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3)
 	if _backing != _beep.playing:
 		if _backing:

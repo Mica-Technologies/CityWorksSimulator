@@ -139,12 +139,20 @@ static func _new_leds() -> SurfaceTool:
 
 # ---------------------------------------------------------------- outside
 
+## Bare metal, or the paint that goes with the poles. A few of the bare ones were painted later.
+static func skin_of(s: SignalSite) -> String:
+	var h := hash("%d paint" % s.id) % 100
+	if s.d.style in ["black", "ornamental"]:
+		return "paint_black" if h < 60 else ("paint_bronze" if h < 80 else "paint_green")
+	return "paint_tan" if h < 8 else "brushed"
+
+
 func _shell() -> void:
 	var w: float = _l.w
 	var h: float = _l.h
 	var d: float = _l.d
 	var kit := {}
-	var skin := "black" if site.d.style in ["black", "ornamental"] else "alu"
+	var skin := skin_of(site)
 	_b(kit, "concrete", -140, -420, -140, w + 280, 420, d + 280)
 	_b(kit, skin, 0, 0, 0, 3, h, d)
 	_b(kit, skin, w - 3, 0, 0, 3, h, d)
@@ -183,7 +191,7 @@ func _shell() -> void:
 func _side_boxes(skin: String) -> void:
 	var w: float = _l.w
 	var d: float = _l.d
-	var ink := Color(0.1, 0.1, 0.1) if skin == "alu" else Color(0.75, 0.75, 0.75)
+	var ink := Color(0.1, 0.1, 0.1) if skin in ["brushed", "paint_tan"] else Color(0.75, 0.75, 0.75)
 	var f := d - 130.0
 	var kit := {}
 	_b(kit, skin, -240, 520, f - 190, 240, 330, 190)
@@ -291,8 +299,8 @@ func _door_outside(skin: String) -> void:
 	var px := w * 0.5 - 20.0
 	_db(kit, "dull", px, 892, 6, 165, 145, 1)
 	_mesh(_door, kit, 400.0)
-	_door_text(str(site.d.name), w * 0.5, h - 205, 7.5, 20, Color(0.1, 0.1, 0.1) if skin == "alu" else Color(0.7, 0.7, 0.7), false, w - 200)
-	_door_text("SIGNAL %04d" % (site.id + 1), w * 0.5, h - 240, 7.5, 24, Color(0.1, 0.1, 0.1) if skin == "alu" else Color(0.7, 0.7, 0.7))
+	_door_text(str(site.d.name), w * 0.5, h - 205, 7.5, 20, Color(0.1, 0.1, 0.1) if skin in ["brushed", "paint_tan"] else Color(0.7, 0.7, 0.7), false, w - 200)
+	_door_text("SIGNAL %04d" % (site.id + 1), w * 0.5, h - 240, 7.5, 24, Color(0.1, 0.1, 0.1) if skin in ["brushed", "paint_tan"] else Color(0.7, 0.7, 0.7))
 	var tag := Node3D.new()
 	tag.position = _d(w * 0.5 - 170, 1000, 8)
 	tag.rotation.y = PI
@@ -310,7 +318,7 @@ func _door_outside(skin: String) -> void:
 	Hardware.box(pk, skin, Transform3D(Basis.IDENTITY, Vector3(0.0825, 0.0725, -0.012)), Vector3(0.085, 0.076, 0.003))
 	Hardware.box(pk, "galv", Transform3D(Basis.IDENTITY, Vector3(0.148, 0.0725, -0.018)), Vector3(0.009, 0.009, 0.004))
 	_mesh(_police, pk, 200.0)
-	var l := SignArt.text(_police, "POLICE", 0.016, Color(0.05, 0.05, 0.05) if skin == "alu" else Color(0.75, 0.75, 0.75), Vector3(0.0825, 0.10, -0.0155))
+	var l := SignArt.text(_police, "POLICE", 0.016, Color(0.05, 0.05, 0.05) if skin in ["brushed", "paint_tan"] else Color(0.75, 0.75, 0.75), Vector3(0.0825, 0.10, -0.0155))
 	l.rotation.y = PI
 	l.visibility_range_end = 6.0
 	var u := Usable.make(_police, Vector3(0.0825, 0.0725, -0.015), Vector3(0.17, 0.15, 0.02), "Police panel door", _try_police, func() -> String:
@@ -1342,7 +1350,7 @@ func _backup(skin: String) -> void:
 	_b(kit, skin, B.x, B.y, B.z, B.w, 3, B.d)
 	_b(kit, skin, B.x, B.y + B.h - 3, B.z, B.w + 10, 16, B.d + 20)
 	_mesh(self, kit, 300.0)
-	var ink := Color(0.1, 0.1, 0.1)
+	var ink := Color(0.1, 0.1, 0.1) if skin in ["brushed", "paint_tan"] else Color(0.75, 0.75, 0.75)
 	_b_door = Node3D.new()
 	_b_door.position = _p(B.x + B.w, 0, front)
 	add_child(_b_door)
