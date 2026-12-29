@@ -31,12 +31,16 @@ func _init(test: Node) -> void:
 
 
 func run(part: String) -> void:
+	if part == "power_street":
+		await street_pictures()
+		return
 	if part == "power_look":
 		await pictures()
 		return
 	if part == "power_e":
 		await wrong_order()
 		await half_a_street()
+		_on_the_sun()
 		await outage()
 		await days()
 		await pages()
@@ -470,6 +474,44 @@ func through(kind: String, last: String, hour := 10.0) -> void:
 			Kit.load_up(a.part)
 		w.do(a)
 	await t.frames(5)
+
+
+## Where a map has lights with a panel and a battery, the grid has nothing to do with them.
+func _on_the_sun() -> void:
+	var g := w.grid()
+	var sun := range(g.n_lights).filter(func(i: int) -> bool: return g.head(i) == 7)
+	if sun.is_empty():
+		return
+	g.set_out("test", range(g.secs.size()), range(g.n_tx))
+	t.ok(sun.all(func(i: int) -> bool: return g.glow(i).a == 1.0) and g.glow(0).a == 0.0, "%d solar lights stay on without power" % sun.size())
+	g.set_out("test")
+	t.ok(range(200).all(func(_i: int) -> bool: return w.jobs._light(func(_q: int) -> bool: return true) not in sun), "and nobody is sent to one for a blown fuse")
+
+
+## One street at night with its old lights, half changed and all changed.
+func street_pictures() -> void:
+	game.hud.visible = false
+	game.signals.clock = 21.5 * 3600.0
+	var g := w.grid()
+	var j := w.make("light_street")
+	w.take(j)
+	await w.go_to(j)
+	await fast(3.0)
+	var a := g.light_foot(j.row[0])
+	var b := g.light_foot(j.row[-1])
+	var on := (b - a).normalized()
+	var from := a - on * 14.0 + g.light_front(j.row[0]) * 3.5 + Vector3(0, 1.8, 0)
+	w.do(w.act_of("ppe"))
+	w.do(w.act_of("see"))
+	for part: Array in [["before", 0], ["half", j.row.size() / 2], ["after", j.row.size()]]:
+		for q: Dictionary in w.acts():
+			if q.tool != "call" and q.on != "locker" and not w.did_act(q.id) and q.id != "see" and int(str(q.on).right(1)) < int(part[1]):
+				if q.get("part", "") != "":
+					Kit.load_up(q.part)
+				w.do(q)
+		await fast(2.0)
+		await look("street_%s" % part[0], from, a + on * 60.0 + Vector3(0, 2.5, 0), 65.0)
+	w.give_up()
 
 
 ## Looks at the work from outside, by day and by night.

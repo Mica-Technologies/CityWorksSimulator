@@ -23,7 +23,7 @@ static func setup() -> void:
 		_m[k[0]] = m
 	_m.paint_white = _shader("paint")
 	_m.paint_yellow = _shader("paint")
-	_m.paint_yellow.set_shader_parameter("color", Color(0.90, 0.56, 0.05))
+	_m.paint_yellow.set_shader_parameter("color", Color(0.94, 0.68, 0.09))
 	# Under the white lines, whatever order they are drawn in.
 	_m.paint_green = _shader("paint")
 	_m.paint_green.set_shader_parameter("color", Color("469655"))

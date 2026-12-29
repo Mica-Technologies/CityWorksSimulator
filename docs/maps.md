@@ -396,6 +396,9 @@ build prints the poles and the longest span. A wooden pole that carries it is ne
 kind of power job, a string of insulators that was shot at, happens on the steel ones (`game/scripts/power/high_line.gd`), so
 a map whose high line has only wooden poles doesn't get it.
 
+`power: { solar: true }` puts a street light with its own panel and battery along the rural roads now and then, across from
+the poles (`tools/world/solar_lights.mjs`). Their numbers come behind those of all other lights.
+
 `power: { underground: ['suburb'], volts: 7200 }` buries the lines of the streets in those districts
 (`tools/world/ugrid.mjs`). `overhead`, a list of street names, keeps the older ones among them on poles. Each such street gets loops of four to seven green cabinets behind the sidewalk, about 60 m
 apart, with a switchgear cabinet at both ends, pull boxes half way and an open point in the middle. The street has steel

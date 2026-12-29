@@ -29,6 +29,8 @@ What has landed since the fourth pre-release.
 - **From amber to white:** a new work order for the power company changes a whole street to LED, four to eight lights in a row. You do
   one after the other, and your cones move along with the truck. At the end the row comes on together. Stop halfway if you like:
   you're paid for what's done, and the rest of the street comes back as another work order
+- **Solar street lights:** some desert roads outside Mesa Quieta have street lights with their own panel and battery. They stay on
+  when the power is out
 - **School zones:** the streets by both cities' schools have them now, with bright yellow-green signs, a lower speed limit, SCHOOL painted
   on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
   present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release
@@ -108,6 +110,7 @@ What has landed since the fourth pre-release.
 - **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
   like real block, and vinyl floors have flecks and a worn wax finish
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
+- The yellow lines on the road are a true yellow now. They looked orange, most of all at night
 - Old street lights give a deep amber light and new LED ones a clean white, so you can tell from down the block which streets have been changed over.
 - Fog is weather now. It rolls in at night, is thickest before sunrise and burns off by the middle of the morning, and drivers turn their headlights on in it. Merrimack has it often, Mesa Quieta hardly ever, and free roam lets you ask for it. "Halos in fog" in the settings makes signals and street lamps glow through it.
 - Signal arrows have the shape of real ones, with an open head and a shaft that stops short of it. Up close, a lens shows its LEDs in rings, the fine pattern of its cover, or the glass of an old bulb.
