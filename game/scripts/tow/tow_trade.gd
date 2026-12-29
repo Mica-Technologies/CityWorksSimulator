@@ -735,7 +735,8 @@ func _clear_between(from: Vector3, to: Vector3) -> void:
 	var beat: Dictionary = game.enforcement.street.beats.get(CurbWarden.KEY, {})
 	if not beat.is_empty() and beat.cars.any(func(row: Array) -> bool: return row[CurbStreet.AT].distance_to((from + to) / 2.0) < 40.0):
 		game.enforcement.warden.leave()
-	game.main.world.clear_parked(Transform3D(Basis.looking_at(way), (from + to) / 2.0), Vector2(4.4, from.distance_to(to) + 4.0))
+	# So wide that somebody has room to stand at the lockers and at the wheels, on both sides.
+	game.main.world.clear_parked(Transform3D(Basis.looking_at(way), (from + to) / 2.0), Vector2(6.4, from.distance_to(to) + 4.0))
 
 
 func ready_() -> bool:
