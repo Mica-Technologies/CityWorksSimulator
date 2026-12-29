@@ -1104,7 +1104,8 @@ func close(cause: String) -> Dictionary:
 			if c.size() > 2 and not c[1]:
 				right -= 4
 				notes.append([-4, "Not done: %s" % within(str(c[0]))])
-	Strips.settle(active.site)
+	if active.site is SignalSite:
+		Strips.settle(active.site)
 	if active.kind in ORDERS:
 		_hand_in()
 	var known := 0

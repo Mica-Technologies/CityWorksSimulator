@@ -706,6 +706,50 @@ func _one_wire(list: Array) -> void:
 	check(few.is_empty() or pairs >= few.size() * 2, "heads share hangers on them")
 
 
+## A broken head comes down and a new one goes up where several share a hanger or a frame: the others stay, only its own
+## pole or wire is drawn again, and there is no plate and no border for want of room.
+func _shared(list: Array) -> void:
+	var done := {}
+	for d: Dictionary in list:
+		var s := SignalSite.new(d, 0.0)
+		for hi in d.heads.size():
+			var q: Dictionary = d.heads[hi]
+			var group: Array = [] if SignalSite.is_bike(q) else HeadMounts.cluster(d, q)
+			if group.size() < 2 or done.get([d.name, q.mount], false):
+				continue
+			done[[d.name, q.mount]] = true
+			check(HeadSwap.right(s, hi).plate == "none" and not hi in Strips.bare(s), "%s: no plate for head %d, which shares its place" % [d.name, hi])
+			var part: String = "wire%d" % int(q.span) if q.mount == "span" else "pole%d" % int(q.pole)
+			var v := SiteView.new(s)
+			var new_ := {"type": q.type, "body": "black", "plate": "none", "mount": q.mount}
+			var size := _corners(v, part)
+			HeadSwap.damage(s, hi, "tilt", 0)
+			HeadSwap.unwire(s, hi)
+			HeadSwap.lower(s, hi)
+			var bare_ := SiteView.new(s, false, v)
+			check(_corners(bare_, part) < size and bare_._kept[part][2] != null, "%s: head %d is gone, and the others on its %s are not" % [d.name, hi, q.mount])
+			check(bare_._kept.keys().filter(func(k: String) -> bool: return bare_._kept[k][1] != v._kept[k][1]) == [part], "%s: only %s is drawn again" % [d.name, part])
+			check(HeadSwap.refuses(s, hi, new_) == "", "%s: the new one goes on its bracket" % d.name)
+			HeadSwap.hang(s, hi, new_)
+			var full := SiteView.new(s, false, bare_)
+			check(_corners(full, part) > _corners(bare_, part) and full.head_at[hi].is_equal_approx(v.head_at[hi]), "%s: the new one hangs in the same place" % d.name)
+			v.free()
+			bare_.free()
+			full.free()
+			HeadSwap.settle(s)
+			s.fresh.clear()
+	print("signals whose heads share a hanger or a frame: %d" % done.size())
+	check(done.size() > 0, "there are some")
+
+
+func _corners(v: SiteView, part: String) -> int:
+	var n := 0
+	var m: Mesh = v._kept[part][1]
+	for i in m.get_surface_count():
+		n += m.surface_get_array_len(i)
+	return n
+
+
 ## Whether the line from `a` to `b` goes through an upright block of HeadMounts.
 func _through(a: Vector3, b: Vector3, box: Array) -> bool:
 	var u: Vector2 = box[1]
@@ -1271,7 +1315,8 @@ func _wind() -> void:
 	var tried := 0
 	var tethers := 0
 	var from := "res://maps/merrimack/world.json"
-	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals.filter(func(d: Dictionary) -> bool: return d.style == "span") if FileAccess.file_exists(from) else []
+	var everyone: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals if FileAccess.file_exists(from) else []
+	var list := everyone.filter(func(d: Dictionary) -> bool: return d.style == "span")
 	for d: Dictionary in list.slice(0, 6):
 		var made := []
 		for on: bool in [false, true]:
@@ -1341,6 +1386,7 @@ func _wind() -> void:
 		for q: SiteView in made:
 			q.free()
 	_one_wire(list)
+	_shared(everyone)
 	# Something else that hangs, with one call.
 	var one := Node3D.new()
 	add_child(one)
