@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { readWorld } from './regions.mjs';
 
+const lerp = (a, b, t) => a + (b - a) * t;
 const STEP = 0.5, WATER = 40, G = 4;
 const near = (a, b, c) => { const ux = b[0] - a[0], uz = b[1] - a[1], t = Math.min(1, Math.max(0, ((c[0] - a[0]) * ux + (c[1] - a[1]) * uz) / (ux * ux + uz * uz || 1))); return Math.hypot(c[0] - a[0] - ux * t, c[1] - a[1] - uz * t); };
 
@@ -60,6 +61,21 @@ export function check(dir, log = () => {}) {
 				for (const l of rail) for (let m = 1; m < l.length; m++) if (Math.abs(l[m][1] - z) < 14 && near(l[m - 1], l[m], [x, z]) < 5) say(q, 'it runs over the railroad', [x, y, z]);
 			}
 		}
+	}
+	// Out of the sidewalk without a lip, and beside it no bar of an edge that stands up from the paving round it.
+	for (const q of ways.slice(3)) {
+		const [a, b] = q.p, L = Math.hypot(b[0] - a[0], b[2] - a[2]), d = [(b[0] - a[0]) / L, (b[2] - a[2]) / L];
+		if (q.w > 2.9 || !w.edges.some((e) => { for (let k = 2; k < e.pts.length; k += 2) if (near([e.pts[k - 2], e.pts[k - 1]], [e.pts[k], e.pts[k + 1]], [a[0], a[2]]) < 20) return true; return false; })) continue;
+		const top = (t, o) => Math.max(-99, ...heights(a[0] + d[0] * t - d[1] * o, a[2] + d[1] * t + d[0] * o).filter((v) => v < a[1] + 0.5));
+		const lip = top(0.2, 0) - top(-0.3, 0);
+		if (Math.abs(lip) > 0.04) say(q, `it leaves the sidewalk with a step of ${lip.toFixed(2)} m`, a);
+		// Nor does the lawn or the paving there lie over it: along the middle, for it leans with the land (riverfront.mjs sees to the rest).
+		for (let k = 1, gone = 0; k < q.p.length && gone < 7; k++) {
+			const m = q.p[k - 1], n = q.p[k], l = Math.hypot(n[0] - m[0], n[2] - m[2]);
+			gone += l;
+			for (const t of [0.25, 0.5, 0.75]) { const x = lerp(m[0], n[0], t), z = lerp(m[2], n[2], t), y = lerp(m[1], n[1], t), all = heights(x, z).filter((v) => v < y + 0.45).sort((c, e) => e - c); if (all[0] - y > 0.03) say(q, `something lies ${(all[0] - y).toFixed(2)} m over it`, [x, y, z]); }
+		}
+		for (const t of [0.5, 1.5, 2.5, 3.5]) for (const s of [-1, 1]) { const up = top(t, s * (q.w / 2 - 0.1)) - top(t, s * (q.w / 2 + 0.12)); if (up > 0.1) say(q, `its edge stands ${up.toFixed(2)} m over what is beside it`, a); }
 	}
 	// From sidewalk to sidewalk at each crossing without a curb to climb.
 	for (const x of R.crossings || []) {

@@ -1469,7 +1469,7 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.font(
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
 if (banks) {
 	banks.ready(landY, (x, z) => { for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) { const i = oi(x + a), j = oi(z + b); if (i >= 0 && j >= 0 && i < NO && j < NO && occ[j * NO + i] === 2) return true; } return false; });
-	banks.draw({ net, width, put, chunkAt, solid, roadY, occ, oi, NO, stamp, log, rail, cars: CARS, paint: PAINT, chunks, isBridge, holes: metro?.holes || [], stAt, KERB });
+	banks.draw({ net, width, put, chunkAt, solid, roadY, occ, oi, NO, stamp, log, rail, cars: CARS, paint: PAINT, chunks, isBridge, holes: metro?.holes || [], stAt, profile, KERB });
 	if (grid) banks.lights(grid);
 }
 {

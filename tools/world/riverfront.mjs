@@ -276,7 +276,7 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 // ================================================================ what is built and planted there
 function draw(c) {
 	const { crosses, riverX, WATER, HALF, walkAt, spot, stair, stairY, mills, Z0, Z1, groundY, toWay, ways, pads, file, fine, woods, groves, R, lamps, core, millLine, islands, off, F, first, last, under, shape } = c;
-	const { net, width, chunkAt, solid, landY, roadY, occ, oi, NO, stamp, log, rail, cars, paint, chunks, isBridge, holes, stAt, KERB } = c;
+	const { net, width, chunkAt, solid, landY, roadY, occ, oi, NO, stamp, log, rail, cars, paint, chunks, isBridge, holes, stAt, profile, KERB } = c;
 	const V = (p, y) => [p[0], y, p[1]];
 	/** The strip beside a street from which its drivers have to see who waits at a crossing: nothing grows or stands in it. */
 	const seen = (p) => crosses.some((x) => { const v = sub(p, x.p); return Math.abs(dot2(v, x.d)) < SIGHT && Math.abs(dot2(v, right(x.d))) < x.half + 5.5; });
@@ -414,19 +414,60 @@ function draw(c) {
 	const things = (p, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const C = chunkAt([p[0] + i * r, p[1] + j * r]); for (const [k, l] of Object.entries(C.inst)) if (!k.startsWith('tree_') && !k.startsWith('river_')) for (let q = 0; q < l.length; q += 16) if (Math.hypot(l[q + 3] - p[0], l[q + 11] - p[1]) < r) return k; for (const s of C.sigs || []) if (dist(s, p) < r) return 'a post'; } return false; };
 	/** What a way is laid on. Beside the walks along the river that is their own edge: behind a wall the land under them is lower. */
 	const bedAt = (x, z) => { const o = x - riverX(z), w = walkAt(o < 0 ? -1 : 1, z), g = groundY(x, z); return w && Math.abs(Math.abs(o) - w.D) < w.half + 1.6 ? Math.max(g, w.y - 0.07) : g; };
-	const lay = (kind, half, line, y0 = null, y1 = null) => {
-		// Every 2.5 m, over the ground; the ends may lie at another height.
+	/** The strip a street has behind its sidewalk, down to the land, as it is drawn: how high it is at p, and how far across it p is. */
+	const apron = ([e, s0, side], p) => {
+		let s = s0, d = [1, 0];
+		for (let k = 0; k < 2; k++) { d = e.path.dir(s); const a = e.path.at(s); s = clamp(s + (p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1], e.st[0].s, e.st[e.st.length - 1].s); }
+		const i = Math.max(1, e.st.findIndex((q) => q.s >= s - 1e-6)), a = e.st[i - 1], b = e.st[i], t = clamp((s - a.s) / (b.s - a.s || 1), 0, 1), A = profile(e, a, side, true), B = profile(e, b, side, true);
+		const m = (k) => A[k].map((v, n) => lerp(v, B[k][n], t)), x = m('x'), f = m('f'), u = ((p[0] - x[0]) * (f[0] - x[0]) + (p[1] - x[2]) * (f[2] - x[2])) / ((f[0] - x[0]) ** 2 + (f[2] - x[2]) ** 2);
+		// It is drawn as two triangles, and by a bridge it is twisted: which of them p is in counts.
+		const c = clamp(u, 0, 1), [ax, af, bx, bf] = [A.x[1], A.f[1], B.x[1], B.f[1]];
+		if (side > 0) return [c > t ? ax + c * (af - ax) + t * (bf - af) : ax + t * (bx - ax) + c * (bf - bx), u];
+		return [c + t < 1 ? ax + t * (bx - ax) + c * (af - ax) : bf + (1 - t) * (af - bf) + (1 - c) * (bx - bf), u];
+	};
+	const lay = (kind, half, line, from = null) => {
+		// Every 2.5 m, over the ground. From a street (its number, how far along it, the side) it goes out level with the sidewalk.
 		const pts = [], ls = [0];
 		for (let i = 1; i < line.length; i++) ls.push(ls[i - 1] + dist(line[i], line[i - 1]));
-		const L = ls[ls.length - 1], n = Math.max(1, Math.round(L / 2.5)), at = (s) => { let i = 1; while (i < ls.length - 1 && ls[i] < s) i++; const t = clamp((s - ls[i - 1]) / (ls[i] - ls[i - 1] || 1), 0, 1); return [lerp(line[i - 1][0], line[i][0], t), lerp(line[i - 1][1], line[i][1], t)]; };
+		const L = ls[ls.length - 1], near = from ? Math.min(9, L / 2) : 0, n0 = Math.round(near / 0.9), n = n0 + Math.max(1, Math.round((L - near) / 2.5)), far = (i) => (i <= n0 ? near * i / (n0 || 1) : near + (L - near) * (i - n0) / (n - n0)), at = (s) => { let i = 1; while (i < ls.length - 1 && ls[i] < s) i++; const t = clamp((s - ls[i - 1]) / (ls[i] - ls[i - 1] || 1), 0, 1); return [lerp(line[i - 1][0], line[i][0], t), lerp(line[i - 1][1], line[i][1], t)]; };
 		const w = { kind, half, pts: [] };
-		for (let i = 0; i <= n; i++) { const p = at(L * i / n); pts.push(p); fine(p[0], p[1], half + 1.6); w.pts.push([p[0], 0, p[1]]); }
+		for (let i = 0; i <= n; i++) { const p = at(far(i)); pts.push(p); fine(p[0], p[1], half + 1.6); w.pts.push([p[0], 0, p[1]]); }
 		file(w);
-		const [mat, u2] = LOOKS[kind], rows = pts.map((p, i) => {
-			const d = norm(sub(pts[Math.min(n, i + 1)], pts[Math.max(0, i - 1)])), r = right(d), s = L * i / n;
-			return [-1, 0, 1].map((k) => { const q = add(p, mul(r, k * half)), g = bedAt(q[0], q[1]) + 0.05; return V(q, y0 !== null && s < 5.5 ? lerp(Math.max(y0, g), Math.max(g, y0 - 0.25), s / 5.5) : y1 !== null && L - s < 5.5 ? lerp(Math.max(y1, g), Math.max(g, y1 - 0.25), (L - s) / 5.5) : g); });
+		const [mat, u2] = LOOKS[kind], town = from && ['downtown', 'mill'].includes(from[0].district), over = [], cols = from ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1], last = cols.length - 1, rows = pts.map((p, i) => {
+			const d = norm(sub(pts[Math.min(n, i + 1)], pts[Math.max(0, i - 1)])), r = right(d);
+			over.push([]);
+			return cols.map((k, c) => {
+				const q = add(p, mul(r, k * half)), g = bedAt(q[0], q[1]) + 0.05;
+				if (!from || i > n0) return V(q, g);
+				// On paving it is one with it; on grass it comes up a little on the way.
+				const [y, u] = apron(from, q), up = y + lerp(0.012, 0.04, town ? smooth(0.75, 1, u) : smooth(0.05, 0.6, u));
+				if (u < 1 && up >= g) over[i][c] = y;
+				return V(q, u < 1 ? Math.max(up, g) : g);
+			});
 		});
-		rows.forEach((q, i) => { w.pts[i][1] = q[1][1]; if (i) for (const k of [0, 1]) face(mat, [rows[i - 1][k], rows[i - 1][k + 1], q[k + 1], q[k]], UP, u2); if (i) { const d = norm(sub(pts[i], pts[i - 1])), e = right(d); edging(rows[i - 1][0], q[0], mul(e, -1)); edging(rows[i - 1][2], q[2], e); } });
+		// The strip bends along lines of its own: where one would come through between the corners, they go up.
+		if (from) for (let again = 0; again < 5; again++) for (let i = 1; i <= n0; i++) for (let k = 0; k < last; k++) {
+			const [a, b, c, d] = [rows[i - 1][k], rows[i - 1][k + 1], rows[i][k + 1], rows[i][k]];
+			let short = 0;
+			for (const t of [0.1, 0.35, 0.65, 0.9]) for (const o of [0.02, 0.35, 0.65, 0.98]) {
+				const m = [0, 1, 2].map((v) => lerp(lerp(a[v], b[v], o), lerp(d[v], c[v], o), t)), [y, u] = apron(from, [m[0], m[2]]);
+				if (u < 1) short = Math.max(short, y + 0.008 - m[1]);
+			}
+			if (again === 4 && short > 0.006) throw new Error(`riverfront: the strip beside ${from[0].name} comes ${short.toFixed(3)} m through the way at ${a.map((v) => v.toFixed(1))}`);
+			if (short > 0) for (const v of [a, b, c, d]) v[1] += short;
+		}
+		rows.forEach((q, i) => {
+			w.pts[i][1] = q[last / 2][1];
+			if (!i) return;
+			for (let k = 0; k < last; k++) face(mat, [rows[i - 1][k], rows[i - 1][k + 1], q[k + 1], q[k]], UP, u2);
+			const d = norm(sub(pts[i], pts[i - 1])), e = right(d);
+			for (const [k, m] of [[0, mul(e, -1)], [last, e]]) {
+				const a = rows[i - 1][k], b = q[k], ya = over[i - 1][k], yb = over[i][k];
+				if (ya === undefined && yb === undefined) edging(a, b, m);
+				// Beside the sidewalk it lies on what the street has there: its own thickness is all there is to see.
+				else if (Math.max(a[1] - (ya ?? a[1]), b[1] - (yb ?? b[1])) > 0.016) face(mat, [a, b, [b[0], (yb ?? b[1] - 0.25) - 0.04, b[2]], [a[0], (ya ?? a[1] - 0.25) - 0.04, a[2]]], [m[0], 0, m[1]], u2, undefined, false);
+			}
+		});
 		ways.push(w);
 		return w;
 	};
@@ -438,7 +479,7 @@ function draw(c) {
 		const e = b.e, ends = b === first || b === last, turned = right(e.path.dir(b.s))[1] * way > 0 ? 1 : -1;
 		// Where the sidewalk of the bridge is on firm land again, as near to it as the houses let a way through.
 		const z0 = ends ? (way > 0 ? Z0 : Z1) : b.z + way * (b.half + 3 + RAMP + 12), w = walkAt(side, clamp(z0, Z0, Z1)), step = e.path.dir(b.s)[0] * side > 0 ? 1 : -1;
-		let line = null, q = null;
+		let line = null, q = null, at = 0;
 		for (let d = 72; d < 130 && !line; d += 0.5) {
 			let s = b.s;
 			while (s > 6 && s < e.len - 6 && Math.abs(e.path.at(s)[0] - riverX(e.path.at(s)[1])) < d) s += step * 0.25;
@@ -449,10 +490,10 @@ function draw(c) {
 			if (ends) l.push(spot(side, z0 + way * 2, D - 1), spot(side, z0, w.D));
 			else l.push(spot(side, lerp(q[1] + way * 5.5, z0, 0.45), D), spot(side, z0 - way * 9, D), spot(side, z0, w.D + w.half - 0.2));
 			const r = round(l);
-			if (!r.some((p, i) => i && (() => { const a = r[i - 1], n = Math.ceil(dist(a, p)); for (let k = 0; k <= n; k++) if (!unbuilt([lerp(a[0], p[0], k / n), lerp(a[1], p[1], k / n)], 1.25)) return true; return false; })()) && !things(q, 1.4) && !things(l[1], 1.4)) line = r;
+			if (!r.some((p, i) => i && (() => { const a = r[i - 1], n = Math.ceil(dist(a, p)); for (let k = 0; k <= n; k++) if (!unbuilt([lerp(a[0], p[0], k / n), lerp(a[1], p[1], k / n)], 1.25)) return true; return false; })()) && !things(q, 1.4) && !things(l[1], 1.4)) { line = r; at = s; }
 		}
 		if (!line) { log(`riverfront: no room for a way to ${e.name}`); continue; }
-		lay(side < 0 && !ends ? 'gravel' : 'path', 1.1, line, roadY(q) + 0.24);
+		lay(side < 0 && !ends ? 'gravel' : 'path', 1.1, line, [e, at, turned]);
 		joins.push([e, q]);
 	}
 	/** A line with its corners taken off. */
@@ -499,7 +540,7 @@ function draw(c) {
 			for (let i = 0; i < line.length - 1;) { let j = line.length - 1; while (j > i + 1 && !sight(line[i], line[j])) j--; tight.push(line[j]); i = j; }
 			const end = tight[tight.length - 1], z = end[1], w = walkAt(1, z);
 			tight.push(spot(1, z - (end[0] - spot(1, z, w.D)[0]) * 0.25, w.D + w.half - 0.2));
-			lay('path', 1.25, round([t.q, ...tight]), roadY(t.q) + 0.24);
+			lay('path', 1.25, round([t.q, ...tight]), [t.e, t.s, t.side]);
 			got.push(t);
 		}
 		c.links = got.length;

@@ -92,6 +92,7 @@ func setup(map: Dictionary) -> void:
 	UI.warm()
 	Boot.breathe()
 	net = Streets.read(map.dir)
+	_mow()
 	Boot.breathe()
 	grid = PowerGrid.open(map.dir, self)
 	Boot.breathe()
@@ -1040,6 +1041,24 @@ func _told_of(k: Vector2i, p: Vector3) -> int:
 
 
 ## The height of the ground (or a road, or a bridge) under a point, by a ray; `y` where there is none.
+## No grass grows through the first of a way that goes off over the lawn beside a sidewalk: the ground under it is still lawn there.
+func _mow() -> void:
+	for q: Dictionary in net.get("riverwalk", {}).get("walks", []):
+		if q.w > 2.9:
+			continue
+		var gone := 0.0
+		for i in range(3, q.pts.size(), 3):
+			var a := Vector2(q.pts[i - 3], q.pts[i - 1])
+			var b := Vector2(q.pts[i], q.pts[i + 2])
+			var n := ceili(a.distance_to(b))
+			for k in n:
+				var p := a.lerp(b, (k + 0.5) / n)
+				grass.bare.append(Rect2(p, Vector2.ZERO).grow(q.w / 2.0 + 0.1))
+			gone += a.distance_to(b)
+			if gone > 9.0:
+				break
+
+
 func ground(p: Vector3, y := 0.0, top := 300.0) -> float:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z), Vector3(p.x, 0, p.z), 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
