@@ -54,7 +54,11 @@ function lots(H, e, side, start, stop) {
 		/** A place `o` behind the sidewalk and `along` the street from here. */
 		const at = (o, along = 0) => add(add(p, mul(out, walk + o)), mul(d, along));
 		/** The height of the ground there: from the sidewalk it falls away over the first meters (sideStrips in build.mjs). */
-		const over = (v) => H.roadY(v) + Math.max(0, 0.18 - 0.038 * Math.max(0, (v[0] - p[0]) * out[0] + (v[1] - p[1]) * out[1] - walk));
+		const over = (v) => {
+			const o = Math.max(0, (v[0] - p[0]) * out[0] + (v[1] - p[1]) * out[1] - walk), y = H.roadY(v), land = H.lieY(v) - y;
+			// By a lot that was made level, or a railroad, the land is not at the height of the street.
+			return y + Math.max(land, land * Math.min(1, o / 5.5) + Math.max(0, 0.18 - 0.038 * o));
+		};
 		const L = H.land(at(12, 6)), q = { H, L, e, s, side, start, stop, at, f, d, out, walk, over };
 		if (L === 'suburb' && big) s += barrier(q);
 		else if (L === 'suburb') s += home(q, ['house_tile_a', 'house_tile_b', 'house_tile_c', 'house_tile_a', 'house_desert_b'], 6.5, true);
@@ -78,13 +82,12 @@ const clearOf = ({ H, f, at, s, stop }, hw, o, hd, slack = 5) => { const m = at(
 const yard = (q, m, hw, hd, lawn, tone = q.H.R()) => q.H.patch(m, q.f, hw, hd, 'grass', 0.03, q.H.R() < lawn ? -1 : tone, q.over, 0);
 /** Low plants in a strip. */
 const planting = (H, q, o, along) => { const p = q.at(o, along), k = H.R(); if (H.paved(p)) return; H.put(k < 0.42 ? 'agave' : k < 0.8 ? 'bush' : 'scrub_rocks', p, q.over(p) - 0.03, [Math.cos(k * 40), Math.sin(k * 40)], H.R.range(0.7, 1.25), H.R.pick([[0.9, 0.95, 0.85], [1.15, 1.0, 0.7], [0.8, 0.95, 0.95]])); };
-/** A wall of blocks from a to b, in pieces that step with the ground. */
+/** A wall of blocks from a to b, in pieces that step with the ground. It is put up once the signs stand: see build.mjs. */
 function wall(H, a, b, h, c) {
 	const L = dist(a, b), n = Math.max(1, Math.round(L / 6)), d = mul(add(b, mul(a, -1)), 1 / (L || 1));
 	for (let i = 0; i < n; i++) {
 		const m = add(a, mul(d, (i + 0.5) * L / n)), y = Math.max(H.landY(...m), H.roadY(m)) - 0.02;
-		H.put('wall_block', m, y, right(d), [L / n + 0.12, h, 1], c);
-		H.box(m, y + h / 2 - 0.2, right(d), L / n / 2, h / 2 + 0.2, 0.1);
+		H.walls.push({ m, y, f: right(d), w: L / n + 0.12, h, c });
 	}
 }
 /** A large street past a suburb: the houses turn their backs to it, behind a wall and a planted strip. */

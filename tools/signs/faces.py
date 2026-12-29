@@ -120,7 +120,7 @@ class Face:
 def drawn(code, size, sheet=1, pick=None, fine=10.0, orange=False, flip=False, small=False, lime=False, change=None, edged=None):
     """A sign as the book has it. One that stands on its point is kept lying flat, which takes half the room."""
     s = shs.Sign(code, sheet, pick, small)
-    diamond = code[0] == 'W' and code not in ('W10-1', 'W16-9P') or code == 'S4-5'
+    diamond = code[0] == 'W' and code not in ('W10-1', 'W16-7P', 'W16-9P') or code == 'S4-5'
     if code[0] == 'S':
         # Behind the letters that name a measure these pages have a patch, which would show on another color.
         s.shapes = [q for q in s.shapes if not q[2].get('even_odd')]
@@ -353,6 +353,13 @@ CELLS = {
     'S5-3': lambda: drawn('S5-3', (24, 30), fine=8),
     'S5-3 36': lambda: other_size((36, 48), 0.625, 0.875, 2.25, WHITE, [('END', 'D', 6, 6, 1.0), ('SCHOOL', 'D', 6, 16, 0.8), ('SPEED', 'D', 6, 26, 1.0), ('LIMIT', 'D', 6, 36, 1.0)], 7),
     'R2-1:25 48': lambda: other_size((36, 48), 0.625, 0.875, 2.25, WHITE, [('SPEED', 'E', 6, 6, 1.0), ('LIMIT', 'E', 6, 17, 1.0), ('25', 'E', 14, 28, 1.0)], 7),
+    # People crossing where nothing stops the cars: fluorescent yellow-green too, the plaque with its arrow down to the left or the right.
+    'W11-2 lime': lambda: drawn('W11-2', (30, 30), fine=8, lime=True),
+    'W11-15': lambda: drawn('W11-15', (30, 30), fine=8, lime=True),
+    'W16-7P:R': lambda: drawn('W16-7P', (21, 15), lime=True),
+    'W16-7P:L': lambda: drawn('W16-7P', (21, 15), lime=True, flip=True),
+    'R1-5': lambda: drawn('R1-5', (36, 36), fine=8),
+    'R1-5d': lambda: drawn('R1-5d', (36, 42), fine=8),
     'W16-9P': lambda: drawn('W16-9P', (24, 12), lime=True),
     'W16-9P 30': lambda: other_size((30, 18), 0.375, 0.625, 1.5, LIME, [('AHEAD', 'C', 7, 5.5, 1.0)]),
 }

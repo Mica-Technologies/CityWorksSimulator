@@ -59,6 +59,7 @@ class Car:
 	var wheels := Rolling.new()     # how far round they have come, as it is drawn
 	var halted := 0                 # the round of a hybrid beacon in which it has made its stop: see HybridDrivers
 	var looked := false            # a bus that has stopped, looked and listened
+	var gone_by := -1              # the crossing in the middle of a block at which it has waited long enough
 
 	func _init() -> void:
 		made += 1
@@ -84,6 +85,7 @@ class Lane:
 	var is_left := false
 	var dets: Array = []
 	var rail: Dictionary = {}      # {x: the level crossing on it, at: where along it the track is}
+	var walks: Array = []          # crossings in the middle of the block: [where one stops, where the crosswalk begins, where it ends, Crossings.Walk, how far the lane is to the right of the street's middle]
 	var slow: Array = []           # stretches with a lower limit at some hours: [from, to, SchoolZones.Way]
 
 ## A stretch where one way has the lane of the other, to get round what stands in its own. Those who come wait before it.
@@ -142,6 +144,7 @@ var _pushes := {}                           # who drives -> [where they have bee
 var wheels: Array[Vector3] = []             # and all they sit in, moving or not, two for each: middle, and way, half its length ahead
 var zoned := {}                              # streets with a school zone: see SchoolZones.stretches
 var schools: SchoolZones
+var crossed := {}                            # streets with a crossing in the middle of a block: see Crossings.lines
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
@@ -251,6 +254,10 @@ func lane(id: int) -> Lane:
 	l.speed = float(net.edges[l.edge].mph) * 0.44704
 	for q: Array in zoned.get(l.edge * 2 + int(d.dir), []):
 		l.slow.append(_stretch(l, int(d.dir), q))
+	for q: Array in crossed.get(l.edge * 2 + int(d.dir), []):
+		var at := _along(l, _street(net.edges[l.edge], q[1]))
+		var x: Vector3 = along(l.pts, l.cum, at)[0] - q[3].at
+		l.walks.append([_along(l, _street(net.edges[l.edge], q[0])), at, _along(l, _street(net.edges[l.edge], q[2])), q[3], x.dot(q[3].right)])
 	l.to = int(d.to)
 	l.mv = d.mv
 	l.is_left = l.mv == "L"
@@ -619,6 +626,9 @@ func _spawn(nearest_allowed: float, o: Foci.Other = null) -> bool:
 			return false
 	if _seen_too_late(l, s):
 		return false
+	for q: Array in l.walks:
+		if s < q[2] and q[1] - s < 80.0 and q[3].waits + q[3].over.size() > 0:
+			return false             # who crosses there has looked this way already
 	add_car(id, s, -1, v)
 	return true
 
@@ -1165,6 +1175,11 @@ func _think(c: Car) -> void:
 				lead_v = 0.0
 		if c.link.mv in ["L", "R"]:
 			top = 6.2 if c.link.mv == "L" else 4.8
+	if not crossed.is_empty():
+		var g := _for_walkers(c, l, street)
+		if g + GAP - 0.4 < gap:
+			gap = maxf(g, 0.0) + GAP - 0.4
+			lead_v = 0.0
 	if not passes.is_empty():
 		var g := _let_by(c)
 		if g + GAP - 0.4 < gap:
@@ -1352,6 +1367,57 @@ func _think(c: Car) -> void:
 		_back_up(c, ROOM - bump)
 	if c.held and bump > 0.3 and by.x > gap + 1.0 and c.v < 1.2 and (absf(c.lat - c.dodge) > 0.1 or absf((_nose(c) - c.pos).dot(Vector3(-c.course.z, 0, c.course.x))) > 0.3) and (c.dodge != 0.0 or street and _in_the_way(c, stays, _mid(c)).is_empty()):
 		c.acc = maxf(c.acc, 0.8)
+
+
+## How far a car has to where it stops for those who cross in the middle of a block, or a great many. In a queue nobody stops on the crosswalk.
+func _for_walkers(c: Car, l: Lane, street: bool) -> float:
+	var out := 999.0
+	if not street:
+		var on := lane(c.link.to)
+		return out if on.walks.is_empty() else _for_walkers_in(c, on, c.s - c.link.length)
+	if not l.walks.is_empty():
+		out = _for_walkers_in(c, l, c.s)
+	if l.length - c.s < 45.0 and c.want >= 0 and c.want < l.next.size():
+		var w: Dictionary = l.next[c.want]
+		var on := lane(w.to)
+		if not on.walks.is_empty():
+			out = minf(out, _for_walkers_in(c, on, c.s - l.length - w.length))
+	return out
+
+
+func _for_walkers_in(c: Car, l: Lane, s: float) -> float:
+	var out := 999.0
+	for q: Array in l.walks:
+		var g: float = q[0] - s
+		if s > q[1] or g > 160.0:
+			continue
+		var w: Crossings.Walk = q[3]
+		if g < -0.6:
+			g = q[1] - s - 0.8           # past the line, but there is still the crosswalk
+		var must := w.wants(c.uid, q[4])
+		if c.beacon and must == 1:
+			must = 0                     # people at the curb let a siren by
+		if must == 0:
+			# No room beyond it: then before it. From the line on one goes on.
+			var i := l.cars.find(c) - 1 if c.link.is_empty() and c.lane == l.id else l.cars.size() - 1
+			while i >= 0 and l.cars[i].s <= q[0]:
+				i -= 1
+			if i >= 0 and q[0] - s > -0.3 and l.cars[i].v < 2.5 and l.cars[i].s - l.cars[i].length < q[2] + c.length + GAP:
+				out = minf(out, maxf(0.0, g))
+			continue
+		# As hard as one brakes for somebody who stands there, or for somebody who is in the road.
+		if c.v * c.v > 2.0 * maxf(g, 0.05) * ((2.6 if must == 1 else 6.5) * c.grip):
+			if must == 2 and g > 0.0:
+				out = minf(out, g)
+			continue
+		if must == 1:
+			if c.gone_by == w.id:
+				continue
+			if c.stopped > Crossings.STAYS:
+				c.gone_by = w.id         # nobody sets out: on they go
+				continue
+		out = minf(out, maxf(0.0, g))
+	return out
 
 
 const OUT := 0.6                     # how far back to its side a car comes for each meter, out of a junction

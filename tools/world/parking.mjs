@@ -7,6 +7,7 @@ import path from 'node:path';
 import { add, sub, mul, dot, right, hash2, rng, png } from './util.mjs';
 import { HOUSE } from './mutcd.mjs';
 import { PARK } from './bikes.mjs';
+import { keepClear } from './midblock.mjs';
 import { OUT } from './transit.mjs';
 import { openFont, Sheet } from './lettering.mjs';
 
@@ -125,7 +126,9 @@ export function plan(ctx) {
 			const hi = e.len - Math.max(lane(Z) + 1, corner(Z) + RULE.crosswalk, ['signal', 'stop'].includes(ctl) && Z.stop ? Z.stop + RULE.stop : 0);
 			b.yellow.push([corner(F) + 0.8, lo], [hi, e.len - corner(Z) - 0.8]);
 			if (hi - lo < RULE.stall) { blocks.push(b); continue; }
-			const keepOut = [...b.hydrants.map((d) => [d - RULE.hydrant, d + RULE.hydrant]), ...(e.drives || []).filter((q) => q.side === side).map((q) => [S(q.s) - q.hw - RULE.drive, S(q.s) + q.hw + RULE.drive])];
+			const keepOut = [...b.hydrants.map((d) => [d - RULE.hydrant, d + RULE.hydrant]), ...(e.drives || []).filter((q) => q.side === side && !q.cross).map((q) => [S(q.s) - q.hw - RULE.drive, S(q.s) + q.hw + RULE.drive])];
+			// Nobody hides who waits at a crosswalk in the middle of the block, nor stands between it and its yield line (2B.19).
+			for (const x of e.crosses || []) { const [p, q] = keepClear(x, dir).map(S).sort((g, h) => g - h); keepOut.push([p, q]); if (Math.min(q, hi) > Math.max(p, lo)) b.yellow.push([Math.max(p, lo), Math.min(q, hi)]); }
 			if (bus) keepOut.push(bus);
 			if (e.rail) keepOut.push([S(e.rail.s) - RULE.rail - 0.8, S(e.rail.s) + RULE.rail + 0.8]);
 			for (const d of b.hydrants) b.yellow.push([Math.max(d - RULE.hydrant, lo), Math.min(d + RULE.hydrant, hi)]);
@@ -387,7 +390,7 @@ export function write(out, P, picture) {
 			e: b.e.id, dir: b.dir, zones: b.zones.map((z) => ({ s: sorted(b, z.a, z.b), regs: z.regs, posts: (z.posts || []).map((q) => index.get(q)) })),
 			stalls: b.stalls.map((q) => { const v = { s: sorted(b, q.a, q.b), z: b.zones.indexOf(q.z), x: r2(q.x), y: r2(q.y) }; if (q.meter !== undefined) v.m = q.meter; if (q.car) v.car = 1; return v; }),
 			curb: b.curb.map((q) => q.map(r2)), walks: [0, 1].filter((k) => b.e.ends[k].xw).map((k) => b.e.ends[k].xw.map((d) => r2(k ? b.e.len - d : d)).sort((u, v) => u - v)),
-			drives: (b.e.drives || []).filter((q) => q.side === b.side).map((q) => [r2(q.s - q.hw), r2(q.s + q.hw)]),
+			drives: (b.e.drives || []).filter((q) => q.side === b.side && !q.cross).map((q) => [r2(q.s - q.hw), r2(q.s + q.hw)]),
 			hydrants: b.hydrants.map((d) => r2(b.S(d))), yellow: b.yellow.filter(([p, q]) => q > p).map(([p, q]) => sorted(b, p, q)),
 		})),
 	};

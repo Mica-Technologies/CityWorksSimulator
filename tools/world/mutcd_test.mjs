@@ -2,6 +2,7 @@
 //   node tools/world/mutcd_test.mjs
 // A broken Standard has to come back as `must`, broken Guidance as `should`, and the good ones as nothing.
 // `house` is Guidance that stops the build all the same, and says that it is.
+import fs from 'node:fs';
 import { check, checkLead, kinematic, HOUSE } from './mutcd.mjs';
 import { leadFor } from './leads.mjs';
 import * as signs from './signs.mjs';
@@ -14,6 +15,7 @@ import { sight, post as pole, slab, round, girth, check as seen } from './sight.
 import * as names from './names.mjs';
 import { lettering } from './transit.mjs';
 import * as beacons from './beacons.mjs';
+import * as midblock from './midblock.mjs';
 import { prefabs } from './prefabs.mjs';
 import { styleOf } from './styles.mjs';
 
@@ -258,6 +260,7 @@ school('a beacon with 10 in lenses', 'must', '4S.01', (t) => { t.zones[0].ways[0
 school('a beacon in its sign', 'must', '4S.01', (t) => { for (const h of t.zones[0].ways[0].begin.beacon.heads) h[1] = 3; });
 school('a beacon 4 in over its sign', 'should', '4S.01', (t) => { for (const h of t.zones[0].ways[0].begin.beacon.heads) h[1] -= 0.2; });
 school('a beacon 6 ft up', 'must', '4D.09', (t) => { t.zones[0].ways[0].begin.beacon.heads[0][1] = 2; });
+school('a beacon over the curb', 'should', '4D.10', (t) => { t.zones[0].ways[0].begin.beacon.clear = 0.25; });
 school('two beacons that flash at once', 'must', '4S.04', (t) => { t.zones[0].ways[0].begin.beacon.turns = false; });
 school('SCHOOL in yellow, outside California', 'must', '3B.20', (t) => { t.zones[0].ways[0].word.mat = 'paint_yellow'; });
 school('SCHOOL in letters of 5 ft', 'should', '3B.20', (t) => { t.zones[0].ways[0].word.tall = 5 * FT; });
@@ -276,14 +279,19 @@ schoolCa('one whose sign has no plaque', 'must', 'CA 7B.02', (t) => takeOff(t, '
 // The signs of streets with a median, on the test district's own streets.
 const { buildNetwork } = await import('./network.mjs');
 const { default: SW } = await import('./maps/southwest_test.mjs');
-const wide = () => {
+const wide = (open) => {
 	const net = buildNetwork({ ...SW.makePlan(SW.seed), bikes: SW.bikes, pack: SW.pack }), taken = [];
-	return { net, crossings: [], signs: signs.plan({ net, crossings: [], roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) }) };
+	return { net, crossings: [], signs: signs.plan({ net, crossings: [], roadY: () => 0, isBridge: () => false, KERB: 0.15, open, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) }) };
 };
 const median = (what, level, rule, change) => { const t = wide(); change(t); expect(what, signs.check(t).filter((f) => /^2[ABC]/.test(f.rule)), level, rule); };
 const first = (t, test) => { const q = t.signs.find(test); if (!q) throw new Error('the test district has no such sign'); return q; };
 const without = (t, test) => { t.signs.splice(t.signs.indexOf(first(t, test)), 1); };
 expect('good streets with a median', signs.check(wide()).filter((f) => f.level === 'must'));
+{
+	// Houses that hide every place on the divided street itself: the near ones then stand on the street that comes up to it.
+	const near = (t) => t.signs.filter((q) => q.code.startsWith('R6-1') && q.corner === 'near'), t = wide((q) => q.corner !== 'near' || q.e === q.toward.e), moved = near(t).filter((q) => q.e === q.toward.e).length;
+	expect('one-way signs moved out from behind a house', [...signs.check(t).filter((f) => f.level === 'must'), ...(moved && near(t).length === near(wide()).length ? [] : [{ level: 'must', rule: '2B.49', text: `${moved} moved of ${near(t).length}` }])]);
+}
 median('a crossing that tells nobody which way', 'must', '2B.49', (t) => without(t, (q) => q.code.startsWith('R6-1') && q.corner === 'near'));
 median('a one-way sign that points the wrong way', 'must', '2B.49', (t) => { first(t, (q) => q.code.startsWith('R6-1') && q.corner === 'far').dir *= -1; });
 median('a one-way sign for one lane before two', 'must', '2B.03', (t) => { first(t, (q) => q.code === 'R6-1 48').w = 36 * 0.0254; });
@@ -411,6 +419,67 @@ over('heads far too high', 'should', '4D.09', (b) => { b.hangers[0].on[1] = 9; f
 over('a head far beside its lane', 'should', '4D.07', (b) => { for (const a of b.approaches) a.lanes = [{ o: 6 }]; });
 over('a head behind the stop line', 'must', '4S.02', (b) => { b.approaches[0].stop[2] = -1; });
 over('a pole in the road', 'must', '4S.02', () => {}, false, { paved: (p) => (p[0] < 0 ? 0.4 : -1) });
+
+// ---------------------------------------------------------------- crossings in the middle of a block
+/** One long street between two signals, `n` lanes each way, with a crossing chosen for the store beside it, or one of a trail. */
+const long = ({ n = 1, mph = 30, vol = 12000, c = 0, trail = false } = {}) => {
+	const lanes = Array.from({ length: n }, () => ({ mv: 'T' })), end = () => ({ cut: 8, stop: 12, xw: [8.5, 11.5], c, lanes, L: 0, T: 0 }), e = { id: 0, a: 0, b: 1, name: 'Long Street', cls: 'major', mph, vol, path: new Path([[0, 0], [700, 0]]), len: 700, ends: [end(), end()], sec: { n, w: 3.3, c, os: 0.6, mph, verge: 1.5, walk: 1.6, strip: 'curb' }, drives: [] };
+	const node = (x, end_) => { const legs = [{ e, end: end_, d: [end_ ? -1 : 1, 0], cut: 8, in: true, out: true }, { e: { ...e, id: 1 }, end: 0, d: [0, 1], cut: 8 }, { e: { ...e, id: 2 }, end: 0, d: [0, -1], cut: 8 }]; return { p: [x, 0], ctl: 'signal', legs }; };
+	const net = { edges: [e], nodes: [node(0, 0), node(700, 1)] }, posts = [];
+	const list = midblock.plan({ net, want: trail ? {} : { signs: 1, rrfb: 1, hybrid: 1 }, trails: trail ? [{ e, s: 300 }] : [], draws: [{ p: [330, 20], much: 3, far: 200 }], ahead: signs.AHEAD, SIGNS: signs.SIGNS, roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => posts.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => posts.push(p) });
+	if (list.length !== 1) throw new Error(`${list.length} crossings on the test street`);
+	return { net, list, x: list[0], bar: { ...midblock.BAR } };
+};
+const across = (what, level, rule, change, how) => { const t = long(how); change(t); expect(what, midblock.check(t), level, rule); };
+const at = (t, code, role = 'curb') => { const q = t.x.signs.find((k) => k.code.startsWith(code) && k.role === role); if (!q) throw new Error(`no ${code} at the ${role} of the test crossing`); return q; };
+const strip = (t, q) => { t.x.signs = t.x.signs.filter((k) => !q(k)); };
+const WIDE = { n: 2, mph: 40, vol: 21000, c: 1.8 }, QUIET = { mph: 25, vol: 2500 };
+expect('a good crossing with beacons', midblock.check(long()));
+expect('a good one over four lanes with an island', midblock.check(long(WIDE)));
+expect('a good one on a quiet street, with signs alone', midblock.check(long(QUIET)));
+expect('a good one of a trail', midblock.check(long({ trail: true })));
+expect('a good one of a trail over four lanes', midblock.check(long({ ...WIDE, trail: true })));
+expect('the level of each', ['signs', 'rrfb', 'hybrid'].every((k, i) => long([QUIET, {}, WIDE][i]).x.level === k) ? [] : [{ level: 'must', rule: 'house', text: 'not the one for its street' }]);
+across('a crosswalk 5 ft wide', 'must', '3C.03', (t) => { t.x.wide = 5 * FT; t.x.ramp = 0.7; });
+across('one of 7 ft on a street of 40 mph', 'must', '3C.03', (t) => { t.x.wide = 7 * FT; t.x.ramp = 1; }, WIDE);
+across('a ramp wider than its crosswalk', 'must', '3C.03', (t) => { t.x.ramp = 2; });
+across('signs alone on a fast street', 'should', '3C.02', (t) => { t.x.beacon = false; }, WIDE);
+across('beacons right before a signal', 'must', '4L.01', (t) => { t.x.s = 687; for (const q of [...t.x.signs, ...t.x.posts]) q.s += 687 - t.x.s; });
+across('no sign on the left', 'must', '4L.02', (t) => strip(t, (q) => q.hand === 'left'));
+across('no sign on the right of a quiet street', 'must', '2C.55', (t) => strip(t, (q) => q.hand === 'right'), QUIET);
+across('no arrow under the sign', 'must', '2C.55', (t) => strip(t, (q) => q.code === 'W16-7P'));
+across('an arrow that points to the sidewalk', 'must', '2C.63', (t) => { at(t, 'W16-7P').arrow = 'R'; });
+across('a sign that looks away', 'must', '2A.17', (t) => { const q = at(t, 'W11-2'); q.f = q.f.map((v) => -v); });
+across('the walker alone where a trail crosses', 'should', '9C.04', (t) => { at(t, 'W11-15').code = 'W11-2 lime'; }, { trail: true });
+across('a sign for a deer', 'must', '4L.01', (t) => { at(t, 'W11-2').code = 'W11-3'; });
+across('small signs over four lanes', 'must', '2C.04', (t) => { at(t, 'W11-2').w *= 30 / 36; }, WIDE);
+across('a sign a foot from the curb under a beacon', 'should', '4D.10', (t) => { const q = at(t, 'W11-2'); q.hold = q.w / 2 + 0.31; });
+across('a yield line without its sign', 'must', '3B.19', (t) => strip(t, (q) => q.role === 'yield'), WIDE);
+across('no yield line over four lanes', 'should', '3B.19', (t) => { t.x.lines = []; }, WIDE);
+across('YIELD HERE on a street with two lanes', 'must', '2B.19', (t) => { t.x.signs.push({ ...at(t, 'W11-2'), code: 'R1-5', role: 'yield', p: [0, 0] }); });
+across('a yield line 60 ft ahead', 'should', '2B.19', (t) => { t.x.lines[0].s -= 10; }, WIDE);
+across('YIELD HERE TO PEDESTRIANS at a trail', 'must', '2B.19', (t) => { at(t, 'R1-5d', 'yield').code = 'R1-5'; }, { ...WIDE, trail: true });
+across('an island that nothing tells one to keep right of', 'must', '2B.39', (t) => strip(t, (q) => q.role === 'nose'), WIDE);
+across('a beacon under the arrow', 'should', '4L.02', (t) => { t.x.posts[0].bar = 2.2; });
+across('a beacon 6 ft up', 'must', '4L.02', (t) => { t.x.posts[0].bar = 1.9; });
+across('a beacon wider than its sign', 'must', '4L.02', (t) => { t.bar.wide = 1.2; });
+across('a button 5 ft up', 'should', '4I.05', (t) => { t.x.posts[0].button.up = 5 * FT; });
+across('a button on one side only', 'must', '4L.03', (t) => { t.x.posts[0].button = null; });
+across('beacons that stop while people are in the road', 'should', '4L.03', (t) => { t.x.lasts = 8; });
+across('red lamps', 'must', '4L.02', (t) => { t.bar.color = 'red'; });
+across('lamps of 4 by 2 in', 'must', '4L.02', (t) => { t.bar.lamp = [4 * 0.0254, 2 * 0.0254]; });
+across('lamps 5 in apart', 'must', '4L.02', (t) => { t.bar.between = 5 * 0.0254; });
+across('a sequence of a second', 'must', '4L.03', (t) => { t.bar.cycle = 1000; });
+across('lamps that only take turns', 'must', '4L.03', (t) => { t.bar.flashes = t.bar.flashes.map(([, , a, b], i) => [i % 2 ? 0 : 1, i % 2, a, b]); });
+{
+	// The shader has the pattern a second time, in its own words: what it lights in each 50 ms has to be the table's.
+	const gl = fs.readFileSync(new URL('../../game/shaders/rapid.gdshader', import.meta.url), 'utf8'), cycle = Number(gl.match(/TIME \/ ([\d.]+)\)/)[1]) * 1000, say = gl.match(/bool lit = (.+);/)[1].replace(/int\(which\.x \+ 0\.5\)/g, 'w').replace(/\/ 2/g, '>> 1');
+	const lit = new Function('slot', 'w', `return ${say};`), wrong = [];
+	for (let slot = 0; slot < 16; slot++) for (const w of [0, 1]) if (lit(slot, w) !== midblock.BAR.flashes.some((q) => q[w] && slot * 50 >= q[2] && slot * 50 < q[3])) wrong.push(`${slot * 50} ms`);
+	expect('the lamps in the game flash as the table says', cycle === midblock.BAR.cycle && !wrong.length ? [] : [{ level: 'must', rule: '4L.03', text: `${cycle} ms, not at ${wrong.join(', ')}` }]);
+	const gd = fs.readFileSync(new URL('../../game/scripts/signals/solar_kit.gd', import.meta.url), 'utf8'), num = (k) => gd.match(new RegExp(`const ${k} := (?:Vector2\\()?([\\d.]+)(?:, ([\\d.]+))?`)).slice(1).filter(Boolean).map(Number), [bw, bh] = num('BAR'), [lw, lh] = num('BAR_LAMP'), [o] = num('BAR_OUT'), B = midblock.BAR, near = (a, b) => Math.abs(a - b) < 0.001;
+	expect('and are as large and as far apart', near(bw * 2, B.wide) && near(bh * 2, B.tall) && near(lw * 2, B.lamp[0]) && near(lh * 2, B.lamp[1]) && near(o * 2 - lw * 2, B.between) ? [] : [{ level: 'must', rule: '4L.02', text: `${[bw, bh, lw, lh, o]}` }]);
+}
 
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

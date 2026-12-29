@@ -16,7 +16,7 @@ choice. It looks beside the project, beside the program, and in the player's own
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
    It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
    (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
-   `node tools/world/ground_check.mjs game/maps/merrimack` then looks at the built map: no gap under the edge of a sidewalk or a lawn,
+   `node tools/world/ground_check.mjs game/maps/merrimack` (or any other map; GitHub's tests do it for each city) then looks at the built map: no gap under the edge of a sidewalk or a lawn,
    no drop there that would hold a truck, no foundation in the air, parked cars on their wheels, and every way of the traffic on
    the pavement as it is drawn.
 5. Run the `map` part of the engine test. It covers every map it finds.
@@ -359,6 +359,20 @@ The zone goes straight on through junctions, so the street needs about 250 m of 
 MUTCD is broken, and when nothing is painted where the children cross. `schools` in `world.json` has each zone for the game: the streets of each way in the
 order they are driven, where its beacon stands, the junction where the children cross (`node`) and, where that has STOP signs instead of a
 signal, its crosswalks (`walks`). A map without it has no zones. Hours and holidays are the game's (`SchoolDays`), not the map's.
+
+## Crossings in the middle of a block
+
+`midblock: { signs, rrfb, hybrid, near }` says how many a map gets of each of three levels (`tools/world/midblock.mjs`). `signs` has only its
+crosswalk and signs and is for slow, quiet streets. `rrfb` has rapid flashing beacons with a push button (MUTCD Chapter 4L). `hybrid` is a wide, fast or busy street
+where a pedestrian hybrid beacon would be right; until the game has those, it gets rapid flashing beacons too. The level comes from the street, not
+from the map. The build picks the places itself: near schools, parks, bus stops, a hospital and stores, far from signals, driveways, hills and
+bends. `near` is a list of `[x, z]` that go first. Where a trail along the river crosses a street there is one in any case, with two lines
+in place of bars and a bicycle on its signs. A place where a sign can't stand or be seen is left out, and the build says which and why.
+The build stops on a broken Standard of 2B, 2C, 3B, 3C, 4I or 4L.
+
+`midblock` in `world.json`, only on maps that have any: `e` and `s` (the street and how far along it), `level`, `trail`, `p`, `d`, `w` (how wide the crosswalk is), `hl` and `hr`
+(from the middle to each curb), `lines` (yield lines), `isle`, `walk` (where people come from and go to), `lasts` (seconds the lamps flash) and `posts`, each with the ways it
+faces, how high its bar (`bar`) and the top of its sign (`top`) are, and its `button`.
 
 ## Ramps
 

@@ -23,6 +23,9 @@ What has landed since the fourth pre-release.
   on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
   present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release
   days and holidays. Traffic slows down while they flash, and you'll see children walk to school and cross the street
+- **Crossings with flashing lights:** some long blocks now have a crosswalk in the middle, near schools, parks, bus stops and stores, and so do
+  the streets that Merrimack's river trail crosses. At the busier ones, press the button and bright amber lights flash on both sides. Most drivers stop for
+  you then, but not all, so look first. Quiet streets have just the crosswalk and its signs
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta
@@ -114,6 +117,9 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Mesa Quieta: a few parked cars and driveways next to gas stations were half buried, and some ONE WAY signs were hidden behind a
+  wall or a building until you were almost there. Walls are low at those corners now.
+- Merrimack: some crosswalk signals hung out over the edge of the street, where a truck would have clipped them.
 - After lightning, the walk-through let you leave without putting in the new surge protector. Now it has you fit it, and the call can't be closed without one.
 - A road sensor with a dead battery could be under a car that never left, because the signal couldn't see it. The walk-through now has you put that lane on recall while you work, and take it off again afterwards.
 - When a flash transfer relay failed, the conflict monitor could also name a flashing arrow that was only between two flashes.

@@ -1,0 +1,249 @@
+extends Node3D
+## Tests of the crossings in the middle of a block, without a window:
+##   godot --headless --path game res://scenes/crossing_test.tscn -- --test [--map=merrimack] [--all] [--dice=5]
+## The button and the lamps; who stops for whom; and people who come, press, wait and cross in the traffic of the afternoon:
+## nobody is hit, nobody waits forever, no car stands on the crosswalk, and the queue is short.
+
+const SECS := 210
+const ACROSS := 0.85                 # half of a car, to the side
+
+var fails := 0
+var checks := 0
+var world := World.new()
+var signals := Signals.new()
+var traffic := Traffic.new()
+var crossings := Crossings.new()
+var peds := Pedestrians.new()
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		fails += 1
+		print("FAIL  ", what)
+
+
+func _ready() -> void:
+	add_child(world)
+	world.setup(Maps.find(GameState.map_id))
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(signals)
+	signals.setup(world.net, 16.5 * 3600.0)
+	signals.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(crossings)
+	crossings.setup(world.net, signals)
+	crossings.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(traffic)
+	traffic.crossed = crossings.lines()
+	traffic.setup(world.net, signals)
+	traffic.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(peds)
+	peds.signals = signals
+	peds.world = world
+	peds.traffic = traffic
+	peds.crossings = crossings
+	peds.process_mode = Node.PROCESS_MODE_DISABLED
+	crossings.peds = peds
+	check(crossings.list.size() >= 10, "this map has crossings in the middle of blocks: %d" % crossings.list.size())
+	_lay_out()
+	_lamps()
+	_drivers()
+	var tried := {}
+	for w in crossings.list:
+		var kind := "%s %s" % [w.d.level, w.d.has("trail")]
+		if tried.get(kind, 0) >= 1 and not GameState.args.has("all"):
+			continue
+		tried[kind] = int(tried.get(kind, 0)) + 1
+		await _people(w)
+	print("%d checks, %d failed" % [checks, fails])
+	get_tree().quit(1 if fails > 0 else 0)
+
+
+# ---------------------------------------------------------------- the place
+
+func _lay_out() -> void:
+	for w in crossings.list:
+		var what := "%s, %d" % [w.d.street, w.id]
+		var e: Dictionary = world.net.edges[int(w.d.e)]
+		check(w.beacon == (w.d.level != "signs"), "%s: beacons where they belong" % what)
+		check(w.d.posts.size() == (0 if not w.beacon else (3 if w.d.has("isle") else 2)), "%s: %d posts" % [what, w.d.posts.size()])
+		var lanes := 0
+		for dir in 2:
+			for id: int in traffic._of_edge[int(w.d.e) * 2 + dir]:
+				var l := traffic.lane(id)
+				lanes += 1
+				check(l.walks.any(func(q: Array) -> bool: return q[3] == w and q[0] < q[1] and q[1] < q[2] and q[2] - q[1] < 5.0 and q[1] - q[0] < 16.0 and (float(q[4]) > 0.0) == (int(world.net.lanes[id].dir) == 0)), "%s: lane %d knows of it" % [what, id])
+		check(lanes >= int(e.n) * 2, "%s: it goes over all lanes" % what)
+		for end: Array in w.d.walk.on:
+			check(not end.is_empty(), "%s: people come to it from both sides" % what)
+
+
+# ---------------------------------------------------------------- the button
+
+func _go_to(w: Crossings.Walk) -> void:
+	peds.clear()
+	crossings.feet = []
+	for q in crossings.list:
+		q.left = 0.0
+	signals.focus = w.at
+	traffic.focus = w.at
+	signals.refresh()
+	for s in signals.awake:
+		s.catch_up = 0
+	crossings.refresh()
+	crossings.watch()
+
+
+func _lamps() -> void:
+	for w in crossings.list:
+		if not w.beacon:
+			continue
+		_go_to(w)
+		var what := "%s, %d" % [w.d.street, w.id]
+		var lit := func() -> bool: return w.posts.size() == w.d.posts.size() and w.posts.all(func(p: SolarPost) -> bool: return p.flashing and float(w.lamps.get_shader_parameter("on")) == 1.0)
+		check(not w.posts.is_empty() and w.posts.all(func(p: SolarPost) -> bool: return not p.flashing), "%s: dark until somebody presses" % what)
+		var told := []
+		crossings.tell = func(id: int, s: float) -> void: told.append([id, s])
+		crossings.press(w)
+		crossings.tell = Callable()
+		check(lit.call() and told == [[w.id, float(w.d.lasts)]], "%s: all flash at once, and the others are told" % what)
+		crossings._process(float(w.d.lasts) - 2.0)
+		check(lit.call(), "%s: and still" % what)
+		crossings.press(w)
+		crossings._process(float(w.d.lasts) - 2.0)
+		check(lit.call(), "%s: pressed again, its time starts over" % what)
+		crossings._process(2.5)
+		check(not w.flashing() and w.posts.all(func(p: SolarPost) -> bool: return not p.flashing), "%s: then all go dark" % what)
+		crossings.led = true
+		crossings.press(w)
+		check(not w.flashing(), "%s: where somebody else runs the street it waits for that one" % what)
+		crossings.led = false
+		check(float(w.d.lasts) >= 7.0 + (float(w.d.hl) + float(w.d.hr)) / (3.5 * 0.3048), "%s: long enough to get over: %d s" % [what, w.d.lasts])
+		var buttons := w.posts.filter(func(p: SolarPost) -> bool: return p.get_children().any(func(n: Node) -> bool: return n is Usable))
+		check(buttons.size() >= 2, "%s: %d buttons" % [what, buttons.size()])
+
+
+# ---------------------------------------------------------------- the drivers
+
+func _drivers() -> void:
+	for level: String in ["signs", "rrfb", "hybrid"]:
+		var of := crossings.list.filter(func(w: Crossings.Walk) -> bool: return w.d.level == level)
+		check(not of.is_empty(), "there is one of the level %s" % level)
+		if of.is_empty():
+			continue
+		var w: Crossings.Walk = of[0]
+		_go_to(w)
+		var o := 2.0
+		var share := func() -> float: return range(1000).filter(func(i: int) -> bool: return w.wants(i, o) == 1).size() / 1000.0
+		check(share.call() == 0.0, "%s: nobody stops for nobody" % level)
+		w.waits = 1
+		var dark: float = share.call()
+		w.left = 10.0
+		var flash: float = share.call()
+		check(dark > 0.2 and dark < 0.75, "%s: some stop for who waits: %.2f" % [level, dark])
+		check(flash > 0.8 and flash < 1.0 if w.beacon else flash == dark, "%s: most, but not all, once it flashes: %.2f" % [level, flash])
+		w.waits = 0
+		w.left = 0.0
+		w.over = [Vector2(o, 0.0)] as Array[Vector2]
+		check(range(50).all(func(i: int) -> bool: return w.wants(i, o) == 2), "%s: everybody stops for who is in the road" % level)
+		w.over = [Vector2(o + 3.0, 1.0)] as Array[Vector2]
+		check(w.wants(1, o) == 0, "%s: and goes on once they are past" % level)
+		w.over.clear()
+		# A player who stands at the curb and has pressed, and one who only stands there.
+		crossings.feet = [w.at + w.right * (float(w.d.hr) + 0.8)] as Array[Vector3]
+		crossings.watch()
+		check(w.waits == (0 if w.beacon else 1), "%s: a player at the curb counts where there is no button" % level)
+		crossings.press(w)
+		crossings.watch()
+		check(w.waits == 1, "%s: and where there is one, once it is pressed" % level)
+		crossings.feet = [w.at + w.right * 1.5] as Array[Vector3]
+		crossings.watch()
+		check(w.over.size() == 1, "%s: a player in the road is seen" % level)
+		crossings.feet = []
+
+
+# ---------------------------------------------------------------- people in traffic
+
+func _people(w: Crossings.Walk) -> void:
+	_go_to(w)
+	traffic.clear()
+	traffic._find_near()
+	traffic.populate()
+	peds.hour = 16.5
+	traffic.hour = 16.5
+	peds._rng.seed = int(GameState.args.get("dice", 5))
+	traffic._rng.seed = int(GameState.args.get("dice", 5))
+	var what := "%s, %d (%s%s)" % [w.d.street, w.id, w.d.level, ", trail" if w.d.has("trail") else ""]
+	var crossed := {}
+	var waited := {}
+	var hit := {}
+	var stood := {}                  # car -> s on the crosswalk
+	var on := 0.0
+	var hard := {}
+	var gave := {}
+	var passed := {}
+	var queue := 0
+	var stuck := 0.0
+	var pressed := 0
+	var was := false
+	for i in SECS * 15:
+		if i % 3 < 2:
+			signals.step()
+		if i % 300 == 0:
+			peds._between(w.at)
+		traffic.obstacles = peds.in_road()
+		traffic._step()
+		peds._process(1.0 / 15.0)
+		crossings._process(1.0 / 15.0)
+		if w.flashing() and not was:
+			pressed += 1
+		was = w.flashing()
+		for p in peds.list:
+			if p.post == null:
+				continue
+			if p.stage == 1:
+				waited[p.node] = maxf(waited.get(p.node, 0.0), p.t)
+			elif p.stage == 2:
+				crossed[p.node] = true
+				for c in traffic.cars:
+					var d := p.node.position - c.pos
+					if absf(d.dot(c.dir)) < c.length * 0.5 and absf(d.dot(c.dir.cross(Vector3.UP))) < ACROSS and absf(d.y) < 2.0:
+						hit[p.node] = c.v
+				for r in traffic.riders.list:
+					if r.pos.distance_squared_to(p.node.position) < 0.36 and r.v > 0.6:
+						hit[p.node] = r.v
+		var line := 0
+		for c in traffic.cars:
+			if not c.link.is_empty() or c.pos.distance_squared_to(w.at) > 10000.0:
+				continue
+			for q: Array in traffic.lane(c.lane).walks:
+				if q[3] != w:
+					continue
+				if c.v < 0.3 and c.s > q[1] + 0.3 and c.s - c.length < q[2] - 0.3:
+					stood[c] = float(stood.get(c, 0.0)) + 1.0 / 15.0
+					on = maxf(on, stood[c])
+				if c.v < 0.3 and c.s <= q[1] and c.s > q[0] - 4.0:
+					gave[c] = true
+				if c.v < 0.5 and c.s <= q[1] and c.s > q[0] - 90.0:
+					line += 1
+					stuck = maxf(stuck, c.stopped)
+				if w.waits > 0 and c.s > q[1] and c.s < q[2] and c.v > 3.0:
+					passed[c] = true
+				if c.acc < -6.0 and c.v > 4.0 and w.waits + w.over.size() > 0:
+					hard[c] = true
+		queue = maxi(queue, line)
+		if i % 600 == 0:
+			await get_tree().process_frame
+	var times := waited.values()
+	times.sort()
+	print("  %s: %d people over the street in %.1f min, waited %.0f s in the middle and %.0f at most; pressed %d times, %d cars stopped for them, %d went by, %d braked hard; at most %d in the queue, the longest stood %.0f s; %.1f s on the crosswalk" % [what, crossed.size(), SECS / 60.0, times[times.size() / 2] if not times.is_empty() else 0.0, times[-1] if not times.is_empty() else 0.0, pressed, gave.size(), passed.size(), hard.size(), queue, stuck, on])
+	check(crossed.size() >= 4, "%s: people cross: %d" % [what, crossed.size()])
+	check(hit.is_empty(), "%s: nobody is hit: %s" % [what, hit.values()])
+	check(times.is_empty() or times[-1] < 75.0, "%s: nobody waits for long: %.0f s" % [what, times[-1] if not times.is_empty() else 0.0])
+	check(gave.size() >= 1, "%s: cars stop for them: %d" % [what, gave.size()])
+	check(not w.beacon or pressed >= 2, "%s: they press the button: %d" % [what, pressed])
+	check(on < 3.0, "%s: no car stands on the crosswalk: %.1f s" % [what, on])
+	check(stuck < 70.0, "%s: no car stands there forever: %.0f s" % [what, stuck])
+	check(queue <= 6 * int(world.net.edges[int(w.d.e)].n) * 2, "%s: the queue stays short: %d" % [what, queue])
+	check(hard.size() <= 2, "%s: next to nobody has to brake hard: %d" % [what, hard.size()])
+	peds.clear()

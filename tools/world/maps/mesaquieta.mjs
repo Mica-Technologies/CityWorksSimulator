@@ -423,6 +423,8 @@ export default {
 	// Signal poles, cabinets and heads of the kind that is put up in the Southwest.
 	// Flashers over the busier crossings that have STOP signs, most of them on a mast arm. See beacons.mjs.
 	beacons: { count: 4, arms: 3, first: 'arm', clear: 17 },
+	// Crossings in the middle of a block: the wide streets here are far to go around. See midblock.mjs.
+	midblock: { signs: 4, rrfb: 8, hybrid: 8 },
 	equipment: 'southwest',
 	makePlan, districtAt, landAt, damp, ridge, hill,
 	waters: [HARBOR, ...WASHES],

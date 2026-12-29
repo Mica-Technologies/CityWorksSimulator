@@ -522,6 +522,13 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"train":
 			if from == led and int(data[0]) >= 0 and int(data[0]) < game.main.railway.crossings.size() and game.main.railway.trains.size() < 12:
 				game.main.railway.send(int(data[0]), data[1], data[2], int(data[3]), int(data[4]))
+		"cross":
+			var q: Crossings = game.main.crossings
+			if data[0] >= 0 and data[0] < q.list.size() and q.list[data[0]].beacon:
+				if from == led:
+					q.begin(q.list[data[0]], minf(data[1], q.list[data[0]].d.lasts))
+				elif led == 0 and from in followers:
+					q.press(q.list[data[0]])
 		"site": _see_site(data)
 		"place": _see_place(data)
 		"books": _see_books(from, data)
@@ -774,6 +781,7 @@ func _leaders() -> void:
 		# Nothing comes from them: the streets are ours until something does.
 		_let_go()
 	game.main.traffic.led = led != 0
+	game.main.crossings.led = led != 0
 	var peds: Pedestrians = game.peds
 	if led and not peds.list.is_empty():
 		peds.clear()
@@ -810,6 +818,7 @@ func _lines(at: Dictionary) -> Dictionary:
 func _let_go() -> void:
 	if led and is_instance_valid(game):
 		game.main.traffic.led = false
+		game.main.crossings.led = false
 		game.main.traffic.settle_in()
 		game.peds.set_process(true)
 		game.crashes.set_process(true)
@@ -1279,6 +1288,24 @@ func train(t: Dictionary) -> void:
 func _train_to(id: int, t: Dictionary) -> void:
 	var c: Array = t.call
 	_tell(id, "train", [c[0], c[1], (game.main.railway.crossings[c[0]].s - t.s) * t.way / t.v, t.way, c[4]])
+
+
+## The lights of a crossing in the middle of a block have begun to flash here, or a button has been pressed where somebody else
+## runs the streets.
+func crossing(id: int, seconds: float) -> void:
+	if led:
+		_tell(led, "cross", [id, seconds])
+	for to: int in followers:
+		_tell(to, "cross", [id, seconds])
+
+
+## Where the others are who are on foot.
+func on_foot() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for m: Mate in mates.values():
+		if is_instance_valid(m) and not m.driving and not m.wheels.riding:
+			out.append(m.global_position)
+	return out
 
 
 ## What cars should keep clear of: the others and their trucks.
