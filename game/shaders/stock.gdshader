@@ -56,8 +56,8 @@ void fragment() {
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(d.x, 0.0, d.y, 0.0)).xyz);
 	} else if (k == 8) {
 		// Paint that has been out in the weather: rust at the scratches.
-		float r = smoothstep(0.60, 0.74, n.r) * smoothstep(0.45, 0.62, around(at * 3.0).g);
-		col = mix(col, vec3(0.13, 0.050, 0.022), r * 0.85);
+		float r = smoothstep(0.62, 0.86, n.r) * smoothstep(0.46, 0.74, around(at * 3.0).g);
+		col = mix(col, vec3(0.085, 0.038, 0.020), r * 0.8);
 		rough = mix(rough, 0.95, r);
 	} else if (k == 9) {
 		// Woven: hose, webbing, canvas.
