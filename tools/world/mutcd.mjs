@@ -35,6 +35,24 @@ export const buttonAt = (p, c, q) => {
 };
 export const buttonOk = (s, o, c) => s > 0.45 && s < 3.06 && o < c.w / 2 + 1.53;
 
+/** A walk that begins before the green beside it (4I.06): how long, who may turn across it, and who can hear of it. */
+export function checkLead(sig, legs) {
+	const out = [], say = (level, rule, text) => out.push({ level, rule, text: `${sig.name}: ${text}` });
+	for (const [k, p] of Object.entries(sig.phases)) {
+		if (!p.lead) continue;
+		if (p.lead < 3) say('must', '4I.06', `the walk on ${k} comes only ${p.lead} s early${HOUSE}`);
+		if (p.walk && p.lead > p.walk) say('must', '4I.06', `the walk on ${k} is over before the green${HOUSE}`);
+		const pair = sig.phases[{ 2: 6, 6: 2, 4: 8, 8: 4 }[k]];
+		if (pair && pair.lead !== p.lead) say('must', '4I.06', `the cars across from ${k} may turn left into the early walk${HOUSE}`);
+	}
+	for (const ap of sig.approaches) {
+		const over = sig.crosswalks.some((c) => c.leg === legs[ap.leg].moves.R && c.phase === ap.phase);
+		if (sig.phases[ap.phase].lead && over && ap.moves.includes('R') && !ap.ntor) say('must', '2B.60', `${ap.bound}: right on red into the early walk${HOUSE}`);
+	}
+	if (sig.peds.some((q) => !q.button && sig.phases[q.phase].lead)) say('must', '4I.06', `an early walk, and no button that speaks${HOUSE}`);
+	return out;
+}
+
 export function check(sig, pack = packOf()) {
 	const out = [], seen = new Map();
 	const say = (level, rule, ap, text) => out.push({ level, rule, text: `${sig.name}, ${ap.bound}: ${text}` });

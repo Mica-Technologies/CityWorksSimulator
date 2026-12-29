@@ -276,7 +276,7 @@ func pack_job() -> Dictionary:
 	var s: SignalSite = active.site
 	var n := _new_one(s)
 	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, [])}
-	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t}
+	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t, "lefts": s.lefts()}
 
 
 ## The same signal as it was on the day it was built. Only what differs from that is worth writing down.
@@ -334,6 +334,7 @@ func left() -> Dictionary:
 		if loops != n.ctl.detectors.map(func(q: Dictionary) -> Array: return DETECTOR.map(func(k: String) -> Variant: return q.get(k))):
 			d.loops = loops
 		if not d.is_empty():
+			d.lefts = s.lefts()
 			_left[s.id] = d
 	return _left
 
@@ -345,6 +346,9 @@ func put_left(all: Dictionary) -> void:
 		if s == null:
 			continue
 		var d: Dictionary = all[id]
+		if d.get("lefts", "") != s.lefts():
+			s.refit(d)
+			d.lefts = s.lefts()
 		_left[id] = d
 		var to := _parts(s)
 		for k: String in to:
@@ -364,6 +368,8 @@ func unpack_job(d: Dictionary) -> bool:
 	var s: SignalSite = active.site
 	Unfinished.lay_over(active, d.job)
 	s.visited = true
+	if d.get("lefts", "") != s.lefts():
+		s.refit(d.site)
 	var n := _new_one(s)
 	var full := {"site": Share.fields(n, Share.SITE_SKIP), "cab": Share.fields(n.cab, Share.CAB_SKIP), "ctl": Share.fields(n.ctl, [])}.duplicate(true)
 	for k: String in full:

@@ -1661,6 +1661,7 @@
 			"world.json.signals[].phases.*.bikeW: number",
 			"world.json.signals[].phases.*.fdw: number",
 			"world.json.signals[].phases.*.kind: string",
+			"world.json.signals[].phases.*.lead: number",
 			"world.json.signals[].phases.*.leg: number",
 			"world.json.signals[].phases.*.max1: number",
 			"world.json.signals[].phases.*.minGreen: number",
@@ -1671,6 +1672,7 @@
 			"world.json.signals[].phases.*.red: number",
 			"world.json.signals[].phases.*.v85: number",
 			"world.json.signals[].phases.*.walk: number",
+			"world.json.signals[].phases.*.want: number",
 			"world.json.signals[].phases.*.width: number",
 			"world.json.signals[].phases.*.yellow: number",
 			"world.json.signals[].phases.*: table",
@@ -2416,6 +2418,7 @@
 			"world.json.signals[].phases.*.bikeW: number",
 			"world.json.signals[].phases.*.fdw: number",
 			"world.json.signals[].phases.*.kind: string",
+			"world.json.signals[].phases.*.lead: number",
 			"world.json.signals[].phases.*.leg: number",
 			"world.json.signals[].phases.*.max1: number",
 			"world.json.signals[].phases.*.minGreen: number",
@@ -2507,5 +2510,5 @@
 			"world.json: table"
 		]
 	},
-	"why": "a map without parking.json has no parking officers and no curb signs, and everything else in it works: the small town built without them passes the maps test; a map without the newer houses and trees of the Southwest has none of them standing either: the game draws only the models that a map's own list has, and asks for none of these by name; where the pavement of a junction is not written down, riders take their height from the nearest lane, as before; a map without a riverwalk, its props and the river's own surface has plain banks and the plain water, which the game still draws; nothing in play reads them; names over the road go on the pole, large speed limits are the small sign; Containers.fit gives the containers of an older map their direction, a number and an owner, and the prefabs are only names to look up"
+	"why": "a map without parking.json has no parking officers and no curb signs, and everything else in it works: the small town built without them passes the maps test; a map without the newer houses and trees of the Southwest has none of them standing either: the game draws only the models that a map's own list has, and asks for none of these by name; where the pavement of a junction is not written down, riders take their height from the nearest lane, as before; a map without a riverwalk, its props and the river's own surface has plain banks and the plain water, which the game still draws; nothing in play reads them; names over the road go on the pole, large speed limits are the small sign; Containers.fit gives the containers of an older map their direction, a number and an owner, and the prefabs are only names to look up; where a signal does not say how many want its green arrow, its plans give the arrow the least it needs, as before; where no phase says how long its walk comes before the green, walk and green come together, as before"
 }

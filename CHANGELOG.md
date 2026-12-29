@@ -19,6 +19,8 @@ What has landed since the fourth pre-release.
   over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
   you get another one
+- **Walk first:** at some newer signals, mostly downtown and near schools, the walk now comes on 3 to 7 seconds before the
+  green, so people are out in the crosswalk before anyone turns. Those corners have buttons that speak and NO TURN ON RED signs
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 - **Down by the river:** the Merrimack has a riverwalk now, with lamps, benches and a railing along the old mill walls, a park
   with a bandstand and a wide stair down to the water, and a wooded gravel trail on the far bank. The river itself has shallows,
@@ -114,6 +116,10 @@ What has landed since the fourth pre-release.
 - The signs at the corners of a closed sidewalk stand behind the curb, past the ramp, and leave at least 4 ft to walk past.
   Before, they stood with their feet over the curb or in the way
 - A sidewalk job never picks a side of the street that has no sidewalk
+- **Left turns in Merrimack:** about half the signals with a left-turn arrow now let you turn on the green arrow only. Before,
+  nearly all of them also let you turn through gaps. The rest still do, with a flashing yellow arrow or a five-light head, and
+  both directions of a street now always match. Fast and wide streets come first, and the green arrow lasts long enough for
+  those who wait. Saved jobs carry on
 - A crash of your own shows one message, not "You hit something" as well
 - A car that turns across a bike lane goes as soon as the rider is out of its way. Before, it waited until they were all the
   way over, however wide the street was. A bus or a truck, which cuts the corner, leaves them more room
