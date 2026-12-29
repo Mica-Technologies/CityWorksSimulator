@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/hung.gdshader" id="1_lg5va"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_lg5va")
+shader_parameter/color = null
+shader_parameter/metal = null
+shader_parameter/shine = null
+shader_parameter/roughness_ = null

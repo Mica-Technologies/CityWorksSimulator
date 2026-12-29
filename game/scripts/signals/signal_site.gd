@@ -14,7 +14,8 @@ var at := Vector3.ZERO
 var ctl := Controller.new()
 var cab: Cabinet
 var approaches: Array = []
-## Lamps: one entry per lamp in the street. {head, section, circuit, bad ("", "dead", "dim")}.
+## Lamps: one entry per lamp in the street. {head, section, circuit, bad ("", "dead", "dim", "few" or "part"
+## of its LEDs out: see LampKind.gone)}.
 var lamps: Array[Dictionary] = []
 var head_lamps: Array = []          # by head: indices into lamps
 var ped_lamps: Array = []           # by pedestrian head: [hand, walk]
@@ -42,6 +43,7 @@ var visited := false
 var awake := false
 var catch_up := 0
 var leds := {}                      # lamps that were bulbs and have been changed for LEDs
+var losing := {}                    # a lamp whose LEDs have begun to go, and nobody has been asked about yet -> how many, 1 to 5
 var filed := {}                     # pattern number -> the plan a timing study put on file
 var dusty := true                   # the filter in the door wants changing
 var notes: Array = []               # the log book in the door pouch
@@ -772,11 +774,11 @@ func part_of(i: int) -> String:
 	return "led_%s_%s" % [{"R": "red", "Y": "yellow", "G": "green"}[s[0]], "arrow" if s[1] else "ball"]
 
 
-## The modules that have to be changed: dark, dim, taken out, or with numbers that are dark or wrong.
+## The modules that have to be changed: dark, dim, with LEDs out, taken out, or with numbers that are dark or wrong.
 func dead_lamps() -> Array[int]:
 	var out: Array[int] = []
 	for i in lamps.size():
-		if lamps[i].bad in ["dead", "out", "dim", "nocount", "count"]:
+		if lamps[i].bad in ["dead", "out", "dim", "few", "part", "nocount", "count"]:
 			out.append(i)
 	return out
 

@@ -22,6 +22,11 @@ What has landed since the fourth pre-release.
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta
+- **From bulbs to LEDs:** a new kind of work order for signal technicians. Change one head from light bulbs to LEDs, or a whole
+  signal. The modules are on the truck, and the signal keeps its LEDs from then on, also the ones you finished if you give up halfway
+- **LEDs that fail in part:** a signal light can lose some of its LEDs and stay on, with a dark patch, a bite out of the rim or
+  whole rows missing. The cabinet doesn't notice, but drivers do. It starts small and grows over days, so you may spot it on
+  an inspection before anybody calls
 - **Walk first:** at some newer signals, mostly downtown and near schools, the walk now comes on 3 to 7 seconds before the
   green, so people are out in the crosswalk before anyone turns. Those corners have buttons that speak and NO TURN ON RED signs
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
@@ -56,6 +61,8 @@ What has landed since the fourth pre-release.
   are empty
 - **Vehicles:** paint shines less like plastic, headlights and taillights have some depth, and there's a gap around the
   hood and the trunk
+- **Signals in the wind:** signals that hang on a wire swing a little on a calm day, more in the rain, and hard in the gusts of a
+  thunderstorm. Some have a second, thinner wire below that holds them steadier. They hang still while you work on them
 - **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
   above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
   stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too
@@ -97,6 +104,9 @@ What has landed since the fourth pre-release.
 - Mesa Quieta: a few parked cars and driveways next to gas stations were half buried, and some ONE WAY signs were hidden behind a
   wall or a building until you were almost there. Walls are low at those corners now.
 - Merrimack: some crosswalk signals hung out over the edge of the street, where a truck would have clipped them.
+- After lightning, the walk-through let you leave without putting in the new surge protector. Now it has you fit it, and the call can't be closed without one.
+- A road sensor with a dead battery could be under a car that never left, because the signal couldn't see it. The walk-through now has you put that lane on recall while you work, and take it off again afterwards.
+- Mesa Quieta: a call about the battery backup was gone from your list after you closed the game. Now it's still there.
 - Police: skipping the drive to a crash at a wide intersection could leave you just out of reach of the scene, and you were told to drive there over and over.
 - Police: when a crash or a broken-down car was just around the corner from your parked car, you were never told to bring the car over, and the job got stuck.
 - In Mesa Quieta, many of the signals on the side of a mast were dark to drivers because two of them stood in the same spot,

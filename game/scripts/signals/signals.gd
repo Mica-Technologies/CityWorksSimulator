@@ -284,7 +284,8 @@ func _rebuild() -> void:
 	for s: SignalSite in l:
 		if not views.has(s.id):
 			continue
-		views[s.id].queue_free()
-		var v := SiteView.new(s)
+		var before: SiteView = views[s.id]
+		before.queue_free()
+		var v := SiteView.new(s, false, before)
 		add_child(v)
 		views[s.id] = v
