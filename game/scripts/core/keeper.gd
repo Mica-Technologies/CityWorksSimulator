@@ -15,7 +15,7 @@ const CHANGED := "The city has changed since you last played, so your old calls 
 const LOST := ["One of your calls doesn't work in this version of the game, so it's off your list. The rest of your career is as you left it.", "%d of your calls don't work in this version of the game, so they're off your list. The rest of your career is as you left it."]
 ## What a save holds that belongs to the map the player was on. The rest goes along: money, days, parts, trucks.
 const HERE := ["city", "calls", "where", "signals", "held", "half", "left", "plans", "study"]
-const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot", "log", "board"]
+const HERE_SHOP := ["care", "leds", "heads", "swapped", "moved", "visits", "lot", "log", "board"]
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game
@@ -436,6 +436,8 @@ static func pack_job(j: Dictionary, signals := false) -> Dictionary:
 		var out := {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)}
 		if j.has("head"):
 			out.head = j.head
+		if j.get("info", {}).has("hurt"):
+			out.hurt = j.info.hurt.duplicate()
 		return out if Jobs.kinds().has(j.kind) else {}
 	var d := j.duplicate()
 	for k: String in ["uid", "desk"]:
@@ -458,6 +460,8 @@ func unpack_job(work: Node, q: Variant, held := false) -> Dictionary:
 				var j := {"kind": q.kind, "site": s, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}}
 				if q.has("head"):
 					j.head = clampi(int(q.head), 0, s.d.heads.size() - 1)
+				if q.kind in HeadSwap.KINDS:
+					j.info.hurt = HeadSwap.sane(q.kind, s, q.get("hurt"), (work as Jobs)._rng)
 				return j
 		return {}
 	var c: Crew = work

@@ -13,6 +13,8 @@ extends Node
 ## dice], as LampKind.gone has it, and "warm": how far on a bulb is, 0 to 1.
 ## "fault": the lamp of the signal "of" whose LEDs go first is failing, 1 to 5 for one nobody has been called about yet, and
 ## "part" for a call; "head" -1 is the head it is in.
+## "swap": a head of the signal "of" by its number in HeadSwap, and how it is: "tilt" and the like, "gone", "new", "crossed", or
+## what a new one is instead of the right thing, as {"body": "gray"}.
 ## "film": this many frames in a row, as they come, from the moment a bulb of that head comes on or goes out.
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
@@ -182,6 +184,29 @@ func _ready() -> void:
 				g.losing = {i: int(s.fault)}
 			if int(s.get("head", 0)) < 0:
 				s.head = g.lamps[i].head
+		if s.has("swap"):
+			var g: SignalSite = _signal(s.of)
+			var h := int(s.swap[0])
+			HeadSwap.settle(g)
+			g.fresh.clear()
+			for l: Dictionary in g.lamps:
+				l.bad = ""
+			if s.swap[1] is String and s.swap[1] in Housings.DAMAGE:
+				HeadSwap.damage(g, h, s.swap[1], int(s.swap[2]) if s.swap.size() > 2 else 0)
+			else:
+				HeadSwap.unwire(g, h)
+				HeadSwap.lower(g, h)
+				if str(s.swap[1]) != "gone":
+					HeadSwap.hang(g, h, HeadSwap.right(g, h).merged(s.swap[1] if s.swap[1] is Dictionary else {}, true))
+					if str(s.swap[1]) == "crossed":
+						HeadSwap.next_wire(g, h)
+					for k in HeadSwap.lamps(g, h).size():
+						HeadSwap.join(g, h, k)
+					HeadSwap.aim(g, h)
+			main.signals.rebuild(g)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			main.signals.finish()
 		if s.has("head"):
 			# Face to face with one head of the signal in "of", "off" metres before it.
 			var g: SignalSite = _signal(s.of)

@@ -74,6 +74,7 @@ func begin(fresh: bool) -> void:
 		last_week = {}
 		game.shop_day.fresh()
 		_relight({})
+		_rehang({})
 	if today.is_empty() or fresh:
 		today = _blank()
 	if week.is_empty():
@@ -308,7 +309,7 @@ func sleep() -> Dictionary:
 
 
 func _any(s: SignalSite) -> String:
-	var ids := Jobs.kinds().keys().filter(func(k: String) -> bool: return k not in Jobs.ORDERS and Jobs.kinds()[k][4] <= game.jobs.level() and Jobs.kinds()[k][4] < 3 and Jobs.suits(k, s))
+	var ids := Jobs.kinds().keys().filter(func(k: String) -> bool: return k not in Jobs.ORDERS and Jobs.kinds()[k][4] <= game.jobs.level() and Jobs.kinds()[k][4] < 3 and Jobs.suits(k, s) and (not k in HeadSwap.KINDS or Housings.years(s.id, s.d) > 15))
 	return ids[_rng.randi() % ids.size()]
 
 
@@ -355,7 +356,7 @@ func _to(at: float) -> void:
 # ---------------------------------------------------------------- between sessions
 
 func pack() -> Dictionary:
-	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit(), "night": night, "turned_in": turned_in}
+	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit(), "heads": hung(), "night": night, "turned_in": turned_in}
 
 
 func unpack(d: Dictionary) -> void:
@@ -379,6 +380,7 @@ func unpack(d: Dictionary) -> void:
 	turned_in = bool(d.get("turned_in", false))
 	game.shop_day.unpack(d.get("shelf", {}))
 	_relight(d.get("leds", {}))
+	_rehang(d.get("heads", {}))
 
 
 ## The lights that have been changed from bulbs to LEDs: signal id -> which of its lights.
@@ -388,6 +390,25 @@ func lit() -> Dictionary:
 		if not s.leds.is_empty():
 			out[str(s.id)] = s.leds.keys()
 	return out
+
+
+## The heads that have been changed for new ones: signal id -> which of its heads, as in HeadSwap.
+func hung() -> Dictionary:
+	var out := {}
+	for s in game.signals.sites:
+		if not s.fresh.is_empty():
+			var l := HeadSwap.done(s)
+			if not l.is_empty():
+				out[str(s.id)] = l
+	return out
+
+
+func _rehang(d: Dictionary) -> void:
+	for s in game.signals.sites:
+		var was := s.fresh.keys()
+		HeadSwap.put_up(s, d.get(str(s.id), []))
+		if was != s.fresh.keys():
+			GameState.remake.emit(s)
 
 
 func _relight(d: Dictionary) -> void:
