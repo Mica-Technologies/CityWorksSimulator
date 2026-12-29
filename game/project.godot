@@ -52,6 +52,10 @@ textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
+mist={
+"type": "float",
+"value": 0.0
+}
 night={
 "type": "float",
 "value": 0.0

@@ -16,5 +16,5 @@ void vertex() {
 void fragment() {
 	ALBEDO = vec3(0.70, 0.69, 0.64);
 	ROUGHNESS = 0.4;
-	EMISSION = burn.rgb * burn.a * 9.0;
+	EMISSION = burn.rgb * burn.a * 9.0 * (1.0 + 2.0 * mist);
 }

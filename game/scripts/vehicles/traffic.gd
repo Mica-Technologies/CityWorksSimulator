@@ -2669,7 +2669,7 @@ func _in_player(at: Transform3D, size: Vector3) -> float:
 func _draw(f: float) -> void:
 	_part = f
 	_view.begin(focus)
-	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
+	var dark := GameState.night > 0.3 or GameState.mist > 0.2 or (signals and GameState.night > 0.05)
 	# Those within 90 metres: how far, so that they can be put in order, and then where each stands.
 	var order := PackedVector2Array()
 	var near: Array[Car] = []

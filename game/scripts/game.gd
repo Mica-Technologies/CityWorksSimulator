@@ -905,6 +905,8 @@ func _process(delta: float) -> void:
 			winter.end()
 		main.sky.weather = Scenery.roll()
 		main.sky.drizzle = randf() < 0.35
+		main.sky.fog = Scenery.fog()
+		main.sky.fog_stays = false
 		if snowed:
 			main.sky.weather = mini(main.sky.weather, SkyDome.CLOUDY)
 			GameState.toast.emit("It has stopped snowing, and the streets are clearing up.", "info")
