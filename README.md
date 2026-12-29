@@ -287,6 +287,9 @@ Semi Condensed, Atkinson Hyperlegible Next, B612 Mono and, on the road signs, Mi
 Open Font License: the texts are in `game/fonts`. The road signs are made from the drawings in Standard Highway Signs,
 2024, by the Federal Highway Administration, which are in the public domain.
 
+Some sounds are recordings in the public domain (CC0). [game/data/recordings.json](game/data/recordings.json) and the
+Credits page in the game name everybody who made them.
+
 ## Licence
 
 Copyright (C) 2026 Mica Technologies. Free software under the GNU General Public License, version 3: see

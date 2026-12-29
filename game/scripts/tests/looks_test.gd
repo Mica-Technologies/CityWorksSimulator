@@ -29,6 +29,7 @@ func _ready() -> void:
 	else:
 		Mats.setup()
 		_vehicles()
+		_rolling()
 		_fleet()
 		_duty_cab()
 		_floors()
@@ -36,6 +37,7 @@ func _ready() -> void:
 		_lights()
 		_walk_heads()
 		_signs()
+		_mounts()
 		_limb()
 		await _walls()
 		_title()
@@ -43,6 +45,102 @@ func _ready() -> void:
 		await _lighter()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## What car_wheel.gdshader does with a corner of a wheel, said again here: where it goes with these two of an instance.
+func _rolled(off: Vector3, front: bool, c: Color, l: Color) -> Vector3:
+	var turns := -c.a if c.a < 0.0 else c.a
+	turns = fposmod(turns, 1.0)
+	var right := floorf(l.a + 0.5)
+	if not front:
+		turns += fposmod(l.r + 0.0001, 1.0) * 2.0
+	return Basis(Vector3.UP, (l.a - right) * 2.0 if front else 0.0) * (Basis(Vector3.RIGHT, -TAU * turns) * off)
+
+
+## Wheels turn by the way over the radius, the right way round, and stand when the vehicle does. Every corner of one knows
+## its hub, and a car that is drawn from one mesh gets all this in its paint and its lamps.
+func _rolling() -> void:
+	for kind: String in Vehicles.LENGTH:
+		var r: float = Rolling.gauge(kind)[0]
+		var hubs := {}
+		for q: Array in Vehicles.surfaces(kind):
+			if q[0] != "wheel":
+				check(q[0] != "rubber" or kind == "tow", "%s: its tires are part of its wheels" % kind)
+				continue
+			for i in (q[1][Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+				var uv: Vector2 = q[1][Mesh.ARRAY_TEX_UV][i]
+				var code: Vector2 = q[1][Mesh.ARRAY_TEX_UV2][i]
+				var hub: Vector3 = (q[1][Mesh.ARRAY_VERTEX][i] - Vector3(code.x, uv.x, uv.y)).snappedf(0.01)
+				hubs[hub] = [fposmod(code.y, 1.0), code.y >= Vehicles.STEERS]
+		check(hubs.size() in [4, 6], "%s: four wheels or six: %d" % [kind, hubs.size()])
+		var axles := {}
+		for h: Vector3 in hubs:
+			axles[h.z] = true
+			check(absf(h.y - r) < 0.011 and absf(hubs[h][0] - r) < 0.002, "%s: a hub is as high as its wheel is wide, and rolls at that: %.2f, %.2f, %.2f" % [kind, h.y, hubs[h][0], r])
+			check(hubs[h][1] == (h.z < 0.0), "%s: the front ones steer and no others" % kind)
+		var ends := axles.keys()
+		check(absf(ends.max() - ends.min() - float(Rolling.gauge(kind)[1])) < 0.35, "%s: from axle to axle it is %.2f, not %.2f" % [kind, ends.max() - ends.min(), Rolling.gauge(kind)[1]])
+		# A quarter of a turn: what was on top is in front.
+		var w := Rolling.new()
+		var at := Transform3D.IDENTITY
+		w.go(kind, at, 0.02)
+		for i in 10:
+			at.origin.z -= TAU * r / 40.0
+			w.go(kind, at, 0.02)
+		check(absf(w.front - 0.25) < 0.001 and absf(w.back - 0.25) < 0.001, "%s: a quarter of the way round it is a quarter turn: %.3f" % [kind, w.front])
+		for someone: bool in [true, false]:
+			var c := w.coat(Color(0.3, 0.4, 0.5), someone)
+			var l := w.lamps(Color(1, 1, 0, 1))
+			for front: bool in [true, false]:
+				var to := _rolled(Vector3(0, r, 0), front, c, l)
+				check(to.z < -0.99 * r, "%s: the top of a wheel goes forward: %s" % [kind, to])
+			check((c.a >= 2.0) == someone and Color(c, 1.0) == Color(0.3, 0.4, 0.5), "%s: whether somebody drives is in its paint, which stays" % kind)
+			check(floorf(l.r + 0.0001) == 1.0 and floorf(l.a + 0.5) == 1.0, "%s: its lamps stay lit" % kind)
+		# It stands, and so do they.
+		var stood := [w.front, w.back]
+		for i in 30:
+			w.go(kind, at, 0.02)
+		check([w.front, w.back] == stood, "%s: it stands and its wheels do" % kind)
+		for i in 10:
+			at.origin.z += TAU * r / 40.0
+			w.go(kind, at, 0.02)
+		check(absf(wrapf(w.front, -0.5, 0.5)) < 0.001, "%s: backward they go the other way: %.3f" % [kind, w.front])
+		# Held ones slide, and what has been put elsewhere has not rolled there.
+		var front := w.front
+		at.origin.z -= 0.1
+		w.go(kind, at, 0.02, false, true)
+		check(absf(wrapf(w.back, -0.5, 0.5)) < 0.001 and w.front != front, "%s: a held axle stands while the other rolls" % kind)
+		var lag := _rolled(Vector3(0, r, 0), false, w.coat(Color.WHITE, true), w.lamps(Color(0, 0, 0, 0)))
+		check(lag.distance_to(Vector3(0, r, 0)) < 0.02, "%s: and is drawn standing: %s" % [kind, lag])
+		front = w.front
+		at.origin.x += 50.0
+		w.go(kind, at, 0.02)
+		check(w.front == front, "%s: put elsewhere, it has not rolled there" % kind)
+		# Round a bend to the left the front ones point left.
+		at = Transform3D.IDENTITY
+		w = Rolling.new()
+		for i in 60:
+			w.go(kind, at, 0.02)
+			at = at * Transform3D(Basis(Vector3.UP, 0.1 / 12.0), Vector3(0, 0, -0.1))
+		check(absf(w.steer - atan(float(Rolling.gauge(kind)[1]) / 12.0)) < 0.03, "%s: steered for the bend: %.2f" % [kind, w.steer])
+		var ahead := _rolled(Vector3(0, 0, -r), true, Color(1, 1, 1, 0), w.lamps(Color(0, 0, 0, 0)))
+		check(ahead.x < -0.05, "%s: to the left: %s" % [kind, ahead])
+	# As traffic hands it over: a car with a driver rolls, a parked one is empty and still.
+	var v := CarView.new()
+	add_child(v)
+	v.setup({"sedan": 2})
+	var wheels := Rolling.new()
+	v.begin(Vector3.ZERO)
+	v._near = 60.0
+	for z: float in [5.0, 4.9]:
+		for row: CarView.Row in v._kinds.sedan:
+			row.n = 0
+		v.add("sedan", Transform3D(Basis.IDENTITY, Vector3(0, 0, z)), Color.RED, Color(0, 0, 0, 0), wheels)
+		v.add("sedan", Transform3D(Basis.IDENTITY, Vector3(4, 0, 5)), Color.RED, Color(0, 0, 0, 0))
+	check(absf(wheels.front - 0.1 / (TAU * 0.335)) < 0.001, "a car in traffic rolls as far as it goes: %.4f" % wheels.front)
+	var row: CarView.Row = v._kinds.sedan[CarView.REAL]
+	check(row.n == 2, "both are drawn in full")
+	v.free()
 
 
 ## People are made beside the game by one thread, never two at once, whoever comes and goes meanwhile. Of other work for
@@ -253,13 +351,14 @@ func _walk_heads() -> void:
 			lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 			Hardware.ped_head(kit, lens, Transform3D.IDENTITY, body, 0, style)
-			check(kit.keys().all(func(k: String) -> bool: return k in [body, "dull"]), "%s %s: only what a signal has already: %s" % [body, style, kit.keys()])
+			check(kit.keys().all(func(k: String) -> bool: return k.trim_suffix("+").trim_suffix("-") in [body, "dull"]), "%s %s: only what a signal has already: %s" % [body, style, kit.keys()])
 			check(lens.commit().get_faces().size() == 6, "%s: one plain face for all that lights" % style)
-			var n := 0
 			for key: String in kit.keys():
-				n += sound("%s %s head, %s" % [body, style, key], Hardware.commit({key: kit[key]}), true)
-			print("pedestrian head, %s %s: %d triangles" % [body, style, n])
-			check(n < 280, "%s %s head: %d triangles" % [body, style, n])
+				sound("%s %s head, %s" % [body, style, key], Hardware.commit({key.trim_suffix("+").trim_suffix("-"): kit[key]}), not key.ends_with("+"))
+			var n := _sizes(kit)
+			print("pedestrian head, %s %s: %d triangles, %d from farther off" % [body, style, n.x, n.y])
+			check(n.x < 900 and n.y < 260, "%s %s head: %s triangles" % [body, style, n])
+			check(Hardware.commit(kit).get_surface_count() <= 2, "%s %s: its small parts are no draws of their own" % [body, style])
 	var of := {}
 	for id in 1000:
 		var style := SiteView.walk_style(id)
@@ -270,6 +369,97 @@ func _walk_heads() -> void:
 	kept.convert(Image.FORMAT_RGB8)
 	check(kept.get_data() == WalkSymbols.picture().get_data(), "the picture of the hand and the walking person is that of their outlines")
 	check(of.size() == 3 and of.crate > 80 and of.crate < 250 and of.bare > 300 and of.hood > 300, "a lattice on the fewest: %s" % of)
+
+
+## How many triangles a kit has near by, and from farther off.
+func _sizes(kit: Dictionary) -> Vector2i:
+	var out := Vector2i.ZERO
+	for q: Array in Hardware.surfaces(kit):
+		var n: int = q[1][Mesh.ARRAY_INDEX].size() / 3
+		out += Vector2i(n, n if q[2].is_empty() else q[3])
+	return out
+
+
+## What pedestrian heads hang on. Each kind by itself: it reaches from the pole to the head, whichever way that looks. And
+## at every signal of the maps that are here: nothing on a pole is in anything's way there, and each head is as high and
+## looks the same way as the map says.
+func _mounts() -> void:
+	for style: String in ["black", "ornamental", "west", "span"]:
+		for kind: String in ["left", "right", "front", "far", "clamp_l", "clamp_r", "top"]:
+			for face: Array in [[0.0, 1.0], [-1.0, 0.0], [0.6, -0.8]]:
+				var p := {"kind": "strain" if style == "span" else "mast", "arms": [{"len": 9.0}], "h": 7.4}
+				var d := {"style": style, "peds": [{"face": face, "pole": 0}], "heads": [], "poles": [p]}
+				var f := HeadMounts._frame(d, p, 0, kind)
+				var r := HeadMounts.thick(d, p, HeadMounts.UP)
+				for tee: bool in [false, true]:
+					var kit := {}
+					Hardware.ped_mount(kit, {"kind": kind, "frame": f}, {"arms": "yellow", "steel": "galv", "banded": true, "tee": tee}, r)
+					var what := "%s %s%s" % [style, kind, " with tees" if tee else ""]
+					for tail: String in ["+", "-", ""]:
+						if not kit.has("yellow" + tail) or (kind.begins_with("clamp") and tail != ""):
+							continue
+						var m := Hardware.commit({"yellow": kit["yellow" + tail]})
+						sound(what, m, true)
+						var near_pole := 9.0
+						var near_head := 9.0
+						for v: Vector3 in m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+							near_pole = minf(near_pole, Vector2(v.x, v.z).length() - r)
+							# The box is 218 mm up and down from its middle, and 228 to the sides.
+							var q := (f.affine_inverse() * v).abs()
+							near_head = minf(near_head, maxf(q.x - 0.228, q.y - 0.218))
+						check(near_pole < 0.0, "%s: it reaches the pole, not %.3f from it" % [what, near_pole])
+						check(near_head < 0.0, "%s: it reaches the head, not %.3f from it" % [what, near_head])
+					if face == [0.0, 1.0] and style == "black":
+						print("mount %-18s %s triangles near by and far off" % [what.trim_prefix("black "), _sizes(kit)])
+	var maps := 0
+	for id: String in DirAccess.get_directories_at("res://maps"):
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		maps += 1
+		var of := {}
+		var sites := {}
+		var wrong := []
+		var least := 99.0
+		for d: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(from)).signals:
+			var s := SignalSite.new(d, 36000.0)
+			var seen := {}
+			for pi in d.poles.size():
+				var held: Array = HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi))
+				if held != HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi)):
+					wrong.append("%s changes" % d.name)
+				var blocks := []
+				for q: Dictionary in d.heads:
+					if q.mount == "post" and int(q.pole) == pi:
+						blocks.append(HeadMounts._signal(d, q, HeadMounts.thick(d, d.poles[pi], q.y)))
+				for m: Dictionary in held:
+					var q: Dictionary = d.peds[m.pj]
+					var f: Transform3D = m.frame
+					var kind: String = str(m.kind).get_slice("_", 0)
+					of[kind] = of.get(kind, 0) + 1
+					seen[kind] = true
+					var low := (f.origin.y - HeadMounts.LOW) / 0.3048
+					least = minf(least, low)
+					if low < 7.0 or low > 10.0:
+						wrong.append("%s: a head %.1f ft up" % [d.name, low])
+					if absf(f.origin.y - HeadMounts.UP) > 0.001 or (-f.basis.z).dot(Vector3(q.face[0], 0, q.face[1])) < 0.9999:
+						wrong.append("%s: a head that looks another way" % d.name)
+					# No farther aside than it takes to clear the pole.
+					if absf(f.origin.dot(f.basis.x)) > 0.56 or f.origin.dot(-f.basis.z) > 0.50:
+						wrong.append("%s: a head far off its pole" % d.name)
+					var mine := HeadMounts.boxes_of(d, d.poles[pi], m.pj, m.kind)
+					if blocks.any(func(o: Array) -> bool: return HeadMounts.meets(mine, o)):
+						wrong.append("%s: a head in the way of another, %s" % [d.name, m.kind])
+					blocks.append(mine)
+					var p: Dictionary = d.poles[pi]
+					if m.kind != "top" and Vector2(mine[0][0].x, mine[0][0].y).length() - (0.24 if kind in ["left", "right", "clamp"] else 0.12) < HeadMounts.thick(d, p, HeadMounts.UP) - 0.01:
+						wrong.append("%s: a head in its pole, %s" % [d.name, m.kind])
+			for k: String in seen:
+				sites[k] = sites.get(k, 0) + 1
+		print("%s: pedestrian heads %s, signals that have some %s, the lowest %.1f ft up" % [id, of, sites, least])
+		check(wrong.is_empty(), "%s: %d heads hang badly: %s" % [id, wrong.size(), wrong.slice(0, 6)])
+		check(["left", "right", "front", "clamp", "top"].all(func(k: String) -> bool: return sites.get(k, 0) > 10 or (k == "left" and id == "mesaquieta")), "%s has every way to hang one: %s" % [id, sites])
+	check(maps > 0, "there is a map to look at")
 
 
 func _limb() -> void:
@@ -397,7 +587,7 @@ func _signs() -> void:
 	root.add_child(RoadSign.face())
 	root.add_child(RoadSign.wreck())
 	SignArt.blade(root, "N Commercial St")
-	SignArt.lit_blade(root, "Main St")
+	SignArt.lit_plate(root, SignArt.spec("Main St", 12))
 	SignArt.crossbuck(root)
 	StopArt.stop(root, {"t": "Main St at Elm St", "n": 7, "r": ["1", "12"]})
 	StopArt.lane(root)
@@ -415,7 +605,7 @@ func _signs() -> void:
 		var on := Node3D.new()
 		var w := SignArt.blade(on, name_)
 		var box: AABB = (on.get_child(0) as MeshInstance3D).mesh.get_aabb()
-		check(absf(box.size.x - w) < 0.004 and w <= 2.751, "%s fits its blade of %.2f m: %.2f" % [name_, w, box.size.x])
+		check(absf(box.size.x - w) < 0.004 and w < 2.8, "%s fits its blade of %.2f m: %.2f" % [name_, w, box.size.x])
 		on.free()
 
 
@@ -437,13 +627,13 @@ func _map_signs(world: World) -> void:
 			var pack := PackFile.open(FileAccess.get_file_as_bytes(dir.path_join(f)))
 			for l: Dictionary in pack.head.get("labels", []):
 				if l.k == "street":
-					names[l.t] = true
+					names[l.t] = l
 				elif l.k != "shop":
-					seen["%s %s %s" % [l.k, l.t if l.k in ["speed", "sign", "bike"] else "", l.get("d", "")]] = l
+					seen["%s %s %s %s" % [l.k, l.t if l.k in ["speed", "sign", "bike"] else "", l.get("d", ""), l.get("size", "")]] = l
 		print("%s: %d kinds of sign, %d names of streets" % [id, seen.size(), names.size()])
 		for k: String in seen:
 			var l: Dictionary = seen[k]
-			var code: String = "R2-1:" + str(l.t) if l.k == "speed" else SignArt.code_of(l) if l.k == "sign" else SignArt.CODES.get(l.t, l.t) if l.k == "bike" else "R1-3P"
+			var code: String = "R2-1:%s%s" % [l.t, " %d" % l.size if l.has("size") else ""] if l.k == "speed" else SignArt.code_of(l) if l.k == "sign" else SignArt.CODES.get(l.t, l.t) if l.k == "bike" else "R1-3P"
 			if not (code == "R15-1" or SignBoard.has(code)):
 				check(false, "%s: %s has a face" % [id, code])
 				continue
@@ -452,6 +642,9 @@ func _map_signs(world: World) -> void:
 			n.free()
 		var letters: Dictionary = SignBoard.table().letters.D
 		for name_: String in names:
+			var q: Dictionary = names[name_]
+			var need := SignArt._wide(q.t, q.c * SignArt.INCH, q.s) + 1.5 * float(q.c) * SignArt.INCH
+			check(need < q.w + 0.004, "%s: %s fits its plate: %.2f of %.2f m" % [id, name_, need, q.w])
 			for ch in name_:
 				if not letters.has(ch):
 					check(false, "%s: the road's letters have the %s of %s" % [id, ch, name_])

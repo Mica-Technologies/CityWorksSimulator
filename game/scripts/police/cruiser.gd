@@ -56,7 +56,7 @@ static func build(kit: Dictionary) -> void:
 	var f := -l - 0.17
 	for x: float in [-0.33, 0.33]:
 		Coachwork.pillow(kit, "trim", Vector3(x - 0.035, 0.40, f - 0.045), Vector3(x + 0.035, 0.98, f + 0.055), 0.02, 0.012, 2)
-		Vehicles.block(kit, "rubber", Vector3(x - 0.028, 0.44, f - 0.058), Vector3(x + 0.028, 0.94, f - 0.040))
+		Vehicles.block(kit, "trim", Vector3(x - 0.028, 0.44, f - 0.058), Vector3(x + 0.028, 0.94, f - 0.040))
 	for y: float in [0.50, 0.90]:
 		Hardware.tube(kit, "trim", [Vector3(-0.33, y, f), Vector3(0.33, y, f)], [0.022, 0.022], 8)
 	for s: float in [-1.0, 1.0]:
@@ -85,13 +85,15 @@ static func steel_wheel(kit: Dictionary, at: Vector3, r: float, w: float) -> voi
 	var s := signf(at.x)
 	var way := Vector3(s, 0, 0)
 	var h := w / 2.0
+	Vehicles.hub(kit, at, r)
 	Coachwork.tyre(kit, at, r, w)
-	Coachwork.lathe(kit, "col:2a2c30", at, way, [[r * 0.70, h - 0.012], [r * 0.67, h + 0.004], [r * 0.61, h - 0.045], [r * 0.40, h - 0.050], [r * 0.28, h - 0.010], [0.0, h - 0.010]], 20)
+	Coachwork.lathe(kit, "wheel:4", at, way, [[r * 0.70, h - 0.012], [r * 0.67, h + 0.004], [r * 0.61, h - 0.045], [r * 0.40, h - 0.050], [r * 0.28, h - 0.010], [0.0, h - 0.010]], 20)
 	for i in 10:
 		var a := TAU * i / 10.0
-		Coachwork.lathe(kit, "col:050506", at + Vector3(0, sin(a), cos(a)) * r * 0.51, way, [[r * 0.055, h - 0.044], [0.0, h - 0.044]], 7)
-	Coachwork.lathe(kit, "rim", at, way, [[r * 0.24, h - 0.010], [r * 0.22, h + 0.012], [r * 0.10, h + 0.022], [0.0, h + 0.022]], 14)
-	Coachwork.lathe(kit, "trim", at, -way, [[r * 0.70, h - 0.03], [0.0, h - 0.03]], 12)
+		Coachwork.lathe(kit, "wheel:6", at + Vector3(0, sin(a), cos(a)) * r * 0.51, way, [[r * 0.055, h - 0.044], [0.0, h - 0.044]], 7)
+	Coachwork.lathe(kit, "wheel:1", at, way, [[r * 0.24, h - 0.010], [r * 0.22, h + 0.012], [r * 0.10, h + 0.022], [0.0, h + 0.022]], 14)
+	Coachwork.lathe(kit, "wheel:3", at, -way, [[r * 0.70, h - 0.03], [0.0, h - 0.03]], 12)
+	kit.erase(Vehicles.HUB)
 
 
 ## A band that rises to the back and its thin line of gold, the name of the department, and a badge on the front doors.

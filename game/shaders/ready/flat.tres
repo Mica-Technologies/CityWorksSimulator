@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/flat.gdshader" id="1_ghbv6"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_ghbv6")
+shader_parameter/siding = null
+shader_parameter/plaster = null

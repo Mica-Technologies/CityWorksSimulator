@@ -832,7 +832,7 @@ static func _ladder(k: StockKit, a: PackedStringArray) -> void:
 	var h := num(a, 1, 3.0)
 	k.at = k.at * Transform3D(Basis(Vector3.RIGHT, -0.13), v3(0, 0, -h * 0.12))
 	for s: float in [-0.21, 0.21]:
-		k.box("yard_orange", v3(s - 0.015, 0.0, -0.035), v3(s + 0.015, h, 0.035), 0.004)
+		k.box("fibre", v3(s - 0.015, 0.0, -0.035), v3(s + 0.015, h, 0.035), 0.004)
 	for i in int(h / 0.305):
 		k.rod("worn", v3(-0.20, 0.25 + i * 0.305, 0), v3(0.20, 0.25 + i * 0.305, 0), 0.015, 7)
 	k.at = Transform3D.IDENTITY
@@ -840,8 +840,8 @@ static func _ladder(k: StockKit, a: PackedStringArray) -> void:
 
 static func _stepladder(k: StockKit, _a: PackedStringArray) -> void:
 	for s: float in [-1.0, 1.0]:
-		k.bar("yard_orange", v3(s * 0.28, 0, -0.42), v3(s * 0.19, 1.80, 0.0), 0.03, 0.07)
-		k.bar("yard_orange", v3(s * 0.26, 0, 0.44), v3(s * 0.19, 1.78, 0.04), 0.03, 0.05)
+		k.bar("fibre", v3(s * 0.28, 0, -0.42), v3(s * 0.19, 1.80, 0.0), 0.03, 0.07)
+		k.bar("fibre", v3(s * 0.26, 0, 0.44), v3(s * 0.19, 1.78, 0.04), 0.03, 0.05)
 	for i in 5:
 		var f := (i + 1) / 6.0
 		k.box("worn", v3(-0.27 + 0.09 * f, 1.8 * f - 0.012, -0.42 * (1 - f) - 0.04), v3(0.27 - 0.09 * f, 1.8 * f + 0.012, -0.42 * (1 - f) + 0.04), 0.003)

@@ -139,24 +139,82 @@ static func lenses_of() -> ShaderMaterial:
 
 
 static func commit(kit: Dictionary) -> ArrayMesh:
+	return mesh_of(surfaces(kit))
+
+
+## Small parts are drawn under their material's key with a "+", and what stands for them from farther off with a "-".
+## Both go into the surface of that material, so they cost no draw of their own, and the renderer picks by the size on the
+## screen: from farther than they can be told apart, `FINE` metres off a true outline.
+const FINE := 0.02
+
+
+## What a kit holds, as [key, arrays, the simpler version for the renderer, how many triangles that has].
+static func surfaces(kit: Dictionary) -> Array:
+	var out := []
+	var done := {}
+	for k: String in kit:
+		var key := k.trim_suffix("+").trim_suffix("-")
+		if done.has(key):
+			continue
+		done[key] = true
+		var all := []
+		var near := PackedInt32Array()
+		var far := PackedInt32Array()
+		for tail: String in ["", "+", "-"]:
+			if not kit.has(key + tail):
+				continue
+			var st: SurfaceTool = kit[key + tail]
+			st.generate_normals()
+			var a := Vehicles.arrays(st)
+			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			if all.is_empty():
+				all = a
+			else:
+				var by: int = all[Mesh.ARRAY_VERTEX].size()
+				for i in idx.size():
+					idx[i] += by
+				for i in a.size():
+					if i != Mesh.ARRAY_INDEX and all[i] != null:
+						all[i].append_array(a[i])
+			if tail != "-":
+				near.append_array(idx)
+			if tail != "+":
+				far.append_array(idx)
+		if not kit.has(key + "+") and not kit.has(key + "-"):
+			out.append([key, all, {}, 0])
+			continue
+		if far.is_empty():
+			far = PackedInt32Array([0, 0, 0])
+		all[Mesh.ARRAY_INDEX] = near
+		out.append([key, all, {FINE: far}, far.size() / 3])
+	return out
+
+
+static func mesh_of(from: Array) -> ArrayMesh:
 	var m := ArrayMesh.new()
-	for key: String in kit:
-		var st: SurfaceTool = kit[key]
-		st.generate_normals()
-		Vehicles.finish(st, m)
-		m.surface_set_material(m.get_surface_count() - 1, mat(key))
+	var lods := []
+	for q: Array in from:
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1], [], q[2])
+		m.surface_set_material(m.get_surface_count() - 1, mat(q[0]))
+		lods.append([] if q[2].is_empty() else [[FINE, q[3]]])
+	# For the count of what is drawn: see shots.gd.
+	if lods.any(func(l: Array) -> bool: return not l.is_empty()):
+		m.set_meta("lods", lods)
 	return m
 
 
 # ---------------------------------------------------------------- shapes
 
-## A round tube through points with a radius at each, capped.
-static func tube(kit: Dictionary, key: String, pts: Array, rs: Array, sides := 14) -> void:
+## A round tube through points with a radius at each, capped. One that bends from level to upright takes the direction
+## square to its bend, or it would be twisted there.
+static func tube(kit: Dictionary, key: String, pts: Array, rs: Array, sides := 14, square := Vector3.ZERO) -> void:
 	var rings: Array = []
 	for i in pts.size():
 		var d: Vector3 = ((pts[mini(i + 1, pts.size() - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
 		var side := d.cross(Vector3.UP)
-		if side.length() < 0.05:
+		if square != Vector3.ZERO:
+			side = square
+		elif side.length() < 0.05:
 			side = Vector3.RIGHT
 		side = side.normalized()
 		var up := side.cross(d).normalized()
@@ -373,12 +431,13 @@ static func _rounded(corners: PackedVector2Array, by: float, r: float) -> Packed
 
 
 ## The outline of an upright plate with round corners, from the lower right round over the top to the lower left.
-static func _plate_ring(at: Transform3D, h: Vector2, r: float, z: float) -> Array[Vector3]:
+## `n` points to a corner.
+static func _plate_ring(at: Transform3D, h: Vector2, r: float, z: float, n := 3) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for k in 4:
 		var c: Vector2 = [Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1)][k]
-		for i in 3:
-			var a := (k - 1 + i / 2.0) * PI / 2.0
+		for i in n:
+			var a := (k - 1 + i / (n - 1.0)) * PI / 2.0
 			out.append(at * Vector3(c.x * (h.x - r) + cos(a) * r, c.y * (h.y - r) + sin(a) * r, z))
 	return out
 
@@ -390,34 +449,30 @@ static func _band(kit: Dictionary, key: String, a: Array[Vector3], b: Array[Vect
 		Vehicles.quad(kit, key, a[i], a[j], b[j], b[i], smooth)
 
 
-## A pedestrian head: the hand and the walking person on one face, with the countdown beside. A shallow box with round
-## corners and a raised door frame. `style`: "bare", "hood" for a short sheet over the top and down the sides, or "crate"
-## for a lattice of slats, which the lens draws, in a rim. With `points` one sees each lamp of its symbols from near by.
-static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body: String, first: int, style := "bare", points := false) -> void:
-	# A yellow box has a black door where it has something in front of it.
-	var door := "dull" if body == "yellow" and style != "bare" else body
-	var back := _plate_ring(at, Vector2(0.205, 0.210), 0.02, 0.125)
-	var side := _plate_ring(at, Vector2(0.232, 0.237), 0.03, 0.098)
-	var step := _plate_ring(at, Vector2(0.232, 0.237), 0.03, -0.004)
-	var rim := _plate_ring(at, Vector2(0.225, 0.230), 0.027, -0.026)
-	var edge := _plate_ring(at, Vector2(0.203, 0.203), 0.016, -0.026)
-	for i in range(1, back.size() - 1):
-		Vehicles.quad(kit, body, back[0], back[i + 1], back[i], back[0])
-	_band(kit, body, back, side)
-	_band(kit, body, side, step, 1)
-	_band(kit, door, step, rim, 2)
-	_band(kit, door, rim, edge)
-	_band(kit, door, edge, _plate_ring(at, Vector2(0.199, 0.199), 0.014, -0.010), 3)
+## A pedestrian head: the hand and the walking person on one face, with the countdown beside. A deep box of one piece in
+## `body`, drawn in a little to its flat back, and before it a black door, wider all round, with a rounded rim. `style`:
+## "bare", "hood" for a short sheet over the top and down the sides, or "crate" for a lattice of slats, which the lens
+## draws, in a rim. With `points` one sees each lamp of its symbols from near by. `steel`: what its screws are made of.
+static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body: String, first: int, style := "bare", points := false, steel := "") -> void:
+	var door := "dull" if body == "yellow" else body
+	if steel == "":
+		steel = door
+	# From the back to the front: how wide, how tall, the corners, and how far back.
+	_shell(kit, body + "+", at, [[0.194, 0.184, 0.050, 0.195], [0.208, 0.198, 0.058, 0.188], [0.215, 0.205, 0.060, 0.172], [0.228, 0.218, 0.056, 0.008]], 5, true)
+	_shell(kit, door + "+", at, [[0.226, 0.216, 0.055, 0.008], [0.237, 0.227, 0.052, 0.008], [0.245, 0.235, 0.058, 0.001], [0.245, 0.235, 0.058, -0.018], [0.239, 0.229, 0.052, -0.030], [0.226, 0.224, 0.040, -0.034], [0.214, 0.214, 0.030, -0.030], [0.203, 0.203, 0.020, -0.024]], 5)
+	_shell(kit, body + "-", at, [[0.200, 0.190, 0.050, 0.190], [0.228, 0.218, 0.050, 0.008]], 2, true)
+	_shell(kit, door + "-", at, [[0.226, 0.216, 0.050, 0.008], [0.245, 0.235, 0.050, 0.000], [0.243, 0.233, 0.050, -0.026], [0.203, 0.203, 0.016, -0.026]], 2)
+	_band(kit, door, _plate_ring(at, Vector2(0.203, 0.203), 0.018, -0.024), _plate_ring(at, Vector2(0.199, 0.199), 0.016, -0.010), 3)
 	match style:
 		"hood":
-			var outer := _plate_ring(at, Vector2(0.214, 0.219), 0.022, -0.024)
-			var inner := _plate_ring(at, Vector2(0.211, 0.216), 0.020, -0.024)
+			var outer := _plate_ring(at, Vector2(0.214, 0.219), 0.022, -0.028)
+			var inner := _plate_ring(at, Vector2(0.211, 0.216), 0.020, -0.028)
 			var ends: Array[Vector3] = []
 			var lip: Array[Vector3] = []
 			var flat := _plate_ring(Transform3D.IDENTITY, Vector2(0.214, 0.219), 0.022, 0.0)
 			for i in outer.size():
 				# Short at the foot of the sides and longest over the top.
-				var far := at.basis * Vector3(0, 0, -lerpf(0.030, 0.140, smoothstep(-0.20, 0.20, flat[i].y)))
+				var far := at.basis * Vector3(0, 0, -lerpf(0.026, 0.136, smoothstep(-0.20, 0.20, flat[i].y)))
 				ends.append(outer[i] + far)
 				lip.append(inner[i] + far)
 			_band(kit, door, outer, ends, 4, 2, 9)
@@ -431,11 +486,126 @@ static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body
 			_band(kit, door, b, c)
 			_band(kit, "dull", c, _plate_ring(at, Vector2(0.207, 0.207), 0.016, -0.024), 5)
 	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.010)), PED, HAND, 5.0 if style == "crate" else 3.0, first, 1.0 if points else 0.0)
-	# The lugs that the door hangs from, above with the wing nuts that hold it shut.
-	for x: float in [-0.13, 0.13]:
-		box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(x, 0.243, -0.004)), Vector3(0.013, 0.012, 0.016))
-		box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(x, 0.260, -0.010)), Vector3(0.013, 0.006, 0.003))
-		box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(x, -0.243, -0.004)), Vector3(0.018, 0.010, 0.014))
+	for y: float in [1.0, -1.0]:
+		# The boss with the hole that a pipe goes into.
+		tube(kit, body + "+", [at * Vector3(0, y * 0.205, HeadMounts.INTO), at * Vector3(0, y * 0.219, HeadMounts.INTO), at * Vector3(0, y * 0.223, HeadMounts.INTO)], [0.048, 0.046, 0.042], 10)
+		for x: float in [-0.145, 0.145]:
+			# Two ears, one on the box and one on the door, and the bolt that joins them: above with a wing nut.
+			_ear(kit, body + "+", at, x, y, 0.218, 0.054, 0.014)
+			box(kit, door + "+", at * Transform3D(Basis.IDENTITY, Vector3(x, y * 0.247, -0.006)), Vector3(0.012, 0.019, 0.007))
+			tube(kit, steel + "+", [at * Vector3(x, y * 0.254, 0.026), at * Vector3(x, y * 0.254, -0.030)], [0.0045, 0.0045], 4)
+			if y > 0.0:
+				box(kit, steel + "+", at * Transform3D(Basis.IDENTITY, Vector3(x, 0.254, -0.021)), Vector3(0.014, 0.006, 0.0025))
+	for x: float in [-0.229, 0.229]:
+		for y: float in [-0.125, 0.125]:
+			box(kit, steel + "+", at * Transform3D(Basis.IDENTITY, Vector3(x, y, -0.0335)), Vector3(0.004, 0.004, 0.002))
+
+
+## A skin through outlines from the back to the front, each [half as wide, half as tall, corners, back], closed behind
+## with `back`. `n` points to a corner.
+static func _shell(kit: Dictionary, key: String, at: Transform3D, rings: Array, n: int, back := false) -> void:
+	var was: Array[Vector3] = []
+	for q: Array in rings:
+		var ring := _plate_ring(at, Vector2(q[0], q[1]), q[2], q[3], n)
+		if not was.is_empty():
+			_band(kit, key, was, ring, 1)
+		elif back:
+			for i in range(1, ring.size() - 1):
+				Vehicles.quad(kit, key, ring[0], ring[i + 1], ring[i], ring[0])
+		was = ring
+
+
+## A wedge on the top (`up` 1) or the foot (-1) of a box: broad where it grows out of it, at `from` over the middle.
+static func _ear(kit: Dictionary, key: String, at: Transform3D, x: float, up: float, from: float, deep: float, half: float) -> void:
+	var p := func(side: float, y: float, z: float) -> Vector3: return at * Vector3(x + side * half * up, up * (from + y), z)
+	var a: Array = [[0.0, 0.006], [0.034, 0.006], [0.044, 0.010], [0.044, 0.018], [0.036, 0.024], [-0.008, deep]]
+	for i in a.size() - 1:
+		Vehicles.quad(kit, key, p.call(-1.0, a[i][0], a[i][1]), p.call(1.0, a[i][0], a[i][1]), p.call(1.0, a[i + 1][0], a[i + 1][1]), p.call(-1.0, a[i + 1][0], a[i + 1][1]))
+	for i in range(1, a.size() - 1):
+		Vehicles.quad(kit, key, p.call(1.0, a[0][0], a[0][1]), p.call(1.0, a[i + 1][0], a[i + 1][1]), p.call(1.0, a[i][0], a[i][1]), p.call(1.0, a[0][0], a[0][1]))
+		Vehicles.quad(kit, key, p.call(-1.0, a[0][0], a[0][1]), p.call(-1.0, a[i][0], a[i][1]), p.call(-1.0, a[i + 1][0], a[i + 1][1]), p.call(-1.0, a[0][0], a[0][1]))
+
+
+## What holds a pedestrian head on its pole, `m` as HeadMounts.on says. `look`: the material of the pipes under "arms",
+## of bolts and bands under "steel", whether it is banded on or bolted, and whether the pipes turn in a tee.
+static func ped_mount(kit: Dictionary, m: Dictionary, look: Dictionary, r: float) -> void:
+	var f: Transform3D = m.frame
+	var key: String = look.arms
+	var to := f * Vector3(0, 0, HeadMounts.INTO)
+	if m.kind == "top":
+		# A round collar in two halves, clamped over the end of the pole.
+		var y := to.y - 0.216
+		tube(kit, key + "+", [Vector3(0, y + 0.01, 0), Vector3(0, y - 0.010, 0), Vector3(0, y - 0.012, 0), Vector3(0, y - 0.036, 0), Vector3(0, y - 0.038, 0), Vector3(0, y - 0.046, 0), Vector3(0, y - 0.048, 0), Vector3(0, y - 0.090, 0), Vector3(0, y - 0.092, 0)], [0.052, 0.052, 0.076, 0.076, 0.068, 0.068, 0.076, 0.076, 0.060], 14)
+		tube(kit, key + "-", [Vector3(0, y + 0.01, 0), Vector3(0, y - 0.092, 0)], [0.074, 0.074], 7)
+		for s: float in [-1.0, 1.0]:
+			box(kit, key + "+", Transform3D(f.basis, Vector3(0, y - 0.069, 0) + f.basis.x * s * 0.084), Vector3(0.014, 0.016, 0.014))
+			tube(kit, look.steel + "+", [Vector3(0, y - 0.069, 0) + f.basis.x * s * 0.088 + f.basis.z * 0.022, Vector3(0, y - 0.069, 0) + f.basis.x * s * 0.088 - f.basis.z * 0.022], [0.005, 0.005], 5)
+		return
+	var way := (to * Vector3(1, 0, 1)).normalized()
+	var out := (to * Vector3(1, 0, 1)).length()
+	var level := Basis.looking_at(-way, Vector3.UP)
+	if str(m.kind).begins_with("clamp"):
+		# A flat casting bolted along the side of the box, and its other half, hinged on it, against the pole.
+		var c := Vector3(0, to.y, 0)
+		var side := out - 0.222
+		box(kit, key, Transform3D(level, c + way * (side - 0.008)), Vector3(0.052, 0.150, 0.010))
+		box(kit, key, Transform3D(level, c + way * (side - 0.026)), Vector3(0.044, 0.156, 0.008))
+		for s: float in [-1.0, 1.0]:
+			# Two ribs lie against the round of the pole.
+			box(kit, key, Transform3D(level, c + way * ((side - 0.034 + r * 0.8) / 2.0) + level.x * s * 0.030), Vector3(0.007, 0.156, (side - 0.034 - r * 0.8) / 2.0))
+			tube(kit, key + "+", [c + way * (side - 0.018) + level.x * 0.056 + Vector3(0, s * 0.10 - 0.02, 0), c + way * (side - 0.018) + level.x * 0.056 + Vector3(0, s * 0.10 + 0.02, 0)], [0.009, 0.009], 6)
+			tube(kit, look.steel + "+", [c + way * (side - 0.018) - level.x * 0.054 + Vector3(0, s * 0.10 - 0.026, 0), c + way * (side - 0.018) - level.x * 0.054 + Vector3(0, s * 0.10 + 0.026, 0)], [0.006, 0.006], 5)
+		return
+	var inside := r * 0.8
+	for s: float in [1.0, -1.0]:
+		var y := to.y + s * HeadMounts.PIPE
+		var hub := Vector3(0, y, 0) + way * r
+		var end := Vector3(0, y, 0) + way * out
+		box(kit, key + "+", Transform3D(level, hub), Vector3(0.036, 0.062, 0.016))
+		tube(kit, key + "+", [hub, hub + way * 0.030, hub + way * 0.044, hub + way * 0.046], [0.038, 0.036, 0.032, 0.026], 10)
+		for b: float in [-0.046, 0.046]:
+			if look.banded:
+				box(kit, look.steel + "+", Transform3D(level, hub + way * 0.0165 + Vector3(0, b, 0)), Vector3(0.0365, 0.007, 0.001))
+			else:
+				tube(kit, look.steel + "+", [hub + way * 0.014 + Vector3(0, b, 0), hub + way * 0.026 + Vector3(0, b, 0)], [0.010, 0.010], 6)
+		bent(kit, key + "+", hub + way * 0.04, end, s * -0.056, 0.0235, 0.042, look.tee)
+		tube(kit, key + "-", [Vector3(0, y, 0) + way * inside, end - way * 0.012, end - Vector3(0, s * 0.056, 0)], [0.026, 0.026, 0.026], 4, way.cross(Vector3.UP))
+
+
+## A pipe that runs level from `from` to over `end` and turns there, `turn` metres up or down, in an elbow with a collar
+## at each end or in a square tee with a cap.
+static func bent(kit: Dictionary, key: String, from: Vector3, end: Vector3, turn: float, r: float, round_: float, tee: bool) -> void:
+	var way := ((end - from) * Vector3(1, 0, 1)).normalized()
+	var square := way.cross(Vector3.UP)
+	var down := Vector3(0, signf(turn), 0)
+	var fat := r * 1.28
+	if tee:
+		var level := Basis.looking_at(-way, Vector3.UP)
+		tube(kit, key, [from, end], [r, r], 10)
+		box(kit, key, Transform3D(level, end), Vector3(fat, fat * 1.12, fat))
+		tube(kit, key, [end - way * (fat + 0.022), end - way * fat * 0.9], [fat, fat], 10)
+		tube(kit, key, [end, end + Vector3(0, turn, 0)], [fat, fat], 10, square)
+		tube(kit, key, [end - down * fat, end - down * (fat + 0.008), end - down * (fat + 0.012)], [fat * 0.92, fat * 0.92, fat * 0.7], 10, square)
+		return
+	var pts := [end - way * (round_ + 0.020), end - way * (round_ + 0.004), end - way * round_]
+	var rs := [fat * 1.12, fat * 1.12, fat]
+	for i in range(1, 4):
+		var a := i * PI / 6.0
+		pts.append(end - way * round_ * (1.0 - sin(a)) + down * round_ * (1.0 - cos(a)))
+		rs.append(fat)
+	pts.append(end + Vector3(0, turn, 0))
+	rs.append(fat * 1.12)
+	tube(kit, key, [from, end - way * round_], [r, r], 10)
+	tube(kit, key, pts, rs, 10, square)
+
+
+## A steel band round a pole.
+static func band(kit: Dictionary, key: String, y: float, r: float) -> void:
+	var n := 18
+	for i in n:
+		var a := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / n) * (r + 0.006)
+		var b := Vector3.RIGHT.rotated(Vector3.UP, TAU * (i + 1) / n) * (r + 0.006)
+		Vehicles.quad(kit, key + "+", b + Vector3(0, y - 0.008, 0), a + Vector3(0, y - 0.008, 0), a + Vector3(0, y + 0.008, 0), b + Vector3(0, y + 0.008, 0), 1)
 
 
 # ---------------------------------------------------------------- supports

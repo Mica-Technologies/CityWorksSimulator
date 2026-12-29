@@ -25,7 +25,11 @@ for names in it. A new trade needs a line in `ROLES` there, a picture, and a row
 The game talks to the Discord program through its local connection: a named pipe on Windows, a socket on macOS and Linux.
 Godot opens both by itself (`FileAccess` and `StreamPeerUDS`), so there is no library to build, sign or license. All of it
 happens on a thread of its own (`game/scripts/core/discord_line.gd`). It looks for Discord every 30 seconds, and changes the
-text at most every 15 seconds. Without Discord, nothing happens and nothing is said.
+text at most every 15 seconds. Without Discord, nothing happens.
+
+Under the setting it says whether the game is connected, and each change goes in the log as a line that begins with
+`Discord:`. On Windows a read from a pipe cannot be cut short, so when somebody takes the call and never answers, the game
+leaves that thread behind after 12 seconds, tries the other pipes, and comes back to that one later.
 
 Tests and runs without a window never show up in Discord. `--discord-at=<where>` makes them talk to a stand-in,
 `tools/discord/fake.mjs`. `tools/smoke.mjs` does that with every build on its own system, and prints whether it got through.

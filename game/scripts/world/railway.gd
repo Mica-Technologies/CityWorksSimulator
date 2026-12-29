@@ -174,10 +174,10 @@ func send(i: int, kind := "", secs := 44.0, way := 0, made := 0) -> Dictionary:
 	head.add_child(beam)
 	t.beam = beam
 	t.horn = _player(head, Sounds.train_horn(), 900.0, 26.0)
-	t.engine = _player(head, Sounds.motor(), 320.0, 9.0)
-	t.engine.pitch_scale = 0.55
+	t.engine = _player(head, Motor.turning("m_truck_idle"), 320.0, 9.0)
+	t.engine.pitch_scale = 0.7
 	t.engine.play()
-	t.roll = _player(t.cars[t.cars.size() / 2][0], Sounds.rain(), 260.0, 9.0)
+	t.roll = _player(t.cars[t.cars.size() / 2][0], Sounds.rolling(), 260.0, 9.0)
 	t.roll.pitch_scale = 0.32
 	t.roll.play()
 	_rng.seed = after

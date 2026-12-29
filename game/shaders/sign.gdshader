@@ -61,27 +61,6 @@ void fragment() {
 	METALLIC = 0.6 * bare;
 }
 
-// How bright a lamp in the street can make it, and how bright the light it sends back to where that came from: a legend has
-// to be read however strong or near a lamp is, and red has to stay red. So each is held, and by day the sun has long filled
-// it all. There is no gloss, which would lay white over the colors.
-const float LAMPS = 0.26, SENT_BACK = 0.22;
-
-float most(vec3 c) {
-	return max(c.r, max(c.g, c.b));
-}
-
-void light() {
-	float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
-	vec3 got = LIGHT_COLOR * ATTENUATION / PI;
-	if (LIGHT_IS_DIRECTIONAL) {
-		DIFFUSE_LIGHT += got * d;
-	} else {
-		float w = most(got) * d, room = LAMPS - most(DIFFUSE_LIGHT);
-		if (w > 0.0001 && room > 0.0001) DIFFUSE_LIGHT += got * d / w * room * (1.0 - exp(-w / room));
-		// About three degrees between the lamp and the eye and half of it is gone. Two headlights come back beside the lamps
-		// of the street, whose color would hide that of the sign otherwise.
-		w = most(got) * 2.2 * (1.0 - bare) * exp(-560.0 * (1.0 - clamp(dot(VIEW, LIGHT), 0.0, 1.0))) * smoothstep(0.0, 0.05, d);
-		room = min(SENT_BACK, LAMPS + 2.0 * SENT_BACK - most(DIFFUSE_LIGHT));
-		if (w > 0.0001 && room > 0.0001) DIFFUSE_LIGHT += got / most(got) * room * (1.0 - exp(-w / room));
-	}
-}
+#define SENT_BACK (2.2 * (1.0 - bare))
+#define GLOSS 0.0
+#include "sheeting.gdshaderinc"

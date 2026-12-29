@@ -6,32 +6,33 @@ extends Props.Parts
 
 ## name: [colour, roughness, metal, shine (below zero: without power as well), what it is made of (see stock.gdshader)]
 const LOOKS := {
-	"cone": [Color(0.93, 0.27, 0.04), 0.55, 0.0, -0.10], "collar": [Color(0.93, 0.93, 0.90), 0.35, 0.0, -0.10],
-	"sheet_orange": [Color(0.95, 0.36, 0.04), 0.4, 0.0, -0.10], "sheet_yellow": [Color(0.97, 0.76, 0.05), 0.4, 0.0, -0.08],
-	"sheet_white": [Color(0.93, 0.94, 0.92), 0.4, 0.0, -0.06], "sheet_red": [Color(0.72, 0.05, 0.06), 0.4, 0.0, -0.08],
-	"sheet_green": [Color(0.0, 0.40, 0.24), 0.4, 0.0, -0.06], "sheet_blue": [Color(0.0, 0.25, 0.58), 0.4, 0.0, -0.06],
+	"cone": [Color(0.93, 0.27, 0.04), 0.55, 0.0, -0.10, 10.0], "collar": [Color(0.93, 0.93, 0.90), 0.35, 0.0, -0.10, 10.0],
+	"sheet_orange": [Color(0.95, 0.36, 0.04), 0.4, 0.0, -0.10, 10.0], "sheet_yellow": [Color(0.97, 0.76, 0.05), 0.4, 0.0, -0.08, 10.0],
+	"sheet_white": [Color(0.93, 0.94, 0.92), 0.4, 0.0, -0.06, 10.0], "sheet_red": [Color(0.72, 0.05, 0.06), 0.4, 0.0, -0.08, 10.0],
+	"sheet_green": [Color(0.0, 0.40, 0.24), 0.4, 0.0, -0.06, 10.0], "sheet_blue": [Color(0.0, 0.25, 0.58), 0.4, 0.0, -0.06, 10.0],
 	"ink": [Color(0.04, 0.04, 0.045), 0.55, 0.0],
 	"wood": [Color(0.70, 0.54, 0.35), 0.9, 0.0, 0.0, 1.0], "wood_grey": [Color(0.50, 0.46, 0.40), 0.95, 0.0, 0.0, 1.0],
 	"creosote": [Color(0.30, 0.215, 0.15), 0.93, 0.0, 0.0, 1.0], "ply": [Color(0.74, 0.60, 0.42), 0.8, 0.0, 0.0, 1.0],
-	"galv": [Color(0.62, 0.64, 0.65), 0.5, 0.45, 0.0, 4.0], "zinc": [Color(0.70, 0.72, 0.73), 0.42, 0.55, 0.0, 4.0],
+	"galv": [Color(0.62, 0.64, 0.65), 0.55, 0.5, 0.0, 4.0], "zinc": [Color(0.70, 0.72, 0.73), 0.42, 0.55, 0.0, 4.0],
 	"concrete": [Color(0.60, 0.59, 0.56), 0.95, 0.0, 0.0, 5.0], "precast": [Color(0.68, 0.67, 0.64), 0.95, 0.0, 0.0, 5.0],
 	"stone": [Color(0.50, 0.49, 0.47), 0.95, 0.0, 0.0, 6.0], "gravel": [Color(0.56, 0.50, 0.42), 0.95, 0.0, 0.0, 6.0],
 	"millings": [Color(0.20, 0.195, 0.19), 0.95, 0.0, 0.0, 6.0], "earth": [Color(0.32, 0.23, 0.15), 1.0, 0.0, 0.0, 6.0],
 	"sand": [Color(0.72, 0.60, 0.42), 1.0, 0.0, 0.0, 7.0], "salt": [Color(0.83, 0.84, 0.84), 0.85, 0.0, 0.0, 7.0],
-	"yard_yellow": [Color(0.86, 0.60, 0.07), 0.5, 0.1, 0.0, 8.0], "yard_orange": [Color(0.86, 0.32, 0.06), 0.5, 0.1, 0.0, 8.0],
-	"yard_blue": [Color(0.10, 0.24, 0.44), 0.5, 0.1, 0.0, 8.0], "yard_green": [Color(0.12, 0.30, 0.20), 0.5, 0.1, 0.0, 8.0],
-	"yard_red": [Color(0.48, 0.12, 0.09), 0.55, 0.1, 0.0, 8.0], "yard_grey": [Color(0.44, 0.46, 0.47), 0.5, 0.2, 0.0, 8.0],
-	"yard_white": [Color(0.80, 0.80, 0.77), 0.5, 0.0, 0.0, 8.0], "rusty": [Color(0.36, 0.23, 0.17), 0.85, 0.3, 0.0, 8.0],
-	"worn": [Color(0.70, 0.71, 0.71), 0.30, 0.85], "blade": [Color(0.40, 0.40, 0.41), 0.4, 0.7, 0.0, 8.0],
+	"fibre": [Color(0.86, 0.32, 0.06), 0.5, 0.0],
+	"yard_yellow": [Color(0.86, 0.60, 0.07), 0.6, 0.0, 0.0, 8.0], "yard_orange": [Color(0.86, 0.32, 0.06), 0.6, 0.0, 0.0, 8.0],
+	"yard_blue": [Color(0.10, 0.24, 0.44), 0.6, 0.0, 0.0, 8.0], "yard_green": [Color(0.12, 0.30, 0.20), 0.6, 0.0, 0.0, 8.0],
+	"yard_red": [Color(0.48, 0.12, 0.09), 0.6, 0.0, 0.0, 8.0], "yard_grey": [Color(0.44, 0.46, 0.47), 0.6, 0.0, 0.0, 8.0],
+	"yard_white": [Color(0.80, 0.80, 0.77), 0.6, 0.0, 0.0, 8.0], "rusty": [Color(0.36, 0.23, 0.17), 0.9, 0.0, 0.0, 8.0],
+	"worn": [Color(0.70, 0.71, 0.71), 0.30, 0.85], "blade": [Color(0.40, 0.40, 0.41), 0.5, 0.7, 0.0, 8.0],
 	"jacket": [Color(0.07, 0.07, 0.075), 0.6, 0.0], "copper": [Color(0.80, 0.46, 0.27), 0.3, 0.9],
 	"glaze": [Color(0.34, 0.12, 0.07), 0.12, 0.0], "glaze_grey": [Color(0.60, 0.62, 0.63), 0.15, 0.0],
-	"unit_green": [Color(0.17, 0.27, 0.20), 0.4, 0.15], "unit_grey": [Color(0.58, 0.60, 0.61), 0.38, 0.15],
-	"ductile": [Color(0.10, 0.10, 0.105), 0.55, 0.1], "pvc_blue": [Color(0.16, 0.36, 0.62), 0.35, 0.0],
-	"pvc_green": [Color(0.18, 0.45, 0.30), 0.35, 0.0], "pvc_white": [Color(0.86, 0.87, 0.87), 0.35, 0.0], "pvc_grey": [Color(0.48, 0.50, 0.52), 0.4, 0.0],
-	"hydrant": [Color(0.74, 0.08, 0.05), 0.35, 0.0], "bronze": [Color(0.62, 0.44, 0.22), 0.35, 0.8],
-	"tyre": [Color(0.09, 0.09, 0.092), 0.93, 0.0], "cab_glass": [Color(0.09, 0.115, 0.13), 0.05, 0.3],
+	"unit_green": [Color(0.17, 0.27, 0.20), 0.5, 0.0], "unit_grey": [Color(0.58, 0.60, 0.61), 0.5, 0.0],
+	"ductile": [Color(0.10, 0.10, 0.105), 0.6, 0.0], "pvc_blue": [Color(0.16, 0.36, 0.62), 0.42, 0.0],
+	"pvc_green": [Color(0.18, 0.45, 0.30), 0.42, 0.0], "pvc_white": [Color(0.86, 0.87, 0.87), 0.42, 0.0], "pvc_grey": [Color(0.48, 0.50, 0.52), 0.45, 0.0],
+	"hydrant": [Color(0.74, 0.08, 0.05), 0.45, 0.0], "bronze": [Color(0.62, 0.44, 0.22), 0.35, 0.8],
+	"tyre": [Color(0.09, 0.09, 0.092), 0.93, 0.0], "cab_glass": [Color(0.09, 0.115, 0.13), 0.05, 0.0],
 	"dark": [Color(0.13, 0.13, 0.14), 0.6, 0.0], "charcoal": [Color(0.20, 0.205, 0.22), 0.55, 0.0],
-	"body_alu": [Color(0.72, 0.73, 0.73), 0.42, 0.5], "inner": [Color(0.80, 0.81, 0.81), 0.55, 0.1], "ivory": [Color(0.90, 0.87, 0.77), 0.6, 0.0],
+	"body_alu": [Color(0.72, 0.73, 0.73), 0.45, 0.7], "inner": [Color(0.80, 0.81, 0.81), 0.55, 0.0], "ivory": [Color(0.90, 0.87, 0.77), 0.6, 0.0],
 	"pcb": [Color(0.08, 0.36, 0.18), 0.4, 0.0], "strip": [Color(0.12, 0.12, 0.125), 0.5, 0.0],
 	"hose_yellow": [Color(0.88, 0.70, 0.16), 0.9, 0.0, 0.0, 9.0], "hose_white": [Color(0.84, 0.81, 0.72), 0.9, 0.0, 0.0, 9.0], "hose_red": [Color(0.62, 0.10, 0.07), 0.9, 0.0, 0.0, 9.0],
 	"cloth": [Color(0.17, 0.18, 0.21), 1.0, 0.0, 0.0, 9.0], "tarp": [Color(0.12, 0.30, 0.55), 0.55, 0.0],
@@ -41,7 +42,7 @@ const LOOKS := {
 	"led_green": [Color(0.15, 1.0, 0.35), 0.3, 0.0, 2.6], "led_red": [Color(1.0, 0.12, 0.08), 0.3, 0.0, 2.6], "led_amber": [Color(1.0, 0.62, 0.10), 0.3, 0.0, 2.6],
 	"blink_green": [Color(0.15, 1.0, 0.35), 0.3, 0.0, 2.6, 21.0], "blink_amber": [Color(1.0, 0.62, 0.10), 0.3, 0.0, 2.6, 21.0],
 	"lcd": [Color(0.45, 0.72, 0.36), 0.3, 0.0, 0.9], "scope": [Color(0.12, 0.55, 0.62), 0.2, 0.0, 0.9],
-	"glass": [Color(0.55, 0.60, 0.61), 0.05, 0.1], "mirror": [Color(0.80, 0.84, 0.85), 0.05, 1.0], "flame": [Color(1.0, 0.6, 0.2), 0.5, 0.0],
+	"glass": [Color(0.55, 0.60, 0.61), 0.05, 0.0], "mirror": [Color(0.80, 0.84, 0.85), 0.05, 1.0], "flame": [Color(1.0, 0.6, 0.2), 0.5, 0.0],
 	"oak": [Color(0.60, 0.44, 0.28), 0.5, 0.0, 0.0, 1.0], "walnut": [Color(0.42, 0.28, 0.18), 0.42, 0.0, 0.0, 1.0],
 	"pallet": [Color(0.66, 0.53, 0.36), 0.9, 0.0, 0.0, 1.0],
 	"v:head": [Color(0.80, 0.82, 0.84), 0.12, 0.3], "v:tail": [Color(0.45, 0.03, 0.03), 0.2, 0.0],
@@ -77,6 +78,10 @@ static func look(name: String) -> Array:
 		f = Equipment.FINISHES[name]
 	elif name.begins_with("hw:"):
 		f = _of(Hardware.mat(name.substr(3)))
+	elif name.begins_with("v:wheel"):
+		f = Vehicles.WHEEL[int(name.substr(7))]
+	elif name == "v:glass":
+		f = Vehicles.PANE
 	elif name.begins_with("v:"):
 		f = _of(Vehicles.mat(name.substr(2)))
 	else:
@@ -296,9 +301,11 @@ func add_arrays(a: Array, l: Array, by := Transform3D.IDENTITY) -> void:
 ## Takes in what the signal hardware kit has made.
 func take(kit: Dictionary, prefix := "hw:") -> void:
 	for key: String in kit:
+		if key.ends_with("-"):
+			continue          # the simple version of parts that are here in full
 		var st: SurfaceTool = kit[key]
 		st.generate_normals()
-		add_arrays(st.commit_to_arrays(), look(prefix + key))
+		add_arrays(st.commit_to_arrays(), look(prefix + key.trim_suffix("+")))
 
 
 ## Takes in a vehicle, painted.
@@ -313,7 +320,45 @@ func vehicle(kind: String, paint := Color(0.86, 0.86, 0.84)) -> void:
 			for i in index.size():
 				c[from + i] = Color(own[index[i]].linear_to_srgb(), 1.0)
 			continue
+		if q[0] == "wheel":
+			_wheels(q[1])
+			continue
 		add_arrays(q[1], [paint, Vector2(0.28, 0.2), Vector2.ZERO] if q[0] == "paint" else look("v:" + str(q[0])))
+
+
+## The wheels of one, which the game's own shader would paint: each part in its color, and spokes on a face that has them.
+func _wheels(a: Array) -> void:
+	var pts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var off: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var code: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var of := {}                     # what it is made of -> its corners
+	var hubs := {}                   # the middle of a face -> its radius
+	for i: int in a[Mesh.ARRAY_INDEX]:
+		var n := int(fmod(code[i].y, Vehicles.STEERS))
+		if n > 7:
+			var hub := (pts[i] - Vector3(code[i].x, off[i].x, off[i].y)).snappedf(0.001)
+			hubs[hub] = [fmod(code[i].y, 1.0), maxf(absf(code[i].x), hubs[hub][1] if hubs.has(hub) else 0.0)]
+			n = 3
+		if not of.has(n):
+			of[n] = PackedInt32Array()
+		(of[n] as PackedInt32Array).append(i)
+	for n: int in of:
+		var part := a.duplicate()
+		part[Mesh.ARRAY_INDEX] = of[n]
+		add_arrays(part, look("v:wheel%d" % n))
+	for at_: Vector3 in hubs:
+		var r: float = hubs[at_][0]
+		var s := signf(at_.x)
+		var x: float = at_.x + s * (float(hubs[at_][1]) + 0.004)
+		for k in 5:
+			var t := TAU * k / 5.0
+			var u := Vector3(0, sin(t), cos(t)) * r
+			var w := Vector3(0, cos(t), -sin(t)) * r
+			var mid := Vector3(x, at_.y, at_.z)
+			var c := [mid + u * 0.05 - w * 0.10, mid + u * 0.05 + w * 0.10, mid + u * 0.64 + w * 0.07, mid + u * 0.64 - w * 0.07]
+			var out := Vector3(s, 0, 0)
+			face("v:wheel1", c[0], c[1], c[2], out, out, out)
+			face("v:wheel1", c[0], c[2], c[3], out, out, out)
 
 
 ## Puts another kit's shapes here.

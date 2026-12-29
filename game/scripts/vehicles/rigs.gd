@@ -67,6 +67,7 @@ static func _cab(kit: Dictionary, f: float) -> void:
 	_b(kit, RED, v3(-W, 1.55, f + 0.03), v3(W, 2.74, back), 0.20, 0.0, 0.04)
 	_b(kit, "white", v3(-W + 0.05, 2.74, f + 0.24), v3(W - 0.05, 2.90, back), 0.10, 0.0, 0.06)
 	_b(kit, "white", v3(-W + 0.09, 2.88, f + 0.80), v3(W - 0.09, 3.11, back - 0.02), 0.14, 0.04, 0.08)
+	kit[Vehicles.ROOM] = Vector4(f + 1.36, f + 3.06, 2.26, 1.12)
 	var slope := func(y: float) -> float: return f + 0.03 + 0.20 * (y - 1.55) / 1.19 - 0.006
 	for s: float in [-1.0, 1.0]:
 		# Half of the windshield, and its wiper.
@@ -132,6 +133,7 @@ static func _cab(kit: Dictionary, f: float) -> void:
 		var x := -1.04 + i * 0.42
 		_soft(kit, "white" if i == 2 else "tail", v3(x + 0.015, 3.14, f + 1.04), v3(x + 0.385, 3.28, f + 1.36), 0.05, 0.03)
 	_b(kit, "trim", v3(-0.5, 2.62, f + 0.20), v3(0.5, 2.72, f + 0.23))
+	kit.erase(Vehicles.ROOM)
 
 
 static func engine(kit: Dictionary) -> void:
