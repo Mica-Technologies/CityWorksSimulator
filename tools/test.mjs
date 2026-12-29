@@ -74,7 +74,7 @@ const listed = (f, start) => {
 const some = (names, what) => { if (!names.length) throw new Error(`tools/test.mjs no longer finds ${what}`); return names; };
 const groups = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
 const jobs = [];
-for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['-s', 'res://scripts/tests/engine_test.gd', '--', p]]);
+for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['res://scenes/engine_test.tscn', '--', '--test', p]]);
 jobs.push(['trash', ['res://scenes/trash_test.tscn', '--', '--test']]);
 jobs.push(['round', ['res://scenes/round_test.tscn', '--', '--test']]);
 jobs.push(['bus', ['res://scenes/bus_test.tscn', '--', '--test']]);

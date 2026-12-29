@@ -23,6 +23,11 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Real sounds:** engines, air brakes, skids, crashes, breaking glass, footsteps, vehicle doors, the saw, the leaf blower, the
+  trash compactor, water, thunder and rain are real recordings now. Cab doors shut with a thump when you get in or out. The
+  people who recorded them are named under Credits
+- **Ground:** grass, gravel and sand near you have real bumps and hollows instead of looking painted on. Settings > Graphics > Ground
+  depth turns it off or makes it finer
 - **Starting the game:** a loading screen comes up almost at once, with a bar that moves and a line about what is happening. The window
   answers while the game loads, and the game leaves part of your processor free for everything else you have open
 - The main menu draws at most 60 frames per second, and far fewer while you're in another window, so it keeps your computer cooler
@@ -56,13 +61,21 @@ What has landed since the fourth pre-release.
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
 - Fog is weather now. It rolls in at night, is thickest before sunrise and burns off by the middle of the morning, and drivers turn their headlights on in it. Merrimack has it often, Mesa Quieta hardly ever, and free roam lets you ask for it. "Halos in fog" in the settings makes signals and street lamps glow through it.
 - Signal arrows have the shape of real ones, with an open head and a shaft that stops short of it. Up close, a lens shows its LEDs in rings, the fine pattern of its cover, or the glass of an old bulb.
+- Signal heads are no longer plain boxes from behind. Older ones bulge like a ball behind each light or have grooves down the
+  back, and newer ones have slanted sides. Some yellow signals have black doors, and
+  every head hangs from its arm or pole on proper brackets and pipes.
 - Crosswalk signals have a deep rounded housing with a black door, latches and bolts, and hang the way real ones do: between
   two pipes on the left or the right of the pole, in front of it, clamped to its side, or on top of a short post. Each
   intersection has its own way.
+- Signals show their age. Each intersection has its own color, yellow, black or gray, on its traffic and crosswalk signals
+  alike. New ones are clean, older ones have faded and streaky paint, and on the oldest it comes off along the edges. Here
+  and there a newer signal has taken the place of an old one.
 - When the power fails, everything on that line goes dark. Signals run on their batteries if they have them and then go out, and so do the lamps on signal poles, at gas stations and at depots. Before, only a storm did that.
 
 ### Fixed
 
+- In Mesa Quieta, many of the signals on the side of a mast were dark to drivers because two of them stood in the same spot,
+  back to back. Now they hang clear of each other, and every light can be seen.
 - On Windows, the game could wait for ever for a Discord that did not answer, and your status never showed. Now it tries again, and Settings, Game says whether it is connected.
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait
   through a whole green for a gap to turn

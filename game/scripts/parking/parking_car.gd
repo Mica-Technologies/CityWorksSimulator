@@ -66,7 +66,7 @@ func _ready() -> void:
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
 	_beacon.visible = false
 	add_child(_beacon)
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "car")
 	_engine.unit_size = 3.0
 	_engine.max_distance = 45.0
 	add_child(_engine)

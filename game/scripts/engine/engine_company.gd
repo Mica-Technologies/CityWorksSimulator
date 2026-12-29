@@ -1321,8 +1321,7 @@ func _burn_car() -> void:
 	_glow.position = Vector3(0, 1.8, -1.0)
 	wreck.add_child(_glow)
 	_burn = AudioStreamPlayer3D.new()
-	_burn.stream = Sounds.hose()
-	_burn.pitch_scale = 0.35
+	_burn.stream = TrashSounds.fire()
 	_burn.unit_size = 6.0
 	wreck.add_child(_burn)
 	_burn.play()

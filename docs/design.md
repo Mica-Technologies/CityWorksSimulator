@@ -93,6 +93,19 @@ street lamps through `softened` in `soft_sun.gdshaderinc`, or they bloom. A cabi
 mirrors the sky softly in upright streaks on every setting) or painted, as `Cabinet3D.skin_of` says.
 `tools/signal_views.json` has the pictures for all of it.
 
+**Signal heads.** `Housings` says what the hardware of a signal looks like, from its number and the map alone, so nothing is
+saved. `years` is its age, within what goes with its lamps (`SignalSite.generation`); `paint` its color, one for all its
+housings; and `casing` how the backs are cast, "round" (a ball behind each section), "grooved" or "faceted", and whether
+its doors or visors have another paint than the body. `state` is one head's own wear: "new", "faded", "chalky", "chipped" or
+"flaking", with about one head in forty changed since. `look` puts it all together for `Hardware.head`, and can be asked for
+the same head as it was "new" or with something broken ("visor", "door", "crack", "tilt"). `Hardware._case` draws the backs, none
+deeper than 155 mm: the pipe that holds a head before its arm (`Hardware.hanger`) stands right behind it. Two heads
+on the same side of a pole that look opposite ways are held apart by `HeadMounts.beside`, and `looks_test` follows the sight
+lines from every lane to every face, so that none is behind another head. A piece of the
+shop asks for one in its seventh word: `head:ball3:black:none:cut::grooved`. Dull and flaking
+paint is in `paint_wear.gdshaderinc`, by the color of the corners, for the three shaders of housings. What is drawn while
+a kit has `Hardware.COAT` is that old. Paint goes from edges, seams and tops first and stays on the faces.
+
 **Pedestrian heads.** `HeadMounts` says what each hangs on: left or right of its pole between two pipes, before it, in a
 clamp along its side, or on top of a pedestal. All the heads of a signal hang alike, by its number; where one would be in
 the way of another head or its pipes it takes the nearest place that is free. On the hardware of the Southwest none hangs to

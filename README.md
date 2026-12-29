@@ -286,6 +286,9 @@ Made by [mica-alex](https://github.com/mica-alex), with device models by
 Semi Condensed, Atkinson Hyperlegible Next and B612 Mono, each under the SIL Open Font License: the texts are
 in `game/fonts`.
 
+Some sounds are recordings in the public domain (CC0). [game/data/recordings.json](game/data/recordings.json) and the
+Credits page in the game name everybody who made them.
+
 ## Licence
 
 Copyright (C) 2026 Mica Technologies. Free software under the GNU General Public License, version 3: see

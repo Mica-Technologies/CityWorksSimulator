@@ -113,7 +113,7 @@ func _ready() -> void:
 	_spotter.position = Vector3(DOORS[1] - 4.25, 0.0, FRONT + 1.6)
 	_spotter.rotation.y = PI
 	add_child(_spotter)
-	_hum.stream = Sounds.motor()
+	_hum.stream = Motor.turning("m_truck_idle")
 	_hum.unit_size = 4.0
 	_hum.max_distance = 60.0
 	_loader.add_child(_hum)
