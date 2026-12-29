@@ -56,8 +56,8 @@ void fragment() {
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(d.x, 0.0, d.y, 0.0)).xyz);
 	} else if (k == 8) {
 		// Paint that has been out in the weather: rust at the scratches.
-		float r = smoothstep(0.60, 0.74, n.r) * smoothstep(0.45, 0.62, around(at * 3.0).g);
-		col = mix(col, vec3(0.13, 0.050, 0.022), r * 0.85);
+		float r = smoothstep(0.62, 0.86, n.r) * smoothstep(0.46, 0.74, around(at * 3.0).g);
+		col = mix(col, vec3(0.085, 0.038, 0.020), r * 0.8);
 		rough = mix(rough, 0.95, r);
 	} else if (k == 9) {
 		// Woven: hose, webbing, canvas.
@@ -65,6 +65,8 @@ void fragment() {
 		col *= 1.0 - 0.25 * close * step(0.25, max(w.x, max(w.y, w.z)) - 0.1);
 	}
 	float glow = made.z;
+	// Fluorescent plastic and sheeting are brighter than white by day. After dark there is nothing for them to turn into light.
+	if (k == 10) glow *= 1.0 - night;
 	float on = glow < 0.0 ? 1.0 : live;
 	if (k == 21) on *= step(0.35, fract(TIME * (0.6 + 2.2 * hash(floor(at.xz * 60.0))) + hash(floor(at.xy * 90.0))));
 	ALBEDO = col;

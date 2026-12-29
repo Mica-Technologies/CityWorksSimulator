@@ -1,9 +1,9 @@
 // The power company's hardware: poles and what hangs on them, street lights, cabinets and the substation.
 // Each is modelled about its foot with its front to -Z, like the rest in prefabs.mjs. The head of a street
 // light is a piece of its own, about the end of its arm, so that the game can change one for another.
-import { Kit } from './mesh.mjs';
+import { Kit, made, STEEL, WOOD_UP, WOOD_LYING } from './mesh.mjs';
 
-const WOOD = [0.235, 0.185, 0.14], GALV = [0.56, 0.58, 0.59], BLACK = [0.022, 0.022, 0.024], CONC = [0.5, 0.49, 0.47];
+const WOOD = made([0.235, 0.185, 0.14], WOOD_UP), ARM = made(WOOD, WOOD_LYING), GALV = made([0.56, 0.58, 0.59], STEEL), BLACK = [0.022, 0.022, 0.024], CONC = [0.5, 0.49, 0.47];
 const GREY = [0.46, 0.48, 0.49], PALE = [0.58, 0.60, 0.61], PORC = [0.30, 0.19, 0.14], GLAZE = [0.52, 0.55, 0.58], GREEN = [0.085, 0.16, 0.105], COPPER = [0.45, 0.24, 0.12], CABLE = [0.03, 0.03, 0.032];
 const YELLOW = [0.75, 0.55, 0.05], RED = [0.55, 0.05, 0.04];
 
@@ -27,7 +27,7 @@ function cutout(k, x, y, z) {
 function pole(k, three) {
 	k.tube([[0, -1, 0], [0, three ? 11.6 : 11.75, 0]], [0.165, 0.11], WOOD, 0.95, 8);
 	if (three) {
-		b(k, -1.2, 10.75, -0.13, 1.2, 10.87, -0.02, WOOD, 0.95);
+		b(k, -1.2, 10.75, -0.13, 1.2, 10.87, -0.02, ARM, 0.95);
 		for (const s of [-1, 1]) k.tube([[s * 0.7, 10.76, -0.12], [0, 10.15, -0.12]], 0.018, GALV, 0.5, 4);
 		for (const x of [-1.1, -0.45, 1.1]) { k.tube([[x, 10.87, -0.075], [x, 10.95, -0.075]], 0.012, GALV, 0.4, 5); sheds(k, x, 10.93, 11.04, -0.075, 0.065, 2); }
 	} else { k.tube([[0, 11.5, -0.13], [0, 11.86, -0.13]], 0.012, GALV, 0.4, 5); sheds(k, 0, 11.82, 11.96, -0.13, 0.07, 2); }

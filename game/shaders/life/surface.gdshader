@@ -2,13 +2,14 @@ shader_type spatial;
 // World-space procedural surfaces for the buildings, so walls and floors need no UVs:
 // 0 plain paint, 1 floor tile, 2 acoustic ceiling tile, 3 carpet, 4 brick, 5 concrete,
 // 6 wood planks, 7 asphalt, 8 grass, 9 joinery (fine grain that moves with the object),
-// 10 plaster on an outside wall, darker at its foot.
+// 10 plaster on an outside wall, darker at its foot, 11 painted concrete block, 12 vinyl tile with its flecks.
 
 uniform int pattern = 0;
 uniform vec3 base_color : source_color = vec3(0.85);
 uniform vec3 alt_color : source_color = vec3(0.6);
 uniform float tile_size = 0.6;
 uniform float base_roughness = 0.8;
+uniform float base_metallic = 0.0;
 // Rain on the ground: darker, with a sheen that gathers in the low spots.
 uniform float wet = 0.0;
 // The site's corner: the patterns start there.
@@ -136,6 +137,28 @@ void fragment() {
 		// Uneven where the trowel went, sandy from close by, and dusty where rain splashes it.
 		col *= 0.93 + 0.12 * fbm(uv * vec2(0.55, 0.9)) + (noise(uv * 90.0) - 0.5) * 0.10 * fine;
 		col = mix(col, vec3(0.42, 0.33, 0.23), 0.35 * (1.0 - smoothstep(0.0, 0.45 + 0.25 * noise(uv * 2.0), world_pos.y)));
+	} else if (pattern == 11) {
+		// Blocks two to one, each course half a block along from the last. The paint fills the pores and rounds the joints.
+		vec2 t = uv / vec2(0.40, 0.20);
+		t.x += 0.5 * mod(floor(t.y), 2.0);
+		vec2 px = max(fwidth(uv), vec2(0.0001));
+		vec2 d = (0.5 - abs(fract(t) - 0.5)) * vec2(0.40, 0.20);
+		vec2 g = clamp((vec2(0.005) - d) / px + 0.5, 0.0, 1.0) * min(vec2(1.0), 0.010 / px);
+		float fine = clamp(0.004 / max(px.x, px.y), 0.0, 1.0);
+		col *= (0.96 + 0.05 * hash(floor(t))) * (1.0 - 0.10 * fine * step(0.70, noise(uv * 170.0)));
+		col = mix(col, alt_color, max(g.x, g.y));
+	} else if (pattern == 12) {
+		// Its streaks lie one way in one tile and across it in the next, as they are laid.
+		vec2 t = uv / tile_size;
+		vec2 px = max(fwidth(uv), vec2(0.0001));
+		float m = joints_px(t, 0.0015 / tile_size, px / tile_size);
+		vec2 s = mod(floor(t.x) + floor(t.y), 2.0) < 0.5 ? uv : uv.yx;
+		float fine = clamp(0.006 / max(px.x, px.y), 0.0, 1.0);
+		float fleck = noise(s * vec2(38.0, 150.0)) - 0.5;
+		col = base_color * (0.97 + 0.05 * hash(floor(t)));
+		col = mix(alt_color, col * (1.0 + 0.22 * fleck * fine), m);
+		// Wax, worn dull where people walk.
+		rough = mix(0.9, base_roughness + 0.16 * (noise(uv * 1.3) - 0.4), m);
 	}
 	if (wet > 0.0) {
 		float pool = smoothstep(0.45, 0.6, fbm(uv * 0.35));
@@ -144,4 +167,5 @@ void fragment() {
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;
+	METALLIC = base_metallic;
 }

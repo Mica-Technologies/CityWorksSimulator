@@ -39,11 +39,9 @@ static func setup() -> void:
 	_m.leaf.set_shader_parameter("leaf_tex", _leaves(false))
 	_m.leaf.set_shader_parameter("pine_tex", _leaves(true))
 	_m.wire = _shader("wire")
-	var s := StandardMaterial3D.new()
-	s.albedo_texture = _stop_sign()
-	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	s.roughness = 0.45
-	_m.sign = s
+	_m.sign = _shader("sign")
+	_m.sign.set_shader_parameter("pictured", true)
+	_m.sign.set_shader_parameter("face", _stop_sign())
 	# Its picture comes with the map: see parking_signs.
 	var p := StandardMaterial3D.new()
 	p.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
