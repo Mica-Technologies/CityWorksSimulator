@@ -73,7 +73,9 @@ func call_() -> void:
 		await _trades()
 	if a.get("only") == "swing":
 		out.swing = await _swing()
-	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back", "trades", "swing"] else []:
+	if a.get("only") == "flashers":
+		out.flashers = await _flashers()
+	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back", "trades", "swing", "flashers"] else []:
 		t.ok(views.has(s) or has_method("_" + s), "there is a scene called " + s)
 		if not views.has(s) and not has_method("_" + s):
 			continue
@@ -821,6 +823,48 @@ func _visit() -> Array:
 
 ## What the pictures the renderer keeps for itself take, by turning one thing off at a time. Those are most of what a
 ## high preset holds: the frame in several layers, the shadows, the light that is thrown back.
+## What the flashers over STOP signs cost, before the one that has the most to draw: they are taken away and brought back in turn.
+func _flashers() -> Dictionary:
+	var all: Beacons = game.main.beacons
+	_set_time(14.0, SkyDome.CLOUDY)
+	var most: Beacon = all.list[0]
+	for b in all.list:
+		if b.d.hangers.size() * 100 + b.lamps.size() > most.d.hangers.size() * 100 + most.lamps.size():
+			most = b
+	var ap: Dictionary = most.d.approaches[0]
+	var h := Vector3(ap.heading[0], 0, ap.heading[1])
+	_stand(Vector3(ap.stop[0], ap.stop[1], ap.stop[2]) - h * 4.0, atan2(-h.x, -h.z), 0.25)
+	await _loaded()
+	await _wait(WARM)
+	for n: Node in [game, game.main.traffic, game.peds, game.signals, game.main.premises]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	var sums := {true: [], false: []}
+	var r := {"at": most.d.name, "drawn": all.views.size()}
+	for i in 16:
+		var there := i % 2 == 0
+		all.visible = there
+		all.process_mode = Node.PROCESS_MODE_INHERIT if there else Node.PROCESS_MODE_DISABLED
+		await _wait(0.6)
+		var one := [0.0, 0.0, 0.0, 0.0, 0.0]
+		for k in 150:
+			await t.get_tree().process_frame
+			var now := [RenderingServer.viewport_get_measured_render_time_gpu(_vp), RenderingServer.viewport_get_measured_render_time_cpu(_vp), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)]
+			for q in 5:
+				one[q] += now[q] / 150.0
+		if i > 1:
+			sums[there].append(one)
+	for there: bool in sums:
+		for k in 5:
+			var list: Array = sums[there].map(func(q: Array) -> float: return q[k])
+			list.sort()
+			r["%s_%s" % [["gpu_ms", "cpu_ms", "script_ms", "draws", "tris"][k], "with" if there else "without"]] = list[list.size() / 2]
+	all.visible = true
+	all.process_mode = Node.PROCESS_MODE_INHERIT
+	print("FLASHERS ", r)
+	return r
+
+
 ## What it costs that signals on wires swing. At the one with the most heads and in a street where all stands still, the
 ## signals are put up in turn as they are and as if there were no wind.
 func _swing() -> Dictionary:

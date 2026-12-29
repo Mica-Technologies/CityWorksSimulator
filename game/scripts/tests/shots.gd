@@ -262,8 +262,15 @@ func _ready() -> void:
 			var st: Dictionary = s.state.duplicate(true)
 			if st.has("turned"):
 				st.turned = {0: float(st.turned)}
+			for k: String in ["lamps", "leds"]:
+				if st.has(k):
+					var by := {}
+					for n: String in st[k]:
+						by[int(n)] = st[k][n]
+					st[k] = by
 			main.beacons.views[b.id].complete()
 			main.beacons.put(b, st)
+			print("flasher ", b.d.name, ": ", range(b.lamps.size()).map(func(q: int) -> String: return LampKind.NAMES[b.kind(q)]))
 			await get_tree().create_timer(1.0).timeout
 			if s.has("inside"):
 				# Before its box, so many metres off, and to the side.

@@ -222,8 +222,9 @@ a dead flasher shows only in flash. A flash transfer relay carries two channels:
 both at once (RED FAIL on a pair), burned on its flash side the pair is dark only in flash, and pulled out it does both.
 
 **Trouble with a flasher over STOP signs** (`flasher_jobs.gd`). A technician can be sent to a `Beacon` as to a signal: `site` of a job in
-`Jobs` is either. `Beacon.state` holds what is not as it was hung and nothing else: the flasher unit, hangers that have been turned and
-the open door. Only `Beacons.put` and `change` write it, everybody in the city shares it as the table `signal.flashers`, and it is
+`Jobs` is either. `Beacon.state` holds what is not as it was hung and nothing else: the flasher unit, hangers that have been turned,
+lamps that failed (`dead`, `part`, `out`), those changed for LEDs, and the open door. What a lamp is and how its LEDs go is `LampKind`'s, as at a signal.
+On a wire each hanger swings by `Wind.swing`; under an arm none does. Only `Beacons.put` and `change` write it, everybody in the city shares it as the table `signal.flashers`, and it is
 saved with what else a technician left changed. A circuit can be dead or stuck on. Traffic never looks at any of it: the STOP signs decide.
 
 **A tired supply** (`supply.bad.tired`) sags while the signal runs and recovers in flash. The monitor trips under 20 V and lets
