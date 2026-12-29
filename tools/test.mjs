@@ -162,6 +162,7 @@ jobs.push(['bike-flow', ['res://scenes/bike_flow_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
 jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
+jobs.push(['police-track', ['res://scenes/police_test.tscn', '--', '--test', '--track=300']]);
 jobs.push(['sounds', ['res://scenes/sounds_test.tscn', '--', '--test']]);
 jobs.push(['sirens', ['res://scenes/siren_test.tscn', '--', '--test']]);
 jobs.push(['skids', ['res://scenes/skid_test.tscn', '--', '--test']]);
