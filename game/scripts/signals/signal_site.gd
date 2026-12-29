@@ -121,6 +121,7 @@ func program() -> void:
 			p.ped_use[q] = true
 			p.walk[q] = float(ph.walk)
 			p.ped_clear[q] = float(ph.fdw)
+		p.adv_walk[q] = float(ph.get("lead", 0.0))
 	for c: Dictionary in d.crosswalks:
 		var q := int(c.phase)
 		p.crossing_ft[q] = maxf(p.crossing_ft[q], c.len / FT)
@@ -276,7 +277,7 @@ static func needs(p: Dictionary) -> Array:
 	for q in range(1, 9):
 		if p.in_use[q]:
 			var ped: float = p.walk[q] + p.ped_clear[q] if p.ped_use[q] else 0.0
-			sp[q] = ceilf(maxf(maxf(p.min_green[q], p.bike_min[q]), ped) + p.yellow[q] + p.red[q] + 1.0)
+			sp[q] = ceilf(maxf(maxf(p.min_green[q], p.bike_min[q]) + p.adv_walk[q], ped) + p.yellow[q] + p.red[q] + 1.0)
 			need[Controller.RING[q]][Controller.GROUP[q]] += sp[q]
 	return [sp, maxf(need[0][0], need[1][0]), maxf(need[0][1], need[1][1])]
 
@@ -419,10 +420,12 @@ func refit(st: Dictionary) -> void:
 		return
 	# What follows from the lights themselves is as the new timing sheet has it, and so are the plans nobody has changed.
 	var sheet := SignalSite.new(d, 0.0).ctl.prog
+	var before := sheet.duplicate()
+	before.adv_walk = p.adv_walk
 	p.fya = sheet.fya
 	p.no_backup = sheet.no_backup
 	for i in mini(p.patterns.size(), sheet.patterns.size()):
-		var plain := lay_out(sheet, sheet.patterns[i].cycle, _main_of(sheet, sheet.patterns[i].cycle))
+		var plain := lay_out(before, sheet.patterns[i].cycle, _main_of(before, sheet.patterns[i].cycle))
 		if p.patterns[i].get("splits", []) == plain:
 			p.patterns[i] = sheet.patterns[i]
 

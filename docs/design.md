@@ -84,7 +84,9 @@ does. Traffic writes what is really there to `seen`, and only `Sensors.filter()`
 **A head start for the walk.** `ADV WALK` on the pedestrian page is a leading pedestrian interval: the walk comes on and the
 cars beside it keep their red for that long (`Controller.lead_t`). None of the green is used up meanwhile, the time a plan has
 to leave for the phase grows with it, and an engine or a train ends it at once. MUTCD, 11th edition, section 4I.06, has at
-least 3 seconds for one. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
+least 3 seconds for one. Where both ways of a street have one they wait for each other (`_paired`), or those who come the other
+way would turn left into the walk. Some newer signals come with it set, by the map (docs/maps.md, "Walks ahead of the green").
+A save keeps the value it was made with. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
 reached the stop line. It holds a green and never calls for one, as NTCIP 1202 has it.
 
 **How a signal looks.** The tone mapper turns a light paler the brighter it is, so a lamp's colour depends on its energy: at

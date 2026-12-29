@@ -11,6 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildNetwork, designSignal, width, centre, strip, rightLane, pocket } from './network.mjs';
 import { chooseLefts } from './lefts.mjs';
+import { planLeads, postSigns } from './leads.mjs';
+import { check as checkSignal, checkLead } from './mutcd.mjs';
 import * as bikes from './bikes.mjs';
 import { drawLoops } from './loops.mjs';
 import { findYards, buildGrid, YARD } from './grid.mjs';
@@ -1468,6 +1470,16 @@ const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.font(
 	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
 log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
+{
+	// The last things to go up: what people need who walk before the green.
+	const leads = planLeads(signals, net, premises.filter((p) => /school|hospital/.test(p.plan)).map((p) => [p.origin[0], p.origin[2]]), { ground: roadY, taken: stands, keep: parkCtx.keep });
+	const [n, none] = postSigns(leads, { net, width, roadY, KERB, put, label: (p, y, f, t) => chunkAt(p).labels.push({ k: 'bike', t, p: [p[0], y, p[1]].map(r2), f: f.map(r3) }), taken: stands, keep: parkCtx.keep });
+	if (none.length) throw new Error(`no room for NO TURN ON RED: ${none.join('; ')}`);
+	const found = leads.flatMap(([s]) => { const legs = net.nodes[s.node].legs; return [...checkSignal({ ...s, legs }, net.pack), ...checkLead(s, legs)]; }), bad = found.filter((f) => f.level === 'must');
+	log(`walks ahead of the green: ${leads.length} of ${signals.length} signals, ${n} signs against turns on red; MUTCD ${JSON.stringify(found.map((f) => `${f.level} ${f.rule}`))}`);
+	for (const f of process.argv.includes('--all') ? found : bad) console.log('   ', f.level, f.rule, f.text);
+	if (bad.length) process.exit(2);
+}
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
 	const on = pavement(net, medians.islands);

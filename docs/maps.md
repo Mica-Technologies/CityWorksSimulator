@@ -549,6 +549,16 @@ a street get the same kind. `node tools/world/build.mjs <id> --check --lefts` li
 `map` part of the engine tests holds the first map to 45 to 55 in a hundred. How long the queues get is told by
 `res://scenes/queue_bench.tscn`; how to run it is written at the top of its script.
 
+## Walks ahead of the green
+
+`tools/world/leads.mjs` gives some of the newer signals a leading pedestrian interval, and it does so by itself in every map:
+those near a school or a hospital first, then most of downtown, then some in the other districts where people walk. Signals
+on span wire, with an old cabinet or with a five-light left never have one. It is 3 to 7 seconds by the length of the
+crosswalk, the same for both ways of a street, and the map says so with `lead` on the phase. The buttons there speak, on posts
+of their own where the ones in place are too close together, and NO TURN ON RED goes up for the cars that would turn right into
+the walk. `checkLead` in `mutcd.mjs` stops the build when one of these is missing. It all comes after everything else that
+stands on the sidewalk, so nothing gets another number for it.
+
 ## Signal hardware by region
 
 `equipment: 'southwest'` in a map's settings gives it the hardware usual in California and Nevada. Without it a map has the first

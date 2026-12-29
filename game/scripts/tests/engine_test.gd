@@ -655,6 +655,103 @@ func _every_cycle(s: SignalSite) -> void:
 			check(worst[p] < c.cycle * 2.2, "%s: phase %d waits %.0f s of a %.0f s cycle while it gets back into step" % [s.d.name, p, worst[p], c.cycle])
 
 
+## The signals where the walk comes on before the green: how many there are, that every car waits through it, bicycles and
+## lefts too, that nobody turns on red into it, and that each phase still has its turn in time.
+func _leads(m: Dictionary, w: Dictionary) -> void:
+	var by := {}
+	var n := 0
+	for d: Dictionary in w.signals:
+		var with: Array = d.phases.keys().filter(func(k: String) -> bool: return d.phases[k].has("lead")).map(func(k: String) -> int: return int(k))
+		if with.is_empty():
+			continue
+		n += 1
+		by[d.district] = by.get(d.district, 0) + 1
+		var s := SignalSite.new(d, 43000.0)
+		var c := s.ctl
+		var p := c.prog
+		check(d.era >= 0.5 and with.all(func(q: int) -> bool: return p.adv_walk[q] >= 3.0 and p.adv_walk[q] <= 7.0 and p.adv_walk[q] <= p.walk[q] or not p.ped_use[q]), "%s: a newer signal, and 3 to 7 seconds" % d.name)
+		check(range(d.peds.size()).all(func(i: int) -> bool: return not int(d.peds[i].phase) in with or d.peds[i].button and PushButtons.at(s.id, d, i).kind in PushButtons.SPEAKS), "%s: every button of an early walk speaks" % d.name)
+		check(not d.approaches.any(func(a: Dictionary) -> bool: return a.left == "doghouse"), "%s: no five-light head" % d.name)
+		var early := {}
+		var wrong := []
+		var since := {}
+		for i in 6000:
+			for q in c.detectors:
+				q.on = not c._is_green(q.phase) or i % 90 < 60      # who has red stays where they are
+			if i % 300 == 0:
+				for q: int in Controller.PEDS:
+					if p.ped_use[q]:
+						c.ped_button[q] = 1
+			s.tick()
+			for j in 4:
+				var q: int = Controller.PEDS[j]
+				if not q in with or not p.ped_use[q]:
+					continue
+				var o := Controller.across(q)
+				var walks: bool = c.out[9 + j] == Controller.G
+				if walks and c.out[q] == Controller.R:
+					since[q] = since.get(q, 0) + 1
+					# Nobody who could turn over this crosswalk has a light to go by: the cars beside it, those across, bicycles.
+					var turns: bool = d.approaches.any(func(a: Dictionary) -> bool: return int(a.phase) == o and "L" in a.moves and a.left == "permissive")
+					if turns and c.out[o] == Controller.G and not c.prog.in_use[o - 1] and not c.prog.in_use[q - 1]:
+						wrong.append("lefts from %d" % o)
+					if p.fya[q - 1] and c.out[13 + (q - 1) / 2] & 6 and not c.out[q - 1] & 6:
+						wrong.append("the flashing arrow beside %d" % q)
+					if q in p.bike and p.bike_ch > 0 and c.out[p.bike_ch] == Controller.G and not c._is_green(o):
+						wrong.append("bicycles with %d" % q)
+				elif since.get(q, 0) > 0:
+					early[q] = maxf(early.get(q, 0.0), since[q] / 10.0)
+					since[q] = 0
+		check(wrong.is_empty(), "%s: nobody goes over the early walk: %s" % [d.name, wrong.slice(0, 3)])
+		for q: int in with:
+			if p.ped_use[q]:
+				check(early.has(q) and early[q] >= p.adv_walk[q] - 0.15 and early[q] <= 7.15, "%s: the walk on %d is %.1f s early, for %.0f" % [d.name, q, early.get(q, 0.0), p.adv_walk[q]])
+		# Against the same signal without it: the wait grows by no more than the head starts of both streets.
+		var plain := _waits(d, false)
+		var with_it := _waits(d, true)
+		var more := 0.0
+		for q in with:
+			if q in [2, 4] or not Controller.across(q) in with:
+				more += p.adv_walk[q]
+		for q: int in plain:
+			check(with_it[q] <= plain[q] + more + 0.5, "%s: phase %d waits %.0f s, and %.0f without the early walk" % [d.name, q, with_it[q], plain[q]])
+		if d.coordinated:
+			check(with_it.values().max() <= p.patterns[1].cycle, "%s: everyone has a turn in each cycle of %d s: %s" % [d.name, p.patterns[1].cycle, with_it])
+		check(s.cab.healthy(), "%s: and the monitor finds nothing: %s" % [d.name, s.cab.fault])
+		for i in p.patterns.size():
+			check(p.patterns[i].cycle <= 130.0, "%s: plan %d is no longer than its neighbors': %d s" % [d.name, i + 1, p.patterns[i].cycle])
+	print("%s: the walk comes on before the green at %d of %d signals: %s" % [m.name, n, w.signals.size(), by])
+	if m.id in ["merrimack", "mesaquieta"]:
+		check(n >= w.signals.size() * 0.05 and n <= w.signals.size() * 0.25, "%s: a share of the newer signals has it, %d" % [m.name, n])
+		check(by.get("downtown", 0) >= 3, "%s: downtown first: %s" % [m.name, by])
+
+
+## The longest that each phase of a busy signal waits for its green, with the early walk or without: everyone who has red
+## stays there, and somebody always wants to cross. It is measured once the signal has fallen in step with its neighbors.
+func _waits(d: Dictionary, early: bool) -> Dictionary:
+	var s := SignalSite.new(d, 43000.0)
+	var c := s.ctl
+	if not early:
+		c.prog.adv_walk.fill(0.0)
+	var last := {}
+	var worst := {}
+	for i in 12000:
+		for q in c.detectors:
+			q.on = not c._is_green(q.phase) or i % 90 < 60
+		if i % 300 == 0:
+			for q: int in Controller.PEDS:
+				if c.prog.ped_use[q]:
+					c.ped_button[q] = 1
+		s.tick()
+		for q in range(1, 9):
+			if c.prog.in_use[q]:
+				if c.out[q] == Controller.G:
+					last[q] = i
+				if i >= 6000:
+					worst[q] = maxf(worst.get(q, 0.0), (i - last.get(q, 0)) / 10.0)
+	return worst
+
+
 ## How the left turns with a phase of their own are signaled. One signal has one kind, and in the first city about half of
 ## them, in every larger district, go on a green arrow only.
 func _lefts(m: Dictionary, w: Dictionary) -> void:
@@ -689,6 +786,7 @@ func _map() -> void:
 	for m: Dictionary in Maps.all(true):
 		var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.dir + "/world.json"))
 		_lefts(m, w)
+		_leads(m, w)
 		var bad := 0
 		var bikes := 0
 		var traps := {}
