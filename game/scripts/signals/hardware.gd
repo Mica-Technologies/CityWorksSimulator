@@ -283,6 +283,7 @@ static func layout(type: String) -> Array[Vector2]:
 	match type:
 		"bike20", "bike10":
 			s = 0.262 if type == "bike20" else 0.142
+		"oneR", "oneY": return [Vector2.ZERO]
 		"fya4": return [Vector2(0, 1.5 * s), Vector2(0, 0.5 * s), Vector2(0, -0.5 * s), Vector2(0, -1.5 * s)]
 		"doghouse": return [Vector2(0, s), Vector2(0.5 * s, 0), Vector2(0.5 * s, -s), Vector2(-0.5 * s, 0), Vector2(-0.5 * s, -s)]
 	return [Vector2(0, s), Vector2(0, 0), Vector2(0, -s)]

@@ -4,6 +4,9 @@ extends Node
 ## "through": "car" or "bike" has one on its way through the junction it looks at.
 ## "beam": "low" or "high", the two headlights of a truck in whose seat the camera is, for what sends light back.
 ## "level": both heights are above the ground under the camera, for what stands where it looks.
+## "flasher": a flasher over STOP signs by its number, from the seat of a driver "back" meters before the stop line of an "approach",
+## and "beat": where in its flash it stands still. With "hanger": close to one of its hangers.
+## "strip": so many pictures of that flasher in a row while it flashes, in one: see _strip.
 ## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
 ## controller says: "R", "Y", "G" or several of them, "none", or "hand", "walk" and "count" on its pedestrian heads.
 ## "as": what all of them are for the picture, a name of LampKind.NAMES, "gone": how their LEDs have failed, [pattern, how much,
@@ -62,6 +65,16 @@ func _ready() -> void:
 			var t := q + h * 60.0
 			s.look = [t.x, s.get("aim", 5.0), t.y]
 			print(s.name, "  ", g.d.name, "  ", g.d.style, "  ", ap.left, "  ", ap.lanes.size(), " lanes")
+		if s.has("flasher"):
+			var g: Beacon = main.beacons.list[int(s.flasher)]
+			var ap: Dictionary = g.d.approaches[int(s.get("approach", 0))]
+			var h := Vector2(ap.heading[0], ap.heading[1])
+			var r := Vector2(-h.y, h.x)
+			var q := Vector2(ap.stop[0], ap.stop[2]) - h * float(s.get("back", 25.0)) + r * float(s.get("side", 1.4))
+			s.at = [q.x, s.get("up", 1.25), q.y]
+			var t := q + h * (float(s.get("back", 25.0)) + 30.0)
+			s.look = [t.x, s.get("aim", 3.0), t.y]
+			print(s.name, "  ", g.d.name, "  ", ap.bound, "  ", g.d.style)
 	var beams := _beams()
 	cam.add_child(beams)
 	for s: Dictionary in list:
@@ -113,6 +126,7 @@ func _ready() -> void:
 		await get_tree().physics_frame
 		for i in 40:
 			main.signals.refresh()
+		main.beacons.refresh()
 		main.signals.clock = main.sky.hour * 3600.0
 		main.traffic.hour = main.sky.hour
 		main.signals.finish()
@@ -227,6 +241,15 @@ func _ready() -> void:
 			_through(to, s.through == "bike", int(s.get("way", 0)))
 		if s.has("lamps"):
 			_lamps(_signal(s.of), str(s.lamps), s)
+		if s.has("hanger"):
+			# Before one hanger of the flasher in "flasher", "off" metres from it and "turn" degrees round it from the approach.
+			var v: BeaconView = main.beacons.views[int(s.flasher)]
+			var h: Array = v.b.d.approaches[int(s.get("approach", 0))].heading
+			var way := Vector3(h[0], 0, h[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
+			to = v.hangers[int(s.hanger)].position - Vector3(0, v.drop[int(s.hanger)] * 0.75, 0)
+			cam.look_at_from_position(to - way * float(s.get("off", 4.0)) + Vector3(0, float(s.get("over", -1.0)), 0), to)
+		# "beat": how far through a flash all flashers over STOP signs stand still.
+		main.beacons.held = float(s.get("beat", -1.0))
 		var gpu := 0.0
 		for i in 60:
 			await get_tree().process_frame
@@ -244,12 +267,46 @@ func _ready() -> void:
 				print("FAIL %s: %d thousand triangles, and %s are the most there may be" % [s.name, n, GameState.args.most])
 				over += 1
 			continue
+		if s.has("strip"):
+			await _strip(s, cam)
+			continue
 		await RenderingServer.frame_post_draw
 		main.signals.process_mode = PROCESS_MODE_INHERIT
 		var im := get_viewport().get_texture().get_image()
 		im.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
 		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms  video ", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), " MB")
 	get_tree().quit(1 if over else 0)
+
+
+## A flasher over STOP signs as it runs: "strip" pictures of it a tenth of a second apart, "crop" pixels of each round its heads, side
+## by side, and what its first lamp of each color does in them.
+func _strip(s: Dictionary, cam: Camera3D) -> void:
+	var v: BeaconView = main.beacons.views[int(s.flasher)]
+	var n := int(s.strip)
+	var c := int(s.get("crop", 200))
+	var out: Image
+	var says := []
+	var from: float = main.signals.clock + main.signals.since()
+	for i in n:
+		while main.signals.clock + main.signals.since() < from + i * 0.1:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var im := get_viewport().get_texture().get_image()
+		var p := cam.unproject_position(v.hangers[0].position - Vector3(0, v.drop[0], 0))
+		var piece := im.get_region(Rect2i(clampi(int(p.x) - c / 2, 0, im.get_width() - c), clampi(int(p.y) - c / 2, 0, im.get_height() - c), c, c))
+		piece.resize(200, 200, Image.INTERPOLATE_NEAREST)
+		if out == null:
+			out = Image.create(200 * mini(n, 8), 200 * ceili(n / 8.0), false, piece.get_format())
+		out.blit_rect(piece, Rect2i(0, 0, 200, 200), Vector2i(i % 8 * 200, i / 8 * 200))
+		var line := "%.2f" % (main.signals.clock + main.signals.since() - from)
+		for red: bool in [true, false]:
+			for k in v.b.lamps.size():
+				if v.b.lamps[k].red == red:
+					line += " %s%.2f" % ["R" if red else "Y", v._glow[k]]
+					break
+		says.append(line)
+	out.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
+	print("strip ", s.name, "  ", v.b.d.name, "  ", v.b.d.rate, " a minute, lamps ", LampKind.NAMES[int(v._kind[0]) % 8], ":  ", ", ".join(says))
 
 
 ## Vehicles to look at, instead of whatever drives by: {kind, at: [to the right of what is looked at, away from the camera],
