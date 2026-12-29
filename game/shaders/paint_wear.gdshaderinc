@@ -7,8 +7,15 @@ uniform vec3 chalk : source_color = vec3(0.8, 0.66, 0.35);
 uniform vec3 primer : source_color = vec3(0.6, 0.6, 0.58);
 varying vec3 at;
 
+#ifdef HUNG
+#include "wind.gdshaderinc"
+#endif
+
 void vertex() {
 	at = VERTEX;
+#ifdef HUNG
+	blow(VERTEX, NORMAL, CUSTOM1, CUSTOM2, MODEL_MATRIX);
+#endif
 }
 
 float rough(vec3 p) {

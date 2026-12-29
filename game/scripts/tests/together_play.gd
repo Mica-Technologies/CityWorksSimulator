@@ -381,6 +381,12 @@ func _whole(trade: String) -> void:
 		t.ok(absf(b.money - c.money) < 0.6 and b.done == c.done_count and c.done_count == had[1] + 1, "together: the pay and the call are in the one set of books: %.2f, %d here and %.2f, %d there" % [c.money, c.done_count, b.money, b.done])
 
 
+## How a battery cabinet looks now is over with the next step, so the host has to be there before the two are compared.
+func _host_at_box() -> void:
+	if _box >= 0 and _at_box():
+		t.ok(await until(near_, 60.0), "together: the host has come to the battery cabinet")
+
+
 ## Between two steps the two are held against each other, once in the middle at least.
 func between(step: String) -> bool:
 	var id := step.get_slice("  ", 0)
@@ -412,6 +418,7 @@ func between(step: String) -> bool:
 		print("  together: leaves at %s" % id)
 		await leave(id)
 		t.ok(back == (0 if Party.helps() else 1), "whoever keeps the trade's books goes on where they were, and a helper finds the call on the list")
+		await _host_at_box()
 		await _compare("back at %s" % id)
 		_busy = false
 		return true
@@ -421,9 +428,7 @@ func between(step: String) -> bool:
 		_busy = true
 		var was := Engine.time_scale
 		Engine.time_scale = 1.0
-		if _box >= 0 and _at_box():
-			# How the cabinet looks now is over with the next step, so the host has to be there first.
-			t.ok(await until(near_, 60.0), "together: the host has come to the battery cabinet")
+		await _host_at_box()
 		await _compare("%s at %s" % [kind, id])
 		Engine.time_scale = was
 		_busy = false

@@ -421,6 +421,8 @@ export default {
 	// Plaster, tile, palms and gravel: see docs/maps.md. A build that does not know the style yet makes New England's houses.
 	style: 'southwest',
 	// Signal poles, cabinets and heads of the kind that is put up in the Southwest.
+	// Flashers over the busier crossings that have STOP signs, most of them on a mast arm. See beacons.mjs.
+	beacons: { count: 4, arms: 3, first: 'arm', clear: 17 },
 	equipment: 'southwest',
 	makePlan, districtAt, landAt, damp, ridge, hill,
 	waters: [HARBOR, ...WASHES],

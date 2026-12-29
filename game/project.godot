@@ -81,6 +81,10 @@ grid_state={
 "type": "sampler2D",
 "value": ""
 }
+wind={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
 grid_half={
 "type": "float",
 "value": 0.0

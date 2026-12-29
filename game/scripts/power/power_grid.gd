@@ -124,6 +124,8 @@ static func open(dir: String, w: World) -> PowerGrid:
 	if ids:
 		g._ids = ids
 		g._feed_signals(w.net.get("signals", []))
+		# The flashers over STOP signs have their box on one of their poles.
+		g._feed_signals(w.net.get("beacons", []).map(func(b: Dictionary) -> Dictionary: return {"p": b.p, "poles": b.poles, "cabinet": b.poles[int(b.cabinet.pole)]}))
 		RenderingServer.global_shader_parameter_set("grid_ids", ImageTexture.create_from_image(ids))
 	here = g
 	return g

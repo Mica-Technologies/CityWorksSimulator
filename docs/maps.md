@@ -81,6 +81,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `crosswalks` | what stands at the crosswalks, below |
 | `middle` | where the signal technician's district is, x and z in meters |
 | `signStreets` | four street names for the signs in the sign shop |
+| `beacons` | how many crossings with STOP signs have a flasher overhead: `{ count: 13, arms: 3 }`, below. Without it, none |
 | `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
 | `fuel` | the fuel brands' colors, by the first word of a station's name |
 | `signs` of one of the `premises` | the words on its signs, in the order they have in its plan |
@@ -646,6 +647,25 @@ in a row, where the meter pedestal stands, and dampers on no arm. Nothing was fo
 
 Made simpler than it is: the relays and the field terminals are at the back of a real one, behind a second door. Here everything is
 reached from the front. An arm may be longer than the 45 ft of that sheet; the state has other sheets for those, which were not read.
+
+## Flashers over STOP signs
+
+`beacons` in a map's settings hangs flashing lights over the busier crossings that have STOP signs and no signal
+(`tools/world/beacons.mjs`). `count` is how many are wanted and `arms` how many of them are on a mast arm; `first: 'arm'` gives the
+arms the first choice of places, and `clear` is the least height over the road in feet, 16 without it. The map may get fewer: a
+place is taken only when the poles stand clear of the pavement, of signs and their sight lines and of what is already there, and
+the wire or arm clears the power lines.
+
+Where all approaches are narrow and meet squarely, four heads hang from one hanger over the middle. Where a street is wide or the
+crossing is offset or skewed, there are pairs along the wire, each near the lane it is for.
+
+`check` in the same file holds each of them to the MUTCD, 11th Edition, 4S.01 and 4S.02, and the build stops on a broken Standard: a face for
+every approach; red only where there is a STOP sign, and red to all where all of them stop; yellow never to two streets that cross; 50 to 60
+flashes a minute, lit for a half to two thirds of each; both reds of one approach together when they are side by side; 12 inch lenses far from the
+stop line; the height over the road of 4D. The state's own version of these sections could not be read for Mesa Quieta.
+
+They have a list of their own in `world.json`, `beacons`, which a map may be without. Traffic does not look at them: the STOP signs decide. In each,
+`hangers[].on` is the point a hanger swings about, and `drop` how far below it its heads are.
 
 ## A larger map
 
