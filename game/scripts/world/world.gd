@@ -69,14 +69,28 @@ const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 16
 	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
 ## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
 const PLAINER: Array[float] = [170.0, 230.0, 300.0]
+## Poles and transformers that nobody can tell apart from where the simpler ones are drawn: all of a square are one batch there.
+const ALIKE := {
+	"pole_single_arm": "pole_single", "pole_single_out": "pole_single", "pole_single_end_a": "pole_single", "pole_single_end_b": "pole_single",
+	"pole_double": "pole_utility", "pole_end_a": "pole_utility", "pole_end_b": "pole_utility",
+	"line_tx_old": "line_tx", "line_tx_big_old": "line_tx_big",
+}
 ## Trees change all at once in a square as well, but one of them would be seen to: none does that is nearer than this.
 const TREES_PLAINER: Array[float] = [100.0, 230.0, 300.0]
 ## Rocks, reeds, brush and railing by a river are small and many: they turn plain at this on every setting.
 const RIVER_PLAINER := 170.0
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
-## What the power company and the other crews can take down or put up.
-const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "pad_gear", "vault_grate", "substation",
-	"hydrant", "manhole", "sign_stop", "pole_steel"]
+## What the power company and the other crews can take down or put up, besides every kind of pole and what hangs on it.
+const POSTS: Array[String] = ["light_cobra", "light_acorn", "pad_one", "pad_three", "pad_gear", "vault_grate", "substation",
+	"hydrant", "manhole", "sign_stop"]
+
+
+var _poles: LineCloseup
+
+
+## Whether somebody can take a thing of the builder's down, by the name of its model.
+static func post(name_: String) -> bool:
+	return name_ in POSTS or name_.begins_with("pole_") or name_.begins_with("line_")
 
 
 func setup(map: Dictionary) -> void:
@@ -102,6 +116,9 @@ func setup(map: Dictionary) -> void:
 		var close := LightCloseup.new()
 		close.grid = grid
 		add_child(close)
+		_poles = LineCloseup.new()
+		_poles.world = self
+		add_child(_poles)
 	for name: String in net.far:
 		var at := name.split("_")
 		_far_index[Vector2i(int(at[0]), int(at[1]))] = net.far[name]
@@ -266,6 +283,8 @@ static func gone_key(prefab: String, at: Vector3) -> String:
 ## Takes away something the builder put up, or brings it back: a pole that is broken, a cabinet.
 func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 	var id := gone_key(prefab, at)
+	if _poles:
+		_poles.leave(at)
 	if on:
 		grid.set_hidden(id, [])
 	else:
@@ -335,6 +354,22 @@ func _catch_up(k: Vector2i) -> void:
 		hydrants.caught_up(_near[k].get_node("hydrant"))
 
 
+## Takes one thing out of those that are drawn together near by, or puts it back: for whoever draws it in more detail. Returns
+## what draws them and where the thing stands, or nothing.
+func step_aside(prefab: String, at: Vector3) -> Array:
+	var root := near_square(key_at(at))
+	var mmi := root.get_node_or_null(prefab) as MultiMeshInstance3D if root else null
+	if mmi == null or not mmi.has_meta("data"):
+		return []
+	var data: PackedFloat32Array = mmi.get_meta("data")
+	for i in data.size() / 16:
+		var o := i * 16
+		if absf(data[o + 3] - at.x) < 0.3 and absf(data[o + 11] - at.z) < 0.3:
+			mmi.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+			return [mmi, i, _placed(data, o)]
+	return []
+
+
 static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
 	var data: PackedFloat32Array = mmi.get_meta("data")
 	for i in data.size() / 16:
@@ -347,7 +382,7 @@ static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
 static func _move(mmi: MultiMeshInstance3D, i: int, to: Transform3D) -> void:
 	mmi.multimesh.set_instance_transform(i, to)
 	if mmi.has_meta("far"):
-		(mmi.get_meta("far") as MultiMesh).set_instance_transform(i, to)
+		(mmi.get_meta("far") as MultiMesh).set_instance_transform(i + int(mmi.get_meta("first", 0)), to)
 
 
 ## The parked cars near the eye are drawn in full, by CarView, and taken out of their square meanwhile.
@@ -736,6 +771,14 @@ static func _many(mesh: Mesh, data: PackedFloat32Array) -> MultiMesh:
 	return mm
 
 
+## A box with room for poles wherever these stand.
+static func _around(data: PackedFloat32Array) -> AABB:
+	var box := AABB(Vector3(data[3], data[7], data[11]), Vector3.ZERO)
+	for i in range(16, data.size(), 16):
+		box = box.expand(Vector3(data[i + 3], data[i + 7], data[i + 11]))
+	return AABB(box.position - Vector3(2.5, 1, 2.5), box.size + Vector3(5, 16, 5))
+
+
 ## How far from the middle of all of them the outermost of some things stands. What the engine measures is the way to the middle.
 static func spread(data: PackedFloat32Array) -> float:
 	if data.size() < 16:
@@ -789,6 +832,12 @@ func _near_node(k: Vector2i) -> Node3D:
 		root.add_child(signs)
 	var inst := f.instances()
 	var homes := PackedVector2Array()       # where its houses stand, for whoever asks for an address
+	var alike := {}                         # the simpler model that some share -> where all of them stand, their batch, how many of it are taken
+	for name: String in inst:
+		var one: String = ALIKE.get(name, name)
+		if _prefabs.has(name) and _prefabs.has(one + "~far") and (one != name or one in ALIKE.values()):
+			var all: PackedFloat32Array = alike[one].data if alike.has(one) else PackedFloat32Array()
+			alike[one] = {"data": all + inst[name], "batch": null, "used": 0}
 	for name: String in inst:
 		if name.begins_with("house_"):
 			for i in inst[name].size() / 16:
@@ -803,11 +852,27 @@ func _near_node(k: Vector2i) -> Node3D:
 		mmi.multimesh = mm
 		var far: float = REACH.get(name, 0.0)
 		# Some things have a simpler version for the squares farther off, which takes the place of the other as a whole.
-		var plain: Mesh = _prefabs.get(name + "~far")
-		if plain != null:
-			var mm2 := _many(plain, data)
+		var one: String = ALIKE.get(name, name)
+		var plain: Mesh = _prefabs.get((one if alike.has(one) else name) + "~far")
+		var share: Dictionary = alike.get(one, {})
+		if not share.is_empty():
+			# The engine measures to the middle of a batch: with one box for all of them they change at the same moment.
+			mmi.custom_aabb = _around(share.data)
+			mmi.set_meta("first", share.used)
+			share.used += data.size() / 16
+		if share.get("batch") != null:
+			mmi.set_meta("far", share.batch)
+			mmi.visibility_range_end = PLAINER[clampi(GameState.g_detail, 0, PLAINER.size() - 1)]
+			if GameState.g_detail < 2:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif plain != null:
+			var mm2 := _many(plain, share.get("data", data))
 			var off := MultiMeshInstance3D.new()
 			off.multimesh = mm2
+			if not share.is_empty():
+				share.batch = mm2
+				mm2.set_meta("data", share.data)
+				off.custom_aabb = mmi.custom_aabb
 			mmi.set_meta("far", mm2)
 			mmi.visibility_range_end = PLAINER[clampi(GameState.g_detail, 0, PLAINER.size() - 1)]
 			off.visibility_range_begin = mmi.visibility_range_end
@@ -833,6 +898,7 @@ func _near_node(k: Vector2i) -> Node3D:
 				# The simple one throws the shadow of the other too: there it is hard to tell them apart.
 				var shade := MultiMeshInstance3D.new()
 				shade.multimesh = mm2
+				shade.custom_aabb = mmi.custom_aabb
 				shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				shade.visibility_range_end = mmi.visibility_range_end
 				root.add_child(shade)
@@ -846,7 +912,7 @@ func _near_node(k: Vector2i) -> Node3D:
 		if name == "container":
 			mmi.name = name
 			Containers.sort(mmi, data)
-		if name in POSTS:
+		if post(name):
 			mmi.name = name
 			mmi.set_meta("data", data)
 			for h: Array in (grid.hidden_things() if grid else []):

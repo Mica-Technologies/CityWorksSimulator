@@ -275,13 +275,14 @@ static func connector(k: Dictionary, good: bool) -> void:
 
 ## A wooden pole snapped by a car: the stump, and the top hung up in its wires and leaning on them.
 static func broken_pole(k: Dictionary) -> void:
-	Hardware.tube(k, "pole", [Vector3(0, -0.5, 0), Vector3(0, 0.75, 0), Vector3(0.03, 1.0, 0.02)], [0.165, 0.162, 0.06], 12)
+	var wood := "pole_dark" if SignalGear.west() else "pole"
+	Hardware.tube(k, wood, [Vector3(0, -0.5, 0), Vector3(0, 0.75, 0), Vector3(0.03, 1.0, 0.02)], [0.165, 0.162, 0.06], 12)
 	var lean := Basis(Vector3(0, 0, 1), -0.42) * Basis(Vector3(1, 0, 0), -0.12)
 	var foot := Vector3(0.45, 0.55, -0.1)
-	Hardware.tube(k, "pole", [foot, foot + lean * Vector3(0, 0.5, 0), foot + lean * Vector3(0, 10.6, 0)], [0.05, 0.16, 0.11], 12)
-	Hardware.box(k, "pole", Transform3D(lean, foot + lean * Vector3(0, 9.8, -0.1)), Vector3(1.2, 0.06, 0.055))
-	for x: float in [-1.1, -0.45, 1.1]:
-		Hardware.tube(k, "w_brown", [foot + lean * Vector3(x, 9.86, -0.1), foot + lean * Vector3(x, 10.03, -0.1)], [0.05, 0.035], 8)
+	Hardware.tube(k, wood, [foot, foot + lean * Vector3(0, 0.5, 0), foot + lean * Vector3(0, 10.6, 0)], [0.05, 0.16, 0.11], 12)
+	Hardware.box(k, wood, Transform3D(lean, foot + lean * Vector3(-0.17, 9.8, 0)), Vector3(0.055, 0.06, 1.2))
+	for z: float in [-1.1, -0.45, 1.1]:
+		Hardware.tube(k, "w_brown", [foot + lean * Vector3(-0.17, 9.86, z), foot + lean * Vector3(-0.17, 10.03, z)], [0.05, 0.035], 8)
 
 
 ## The vault: walls, a ladder up to the light, the transformer, the protector, cables on racks.

@@ -3,7 +3,7 @@
 // carry the high line over the wires that are there; elsewhere it has steel poles of its own beside the sidewalk.
 // The game reads it from `high` in grid.json. A map that does not ask for it has none.
 // And `substations: { apart: 1500, names: [...] }`: where they go, when the map does not say it one by one.
-import { add, mul, dist, hash2 } from './util.mjs';
+import { add, mul, dist, right, hash2 } from './util.mjs';
 
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 /** The role of a pole that carries it, next to the ones in grid.mjs. */
@@ -51,14 +51,16 @@ function nearS(e, p) {
 	return s;
 }
 
-/** `poles` is the flat list of grid.json. `spot(e, s, side, o, hw)` takes a free place beside the sidewalk or gives null. */
-export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
+/** `poles` is the flat list of grid.json. `spot(e, s, side, o, hw)` takes a free place beside the sidewalk or gives null, and `room(p, r)` says if one is free. */
+export function layHigh({ MAP, net, yards, poles, spot, room, put, solid, log }) {
 	const kv = MAP.power?.high?.kv;
 	if (!kv || !yards.length) return null;
 	const legs = net.nodes.map(() => []), at = [], of = [], spans = [], taken = new Map(), byEdge = new Map();
 	for (const e of net.edges) if (e.cls !== 'ramp') { legs[e.a].push([e, e.b]); legs[e.b].push([e, e.a]); }
 	for (let i = 0; i < poles.length; i += 10) (byEdge.get(poles[i + 5]) || byEdge.set(poles[i + 5], []).get(poles[i + 5])).push(i);
-	let wood = 0, steel = 0, longest = 0;
+	let wood = 0, steel = 0, frames = 0, towers = 0, longest = 0;
+	/** The middle of something wider, `back` metres behind a place, if nothing stands within `r` of there. */
+	const stand = (q, back, r) => { const p = add(q.p, mul(q.f, -back)); return room(p, r) ? p : null; };
 	const point = (p, y, f, kind, e = -1) => of.push(e) && at.push([r2(p[0]), r2(y), r2(p[1]), r3(f[0]), r3(f[1]), kind]) - 1;
 	const join = (a, b) => { if (a !== b && !spans.some(([c, d]) => (c === a && d === b) || (c === b && d === a))) { spans.push([a, b]); longest = Math.max(longest, dist([at[a][0], at[a][2]], [at[b][0], at[b][2]])); } };
 	/** The poles of a street, from its first corner to its second. */
@@ -87,9 +89,12 @@ export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 					for (const d of l) q ||= s + d > lo - 1 && s + d < hi + 1 ? spot(e, s + d, sd, 0.75, 0.45) : null;
 				missed = !q;
 				if (!q) continue;
-				put('pole_steel', q.p, q.y, q.f);
-				solid(q.p, q.y + 3, 0.3, 3, 0.3, q.f);
-				out.push(point(q.p, q.y, q.f, 1, e.id)); steel++;
+				// Out in the country two poles of wood carry it, and here and there in town a tower of angle iron, where there is room.
+				const x = right(q.f), out_ = e.rural || e.district === 'rural', wide = out_ ? stand(q, 2.3, 2.4) : hash2(e.id, k, 23) < 0.12 ? stand(q, 0.7, 1.2) : null;
+				if (wide && out_) { put('pole_frame', wide, q.y, q.f); for (const o of [-1.9, 1.9]) solid(add(wide, mul(q.f, o)), q.y + 3, 0.2, 3, 0.2, q.f); frames++; }
+				else if (wide) { put('pole_tower', wide, q.y, q.f); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) solid(add(add(wide, mul(q.f, a * 0.9)), mul(x, b * 0.9)), q.y + 1.5, 0.15, 1.5, 0.15, q.f); towers++; }
+				else { put('pole_steel', q.p, q.y, q.f); solid(q.p, q.y + 3, 0.3, 3, 0.3, q.f); steel++; }
+				out.push(point(wide || q.p, q.y, q.f, wide ? (out_ ? 3 : 4) : 1, e.id));
 			}
 		}
 		for (let k = 1; k < out.length; k++) join(out[k - 1], out[k]);
@@ -145,7 +150,7 @@ export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 		join(own[i], l[0]);
 		join(l.at(-1), j);
 	}
-	log(`high line: ${kv} kV, ${wood} wooden poles made taller, ${steel} of steel, ${spans.length} spans, the longest ${Math.round(longest)} m`);
+	log(`high line: ${kv} kV, ${wood} wooden poles made taller, ${steel} of steel, ${frames} frames of two, ${towers} towers, ${spans.length} spans, the longest ${Math.round(longest)} m`);
 	// `of`: the street each stands in, -1 for the frames in the yards.
 	return { kv, at: at.flat(), of, spans: spans.flat() };
 }

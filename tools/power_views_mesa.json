@@ -1,0 +1,20 @@
+[
+	{"name":"tx_close","at":[-425.8,1.7,-4917.3],"look":[-421.3,9.6,-4911.7],"hour":11,"run":2,"fov":42,"level":true},
+	{"name":"tx_bucket","at":[-422.9,9.6,-4915],"look":[-421.3,9.7,-4911.7],"hour":11,"run":2,"fov":60,"level":true},
+	{"name":"arm_close","at":[-2522.5,1.7,4547.2],"look":[-2527.4,10.4,4541.6],"hour":11,"run":2,"fov":40,"level":true},
+	{"name":"arm_bucket","at":[-2525.1,11.6,4544.2],"look":[-2527.4,10.8,4541.6],"hour":11,"run":2,"fov":60,"level":true},
+	{"name":"big_tx","at":[-2568.1,1.7,4545.2],"look":[-2564,9.6,4540.3],"hour":11,"run":2,"fov":36,"level":true},
+	{"name":"port_day","at":[-2592.7,1.7,4544.7],"look":[-2664.5,5.5,4536.9],"hour":14,"run":2,"fov":55,"level":true},
+	{"name":"port_dusk","at":[-2592.7,1.7,4544.7],"look":[-2664.5,5.5,4536.9],"hour":19.4,"run":2,"fov":55,"level":true},
+	{"name":"port_night","at":[-2592.7,1.7,4544.7],"look":[-2664.5,5.5,4536.9],"hour":22.5,"run":2,"fov":55,"level":true},
+	{"name":"town_day","at":[-680.4,1.7,-4033.8],"look":[-686.2,7,-3959.8],"hour":15,"run":2,"fov":55,"level":true},
+	{"name":"town_dusk","at":[-680.4,1.7,-4033.8],"look":[-686.2,7,-3959.8],"hour":19.4,"run":2,"fov":55,"level":true},
+	{"name":"urban_day","at":[-4299.6,1.7,2935.8],"look":[-4295.5,5.5,2865.8],"hour":10,"run":2,"fov":55,"level":true},
+	{"name":"drift_day","at":[-471.7,1.7,-4917.1],"look":[-401.7,5.5,-4911.6],"hour":16,"run":2,"fov":55,"level":true},
+	{"name":"drift_night","at":[-471.7,1.7,-4917.1],"look":[-401.7,5.5,-4911.6],"hour":22.5,"run":2,"fov":55,"level":true},
+	{"name":"grade_high","at":[-1610.6,1.7,-3.1],"look":[-1607.4,8,-79.4],"hour":10,"run":2,"fov":60,"level":true},
+	{"name":"steel_high","at":[-1651.6,1.7,-619.5],"look":[-1648.7,12,-654.3],"hour":10,"run":2,"fov":60,"level":true},
+	{"name":"alley","at":[-4195.8,1.7,118.1],"look":[-4199.1,7,156.1],"hour":12,"run":2,"fov":60,"level":true},
+	{"name":"foot","at":[-422.9,1.6,-4914],"look":[-421.3,1.8,-4911.7],"hour":11,"run":2,"fov":60,"level":true},
+	{"name":"highway","at":[4270.6,1.7,-3297.3],"look":[4390.5,5,-3286.4],"hour":17,"run":2,"fov":50,"level":true}
+]
