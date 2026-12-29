@@ -201,8 +201,16 @@ func pass_(secs: float) -> void:
 func _process(delta: float) -> void:
 	_mine(delta)
 	_others()
+	_show_gear()
 	if not on() and _left == Vector3.INF and asks.is_empty():
 		set_process(false)
+
+
+## The cap off while their meter is on, and the wrench on the nut.
+func _show_gear() -> void:
+	var looks: Hydrants = game.main.world.hydrants
+	if looks and (Engine.get_process_frames() % 4 == 0 or not on()):
+		looks.gear.put("fill", {int(crew.active.info.hydrant): {"off": true, "wrench": snappedf(info().flow, 0.01)}} if on() and _n.has("rig") else {})
 
 
 func _mine(delta: float) -> void:
@@ -494,7 +502,7 @@ func _reel() -> void:
 		_line.top_level = true
 		add_child(_line)
 	var from := crew.truck.to_global(crew.truck.inlet)
-	var to: Vector3 = game.player.cam.global_transform * Vector3(0.26, -0.40, 0.10) if held else at() + Vector3(0, 0.50, 0) + Vector3(net().hydrants[int(crew.active.info.hydrant)][3], 0, net().hydrants[int(crew.active.info.hydrant)][4]) * 0.95
+	var to: Vector3 = game.player.cam.global_transform * Vector3(0.26, -0.40, 0.10) if held else at() + Vector3(0, 0.43, 0) + Vector3(net().hydrants[int(crew.active.info.hydrant)][3], 0, net().hydrants[int(crew.active.info.hydrant)][4]) * 0.95
 	var low := minf(crew.truck.global_position.y, at().y) + 0.05
 	var pts := PackedVector3Array()
 	for i in 15:

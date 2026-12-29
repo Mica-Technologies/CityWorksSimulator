@@ -36,7 +36,9 @@ func _ready() -> void:
 		_desks()
 		_lights()
 		_walk_heads()
+		_signs()
 		_heads()
+		_filament()
 		_seen()
 		_mounts()
 		_limb()
@@ -402,7 +404,9 @@ func _heads() -> void:
 		var from := "res://maps/%s/world.json" % id
 		if not FileAccess.file_exists(from):
 			continue
-		_ages(id, JSON.parse_string(FileAccess.get_file_as_string(from)).signals)
+		var list: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals
+		_ages(id, list)
+		_behind(id, list)
 	# One with something broken is as sound, no larger and has no paint of its own.
 	for damage: String in Housings.DAMAGE + ["new"]:
 		var look := Housings.look(3, {"style": "span", "era": 0.0, "poles": []}, "head:0", damage, 1).merged({"plate": "plain", "visor": "tunnel"})
@@ -462,6 +466,80 @@ func _ages(id: String, list: Array) -> void:
 	check(of[most] / n > 0.45 and of[most] / n < 0.8 and of[next] > of.gray and of.gray / n > 0.08, "%s: mostly %s, some %s, fewer gray: %s" % [id, most, next, of])
 	check((of.chipped + of.flaking) / n < 0.3 and of.flaking / n < 0.12 and of.chipped > 8 and of.new / n > 0.08, "%s: few have lost paint: %s" % [id, of])
 	check(replaced > 5 and replaced < 0.05 * heads and odd < 0.01 * heads, "%s: a few heads were changed: %d, %d" % [id, replaced, odd])
+
+
+## What is behind the lenses: bulbs on the oldest signals only and not on all of them, LEDs that show on those between, even ones
+## on the young; most lamps of a signal alike; the same whenever it is asked for; and changed for good once somebody has.
+func _behind(id: String, list: Array) -> void:
+	var sites := {}
+	var lamps := {}
+	var years := {}
+	var worn := 0
+	var walks := {}
+	var alike := 0
+	var all := 0
+	var mixed := 0
+	for k: int in LampKind.NAMES:
+		sites[k] = 0
+		lamps[k] = 0
+		years[k] = 0.0
+		walks[k] = 0
+	for d: Dictionary in list:
+		var s := SignalSite.new(d, 0.0)
+		var most := LampKind.most(s.id, d)
+		sites[most] += 1
+		years[most] += Housings.years(s.id, d)
+		var same := 0
+		var cars := 0
+		for i in s.lamps.size():
+			var kind := LampKind.of(s, i)
+			check(kind == LampKind.of(s, i) and LampKind.code(s, i) == LampKind.code(s, i), "%s, lamp %d stays what it is" % [d.name, i])
+			if s.lamps[i].head < 0:
+				walks[kind] += 1
+				continue
+			lamps[kind] += 1
+			if not SignalSite.is_bike(d.heads[s.lamps[i].head]):
+				cars += 1
+				same += int(kind == most)
+			var code := LampKind.code(s, i)
+			check(int(code) % 8 == kind and fmod(code, 1.0) < 1.0 and code < 1024.0, "%s, lamp %d: %f says what it is" % [d.name, i, code])
+			worn += int(LampKind.dotted(kind) and LampKind.gone(s, i)[0] > 0)
+		alike += same
+		all += cars
+		mixed += int(same < 0.5 * cars)
+		check(most != LampKind.BULB or Housings.years(s.id, d) >= 26, "%s has bulbs at %d years" % [d.name, Housings.years(s.id, d)])
+		for pair: Array in s.ped_lamps:
+			check(LampKind.of(s, pair[0]) == LampKind.of(s, pair[1]), "%s: both halves of a walk signal are alike" % d.name)
+		var bulbs := LampKind.bulbs(s)
+		if not bulbs.is_empty():
+			s.leds[bulbs[0]] = true
+			check(LampKind.bulbs(s).size() == bulbs.size() - 1 and LampKind.of(s, bulbs[0]) == LampKind.NEW, "%s: a bulb that was changed is an LED" % d.name)
+	var said := func(of: Dictionary) -> Dictionary:
+		var out := {}
+		for k: int in of:
+			out[LampKind.NAMES[k]] = of[k]
+		return out
+	print("%s: signals by their lamps %s; traffic's lamps %s, %d with a point or two out; lamps for people on foot %s" % [id, said.call(sites), said.call(lamps), worn, said.call(walks)])
+	var n := float(list.size())
+	check(alike > 0.8 * all and mixed < 0.05 * n, "%s: the lamps of a signal are mostly alike: %d of %d, %d signals are mixed" % [id, alike, all, mixed])
+	for k: int in sites:
+		check(sites[k] > 5, "%s: every build is there: %s" % [id, said.call(sites)])
+	check(sites[LampKind.BULB] / n < 0.35, "%s: most signals have LEDs: %s" % [id, said.call(sites)])
+	check(years[LampKind.BULB] / sites[LampKind.BULB] > years[LampKind.RINGS] / sites[LampKind.RINGS] and years[LampKind.RINGS] / sites[LampKind.RINGS] > years[LampKind.EVEN] / sites[LampKind.EVEN] + 5.0, "%s: from bulbs over LEDs that show to even ones they get younger" % id)
+
+
+## A filament: hardly a gleam at first, nearly all there after an eighth of a second, half gone at once when it is switched off
+## and out in a third, green before red; the same in small steps as in large ones; and it settles.
+func _filament() -> void:
+	var up := func(t: float, lens: float) -> float: return Filament.light(Filament.after(Filament.COLD, true, t), lens)
+	var down := func(t: float, lens: float) -> float: return Filament.light(Filament.after(1.0, false, t), lens)
+	check(up.call(0.015, Filament.RED) < 0.05 and absf(up.call(0.14, Filament.RED) - 0.9) < 0.05 and up.call(0.5, Filament.RED) == 1.0, "a bulb comes on: %.2f, %.2f, %.2f" % [up.call(0.015, Filament.RED), up.call(0.14, Filament.RED), up.call(0.5, Filament.RED)])
+	check(down.call(0.05, Filament.RED) < 0.5 and down.call(0.05, Filament.RED) > 0.05 and down.call(0.5, Filament.RED) == 0.0, "and goes out: %.2f, %.2f" % [down.call(0.05, Filament.RED), down.call(0.5, Filament.RED)])
+	check(down.call(0.05, Filament.GREEN) < down.call(0.05, Filament.RED), "green before red")
+	var hot := Filament.COLD
+	for i in 12:
+		hot = Filament.after(hot, true, 0.01)
+	check(absf(hot - Filament.after(Filament.COLD, true, 0.12)) < 0.01, "in small steps as in one: %.3f" % hot)
 
 
 ## Signals where the map has two masts so placed that a head on one is behind those on the other from some places. They
@@ -764,6 +842,98 @@ func _title() -> void:
 
 # ---------------------------------------------------------------- in the city
 
+## Every road sign has its face in the one picture and is one mesh of it, and none is lettered by another font.
+func _signs() -> void:
+	var t := SignBoard.table()
+	var im := (load(SignBoard.PICTURE) as Texture2D).get_size()
+	check(im == Vector2(t.size[0], t.size[1]), "the table is of this picture: %s" % im)
+	for code: String in t.faces:
+		var r := SignBoard.cell(code)
+		check(Rect2(0, 0, 1, 1).encloses(r) and r.has_area(), "%s is inside the picture" % code)
+		var m := SignBoard.sign_mesh(code)
+		sound("the sign " + code, m)
+		var s := SignBoard.size_of(code)
+		if not t.faces[code].has("turn"):
+			check(absf(m.get_aabb().size.x - s.x) < 0.004 and absf(m.get_aabb().size.y - s.y) < 0.004, "%s is as large as the manual has it: %s" % [code, m.get_aabb().size])
+	# What the jobs of the trades put up, and what stands in the shops.
+	for list: Dictionary in [WorkZone.CODES, SignArt.CODES, Stock.CODES]:
+		for k: String in list:
+			check(SignBoard.has(list[k]), "%s (%s) has a face" % [k, list[k]])
+	var root := Node3D.new()
+	add_child(root)
+	for k: String in WorkZone.CODES:
+		root.add_child(WorkZone.sign_(k))
+	for k: String in ["cross", "walk"]:
+		root.add_child(ZoneModels.thing(k))
+	root.add_child(ZoneModels.paddle())
+	root.add_child(PoliceFigure.sign_())
+	root.add_child(StormModels.closed_sign())
+	root.add_child(RoadSign.face())
+	root.add_child(RoadSign.wreck())
+	SignArt.blade(root, "N Commercial St")
+	SignArt.lit_plate(root, SignArt.spec("Main St", 12))
+	SignArt.crossbuck(root)
+	StopArt.stop(root, {"t": "Main St at Elm St", "n": 7, "r": ["1", "12"]})
+	StopArt.lane(root)
+	StopArt.lane_ends(root)
+	StopArt.covered(root)
+	for way: String in ["L", "R", ""]:
+		StopArt.detour(root, way)
+	_lettered(root, "signs of the trades")
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if m.material_override in [SignBoard.material(), SignBoard.material(true)]:
+			sound("a board of the trades", m.mesh, true)
+	root.free()
+	# A long name keeps inside its blade.
+	for name_: String in ["Elm St", "Daniel Webster Hwy", "E Northwestern Mountain View Pkwy"]:
+		var on := Node3D.new()
+		var w := SignArt.blade(on, name_)
+		var box: AABB = (on.get_child(0) as MeshInstance3D).mesh.get_aabb()
+		check(absf(box.size.x - w) < 0.004 and w < 2.8, "%s fits its blade of %.2f m: %.2f" % [name_, w, box.size.x])
+		on.free()
+
+
+## No label with a font of its own on them, and at least one board.
+func _lettered(root: Node, what: String) -> void:
+	var labels := root.find_children("*", "Label3D", true, false)
+	check(labels.is_empty(), "no font beside the road's on the %s: %s" % [what, labels.map(func(l: Label3D) -> String: return l.text)])
+	var boards := root.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.material_override in [SignBoard.material(), SignBoard.material(true)])
+	check(not boards.is_empty(), "%s: they are boards" % what)
+
+
+## Every sign that a built map has, on all the maps that are here.
+func _map_signs(world: World) -> void:
+	for id in DirAccess.get_directories_at("res://maps"):
+		var dir := "res://maps/%s/chunks" % id
+		var seen := {}
+		var names := {}
+		for f in DirAccess.get_files_at(dir):
+			var pack := PackFile.open(FileAccess.get_file_as_bytes(dir.path_join(f)))
+			for l: Dictionary in pack.head.get("labels", []):
+				if l.k == "street":
+					names[l.t] = l
+				elif l.k != "shop":
+					seen["%s %s %s %s" % [l.k, l.t if l.k in ["speed", "sign", "bike"] else "", l.get("d", ""), l.get("size", "")]] = l
+		print("%s: %d kinds of sign, %d names of streets" % [id, seen.size(), names.size()])
+		for k: String in seen:
+			var l: Dictionary = seen[k]
+			var code: String = "R2-1:%s%s" % [l.t, " %d" % l.size if l.has("size") else ""] if l.k == "speed" else SignArt.code_of(l) if l.k == "sign" else SignArt.CODES.get(l.t, l.t) if l.k == "bike" else "R1-3P"
+			if not (code == "R15-1" or SignBoard.has(code)):
+				check(false, "%s: %s has a face" % [id, code])
+				continue
+			var n: Node3D = world._label(l)
+			_lettered(n, "%s: %s" % [id, k])
+			n.free()
+		var letters: Dictionary = SignBoard.table().letters.D
+		for name_: String in names:
+			var q: Dictionary = names[name_]
+			var need := SignArt._wide(q.t, q.c * SignArt.INCH, q.s) + 1.5 * float(q.c) * SignArt.INCH
+			check(need < q.w + 0.004, "%s: %s fits its plate: %.2f of %.2f m" % [id, name_, need, q.w])
+			for ch in name_:
+				if not letters.has(ch):
+					check(false, "%s: the road's letters have the %s of %s" % [id, ch, name_])
+
+
 func _city() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
@@ -787,6 +957,7 @@ func _city() -> void:
 		clear += 1 if v.score < 30.0 else 0
 	check(clear >= 4, "the front page has a clear view at most signals: %d of 6" % clear)
 	_far_trees(main.world)
+	_map_signs(main.world)
 	var space := game.truck.get_world_3d().direct_space_state
 	check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye_at, eye_at + Vector3.DOWN * 30.0, 3)).is_empty(), "what is in the way can be felt: the road is")
 	# The lights round the last of them. (What a MultiMesh holds cannot be read back without a window.)

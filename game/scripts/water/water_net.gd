@@ -300,6 +300,41 @@ func flow(h: int) -> float:
 	return NOZZLE * sqrt(maxf(psi(p, hydrants[h][1]) * 0.6, 0.0)) * x
 
 
+## The hydrant that is opened when this one is tested: the next one on the same main, or itself where it is the only one.
+func partner(h: int) -> int:
+	var best := h
+	var least := INF
+	for o: int in _hyds.get(int(hydrants[h][5]), []):
+		var d := hydrant_at(o).distance_squared_to(hydrant_at(h))
+		if o != h and d < least:
+			least = d
+			best = o
+	return best
+
+
+## Gallons a minute with 20 psi left in the main, from the pressure at rest, the pressure while the next one runs, and what
+## that one gives: none where there is no more than 20 psi to begin with.
+static func at_twenty(rest: float, running: float, gpm: float) -> float:
+	return gpm * pow(maxf(0.0, rest - 20.0) / maxf(0.5, rest - running), 0.54)
+
+
+## The same without a test, for a net where every valve is open and nothing runs.
+func rated(h: int) -> float:
+	var p := int(hydrants[h][5])
+	var y: float = hydrants[h][1]
+	var next := partner(h)
+	var rest := psi(p, y)
+	hyd_open[next] = 1.0
+	var out := at_twenty(rest, psi(p, y), flow(next))
+	hyd_open.erase(next)
+	return out
+
+
+## The class of a hydrant by that, as NFPA 291 has them: 0 light blue, 1 green, 2 orange, 3 red.
+static func class_of(gpm: float) -> int:
+	return 0 if gpm >= 1500.0 else (1 if gpm >= 1000.0 else (2 if gpm >= 500.0 else 3))
+
+
 ## Whether a job can be worked there: enough pressure at rest, and enough water from an open hydrant to test or flush.
 func serves(p: int, y: float) -> bool:
 	var st := static_psi(p, y)

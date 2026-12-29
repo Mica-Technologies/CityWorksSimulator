@@ -456,20 +456,19 @@ func _gear(x: Dictionary, d: Dictionary) -> void:
 		mi.mesh = Hardware.commit(kit)
 		mi.visibility_range_end = 700.0
 		n.add_child(mi)
-		_crossbuck(n, Vector3(0, 3.55, 0.09))
+		var buck := Node3D.new()
+		buck.position = Vector3(0, 3.55, 0.09)
+		n.add_child(buck)
+		SignArt.crossbuck(buck)
 		var no := Node3D.new()
 		# On a post of its own past the track, with its bottom 7 ft up: under the lights it would hang too low.
 		no.position = Vector3(0, 2.53, 0.05)
 		_post(x.at + h * 6.6 + right * (half + 1.0) + Vector3(0, 0.13, 0), h).add_child(no)
-		SignArt.plate(no, 0.61, 0.76, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
-		for i in 4:
-			SignArt.text(no, ["DO NOT", "STOP", "ON", "TRACKS"][i], 0.105, Color(0.03, 0.03, 0.03), Vector3(0, 0.25 - i * 0.165, 0.005), 0.5)
+		no.add_child(SignBoard.sign_("R8-8"))
 		var blue := Node3D.new()
 		blue.position = Vector3(0, 1.38, 0.09)
 		n.add_child(blue)
-		SignArt.plate(blue, 0.38, 0.23, Color(0.0, 0.12, 0.42), Color(0.9, 0.9, 0.9))
-		for i in 3:
-			SignArt.text(blue, ["REPORT EMERGENCY", "1-800-555-0144", "X-ING 052 %d%s" % [781 + x.i, "GLKR"[x.i % 4]]][i], 0.034, Color(0.95, 0.95, 0.95), Vector3(0, 0.065 - i * 0.065, 0.005), 0.34)
+		blue.add_child(_emergency("X-ING 052 %d%s" % [781 + x.i, "GLKR"[x.i % 4]]))
 		var body := StaticBody3D.new()
 		body.collision_layer = 2
 		var cs := CollisionShape3D.new()
@@ -510,59 +509,23 @@ func _gear(x: Dictionary, d: Dictionary) -> void:
 	hut.add_child(hb)
 
 
-## The crossbuck: one blade over the other.
-func _crossbuck(n: Node3D, at: Vector3) -> void:
-	for q: Array in [[-PI / 4.0, 0.0, "RAIL      ROAD"], [PI / 4.0, 0.012, "CROSSING"]]:
-		var b := Node3D.new()
-		b.position = at + Vector3(0, 0, q[1])
-		b.rotation.z = q[0]
-		n.add_child(b)
-		SignArt.plate(b, 1.22, 0.23, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03), 0.0, true)
-		SignArt.text(b, q[2], 0.13, Color(0.03, 0.03, 0.03), Vector3(0, 0, 0.005), 1.08)
+## Whom to call when something stands on the track, and which crossing it is (I-13): white on blue.
+static func _emergency(which: String) -> MeshInstance3D:
+	return SignBoard.node("I-13 " + which, func(b: SignBoard) -> void:
+		b.panel(0.381, 0.229, SignBoard.BLUE, SignBoard.WHITE, 0.0065, 0.025)
+		for q: Array in [["REPORT EMERGENCY", 0.028, 0.076], ["OR PROBLEM", 0.028, 0.037], ["1-800-555-0144", 0.034, -0.012], [which, 0.034, -0.068]]:
+			b.words(q[0], q[1], Vector2(0, q[2]), SignBoard.WHITE, SignBoard.BLUE, 0.35, "C"))
 
 
 ## Warnings ahead, where the map's builder planned them: the round one on the street itself, and on a street
 ## close beside the track one that says the track is just round the corner.
 func _signs(d: Dictionary) -> void:
-	var ink := Color(0.03, 0.03, 0.03)
-	var amber := Color(0.98, 0.74, 0.02)
 	for q: Dictionary in d.get("signs", []):
-		var h := Vector3(q.h[0], 0, q.h[1])
-		var n := _post(Vector3(q.p[0], q.p[1], q.p[2]), h)
-		var up := float(q.up)
-		if q.k == "W10-1":
-			_lens(n, SignArt.paint(ink), Vector3(0, up, 0.05), 0.457, 0.006)
-			_lens(n, SignArt.paint(amber), Vector3(0, up, 0.053), 0.443, 0.006)
-			for a: float in [PI / 4.0, -PI / 4.0]:
-				var b := Node3D.new()
-				b.position = Vector3(0, up, 0.058)
-				b.rotation.z = a
-				n.add_child(b)
-				SignArt.plate(b, 0.86, 0.085, ink)
-			for s: float in [-1.0, 1.0]:
-				SignArt.text(n, "R", 0.20, ink, Vector3(s * 0.27, up, 0.064))
-			continue
-		var p := Node3D.new()
-		p.position = Vector3(0, up, 0.05)
-		n.add_child(p)
-		var dia := Node3D.new()
-		dia.rotation.z = PI / 4.0
-		p.add_child(dia)
-		SignArt.plate(dia, 0.914, 0.914, amber, ink)
-		var to := float(q.to)
-		_bar(p, 0.0, 0.0, 0.09, 0.79, ink)
-		_bar(p, to * 0.19, 0.0, 0.36, 0.07, ink)
-		_bar(p, to * 0.20, 0.0, 0.026, 0.41, ink)
-		_bar(p, to * 0.28, 0.0, 0.026, 0.41, ink)
-		for i in 4:
-			_bar(p, to * 0.24, -0.156 + i * 0.104, 0.144, 0.022, ink)
-
-
-func _bar(p: Node3D, x: float, y: float, w: float, h: float, c: Color) -> void:
-	var n := Node3D.new()
-	n.position = Vector3(x, y, 0.006)
-	p.add_child(n)
-	SignArt.plate(n, w, h, c)
+		var n := _post(Vector3(q.p[0], q.p[1], q.p[2]), Vector3(q.h[0], 0, q.h[1]))
+		# The track of W10-2 is on the side where it is.
+		var f := SignBoard.sign_("W10-1" if q.k == "W10-1" else ("W10-2:R" if float(q.to) > 0.0 else "W10-2:L"))
+		f.position = Vector3(0, float(q.up), 0.05)
+		n.add_child(f)
 
 
 func _post(at: Vector3, h: Vector3) -> Node3D:

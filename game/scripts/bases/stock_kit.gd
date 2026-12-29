@@ -218,6 +218,24 @@ func sheet(mat: String, back: String, outline: PackedVector2Array, z: float, thi
 	at = keep
 
 
+## A road sign as SignBoard makes it, turned to face -Z.
+func board(m: ArrayMesh) -> void:
+	var q := m.surface_get_arrays(0)
+	var p: PackedVector3Array = q[Mesh.ARRAY_VERTEX]
+	var out: PackedVector3Array = q[Mesh.ARRAY_NORMAL]
+	var pic: PackedVector2Array = q[Mesh.ARRAY_TEX_UV]
+	var ground: PackedColorArray = q[Mesh.ARRAY_COLOR]
+	var bare: Array = look("body_alu")
+	var x := at * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+	for i in p.size():
+		var metal := ground[i].a < 0.75
+		v.append(x * p[i])
+		n.append((x.basis * out[i]).normalized())
+		c.append(bare[0] if metal else ground[i])
+		uv.append(bare[1] if metal else pic[i])
+		uv2.append(Vector2(0, 0) if metal else Vector2(0, 11.0 if pic[i] != Vector2.ZERO else 12.0))
+
+
 static var _face: SystemFont
 
 

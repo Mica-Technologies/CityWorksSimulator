@@ -100,6 +100,8 @@ func sweep_water() -> void:
 	t.ok(c.hydrant.step() == "fitting" or c.hydrant.step() == "hook", "they come although somebody watches: %s" % c.hydrant.step())
 	await wait(11.0)
 	t.ok(c.hydrant.step() == "hook" and c.hydrant._n.has("rig") and c.hydrant._n.has("van") and i.flow == 0.0, "the meter and the backflow preventer are on before any water runs")
+	var on: Transform3D = t.game.main.world.hydrants.place(int(c.active.info.hydrant))
+	await PolicePlay.new(t).view("sw_hydrant", on * Vector3(-1.7, 1.3, -1.5), on * Vector3(0, 0.45, -0.4))
 	c.hydrant._pack_up()
 	c.hydrant.again()
 	t.ok(["inlet", "rig", "hook"].all(func(k: String) -> bool: return is_instance_valid(c.hydrant._n.get(k))), "taken up again, the hose and the hydrant can be used at once")

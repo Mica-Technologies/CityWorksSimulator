@@ -2342,6 +2342,7 @@ func _move(c: Car, index: int) -> void:
 			_hold(c, nose)
 			c.waited = 0.0
 			c.goes = false
+			c.owed = 0.0             # for this signal, and not to run the next one's red with
 			w.cars.append(c)
 			if not _on_node.has(w.node):
 				_on_node[w.node] = []
@@ -2409,7 +2410,8 @@ func _drift(c: Car, l: Lane) -> void:
 		var d: Dictionary = net.lanes[side]
 		if d.turn:
 			var starts: float = float(d.split)
-			if c.s > starts and c.s < starts + 60.0 and left > 14.0 and (mind < 0.24 if side == l.left else mind > 0.78):
+			# With room left to slow down for the turn, and for whoever comes the other way.
+			if c.s > starts and c.s < starts + 60.0 and left > maxf(14.0, (c.v * c.v - 25.0) / 5.0) and (mind < 0.24 if side == l.left else mind > 0.78):
 				if _change(c, l, side):
 					return
 		elif left > 70.0 and c.v > 5.0 and not bus_lanes.has(side) and _rng.randf() < 0.004:
