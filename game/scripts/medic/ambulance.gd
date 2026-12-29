@@ -75,7 +75,7 @@ static func build(kit: Dictionary, shut := true) -> void:
 		for q: Array in [[FRONT + 0.02, ax[1] - 0.50], [ax[1] + 0.50, L - 0.07]]:
 			Coachwork.pillow(kit, "steel", Vector3(s * (W + 0.010) - 0.014, 0.615, q[0]), Vector3(s * (W + 0.010) + 0.014, 0.700, q[1]), 0.010, 0.008, 2)
 		Coachwork.pillow(kit, "col:c9ced2", Vector3(s * (W + 0.02) - 0.03, 2.56, 1.75), Vector3(s * (W + 0.02) + 0.03, 2.66, 2.05), 0.02, 0.012, 2)
-		Vehicles.block(kit, "rubber", Vector3(s * 0.96 - 0.17, 0.20, ax[1] + 0.52), Vector3(s * 0.96 + 0.17, 0.66, ax[1] + 0.535))
+		Vehicles.block(kit, "trim", Vector3(s * 0.96 - 0.17, 0.20, ax[1] + 0.52), Vector3(s * 0.96 + 0.17, 0.66, ax[1] + 0.535))
 		var teal := Color.html(_col(0).substr(4)).srgb_to_linear()
 		Fleet._text(kit, "AMBULANCE", 0.16, Fleet.out(s, W + 0.0045, 2.30, 2.16), teal, 0.84)
 		Fleet._text(kit, str(Maps.livery("medical", "CITY MEDICAL")), 0.13, Fleet.out(s, W + 0.0045, 1.66, 1.2), teal, 1.30)

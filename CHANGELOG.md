@@ -21,6 +21,16 @@ What has landed since the fourth pre-release.
   you get another one
 - **Settings:** Steadier view, under Comfort, stops the view from bobbing when you walk and shaking when you crash
 
+### Better
+
+- **Wheels:** the wheels of every car, bus and truck now roll as it drives, and the front ones steer. The handbrake locks the
+  back ones, and a car on the hook rolls along on the two that are still on the road. Tires have tread, and rims have
+  proper spokes with the brakes behind them
+- **Car windows:** you can see into vehicles now: the seats, the daylight on the far side and whoever is driving. Parked cars
+  are empty
+- **Vehicles:** paint shines less like plastic, headlights and taillights have some depth, and there's a gap around the
+  hood and the trunk
+
 ### Fixed
 
 - At a junction, drivers who can still stop let a patrol car, ambulance or fire engine with its siren on go first. It could wait

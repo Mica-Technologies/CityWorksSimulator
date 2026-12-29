@@ -115,12 +115,54 @@ func _start(t: Truck, v: float) -> void:
 	t.speed = v
 
 
+## Its wheels as they are seen, front and back, in radians: part of its body or by themselves.
+func _seen(t: Truck) -> Vector2:
+	var own: Array = t.rig.wheels if t is TrashTruck or t is CityBus else (t._wheels if "_wheels" in t else [])
+	if own.is_empty():
+		return -TAU * Vector2(t.wheels.front, t.wheels.back)
+	var out := Vector2.ZERO
+	for w: Node3D in own:
+		out[0 if w.get_meta("front") else 1] = (w.get_node("Spin") as Node3D if t is CityBus else w).rotation.x
+	return out
+
+
+## They roll the way it goes, stand when it does, and the handbrake holds the back ones.
+func _wheels(name_: String, t: Truck) -> void:
+	await _start(t, 3.0)
+	for i in 3:
+		await get_tree().physics_frame
+	var was := _seen(t)
+	var at := t.global_position.z
+	for i in 6:
+		await get_tree().physics_frame
+	var by := _seen(t) - was
+	var far := at - t.global_position.z
+	for k in 2:
+		var turned := wrapf(by[k], -PI, PI)
+		check(far > 0.1 and turned < 0.0 and absf(far / turned) > 0.28 and absf(far / turned) < 0.62, "%s: %s wheels roll forward by the way over their radius: %.2f m, %.2f rad" % [name_, ["front", "back"][k], far, turned])
+	await _start(t, 12.0)
+	_keys(["handbrake"])
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	was = _seen(t)
+	for i in 3:
+		await get_tree().physics_frame
+	by = _seen(t) - was
+	check(t.skid.hand and by.y == 0.0 and by.x != 0.0, "%s: the handbrake holds the back wheels and not the front ones: %s" % [name_, by])
+	await _start(t, 0.0)
+	was = _seen(t)
+	for i in 10:
+		await get_tree().physics_frame
+	check((_seen(t) - was).length() < 0.001, "%s: it stands, and so do its wheels: %s" % [name_, _seen(t) - was])
+
+
 func _one(name_: String, t: Truck) -> void:
 	var v := 40.0 * MPH if not t is CityBus else 30.0 * MPH
 	# All the pedal and all the wheel, as somebody at a keyboard drives: nothing lets go on a dry street.
 	await _start(t, v)
 	var plain := await _drive(t, ["forward", "left"], 2.0)
 	check(not t.skid.on and t.skid.side == 0.0 and t.skid.turns == 0.0, "%s: no slide without the handbrake" % name_)
+	await _wheels(name_, t)
 	await _start(t, v)
 	var hard := await _drive(t, ["handbrake", "left"], 0.9)
 	var free := await _drive(t, ["forward"], 4.0)
