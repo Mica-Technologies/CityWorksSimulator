@@ -36,6 +36,7 @@ func _ready() -> void:
 		_desks()
 		_lights()
 		_walk_heads()
+		_mounts()
 		_limb()
 		await _walls()
 		_title()
@@ -349,13 +350,14 @@ func _walk_heads() -> void:
 			lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 			Hardware.ped_head(kit, lens, Transform3D.IDENTITY, body, 0, style)
-			check(kit.keys().all(func(k: String) -> bool: return k in [body, "dull"]), "%s %s: only what a signal has already: %s" % [body, style, kit.keys()])
+			check(kit.keys().all(func(k: String) -> bool: return k.trim_suffix("+").trim_suffix("-") in [body, "dull"]), "%s %s: only what a signal has already: %s" % [body, style, kit.keys()])
 			check(lens.commit().get_faces().size() == 6, "%s: one plain face for all that lights" % style)
-			var n := 0
 			for key: String in kit.keys():
-				n += sound("%s %s head, %s" % [body, style, key], Hardware.commit({key: kit[key]}), true)
-			print("pedestrian head, %s %s: %d triangles" % [body, style, n])
-			check(n < 280, "%s %s head: %d triangles" % [body, style, n])
+				sound("%s %s head, %s" % [body, style, key], Hardware.commit({key.trim_suffix("+").trim_suffix("-"): kit[key]}), not key.ends_with("+"))
+			var n := _sizes(kit)
+			print("pedestrian head, %s %s: %d triangles, %d from farther off" % [body, style, n.x, n.y])
+			check(n.x < 900 and n.y < 260, "%s %s head: %s triangles" % [body, style, n])
+			check(Hardware.commit(kit).get_surface_count() <= 2, "%s %s: its small parts are no draws of their own" % [body, style])
 	var of := {}
 	for id in 1000:
 		var style := SiteView.walk_style(id)
@@ -366,6 +368,97 @@ func _walk_heads() -> void:
 	kept.convert(Image.FORMAT_RGB8)
 	check(kept.get_data() == WalkSymbols.picture().get_data(), "the picture of the hand and the walking person is that of their outlines")
 	check(of.size() == 3 and of.crate > 80 and of.crate < 250 and of.bare > 300 and of.hood > 300, "a lattice on the fewest: %s" % of)
+
+
+## How many triangles a kit has near by, and from farther off.
+func _sizes(kit: Dictionary) -> Vector2i:
+	var out := Vector2i.ZERO
+	for q: Array in Hardware.surfaces(kit):
+		var n: int = q[1][Mesh.ARRAY_INDEX].size() / 3
+		out += Vector2i(n, n if q[2].is_empty() else q[3])
+	return out
+
+
+## What pedestrian heads hang on. Each kind by itself: it reaches from the pole to the head, whichever way that looks. And
+## at every signal of the maps that are here: nothing on a pole is in anything's way there, and each head is as high and
+## looks the same way as the map says.
+func _mounts() -> void:
+	for style: String in ["black", "ornamental", "west", "span"]:
+		for kind: String in ["left", "right", "front", "far", "clamp_l", "clamp_r", "top"]:
+			for face: Array in [[0.0, 1.0], [-1.0, 0.0], [0.6, -0.8]]:
+				var p := {"kind": "strain" if style == "span" else "mast", "arms": [{"len": 9.0}], "h": 7.4}
+				var d := {"style": style, "peds": [{"face": face, "pole": 0}], "heads": [], "poles": [p]}
+				var f := HeadMounts._frame(d, p, 0, kind)
+				var r := HeadMounts.thick(d, p, HeadMounts.UP)
+				for tee: bool in [false, true]:
+					var kit := {}
+					Hardware.ped_mount(kit, {"kind": kind, "frame": f}, {"arms": "yellow", "steel": "galv", "banded": true, "tee": tee}, r)
+					var what := "%s %s%s" % [style, kind, " with tees" if tee else ""]
+					for tail: String in ["+", "-", ""]:
+						if not kit.has("yellow" + tail) or (kind.begins_with("clamp") and tail != ""):
+							continue
+						var m := Hardware.commit({"yellow": kit["yellow" + tail]})
+						sound(what, m, true)
+						var near_pole := 9.0
+						var near_head := 9.0
+						for v: Vector3 in m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+							near_pole = minf(near_pole, Vector2(v.x, v.z).length() - r)
+							# The box is 218 mm up and down from its middle, and 228 to the sides.
+							var q := (f.affine_inverse() * v).abs()
+							near_head = minf(near_head, maxf(q.x - 0.228, q.y - 0.218))
+						check(near_pole < 0.0, "%s: it reaches the pole, not %.3f from it" % [what, near_pole])
+						check(near_head < 0.0, "%s: it reaches the head, not %.3f from it" % [what, near_head])
+					if face == [0.0, 1.0] and style == "black":
+						print("mount %-18s %s triangles near by and far off" % [what.trim_prefix("black "), _sizes(kit)])
+	var maps := 0
+	for id: String in DirAccess.get_directories_at("res://maps"):
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		maps += 1
+		var of := {}
+		var sites := {}
+		var wrong := []
+		var least := 99.0
+		for d: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(from)).signals:
+			var s := SignalSite.new(d, 36000.0)
+			var seen := {}
+			for pi in d.poles.size():
+				var held: Array = HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi))
+				if held != HeadMounts.on(s.id, d, pi, s.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi)):
+					wrong.append("%s changes" % d.name)
+				var blocks := []
+				for q: Dictionary in d.heads:
+					if q.mount == "post" and int(q.pole) == pi:
+						blocks.append(HeadMounts._signal(d, q, HeadMounts.thick(d, d.poles[pi], q.y)))
+				for m: Dictionary in held:
+					var q: Dictionary = d.peds[m.pj]
+					var f: Transform3D = m.frame
+					var kind: String = str(m.kind).get_slice("_", 0)
+					of[kind] = of.get(kind, 0) + 1
+					seen[kind] = true
+					var low := (f.origin.y - HeadMounts.LOW) / 0.3048
+					least = minf(least, low)
+					if low < 7.0 or low > 10.0:
+						wrong.append("%s: a head %.1f ft up" % [d.name, low])
+					if absf(f.origin.y - HeadMounts.UP) > 0.001 or (-f.basis.z).dot(Vector3(q.face[0], 0, q.face[1])) < 0.9999:
+						wrong.append("%s: a head that looks another way" % d.name)
+					# No farther aside than it takes to clear the pole.
+					if absf(f.origin.dot(f.basis.x)) > 0.56 or f.origin.dot(-f.basis.z) > 0.50:
+						wrong.append("%s: a head far off its pole" % d.name)
+					var mine := HeadMounts.boxes_of(d, d.poles[pi], m.pj, m.kind)
+					if blocks.any(func(o: Array) -> bool: return HeadMounts.meets(mine, o)):
+						wrong.append("%s: a head in the way of another, %s" % [d.name, m.kind])
+					blocks.append(mine)
+					var p: Dictionary = d.poles[pi]
+					if m.kind != "top" and Vector2(mine[0][0].x, mine[0][0].y).length() - (0.24 if kind in ["left", "right", "clamp"] else 0.12) < HeadMounts.thick(d, p, HeadMounts.UP) - 0.01:
+						wrong.append("%s: a head in its pole, %s" % [d.name, m.kind])
+			for k: String in seen:
+				sites[k] = sites.get(k, 0) + 1
+		print("%s: pedestrian heads %s, signals that have some %s, the lowest %.1f ft up" % [id, of, sites, least])
+		check(wrong.is_empty(), "%s: %d heads hang badly: %s" % [id, wrong.size(), wrong.slice(0, 6)])
+		check(["left", "right", "front", "clamp", "top"].all(func(k: String) -> bool: return sites.get(k, 0) > 10 or (k == "left" and id == "mesaquieta")), "%s has every way to hang one: %s" % [id, sites])
+	check(maps > 0, "there is a map to look at")
 
 
 func _limb() -> void:

@@ -4,6 +4,7 @@ extends Node
 ## "through": "car" or "bike" has one on its way through the junction it looks at.
 ## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
 ## controller says: "R", "Y", "G", "none", or "hand", "walk" and "count" on its pedestrian heads.
+## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
@@ -126,6 +127,20 @@ func _ready() -> void:
 				c.panel.key(k)
 			at = c.to_global(c._p(s.from[0], s.from[1], c._l.d + s.from[2]))
 			to = c.to_global(c._p(s.to[0], s.to[1], s.to[2]))
+		if s.has("head"):
+			# Face to face with one head of the signal in "of", "off" metres before it.
+			var g: SignalSite = _signal(s.of)
+			var q: Dictionary = g.d.heads[int(s.head)]
+			to = main.signals.views[g.id].head_at[int(s.head)]
+			to = (main.signals.views[g.id] as Node3D).to_global(to) + Vector3(0, float(s.get("up", 0.0)), 0)
+			at = to - Vector3(q.h[0], 0.12, q.h[1]) * float(s.get("off", 4.0))
+		if s.has("ped"):
+			# The same before a pedestrian head, "turn" degrees round it from its face.
+			var g: SignalSite = _signal(s.of)
+			var q: Dictionary = g.d.peds[int(s.ped)]
+			to = (main.signals.views[g.id] as SiteView).ped_at[int(s.ped)]
+			var way := Vector3(q.face[0], 0, q.face[1]).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 0.0))))
+			at = to + way * float(s.get("off", 2.0)) + Vector3(0, float(s.get("over", -0.3)), 0)
 		if at.distance_to(to) > 0.01:
 			cam.look_at_from_position(at, to)
 		if int(s.get("at_phase", 0)) > 0:

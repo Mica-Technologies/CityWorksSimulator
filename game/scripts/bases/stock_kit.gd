@@ -282,9 +282,11 @@ func add_arrays(a: Array, l: Array, by := Transform3D.IDENTITY) -> void:
 ## Takes in what the signal hardware kit has made.
 func take(kit: Dictionary, prefix := "hw:") -> void:
 	for key: String in kit:
+		if key.ends_with("-"):
+			continue          # the simple version of parts that are here in full
 		var st: SurfaceTool = kit[key]
 		st.generate_normals()
-		add_arrays(st.commit_to_arrays(), look(prefix + key))
+		add_arrays(st.commit_to_arrays(), look(prefix + key.trim_suffix("+")))
 
 
 ## Takes in a vehicle, painted.
