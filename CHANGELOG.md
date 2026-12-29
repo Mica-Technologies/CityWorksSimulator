@@ -24,7 +24,8 @@ What has landed since the fourth pre-release.
 ### Better
 
 - **Street signs and road paint:** they light up in your headlights now, the way real ones do, and in the beam of your
-  flashlight. In the dark with no light on them they stay dark. Signs used to glow a little on their own
+  flashlight, and you can read them from right in front of you to far down the road. With no light on them they stay dark.
+  Signs used to glow a little on their own
 - **Streets and houses:** utility poles and benches have wood grain, street light poles and sign posts look like galvanized
   steel, and shingle roofs have shingles
 - **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
