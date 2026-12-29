@@ -475,6 +475,9 @@ func _behind(id: String, list: Array) -> void:
 	var years := {}
 	var worn := 0
 	var walks := {}
+	var alike := 0
+	var all := 0
+	var mixed := 0
 	for k: int in LampKind.NAMES:
 		sites[k] = 0
 		lamps[k] = 0
@@ -500,8 +503,10 @@ func _behind(id: String, list: Array) -> void:
 			var code := LampKind.code(s, i)
 			check(int(code) % 8 == kind and fmod(code, 1.0) < 1.0 and code < 1024.0, "%s, lamp %d: %f says what it is" % [d.name, i, code])
 			worn += int(LampKind.dotted(kind) and LampKind.gone(s, i)[0] > 0)
-		check(same >= 0.45 * cars, "%s: most of its lamps are alike, %d of %d" % [d.name, same, cars])
-		check(most != LampKind.BULB or Housings.years(s.id, d) >= 27, "%s has bulbs at %d years" % [d.name, Housings.years(s.id, d)])
+		alike += same
+		all += cars
+		mixed += int(same < 0.5 * cars)
+		check(most != LampKind.BULB or Housings.years(s.id, d) >= 26, "%s has bulbs at %d years" % [d.name, Housings.years(s.id, d)])
 		for pair: Array in s.ped_lamps:
 			check(LampKind.of(s, pair[0]) == LampKind.of(s, pair[1]), "%s: both halves of a walk signal are alike" % d.name)
 		var bulbs := LampKind.bulbs(s)
@@ -515,6 +520,7 @@ func _behind(id: String, list: Array) -> void:
 		return out
 	print("%s: signals by their lamps %s; traffic's lamps %s, %d with a point or two out; lamps for people on foot %s" % [id, said.call(sites), said.call(lamps), worn, said.call(walks)])
 	var n := float(list.size())
+	check(alike > 0.8 * all and mixed < 0.05 * n, "%s: the lamps of a signal are mostly alike: %d of %d, %d signals are mixed" % [id, alike, all, mixed])
 	for k: int in sites:
 		check(sites[k] > 5, "%s: every build is there: %s" % [id, said.call(sites)])
 	check(sites[LampKind.BULB] / n < 0.35, "%s: most signals have LEDs: %s" % [id, said.call(sites)])
@@ -526,8 +532,8 @@ func _behind(id: String, list: Array) -> void:
 func _filament() -> void:
 	var up := func(t: float, lens: float) -> float: return Filament.light(Filament.after(Filament.COLD, true, t), lens)
 	var down := func(t: float, lens: float) -> float: return Filament.light(Filament.after(1.0, false, t), lens)
-	check(up.call(0.015, Filament.RED) < 0.05 and absf(up.call(0.125, Filament.RED) - 0.9) < 0.08 and up.call(0.5, Filament.RED) == 1.0, "a bulb comes on: %.2f, %.2f, %.2f" % [up.call(0.015, Filament.RED), up.call(0.125, Filament.RED), up.call(0.5, Filament.RED)])
-	check(down.call(0.05, Filament.RED) < 0.5 and down.call(0.05, Filament.RED) > 0.02 and down.call(0.5, Filament.RED) == 0.0, "and goes out: %.2f, %.2f" % [down.call(0.05, Filament.RED), down.call(0.5, Filament.RED)])
+	check(up.call(0.015, Filament.RED) < 0.05 and absf(up.call(0.14, Filament.RED) - 0.9) < 0.05 and up.call(0.5, Filament.RED) == 1.0, "a bulb comes on: %.2f, %.2f, %.2f" % [up.call(0.015, Filament.RED), up.call(0.14, Filament.RED), up.call(0.5, Filament.RED)])
+	check(down.call(0.05, Filament.RED) < 0.5 and down.call(0.05, Filament.RED) > 0.05 and down.call(0.5, Filament.RED) == 0.0, "and goes out: %.2f, %.2f" % [down.call(0.05, Filament.RED), down.call(0.5, Filament.RED)])
 	check(down.call(0.05, Filament.GREEN) < down.call(0.05, Filament.RED), "green before red")
 	var hot := Filament.COLD
 	for i in 12:

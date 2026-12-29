@@ -7,7 +7,7 @@ extends RefCounted
 
 const COLD := 300.0 / 2650.0
 const STEP := 0.002                     # seconds from one entry of a table to the next
-const SPEED := 13.0                     # so that red is at nine tenths after about an eighth of a second
+const SPEED := 6.0                      # so that red is at nine tenths after a seventh of a second
 const RED := 8.69                       # 14388 / (wavelength in micrometres x 2650 K), for 0.625, 0.592 and 0.505
 const YELLOW := 9.17
 const GREEN := 10.75

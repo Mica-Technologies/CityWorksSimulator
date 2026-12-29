@@ -19,7 +19,7 @@ const SHARES := {
 	"old": [[0, {BULB: 62, RINGS: 18, ROWS: 9, FEW: 6, EVEN: 5}]],
 	"middle": [[0, {RINGS: 46, ROWS: 29, FEW: 15, EVEN: 10}]],
 	"new": [[10, {RINGS: 14, ROWS: 20, FEW: 40, EVEN: 26}], [0, {ROWS: 5, FEW: 47, EVEN: 48}]],
-	"west": [[27, {BULB: 50, RINGS: 24, ROWS: 14, FEW: 7, EVEN: 5}], [12, {RINGS: 36, ROWS: 24, FEW: 25, EVEN: 15}], [0, {ROWS: 5, FEW: 47, EVEN: 48}]]}
+	"west": [[26, {BULB: 66, RINGS: 16, ROWS: 9, FEW: 5, EVEN: 4}], [12, {RINGS: 36, ROWS: 24, FEW: 25, EVEN: 15}], [0, {ROWS: 5, FEW: 47, EVEN: 48}]]}
 
 ## How LEDs that show go out: single ones all over, arcs at the rim, the middle, a block from one edge, or whole strings of
 ## them. The last is a string that comes and goes.

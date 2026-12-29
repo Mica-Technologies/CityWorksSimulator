@@ -5,7 +5,7 @@ extends Node
 ## "beam": "low" or "high", the two headlights of a truck in whose seat the camera is, for what sends light back.
 ## "level": both heights are above the ground under the camera, for what stands where it looks.
 ## "lamps": which lamps of the signal "of" (its number or the name of its corner) are lit in the picture, whatever its
-## controller says: "R", "Y", "G", "none", or "hand", "walk" and "count" on its pedestrian heads.
+## controller says: "R", "Y", "G" or several of them, "none", or "hand", "walk" and "count" on its pedestrian heads.
 ## "as": what all of them are for the picture, a name of LampKind.NAMES, "gone": how their LEDs have failed, [pattern, how much,
 ## dice], as LampKind.gone has it, and "warm": how far on a bulb is, 0 to 1.
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
@@ -303,7 +303,7 @@ func _lamps(g: SignalSite, which: String, s := {}) -> void:
 			if l.section == 0 and which == "count":
 				v._digits[i] = 12.0
 		else:
-			v._lit[i] = 1.0 if SignalSite.sections(g.d.heads[l.head].type)[l.section][0] == which else 0.0
+			v._lit[i] = 1.0 if SignalSite.sections(g.d.heads[l.head].type)[l.section][0] in which else 0.0
 	if s.has("warm"):
 		for i in v._lit.size():
 			v._lit[i] *= float(s.warm)
