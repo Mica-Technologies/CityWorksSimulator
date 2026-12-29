@@ -649,52 +649,6 @@ static func _bunker(k: StockKit, a: PackedStringArray) -> void:
 		run.call(v3(w / 2 + 0.30, 0, -d / 2), v3(w / 2 + 0.30, 0, d / 2), Vector3.BACK)
 
 
-## A shipping container used as a store, its doors at -Z.
-static func _container(k: StockKit, a: PackedStringArray) -> void:
-	var m := word(a, 1, "yard_blue")
-	var l := num(a, 2, 6.06) / 2
-	const W := 1.22
-	const H := 2.59
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			k.box(m, v3(sx * (W - 0.05) - 0.05, 0, sz * (l - 0.08) - 0.08), v3(sx * (W - 0.05) + 0.05, H, sz * (l - 0.08) + 0.08), 0.006)
-			for y: float in [0.0, H - 0.12]:
-				k.box("dark", v3(sx * (W + 0.001) - 0.004, y + 0.03, sz * (l - 0.09) - 0.04), v3(sx * (W + 0.001) + 0.004, y + 0.09, sz * (l - 0.09) + 0.04), 0.0)
-		k.box(m, v3(sx * (W - 0.04) - 0.04, 0.0, -l + 0.1), v3(sx * (W - 0.04) + 0.04, 0.16, l - 0.1), 0.004)
-		k.box(m, v3(sx * (W - 0.03) - 0.03, H - 0.07, -l + 0.1), v3(sx * (W - 0.03) + 0.03, H, l - 0.1), 0.004)
-		# The sides fold in and out.
-		var n := int((l * 2 - 0.3) / 0.28)
-		for i in n:
-			var z := -l + 0.15 + (l * 2 - 0.3) * i / n
-			var s := (l * 2 - 0.3) / n
-			var xo := sx * (W - 0.01)
-			var xi := sx * (W - 0.046)
-			var line := [[xo, 0.0], [xo, 0.25], [xi, 0.5], [xi, 0.75], [xo, 1.0]]
-			for q in 4:
-				var p0 := v3(line[q][0], 0.16, z + s * line[q][1])
-				var p1 := v3(line[q + 1][0], 0.16, z + s * line[q + 1][1])
-				var nn := (p1 - p0).cross(Vector3.UP).normalized()
-				if nn.x * sx < 0.0:
-					nn = -nn
-				k.quad(m, p0, p1, p1 + v3(0, H - 0.23, 0), p0 + v3(0, H - 0.23, 0), nn)
-	k.box(m, v3(-W + 0.05, H - 0.05, -l + 0.05), v3(W - 0.05, H - 0.01, l - 0.05), 0.0)
-	k.box(m, v3(-W + 0.05, 0.05, l - 0.05), v3(W - 0.05, H - 0.05, l - 0.01), 0.0)
-	k.box(m, v3(-W + 0.05, 0.0, -l), v3(W - 0.05, 0.14, -l + 0.1), 0.003)
-	k.box(m, v3(-W + 0.05, H - 0.12, -l), v3(W - 0.05, H, -l + 0.1), 0.003)
-	for sx: float in [-1.0, 1.0]:
-		var x0 := minf(sx * 0.006, sx * (W - 0.10))
-		var x1 := maxf(sx * 0.006, sx * (W - 0.10))
-		k.box(m, v3(x0, 0.15, -l + 0.03), v3(x1, H - 0.13, -l + 0.07), 0.004)
-		for y: float in [0.55, 1.05, 1.60, 2.10]:
-			k.box(m, v3(x0 + 0.05, y, -l + 0.02), v3(x1 - 0.05, y + 0.10, -l + 0.035), 0.006)
-		for f: float in [0.28, 0.75]:
-			var x := lerpf(0.0, sx * (W - 0.10), f)
-			k.rod("galv", v3(x, 0.06, -l - 0.015), v3(x, H - 0.06, -l - 0.015), 0.017, 8)
-			k.box("galv", v3(x - 0.02, 1.08, -l - 0.055), v3(x + sx * 0.30, 1.12, -l - 0.035), 0.004)
-			for y: float in [0.30, 1.30, 2.30]:
-				k.box("galv", v3(x - 0.04, y, -l - 0.03), v3(x + 0.04, y + 0.06, -l + 0.03), 0.003)
-
-
 # ---------------------------------------------------------------- plain things of any shop
 
 ## A steel shelf along x with four decks and nothing on it: width, depth, height.

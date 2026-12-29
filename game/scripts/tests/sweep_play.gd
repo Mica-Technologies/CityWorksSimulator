@@ -659,12 +659,13 @@ func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
 		# What stands at the far end of a street finds its place once the ground there has come.
 		await wait(0.5)
 		p._find()
-	# A post in the way: a step to the side, as anybody would.
+	# A post or a tree in the way: a step to the side, as anybody would, and down onto the ground there.
 	var off := (from - at).cross(Vector3.UP).normalized()
 	for by: float in [0.5, -0.5, 0.9, -0.9]:
 		if p.target != null:
 			break
 		p.global_position = from + off * by
+		p.global_position.y = game.main.world.ground(p.global_position, at.y - 1.0, at.y + 2.0) + 0.05
 		d = at - p.global_position - Vector3(0, p.cam.position.y, 0)
 		p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 		await t.get_tree().physics_frame

@@ -318,11 +318,6 @@ export const PREFABS = {
 		k.b(-1.3, 0.43, -0.02, 1.3, 0.48, 0.4, [0.16, 0.29, 0.31], 0.5, ''); for (const x of [-1, 1]) k.b(x - 0.03, 0, 0.1, x + 0.03, 0.43, 0.3, DARK, 0.5);
 	},
 	dumpster: (k) => { k.b(-0.95, 0.12, -0.75, 0.95, 1.2, 0.75, OWN, 0.6); k.b(-0.97, 1.2, -0.78, 0, 1.27, 0.78, DARK, 0.6, ''); k.b(0.01, 1.2, -0.78, 0.97, 1.27, 0.78, DARK, 0.6, ''); for (const s of [-1, 1]) k.b(s * 0.95 - 0.08, 0.72, -0.5, s * 0.95 + 0.08, 0.86, 0.5, DARK, 0.6, ''); },
-	/** A shipping box, 40 ft long along x. */
-	container: (k) => { k.b(-6.1, 0, -1.22, 6.1, 2.59, 1.22, OWN, 0.6);
-		// Its folds: strips that stand a little off the side, each with one edge in the shade.
-		for (let i = 0; i < 20; i++) for (const s of [-1, 1]) { const x = -5.9 + i * 0.6, z = s * 1.25; face(k, [[x, 0.18, z], [x + 0.28, 0.18, z], [x + 0.28, 2.42, z], [x, 2.42, z]], OWN, 0.68, [0, 0, s]); face(k, [[x + 0.28, 0.18, z], [x + 0.36, 0.18, s * 1.221], [x + 0.36, 2.42, s * 1.221], [x + 0.28, 2.42, z]], OWN, 0.68, [1, 0, 0]); }
-		 for (const x of [-0.3, 0.3]) k.b(6.1, 0.1, x - 0.02, 6.14, 2.5, x + 0.02, METAL, 0.4); },
 	/** A gantry over the stacks: rows of boxes pass between its legs. */
 	crane_yard: (k) => {
 		const c = OWN, W = 12, H = 17;
@@ -360,7 +355,6 @@ Object.assign(PREFABS, {
 	'agave~far': (k) => rosette(k, 14, 9, 0.62, true), 'scrub_yucca~far': (k) => rosette(k, 4, 11, 0.75, true), 'scrub_rocks~far': (k) => rocks(k, 9, [[0, 0, 0.75], [1.1, 0.5, 0.45]]),
 	'scrub_grass~far': (k) => drygrass(k, 5, 11, 3.6, 2, 1.5),
 	...Object.fromEntries(Object.entries(PREFABS).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [k + '~far', afar(make)])),
-	'container~far': (k) => k.b(-6.1, 0, -1.24, 6.1, 2.59, 1.24, OWN, 0.66),
 });
 
 /** Footprints of the houses, as HOUSES in prefabs.mjs: half width and half depth in meters, and the shift of the middle; then what is seen of them from far off: height of the walls, rise of the roof, and its color. */

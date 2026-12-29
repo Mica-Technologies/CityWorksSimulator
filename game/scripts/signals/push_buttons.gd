@@ -62,6 +62,8 @@ static func at(id: int, d: Dictionary, pj: int, fitted := false) -> Dictionary:
 	var age: String = "west" if d.style == "west" else ["old", "middle", "new"][SignalSite.generation(id, d)]
 	var kind := pick(age, "%d buttons" % id)
 	var pole := int(d.peds[pj].pole)
+	if d.phases.get(str(int(d.peds[pj].phase)), {}).has("lead"):
+		fitted = true            # who listens for the traffic would not know that the walk is on before it
 	if fitted or (age in ["old", "middle"] and hash("%d %d rebuilt" % [id, pole]) % 100 < int(share("rebuilt"))):
 		kind = pick("new", "%d %d speaks" % [id, pole])
 		if kind not in SPEAKS:
