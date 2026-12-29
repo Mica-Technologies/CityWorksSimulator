@@ -103,5 +103,5 @@ static func sign_of(b: Dictionary) -> String:
 
 ## How weathered the button and its sign are, from 0 to 1: by the age of the signal, or less where it was put in since.
 static func age(id: int, d: Dictionary, pj: int, b: Dictionary) -> float:
-	var of: float = [0.85, 0.5, 0.15][2 if b.kind in ["drop", "slab"] else SignalSite.generation(id, d)]
+	var of := Housings.weather(id, d) / 35.0 * (0.4 if b.kind in SPEAKS else 1.0)
 	return clampf(of + (hash("%d %d worn" % [id, pj]) % 100) / 100.0 * 0.3 - 0.15, 0.0, 1.0)
