@@ -276,8 +276,8 @@ a whole city waits for all of them. So:
 3. The engine writes a shader into its cache when something wears it. The ones that a start has made and not shown are therefore worn for a moment, or
    the next start would make them again. After the first start on High that goes on for half a minute at the title, one at a time.
 4. When there is a sky, it is drawn with nothing under it, one effect after another.
-5. A camera that sees nothing has the pipelines made while the city is put together, and the view then opens from 10 m to its full depth in small
-   steps, as each new distance brings some pipelines that nobody could ask for before.
+5. A camera that sees nothing has the pipelines made while the city is put together, and the view then opens from 10 m to its full depth,
+   as something may still turn up that nobody could ask for before.
 6. The engine prepares pipelines for one number of samples only: `msaa_3d` of the project as it starts, whatever the window is set to later. With another number
    all that work is for nothing, and each pipeline is made in the middle of a picture, in play as well. The project has none, as Low and Medium do.
    `Graphics.share` writes the number of the chosen preset into `user://start.cfg`, which the engine reads at the next start.

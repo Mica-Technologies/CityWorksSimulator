@@ -201,7 +201,7 @@ func _drawn(blind: Camera3D, cam: Camera3D, loading: LoadingScreen) -> void:
 	while cam.far < far:
 		Boot.step = ", view of %d m" % cam.far
 		await get_tree().process_frame
-		cam.far = minf(cam.far * (1.08 if cam.far < 150.0 else 1.4), far)
+		cam.far = minf(cam.far * 1.5, far)
 		loading.picture.done = 0.96 + 0.03 * log(cam.far / 10.0) / log(far / 10.0)
 	Boot.step = ", the whole view"
 	await _calm(began, func(_i: int) -> void: loading.picture.done = 1.0)
