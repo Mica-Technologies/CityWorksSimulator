@@ -21,9 +21,9 @@ func setup(s: Stage, face: Transform3D, ped: Transform3D) -> BenchSignal:
 	stage = s
 	_lit.resize(160)
 	_digits.resize(160)
-	var bulb := PackedFloat32Array()
-	bulb.resize(160)
-	_mat.set_shader_parameter("bulb", bulb)
+	var kind := PackedFloat32Array()
+	kind.resize(160)
+	_mat.set_shader_parameter("kind", kind)
 	var spare := {}
 	var lens := SurfaceTool.new()
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)

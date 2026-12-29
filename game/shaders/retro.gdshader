@@ -11,10 +11,6 @@ void fragment() {
 
 #define OWN_LIGHT
 #include "soft_sun.gdshaderinc"
-
-void light() {
-	vec3 come = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
-	DIFFUSE_LIGHT += softened(come, LIGHT_IS_DIRECTIONAL);
-	// Four degrees off it is over, and at one it is full. A street light is never that near to the eye.
-	if (!LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += min(come * 60.0, vec3(0.8)) * smoothstep(0.9975, 0.9998, dot(VIEW, LIGHT));
-}
+#define SUN(light) softened(light, true)
+#define SENT_BACK 2.2
+#include "sheeting.gdshaderinc"

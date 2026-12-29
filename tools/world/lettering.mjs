@@ -109,11 +109,22 @@ export class Sheet {
 			for (let x = L; x < R; x++) { const c = Math.min(1, row[x - L]), o = y * this.w + x; this.v[o] += (to - this.v[o]) * c; }
 		}
 	}
-	/** One line of capitals `high` tall about the middle x, its foot at y, drawn narrower where it would be wider than `most`. */
-	text(font, t, x, y, high, most, to = 1) {
-		const w = font.width(t) * high, squeeze = Math.min(1, most / w), lines = [];
-		let at = x - w * squeeze / 2;
-		for (const c of t) { const g = font.glyph(c); for (const l of g.lines) lines.push(l.map(([a, b]) => [at + a * high * squeeze, y - b * high])); at += g.wide * high * squeeze; }
+	/** One line of capitals `high` tall about the middle x, its foot at y, drawn narrower where it would be wider than `most`.
+	 *  `space` is what is left of the room between two letters: the standard drawings close it up on many signs. */
+	text(font, t, x, y, high, most, to = 1, space = 1) {
+		const set = [];
+		let pen = 0, end = null;
+		for (const c of t) {
+			const g = font.glyph(c), xs = g.lines.flat().map((q) => q[0]);
+			if (xs.length) {
+				const a = Math.min(...xs);
+				if (end !== null) pen = end + (pen + a - end) * space - a;
+				for (const l of g.lines) set.push(l.map(([u, v]) => [pen + u, v]));
+				end = pen + Math.max(...xs);
+			}
+			pen += g.wide;
+		}
+		const all = set.flat().map((q) => q[0]), left = Math.min(...all), w = (Math.max(...all) - left) * high, squeeze = Math.min(1, most / w), lines = set.map((l) => l.map(([a, b]) => [x + ((a - left) * high - w / 2) * squeeze, y - b * high]));
 		if (lines.length) this.fill(lines, to);
 		return squeeze;
 	}

@@ -57,6 +57,7 @@ var _rig := PackedInt32Array()
 var _sag := {}                      # how deep a kind of wire hangs: by the square of the span, and at most so much of it
 var _under := {}                    # corners, by their number in `spans`, where the telephone goes under the street
 var _gaps := {}                     # the same from a pole to the next one of its street
+var _alone := {}                    # the same of whole spans that have only the high wires over a house
 var _bare := {}                     # spans without the open wires of the arms lower down
 var _buried := {}                   # houses, by their number in `drops`, that get theirs from under the ground
 var _lock := Mutex.new()            # held for whatever the main thread changes and the loading of a square reads
@@ -143,7 +144,7 @@ func _dress(look: Dictionary) -> void:
 		_set = PackedInt32Array(look.set)
 		for q: Array in look.sets:
 			_sets.append(q.map(func(n: float) -> String: return look.names[int(n)]))
-		for q: Array in [[_under, look.under], [_gaps, look.gaps], [_bare, look.bare], [_buried, look.buried]]:
+		for q: Array in [[_under, look.under], [_gaps, look.gaps], [_alone, look.get("alone", [])], [_bare, look.bare], [_buried, look.buried]]:
 			for n: float in q[1]:
 				q[0][int(n)] = true
 	_sag = look.sag
@@ -765,11 +766,11 @@ func wires(k: Vector2i) -> ArrayMesh:
 	for i: int in _poles_in.get(k, PackedInt32Array()):
 		var n := int(poles[i * POLE + 9])
 		if n >= 0:
-			_span(to, i, n, down, not _gaps.has(i), fine and not _bare.has(-1 - i), fine)
+			_span(to, i, n, down, not _gaps.has(i), fine and not _bare.has(-1 - i), true, fine)
 		if fine and not _rigs[_rig[i]].leads.is_empty() and not gone.has(World.gone_key(pole_parts(i)[0], pole_at(i))):
 			_leads(to, i)
 	for s: int in _spans_in.get(k, PackedInt32Array()):
-		_span(to, spans[s * 2], spans[s * 2 + 1], down, not _under.has(s), fine and not _bare.has(s), fine)
+		_span(to, spans[s * 2], spans[s * 2 + 1], down, not _under.has(s), fine and not _bare.has(s), not _alone.has(s), fine)
 	for s: int in _high_in.get(k, PackedInt32Array()):
 		var i := int(high.spans[s * 2])
 		var j := int(high.spans[s * 2 + 1])
@@ -813,7 +814,7 @@ func hooks(i: int, all_three: bool) -> Array:
 	return h.map(func(p: Vector3) -> Vector3: return on_pole(i, p))
 
 
-func _span(to: Strands, a: int, b: int, cuts: Dictionary, phone: bool, open: bool, fine: bool) -> void:
+func _span(to: Strands, a: int, b: int, cuts: Dictionary, phone: bool, open: bool, low: bool, fine: bool) -> void:
 	# Which wire is down: "" is none, "all" is every one.
 	var down := str(cuts.get("%d-%d" % [a, b], ""))
 	if down == "all":
@@ -845,7 +846,7 @@ func _span(to: Strands, a: int, b: int, cuts: Dictionary, phone: bool, open: boo
 				var c: Vector3 = (h[0] + h[1]) * 0.5
 				to.add(PackedVector3Array([h[2], h[0], o.lerp(c, 0.4), h[1], h[2]]), 0.014, SPACER)
 				to.add(PackedVector3Array([o, h[2]]), 0.014, SPACER)
-	for w: Array in [["neutral", 0.008, BARE], ["house", 0.017, TWISTED]]:
+	for w: Array in [["neutral", 0.008, BARE], ["house", 0.017, TWISTED]] if low else []:
 		var u := on_pole(a, r[w[0]])
 		var v := on_pole(b, s[w[0]])
 		_wire(to, u, v, _deep("low", u, v), w[1], w[2], n)

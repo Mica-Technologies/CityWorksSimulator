@@ -1,7 +1,8 @@
 // The signs beside the streets and the lines on them, planned and then held against the MUTCD, 11th
 // Edition, Parts 2, 3 and 8: STOP signs, speed limits, grade crossings, bus lanes. `must` is a Standard and
 // stops the build before anything is written; `should` is Guidance. Signals are in mutcd.mjs.
-import { add, sub, mul, right, dot, clamp } from './util.mjs';
+import fs from 'node:fs';
+import { add, sub, mul, right, dot, clamp, norm, hash2 } from './util.mjs';
 import { width, centre } from './network.mjs';
 import { packOf, checkStreets } from './rules.mjs';
 import { planDivided, checkDivided } from './divided.mjs';
@@ -16,7 +17,7 @@ const plate = (w, h, up) => ({ w: w * IN, h: h * IN, up });
 export const SIGNS = {
 	'R1-1': plate(30, 30, 2.56), 'R1-1 36': plate(36, 36, 2.62), 'R1-3P': plate(18, 6, 0),
 	'R2-1': plate(24, 30, 2.53), 'R2-1 36': plate(30, 36, 2.6),
-	'R3-11': plate(30, 42, 2.68), 'R3-12c': plate(30, 42, 2.68), 'R3-17': plate(24, 18, 2.4),
+	'R3-11': plate(30, 42, 2.68), 'R3-12g': plate(30, 36, 2.6), 'R3-17': plate(24, 18, 2.4),
 	'R10-6a': plate(24, 30, 2.53), 'R3-7bP': plate(24, 12, 1.99), 'R10-11': plate(24, 30, 2.53), 'R10-22': plate(12, 18, 2.38), 'R10-40a': plate(12, 21, 2.85),
 	// At a crossing without lights: the crossbuck, and under it YIELD, larger where there are more lanes. A street that dips through a wash.
 	'R15-1': plate(48, 9, 3.62), 'R1-2': plate(30, 26, 2.5), 'R1-2 36': plate(36, 31, 2.55), 'W8-18': plate(36 * Math.SQRT2, 36 * Math.SQRT2, 2.82),
@@ -33,6 +34,17 @@ export const AHEAD = { 20: 115, 25: 155, 30: 200, 35: 250, 40: 305, 45: 360, 50:
 export const TRACK = { stop: 7.7, gate: 4.8, rail: 0.72, buck: 5.4 };
 /** The X and its letters on the pavement: half its length, and half that of the lines round it. */
 export const RXR = { x: 3, lines: 7.6 };
+
+/** The faces the game has, and what each is called there. */
+const FACES = JSON.parse(fs.readFileSync(new URL('../../game/data/signs.json', import.meta.url))).faces;
+export const faceOf = ({ code, text, e, dir = 1 }) => {
+	const [c, wide] = code.split(' ');
+	if (c === 'R2-1') return `R2-1:${text ?? e?.sec.mph}${wide ? ` ${wide}` : ''}`;
+	if (c === 'R6-1') return `R6-1:${dir < 0 ? 'L' : 'R'}${wide || ''}`;
+	return { 'R3-11': 'R3-11g', 'R10-11': 'R10-11a', 'R15-1': 'R15-1:RAILROAD', 'W10-2': 'W10-2:R' }[c] || c;
+};
+/** Table 2G-1, for a conventional road. */
+const LANE_SIGNS = { 'R3-11': [30, 42], 'R3-12c': [30, 42], 'R3-12g': [30, 36] };
 
 const legOf = (net, e, end) => net.nodes[end === 0 ? e.a : e.b].legs.find((l) => l.e === e && l.end === end);
 const lanesIn = (l) => Math.max(l.e.sec.n, (l.e.ends[l.end].lanes || []).length);
@@ -155,6 +167,12 @@ export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep
 		const from = x.w.top + AHEAD[x.e.sec.mph] * FT, room = (dir > 0 ? x.s : x.e.len - x.s) - 12;
 		put('W8-18', x.e, x.s - dir * Math.min(from, Math.max(room, x.w.half + 4)), dir, -dir, { flood: x });
 	}
+	// Whoever puts one up turns it a little to the lane it is for: by eye, and no two alike. So little that it is still at
+	// right angles to the street for all who come along it (2A.17), and for nobody else.
+	for (const q of signs) if (q.side && !q.toward && !q.nose) {
+		const by = Math.tan((1.5 + 3 * hash2(Math.round(q.p[0] * 10), Math.round(q.p[1] * 10), 17)) * Math.PI / 180);
+		q.f = norm(add(q.f, mul(right(q.e.path.dir(q.s)), -q.side * by)));
+	}
 	const count = {};
 	for (const q of signs) count[q.code] = (count[q.code] || 0) + 1;
 	log(`signs: ${Object.entries(count).map(([k, v]) => `${v} ${k}`).join(', ')}`);
@@ -182,11 +200,23 @@ export function check({ net, crossings, waters = [], signs, line = LINE, words =
 		if (rural ? lane < 12 * FT - 0.01 : clear < FT - 0.01) say('should', '2A.16', at(q.e), `${q.code} is ${ft(rural ? lane : clear)} ft from the ${rural ? 'traveled way' : 'curb'}`);
 	}
 
+	// ------------------------------------------------ every sign: the face that the book has for its size, not one drawn out
+	for (const q of [...signs, ...hung]) {
+		if (q.code === 'bus') continue;
+		const face = FACES[faceOf(q)], where = q.where || at(q.e);
+		if (!face) { say('must', '2A.07', where, `there is no face for ${faceOf(q)}`); continue; }
+		const k = q.w / q.h / (face.inches[0] / face.inches[1]);
+		if (Math.abs(k - 1) > 0.03) say('must', '2A.07', where, `${q.code} is drawn ${(Math.abs(k - 1) * 100).toFixed(0)}% out of shape`);
+		const least = LANE_SIGNS[q.code];
+		if (least && (q.w < least[0] * IN - 1e-6 || q.h < least[1] * IN - 1e-6)) say('must', '2G.03', where, `${q.code} is smaller than ${least.join(' by ')} in`);
+	}
+
 	// ------------------------------------------------ every sign: its face to those it is for
 	for (const q of signs) {
 		// Those at a median are for whoever comes out of another street, or round its end: see divided.mjs.
 		if (!q.side || q.toward || q.nose) continue;
 		if (dot(q.f, mul(q.e.path.dir(q.s), q.side)) > -0.7) say('must', '2A.17', at(q.e), `${q.code} does not face the traffic it is for`);
+		else if (dot(q.f, mul(q.e.path.dir(q.s), q.side)) > -Math.cos(10 * Math.PI / 180)) say('should', '2A.17', at(q.e), `${q.code} is turned more than 10 degrees from the traffic it is for`);
 	}
 	const facing = net.lanes ? traffic(net.lanes) : null;
 	for (const q of facing ? hung : []) {
@@ -287,6 +317,8 @@ export function check({ net, crossings, waters = [], signs, line = LINE, words =
 		if (!q.sign) say('must', '2G.03', at(q.e), 'bus lane without its sign');
 		if (!q.word) say('must', '3E.03', at(q.e), 'bus lane without its words');
 		if (q.last && !q.ends) say('must', '2G.07', at(q.e), 'no sign where the bus lane ends');
+		// R3-12a to 12d have the diamond and the words of a lane for shared cars.
+		else if (q.last && q.ends !== 'R3-12g') say('must', '2G.07', at(q.e), `${q.ends} where a bus lane ends, not BUS LANE ENDS`);
 	}
 	return [...out, ...checkDivided({ net, signs }), ...checkStreets({ net, crossings, signs }, pack)];
 }

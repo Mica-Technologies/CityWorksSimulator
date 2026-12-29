@@ -37,37 +37,11 @@ static func make(parent: Node3D, world_: World, at: Vector3, out_: Vector3) -> R
 
 
 ## The face alone: it looks along -Z, its middle at 0.
-static func face() -> Node3D:
-	if not _made.has("face"):
-		var s := Solid.new()
-		s.at = Transform3D(Basis(Vector3.BACK, PI / 8.0), Vector3.ZERO)
-		var oct := func(r: float, z0: float, z1: float, what: String) -> void:
-			var line := PackedVector2Array()
-			for i in 8:
-				line.append(Vector2.from_angle(TAU * i / 8.0) * r)
-			s.wall(line, z1, z0, what)
-		oct.call(0.411, -0.002, 0.002, "steel")
-		oct.call(0.408, -0.0035, -0.002, "#eeeeec:0.35:0:0.4")
-		oct.call(0.386, -0.0050, -0.0035, "#b3101c:0.35:0:0.4")
-		_made.face = s.mesh()
+static func face(dirt := 0.03) -> Node3D:
 	var root := Node3D.new()
-	var mi := MeshInstance3D.new()
-	mi.mesh = _made.face
-	mi.set_instance_shader_parameter("dirt", 0.05)
-	root.add_child(mi)
-	var l := Label3D.new()
-	l.text = "STOP"
-	l.font = UI.road_font()
-	l.font_size = 128
-	l.pixel_size = 0.215 / 92.0
-	l.modulate = Color(0.94, 0.94, 0.93)
-	l.outline_size = 0
-	l.shaded = true
-	l.double_sided = false
-	l.rotation.y = PI
-	l.position.z = -0.0075
-	l.visibility_range_end = 120.0
-	root.add_child(l)
+	var f := SignBoard.sign_("R1-1", Vector2.ZERO, dirt)
+	f.rotation.y = PI
+	root.add_child(f)
 	return root
 
 
@@ -82,7 +56,7 @@ static func wreck() -> Node3D:
 	mi.mesh = _made.wreck
 	mi.set_instance_shader_parameter("dirt", 0.7)
 	root.add_child(mi)
-	var f := face()
+	var f := face(0.55)
 	f.transform = Transform3D(Basis.from_euler(Vector3(PI / 2.0 - 0.10, 0.35, 0.12)), Vector3(0.17, 0.13, -2.35))
 	root.add_child(f)
 	return root

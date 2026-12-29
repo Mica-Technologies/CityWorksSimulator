@@ -115,12 +115,13 @@ function sheds(k, at, way, l, r, n, c, near, rough = 0.28) {
 
 // ---------------------------------------------------------------- the pole
 
-const wide = (y, top = 11.75) => 0.165 - 0.055 * (y + 1) / (top + 1);
+// Slim enough up to where signs hang: build.mjs keeps room for 0.15 m, so that no STOP sign is behind one.
+const wide = (y, top = 11.75) => 0.150 - 0.042 * (y + 1) / (top + 1);
 /** The trunk of a tree: round, tapered, never quite straight, and cut to a roof on top so that rain runs off. */
 function trunk(k, L, near, { top = 11.75, metal = null, reach = wide } = {}) {
 	const c = metal || made(L.wood, WOOD_UP), sides = near ? 18 : k.plain ? 5 : 8, S = k.get('flat'), uv = [c[0], c[1]], v2 = [c[2], (metal ? 0.45 : 0.95) + (c.made || 0)];
 	const ys = [...(near ? [-1, 0, 0.6, 1.3, 2.2, 3.4, 4.8, 6.2, 7.6, 8.6, 9.6, 10.6, 13, 16] : k.plain ? [-1] : [-1, 2.2, 4.8, 7.6]).filter((y) => y < top - 0.4), top - 0.12];
-	const bow = (y) => (metal || y > 8.6 || y < 0 ? 0 : 0.028 * Math.sin((y / 8.6) * Math.PI));
+	const bow = (y) => (metal || y > 8.6 || y < 3.2 ? 0 : 0.028 * Math.sin(((y - 3.2) / 5.4) * Math.PI));
 	let was = null;
 	const ring = (y, r, cut) => Array.from({ length: sides }, (_, j) => {
 		const t = (j / sides) * Math.PI * 2, n = [Math.cos(t), 0, Math.sin(t)], q = metal ? 1 : 1 + 0.018 * Math.sin(t * 2 + y * 0.8) + 0.012 * Math.sin(t * 3 - y * 1.7);
@@ -139,13 +140,13 @@ function trunk(k, L, near, { top = 11.75, metal = null, reach = wide } = {}) {
 	}
 	if (metal) lathe(k, [0, 0, 0], [0, 1, 0], [[reach(0) + 0.004, -0.2], [reach(1.4) + 0.004, 1.4], [reach(1.4), 1.4]], GREEN, 0.5, sides);
 	// The wire to its ground rod under a strip of molding, and the plate with its number.
-	const g = [0.118, 0, 0.118], up = (y) => { const r = reach(y) / Math.SQRT2 + 0.004; return [r + bow(y), y, r + bow(y) * 0.6]; };
+	const up = (y) => { const r = reach(y) / Math.SQRT2 + (near ? 0.004 : -0.006); return [r + bow(y), y, r + bow(y) * 0.6]; };
 	if (near) {
 		for (let y = -0.1; y < 2.3; y += 0.8) beam(k, up(y), up(Math.min(2.4, y + 0.8)), 0.034, 0.018, [0.30, 0.31, 0.31], 0.6);
 		k.tube([2.4, 4, 6, 8, 9.4].map(up), 0.004, COPPER, 0.5, 4, false);
 		for (let y = 0.3; y < 9; y += 0.85) { const p = up(y); box(k, p[0] - 0.016, y - 0.006, p[2] - 0.004, p[0] + 0.012, y + 0.006, p[2] + 0.012, GALV); }
-	} else k.tube([g, up(3)], 0.012, [0.28, 0.27, 0.25], 0.6, 3, false);
-	const r = reach(1.8) + 0.004;
+	} else k.tube([up(0), up(3)], 0.012, [0.28, 0.27, 0.25], 0.6, 3, false);
+	const r = reach(1.8);
 	box(k, -0.055 + bow(1.8), 1.62, -r - 0.004, 0.055 + bow(1.8), 1.98, -r + 0.006, near ? [0.10, 0.11, 0.11] : ALU, 0.4);
 	if (near) for (const y of [1.60, 1.99]) lathe(k, [bow(1.8), y + 0.004, -r + 0.004], [0, 0, -1], [[0.006, 0], [0.006, 0.006], [0, 0.008]], GALV, 0.5, 6);
 	if (near && L.steps) for (let i = 0, y = 2.9; y < 10.2; i++, y += 0.42) {
@@ -457,3 +458,14 @@ export function poles(region, high) {
 }
 /** Those that are seen by the hundred, and have a still plainer one for far off. */
 export const FAR = [...Object.keys(arms), 'pole_high', 'pole_frame', 'pole_tower', 'line_tx', 'line_tx_big', 'line_tx_old', 'line_tx_big_old', 'line_bank'];
+
+/** What stands away from its own middle, for whoever asks what a sign can be hidden by: [x, z, half its width, from, up to] each, up to 5 m. */
+export const COLUMNS = {
+	pole_stub: [[0.62, 0, 0.16, 0, 5]],
+	line_guy: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((q) => [0, (q + 0.5) * 0.5 * 4.1 / 10.4, q > 0 && q < 6 ? 0.04 : 0.014, q * 0.5, q * 0.5 + 0.5]),
+	line_conduit: [[0.05, 0.18, 0.045, 0, 5]], line_riser: [[-0.22, 0, 0.07, 0, 5]],
+	pole_frame: [-1.9, 1.9].map((z) => [0, z, 0.21, 0, 5]),
+	pole_tower: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => [x * 0.86, z * 0.86, 0.14, 0, 5]),
+};
+/** The same at a place, `x` and `z` the ways of its own two axes there, as sight.mjs takes them. */
+export const columns = (name, p, y, x, z) => COLUMNS[name].map(([a, b, r, low, top]) => ({ what: name, p: [p[0] + x[0] * a + z[0] * b, p[1] + x[1] * a + z[1] * b], y, reach: r, wide: (h) => (h >= low && h < top ? r : 0) }));
