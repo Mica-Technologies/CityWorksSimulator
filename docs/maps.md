@@ -16,7 +16,7 @@ choice. It looks beside the project, beside the program, and in the player's own
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
    It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
    (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
-   `node tools/world/ground_check.mjs game/maps/merrimack` then looks at the built map: no gap under the edge of a sidewalk or a lawn,
+   `node tools/world/ground_check.mjs game/maps/merrimack` (or any other map; GitHub's tests do it for each city) then looks at the built map: no gap under the edge of a sidewalk or a lawn,
    no drop there that would hold a truck, no foundation in the air, parked cars on their wheels, and every way of the traffic on
    the pavement as it is drawn.
 5. Run the `map` part of the engine test. It covers every map it finds.

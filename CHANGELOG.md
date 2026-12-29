@@ -110,6 +110,9 @@ What has landed since the fourth pre-release.
 
 ### Fixed
 
+- Mesa Quieta: a few parked cars and driveways next to gas stations were half buried, and some ONE WAY signs were hidden behind a
+  wall or a building until you were almost there. Walls are low at those corners now.
+- Merrimack: some crosswalk signals hung out over the edge of the street, where a truck would have clipped them.
 - After lightning, the walk-through let you leave without putting in the new surge protector. Now it has you fit it, and the call can't be closed without one.
 - A road sensor with a dead battery could be under a car that never left, because the signal couldn't see it. The walk-through now has you put that lane on recall while you work, and take it off again afterwards.
 - Mesa Quieta: a call about the battery backup was gone from your list after you closed the game. Now it's still there.

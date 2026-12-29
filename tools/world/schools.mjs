@@ -64,7 +64,7 @@ const plates = {
 	of(z, code, text = '') { const [w, h] = SIZES[code][z.big ? 1 : 0]; return { code: z.big ? `${code} ${w}` : code, w: w * IN * (code === 'S4-5' ? Math.SQRT2 : 1), h: h * IN * (code === 'S4-5' ? Math.SQRT2 : 1), text }; },
 };
 
-/** Puts up what each zone needs. `put` stands a post beside a street, `ahead` how many feet before a place a warning goes, by speed. */
+/** Puts up what each zone needs. `put` stands a post beside a street, for so wide a sign and what reaches so far to each side of it, `ahead` how many feet before a place a warning goes, by speed. */
 export function plan({ zones, put, signs, ahead, SIGNS, log = () => {} }) {
 	for (const z of zones) {
 		const { chain } = z, P = (code, text) => plates.of(z, code, text);
@@ -75,7 +75,7 @@ export function plan({ zones, put, signs, ahead, SIGNS, log = () => {} }) {
 				const { e, s, sgn } = chain.loc(u), way = dir * sgn;
 				// Clear of the junctions, and not in front of what hangs beside the line where cars wait at one.
 				if (chain.stops.some((q) => q.n.legs.length > 2 && Math.abs(q.u - u) < q.cut + (q.held && (q.u - u) * dir > 0 ? 34 : 6))) continue;
-				const wide = Math.max(...list.map((q) => q.w)), low = 7 * FT + 0.004, foot = put(e, s, way, -way, wide);
+				const wide = Math.max(...list.map((q) => q.w)), low = 7 * FT + 0.004, foot = put(e, s, way, -way, wide, role === 'limit' ? spread(z) : 0);
 				if (!foot) continue;
 				let y = low;
 				const out = [];
@@ -115,10 +115,13 @@ export function plan({ zones, put, signs, ahead, SIGNS, log = () => {} }) {
 	return zones;
 }
 
+/** How far the housings of a zone's beacon reach to each side of its post. */
+const spread = (z) => LAMP.half + (z.kind === 'flash' ? LAMP.apart : 0);
+
 /** The beacon over the sign that says WHEN FLASHING, or in California over the whole set: up to where its lamps are. */
 function beacon(z, w) {
 	const y = w.begin.top + LAMP.clear + LAMP.half, two = z.kind === 'flash';
-	return { lens: LAMP.lens, half: LAMP.half, color: 'yellow', y, heads: two ? [[-LAMP.apart, y], [LAMP.apart, y]] : [[0, y]], turns: two };
+	return { lens: LAMP.lens, half: LAMP.half, clear: w.begin.out[0].off - spread(z), color: 'yellow', y, heads: two ? [[-LAMP.apart, y], [LAMP.apart, y]] : [[0, y]], turns: two };
 }
 
 /** Whether a sign's own place on `e`, for whoever goes toward `way` (1 with the street's meters), is inside a zone that ends with a speed limit. */
@@ -223,6 +226,7 @@ export function check({ zones = [], signs, ahead, pack }) {
 					else if (edge < 12 * IN - 1e-4) say('should', '4S.01', `a beacon ${(edge / IN).toFixed(0)} in from its sign`);
 					if (low < 8 * FT - 1e-4) say('must', '4D.09', `a beacon ${(low / FT).toFixed(1)} ft up`);
 					if (low > 19 * FT) say('should', '4D.09', `a beacon ${(low / FT).toFixed(1)} ft up`);
+					if (b.clear < 2 * FT - 1e-4) say('should', '4D.10', `a beacon ${(b.clear / FT).toFixed(1)} ft from the curb`);
 					if (b.heads.length > 1 && !b.turns) say('must', '4S.04', 'two beacons that do not take turns');
 				}
 			}
