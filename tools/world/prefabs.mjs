@@ -44,12 +44,12 @@ export class P extends Kit {
 		const uv = (c) => [[c[0], c[1]], [c[0], c[1]], [c[0], c[1]], [c[0], c[1]]];
 		const X0 = x0 - over, X1 = x1 + over, e0 = z0 - over, e1 = z1 + over, ye = y - over * k, th = 0.16;
 		const top = y + rise + th, l = Math.hypot(1, k);
-		s.quad([X0, top, zm], [X1, top, zm], [X1, ye + th, e0], [X0, ye + th, e0], uv(roof), [roof[2], SHINGLES + 0.95], [0, 1 / l, -k / l]);
-		s.quad([X1, top, zm], [X0, top, zm], [X0, ye + th, e1], [X1, ye + th, e1], uv(roof), [roof[2], SHINGLES + 0.95], [0, 1 / l, k / l]);
-		s.quad([X0, ye + th, e0], [X1, ye + th, e0], [X1, ye, e0], [X0, ye, e0], uv(WHITE), [WHITE[2], 0.6], [0, 0, -1]);
-		s.quad([X1, ye + th, e1], [X0, ye + th, e1], [X0, ye, e1], [X1, ye, e1], uv(WHITE), [WHITE[2], 0.6], [0, 0, 1]);
-		s.quad([X0, ye, e0], [X1, ye, e0], [X1, y + rise, zm], [X0, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
-		s.quad([X1, ye, e1], [X0, ye, e1], [X0, y + rise, zm], [X1, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
+		s.quad([X1, top, zm], [X0, top, zm], [X0, ye + th, e0], [X1, ye + th, e0], uv(roof), [roof[2], SHINGLES + 0.95], [0, 1 / l, -k / l]);
+		s.quad([X0, top, zm], [X1, top, zm], [X1, ye + th, e1], [X0, ye + th, e1], uv(roof), [roof[2], SHINGLES + 0.95], [0, 1 / l, k / l]);
+		s.quad([X1, ye + th, e0], [X0, ye + th, e0], [X0, ye, e0], [X1, ye, e0], uv(WHITE), [WHITE[2], 0.6], [0, 0, -1]);
+		s.quad([X0, ye + th, e1], [X1, ye + th, e1], [X1, ye, e1], [X0, ye, e1], uv(WHITE), [WHITE[2], 0.6], [0, 0, 1]);
+		s.quad([X1, ye, e0], [X0, ye, e0], [X0, y + rise, zm], [X1, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
+		s.quad([X0, ye, e1], [X1, ye, e1], [X1, y + rise, zm], [X0, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
 		const w = wall || [1, 1, 1], wr = wall ? 0.85 : 2.85;
 		for (const [x, n] of [[x0, -1], [x1, 1]]) {
 			const a = s.vert([x, y, z0], [n, 0, 0], [w[0], w[1]], [w[2], wr]), b = s.vert([x, y, z1], [n, 0, 0], [w[0], w[1]], [w[2], wr]), c = s.vert([x, y + rise, zm], [n, 0, 0], [w[0], w[1]], [w[2], wr]);
