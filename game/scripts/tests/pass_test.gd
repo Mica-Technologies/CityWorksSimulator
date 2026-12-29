@@ -41,6 +41,10 @@ func _ready() -> void:
 		_past_the_tow()
 	if only in ["", "flash"]:
 		_riders_at_a_flash()
+	if only in ["", "flash", "behind"]:
+		_rider_behind_a_car()
+	if only in ["", "flash", "full"]:
+		_full_ahead()
 	if only in ["", "corner", "beside"]:
 		_beside_the_bus()
 		await _never_pushed()
@@ -126,6 +130,117 @@ func run(secs: float, each := Callable()) -> void:
 		traffic._step()
 		watch.look()
 		watch.everywhere()
+
+
+## Somebody on a bicycle in line behind a car on the street that need not stop, and a car at the STOP sign that turns left. That
+## one must not wait for the rider, who cannot come before the first car does, which waits for it in turn.
+func _rider_behind_a_car() -> void:
+	var r := traffic.riders
+	var n := 0
+	var stuck := []
+	for e in net.edges.size():
+		for b in 2:
+			if n >= 40:
+				break
+			var t: Cyclists.Track = r.track(e * 2 + b)
+			var mine: Array = traffic._of_edge.get(e * 2 + b, [])
+			if t == null or t.kind != "shared" or t.length < 60.0 or mine.size() != 1 or net.nodes[t.node].legs.size() != 4:
+				continue
+			var l := traffic.lane(mine[0])
+			if l.stops or l.site != null or l.length < 60.0:
+				continue
+			for id: int in traffic._into[l.to]:
+				var o := traffic.lane(id)
+				if not o.stops or o.edge == l.edge or o.length < 60.0:
+					continue
+				var ways: Array = r._ways(t).filter(func(w: Dictionary) -> bool: return w.mv == "T")
+				var on: Array = range(o.next.size()).filter(func(i: int) -> bool: return o.next[i].mv == "L")
+				var over: Array = range(l.next.size()).filter(func(i: int) -> bool: return l.next[i].mv == "T")
+				if ways.is_empty() or on.is_empty() or over.is_empty() or not r.crosses(o.next[on[0]], ways[0]):
+					continue
+				for back: float in [6.2, 7.2]:
+					for long: float in [4.8, 8.4]:
+						traffic.focus = l.pts[-1]
+						traffic.hour = 3.0
+						traffic.clear()
+						r.clear()
+						traffic.obstacles = []
+						# Both are at their lines, as when the street beyond has only just cleared.
+						var a := traffic.add_car(o.id, o.length - 0.4, on[0], 0.0)
+						a.length = long
+						a.waited = 2.0
+						var c := traffic.add_car(l.id, l.length - 0.4, over[0], 0.0)
+						c.length = 4.8
+						var q := Cyclists.Rider.new()
+						q.track = t
+						q.want = ways[0]
+						q.kind = "hybrid"
+						q.s = t.length - back
+						q.cruise = 5.5
+						q.stopped = 5.0
+						r._place(q)
+						r.list.append(q)
+						r._index()
+						var by := [INF, INF]
+						run(60.0, func(secs: float) -> void:
+							for i in 2:
+								var z: Traffic.Car = [c, a][i]
+								if by[i] == INF and (z not in traffic.cars or z.lane != [l, o][i].id):
+									by[i] = secs)
+						n += 1
+						if by.max() > 40.0:
+							stuck.append("lanes %d and %d, %.1f m back, %.1f m long: over after %.0f and %.0f s" % [l.id, o.id, back, long, by[0], by[1]])
+				break
+	traffic.clear()
+	r.clear()
+	print("  a rider in line behind a car, and another car at the STOP sign: %d places, %d where a car stands for good" % [n, stuck.size()])
+	check(n > 8 and stuck.is_empty(), "nobody waits for good where a rider stands in line behind a car: %d of %d: %s" % [stuck.size(), n, stuck.slice(0, 3)])
+
+
+## The street somebody wants to go into is full from end to end and nothing in it moves. They wait a while, and then take another.
+func _full_ahead() -> void:
+	var n := 0
+	var stuck := []
+	var hasty := []
+	for i in net.lanes.size():
+		if n >= 16:
+			break
+		var l := traffic.lane(i)
+		if l.length < 60.0 or l.next.size() < 2 or net.nodes[l.to].legs.size() != 4 or l.next.any(func(w: Dictionary) -> bool: return traffic.lane(w.to).length < 40.0):
+			continue
+		traffic.focus = l.pts[-1]
+		traffic.hour = 3.0
+		traffic.clear()
+		traffic.riders.clear()
+		traffic.obstacles = []
+		var want := n % l.next.size()
+		var to: int = l.next[want].to
+		var o := traffic.lane(to)
+		var row := {}
+		var s := o.length - 1.0
+		while s > 5.0:
+			var q := traffic.add_car(to, s, 0 if not o.next.is_empty() else -1, 0.0)
+			q.length = 4.8
+			row[q] = s
+			s -= 6.8
+		var c := traffic.add_car(l.id, l.length - 8.0, want, 2.0)
+		c.length = 4.8
+		var over := [INF]
+		run(200.0, func(secs: float) -> void:
+			for q: Traffic.Car in row:
+				q.s = row[q]
+				q.v = 0.0
+			if over[0] == INF and (c not in traffic.cars or not c.link.is_empty() or c.lane != l.id):
+				over[0] = secs)
+		n += 1
+		if over[0] > 190.0:
+			stuck.append("lane %d into lane %d" % [l.id, to])
+		elif over[0] < 30.0:
+			hasty.append("lane %d into lane %d after %.0f s" % [l.id, to, over[0]])
+	traffic.clear()
+	print("  the street ahead is full: %d places, %d stand for good, %d do not wait first" % [n, stuck.size(), hasty.size()])
+	check(n > 8 and stuck.is_empty(), "whoever cannot get into a full street takes another in the end: %d of %d do not: %s" % [stuck.size(), n, stuck.slice(0, 4)])
+	check(hasty.is_empty(), "but not at once: %d of %d: %s" % [hasty.size(), n, hasty.slice(0, 4)])
 
 
 ## A path of bicycles that crosses a main street at a signal which flashes or is dark: they stop, and are let over in turn.
