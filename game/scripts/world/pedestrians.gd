@@ -9,7 +9,7 @@ const RANGE := 130.0
 class Walker:
 	var node: Human
 	var seed_ := 0
-	var site: SignalSite
+	var site: SignalSite          # none at a crosswalk with STOP signs
 	var way: Dictionary
 	var pts: Array[Vector3] = []      # the way they go
 	var k := 1                # the point they are making for
@@ -21,6 +21,7 @@ class Walker:
 var signals: Signals
 var world: World
 var traffic: Traffic
+var schools: SchoolZones
 var hour := 10.0
 var list: Array[Walker] = []
 var _t := 0.0
@@ -54,6 +55,14 @@ func in_road() -> Array:
 	for w in list:
 		if w.stage == 2:
 			out.append([w.node.position, 0.6])
+			if w.site == null:
+				# Nothing holds the cars at a STOP sign but the sight of them: drivers wait until the whole of the way is free.
+				var f := (w.pts[w.cross + 1] - w.node.position) / 3.0
+				for i in range(1, 4):
+					out.append([w.node.position + f * i, 0.6])
+			elif w.seed_ < 0:
+				# For a child a driver who turns waits a step sooner.
+				out.append([w.node.position + (w.pts[w.cross + 1] - w.node.position).limit_length(1.8), 0.6])
 	return out
 
 
@@ -65,6 +74,8 @@ func _more() -> void:
 	if not signals.foci.list.is_empty():
 		place = signals.foci.any(signals.focus, Vector3.FORWARD, _rng.randf())[0]
 		count = list.filter(func(w: Walker) -> bool: return w.node.position.distance_to(place) < RANGE * 2.0).size()
+	if schools != null and schools.on > 0 and count < MOST - 3 and _rng.randf() < 0.5 and _pupils(place):
+		return
 	if count >= int(MOST * clampf(busy, 0.1, 1.0)):
 		return
 	var near := signals.awake.filter(func(s: SignalSite) -> bool: return s.at.distance_to(place) < RANGE and not s.d.crosswalks.is_empty())
@@ -85,6 +96,38 @@ func _more() -> void:
 		if i == 5:
 			return
 	_set_out(w)
+
+
+## A few children on their way to school or home, now and then with a grown-up. True when there is a school near here, and it is time.
+func _pupils(place: Vector3) -> bool:
+	var q := schools.rush(place, RANGE * 1.5)
+	if q.is_empty():
+		return false
+	var z: Dictionary = q[0]
+	var w := Walker.new()
+	w.site = signals.by_node.get(int(z.node))
+	if w.site != null:
+		Streets.walks(world.net, w.site.d)
+	if not _draw_up(w, z.get("walks", [])) or _shut(w):
+		return true
+	var n := 1 + _rng.randi() % 3
+	var grown := _rng.randf() < 0.35
+	w.pace = 1.25
+	_set_out(w, not grown)
+	var back := (w.pts[0] - w.pts[1]).normalized()
+	for i in range(1, n + int(grown)):
+		var o := Walker.new()
+		o.site = w.site
+		o.way = w.way
+		o.pace = w.pace * _rng.randf_range(0.97, 1.05)
+		o.cross = w.cross
+		# Beside and behind the first of them, all the same way.
+		var side := back.cross(Vector3.UP) * (0.55 if i % 2 == 1 else -0.1)
+		for k in w.pts.size():
+			o.pts.append(w.pts[k] + side)
+		o.pts[0] += back * 0.5 * i
+		_start(o, true)
+	return true
 
 
 ## Whether the way leads over a sidewalk that is closed.
@@ -118,10 +161,9 @@ func _over(from: Vector3, to: Vector3) -> float:
 
 
 ## Chooses which way somebody goes at this junction. False where there is none.
-func _draw_up(w: Walker) -> bool:
-	var s := w.site
+func _draw_up(w: Walker, all_ := []) -> bool:
 	w.cross = -1
-	var ways: Array = s.d.crosswalks.filter(func(c: Dictionary) -> bool: return not c.on[0].is_empty() and not c.on[1].is_empty())
+	var ways: Array = (all_ if w.site == null else w.site.d.crosswalks).filter(func(c: Dictionary) -> bool: return not c.on[0].is_empty() and not c.on[1].is_empty())
 	if ways.is_empty():
 		return false
 	w.way = ways[_rng.randi() % ways.size()]
@@ -152,15 +194,21 @@ func _draw_up(w: Walker) -> bool:
 	return true
 
 
-func _set_out(w: Walker) -> void:
+func _set_out(w: Walker, child := false) -> void:
 	# They come from the end that is farther off.
-	var who := signals.foci.nearest(w.site.at, signals.focus)
+	var who := signals.foci.nearest(w.pts[0], signals.focus)
 	if w.pts[0].distance_to(who) < w.pts[-1].distance_to(who):
 		_turn(w)
+	_start(w, child)
+
+
+func _start(w: Walker, child: bool) -> void:
 	w.seed_ = _rng.randi() % 1000000
+	if child:
+		w.seed_ = -1 - w.seed_
 	w.node = Human.make(w.seed_)
 	w.node.umbrella = raining and _rng.randf() < 0.7
-	w.node.phone = not w.node.umbrella and _rng.randf() < 0.12
+	w.node.phone = not child and not w.node.umbrella and _rng.randf() < 0.12
 	# The old and the stout take their time.
 	w.pace *= 1.0 - 0.28 * maxf(0.0, w.node.look.age - 0.6) - 0.08 * maxf(0.0, w.node.look.heavy)
 	w.node.position = w.pts[0]
@@ -244,6 +292,8 @@ func _place(w: Walker, line: Array[Vector3]) -> void:
 
 ## Bends the way round the signal's own poles, on the side the middle of the sidewalk is.
 func _round(w: Walker, line: Array[Vector3]) -> void:
+	if w.site == null:
+		return
 	for turn in 9:
 		var clear := true
 		for q: Dictionary in w.site.d.poles:
@@ -303,6 +353,13 @@ func _go(w: Walker, delta: float) -> bool:
 		if traffic != null and not traffic.walks.is_empty() and _no_crossing(w):
 			w.stage = 0
 			_back(w)
+			return true
+		if w.site == null:
+			# At STOP signs they look, and go when nobody is about to be there, or has stopped for them.
+			if w.t > 1.5 and _free(w):
+				w.stage = 2
+				w.k = w.cross + 1
+			w.node.stand(delta)
 			return true
 		var off: Officer = traffic.officers.get(int(w.site.d.node)) if traffic else null
 		if off != null:
@@ -381,6 +438,27 @@ func _coming(w: Walker) -> bool:
 		if q[0].distance_squared_to(q[1]) < 4.0:
 			return true
 	return false
+
+
+## Whether the crosswalk at a STOP sign is empty, and nobody is about to drive over it.
+func _free(w: Walker) -> bool:
+	if traffic == null:
+		return true
+	var a := Vector2(w.pts[w.cross].x, w.pts[w.cross].z)
+	var b := Vector2(w.pts[w.cross + 1].x, w.pts[w.cross + 1].z)
+	for c in traffic.cars:
+		if c.pos.distance_squared_to(w.node.position) > 3600.0:
+			continue
+		# One that stands at its line lets them go. One in the junction may still come this way.
+		var on := c.v * 3.5 + (0.0 if c.link.is_empty() and c.v < 0.5 else 4.0)
+		if w.t > 25.0:
+			on = c.v * 1.5               # after a long wait a smaller gap will do, but never a car that is in the way
+		var p := Vector2(c.pos.x, c.pos.z)
+		var d := Vector2(c.dir.x, c.dir.z)
+		var q := Geometry2D.get_closest_points_between_segments(a, b, p - d * c.length * 0.5, p + d * (c.length * 0.5 + on))
+		if q[0].distance_squared_to(q[1]) < 4.0:
+			return false
+	return true
 
 
 ## Somebody standing about, most of them on the telephone.

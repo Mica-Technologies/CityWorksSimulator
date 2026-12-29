@@ -87,6 +87,8 @@ Pack the bag at the shop or beside your truck. {forward} pedals, {back} brakes, 
 const SMALL_MAP := ["Finding your way", """The corner of the screen says where you are: the nearest address or the two streets that meet there. So does the map on your tablet.
 When you're on a call and not there yet, a small map in the corner shows the way, with your next turn under it. Miss a turn and it finds another way.
 {minimap} hides it and brings it back. In Settings you can make it larger, or keep north at the top. {map} opens the big map."""]
+const SCHOOL := ["School zones", """The yellow lights over a school's speed limit sign flash on school days, before the first bell and after the last. In both cities that's when children are present, so that's when the lower limit counts.
+It ends at the next speed limit or END SCHOOL ZONE sign. On an early release day the children go home about three hours sooner. On weekends and holidays the lights stay dark."""]
 const TOGETHER := ["Playing together", """Up to eight people on one home network can share the city. Choose Play together in the main menu, or press Esc during a game. The host's computer keeps the company.
 In one trade you share the calls. In different ones each has their own work in the same city, and somebody at the dispatch desk can send a job to your phone and tablet."""]
 
@@ -102,6 +104,8 @@ static func shared(game: Game) -> Array:
 		if game.trade not in Minimap.NONE:
 			out.append(SMALL_MAP)
 		out.append(BICYCLE)
+		if not game.main.school_zones.ways.is_empty():
+			out.append(SCHOOL)
 	if game.upkeep.on():
 		out.append(FOOD)
 	return out + [TOGETHER]

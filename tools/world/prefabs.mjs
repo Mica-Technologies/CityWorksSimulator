@@ -3,6 +3,7 @@
 import { Kit, made, STEEL, WOOD_UP, WOOD_LYING, SHINGLES } from './mesh.mjs';
 import { rng } from './util.mjs';
 import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
+import { poles, FAR } from './pole_prefabs.mjs';
 import { riverProps } from './river_props.mjs';
 import { BOXES } from './containers.mjs';
 
@@ -292,6 +293,7 @@ Object.assign(NEWENGLAND, riverProps({ leaves }));
 Object.assign(NEWENGLAND, Object.fromEntries(Object.entries(NEWENGLAND).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [`${k}~far`, (kit) => { kit.simple = true; make(kit); }])));
 /** Draws what it is asked to for somebody far off: four sides to a pole, no bolts, no wires as thin as a finger. */
 class Rough extends Kit {
+	plain = true;       // for those who draw without `box` and `tube`
 	box(lo, hi, ...how) { if (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 0.25) super.box(lo, hi, ...how); }
 	tube(pts, radii, c, rough, sides, cap, mat) {
 		const r = pts.map((_, i) => Array.isArray(radii) ? radii[i] : radii), most = Math.max(...r), end = pts.length - 1;
@@ -305,7 +307,7 @@ const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, 
 /** What stands in any region, unless a style has its own by the same name. */
 const COMMON = {
 	...BOXES,
-	...LINE, ...rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']),
+	...LINE, ...rough(LINE, ['line_arm']),
 	// It only stands in: the game draws its own (game/scripts/world/hydrant_shape.gd), and wetHydrant's too.
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
@@ -333,6 +335,9 @@ const COMMON = {
 	sign_stop: (k) => stopSign(k, 0.4125, 2.56),
 	sign_stop_wide: (k) => stopSign(k, 0.495, 2.62),
 	sign_post: (k) => k.b(-0.03, -0.3, -0.015, 0.03, 3.0, 0.015, GALV, 0.5),
+	/** The same, heavier and taller, under a school's signs. */
+	sign_post_36: (k) => k.b(-0.035, -0.3, -0.02, 0.035, 3.55, 0.02, GALV, 0.5),
+	sign_post_42: (k) => k.b(-0.035, -0.3, -0.02, 0.035, 4.2, 0.02, GALV, 0.5),
 	/** Under parking signs, tall enough for two. */
 	park_post: (k) => k.b(-0.025, -0.3, -0.02, 0.025, 3.24, 0.02, GALV, 0.5),
 	/** A meter for one stall: its pipe, its head with a window, and the slot. The front looks at the street. */
@@ -363,11 +368,14 @@ const COMMON = {
 	},
 };
 
+/** The poles of the map's region, with a plainer one of those there are many of. */
+const line = (MAP) => { const all = poles(MAP?.style, MAP?.power?.high); return { ...all, ...rough(all, FAR.filter((k) => k in all)) }; };
 /** What only some maps have, by their settings. A wet-barrel hydrant goes by the name of the other kind: a map has one or the other. */
 const only = (MAP) => ({
+	...line(MAP),
 	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
 	...(MAP?.power?.underground ? BURIED : {}),
-	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, ['pole_high', 'pole_steel']) } : {}),
+	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, ['pole_steel']) } : {}),
 	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault, pump_station: pumpStation } : {}),
 	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
 });

@@ -129,6 +129,11 @@ with them, counted without a screen (`tools/low_views.json`):
 - **Houses, poles, transformers and street light arms** have a second model in `prefabs.mjs`, called `name~far`, for the squares farther
   off: 170, 230 or 300 metres from the middle of the square, by the setting for detail. Give one to what stands about in hundreds.
   Below High the simple one also throws the shadow of the other.
+- **Kinds of pole that look alike from there** share one such model and one batch in each square (`World.ALIKE`): a bare top with or
+  without a second arm, single and double crossarms, old and new transformers. A new kind of pole costs a draw per square near by, and
+  another in every shadow, so add it there if it can.
+- **Poles close to the eye** have a third model, `name~near`, with the bolts, sheds and fins. `LineCloseup` swaps in the few within
+  45 or 65 metres, so the other thousands stay plain. On Low there are none.
 - **Parked cars** get theirs from `Vehicles.plain`.
 - **People** carry simpler versions of themselves, and the engine picks one by how large they are on the screen.
 - **The vehicles that stand in the bays and the yard of a base** carry simpler versions the same way (`Plain.lighter`), worked out on
@@ -155,6 +160,8 @@ The column before was counted while the people were still on their way: a school
 the last one is made. The count waits for all of them now, and there are the same people each time. With them the school was at
 1,928 until people indoors stopped throwing shadows farther than 25 metres off. No view may have more than 1,800.
 
+- **School zones** cost nothing that can be measured. `school_zone` stands beside a beacon while children come, `school_zone_dark` in the
+  same place without any of it: 3.6 ms a frame on Low both ways, and on High less apart than two runs of the same.
 - **Trees** have a `name~far` as well, with half the leaf cards, each larger. A school at the edge of the woods has four thousand of them.
   All of a kind in a square change at once, so the way is measured from the outermost of them: none that is nearer than 100, 230 or 300 metres
   (by the setting for detail) loses its leaves.

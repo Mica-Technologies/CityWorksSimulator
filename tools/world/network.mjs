@@ -47,6 +47,8 @@ const angle = (d) => Math.atan2(d[1], d[0]);
 const turn = (from, to) => { let a = to - from; while (a <= -Math.PI) a += Math.PI * 2; while (a > Math.PI) a -= Math.PI * 2; return a; };
 
 export function buildNetwork(plan) {
+	// Where children cross to a school there is a crosswalk at each STOP sign in the suburbs too.
+	for (const n of plan.nodes) if ((plan.schools || []).some((q) => dist(q, n.p) < 40)) n.school = true;
 	const { nodes, edges, districtAt } = plan, pack = packOf(plan.pack);
 	for (const e of edges) {
 		e.path = new Path(e.pts);
@@ -239,7 +241,7 @@ export function buildNetwork(plan) {
 		// Crosswalks where there are sidewalks to join: every leg at a signal, stopped legs in town.
 		const walk = l.e.sec.walk > 0 && (n.legs.length > 2 || (n.crossing && l === n.legs[0]));
 		const urban = ['downtown', 'urban', 'mill'].includes(n.district);
-		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || (urban && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
+		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || ((urban || n.school) && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
 		const stops = l.in && (n.ctl === 'signal' || l.stops);
 		end.stop = stops ? (end.xw ? end.xw[1] + (l.e.cls === 'industrial' ? 1.7 : 1.25) : l.cut + 1.25) : 0;
 		if (bikes.box(l.e, end, n, l)) { end.box = true; end.stop += bikes.SETBACK; }
@@ -437,6 +439,33 @@ export function clearance(mph, grade, widthM) {
 	return [clamp(Math.ceil(y * 10 - 0.01) / 10, 3.0, 6.0), clamp(Math.ceil(r * 10 - 0.01) / 10, 1.0, 6.0)];
 }
 
+/** The crosswalk over leg `i` of a junction, from curb to curb, and where the sidewalk goes on from each end of it: out along this street, and
+ * round the corner to the next. `P3` gives a place its height. */
+export function crossingAt(n, i, P3) {
+	const legs = n.legs, l = legs[i], end = l.e.ends[l.end];
+	const at = (end.xw[0] + end.xw[1]) / 2, s = l.end === 0 ? at : l.e.len - at;
+	const R1 = width(l.e, s, l.end === 0 ? 1 : -1), L1 = width(l.e, s, l.end === 0 ? -1 : 1);
+	const a = add(add(n.p, mul(l.d, at)), mul(right(l.d), R1)), b = add(add(n.p, mul(l.d, at)), mul(right(l.d), -L1));
+	const length = R1 + L1;
+	const mid = (m, sd, at2) => {
+		const s2 = m.end === 0 ? at2 : m.e.len - at2, es = m.end === 0 ? sd : -sd, r = right(m.e.path.dir(s2));
+		return add(m.e.path.at(s2), mul(r, es * (width(m.e, s2, es) + 0.15 + m.e.sec.verge + m.e.sec.walk / 2)));
+	};
+	const goes = (m, sd) => m.e.sec.walk > 0 && !(m.e.oneWalk && (m.end === 0 ? sd : -sd) < 0);
+	const out = (m, sd, from) => { const r = [], far = Math.min(from + 46, m.e.len / 2); for (let q = from; q < far; q += 9) r.push(mid(m, sd, q)); r.push(mid(m, sd, Math.max(far, from + 1))); return r; };
+	const on = [1, -1].map((sd) => {
+		const land = mid(l, sd, at), paths = [];
+		if (goes(l, sd)) paths.push([land, ...out(l, sd, at + 4)]);
+		const ci = sd > 0 ? i : (i + legs.length - 1) % legs.length, c = n.corners[ci], m = legs[sd > 0 ? (i + 1) % legs.length : ci];
+		if (m !== l && c && goes(m, -sd)) {
+			const turn = c.centre ? [add(c.centre, mul(norm(sub(c.centre, c.apex)), -Math.max(0.3, c.r - 0.15 - (l.e.sec.verge + m.e.sec.verge) / 2 - (l.e.sec.walk + m.e.sec.walk) / 4)))] : [];
+			paths.push([land, ...turn, ...out(m, -sd, (m.e.ends[m.end].cut || 2) + 1)]);
+		}
+		return paths.map((q) => q.map((v) => P3(v, 0.15)));
+	});
+	return { on, wide: l.e.sec.walk, a: P3(a, 0.15), b: P3(b, 0.15), w: round(Math.abs(end.xw[1] - end.xw[0])), len: round(length), long: length };
+}
+
 /** Phases, heads, poles, detectors and the cabinet of one signal. `ground(p)` gives the height. */
 export function designSignal(n, net, ground, R, force = null) {
 	const legs = n.legs;
@@ -542,9 +571,7 @@ export function designSignal(n, net, ground, R, force = null) {
 	legs.forEach((l, i) => {
 		const end = l.e.ends[l.end];
 		if (!end.xw) return;
-		const at = (end.xw[0] + end.xw[1]) / 2, s = l.end === 0 ? at : l.e.len - at;
-		const R1 = width(l.e, s, l.end === 0 ? 1 : -1), L1 = width(l.e, s, l.end === 0 ? -1 : 1);
-		const a = add(add(n.p, mul(l.d, at)), mul(right(l.d), R1)), b = add(add(n.p, mul(l.d, at)), mul(right(l.d), -L1));
+		const way = crossingAt(n, i, P3);
 		// People crossing this leg walk beside the street that crosses it: with the approach that has
 		// this leg on its right, or failing that on its left. Only even phases have a walk.
 		let ph = 0;
@@ -558,25 +585,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		// In the middle of a block people have a phase to themselves, which nothing but the button calls.
 		if (n.crossing) { ph = 4; phases[4] = { kind: 'ped', leg: i, mph: 25, v85: 25, width: 0, yellow: 3, red: 1, minGreen: 7, passage: 0, max1: 10, recall: 'none' }; }
 		if (!ph) return;
-		const length = R1 + L1;
-		// Where the sidewalk goes on from each end: out along this street, and round the corner to the next.
-		const mid = (m, sd, at2) => {
-			const s2 = m.end === 0 ? at2 : m.e.len - at2, es = m.end === 0 ? sd : -sd, r = right(m.e.path.dir(s2));
-			return add(m.e.path.at(s2), mul(r, es * (width(m.e, s2, es) + 0.15 + m.e.sec.verge + m.e.sec.walk / 2)));
-		};
-		const goes = (m, sd) => m.e.sec.walk > 0 && !(m.e.oneWalk && (m.end === 0 ? sd : -sd) < 0);
-		const out = (m, sd, from) => { const r = [], far = Math.min(from + 46, m.e.len / 2); for (let q = from; q < far; q += 9) r.push(mid(m, sd, q)); r.push(mid(m, sd, Math.max(far, from + 1))); return r; };
-		const on = [1, -1].map((sd) => {
-			const land = mid(l, sd, at), paths = [];
-			if (goes(l, sd)) paths.push([land, ...out(l, sd, at + 4)]);
-			const ci = sd > 0 ? i : (i + legs.length - 1) % legs.length, c = n.corners[ci], m = legs[sd > 0 ? (i + 1) % legs.length : ci];
-			if (m !== l && c && goes(m, -sd)) {
-				const turn = c.centre ? [add(c.centre, mul(norm(sub(c.centre, c.apex)), -Math.max(0.3, c.r - 0.15 - (l.e.sec.verge + m.e.sec.verge) / 2 - (l.e.sec.walk + m.e.sec.walk) / 4)))] : [];
-				paths.push([land, ...turn, ...out(m, -sd, (m.e.ends[m.end].cut || 2) + 1)]);
-			}
-			return paths.map((q) => q.map((v) => P3(v, 0.15)));
-		});
-		crosswalks.push({ on, wide: l.e.sec.walk, leg: i, phase: ph, a: P3(a, 0.15), b: P3(b, 0.15), w: round(Math.abs(end.xw[1] - end.xw[0])), len: round(length), walk: 7, fdw: Math.ceil(length / FT / (n.slow ? net.pack.slowWalk : 3.5)) });
+		crosswalks.push({ on: way.on, wide: way.wide, leg: i, phase: ph, a: way.a, b: way.b, w: way.w, len: way.len, walk: 7, fdw: Math.ceil(way.long / FT / (n.slow ? net.pack.slowWalk : 3.5)) });
 	});
 	for (const c of crosswalks) {
 		const p = phases[c.phase];
@@ -603,21 +612,24 @@ export function designSignal(n, net, ground, R, force = null) {
 	const offRoad = (p, by) => legs.every((l) => {
 		const q = sub(p, n.p), a = dot(q, l.d), o = dot(q, right(l.d)), s = l.end === 0 ? a : l.e.len - a;
 		return a < 0 || Math.abs(o) > width(l.e, clamp(s, 0, l.e.len), (o > 0) === (l.end === 0) ? 1 : -1) + by;
-	}) && n.corners.every((c) => {
+	}) && besideCorners(p, by);
+	const besideCorners = (p, by) => n.corners.every((c) => {
 		if (!c || !c.centre) return true;
 		const q = sub(p, c.centre), out = norm(sub(c.apex, c.centre));
 		return dot(q, out) < c.r * 0.7 || len(q) < c.r - by || len(sub(p, c.apex)) > len(sub(c.centre, c.apex));
 	});
-	/** Beside the pavement where a street that bends has come under it. */
-	const aside = (p) => {
+	/** Beside the pavement where a street that bends has come under it: moved off if it is nearer to the curb than `by`. */
+	const aside = (p, by = 0.1) => {
 		for (const l of legs) {
 			let s = 0, bd = 1e9;
 			for (let d = 0; d < Math.min(40, l.e.len); d += 0.25) { const at = l.end === 0 ? d : l.e.len - d, D = dist(l.e.path.at(at), p); if (D < bd) { bd = D; s = at; } }
 			const r = right(l.e.path.dir(s)), o = dot(sub(p, l.e.path.at(s)), r), w = width(l.e, s, o > 0 ? 1 : -1);
-			if (Math.abs(dot(sub(p, l.e.path.at(s)), l.e.path.dir(s))) < 0.3 && Math.abs(o) < w + 0.1) p = add(l.e.path.at(s), mul(r, Math.sign(o) * (w + 0.35)));
+			if (Math.abs(dot(sub(p, l.e.path.at(s)), l.e.path.dir(s))) < 0.3 && Math.abs(o) < w + by) p = add(l.e.path.at(s), mul(r, Math.sign(o) * (w + by + 0.25)));
 		}
 		return p;
 	};
+	/** Whether a pedestrian head on a pole here is 2 ft clear of the curb, as 4D.10 asks of others this low: no mirror of a truck reaches it. */
+	const headClear = (p, thick = false) => { const by = 0.61 + (thick ? 0.57 : 0.48); return besideCorners(p, by) && aside(p, by) === p; };
 	const settle = (p, s2 = null, h = null, least = 0) => {
 		if (!inPath(p)) return p;
 		for (let r = 0.3; r < 4.6; r += 0.3) for (let k = 0; k < 16; k++) {
@@ -835,10 +847,12 @@ export function designSignal(n, net, ground, R, force = null) {
 		for (const [p, face] of [[a, d], [b, mul(d, -1)]]) {
 			// The nearest pole to this end where the button is in reach and beside the crosswalk, not in line with it (4I.05), or a pedestal of its own.
 			let pole = null, bd = 6.5;
-			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p), [s, o] = buttonAt(q.p, c, { face }); if (D < bd && (!button || (o >= 0.25 && buttonOk(s, o, c)))) { bd = D; pole = q; } }
+			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p), [s, o] = buttonAt(q.p, c, { face }); if (D < bd && headClear([q.p[0], q.p[2]], !['pedestal', 'post'].includes(q.kind)) && (!button || (o >= 0.25 && buttonOk(s, o, c)))) { bd = D; pole = q; } }
 			if (!pole) {
 				// Beside the ramp, on the side away from the junction, so that nobody has to walk round it.
-				const at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
+				let at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
+				const good = (q) => { const [s, o] = buttonAt([q[0], 0, q[1]], c, { face }); return headClear(q) && !inPath(q) && o >= 0.25 && buttonOk(s, o, c); };
+				for (let r = 0.1, from = at; r < 3 && !headClear(at); r += 0.1) for (let k = 0; k < 24; k++) { const q = add(from, [Math.cos(k * Math.PI / 12) * r, Math.sin(k * Math.PI / 12) * r]); if (good(q)) { at = q; break; } }
 				pole = { p: P3(at, 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 				poles.push(pole);
 			}

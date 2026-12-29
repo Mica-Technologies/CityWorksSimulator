@@ -124,19 +124,19 @@ export function sight({ net, roadY, stop }) {
 	const me = {
 		/** From here on nothing is to be put up before this sign. */
 		watch(q) { const s = seen(q); if (!s) return; s.box = boxOf(s); all.push(s); into(watched, s.box, s); },
-		/** Whether something would block a sign that is watched, or nearly. */
-		hides(thing) { return (watched.get(`${Math.floor(thing.p[0] / CELL)},${Math.floor(thing.p[1] / CELL)}`) || []).some((q) => inside(q.box, thing.p) && lost(gone(q, [thing]), 0.5)); },
+		/** Whether something would block a sign that is watched, or nearly, alone or together with what it stands `beside`. */
+		hides(thing, beside = []) { return (watched.get(`${Math.floor(thing.p[0] / CELL)},${Math.floor(thing.p[1] / CELL)}`) || []).some((q) => inside(q.box, thing.p) && lost(gone(q, [thing, ...beside]), 0.5)); },
 		/** Whether one of these things blocks a sign that is to stand here. */
 		blocked(q, things) { const s = seen(q); return !!s && lost(gone(s, things.filter((k) => inside(boxOf(s, 5), k.p))), 0.5); },
-		/** All watched signs that something blocks: [{ q, time, by }], and how many there are. */
-		look(things) {
+		/** All watched signs that something blocks for so many seconds: [{ q, time, by }], and how many there are. */
+		look(things, seconds = 1) {
 			const cells = new Map(), out = [];
 			for (const k of things) into(cells, [k.p[0], k.p[1], k.p[0], k.p[1]], k);
 			for (const q of all) {
 				const b = boxOf(q, 6), near = [];
 				cellsOf(b, (c) => { for (const k of cells.get(c) || []) if (inside(b, k.p)) near.push(k); });
 				const g = gone(q, near);
-				if (lost(g, 1)) out.push({ q, ...g });
+				if (lost(g, seconds)) out.push({ q, ...g });
 			}
 			return { signs: all.length, blocked: out };
 		},

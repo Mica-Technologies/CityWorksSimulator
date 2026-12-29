@@ -16,7 +16,7 @@ choice. It looks beside the project, beside the program, and in the player's own
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
    It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
    (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
-   `node tools/world/ground_check.mjs game/maps/merrimack` then looks at the built map: no gap under the edge of a sidewalk or a lawn,
+   `node tools/world/ground_check.mjs game/maps/merrimack` (or any other map; GitHub's tests do it for each city) then looks at the built map: no gap under the edge of a sidewalk or a lawn,
    no drop there that would hold a truck, no foundation in the air, parked cars on their wheels, and every way of the traffic on
    the pavement as it is drawn.
 5. Run the `map` part of the engine test. It covers every map it finds.
@@ -80,6 +80,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `style` | how the region looks: `newengland` (without it) or `southwest`. See [Styles](#styles) |
 | `crosswalks` | what stands at the crosswalks, below |
 | `middle` | where the signal technician's district is, x and z in meters |
+| `schools` | where children cross to a school at STOP signs, as points: the junction gets crosswalks in the suburbs too. The build asks for it when it is missing |
 | `signStreets` | four street names for the signs in the sign shop |
 | `beacons` | how many crossings with STOP signs have a flasher overhead: `{ count: 13, arms: 3 }`, below. Without it, none |
 | `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
@@ -88,6 +89,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `radio`, `cell` | where the radio sites and the phone carrier's towers are wanted: three of each at least, for their trades |
 | `units` | who is on the radio, each with the building it works out of: `{ 'Engine 71': 'firehouse' }`, or `''` for police, who patrol. Without it, the first map's (`Maps.UNITS`). A map that has it lists all of them |
 | `yours` | the engine, the medic unit and the signal truck that a player goes out as: `{ Engine: 'Engine 71' }`. Without it, the first of each in `units` |
+| `zones` | school zones without a school that can be gone into: `{ id, name, street, near: [x, z], long }`, with the length of its grounds in meters |
 | `bases` | a building in the place of one the game knows by its id: `{ dpw: 'street_yard' }` |
 | `livery` | colors and words on vehicles and clothes, below |
 | `metro.texts` | the metro operator's stations, where the build's own choice does not suit: see [Metro](#metro) |
@@ -223,7 +225,9 @@ what takes the place of the brick in its plan. The signals and what is in their 
 
 A model called `name~far` in a style's list is drawn in place of `name` in the squares that are not close by, sooner with less surface
 detail in the settings. Give one to what stands about in hundreds and costs the most triangles. The houses of both styles have them,
-and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`). The game makes its own
+and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`).
+A model called `name~near` is drawn only within 45 or 65 m of the eye, and never on Low: `LineCloseup` stands it in the place of the
+plain one. The poles and what hangs on them have one (`tools/world/pole_prefabs.mjs`). The game makes its own
 for parked cars. The trees have them as well. A shape gets `kit.far` when it is made for far off, and leaves out what nobody sees from there.
 
 A plant or any other thing that stands goes nowhere near a street without asking `H.paved(p)`: the build stops when something is left on
@@ -347,6 +351,17 @@ park up to 20 ft from the crosswalks where blocks are short. Out of town give th
 node where the number changes: the build puts the signs there. `strip: 'angle', os: 5.2` is parking at 45 degrees with the nose to the
 curb; use it on streets of one lane each way. A side street with little traffic (`vol`) gets a STOP sign and not a signal.
 
+## School zones
+
+Every one of the `premises` whose plan is a school gets a zone on its street (`tools/world/schools.mjs`): warnings ahead, a lower
+limit from 200 to 500 ft before the grounds or the junction where children cross, a post with beacons at each end, the word SCHOOL in
+each lane, and a sign that ends it. A `ma` map has SCHOOL SPEED LIMIT 20 WHEN FLASHING and white words, a `ca` map a limit of 25 WHEN CHILDREN ARE
+PRESENT and yellow words, because California has no WHEN FLASHING. A street of 25 mph there gets only its school signs.
+The zone goes straight on through junctions, so the street needs about 250 m of its own to both sides. The build stops when Part 7 of the
+MUTCD is broken, and when nothing is painted where the children cross. `schools` in `world.json` has each zone for the game: the streets of each way in the
+order they are driven, where its beacon stands, the junction where the children cross (`node`) and, where that has STOP signs instead of a
+signal, its crosswalks (`walks`). A map without it has no zones. Hours and holidays are the game's (`SchoolDays`), not the map's.
+
 ## Ramps
 
 A ramp is an edge of class `ramp` with `oneway: true`, `ramp: 'on'` or `'off'` and any `pts`, from or to a node `{ merge, gate: true }` at the
@@ -366,13 +381,17 @@ is left out if no lot fits. `trade` names the crew that works out of it.
 `substations`, a list of `{ id, name, near }`, says where the power company takes its power. The build finds a lot
 for each and lays the grid from there: feeders along the main streets on poles, or under them in the center, a fuse
 where each street leaves the line, transformers, and a wire to each house. Every window, signal and street light
-knows its transformer. With no list there is one substation. Instead of the list, `{ apart: 1300, names: [...] }` spreads
+knows its transformer. `tools/world/poles.mjs` then dresses each pole for its place: arms, ends, a guy, a transformer or a bank
+of three, chosen from its number, so it is the same on every machine. It works out every wire as the game will hang it, and
+where one would go through a signal, a trunk, a street light or a house, it moves the wire or takes the tree away. The build
+prints what it moved, and between the braces what is left, which should be nothing. With no list there is one substation. Instead of the list, `{ apart: 1300, names: [...] }` spreads
 them over the streets, about that many metres from each other, and the build stops if there are too few names. Around
 1,000 to 1,500 m suits a city and 2,500 m a suburb. Where no lot is free, one is left out, and the build says so.
 
 `power: { high: { kv: 69 } }` brings the power to the substations on a line of its own (`tools/world/highline.mjs`): from the
 edge of the map to the nearest, and from each to the next, along the big streets. Where a street has wooden poles, taller
-ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart. The
+ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart, with a lattice tower here and there where there is
+room, and out of town on frames of two wooden poles. The
 build prints the poles and the longest span. A wooden pole that carries it is never the one that burns or gets hit. One more
 kind of power job, a string of insulators that was shot at, happens on the steel ones (`game/scripts/power/high_line.gd`), so
 a map whose high line has only wooden poles doesn't get it.

@@ -6,6 +6,7 @@ import { add, sub, mul, right, dot, clamp, norm, hash2 } from './util.mjs';
 import { width, centre } from './network.mjs';
 import { packOf, checkStreets } from './rules.mjs';
 import { planDivided, checkDivided } from './divided.mjs';
+import * as schools from './schools.mjs';
 
 const FT = 0.3048, IN = 0.0254;
 
@@ -27,6 +28,8 @@ export const SIGNS = {
 	// Four feet up, which leaves room for a sign over it.
 	'OM3-L': plate(12, 36, 1.68),
 	bus: plate(18, 26, 2.48),
+	// Schools (Table 7B-1): how high these hang depends on what else is on the post, see schools.mjs.
+	...Object.fromEntries(Object.entries(schools.SIZES).flatMap(([c, s]) => s.map(([w, h], i) => [i ? `${c} ${w}` : c, plate(w * (c === 'S4-5' ? Math.SQRT2 : 1), h * (c === 'S4-5' ? Math.SQRT2 : 1), 0)])).filter(([c]) => c !== 'R2-1' && c !== 'R2-1 36')),
 };
 /** Table 2C-3, for a place where one may have to stop: feet of warning by speed. */
 export const AHEAD = { 20: 115, 25: 155, 30: 200, 35: 250, 40: 305, 45: 360, 50: 425, 55: 495 };
@@ -37,9 +40,11 @@ export const RXR = { x: 3, lines: 7.6 };
 
 /** The faces the game has, and what each is called there. */
 const FACES = JSON.parse(fs.readFileSync(new URL('../../game/data/signs.json', import.meta.url))).faces;
-export const faceOf = ({ code, text, e, dir = 1 }) => {
+export const faceOf = ({ code, text, e, dir = 1, zone, role }) => {
 	const [c, wide] = code.split(' ');
-	if (c === 'R2-1') return `R2-1:${text ?? e?.sec.mph}${wide ? ` ${wide}` : ''}`;
+	if (c === 'R2-1') return `R2-1:${text ?? e?.sec.mph}${wide ? ` ${zone && role === 'limit' ? 48 : wide}` : ''}`;
+	if (c === 'S5-1' || c === 'S4-5') return `${c}:${text}`;
+	if (['S5-3', 'S4-3P', 'W16-9P'].includes(c)) return wide ? code : c;
 	if (c === 'R6-1') return `R6-1:${dir < 0 ? 'L' : 'R'}${wide || ''}`;
 	return { 'R3-11': 'R3-11g', 'R10-11': 'R10-11a', 'R15-1': 'R15-1:RAILROAD', 'W10-2': 'W10-2:R' }[c] || c;
 };
@@ -78,27 +83,35 @@ export const marked = (e, chance) => !(e.cls === 'local' || e.cls === 'alley' ||
 
 /**
  * Where each sign goes. `taken(p, r)` says whether a post stands there already, `keep(p)` takes the place.
- * Each is { code, e, s, side, p, f, y, up, w, h, off, text }, `f` the way its face looks, `up` its middle.
+ * `open(sign)` says whether its drivers can see it from there. Each is { code, e, s, side, p, f, y, up, w, h, off, text }, `f` the way its face looks, `up` its middle.
  */
-export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep, KERB, log = () => {} }) {
+export function plan({ net, crossings, waters = [], zones = [], roadY, isBridge, taken, keep, KERB, open = () => true, log = () => {} }) {
 	const signs = [];
 	/** Two feet clear of the kerb, one where the sidewalk begins at it; 12 ft from the lane where there is none. */
 	const offset = (e, s, side, w) => {
 		if (e.rural) return Math.max(0.6, centre(e, s) + e.sec.n * e.sec.w + 12.05 * FT - width(e, s, side)) + w / 2;
 		return (e.sec.verge > 1 ? 2 : 1.05) * FT + w / 2;
 	};
-	const put = (code, e, s, side, facing, more = {}) => {
-		const z = SIGNS[code], lo = e.st ? e.st[0].s : 0.5, hi = e.st ? e.st[e.st.length - 1].s : e.len - 0.5;
-		for (const t of more.close ? [0, 0.6, 1.2, 1.8, 2.4, 3, 3.6, 4.5, 5.5] : more.fixed ? [0, 0.6, 1.2, -0.3, 1.8, 2.4, 3, 3.6] : [0, 2, -2, 4, -4, 7, -7, 11, -11, 15, 20]) {
-			const q = clamp(s + t * facing, lo, hi), off = offset(e, q, side, z.w), p = add(e.path.at(q), mul(right(e.path.dir(q)), side * (width(e, q, side) + off)));
+	const put = (code, e, s, side, facing, { or, ...more } = {}) => {
+		let first = null, shown = false;
+		const z = more.wide ? { ...SIGNS[code], w: more.wide } : SIGNS[code], lo = e.st ? e.st[0].s : 0.5, hi = e.st ? e.st[e.st.length - 1].s : e.len - 0.5;
+		for (const t of more.exact ? [0] : more.close ? [0, 0.6, 1.2, 1.8, 2.4, 3, 3.6, 4.5, 5.5, -0.6, -1.2, -1.8] : more.fixed ? [0, 0.6, 1.2, -0.3, 1.8, 2.4, 3, 3.6] : [0, 2, -2, 4, -4, 7, -7, 11, -11, 15, 20]) {
+			const q = clamp(s + t * facing, lo, hi), off = more.off ?? offset(e, q, side, z.w), p = add(e.path.at(q), mul(right(e.path.dir(q)), side * (width(e, q, side) + off)));
 			if (taken(p, 0.9) || (e.drives || []).some((d) => d.side === side && Math.abs(d.s - q) < d.hw + 0.6)) continue;
 			if (isBridge(p) || (!more.rail && e.rail && Math.abs(q - e.rail.s) < 9)) continue;
-			keep(p);
 			const sign = { code, e, s: q, side, p, f: mul(e.path.dir(q), facing), y: roadY(p) + (e.rural ? 0 : KERB), up: z.up, w: z.w, h: z.h, off, text: '', ...more };
-			signs.push(sign);
-			return sign;
+			first ||= sign;
+			// One at a corner is moved along until nothing hides it.
+			shown = !more.close || open(sign, signs);
+			if (shown) { first = sign; break; }
 		}
-		return null;
+		if (!shown) {
+			// Nowhere there: then where else it may stand, if they see it there.
+			const other = or?.();
+			if (other || more.sure) return other || null;
+		}
+		if (first) { keep(first.p); signs.push(first); }
+		return first;
 	};
 
 	// STOP on the right, in advance of the crosswalk; ALL WAY under it where every street stops.
@@ -115,6 +128,13 @@ export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep
 
 	planDivided({ net, SIGNS, signs, roadY, taken, keep, beside: put, KERB });
 
+	// Schools: a post for each sign and what hangs with it, before the ordinary speed limits, which leave them their places.
+	schools.plan({
+		zones, signs, SIGNS, ahead: AHEAD, log,
+		// A beacon keeps two feet from the curb as the head of a signal does (4D.10), also where a sign may stand nearer.
+		put: (e, s, side, facing, wide, reach) => { const q = put('R2-1', e, s, side, facing, { exact: true, wide, off: Math.max(offset(e, s, side, wide), reach ? 2 * FT + reach + 0.004 : 0) }); if (q) { signs.splice(signs.indexOf(q), 1); delete q.exact; delete q.wide; } return q; },
+	});
+
 	// Speed limits: where the number changes, at the edge of the city, and after each big intersection.
 	for (const e of net.edges) {
 		if (e.cls === 'ramp' || e.cls === 'alley') continue;
@@ -122,6 +142,8 @@ export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep
 			const n = net.nodes[end === 0 ? e.a : e.b], from = before(net, e, end), change = from && from.cls !== 'ramp' && from.sec.mph !== e.sec.mph;
 			if (!change && n.ctl !== 'gate' && !(n.ctl === 'signal' && e.arterial && e.len > 90)) continue;
 			const E = e.ends[end], d = (E.xw ? E.xw[1] : E.cut || 0) + 3.5 + Math.min(22, e.len * 0.15), dir = end === 0 ? 1 : -1;
+			// Inside a school zone nobody is told the ordinary limit again: its end says it. Where the number changes it is said all the same.
+			if (!change && schools.within(zones, e, end === 0 ? d : e.len - d, dir)) continue;
 			put(e.sec.n > 1 && e.sec.mph > 35 ? 'R2-1 36' : 'R2-1', e, end === 0 ? d : e.len - d, dir, -dir, { text: String(e.sec.mph), end, change });
 		}
 	}
@@ -180,7 +202,7 @@ export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep
 }
 
 /** Everything the plan, the paint and the lettering put beside the streets, against the manual. */
-export function check({ net, crossings, waters = [], signs, line = LINE, words = [], busLanes = [], unmarked = [], hung = [], pack = packOf() }) {
+export function check({ net, crossings, waters = [], zones = [], signs, line = LINE, words = [], busLanes = [], unmarked = [], hung = [], pack = packOf() }) {
 	const out = [], at = (e) => `${e.name || 'a street'}${e.district ? ` (${e.district})` : ''}`;
 	const say = (level, rule, where, text) => out.push({ level, rule, text: `${where}: ${text}` });
 	const ft = (v) => (v / FT).toFixed(1);
@@ -252,7 +274,7 @@ export function check({ net, crossings, waters = [], signs, line = LINE, words =
 			if (q && Number(q.text) !== e.sec.mph) say('must', '2B.21', at(e), `sign says ${q.text}, the limit is ${e.sec.mph}`);
 			if (q && e.sec.n > 1 && e.sec.mph > 35 && q.w < 30 * IN - 1e-6) say('must', '2B.03', at(e), 'speed limit sign too small for a street with more lanes');
 			if (!q && from && from.cls !== 'ramp' && from.sec.mph !== e.sec.mph) say('must', '2B.21', at(e), `no sign where ${from.sec.mph} becomes ${e.sec.mph} at ${place(n)}`);
-			else if (!q && n.ctl === 'signal' && e.arterial && e.len > 90) say('should', '2B.21', at(e), `no speed limit after ${place(n)}`);
+			else if (!q && n.ctl === 'signal' && e.arterial && e.len > 90 && !schools.within(zones, e, end === 0 ? 30 : e.len - 30, end === 0 ? 1 : -1)) say('should', '2B.21', at(e), `no speed limit after ${place(n)}`);
 		}
 	}
 
@@ -320,6 +342,6 @@ export function check({ net, crossings, waters = [], signs, line = LINE, words =
 		// R3-12a to 12d have the diamond and the words of a lane for shared cars.
 		else if (q.last && q.ends !== 'R3-12g') say('must', '2G.07', at(q.e), `${q.ends} where a bus lane ends, not BUS LANE ENDS`);
 	}
-	return [...out, ...checkDivided({ net, signs }), ...checkStreets({ net, crossings, signs }, pack)];
+	return [...out, ...checkDivided({ net, signs }), ...schools.check({ zones, signs, ahead: AHEAD, pack }), ...checkStreets({ net, crossings, signs }, pack)];
 }
 

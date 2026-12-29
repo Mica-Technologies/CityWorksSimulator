@@ -25,6 +25,10 @@ What has landed since the fourth pre-release.
   drivers take turns, or two flaggers let them by. If there's no room at all, you're told to park closer to the curb.
   When your bucket goes out over a lane, the cones close that one too, so nobody drives under you. Out over a small intersection,
   drivers from one side may have to turn off, and a few spots leave no other way past at all. You're told when that happens
+- **School zones:** the streets by both cities' schools have them now, with bright yellow-green signs, a lower speed limit, SCHOOL painted
+  on the road and a sign where the zone ends. Merrimack's are 20 mph when the lights flash, Mesa Quieta's 25 mph when children are
+  present. The lights run on their own solar panel and battery, and flash on school days when children come and go, with early release
+  days and holidays. Traffic slows down while they flash, and you'll see children walk to school and cross the street
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta
@@ -42,6 +46,8 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Road paint:** words like BUS ONLY have the letters of real pavement markings, and you can read them from the driver's seat. Old paint
+  loses flakes now, and no longer half a line or the middle of a letter
 - **Hydrants:** they look like the real thing now, with bolts, chains, rust and faded paint, red in Merrimack and yellow in Mesa
   Quieta. The color of the top and the caps shows how much water each one can give, and a flow test agrees with it. The gauge,
   the diffuser, the wrench and the hose coupling are there to see while you work
@@ -88,6 +94,9 @@ What has landed since the fourth pre-release.
 - **Streets and houses:** utility poles and benches have wood grain, street light poles and sign posts look like galvanized
   steel, and shingle roofs have shingles. Houses in Merrimack had their roofs on inside out, so you saw the gray underside from
   above
+- **Power lines:** poles, crossarms, insulators and transformers look like the ones on a real street, no two poles quite alike:
+  gray and weathered in Merrimack, dark brown in Mesa Quieta. The wires sag, meet their insulators and no longer run through
+  signals and trees
 - **Indoors:** painted cabinets, lockers, machines and doors have a satin finish instead of a wet shine, block walls are laid
   like real block, and vinyl floors have flecks and a worn wax finish
 - Nights are darker. The pavement is close to black away from the street lamps, the haze no longer glows, and a lit signal has a bright middle with its color around it.
@@ -108,6 +117,9 @@ What has landed since the fourth pre-release.
 ### Fixed
 
 - Nobody drives through the cones around a bucket truck any more, and nobody walks over a crosswalk it's parked in
+- Mesa Quieta: a few parked cars and driveways next to gas stations were half buried, and some ONE WAY signs were hidden behind a
+  wall or a building until you were almost there. Walls are low at those corners now.
+- Merrimack: some crosswalk signals hung out over the edge of the street, where a truck would have clipped them.
 - After lightning, the walk-through let you leave without putting in the new surge protector. Now it has you fit it, and the call can't be closed without one.
 - A road sensor with a dead battery could be under a car that never left, because the signal couldn't see it. The walk-through now has you put that lane on recall while you work, and take it off again afterwards.
 - Mesa Quieta: a call about the battery backup was gone from your list after you closed the game. Now it's still there.
