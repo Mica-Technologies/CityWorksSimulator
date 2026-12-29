@@ -2444,6 +2444,9 @@ func _drift(c: Car, l: Lane) -> void:
 func _change(c: Car, l: Lane, side: int) -> bool:
 	if side < 0 or closed.has(side) and c.s > closed[side] - 40.0:
 		return false
+	# Whoever is over on the wrong side comes back first: the others wait only for those in the lane it was given to.
+	if (c.lat < -0.3 or c.dodge < -0.3) and passes.any(func(p: Pass) -> bool: return c in p.cars):
+		return false
 	var o := lane(side)
 	# Beside where it is now: the two lanes need not be equally long, nor begin side by side.
 	var s := clampf(c.s * o.length / maxf(l.length, 1.0), 0.0, o.length - 1.0)

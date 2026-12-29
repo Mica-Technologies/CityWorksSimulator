@@ -57,6 +57,7 @@ func _ready() -> void:
 	if only == "laid":
 		_laid()
 		_not_yet()
+		_stays_in_it()
 	if only == "lifted":
 		_lifted()
 	if only == "mouth":
@@ -73,6 +74,7 @@ func _ready() -> void:
 		_past_the_tow()
 		_laid()
 		_not_yet()
+		_stays_in_it()
 		_lifted()
 		_by_a_bay()
 		_grows()
@@ -739,6 +741,46 @@ func _not_yet() -> void:
 	print("  one comes too fast for the line at the corner while somebody is on the way round: %d times, %d drove on beside the wreck, %d met them" % [n, through.size(), met.size()])
 	check(met.is_empty() and n > 20, "nobody who is too fast for the line at the corner meets somebody on the way round: %d of %d: %s" % [met.size(), n, met.slice(0, 3)])
 	check(through.is_empty(), "they stop before the wreck: %d of %d drove on: %s" % [through.size(), n, through.slice(0, 3)])
+
+
+## Whoever is over on the wrong side stays in the lane they came from until they are back: the others only wait for those in it.
+func _stays_in_it() -> void:
+	var n := 0
+	var bad := []
+	for i in net.lanes.size():
+		var l := traffic.lane(i)
+		if n >= 30:
+			break
+		if l.left < 0 or not net.lanes[l.left].turn or net.lanes[i].turn or l.length < 100.0 or int(net.edges[l.edge].n) > 1 or net.edges[l.edge].get("oneway", false):
+			continue
+		for s: float in [20.0, lane_opens(l) + 6.0]:
+			traffic.focus = l.pts[0]
+			traffic.hour = 3.0
+			traffic.clear()
+			var c := traffic.add_car(i, s, 0, 2.0)
+			c.length = 4.7
+			if not traffic.take(c, l, -2.7, 15.0) or traffic.passes.is_empty():
+				continue
+			n += 1
+			c.dodge = -2.7
+			c.lat = -2.7
+			traffic._change(c, l, l.left)
+			traffic._passes()
+			if traffic.passes.is_empty() or c not in traffic.passes[0].cars:
+				bad.append("lane %d at %.0f m" % [i, s])
+			# Back on its own side it may.
+			traffic.clear()
+			c = traffic.add_car(i, lane_opens(l) + 6.0, 0, 2.0)
+			c.length = 4.7
+			if not traffic._change(c, l, l.left):
+				bad.append("lane %d: not even from its own side" % i)
+	traffic.clear()
+	print("  a change of lane while over on the wrong side: %d times, %d wrong" % [n, bad.size()])
+	check(bad.is_empty() and n > 20, "nobody changes lanes while the others wait for them: %d of %d: %s" % [bad.size(), n, bad.slice(0, 4)])
+
+
+func lane_opens(l: Traffic.Lane) -> float:
+	return traffic.lane(l.left).starts
 
 
 ## The wreck is on the bed, and what kept the lane for one way at a time is lifted while somebody is still over on the other
