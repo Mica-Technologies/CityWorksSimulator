@@ -23,6 +23,13 @@ What has landed since the fourth pre-release.
 
 ### Better
 
+- **Wheels:** the wheels of every car, bus and truck now roll as it drives, and the front ones steer. The handbrake locks the
+  back ones, and a car on the hook rolls along on the two that are still on the road. Tires have tread, and rims have
+  proper spokes with the brakes behind them
+- **Car windows:** you can see into vehicles now: the seats, the daylight on the far side and whoever is driving. Parked cars
+  are empty
+- **Vehicles:** paint shines less like plastic, headlights and taillights have some depth, and there's a gap around the
+  hood and the trunk
 - **Traffic signals:** the lights are truly red, amber and green now. They used to be so bright that they turned nearly white,
   above all at night. Signal heads, backplates and poles have a dull finish and no longer look wet, and a light that is out
   stays dark when the sun or a street light falls on it. The lights at railroad crossings and on walk buttons are better too

@@ -56,6 +56,7 @@ class Car:
 	var lit := -1                  # the step in which its lamps were last seen to
 	var lamps := Color(0, 0, 0, 0)  # headlights, brake lights, left and right blinker
 	var back := 0.0                 # how far it still means to back up, from nose to nose with somebody
+	var wheels := Rolling.new()     # how far round they have come, as it is drawn
 	var looked := false            # a bus that has stopped, looked and listened
 
 	func _init() -> void:
@@ -2685,7 +2686,7 @@ func _draw(f: float) -> void:
 			c.lit = _steps
 			_light(c)
 		c.lamps.r = 1.0 if dark else 0.0
-		_view.add(c.kind, at, c.paint, c.lamps)
+		_view.add(c.kind, at, c.paint, c.lamps, c.wheels)
 		if far < 8100.0:
 			order.append(Vector2(far, near.size()))
 			near.append(c)
