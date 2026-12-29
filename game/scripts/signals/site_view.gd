@@ -17,7 +17,11 @@ var _pilots: Array = []                 # the lamp of each push button: [what is
 var uses := {}                          # the things to point at, by name, for the walk-through
 var _mat := Hardware.lenses_of()
 var _lit := PackedFloat32Array()
-var _bulb := PackedFloat32Array()      # which lamps are bulbs still
+var _kind := PackedFloat32Array()      # what each lamp is, for the shader: LampKind.code
+var _hot := PackedFloat32Array()       # how hot the filament of a bulb is
+var _glow := PackedFloat32Array()      # and what is seen of it: as _lit, but a bulb takes a moment
+var _calm := false                      # whether less flashing was asked for when that was worked out
+var _fades: Array[int] = []             # bulbs that are neither quite lit nor quite dark
 var _digits := PackedFloat32Array()
 var _count_of: Array[int] = []          # the pedestrian heads that are up
 var _key := "galv"
@@ -33,7 +37,6 @@ var _from := 0
 signal _go_on
 
 const PIECE := 700                       # microseconds, and then the piece in hand is finished
-var _dots := 0.25
 var _boards: Array = []                  # a portable stop sign for each approach: [node, what to point at, ghost]
 
 
@@ -42,7 +45,11 @@ func _init(s: SignalSite, slowly := false) -> void:
 	site = s
 	_rng.seed = s.id * 31 + 5
 	_lit.resize(MAX)
-	_bulb.resize(MAX)
+	_glow.resize(MAX)
+	_kind.resize(MAX)
+	_hot.resize(MAX)
+	_hot.fill(Filament.COLD)
+	set_process(false)
 	_digits.resize(MAX)
 	_digits.fill(-1.0)
 	build()
@@ -85,13 +92,11 @@ func build() -> void:
 		_look.walk = "hood"          # nobody has put up a lattice for a while
 	# The pipes to the heads on poles are painted like these, or left bare where the poles are.
 	_look["arms"] = "galv" if _key in ["galv", "alu"] and hash("%d bare" % site.id) % 100 < 35 else _look.body
-	_dots = 1.0 if made < 2 else 0.25
-	for i in site.lamps.size():
-		var rides: bool = site.lamps[i].head >= 0 and SignalSite.is_bike(d.heads[site.lamps[i].head])
-		_bulb[i] = 1.0 if old and not rides and not site.leds.has(i) else 0.0
-	_mat.set_shader_parameter("bulb", _bulb)
+	_lamp_kinds()
+	for i in mini(site.lamps.size(), MAX):
+		_hot[i] = 1.0 if site.lit(i) else Filament.COLD
 	# Dark until something says otherwise: a list that was never sent is full of noughts, and they would be shown.
-	_mat.set_shader_parameter("lit", _lit)
+	_mat.set_shader_parameter("lit", _glow)
 	_mat.set_shader_parameter("digits", _digits)
 	_todo = d.poles.size()
 
@@ -114,12 +119,12 @@ func more() -> bool:
 
 ## A pole with all that hangs on it, and after the last one what belongs to all of them.
 func _next() -> void:
-	await _pole(site.d.poles.size() - _todo, _dots)
+	await _pole(site.d.poles.size() - _todo)
 	if _todo > 1:
 		_todo -= 1
 		return
 	if site.d.style == "span":
-		await _spans(_dots)
+		await _spans()
 	_todo = 0
 	if site.sees == "puck":
 		# The road can be felt for only once this is in the world.
@@ -171,7 +176,7 @@ func _notification(what: int) -> void:
 		WorkerThreadPool.wait_for_task_completion(_task)
 
 
-func _pole(pi: int, dots: float) -> void:
+func _pole(pi: int) -> void:
 	var d := site.d
 	var p: Dictionary = d.poles[pi]
 	var root := Node3D.new()
@@ -289,7 +294,7 @@ func _pole(pi: int, dots: float) -> void:
 		look.steel = steel
 		if q.mount == "post" and d.style != "west":
 			look.plate = "none"
-		plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], dots))
+		plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], 0.0))
 		lenses += 1
 		head_at[hi] = root.position + frame.origin
 		_head_use(root, hi, frame, fwd)
@@ -504,7 +509,7 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 		root.add_child(s)
 
 
-func _spans(dots: float) -> void:
+func _spans() -> void:
 	var d := site.d
 	for wi in d.spans.size():
 		var w: Dictionary = d.spans[wi]
@@ -541,7 +546,7 @@ func _spans(dots: float) -> void:
 			var look := _look.duplicate()
 			_as_it_is(look, hi)
 			look.steel = "galv"
-			plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], dots))
+			plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], 0.0))
 			plan.append(Hardware.tube.bind(_look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8))
 			plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06)))
 			head_at[hi] = frame.origin
@@ -632,17 +637,31 @@ func update() -> void:
 		_boards[i][2].visible = dark and not out and GameState.help > 0
 		_boards[i][1].collision_layer = Usable.LAYER if out or dark else 0
 	var changed := false
+	if _calm != GameState.reduce_flashing:
+		_lamp_kinds()
+	# Near by a bulb comes on and goes out smoothly, and farther off in the steps of the signal itself.
+	var near := GameState.quality > 0 and is_inside_tree() and GameState.player != null and GameState.player.global_position.distance_squared_to(site.at) < 90.0 * 90.0
+	if not near:
+		_fades.clear()
 	for i in mini(site.lamps.size(), MAX):
 		var v := 1.0 if site.lit(i) else 0.0
-		if _bulb[i] > 0.5 and _lit[i] != v:
-			v = move_toward(_lit[i], v, 0.5)      # a filament takes a moment
-		if site.lamps[i].bad == "dim":
-			v *= 0.3
-		if _lit[i] != v:
-			_lit[i] = v
+		var full := 0.3 if site.lamps[i].bad == "dim" else 1.0
+		_lit[i] = v * full
+		if is_bulb(i):
+			if i in _fades:
+				continue
+			if v != _shine(i):
+				if near:
+					_fades.append(i)
+					continue
+				v = _warm(i, v > 0.0, 0.1)
+		if _glow[i] != v * full:
+			_glow[i] = v * full
 			changed = true
+	if not _fades.is_empty():
+		set_process(true)
 	if changed:
-		_mat.set_shader_parameter("lit", _lit)
+		_mat.set_shader_parameter("lit", _glow)
 	changed = false
 	for pj in _count_of:
 		# The numbers are in the same module as the hand, and have its place.
@@ -658,6 +677,43 @@ func update() -> void:
 		if called != q[3]:
 			q[3] = called
 			(q[0] as MeshInstance3D).set_instance_shader_parameter("lamp", 1.0 if called else 0.0)
+
+
+## Only while a bulb near the player is on its way up or down.
+func _process(delta: float) -> void:
+	for i: int in _fades.duplicate():
+		var on := site.lit(i)
+		var v := _warm(i, on, delta)
+		if v == (1.0 if on else 0.0):
+			_fades.erase(i)
+		_glow[i] = v * (0.3 if site.lamps[i].bad == "dim" else 1.0)
+	_mat.set_shader_parameter("lit", _glow)
+	set_process(not _fades.is_empty())
+
+
+## A bulb `dt` seconds on: how much light there is now. One that has come to rest starts from there the next time.
+func _warm(i: int, on: bool, dt: float) -> float:
+	_hot[i] = Filament.after(_hot[i], on, dt)
+	var v := _shine(i)
+	if v == (1.0 if on else 0.0):
+		_hot[i] = 1.0 if on else Filament.COLD
+	return v
+
+
+func _shine(i: int) -> float:
+	return Filament.light(_hot[i], [Filament.RED, Filament.YELLOW, Filament.GREEN][site.lamps[i].circuit % 3])
+
+
+func is_bulb(i: int) -> bool:
+	return i < MAX and int(_kind[i]) % 8 == LampKind.BULB
+
+
+## Tells the lenses what is behind them. Call it when a lamp has been changed or goes bad in part.
+func _lamp_kinds() -> void:
+	_calm = GameState.reduce_flashing
+	for i in mini(site.lamps.size(), MAX):
+		_kind[i] = LampKind.code(site, i, _calm)
+	_mat.set_shader_parameter("kind", _kind)
 
 
 # ---------------------------------------------------------------- what the technician can do out here
@@ -745,7 +801,7 @@ func _module(m: Usable, i: int) -> void:
 	var twin: int = i + 1 if site.lamps[i].head < 0 else -1
 	if twin >= 0:
 		uses["mod:%d" % twin] = m
-	m.label = func() -> String: return (name_ if _bulb[i] < 0.5 else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, "") if twin < 0 or site.lamps[i].bad == site.lamps[twin].bad else "")
+	m.label = func() -> String: return (name_ if not is_bulb(i) else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, "") if twin < 0 or site.lamps[i].bad == site.lamps[twin].bad else "")
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
 			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
@@ -763,8 +819,7 @@ func _module(m: Usable, i: int) -> void:
 			# What comes from the truck is an LED, also where a bulb was.
 			for k: int in [i, twin] if twin >= 0 else [i]:
 				site.leds[k] = true
-				_bulb[k] = 0.0
-			_mat.set_shader_parameter("bulb", _bulb)
+			_lamp_kinds()
 			GameState.deed.emit("fitted", site, [type, name_, got])
 		else:
 			var bad := {} if l.bad == "" else {"lamp": l.bad}

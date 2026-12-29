@@ -38,6 +38,7 @@ func _ready() -> void:
 		_walk_heads()
 		_signs()
 		_heads()
+		_filament()
 		_seen()
 		_mounts()
 		_limb()
@@ -403,7 +404,9 @@ func _heads() -> void:
 		var from := "res://maps/%s/world.json" % id
 		if not FileAccess.file_exists(from):
 			continue
-		_ages(id, JSON.parse_string(FileAccess.get_file_as_string(from)).signals)
+		var list: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals
+		_ages(id, list)
+		_behind(id, list)
 	# One with something broken is as sound, no larger and has no paint of its own.
 	for damage: String in Housings.DAMAGE + ["new"]:
 		var look := Housings.look(3, {"style": "span", "era": 0.0, "poles": []}, "head:0", damage, 1).merged({"plate": "plain", "visor": "tunnel"})
@@ -463,6 +466,80 @@ func _ages(id: String, list: Array) -> void:
 	check(of[most] / n > 0.45 and of[most] / n < 0.8 and of[next] > of.gray and of.gray / n > 0.08, "%s: mostly %s, some %s, fewer gray: %s" % [id, most, next, of])
 	check((of.chipped + of.flaking) / n < 0.3 and of.flaking / n < 0.12 and of.chipped > 8 and of.new / n > 0.08, "%s: few have lost paint: %s" % [id, of])
 	check(replaced > 5 and replaced < 0.05 * heads and odd < 0.01 * heads, "%s: a few heads were changed: %d, %d" % [id, replaced, odd])
+
+
+## What is behind the lenses: bulbs on the oldest signals only and not on all of them, LEDs that show on those between, even ones
+## on the young; most lamps of a signal alike; the same whenever it is asked for; and changed for good once somebody has.
+func _behind(id: String, list: Array) -> void:
+	var sites := {}
+	var lamps := {}
+	var years := {}
+	var worn := 0
+	var walks := {}
+	var alike := 0
+	var all := 0
+	var mixed := 0
+	for k: int in LampKind.NAMES:
+		sites[k] = 0
+		lamps[k] = 0
+		years[k] = 0.0
+		walks[k] = 0
+	for d: Dictionary in list:
+		var s := SignalSite.new(d, 0.0)
+		var most := LampKind.most(s.id, d)
+		sites[most] += 1
+		years[most] += Housings.years(s.id, d)
+		var same := 0
+		var cars := 0
+		for i in s.lamps.size():
+			var kind := LampKind.of(s, i)
+			check(kind == LampKind.of(s, i) and LampKind.code(s, i) == LampKind.code(s, i), "%s, lamp %d stays what it is" % [d.name, i])
+			if s.lamps[i].head < 0:
+				walks[kind] += 1
+				continue
+			lamps[kind] += 1
+			if not SignalSite.is_bike(d.heads[s.lamps[i].head]):
+				cars += 1
+				same += int(kind == most)
+			var code := LampKind.code(s, i)
+			check(int(code) % 8 == kind and fmod(code, 1.0) < 1.0 and code < 1024.0, "%s, lamp %d: %f says what it is" % [d.name, i, code])
+			worn += int(LampKind.dotted(kind) and LampKind.gone(s, i)[0] > 0)
+		alike += same
+		all += cars
+		mixed += int(same < 0.5 * cars)
+		check(most != LampKind.BULB or Housings.years(s.id, d) >= 26, "%s has bulbs at %d years" % [d.name, Housings.years(s.id, d)])
+		for pair: Array in s.ped_lamps:
+			check(LampKind.of(s, pair[0]) == LampKind.of(s, pair[1]), "%s: both halves of a walk signal are alike" % d.name)
+		var bulbs := LampKind.bulbs(s)
+		if not bulbs.is_empty():
+			s.leds[bulbs[0]] = true
+			check(LampKind.bulbs(s).size() == bulbs.size() - 1 and LampKind.of(s, bulbs[0]) == LampKind.NEW, "%s: a bulb that was changed is an LED" % d.name)
+	var said := func(of: Dictionary) -> Dictionary:
+		var out := {}
+		for k: int in of:
+			out[LampKind.NAMES[k]] = of[k]
+		return out
+	print("%s: signals by their lamps %s; traffic's lamps %s, %d with a point or two out; lamps for people on foot %s" % [id, said.call(sites), said.call(lamps), worn, said.call(walks)])
+	var n := float(list.size())
+	check(alike > 0.8 * all and mixed < 0.05 * n, "%s: the lamps of a signal are mostly alike: %d of %d, %d signals are mixed" % [id, alike, all, mixed])
+	for k: int in sites:
+		check(sites[k] > 5, "%s: every build is there: %s" % [id, said.call(sites)])
+	check(sites[LampKind.BULB] / n < 0.35, "%s: most signals have LEDs: %s" % [id, said.call(sites)])
+	check(years[LampKind.BULB] / sites[LampKind.BULB] > years[LampKind.RINGS] / sites[LampKind.RINGS] and years[LampKind.RINGS] / sites[LampKind.RINGS] > years[LampKind.EVEN] / sites[LampKind.EVEN] + 5.0, "%s: from bulbs over LEDs that show to even ones they get younger" % id)
+
+
+## A filament: hardly a gleam at first, nearly all there after an eighth of a second, half gone at once when it is switched off
+## and out in a third, green before red; the same in small steps as in large ones; and it settles.
+func _filament() -> void:
+	var up := func(t: float, lens: float) -> float: return Filament.light(Filament.after(Filament.COLD, true, t), lens)
+	var down := func(t: float, lens: float) -> float: return Filament.light(Filament.after(1.0, false, t), lens)
+	check(up.call(0.015, Filament.RED) < 0.05 and absf(up.call(0.14, Filament.RED) - 0.9) < 0.05 and up.call(0.5, Filament.RED) == 1.0, "a bulb comes on: %.2f, %.2f, %.2f" % [up.call(0.015, Filament.RED), up.call(0.14, Filament.RED), up.call(0.5, Filament.RED)])
+	check(down.call(0.05, Filament.RED) < 0.5 and down.call(0.05, Filament.RED) > 0.05 and down.call(0.5, Filament.RED) == 0.0, "and goes out: %.2f, %.2f" % [down.call(0.05, Filament.RED), down.call(0.5, Filament.RED)])
+	check(down.call(0.05, Filament.GREEN) < down.call(0.05, Filament.RED), "green before red")
+	var hot := Filament.COLD
+	for i in 12:
+		hot = Filament.after(hot, true, 0.01)
+	check(absf(hot - Filament.after(Filament.COLD, true, 0.12)) < 0.01, "in small steps as in one: %.3f" % hot)
 
 
 ## Every signal head of the maps can be seen by whoever it is for: nothing of another head of that signal stands between its
