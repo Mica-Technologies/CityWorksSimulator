@@ -480,14 +480,17 @@ func _across_the_lane(fps: float) -> void:
 	var at: Array = Traffic.along(w.pts, w.cum, found[2])
 	var first := _line_up(l, found[1], found[2] + 2.3, 9, 6.8)
 	var secs := [0.0]
+	var by := [false]
 	var stood := [0]
 	run_slow(120.0, fps, func(t_: float) -> void:
 		var waits := traffic.in_line(0, bus, head * 6.1, 0.0, 1.0 / fps)
 		stood[0] += int(not waits)
 		for z: float in Traffic.spread(6.1):
 			traffic.obstacles.append([bus - head * z, 1.35, not waits])
-		if first.pos.distance_to(at[0]) < 20.0 or first.pos.z > bus.z:
-			secs[0] = t_)
+		# Once it is by it may come round the block again.
+		if not by[0]:
+			secs[0] = t_
+			by[0] = first.pos.distance_to(at[0]) >= 20.0 and first.pos.z <= bus.z)
 	print("  a bus across the lane at a corner, %.0f frames a second: the first car got by after %.0f s, the bus counted as standing for %.0f of 120 s" % [fps, secs[0], stood[0] / fps])
 	check(secs[0] < 60.0, "a car gets by a bus that stands out of its lane at a corner, %.0f frames a second: %.0f s" % [fps, secs[0]])
 	check(watch.bad.is_empty(), "and touches nobody there: %s" % [watch.bad.slice(0, 3)])
