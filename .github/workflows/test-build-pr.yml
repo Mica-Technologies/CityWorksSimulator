@@ -47,6 +47,7 @@ jobs:
           map: ${{ matrix.map }}
           needed: 'false'
 
+  # GitHub gives the project twenty runners at a time: these, the three for the other city and the export are nineteen.
   tests:
     name: Tests ${{ matrix.shard }}
     needs: map
@@ -55,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -94,7 +95,7 @@ jobs:
       fail-fast: false
       matrix:
         map: [mesaquieta]
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -116,7 +117,7 @@ jobs:
           map: ${{ matrix.map }}
 
       - name: Run this share of the tests
-        run: node tools/test.mjs godot --map=${{ matrix.map }} --shard=${{ matrix.shard }}/2
+        run: node tools/test.mjs godot --map=${{ matrix.map }} --shard=${{ matrix.shard }}/3
 
       - name: Hand over the logs
         if: ${{ !cancelled() }}

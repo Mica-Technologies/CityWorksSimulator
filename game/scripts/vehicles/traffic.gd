@@ -1874,8 +1874,11 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 	var to: Vector3 = along(l.pts, l.cum, minf(b, l.length))[0]
 	var over := []
 	var there := [here]
-	for k: float in [0.5, 1.0]:
-		there.append(along(l.pts, l.cum, minf(c.s + (far + c.length) * k, l.length)))
+	# As far as it may go before it has to be back: where a turn lane of theirs begins, the lane beside it swings in close.
+	var last := minf(b, l.length)
+	var parts := maxi(2, ceili((last - c.s) / 5.0))
+	for k in parts:
+		there.append(along(l.pts, l.cum, lerpf(c.s, last, float(k + 1) / parts)))
 	for k in 2:
 		for id: int in _of_edge.get(l.edge * 2 + k, []):
 			var o := lane(id)
