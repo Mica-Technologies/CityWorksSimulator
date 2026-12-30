@@ -535,6 +535,7 @@ func _metro_ride() -> bool:
 		if c.step.is_empty():
 			continue
 		play.same_ += 1
+		Engine.time_scale = 4.0          # walking through the cars sets it back to one
 		await play._do(c)
 	Engine.time_scale = 1.0
 	_each = func(_d: float) -> void:
