@@ -146,7 +146,9 @@ static func houses(world_: Node3D, key: Vector2i) -> Array:
 								near = absf(q[1])
 								back = [Vector3(p.x, d[o + 7], p.y), e, q[0], signf(q[1])]
 							continue
-						if absf(q[1]) < best:
+						# In a bend two pieces of a street are often just as near. Then it is the one with the lower number, as
+						# Whereabouts has it, or the house would have two addresses. And nobody lives on a ramp.
+						if world_.net.edges[e].cls != "ramp" and (absf(q[1]) < best or absf(q[1]) == best and not hit.is_empty() and e < int(hit[1])):
 							best = absf(q[1])
 							hit = [Vector3(p.x, d[o + 7], p.y), e, q[0], signf(q[1])]
 			if not hit.is_empty():
