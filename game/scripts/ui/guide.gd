@@ -237,7 +237,7 @@ The timing sheet in the door pouch has the approved values."""],
 - It can't replace a shelf controller, or the other way around. Take the right one from the truck."""],
 	["Detection", """- Press or drive over it and watch the detector lights and the call on the controller's status page.
 - A card with no lights is dead. Change the card.
-- A light that never goes out: a stuck card, or a loop that's gone open. If the light stays on with a good card, the loop is at fault.
+- A light that never goes out: a stuck card, or a loop that's gone open. If the light stays on with a good card, the trouble is out on the street: the loop, or at other signals the radar or the camera.
 - Until a new loop is cut in: set that detector to FAILED (shelf 6-1, rack 5-1), and give its phase MIN or SOFT recall (shelf 2-3, rack 1-2) so it still gets served.
 """],
 	["Push buttons", """The cabinet sends a small DC voltage out to the walk buttons, about 24 volts, or 20 from a rack cabinet. A press pulls it down to almost nothing, and that is the call.
