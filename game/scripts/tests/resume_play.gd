@@ -431,8 +431,17 @@ func leave(id: String) -> void:
 			for line in _changed_in(wrote, c.pack_job(), ""):
 				print("  ~~ %s at %s: %s" % [kind, id, line])
 		for f: FlagZone in game.main.traffic.flags.values():
-			if f.rules[0].flagged and not drove:
-				t.ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return not game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + 1.0 and q.s - q.length < r.out)), "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
+			if not f.rules[0].flagged or drove:
+				continue
+			# The streets of a guest go on at the host's while they are away, and somebody may be on the way through by right. But
+			# never from both ends. What a guest sees lags a little, so only the middle of it counts.
+			var led: bool = game.main.traffic.led
+			var edge := 8.0 if led else 1.0
+			var within: Array = f.rules.map(func(r: FlagZone.Rule) -> bool: return game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + edge and q.s - q.length < r.out - (edge if led else 0.0)))
+			if led:
+				t.ok(not (within[0] and within[1]), "%s at %s: nobody comes the other way in the shared lane when it comes back" % [kind, id])
+			else:
+				t.ok(not within[0] and not within[1], "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
 		t.ok(have == parts, "%s at %s: the same parts: %s, now %s" % [kind, id, parts[1], have[1]])
 	if c is Crew:
 		c.helper.turn(true)
