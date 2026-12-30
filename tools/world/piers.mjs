@@ -61,7 +61,10 @@ export function raisePiers({ decks, stAt, free, landY, chunkAt, stamp, solid, fw
 				const q = stAt(e, s), g = landY(...q.p), wd = Math.min(q.hr, q.hl) * 0.8;
 				if (s < a || s > b || q.yc - g <= 4 || taken.some((t) => Math.abs(t - s) < SPAN)) return null;
 				const pts = []; for (let k = -wd; k <= wd + 0.01; k += wd / 6) for (const w of [-WALL - 0.3, WALL + 0.3]) pts.push(add(add(q.p, mul(q.r, k)), mul(right(q.r), w)));
-				return clear(pts) && !walked(q.p) ? { q, g, wd, s } : null;
+				// It stands on the lowest ground under it. Where the bank of a freeway comes up to the deck, that is what carries it.
+				const low = Math.min(...pts.map((p) => landY(...p)));
+				if (mid !== null && Math.abs(off(s)) < FWY_HALF + 40 && q.yc - g < 6) return null;
+				return clear(pts) && !walked(q.p) ? { q, g: low, wd, s } : null;
 			};
 			let best = null;
 			for (const d of [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6, 8, -8]) if ((best = wall(s0 + d))) { if (d) count.moved++; break; }
