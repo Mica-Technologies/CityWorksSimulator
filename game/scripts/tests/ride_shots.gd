@@ -205,18 +205,44 @@ func _aboard() -> void:
 
 
 func _stop() -> void:
-	var n := Node3D.new()
-	add_child(n)
-	StopArt.stop(n, {"t": Maps.street(0), "r": ["4", "11"], "n": 212})
-	n.position.y = StopArt.UP
-	await shoot("stop_flag", Vector3(0.6, 1.7, 2.2), Vector3(0.25, 2.4, 0.0), 50.0)
-	n.free()
-	if StreetShape.KINDS.has("shelter"):
-		var mi := MeshInstance3D.new()
-		mi.mesh = StreetShape.of("shelter")
-		add_child(mi)
-		await shoot("stop_shelter", Vector3(-2.6, 1.7, -3.6), Vector3(0, 1.2, 0), 50.0)
-		mi.free()
+	var home := Maps.playing
+	for id: String in ["merrimack", "mesaquieta"]:
+		if not Maps.has(id):
+			continue
+		Maps.playing = id
+		var n := Node3D.new()
+		add_child(n)
+		for q: Array in [["shelter", Vector3.ZERO], ["bin", Vector3(-3.0, 0, -0.4)], ["bench", Vector3(6.0, 0, 0)]]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = StopShape.of(q[0])
+			mi.position = q[1]
+			n.add_child(mi)
+			_count(id + " " + q[0], mi)
+		_count(id + " shelter far off", _as_node(n, StopShape.of("shelter", true)))
+		var flag := Node3D.new()
+		n.add_child(flag)
+		flag.position = Vector3(4.2, StopArt.UP, -2.0)
+		flag.rotation.y = -PI / 2.0
+		StopArt.stop(flag, {"t": StopShape.lines(Maps.here()).stops[0].name, "r": StopShape.lines(Maps.here()).stops[0].routes, "n": 0})
+		_count(id + " flag", flag)
+		await shoot("stop_front_" + id, Vector3(2.4, 1.65, -4.6), Vector3(-0.1, 1.25, 0), 50.0)
+		await shoot("stop_seat_" + id, Vector3(0.4, 1.6, -1.6), Vector3(-0.8, 0.8, 0.4), 65.0)
+		await shoot("stop_map_" + id, Vector3(1.0, 1.5, -1.0), Vector3(1.05, 1.36, 0.5), 60.0)
+		await shoot("stop_back_" + id, Vector3(-3.6, 2.0, 3.6), Vector3(0, 1.4, 0), 50.0)
+		await shoot("stop_bench_" + id, Vector3(4.9, 1.5, -1.9), Vector3(6.0, 0.4, 0), 50.0)
+		await shoot("stop_bin_" + id, Vector3(-2.4, 1.5, -2.0), Vector3(-3.0, 0.55, -0.4), 45.0)
+		await shoot("stop_flag_" + id, Vector3(2.0, 1.65, -2.9), Vector3(4.2, 1.9, -2.0), 60.0)
+		await shoot("stop_times_" + id, Vector3(3.3, 1.5, -2.1), Vector3(4.2, 1.4, -2.0), 45.0)
+		n.free()
+	Maps.playing = home
+
+
+func _as_node(at: Node3D, m: Mesh) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.position.y = -50.0
+	at.add_child(mi)
+	return mi
 
 
 func _metro() -> Metro:

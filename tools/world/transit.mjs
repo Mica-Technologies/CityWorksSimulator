@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { add, mul, dist, right, lerp } from './util.mjs';
 import { LINE, SIGNS } from './signs.mjs';
+import { faceNormal } from './mesh.mjs';
 
 /** Metres: the kerb kept free for a 40 ft bus on the far side of a junction, and where the parts of it go. */
 export const ZONE = 27, FRONT = 2.5;
@@ -252,6 +253,23 @@ export function furnish(ctx, transit) {
 	const taken = (p, r) => (chunkAt(p).sigs || []).some((s) => dist(s, p) < r), keep = (p) => (chunkAt(p).sigs ||= []).push(p);
 	const R = (v) => v.map(r2), F = (v) => v.map(r4);
 	let shelters = 0;
+	/** Firm and level ground behind the sidewalk, from s0 to s1 along the street and from o0 to o1 outward from the edge of the pavement: it
+	 * lies as the sidewalk does, so that a wheelchair rolls onto it, and shows its edge where the ground beside it falls away. */
+	const slab = (e, side, s0, s1, o0, o1) => {
+		const cuts = [s0, ...e.st.map((v) => v.s).filter((v) => v > s0 + 0.1 && v < s1 - 0.1), s1], UP = KERB + 0.036, DEEP = 0.4;
+		const at = (v, o, up) => { const z = stAt(e, v); return V3(add(z.p, mul(z.r, side * ((side > 0 ? z.hr : z.hl) + o))), (side > 0 ? z.yr : z.yl) + up); };
+		const lay = (pts, out, hard) => {
+			const n = faceNormal(...pts), k = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts, c = chunkAt([pts[0][0], pts[0][2]]);
+			c.kit.get('concrete').quad(k[0], k[1], k[2], k[3], k.map((v) => (out[1] ? [v[0], v[2]] : [v[0] + v[2], v[1]])), [0.2, 0], out);
+			if (hard) { solid(c, k[0], k[1], k[2]); solid(c, k[0], k[2], k[3]); }
+		};
+		for (let i = 0; i < cuts.length - 1; i++) {
+			const [a, b] = [cuts[i], cuts[i + 1]], r = mul(right(e.path.dir((a + b) / 2)), side);
+			lay([at(a, o0, UP), at(b, o0, UP), at(b, o1, UP), at(a, o1, UP)], UPN, true);
+			lay([at(a, o1, UP), at(b, o1, UP), at(b, o1, UP - DEEP), at(a, o1, UP - DEEP)], [r[0], 0, r[1]]);
+		}
+		for (const [v, g] of [[s0, -1], [s1, 1]]) { const d = mul(e.path.dir(v), g); lay([at(v, o0, UP), at(v, o1, UP), at(v, o1, UP - DEEP), at(v, o0, UP - DEEP)], [d[0], 0, d[1]]); }
+	};
 	for (const q of transit.stops) {
 		const e = net.edges[q.e], side = q.dir === 0 ? 1 : -1, back = -side;      // `back` runs from the sign towards the bus's tail
 		const spot = (s, o) => add(e.path.at(s), mul(right(e.path.dir(s)), side * (width(e, s, side) + o))), topY = (p) => roadY(p) + KERB, face = (s) => mul(right(e.path.dir(s)), -side);
@@ -280,6 +298,7 @@ export function furnish(ctx, transit) {
 			const o = wide ? 2.65 : behind, c = spot(m, o);
 			if (wide || lot(spot(m, o + 2.3), face(m), 1.9, 0.6)) {
 				put('shelter', c, topY(c), face(m));
+				if (!wide) slab(e, side, m - 2.3, m + 2.3, behind - 1.32, behind + 0.95);
 				for (const t of [-2, 0, 2]) keep(spot(m + t, o));
 				if (!taken(spot(m + back * 3, o - 0.4), 0.8)) { put('bin', spot(m + back * 3, o - 0.4), topY(c), face(m)); keep(spot(m + back * 3, o - 0.4)); }
 				q.shade = [...c]; shelters++;
@@ -287,7 +306,11 @@ export function furnish(ctx, transit) {
 		}
 		if (q.bench) {
 			const o = wide ? 3.1 : e.sec.verge + e.sec.walk + 0.55, c = spot(m, o);
-			if (wide || lot(spot(m, o + 2.6), face(m), 0.9, 0.3)) { put('bench', c, topY(c), face(m)); keep(c); } else q.bench = false;
+			if (wide || lot(spot(m, o + 2.6), face(m), 0.9, 0.3)) {
+				put('bench', c, topY(c), face(m)); keep(c); q.seat = [...c];
+				// Room beside it for a wheelchair, on the side of the front door.
+				if (!wide) { const [a, b] = [m + back * 1.1, m - back * 2.1].sort((x, y) => x - y); slab(e, side, a, b, o - 0.57, o + 0.40); }
+			} else q.bench = false;
 		}
 	}
 	// The sign that says whose lane it is, at the start of every block of it; and one where it ends.
@@ -318,7 +341,7 @@ export function write(dir, ctx, transit) {
 	const ids = new Map(transit.stops.map((s, i) => [s.id, i]));
 	const data = {
 		format: 1, agency: cfg.agency, short: cfg.short, garage: cfg.garage, lane: { street: cfg.lane?.street || '', edges: [...transit.lanes] }, tight: [...ctx.net.swept.tight].map((t) => t.split('>').map(Number)),
-		stops: transit.stops.map((s, i) => ({ id: i, name: s.name, e: s.e, dir: s.dir, s: r2(s.s), p: P(s.p, KERB), h: s.h.map(r4), zone: s.zone.map(r2), kerb: r2(s.kerb), wait: P(s.wait, KERB), sign: P(s.sign, KERB), ...(s.shade ? { shade: P(s.shade, KERB) } : {}), shelter: s.shelter, bench: s.bench, timepoint: s.timepoint, district: s.district, routes: s.routes })),
+		stops: transit.stops.map((s, i) => ({ id: i, name: s.name, e: s.e, dir: s.dir, s: r2(s.s), p: P(s.p, KERB), h: s.h.map(r4), zone: s.zone.map(r2), kerb: r2(s.kerb), wait: P(s.wait, KERB), sign: P(s.sign, KERB), ...(s.shade ? { shade: P(s.shade, KERB) } : {}), ...(s.seat ? { seat: P(s.seat, KERB) } : {}), shelter: s.shelter, bench: s.bench, timepoint: s.timepoint, district: s.district, routes: s.routes })),
 		routes: transit.routes.map((r) => ({ ...r, dirs: r.dirs.map((d) => ({ to: d.to, length: d.length, legs: d.legs.map(pair), turn: d.turn.map(pair), stops: d.stops.map((x) => ({ ...x, stop: ids.get(x.stop) })) })) })),
 	};
 	fs.writeFileSync(path.join(dir, 'transit.json'), JSON.stringify(data));

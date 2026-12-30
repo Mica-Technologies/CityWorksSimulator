@@ -149,6 +149,12 @@ func setup(map: Dictionary) -> void:
 		if _prefabs.has(kind):
 			_prefabs[kind] = StreetShape.of(kind)
 			Boot.breathe()
+	for kind: String in StopShape.KINDS:
+		if _prefabs.has(kind):
+			_prefabs[kind] = StopShape.of(kind, false, map)
+			if kind == "shelter":
+				_prefabs["shelter~far"] = StopShape.of(kind, true, map)
+			Boot.breathe()
 	if _prefabs.has("container"):
 		containers = Containers.new(self)
 		add_child(containers)
@@ -161,6 +167,7 @@ func setup(map: Dictionary) -> void:
 		_prefabs["car_" + kind] = Vehicles.plain(kind)
 		_prefabs["car_%s~far" % kind] = Vehicles.plain(kind, true)
 		Boot.breathe()
+	StopLamp.hang(self)
 	if grid and not grid.towers.is_empty():
 		_towers = Towers.new()
 		_towers.world = self
@@ -973,7 +980,7 @@ func _near_node(k: Vector2i) -> Node3D:
 	return root
 
 
-const SOLID: Array[String] = ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "pad_one", "shelter", "pylon"]
+const SOLID: Array[String] = ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "pad_one", "pylon"]
 
 ## All of a square that can be walked on or run into: these, every tree, and what the builder put boxes round.
 func _solids(k: Vector2i, f: PackFile, inst: Dictionary) -> Array[StaticBody3D]:
@@ -995,6 +1002,12 @@ func _solids(k: Vector2i, f: PackFile, inst: Dictionary) -> Array[StaticBody3D]:
 				_solid(solids, at + Vector3(0, 0.78, 0), size, atan2(data[o + 2], data[o + 10]))
 			else:
 				_solid(solids, at + Vector3(0, 1.5, 0), Vector3(0.36, 3.0, 0.36), 0.0)
+	# A shelter is open to the street: what stops somebody is its wall at the back, its seat and the pane or the posts at its ends.
+	var stops: PackedFloat32Array = inst.get("shelter", PackedFloat32Array())
+	for o in range(0, stops.size(), 16):
+		var t := _placed(stops, o)
+		for q: Array in StopShape.walls(StopShape.south(info)):
+			_solid(solids, t * (q[0] as Vector3), q[1], atan2(stops[o + 2], stops[o + 10]))
 	_posts(solids, inst)
 	return solids
 
@@ -1152,6 +1165,14 @@ func _told_of(k: Vector2i, p: Vector3) -> int:
 ## The height of the ground (or a road, or a bridge) under a point, by a ray; `y` where there is none.
 ## No grass grows through the first of a way that goes off over the lawn beside a sidewalk: the ground under it is still lawn there.
 func _mow() -> void:
+	# The slabs that shelters and benches at bus stops stand on.
+	for q: Dictionary in StopShape.lines(info).get("stops", []):
+		for w: Array in [["shade", -2, 2, -1, 1], ["seat", -1, 2, 0, 0]]:
+			if q.has(w[0]):
+				var h := Vector2(q.h[0], q.h[1])
+				for i in range(w[1], w[2] + 1):
+					for j in range(w[3], w[4] + 1):
+						grass.bare.append(Rect2(Vector2(q[w[0]][0], q[w[0]][2]) + h * i + Vector2(-h.y, h.x) * (j * 0.75 - 0.1), Vector2.ZERO).grow(0.5))
 	for q: Dictionary in net.get("riverwalk", {}).get("walks", []):
 		if q.w > 2.9:
 			continue
