@@ -1466,7 +1466,7 @@ func _limit(k: int) -> int:
 		var like := Vector2(a.heading[0], a.heading[1]).dot(Vector2(came.x, came.z).normalized())
 		if like > best:
 			best = like
-			mph = int(game.main.world.net.edges[int(game.main.world.net.nodes[int(s.d.node)].legs[int(a.leg)].e)].mph)
+			mph = int(s.street(game.main.world.net, a).mph)
 	return mph
 
 
