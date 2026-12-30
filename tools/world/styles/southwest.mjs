@@ -211,7 +211,8 @@ function motel(q) {
 	const om = at(5, 5), ot = H.building(om, f, 4.4, 3.6, 3.7, 7, { name: null });
 	H.lot(om, f, 4.4, 3.6, true);
 	H.dress(om, f, ot, (k) => { coping(k, 4.4, 3.6, 3.7, TILE); k.b(-4.6, 2.75, -5.6, 4.6, 2.95, -3.6, CREAM, 0.9, ''); });
-	const sm = at(1.6, hw * 2 - 1);
+	// The street may be wider at this end of the lot than where the lot begins.
+	const x = hw * 2 - 1, sm = at(1.6 + Math.max(0, H.width(e, clamp(s + x, 0, e.len), side) - H.width(e, s, side)), x);
 	const name = R.pick(MOTELS);
 	H.put('pylon', sm, q.over(sm), mul(d, -1));
 	for (const w of [1, -1]) H.sign(name, sm, mul(d, w), 0, q.over(sm) + 7.3, 0.34, 5.6, { h: 0.85 });
