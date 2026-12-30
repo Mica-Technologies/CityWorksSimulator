@@ -582,6 +582,11 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 			fwd = Vector3(ap.heading[0], 0, ap.heading[1])
 	if fwd == Vector3.ZERO:
 		return
+	# Two streets that come from opposite ways can have one phase: the heads on the arm say whose it is.
+	for q: Dictionary in d.heads:
+		if q.mount == "arm" and is_same(d.poles[int(q.pole)].arms[int(q.arm)], a):
+			fwd = Vector3(q.h[0], 0, q.h[1])
+			break
 	var top := func(u: float) -> Transform3D:
 		var y: float = Hardware.swept_y(u, a.len, a.y) if d.style == "ornamental" else a.y
 		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), dir * u + Vector3(0, y + 0.07, 0))
@@ -602,6 +607,7 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 		q.merge({"u": -q.w / 2.0 - 0.2, "y": 5.35, "post": 1})
 	if q:
 		var s := Node3D.new()
+		s.name = "Name%d" % int(a.phase)
 		var before := 0.17
 		if d.style == "west" and not q.has("post"):
 			SignArt.lit_plate(s, q)
