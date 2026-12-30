@@ -56,6 +56,7 @@ class Station:
 	var ways: Array = []            # ways in: {street, p, stair, foot, hall}
 	var steps: Array = []           # stairs: [low, high]
 	var gates: Array = []
+	var lifts: Array = []           # elevators: {p, f, low, high, street}; maps from before them have none
 
 	func to_local(p: Vector3) -> Vector3:   # along, above the rail, to the right
 		var v := p - c
@@ -129,6 +130,7 @@ func _read(d: Dictionary) -> void:
 			s.steps.append([v3(w[0]), v3(w[1])])
 		for g: Array in q.get("gates", []):
 			s.gates.append(v3(g))
+		s.lifts = q.get("lifts", [])
 		stations[s.id] = s
 		if s.below != "":
 			_changes[s.id] = true

@@ -248,6 +248,18 @@ func _shafts() -> Array:
 	return out
 
 
+## Where elevators go through the platform and the roof over it, the same way.
+func _lifts() -> Array:
+	var out := []
+	for l: Dictionary in station.lifts:
+		if l.street:
+			continue
+		var p := _in(Vector3(l.p[0], l.low, l.p[2])) * Vector3(_turn, 1, _turn)
+		var f := signf(_there.basis.x.x * l.f[0] + _there.basis.z.x * l.f[1]) * _turn
+		out.append([minf(p.x, p.x - f * MetroLift.DEEP), maxf(p.x, p.x - f * MetroLift.DEEP), p.z - MetroLift.WIDE, p.z + MetroLift.WIDE])
+	return out
+
+
 ## A level sheet in squares of about `size`, each corner with its own light.
 func _sheet(rect: Array, holes: Array, y: float, up: float, col: Color, what: int, size: float, light: Callable) -> void:
 	_run(rect[0], rect[1], func(k: MetroKit, a: float, b: float) -> void:
@@ -372,16 +384,16 @@ func _floor() -> void:
 	var z0 := inner - 0.32 if island else inner
 	_sheet([-H, H, z0, z0 + 0.32], [], PL + 0.004, 1.0, dark, MetroKit.TERRAZZO, 3.0, light)
 	if island:
-		_sheet([-H, H, a, z0], _wells(), PL + 0.004, 1.0, base, MetroKit.TERRAZZO, 1.5, light)
+		_sheet([-H, H, a, z0], _wells() + _lifts(), PL + 0.004, 1.0, base, MetroKit.TERRAZZO, 1.5, light)
 	else:
-		_sheet([-H, H, z0 + 0.32, b - 0.16], [], PL + 0.004, 1.0, base, MetroKit.TERRAZZO, 1.5, light)
-		_sheet([-H, H, b - 0.16, b], [], PL + 0.004, 1.0, dark, MetroKit.TERRAZZO, 3.0, light)
+		_sheet([-H, H, z0 + 0.32, b - 0.16], _lifts(), PL + 0.004, 1.0, base, MetroKit.TERRAZZO, 1.5, light)
+		_sheet([-H, H, b - 0.16, b], _lifts(), PL + 0.004, 1.0, dark, MetroKit.TERRAZZO, 3.0, light)
 	_run(-H, H, func(k: MetroKit, x0: float, x1: float) -> void:
 		k.level = MetroKit.NEAR
 		var x := ceilf((x0 + 0.01) / 12.0) * 12.0
 		while x < x1 - 0.01:
 			# A joint across, in a brass frame, where the building may move.
-			for q: Array in _less([x - 0.03, x + 0.03, a, b], _wells()):
+			for q: Array in _less([x - 0.03, x + 0.03, a, b], _wells() + _lifts()):
 				k.box(Vector3(q[0], PL, q[2]), Vector3(q[1], PL + 0.007, q[3]), Color(0.30, 0.23, 0.11), MetroKit.METAL, l * 0.8, "dlrfb")
 				k.box(Vector3(q[0] + 0.022, PL, q[2]), Vector3(q[1] - 0.022, PL + 0.0078, q[3]), BLACK, MetroKit.PAINT, l * 0.2, "dlrfb")
 			x += 12.0
@@ -442,6 +454,8 @@ func _walls() -> void:
 	# Frames with posters between the names. The other wall shows them to whoever waits.
 	var spots := [-42.5, -26.0, -17.5, -9.0, 9.0, 17.5, 26.0, 42.5] if island else [-44.6, -3.2, 3.2, 44.6]
 	for i in spots.size():
+		if _lifts().any(func(q: Array) -> bool: return not island and spots[i] + 0.7 > q[0] and spots[i] - 0.7 < q[1]):
+			continue
 		_poster(spots[i], w - 0.066, i + (2 if _turn < 0.0 else 0))
 	# Pilasters break up the long wall.
 	if old:
@@ -486,7 +500,7 @@ func _poster(x: float, z: float, i: int) -> void:
 # ---------------------------------------------------------------- overhead
 
 func _roof() -> void:
-	var shafts := _shafts()
+	var shafts := _shafts() + _lifts()
 	var row := 2.6 if island else 4.72
 	var light := func(x: float, z: float) -> float: return 0.15 + 0.17 * _pool(x) * maxf(0.0, 1.0 - absf(z - row) / 2.6) + (0.05 if absf(z - row) < 1.0 else 0.0)
 	var col := Color(0.42, 0.41, 0.38) if look[0] else Color(0.30, 0.31, 0.33)
@@ -500,7 +514,7 @@ func _roof() -> void:
 				continue
 			var k := _at(x)
 			k.soft(Vector3(q[0], ROOF - 0.26, q[2]), Vector3(q[1], ROOF, q[3]), col * 1.1, MetroKit.CONCRETE, 0.30, 0.03, "ufb")
-			if not island:
+			if not island and q[3] > wall - 0.1:
 				k.soft(Vector3(q[0] - 0.02, ROOF - 0.52, wall - 0.30), Vector3(q[1] + 0.02, ROOF - 0.26, wall), col * 1.1, MetroKit.CONCRETE, 0.32, 0.03, "ub")
 		x += 6.0
 	# The duct with its grilles, over the edge of the platform where no stairs come through, and pipes beside it.
@@ -950,13 +964,15 @@ func _upstairs() -> void:
 	while x < half - 0.01:
 		# In strips, so that the floor and the roof have their pools of light.
 		var to := minf(half, x + 6.0)
-		for q: Array in _less([x, to, -w, w], shafts):
+		for q: Array in _less([x, to, -w, w], shafts + _lifts()):
 			_level(k, q, y + 0.004, 1.0, look[5], MetroKit.TERRAZZO, 1.5, func(p: float, z: float) -> float: return 0.30 + 0.22 * pool.call(p, z))
 		_level(k, [x, to, -w, w], c - 0.008, -1.0, Color(0.42, 0.41, 0.38) if old else Color(0.30, 0.31, 0.33), MetroKit.CONCRETE, 1.5, func(p: float, z: float) -> float: return 0.18 + 0.18 * pool.call(p, z))
 		x = to
 	x = -half + 5.0
 	while x < half - 0.5:
-		k.soft(Vector3(x - 0.14, c - 0.20, -w), Vector3(x + 0.14, c, w), Color(0.44, 0.43, 0.40), MetroKit.CONCRETE, 0.32, 0.03, "ufb")
+		for q: Array in _less([x - 0.14, x + 0.14, -w, w], _lifts()):
+			if q[1] - q[0] > 0.27:
+				k.soft(Vector3(q[0], c - 0.20, q[2]), Vector3(q[1], c, q[3]), Color(0.44, 0.43, 0.40), MetroKit.CONCRETE, 0.32, 0.03, "ufb")
 		x += 6.0
 	x = -half + 2.0
 	while x < half:
@@ -972,7 +988,11 @@ func _upstairs() -> void:
 			if signf(q[1]) == m:
 				holes.append([q[0] * m - 2.1, q[0] * m + 2.1, -100.0, 100.0])
 		for p: Array in _less([-half, half, 0.0, 1.0], holes):
-			_hall_wall(k, p[0], p[1], w, y, c, face, m, spot.x * m if spot.y == m else INF)
+			var full := [spot.x * m] if spot.y == m else []
+			for l: Array in _lifts():
+				if not island and signf(l[2]) == m:
+					full.append((l[0] + l[1]) / 2.0 * m)
+			_hall_wall(k, p[0], p[1], w, y, c, face, m, full)
 		for q: Array in holes:
 			# A frame round the mouth of the passage.
 			for e: Array in [[q[0], 1.0], [q[1], -1.0]]:
@@ -996,7 +1016,7 @@ func _upstairs() -> void:
 		_passage(k, q, w, y, face)
 
 
-func _hall_wall(k: MetroKit, a: float, b: float, z: float, y: float, c: float, face: int, side: float, not_at := INF) -> void:
+func _hall_wall(k: MetroKit, a: float, b: float, z: float, y: float, c: float, face: int, side: float, full := []) -> void:
 	var n := [Vector3.FORWARD, Vector3.FORWARD, Vector3.FORWARD, Vector3.FORWARD]
 	for q: Array in [[y, y + 1.05, look[2], 0.30, 0.44, 0.018], [y + 1.05, c - 0.5, look[1], 0.46, 0.46, 0.018]]:
 		if side == 0.0 and q[1] > c - 0.6:
@@ -1007,7 +1027,7 @@ func _hall_wall(k: MetroKit, a: float, b: float, z: float, y: float, c: float, f
 	if b - a > 9.0 and side != 0.0:
 		for q: Array in [[0.16, 1], [0.84, 4]]:
 			var x := lerpf(a, b, q[0])
-			if absf(x - not_at) > 2.4:
+			if not full.any(func(at: float) -> bool: return absf(x - at) < 2.4):
 				_poster_on(k, x, y + 1.68, z - 0.02, q[1])
 
 
@@ -1109,6 +1129,14 @@ func _passage(k: MetroKit, q: Array, w: float, y: float, face: int) -> void:
 		if to < a + 0.2:
 			continue
 		var f := s * (2.1 - 0.016)
+		if s != out and station.lifts.any(func(l: Dictionary) -> bool: return l.street and absf(_in(Vector3(l.p[0], 0, l.p[2])).z - q[1]) < 1.0):
+			# The door of the elevator to the street, in a frame of its own.
+			var n := Vector3(-s, 0, 0)
+			var e := absf(q[1])
+			for r: Array in [[a, e - 0.93, y, y + 1.05, look[2], 0.40], [a, e - 0.93, y + 1.05, y + 2.7, look[1], 0.42], [e + 0.93, b, y, y + 1.05, look[2], 0.40], [e + 0.93, b, y + 1.05, y + 2.7, look[1], 0.42], [e - 0.93, e + 0.93, y + 2.42, y + 2.7, look[1], 0.42]]:
+				if r[1] - r[0] > 0.02:
+					k.quad(Vector3(f, r[2], r[0]), Vector3(f, r[2], r[1]), Vector3(f, r[3], r[1]), Vector3(f, r[3], r[0]), r[4], face, r[5], n)
+			continue
 		for r: Array in [[y + 0.0, y + 1.05, look[2], 0.30, 0.40], [y + 1.05, y + 2.7, look[1], 0.42, 0.42]]:
 			var n := Vector3(-s, 0, 0)
 			k.bent([Vector3(f, r[0], a), Vector3(f, r[0], to), Vector3(f, r[1], to), Vector3(f, r[1], a)], [n, n, n, n], r[2], face, [r[3], r[3], r[4], r[4]])

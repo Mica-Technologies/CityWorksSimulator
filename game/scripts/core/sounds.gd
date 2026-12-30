@@ -265,6 +265,10 @@ static func small(what: String) -> AudioStreamWAV:
 		"fall": return _shot("s_fall", 1.2, func(t: float) -> float: return sin(TAU * 62.0 * t) * exp(-t * 9.0) * 0.8 + (sin(TAU * 247.0 * t) + sin(TAU * 391.0 * t) * 0.7 + sin(TAU * 683.0 * t) * 0.4) * exp(-t * 4.5) * 0.28 + (randf() * 2.0 - 1.0) * exp(-t * 28.0) * 0.7)
 		"skid": return Recordings._of("s_skid")
 		"ring": return _shot("s_ring", 2.6, func(t: float) -> float: return (sin(TAU * 2310.0 * t) * 0.6 + sin(TAU * 2352.0 * t) * 0.4) * minf(1.0, t / 0.15) * exp(-t * 1.5) * 0.5)
+		"chime", "chimes": return _shot("s_" + what, 1.5, func(t: float) -> float:
+			# The bell of an elevator: once for up, twice for down.
+			var u := t if what == "chime" or t < 0.5 else t - 0.5
+			return (sin(TAU * 880.0 * u) * 0.6 + sin(TAU * 1760.0 * u) * 0.2 + sin(TAU * 2430.0 * u) * 0.08) * minf(1.0, u / 0.004) * exp(-u * 4.5) * minf(1.0, (1.5 - t) / 0.1) * 0.5)
 		"tick": return _shot("s_tick", 0.03, func(t: float) -> float: return sin(TAU * 990.0 * t) * exp(-t * 180.0) * 0.5)
 	return chirp()
 

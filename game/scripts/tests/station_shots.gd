@@ -40,6 +40,8 @@ func _ready() -> void:
 		_pics.clear()
 		if GameState.args.has("tunnel"):
 			await _tunnel(m.net.stations[id])
+		elif GameState.args.has("lift"):
+			await _lift(m.net.stations[id])
 		else:
 			await _station(m.net.stations[id])
 		_save(id)
@@ -132,6 +134,52 @@ func _station(s: MetroNet.Station) -> void:
 		c.free()
 
 
+## The elevators of a station, on the platform, in the hall and in the car: --studio=... --lift=1. The street is not here.
+func _lift(s: MetroNet.Station) -> void:
+	sky.under = 1.0
+	m.squares.focus = s.c
+	m.squares.under = true
+	m.squares.near_way = true
+	m._dress(s.c)
+	m._near_lifts(s.c)
+	for i in 900:
+		await get_tree().process_frame
+		if i > 60 and m.squares.settled(s.c, 90.0) and m._dressed.all(func(d: MetroDress) -> bool: return d.ready_):
+			break
+	var n: int = s.lifts.size() - 1
+	for i: int in [0, n]:
+		var l := m.lift("%s:%d" % [s.id, i])
+		var at := func(level: float, to: float, open: float) -> void:
+			# From one floor to the other, so many seconds ago.
+			var t := MetroLift.LEAVE + MetroLift.ride_time(l.rise) + (2.0 if open > 0.0 else 20.0)
+			m.lifts[l.id] = [int(1.0 - to), int(to), fposmod(m.lift_clock - t, 86400.0), MetroLift.LEAVE] if level == to else [int(1.0 - to), int(to), fposmod(m.lift_clock - MetroLift.LEAVE - 3.0, 86400.0), MetroLift.LEAVE]
+			for k in 4:
+				l.tick(0.0, true)
+		var see := func(name_: String, from: Vector3, to: Vector3, fov: float) -> void: await _view(name_, l.global_transform * from, l.global_transform * to, fov)
+		for level in 2:
+			if i == n and level == 1:
+				sky.under = 0.0
+				m.squares.under = false
+			at.call(float(level), float(level), 0.0)
+			await see.call("shut_%d%d" % [i, level], Vector3(1.4, level * l.rise + 1.65, 3.6), Vector3(0, level * l.rise + 1.3, 0), 60.0)
+			at.call(float(level), float(level), 1.0)
+			await see.call("open_%d%d" % [i, level], Vector3(-0.7, level * l.rise + 1.65, 2.6), Vector3(0.1, level * l.rise + 1.2, -1.0), 62.0)
+			await see.call("corner_%d%d" % [i, level], Vector3(-4.2 if s.kind == "island" or i == n else 4.2 * signf(s.to_local(l.global_position).z) * l.global_basis.x.dot(s.r) * -1.0, level * l.rise + 1.65, -3.6), Vector3(0, level * l.rise + 1.3, -1.0), 65.0)
+		sky.under = 1.0
+		m.squares.under = true
+		at.call(0.0, 0.0, 1.0)
+		await see.call("inside", Vector3(-0.35, 1.62, -1.95), Vector3(0.35, 1.15, 0.0), 80.0)
+		await see.call("panel", Vector3(-0.35, 1.45, -0.85), Vector3(0.68, 1.12, -0.52), 60.0)
+		await see.call("back", Vector3(0.1, 1.62, -0.3), Vector3(-0.1, 1.0, -2.2), 85.0)
+		at.call(0.5, 1.0, 0.0)
+		await see.call("riding", Vector3(-3.4, 1.65, 2.6), Vector3(0, 2.6, -1.0), 70.0)
+	# The plate in the hall that shows the way.
+	var way := m.lift("%s:%d" % [s.id, n])
+	for c in way.get_children():
+		if c is Node3D and c != way.car and c.get_child_count() == 1 and c.get_child(0) is MeshInstance3D:
+			await _view("way", c.global_transform * Vector3(0.6, -0.5, 4.0), c.global_position, 60.0)
+
+
 ## The signals and lamps in the tunnel past a station, from the cab and close by: --studio=... --tunnel=1
 func _tunnel(s: MetroNet.Station) -> void:
 	var t: MetroNet.Track = m.net.tracks[s.line + "0"]
@@ -209,4 +257,4 @@ func _save(id: String) -> void:
 	var big := Image.create(TILE.x * 3, TILE.y * ceili(_pics.size() / 3.0), false, Image.FORMAT_RGB8)
 	for i in _pics.size():
 		big.blit_rect(_pics[i], Rect2i(Vector2i.ZERO, TILE), Vector2i(i % 3, i / 3) * TILE)
-	big.save_jpg("res://../.tmp/a/%s_%s.jpg" % ["tunnel" if GameState.args.has("tunnel") else "station", id], 0.9)
+	big.save_jpg("res://../.tmp/a/%s_%s.jpg" % ["tunnel" if GameState.args.has("tunnel") else ("lift" if GameState.args.has("lift") else "station"), id], 0.9)

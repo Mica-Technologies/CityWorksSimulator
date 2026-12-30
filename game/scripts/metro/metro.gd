@@ -32,6 +32,9 @@ var bed := MetroBed.new()
 var _dressed: Array[MetroDress] = []  # the station the player is at, and where two cross, both
 var heard_ := {}                    # player: the train they drive, as they last told it
 var _away := {}                     # player: that train here
+var lifts := {}                     # elevator: what it was last told, see MetroLift.plan
+var lift_clock := 0.0               # the time of the day for them, without the steps the city's own goes in
+var _lifts: Array[MetroLift] = []   # those near the player
 
 
 func setup(map: Dictionary, main_: Node3D) -> void:
@@ -51,6 +54,46 @@ func setup(map: Dictionary, main_: Node3D) -> void:
 	_gear()
 
 
+# ---------------------------------------------------------------- elevators
+
+const LIFTS := 190.0                 # from here on their doors are there; the map has only the shafts
+
+
+func _physics_process(delta: float) -> void:
+	if game == null or net == null:
+		return
+	var gap := fposmod(float(game.signals.clock) - lift_clock + 43200.0, 86400.0) - 43200.0
+	var jump := absf(gap) > 2.5
+	lift_clock = game.signals.clock if jump else fposmod(lift_clock + delta * (1.0 + clampf(gap * 0.5, -0.3, 0.3)), 86400.0)
+	for l in _lifts:
+		l.tick(delta, jump)
+
+
+## The elevators of the stations around are there before anybody can come to their doors.
+func _near_lifts(at: Vector3) -> void:
+	for i in range(_lifts.size() - 1, -1, -1):
+		var c := _lifts[i].station.c
+		if Vector2(c.x - at.x, c.z - at.z).length() > LIFTS + 40.0:
+			_lifts[i].queue_free()
+			_lifts.remove_at(i)
+	for s: MetroNet.Station in net.stations.values():
+		if s.lifts.is_empty() or Vector2(s.c.x - at.x, s.c.z - at.z).length() > LIFTS or _lifts.any(func(l: MetroLift) -> bool: return l.station == s):
+			continue
+		for i in s.lifts.size():
+			var l := MetroLift.make(self, s, i)
+			add_child(l)
+			_lifts.append(l)
+	for l in _lifts:
+		l.show_(squares.under or squares.near_way)
+
+
+func lift(id: String) -> MetroLift:
+	for l in _lifts:
+		if l.id == id:
+			return l
+	return null
+
+
 # ---------------------------------------------------------------- every frame
 
 func _process(delta: float) -> void:
@@ -68,6 +111,7 @@ func _process(delta: float) -> void:
 		_wake(at)
 		_near(at)
 		_below(at)
+		_near_lifts(at)
 		_show_signals(at)
 		_times(at)
 		_dress(at)
@@ -484,6 +528,11 @@ func _called(t: MetroTrain) -> String:
 ## Where in which train the player is, for the others: they see that train where it is for them.
 func seat_of() -> Array:
 	if ride.is_empty():
+		# An elevator is told of like a car of a train.
+		for l in _lifts:
+			if game.player.perch.is_empty() and l.aboard(game.player.global_position):
+				var q := l.local(game.player.global_position)
+				return ["lift " + l.id, 0, q.x, q.z, angle_difference(l.global_rotation.y, game.player.rotation.y), false]
 		return []
 	var car: Node3D = ride.cars.cars[ride.c]
 	return [_called(ride.cars.train), int(ride.c), ride.x, ride.z, game.player.rotation.y - car.global_rotation.y, ride.seat >= 0]
@@ -491,6 +540,9 @@ func seat_of() -> Array:
 
 ## And here for one of them: the car, or null when that train is not to be seen.
 func car_of(name_: String, i: int) -> Node3D:
+	if name_.begins_with("lift "):
+		var l := lift(name_.substr(5))
+		return l.seat() if l else null
 	for t: MetroTrain in shown:
 		if _called(t) == name_:
 			return shown[t].cars[clampi(i, 0, MetroTrain.CARS - 1)]
@@ -696,6 +748,7 @@ func put(at: Vector3, yaw: float) -> void:
 	p.perch = {"at": at, "site": null}
 	main.focus_on(at)
 	_below(at)
+	_near_lifts(at)
 	var t := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t < 15000:
 		squares.focus = at
