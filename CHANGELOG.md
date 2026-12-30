@@ -238,6 +238,8 @@ What has landed since the fourth pre-release.
   time. Before, they drove on until just before the crossing and braked hard
 - A driver who has waited to turn left doesn't set off anymore when the cross street is about to get green, and whoever gets
   green lets out everybody who is still turning. Now and then the two drove into each other
+- People on foot look before they step out when the walk signal comes on, and let a car or a bus go by that can't stop anymore.
+  They used to walk right into a late one, and through it
 - Another player's small car, such as the parking officer's, is as short to run into as it looks. You could bump into nothing in front of it and behind it
 - A driver who has waited to turn left no longer runs the red light at the next signal. Nobody changes into a turn lane too
   fast to slow down for the turn, or stays out in the other lane for a second bicycle when somebody is coming
