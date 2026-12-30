@@ -131,6 +131,13 @@ func at(channel: String, place: String) -> Array:
 	return []
 
 
+## Whether a place can be said at all.
+func knows(channel: String, place: String) -> bool:
+	var voice := voice_of(channel, "")
+	var names := Array(place.split(" at "))
+	return not bank.places or bank.has(voice, place + ".") or bank.has(voice, "%s at %s." % [names[-1], names[0]]) or names.all(func(s: String) -> bool: return bank.has(voice, s + ","))
+
+
 func count(channel: String, key: String, n: int) -> Array:
 	return [desk(channel, key, {"n": n})] if n >= 2 and n <= 30 else []
 

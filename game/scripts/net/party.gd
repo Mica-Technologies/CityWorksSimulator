@@ -555,6 +555,9 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"tow": game.tow_service.heard(from, data)
 		"ems": game.medic.calls.heard(from, data)
 		"crash": game.wreck.heard(from, data)
+		"air":
+			if from == led:
+				game.air.heard(data)
 		_: works.take(from, kind, data)
 
 
@@ -772,6 +775,7 @@ func _leaders() -> void:
 		_cars_at = now()
 		if led:
 			var needed := game.fire.address()
+			game.seen.clear()
 			game.crashes.clear()
 			game.main.railway.clear()
 			game.fire.clear()

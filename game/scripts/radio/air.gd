@@ -20,7 +20,8 @@ var _areas := []                    # [feeder, number]
 var _storm := false
 var _calls := {}                    # the works calls that have been read out
 var _run := 0
-var _run_at := ""
+var _numbers := {}                  # number of a call, the same for everybody -> its number on this desk
+var _made := randi() % 1000000 * 1000
 var _passed := 0
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -47,7 +48,7 @@ func _ready() -> void:
 		if manned:
 			return
 		var hot := p.fire.needs_help()
-		_alarm[p.id] = desk.fire_alarm(p.d.address, p.d.name, "caller" if hot else _why(p), hot))
+		_alarm[p.id] = desk.fire_alarm(p.d.address, p.d.name, "caller" if hot else _why(p), hot, company(p)))
 	game.watch.arrived.connect(func(p: Premises.Place, burning: bool) -> void:
 		var id: int = _alarm.get(p.id, 0)
 		desk.on_scene(id, "fire" if burning else "nothing")
@@ -158,6 +159,64 @@ func tall(wide: float) -> float:
 	return _height
 
 
+# ---------------------------------------------------------------- the same for everybody
+
+## Something that happens in the streets that are run from here: it is said here, and to those whose streets they are too.
+## `what` is "crash", "run", "medic" or "signal" for a new call, and "scene", "news" or "clear" for one of before. Gives
+## the number of the call.
+func tell(what: String, args := [], nr := 0) -> int:
+	if nr == 0:
+		_made += 1
+		nr = _made
+	_say(what, nr, args)
+	if Party.on and Party.led == 0:
+		for id: int in Party.followers:
+			Party._tell(id, "air", [what, nr, args])
+	return nr
+
+
+func _say(what: String, nr: int, args: Array) -> void:
+	match what:
+		"crash": _numbers[nr] = desk.crash(args[0], args[1], {"cars": args[2], "middle": args[3], "wires": args[4], "unit": args[5]})
+		"run": _numbers[nr] = desk.engine_run(args[0], args[1], args[2])
+		"signal": _numbers[nr] = desk.signal_watch(args[0], args[1], args[2], args[3])
+		"medic": desk.medic(args[0])
+		"scene": desk.on_scene(_numbers.get(nr, 0), args[0])
+		"news": desk.update(_numbers.get(nr, 0), args[0])
+		"clear":
+			desk.clear(_numbers.get(nr, 0), args[0])
+			_numbers.erase(nr)
+
+
+## What whoever runs the streets here says. A player at the console sends the units, and hears of calls from the callers.
+func heard(d: Array) -> void:
+	if not manned and _numbers.size() < 60:
+		_say(d[0], d[1], d[2])
+
+
+## Whether what somebody else says is one of these.
+static func sane(d: Variant) -> bool:
+	if not (d is Array and d.size() == 3 and d[0] is String and Fit.whole(d[1], 1, 1 << 40) and d[2] is Array):
+		return false
+	var a: Array = d[2]
+	var like := func(kinds: Array) -> bool: return a.size() == kinds.size() and range(a.size()).all(func(i: int) -> bool: return typeof(a[i]) == kinds[i] and (not a[i] is String or a[i].length() < 120))
+	match d[0]:
+		"crash": return like.call([TYPE_STRING, TYPE_STRING, TYPE_INT, TYPE_BOOL, TYPE_BOOL, TYPE_STRING]) and a[1] in ["one", "angle", "rear", "pole", "train"]
+		"run": return like.call([TYPE_STRING, TYPE_STRING, TYPE_STRING]) and a[1] in ["run", "assist", "wires", "train"]
+		"signal": return like.call([TYPE_STRING, TYPE_STRING, TYPE_STRING, TYPE_BOOL]) and a[1] in ["dark", "flash"]
+		"medic": return like.call([TYPE_STRING])
+		"scene": return like.call([TYPE_STRING]) and a[0] in ["", "one", "two", "many", "pole", "train"]
+		"news": return like.call([TYPE_STRING]) and a[0] in ["put_flash", "lane"]
+		"clear": return like.call([TYPE_BOOL])
+	return false
+
+
+## Who goes to a building's alarm: the same for everybody who hears it.
+func company(p: Premises.Place) -> String:
+	var all: Array = desk.bank.phrases.get("lists", {}).get("company", [])
+	return "" if all.is_empty() else all[absi(hash(p.d.address)) % all.size()]
+
+
 func _why(p: Premises.Place) -> String:
 	# The newest alarm in the panel's own list says what began it.
 	for i in range(p.system.events.size() - 1, -1, -1):
@@ -212,7 +271,7 @@ func _crashes(dt: float) -> void:
 			continue
 		var key: int = e.nr
 		if not _crash.has(key):
-			_crash[key] = {"id": 0, "wait": 0.1 if e.has("now") else _rng.randf_range(NOTICED[0], NOTICED[1]), "e": e, "came": false, "flash": false, "fire": 0}
+			_crash[key] = {"id": 0, "wait": 0.1 if e.has("now") else _rng.randf_range(NOTICED[0], NOTICED[1]), "e": e, "came": false, "medic": false, "fire": 0}
 		var c: Dictionary = _crash[key]
 		if c.wait > 0.0:
 			c.wait -= dt
@@ -222,22 +281,31 @@ func _crashes(dt: float) -> void:
 			if e.has("now"):
 				_player_crash(c, middle)
 				continue
-			c.id = desk.crash(e.site.d.name, e.how, {"cars": e.wrecks.size(), "middle": middle, "wires": e.pole >= 0})
-			if e.how == "train":
-				c.fire = desk.engine_run(e.site.d.name, "train")
-			elif e.pole >= 0:
-				c.fire = desk.engine_run(e.site.d.name, "wires")
+			c.id = tell("crash", [e.site.d.name, e.how, e.wrecks.size(), middle, e.pole >= 0, desk._free("Police")])
+			# Only when one can be seen to come.
+			if e.how == "train" or e.pole >= 0:
+				var why := "train" if e.how == "train" else "wires"
+				game.seen.engine_to(e, func() -> int:
+					c.fire = tell("run", [e.site.d.name, why, desk._free("Fire", "Engine")])
+					return c.fire)
 		if e.came > 0.0 and not c.came:
 			c.came = true
-			desk.on_scene(c.id, "one" if e.how == "one" else "pole" if e.pole >= 0 else ("train" if e.how == "train" else ("many" if e.wrecks.size() > 2 else "two")))
+			tell("scene", ["one" if e.how == "one" else "pole" if e.pole >= 0 else ("train" if e.how == "train" else ("many" if e.wrecks.size() > 2 else "two"))], c.id)
 			if e.flashed:
-				desk.update(c.id, "put_flash")
+				tell("news", ["put_flash"], c.id)
 			elif not e.closed.is_empty():
-				desk.update(c.id, "lane")
+				tell("news", ["lane"], c.id)
+		var ems: EmsRuns = game.medic.ems
+		if not c.medic and ems.engine != null and ems._called.distance_to(game.crashes.middle(e)) < 60.0:
+			c.medic = true
+			tell("medic", [e.site.d.name])
 	for key: int in _crash.keys():
 		if _crash[key].e not in now:
-			for id: int in [_crash[key].id, _crash[key].fire]:
-				desk.clear(id, not _crash[key].came)
+			var was: Dictionary = _crash[key]
+			if was.id != 0:
+				tell("clear", [not was.came], was.id)
+			if was.fire != 0 and was.e.has("now"):
+				tell("clear", [not was.came], was.fire)
 			_crash.erase(key)
 
 
@@ -245,11 +313,11 @@ func _crashes(dt: float) -> void:
 func _player_crash(c: Dictionary, middle: bool) -> void:
 	var e: Dictionary = c.e
 	var where: String = e.site.d.name
-	c.id = desk.crash(where, e.how, {"cars": e.wrecks.size() + 1, "middle": middle and e.how != "one", "wires": false})
+	c.medic = true
+	c.id = tell("crash", [where, e.how, e.wrecks.size() + 1, middle and e.how != "one", false, desk._free("Police")])
 	if e.units > 1:
-		c.fire = desk.engine_run(where, "assist")
-		if e.how != "one":
-			desk.medic(where)
+		c.fire = tell("run", [where, "assist", desk._free("Fire", "Engine")])
+		tell("medic", [where])
 
 
 func _storms() -> void:
@@ -268,7 +336,12 @@ func _storms() -> void:
 	for f: Dictionary in a.areas:
 		var known := _areas.filter(func(q: Array) -> bool: return is_same(q[0], f))
 		if known.is_empty():
-			_areas.append([f, desk.power_out(f.sites[0].d.name, f.sites.size()), false])
+			# The line crew goes to a place of it where nobody here looks for them.
+			var far: SignalSite = f.sites[0]
+			for s: SignalSite in f.sites:
+				if game.main.traffic.foci.gap(s.at, game.main.traffic.focus) > game.main.traffic.foci.gap(far.at, game.main.traffic.focus):
+					far = s
+			_areas.append([f, desk.power_out(far.d.name, f.sites.size()), false])
 		elif f.on and not known[0][2]:
 			known[0][2] = true
 			desk.power_back(known[0][1])
@@ -279,16 +352,31 @@ func _engine() -> void:
 	var f := game.fire
 	if f.engine == null or f._door != Vector3.INF:
 		if _run > 0:
-			desk.clear(_run, true)
+			tell("clear", [true], _run)
 			_run = 0
 		return
 	if _run == 0 and f.goal != null:
-		_run = desk.engine_run(f.goal.d.name)
+		_run = tell("run", [_beyond(f), "run", desk._free("Fire", "Engine")])
 		_passed = 0
 	while _passed < f.passed.size():
 		var q: Array = f.passed[_passed]
 		_passed += 1
 		var s: SignalSite = q[0]
 		if not q[1] and not s.evp.is_empty() and float(q[2]) < 4.0:
-			desk.engine_held_up(_run, s.d.name, false)
+			desk.engine_held_up(_numbers.get(_run, 0), s.d.name, false)
 			break
+
+
+## Where an engine is going that only comes past: a signal farther along its way, too far off for anybody here to see
+## that nothing happens there.
+func _beyond(f: FireRuns) -> String:
+	var t := f.traffic
+	var best := f.goal
+	var least := INF
+	for s: SignalSite in game.signals.corners:
+		var to := s.at - f.engine.pos
+		var gap := t.foci.gap(s.at, t.focus)
+		if gap > 450.0 and to.normalized().dot(f.engine.dir) > 0.6 and to.length() < least:
+			least = to.length()
+			best = s
+	return best.d.name

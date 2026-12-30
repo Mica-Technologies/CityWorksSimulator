@@ -56,6 +56,7 @@ class Car:
 	var lit := -1                  # the step in which its lamps were last seen to
 	var lamps := Color(0, 0, 0, 0)  # headlights, brake lights, left and right blinker
 	var back := 0.0                 # how far it still means to back up, from nose to nose with somebody
+	var parks := 0.0                # one that is to pull over: this far to the right, until it is 0 again
 	var wheels := Rolling.new()     # how far round they have come, as it is drawn
 	var halted := 0                 # the round of a hybrid beacon in which it has made its stop: see HybridDrivers
 	var looked := false            # a bus that has stopped, looked and listened
@@ -167,7 +168,7 @@ var _box_held := PackedFloat32Array()           # seconds each has been kept fro
 var _shapes: Array[BoxShape3D] = []
 var _beams: Array[SpotLight3D] = []
 
-const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.15], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["crew", 0.01], ["engine", 0.0], ["tow", 0.0], ["ambulance", 0.0]]
+const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.15], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["crew", 0.01], ["engine", 0.0], ["tow", 0.0], ["ladder", 0.0], ["ambulance", 0.0]]
 const DEMAND := [0.10, 0.06, 0.05, 0.05, 0.08, 0.22, 0.55, 0.95, 1.0, 0.75, 0.68, 0.72, 0.80, 0.78, 0.84, 0.98, 1.08, 1.10, 0.85, 0.62, 0.48, 0.38, 0.27, 0.17]
 
 
@@ -1449,6 +1450,8 @@ func _think(c: Car) -> void:
 			c.dodge = 1.8 if lane(c.link.from).right < 0 else 0.6        # wide, so that its tail does not cut the corner over whoever waits there
 		elif not c.calls.is_empty() and street and rule == null and c.calls[0][0] == c.lane and float(c.calls[0][1]) - c.s < 22.0:
 			c.dodge = 0.7       # in to the kerb
+	if c.parks > 0.0 and street:
+		c.dodge = c.parks
 	if c.dodge >= 1.7 and _passed_by(c) < 30.0:
 		# Over to the side, tail and all, and all but standing until it is by. A tail only comes over while the car rolls.
 		var across := Vector3(-c.course.z, 0, c.course.x)
@@ -1644,6 +1647,10 @@ func _passed_by(c: Car) -> float:
 	return out
 
 
+static func aside(cls: String) -> float:
+	return ASIDE.get(cls, 1.7)
+
+
 ## How far over somebody goes for a siren: so far that the vehicle with it gets by where it drives in the lane, if there
 ## is that much room before the curb.
 func _aside(c: Car) -> float:
@@ -1652,7 +1659,7 @@ func _aside(c: Car) -> float:
 		if b != c and b.lane == c.lane and b.link.is_empty():
 			need = maxf(need, b.lat + (1.15 if b.length > 7.0 else 0.95) + (1.15 if c.length > 7.0 else 0.95) + 0.3)
 	# Near a junction the parking stops and the curb comes in.
-	var room: float = ASIDE.get(net.edges[net.lanes[c.lane].e].cls, 1.7) if c.s < float(net.lanes[c.lane].split) - 10.0 and c.s > 15.0 else 1.7
+	var room := aside(net.edges[net.lanes[c.lane].e].cls) if c.s < float(net.lanes[c.lane].split) - 10.0 and c.s > 15.0 else 1.7
 	return minf(need, room)
 
 

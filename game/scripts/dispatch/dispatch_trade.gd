@@ -568,7 +568,9 @@ func _news(what: String, c: Dictionary, u: Unit) -> void:
 		"arrived":
 			if u.kind == "Police" and c.kind in ["dark", "dark_feeder", "crash_pole"]:
 				# Somebody in the middle of the junction until the signal crew is done.
-				game.police.details.send_to(c.at)
+				# Where a player can see it they come by car.
+				if not game.seen.officer_for(c.at):
+					game.police.details.send_to(c.at)
 			if u.channel != "":
 				_on_scene(c, u)
 			else:

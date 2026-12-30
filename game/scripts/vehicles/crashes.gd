@@ -19,6 +19,8 @@ var slick := Callable()              # how much likelier a crash is at a place, 
 var held := Callable()               # whether a crash still waits for a dispatcher to send somebody
 var towing := Callable()             # whether a tow truck is on its way to a crash, or at work there
 var kept := Callable()               # whether somebody is still at work at a crash: it stays until they are done
+var sender := Callable()             # finds a patrol car its way to a place: gives the car, or null
+var leaves := Callable()             # whether the officer still has to walk back to the car: then it stays until they have
 var _pair := {}                     # two cars about to meet: {a, b, site, t}
 var _t := 0.0
 var _made := 0                       # crashes so far: each has its number
@@ -617,7 +619,7 @@ func _close(e: Dictionary) -> void:
 	for n: Node in e.wrecks + e.people + e.bits:
 		if is_instance_valid(n):
 			n.queue_free()
-	if e.police != null:
+	if e.police != null and not (leaves.is_valid() and leaves.call(e)):
 		# Back to work.
 		e.police.trouble = 0.0
 		e.police.beacon = false
@@ -675,6 +677,10 @@ func _driver(e: Dictionary, w: Wreck) -> void:
 			if d < near and d > 2.6:
 				near = d
 				p = k
+	for o: Variant in e.people:
+		# Beside whoever stands there already, not inside them.
+		if is_instance_valid(o) and Vector2(o.global_position.x - p.x, o.global_position.z - p.z).length() < 1.0:
+			p = o.global_position + (w.global_position - p).cross(Vector3.UP).normalized() * 1.2
 	p.y = world.ground(p, p.y, p.y + 1.2)
 	var n := peds.stander(p, w.global_position - p)
 	add_child(n)
@@ -683,6 +689,12 @@ func _driver(e: Dictionary, w: Wreck) -> void:
 
 func _send_police(e: Dictionary) -> void:
 	var to := middle(e)
+	if sender.is_valid() and e.t < 40.0:
+		# From out of sight, if there is a way.
+		e.police = sender.call(to)
+		if e.police != null:
+			_noise(e, "siren", e.police.pos, -4.0)
+		return
 	var ways := []
 	for q: Array in traffic.about():
 		var l := traffic.lane(q[0])
