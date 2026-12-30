@@ -229,7 +229,7 @@ func _lights() -> void:
 		var side := "left" if e < 0.0 else "right"
 		for q: Array in [["brake", 1.02], [side, 0.88], ["back", 0.74], ["tail", 0.60]]:
 			_lamp(q[0], Vector3(e * float(q[1]), 0.67, 4.365), Vector3.BACK, 0.05)
-		_lamp("work", Vector3(e * 0.62, 2.50, -1.14), Vector3.BACK, 0.07)
+		_lamp("work", Vector3(e * 0.62, 2.50, -1.118), Vector3.BACK, 0.045)
 		var l := SpotLight3D.new()
 		l.position = Vector3(e * 0.86, 0.92, -4.36)
 		l.rotation_degrees.x = -4.0

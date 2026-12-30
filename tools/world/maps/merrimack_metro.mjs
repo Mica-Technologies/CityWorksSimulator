@@ -12,6 +12,9 @@ export function metro({ NS, EW, nsX, ewZ, railX }) {
 		name: 'Spindle', agency: 'Spindle Rapid Transit', headway: 450,
 		// What the operator's texts call the part where the power goes. See docs/maps.md for what else can be named here.
 		texts: { power: 'south of the river' },
+		// Stations with elevators, and which of their ways in has the one to the street: 1 right of the line, -1 left of it.
+		// The others have no room for one without moving something.
+		lifts: { belcourt: -1, union: -1, webster: 1, bridge: -1, loom: -1, valley: -1, canal: 1, quarry: 1, shuttle: 1, second: 1, canalw: 1, carder: 1, valleye: 1, turnpike: -1 },
 		lines: [
 			{
 				id: 'warp', name: 'Warp Line', letter: 'A', color: '#c2304a',

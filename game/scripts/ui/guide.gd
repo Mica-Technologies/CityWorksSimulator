@@ -237,7 +237,7 @@ The timing sheet in the door pouch has the approved values."""],
 - It can't replace a shelf controller, or the other way around. Take the right one from the truck."""],
 	["Detection", """- Press or drive over it and watch the detector lights and the call on the controller's status page.
 - A card with no lights is dead. Change the card.
-- A light that never goes out: a stuck card, or a loop that's gone open. If the light stays on with a good card, the loop is at fault.
+- A light that never goes out: a stuck card, or a loop that's gone open. If the light stays on with a good card, the trouble is out on the street: the loop, or at other signals the radar or the camera.
 - Until a new loop is cut in: set that detector to FAILED (shelf 6-1, rack 5-1), and give its phase MIN or SOFT recall (shelf 2-3, rack 1-2) so it still gets served.
 """],
 	["Push buttons", """The cabinet sends a small DC voltage out to the walk buttons, about 24 volts, or 20 from a rack cabinet. A press pulls it down to almost nothing, and that is the call.
@@ -265,7 +265,7 @@ The timing sheet in the door pouch has the approved values."""],
 - A torn visor, a cracked lens or a housing that hangs loose means a new head. Write down what the old one is before you go to the truck: its lights, the color of the housing, the backplate and the bracket.
 - A yellow reflective border around a backplate lights up in headlights, so drivers find the signal at night and when it's dark in a power failure. The Manual lets it be one to three inches wide. On a work order for borders, wipe each plate first, or the strips peel off. Afterwards shine your light on them from the ground.
 - Every approach needs at least two faces for its main movement, also while you work on it. When a signal gets a whole new set, hang each new head beside the old one, plug it in, take its cover off, and only then take the old one down.
-- Old mast arms get replaced over several visits. The new pole stands on a new foundation behind the old one, so the signal stays in service while the concrete hardens.
+- Old mast arms get replaced over several visits. The new pole stands on a new foundation behind the old one, so the signal stays in service while the concrete hardens. Once the old pole is down, break its foundation out with the jackhammer. Tighten the nuts of the new one with the impact wrench, across the plate each time.
 - Before anybody digs, mark the place in white and give the utilities time to mark their lines: red is electric, yellow is gas, orange is telephone.
 - While a mast arm is down, its approach has no signal. Put the rest in flash and have STOP signs out before you take the wires apart.
 - To change a head, put SIGNALS on FLASH and lift its field wires in the cabinet. Then take its wires off, unbolt it and lower it. Hang the new one, join each wire to its own light, aim it and tighten the bolts.

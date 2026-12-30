@@ -331,6 +331,7 @@ func roots() -> Array:
 			if is_instance_valid(t.get(k)):
 				out.append(t.get(k))
 	out.append_array(_for.fueling.scenery())
+	out.append_array(_for.seen.scenery())
 	var c: Crew = _for.crews.get(_for.trade)
 	if c:
 		out.append_array(c.scenery())

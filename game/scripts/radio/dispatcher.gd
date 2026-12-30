@@ -101,10 +101,10 @@ func say(msg: Dictionary) -> bool:
 # ---------------------------------------------------------------- police
 
 ## Cars have met. `how` is "one", "angle", "rear", "pole" or "train", as in Crashes. More that may be known:
-## {cars: 3, middle: true when they stand in the intersection, wires: true}. Gives the number of the call,
+## {cars: 3, middle: true when they stand in the intersection, wires: true, unit: who goes}. Gives the number of the call,
 ## or 0 when the place has no recording.
 func crash(place: String, how: String, more := {}) -> int:
-	var id := _open("Police", "crash_" + how, place, [_free("Police")])
+	var id := _open("Police", "crash_" + how, place, [_named("Police", str(more.get("unit", "")))])
 	if id == 0:
 		return 0
 	var i: Dictionary = incidents[id]
@@ -126,6 +126,25 @@ func crash(place: String, how: String, more := {}) -> int:
 	return id
 
 
+## An officer goes to a signal that is "dark" or in "flash", to direct traffic. Gives the number of the call. `quietly` when
+## they went before anybody here had the radio on: then they are on the scene already.
+func signal_watch(place: String, state: String, unit := "", quietly := false) -> int:
+	unit = _named("Police", unit)
+	var id := _open("Police", "signal", place, [unit])
+	if id == 0:
+		return 0
+	if quietly:
+		incidents[id].state = "scene"
+		_heard[id] = true
+		return id
+	var x := _exchange("Police", URGENT, id)
+	_say(x, "", [talk.desk("Police", state)] + talk.at("Police", place) + ([talk.desk("Police", "all_way")] if state == "dark" else []))
+	_say(x, unit, [talk.crew("Police", unit, "ack")], _rng.randf_range(0.9, 2.2))
+	_say(x, "", [talk.desk("Police", "copy", {"unit": unit})] + _time(), 0.7)
+	_send(x)
+	return id
+
+
 ## The traffic signal somewhere is "dark", "flash" or "fixed", for the police to know. Fire hears of dark ones.
 func signal_state(place: String, state: String) -> void:
 	_notice("Police", state, place, ["all_way"] if state == "dark" else [], URGENT if state == "dark" else ROUTINE)
@@ -137,12 +156,13 @@ func signal_state(place: String, state: String) -> void:
 
 ## A building's alarm. `address` and `name` are as in the map's premises; `cause` is one of CAUSES or "".
 ## With `burning` it is sent as a building fire: say so only when somebody knows.
-func fire_alarm(address: String, name_: String, cause := "", burning := false) -> int:
+func fire_alarm(address: String, name_: String, cause := "", burning := false, company := "") -> int:
 	var where := "%s, %s." % [address, name_]
 	if not bank.has("fire", where):
 		talk.lack("fire", where)
 		return 0
-	var company := _company()
+	if company == "":
+		company = _company()
 	var id := _open("Fire", "fire" if burning else "alarm", where, company.split(", "))
 	var x := _exchange("Fire", EMERGENCY, id)
 	var first := [talk.desk("Fire", "fire" if burning else "alarm", {"company": company}), where]
@@ -160,8 +180,7 @@ func fire_alarm(address: String, name_: String, cause := "", burning := false) -
 ## A fire engine goes out. `why` is "run" when the game gives no reason, or "assist" (a crash the police
 ## have), "wires" or "train". `unit` may name the engine.
 func engine_run(place: String, why := "run", unit := "") -> int:
-	if unit == "":
-		unit = _free("Fire", "Engine")
+	unit = _named("Fire", unit, "Engine")
 	var id := _open("Fire", why, place, [unit])
 	if id == 0:
 		return 0
@@ -326,12 +345,21 @@ func clear(id: int, quietly := false) -> void:
 	else:
 		var x := _exchange(i.channel, ROUTINE, id)
 		for u: String in i.units:
-			_say(x, u, [talk.crew(i.channel, u, "clear")], 0.0 if x.lines.is_empty() else 1.1)
+			_say(x, u, [_all_clear(i, u)], 0.0 if x.lines.is_empty() else 1.1)
 			_say(x, "", [talk.desk(i.channel, "copy_clear", {"unit": u})], 0.7)
 		var last: Array = x.lines[-1].parts
 		last.append_array(_time())
 		_send(x)
 	_close(id)
+
+
+## Only somebody who was at a crash says that it is cleared.
+func _all_clear(i: Dictionary, unit: String) -> String:
+	for k in 8:
+		var s := talk.crew(i.channel, unit, "clear")
+		if str(i.kind).begins_with("crash") or not "crash" in s:
+			return s
+	return talk.crew(i.channel, unit, "free")
 
 
 # ---------------------------------------------------------------- time goes on
@@ -510,6 +538,11 @@ func _close(id: int) -> void:
 		if _state[u] == id:
 			_state[u] = 0
 	incidents.erase(id)
+
+
+## The one that is named, if there is one of that name here, or any that is free.
+func _named(channel: String, unit: String, kind := "") -> String:
+	return unit if unit in units(channel) else _free(channel, kind)
 
 
 ## A unit with nothing to do, or the one that has been out longest.

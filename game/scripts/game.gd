@@ -74,8 +74,10 @@ var fueling := Fueling.new()
 var keeper := Keeper.new()
 var rescue := Rescue.new()
 var wreck := PlayerCrash.new()
+var seen := SeenCalls.new()            # who comes when the radio sends somebody to a place near by
 var first := FirstSteps.new()
 var pad := Pad.new()
+var scrolling := Scrolling.new()
 var music := MenuMusic.new()
 var _moving := false
 var _call_t := 60.0
@@ -136,6 +138,8 @@ func _ready() -> void:
 	first.game = self
 	pad.game = self
 	add_child(pad)
+	scrolling.game = self
+	add_child(scrolling)
 	# Over everything, the menus as well, so that a change of settings shows at once.
 	var over := CanvasLayer.new()
 	over.layer = 60
@@ -208,6 +212,8 @@ func _ready() -> void:
 	Boot.breathe()
 	wreck.game = self
 	add_child(wreck)
+	add_child(seen)
+	seen.setup(self)
 	Party.game = self
 	main.crossings.tell = Party.crossing
 	main.crossings.bank = air.desk.talk.bank
@@ -775,6 +781,7 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 		if not jobs.active.is_empty():
 			jobs.minutes += 2.0
 	wreck.clear()
+	seen.clear()
 	crashes.clear()
 	main.railway.clear()
 	fire.clear()
@@ -970,6 +977,7 @@ func _process(delta: float) -> void:
 		list.append([truck.global_transform * Vector3(0, 0, z), 1.35 if truck is CityBus else 1.25, stands])
 	list.append_array(truck.cones_out())
 	list.append_array(crashes.obstacles())
+	list.append_array(seen.obstacles())
 	list.append_array(Party.obstacles(delta))
 	list.append_array(FuelGuests.obstacles())
 	list.append_array(main.dress.turnout.obstacles())

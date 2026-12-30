@@ -5,6 +5,7 @@ extends RefCounted
 ## and the signal over the street has to be in clear view.
 ##   --auto=cabs             all of them
 ##   --only=van,bike         some
+##   --rain=1                it pours, and the wipers go
 ##   --quick=1               by day only, and only the view ahead
 ##   --eye=0                 the camera does not adjust to the dark: how bright the street is by its own lamps
 
@@ -54,6 +55,9 @@ func call_() -> void:
 	game.crashes.by_chance = false
 	if str(GameState.args.get("eye", "1")) == "0":
 		game.main.sky.lens.auto_exposure_enabled = false
+	if GameState.args.has("rain"):
+		game.main.sky.weather = SkyDome.RAIN
+		game.main.sky.settle()
 	var own: Truck = game.truck
 	own.global_position += Vector3(0, -40, 0)
 	own.set_physics_process(false)

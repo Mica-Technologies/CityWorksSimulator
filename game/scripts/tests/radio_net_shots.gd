@@ -80,7 +80,10 @@ func shot(name_: String, from: Vector3, to: Vector3, fov := 35.0) -> void:
 	cam.look_at_from_position(from, to)
 	for i in 10:
 		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
+		if not DisplayServer.window_can_draw():
+			RenderingServer.force_draw()      # behind other windows it is not drawn by itself
+	RenderingServer.force_draw()
+	print("%s: %d triangles, %d draws, %.0f MB" % [name_, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0])
 	get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/radio_%s.jpg" % name_, 0.92)
 
 
@@ -272,3 +275,49 @@ func _hand(h: Node3D) -> void:
 	RadioArt.in_view(r, true)
 	await shot("hand_talk", Vector3(-1.5, 1.7, -13), Vector3(0.5, 2.6, 0), 70)
 	r.free()
+
+
+func _tower(h: Node3D, id: String) -> CellArt:
+	_outside()
+	var cells := CellNet.new()
+	cells.setup(Maps.find(GameState.map_id).dir)
+	var s: CellSite = cells.site(id) if id != "" else cells.sites.filter(func(q: RadioSite) -> bool: return q.kind == "monopole")[0]
+	var a := CellArt.stand(cells, s.id)
+	h.add_child(a)
+	a.position = Vector3.ZERO
+	a.rotation = Vector3.ZERO
+	return a
+
+
+## The phone carrier's cabinets, and a sector as somebody on the tower sees it.
+func _cell(h: Node3D) -> void:
+	var a := _tower(h, "")
+	await shot("cell_yard", Vector3(1.2, 1.7, -4.2), Vector3(3.9, 1.1, 0.8), 60)
+	await shot("cell_far", Vector3(60, 2.0, -90), Vector3(0, 18, 0), 40)
+	for k: String in ["cab_r", "cab_p"]:
+		a.work(k, "swing")
+		a._nodes[k].rotation.y = a._nodes[k].get_meta("open")
+	await shot("cell_cab_r", Vector3(3.15, 1.65, -0.95), Vector3(3.15, 1.25, 0.6), 62)
+	await shot("cell_cab_p", Vector3(4.62, 1.65, -0.95), Vector3(4.62, 1.25, 0.6), 62)
+	await shot("cell_cab_r_low", Vector3(3.15, 1.15, -0.55), Vector3(3.15, 0.75, 0.6), 62)
+	var n: Node3D = a._nodes.sec_a
+	var at := n.global_transform
+	await shot("cell_sector", at * Vector3(-0.78, 0.30, 0.85), at * Vector3(0.3, -0.35, 0.0), 65)
+	await shot("cell_jumper", at * Vector3(-0.35, -0.55, 0.75), at * Vector3(0.18, -0.80, 0.0), 50)
+	await shot("cell_platform", at * Vector3(-3.5, 1.2, -3.5), at * Vector3(0.0, 0.0, 1.2), 50)
+
+
+## The box and the radio on a street light.
+func _small(h: Node3D) -> void:
+	_outside()
+	var r := {"id": "s7", "street": "Mill Street", "at": Vector3.ZERO, "front": Vector3(0, 0, 1), "pole": "light_cobra", "breaker": true, "modem": true}
+	var s := SmallCell.on(r)
+	h.add_child(s)
+	var kit := {}
+	Hardware.tube(kit, "galv", [Vector3.ZERO, Vector3(0, 9, 0)], [0.09, 0.07], 18)
+	RadioArt.put(s, kit)
+	var b := s.global_transform
+	await shot("small_shut", b * Vector3(-0.5, 1.6, -1.4), b * Vector3(0, 1.35, -0.2), 45)
+	await shot("small_up", b * Vector3(-1.2, 1.7, -3.0), b * Vector3(0, 6.3, -0.2), 30)
+	s.work("sc_door", "swing")
+	await shot("small_open", b * Vector3(-0.15, 1.55, -1.0), b * Vector3(0, 1.35, -0.2), 45)

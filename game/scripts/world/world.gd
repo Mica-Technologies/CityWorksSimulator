@@ -67,6 +67,8 @@ var _alive := true
 const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "sign_post_36": 260.0, "sign_post_42": 260.0, "bike_post": 130.0, "park_post": 130.0, "park_meter": 90.0, "park_station": 160.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0,
 	"river_rail": 210.0, "river_table": 160.0, "river_reeds": 70.0, "river_rock_a": 90.0, "river_rock_b": 90.0, "river_rock_c": 90.0, "river_shrub_a": 170.0, "river_shrub_b": 170.0,
 	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
+## Things for a close look that are drawn from less far away with little detail, and so without a shadow.
+const LITTLE: Array[String] = ["bench", "park_station", "park_meter"]
 ## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
 const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 ## Poles and transformers that nobody can tell apart from where the simpler ones are drawn: all of a square are one batch there.
@@ -149,6 +151,12 @@ func setup(map: Dictionary) -> void:
 		if _prefabs.has(kind):
 			_prefabs[kind] = StreetShape.of(kind)
 			Boot.breathe()
+	for kind: String in StopShape.KINDS:
+		if _prefabs.has(kind):
+			_prefabs[kind] = StopShape.of(kind, false, map)
+			if kind == "shelter":
+				_prefabs["shelter~far"] = StopShape.of(kind, true, map)
+			Boot.breathe()
 	if _prefabs.has("container"):
 		containers = Containers.new(self)
 		add_child(containers)
@@ -161,6 +169,7 @@ func setup(map: Dictionary) -> void:
 		_prefabs["car_" + kind] = Vehicles.plain(kind)
 		_prefabs["car_%s~far" % kind] = Vehicles.plain(kind, true)
 		Boot.breathe()
+	StopLamp.hang(self)
 	if grid and not grid.towers.is_empty():
 		_towers = Towers.new()
 		_towers.world = self
@@ -858,6 +867,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		var far: float = REACH.get(name, 0.0)
+		if GameState.g_detail == 0 and name in LITTLE:
+			far *= 0.65
 		# Some things have a simpler version for the squares farther off, which takes the place of the other as a whole.
 		var one: String = ALIKE.get(name, name)
 		var plain: Mesh = _prefabs.get((one if alike.has(one) else name) + "~far")
@@ -973,7 +984,7 @@ func _near_node(k: Vector2i) -> Node3D:
 	return root
 
 
-const SOLID: Array[String] = ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "pad_one", "shelter", "pylon"]
+const SOLID: Array[String] = ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "pad_one", "pylon"]
 
 ## All of a square that can be walked on or run into: these, every tree, and what the builder put boxes round.
 func _solids(k: Vector2i, f: PackFile, inst: Dictionary) -> Array[StaticBody3D]:
@@ -995,6 +1006,12 @@ func _solids(k: Vector2i, f: PackFile, inst: Dictionary) -> Array[StaticBody3D]:
 				_solid(solids, at + Vector3(0, 0.78, 0), size, atan2(data[o + 2], data[o + 10]))
 			else:
 				_solid(solids, at + Vector3(0, 1.5, 0), Vector3(0.36, 3.0, 0.36), 0.0)
+	# A shelter is open to the street: what stops somebody is its wall at the back, its seat and the pane or the posts at its ends.
+	var stops: PackedFloat32Array = inst.get("shelter", PackedFloat32Array())
+	for o in range(0, stops.size(), 16):
+		var t := _placed(stops, o)
+		for q: Array in StopShape.walls(StopShape.south(info)):
+			_solid(solids, t * (q[0] as Vector3), q[1], atan2(stops[o + 2], stops[o + 10]))
 	_posts(solids, inst)
 	return solids
 
@@ -1152,6 +1169,14 @@ func _told_of(k: Vector2i, p: Vector3) -> int:
 ## The height of the ground (or a road, or a bridge) under a point, by a ray; `y` where there is none.
 ## No grass grows through the first of a way that goes off over the lawn beside a sidewalk: the ground under it is still lawn there.
 func _mow() -> void:
+	# The slabs that shelters and benches at bus stops stand on.
+	for q: Dictionary in StopShape.lines(info).get("stops", []):
+		for w: Array in [["shade", -2, 2, -1, 1], ["seat", -1, 2, 0, 0]]:
+			if q.has(w[0]):
+				var h := Vector2(q.h[0], q.h[1])
+				for i in range(w[1], w[2] + 1):
+					for j in range(w[3], w[4] + 1):
+						grass.bare.append(Rect2(Vector2(q[w[0]][0], q[w[0]][2]) + h * i + Vector2(-h.y, h.x) * (j * 0.75 - 0.1), Vector2.ZERO).grow(0.5))
 	for q: Dictionary in net.get("riverwalk", {}).get("walks", []):
 		if q.w > 2.9:
 			continue

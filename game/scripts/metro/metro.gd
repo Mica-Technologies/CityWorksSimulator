@@ -5,6 +5,7 @@ extends Node3D
 ## anybody can ride. What is done in a cab goes to the operator's trade (MetroTrade).
 
 const SHOW := 280.0
+const STAIRS := 14.0                # so near the top of the stairs somebody could look down them
 const STEP := 0.1
 const MOST := 4                     # trains drawn at once
 const ISLAND := 6.0                 # from the middle to the track, where the platform lies between the tracks
@@ -22,15 +23,20 @@ var driver: MetroTrade              # whoever is at the handle
 var awake := false
 var _acc := 0.0                     # seconds since the trains were last stepped
 var _t := 0.0
-var _lamps: Array = []              # [signal, node, lens, aspect]
+var _lamps: Array = []              # [signal, where its head is, MetroSignal or null while it is too far to see]
 var _boards: Array[Node3D] = []     # speed boards for work on the track
-var _look := {}
 var _hidden := false
 var _told_climb := false
 var _yaw := 0.0
 var _signs := 0
+var bed := MetroBed.new()
+var _dressed: Array[MetroDress] = []  # the station the player is at, and where two cross, both
 var heard_ := {}                    # player: the train they drive, as they last told it
 var _away := {}                     # player: that train here
+var lifts := {}                     # elevator: what it was last told, see MetroLift.plan
+var lift_clock := 0.0               # the time of the day for them, without the steps the city's own goes in
+var _stairs := false                # at a way in or on it: from the street around it no train can be seen, and they are a lot to draw
+var _lifts: Array[MetroLift] = []   # those near the player
 
 
 func setup(map: Dictionary, main_: Node3D) -> void:
@@ -43,11 +49,51 @@ func setup(map: Dictionary, main_: Node3D) -> void:
 	sim.happened.connect(_happened)
 	add_child(squares)
 	squares.setup(map, net.data.index)
+	bed.net = net
+	add_child(bed)
 	life.metro = self
 	add_child(life)
-	for c: Color in [Color(1.0, 0.06, 0.04), Color(1.0, 0.62, 0.05), Color(0.1, 1.0, 0.45)]:
-		_look[_look.size()] = MetroKit.glow(c, 3.0)
 	_gear()
+
+
+# ---------------------------------------------------------------- elevators
+
+const LIFTS := 190.0                 # from here on their doors are there; the map has only the shafts
+
+
+func _physics_process(delta: float) -> void:
+	if game == null or net == null:
+		return
+	var gap := fposmod(float(game.signals.clock) - lift_clock + 43200.0, 86400.0) - 43200.0
+	var jump := absf(gap) > 2.5
+	lift_clock = game.signals.clock if jump else fposmod(lift_clock + delta * (1.0 + clampf(gap * 0.5, -0.3, 0.3)), 86400.0)
+	for l in _lifts:
+		l.tick(delta, jump)
+
+
+## The elevators of the stations around are there before anybody can come to their doors.
+func _near_lifts(at: Vector3) -> void:
+	for i in range(_lifts.size() - 1, -1, -1):
+		var c := _lifts[i].station.c
+		if Vector2(c.x - at.x, c.z - at.z).length() > LIFTS + 40.0:
+			_lifts[i].queue_free()
+			_lifts.remove_at(i)
+	for s: MetroNet.Station in net.stations.values():
+		if s.lifts.is_empty() or Vector2(s.c.x - at.x, s.c.z - at.z).length() > LIFTS or _lifts.any(func(l: MetroLift) -> bool: return l.station == s):
+			continue
+		for i in s.lifts.size():
+			var l := MetroLift.make(self, s, i)
+			add_child(l)
+			_lifts.append(l)
+	for l in _lifts:
+		l.show_(squares.under or squares.near_way)
+
+
+func lift(id: String) -> MetroLift:
+	for l in _lifts:
+		if l.id == id:
+			return l
+	return null
 
 
 # ---------------------------------------------------------------- every frame
@@ -67,8 +113,10 @@ func _process(delta: float) -> void:
 		_wake(at)
 		_near(at)
 		_below(at)
+		_near_lifts(at)
 		_show_signals(at)
 		_times(at)
+		_dress(at)
 	if awake:
 		_clock(delta)
 		for t: MetroTrain in shown:
@@ -142,7 +190,7 @@ func _near(at: Vector3) -> void:
 			shown[t] = c
 	for t: MetroTrain in shown:
 		# Out in the open they are seen from the street; below only from below.
-		shown[t].visible = squares.under or squares.near_way or not t.path.roofed(t.x) or not t.path.roofed(maxf(0.0, t.tail()))
+		shown[t].visible = squares.under or _stairs or not t.path.roofed(t.x) or not t.path.roofed(maxf(0.0, t.tail()))
 
 
 func _far(t: MetroTrain, at: Vector3) -> float:
@@ -158,6 +206,7 @@ func _below(at: Vector3) -> void:
 	var deep := false
 	var keep := true                # the city's own squares can stay few
 	var near := false
+	var stairs := not ride.is_empty()
 	if not ride.is_empty():
 		var t: MetroTrain = ride.cars.train
 		deep = t.path.roofed(clampf(t.x + 260.0, 0.0, t.path.length)) and t.path.roofed(t.x) and t.path.roofed(maxf(0.0, t.x - 200.0))
@@ -174,14 +223,17 @@ func _below(at: Vector3) -> void:
 			var top := INF
 			for w: Dictionary in s.ways:
 				top = minf(top, float(w.stair[1]))
-				if MetroNet.v3(w.stair).distance_to(at) < 85.0:
+				var far := MetroNet.v3(w.stair).distance_to(at)
+				if far < 85.0:
 					near = true
+					stairs = stairs or far < STAIRS or at.y < float(w.stair[1]) - 0.5
 			if s.below != "":
 				top = s.c.y + 12.0
 			if at.y < top - 4.2 and at.y > s.c.y - 3.0:
 				deep = true
 		keep = deep
 	squares.near_way = near
+	_stairs = stairs
 	squares.under = deep
 	main.world.deep = keep
 	main.sky.under = 1.0 if deep else 0.0
@@ -482,6 +534,11 @@ func _called(t: MetroTrain) -> String:
 ## Where in which train the player is, for the others: they see that train where it is for them.
 func seat_of() -> Array:
 	if ride.is_empty():
+		# An elevator is told of like a car of a train.
+		for l in _lifts:
+			if game.player.perch.is_empty() and l.aboard(game.player.global_position):
+				var q := l.local(game.player.global_position)
+				return ["lift " + l.id, 0, q.x, q.z, angle_difference(l.global_rotation.y, game.player.rotation.y), false]
 		return []
 	var car: Node3D = ride.cars.cars[ride.c]
 	return [_called(ride.cars.train), int(ride.c), ride.x, ride.z, game.player.rotation.y - car.global_rotation.y, ride.seat >= 0]
@@ -489,10 +546,38 @@ func seat_of() -> Array:
 
 ## And here for one of them: the car, or null when that train is not to be seen.
 func car_of(name_: String, i: int) -> Node3D:
+	if name_.begins_with("lift "):
+		var l := lift(name_.substr(5))
+		return l.seat() if l else null
 	for t: MetroTrain in shown:
 		if _called(t) == name_:
 			return shown[t].cars[clampi(i, 0, MetroTrain.CARS - 1)]
 	return null
+
+
+# ---------------------------------------------------------------- the station the player is at
+
+## One station at a time is fitted out. In a train it is the one ahead as soon as it is nearer than the one behind.
+func _dress(at: Vector3) -> void:
+	var s := net.near_station(at, 260.0 if not ride.is_empty() else 130.0) if awake or not game else null
+	var want := []
+	if s:
+		want.append(s)
+		if net.meets(s.id):
+			want.append_array(net.stations.values().filter(func(o: MetroNet.Station) -> bool: return o.below == s.id or s.below == o.id))
+	for i in range(_dressed.size() - 1, -1, -1):
+		if _dressed[i].station not in want:
+			_dressed[i].queue_free()
+			_dressed.remove_at(i)
+	for o: MetroNet.Station in want:
+		if not _dressed.any(func(d: MetroDress) -> bool: return d.station == o):
+			var d := MetroDress.make(net, o)
+			add_child(d)
+			_dressed.append(d)
+	var under_ := squares.under or squares.near_way
+	for d in _dressed:
+		d.show_(under_, sim.time)
+	bed.update(at, s != null or not ride.is_empty() or awake and under_, under_)
 
 
 # ---------------------------------------------------------------- when the next trains come
@@ -533,20 +618,8 @@ func next_trains(s: MetroNet.Station, way: int) -> String:
 # ---------------------------------------------------------------- signals and boards along the track
 
 func _gear() -> void:
-	var k := MetroKit.new()
-	k.box(Vector3(-0.16, -0.48, -0.10), Vector3(0.16, 0.48, 0.0), Color(0.04, 0.04, 0.045), MetroKit.PAINT, 0.06)
-	k.box(Vector3(-0.03, -2.6, -0.09), Vector3(0.03, -0.48, -0.03), Color(0.3, 0.3, 0.3), MetroKit.METAL, 0.05)
-	var body := k.mesh()
-	var q := MetroKit.new()
-	q.bar(Vector3(0, 0, 0), Vector3(0, 0, 0.03), 0.085, Color.WHITE, MetroKit.PAINT, 0.0, 12)
-	q.quad(Vector3(-0.07, -0.07, 0.031), Vector3(0.07, -0.07, 0.031), Vector3(0.07, 0.07, 0.031), Vector3(-0.07, 0.07, 0.031), Color.WHITE, 0, 0.0, Vector3.BACK)
-	var lens := q.mesh()
 	for s: Dictionary in net.signals:
-		var t: MetroNet.Track = net.tracks[s.t]
-		var n := _beside(t, s.s, s.way, 1.95, 2.55)
-		MetroKit.node(n, body)
-		var l := MetroKit.node(n, lens, Vector3.ZERO, _look[0])
-		_lamps.append([s, n, l, -1])
+		_lamps.append([s, MetroSignal.place(net, s).origin, null])
 	# A mark for the head of the train at the end of each platform.
 	var b := MetroKit.new()
 	b.box(Vector3(-0.17, -0.17, -0.02), Vector3(0.17, 0.17, 0.0), Color(0.95, 0.70, 0.05), MetroKit.PAINT, 0.5)
@@ -578,15 +651,27 @@ func _beside(t: MetroNet.Track, s: float, way: int, out: float, up: float, side 
 
 func _show_signals(at: Vector3) -> void:
 	for q: Array in _lamps:
-		var n: Node3D = q[1]
-		n.visible = n.global_position.distance_to(at) < 420.0 and (squares.under or squares.near_way or not net.tracks[q[0].t].roofed(q[0].s))
-		if not n.visible:
+		var n: MetroSignal = q[2]
+		var far: float = q[1].distance_to(at)
+		if far > (420.0 if n == null else 440.0) or not (squares.under or squares.near_way or not net.tracks[q[0].t].roofed(q[0].s)):
+			if n:
+				n.queue_free()
+				q[2] = null
 			continue
-		var a := sim.aspect(q[0])
-		if a != q[3]:
-			q[3] = a
-			q[2].material_override = _look[a]
-			q[2].position.y = [0.30, 0.0, -0.30][a] * -1.0
+		if n == null:
+			n = MetroSignal.make(net, q[0])
+			add_child(n)
+			q[2] = n
+		n.show_(sim.aspect(q[0]), _over(net.tracks[q[0].t].at(q[0].s)))
+
+
+## Whether a car of a train that can be seen stands over this place on the track.
+func _over(p: Vector3) -> bool:
+	for t: MetroTrain in shown:
+		for c: Node3D in shown[t].cars:
+			if c.global_position.distance_squared_to(p) < 100.0:
+				return true
+	return false
 
 
 ## Speed boards at both ends of a stretch where people work on the track.
@@ -669,6 +754,7 @@ func put(at: Vector3, yaw: float) -> void:
 	p.perch = {"at": at, "site": null}
 	main.focus_on(at)
 	_below(at)
+	_near_lifts(at)
 	var t := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t < 15000:
 		squares.focus = at

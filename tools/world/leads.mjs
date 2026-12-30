@@ -78,12 +78,12 @@ export function postSigns(leads, { net, width, roadY, KERB, inSight, plain, watc
 	let n = 0;
 	const none = [];
 	for (const [s, signs] of leads) for (const ap of signs) {
-		const l = net.nodes[s.node].legs[ap.leg], e = l.e, g = l.end === 1 ? 1 : -1, stop = e.ends[l.end].stop;
+		const l = net.nodes[s.node].legs[ap.leg], e = l.e, g = l.end === 1 ? 1 : -1, { stop, xw } = e.ends[l.end];
 		const spots = [0.62, 0.9, 0.45, 1.3].flatMap((back) => [0.6, 2, -0.8, 3.4, 4.8, -2.2, 6.2, 8, 10].map((d) => [back, d]));
 		const free = spots.map(([back, d]) => {
 			const at = l.end === 1 ? e.len - stop - d : stop + d, p = add(e.path.at(at), mul(right(e.path.dir(at)), g * (width(e, at, g) + back)));
-			return [p, at, roadY(p) + (e.rural ? 0 : KERB), mul(e.path.dir(at), -g)];
-		}).filter(([p, at, y, f]) => !taken(p, 0.7) && !(e.drives || []).some((d) => d.side === g && Math.abs(d.s - at) < d.hw + 0.8) && inSight(p, y, f));
+			return [p, at, roadY(p) + (e.rural ? 0 : KERB), mul(e.path.dir(at), -g), stop + d];
+		}).filter(([p, at, y, f, in_]) => !(xw && in_ > xw[0] - 0.4 && in_ < xw[1] + 0.4) && !taken(p, 0.7) && !(e.drives || []).some((d) => d.side === g && Math.abs(d.s - at) < d.hw + 0.8) && inSight(p, y, f));
 		// Where its drivers see it all the way, if there is such a place.
 		const found = free.find(([p, , y, f]) => plain(p, y, f)) || free[0];
 		if (!found) { none.push(`${s.name}, ${ap.bound}`); continue; }

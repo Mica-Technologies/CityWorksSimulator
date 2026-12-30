@@ -279,9 +279,9 @@ static func _front(s: Solid) -> void:
 	grid(s, "trim", 10, 1, func(u: float, v: float) -> Vector3:
 		var p := _pane(u, 0.0)
 		return Vector3(p.x, BELT - 0.115 + 0.02 * v, p.z - 0.12 * (1.0 - v) + 0.03), func(p: Vector3) -> Vector3: return p - Vector3(0, 1, 0))
-	for x: float in [0.18, 0.62]:
-		s.tube([_pane(x, 0.0, 0.03), _pane(x + 0.10, 0.17, 0.022)], 0.008, "trim", 6)
-		s.tube([_pane(x - 0.07, 0.10, 0.016), _pane(x + 0.05, 0.14, 0.016), _pane(x + 0.18, 0.19, 0.016), _pane(x + 0.28, 0.24, 0.016)], 0.008, "black", 6)
+	for x: float in [0.10, 0.52]:
+		s.tube([_pane(x, 0.02, 0.03), _pane(x + 0.10, 0.035, 0.030), _pane(x + 0.24, 0.045, 0.022)], 0.008, "trim", 6)
+		s.tube([_pane(x + 0.10, 0.045, 0.016), _pane(x + 0.20, 0.05, 0.016), _pane(x + 0.31, 0.055, 0.016), _pane(x + 0.41, 0.06, 0.016)], 0.008, "black", 6)
 
 
 static func _roof(s: Solid, g: Solid) -> void:
@@ -317,7 +317,7 @@ static func _mirror(s: Solid, k: float) -> void:
 	s.tube([Vector3(k * (WIDE - 0.03), BELT + 0.72, z + 0.16), Vector3(k * (WIDE + 0.18), BELT + 0.76, z + 0.02), Vector3(x, BELT + 0.70, z), Vector3(x, BELT - 0.12, z), Vector3(k * (WIDE + 0.16), BELT - 0.19, z + 0.02), Vector3(k * WIDE, BELT - 0.17, z + 0.10)], 0.017, "trim", 10)
 	for q: Array in [[0.46, 0.195, 0.100], [0.10, 0.085, 0.095]]:
 		s.box(Vector3(x, BELT + float(q[0]), z - 0.005), Vector3(q[2], q[1], 0.055), "chrome" if q[1] > 0.1 else "trim", 0.05)
-		s.box(Vector3(x, BELT + float(q[0]), z + 0.051), Vector3(float(q[2]) - 0.014, float(q[1]) - 0.014, 0.003), "mirror", 0.002)
+		Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(x, BELT + float(q[0]), z + 0.0515)), Vector2(float(q[2]) - 0.016, float(q[1]) - 0.016), 0.12 if q[1] > 0.1 else 0.35, 1.16)
 
 
 ## A point of the headlamp, which lies in the corner of the fender: u goes outward, v up.

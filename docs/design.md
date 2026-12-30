@@ -179,10 +179,27 @@ hanger (`gather`), which the game sees from their place on the wire (`HeadMounts
 `HeadMounts.around` its middle, which `headAt` in `mutcd.mjs` allows for, and swing slower. `SignalSite.refit` fits careers from when
 such a signal had four poles.
 
+**The tether.** Just over half of the span wire signals have a thin second wire below the heads (`HeadMounts.tied`, `tether`). A flat
+strap with holes goes from the foot of every head, sign and detector down to it and is clamped to it (`Hardware.strap`,
+`tether_clamp`); a cluster has one, from its lower hub. Everything tied hangs from the same place as the wire over it with the same
+drop, so it stays joined however hard it blows. A head that is down has no strap, and one that was hit hangs crooked from its pipe.
+Old motion units hang on a long strap from the wire, beside the heads of their approach (`HeadMounts.eye_at`), and only stand on a pole
+where there is no room. Where cars are fast a few of these signals have a radar on the wire instead of their loops: a panel on a pipe, with a strap
+from its foot. Cameras never hang on a wire, for it moves: at such a signal they are on the poles that carry it. What sees the cars at a
+signal is part of `SignalSite.lefts` where it has changed since a release, and `refit` then drops the cards and detectors of an
+older save (`resensed`). `Sensors.tidy` puts every device where it is now and keeps what was wrong with it. A sign on a wire is a node of its own and takes the bounce of the wire through `Wind.swing_on_wire`.
+`_joints` in `looks_test.gd` follows each of them from the wire to the tether through what is drawn, near by and from afar, and
+through a storm.
+
 **Frames and hung signs.** At a few of the signals on posts the heads of a corner are on one frame at the top, and those for
 people on another below (`HeadMounts.framed`). They stand round the pole as they do round a hanger. Where turns on red are not
 allowed at a signal on wires, the sign also hangs between two heads of that approach (`HeadMounts.sign_at`), at least 17 ft
-up. Both follow from the map as it is and need no field of their own.
+up. Both follow from the map as it is and need no field of their own, but a map may ask for a frame with `framed`.
+
+**Old signals in the Southwest.** Mesa Quieta has mast arms everywhere, but for a few places that its map names under `older`: one wire
+across, or frames on posts. `older` in `network.mjs` puts them there only where the MUTCD check finds no more wrong than
+with arms, and else the build stops. They keep their number, name, timing and tall cabinet, and `west: true` gives them the paint, lamps
+and buttons of the region. `SignalSite.made_over` drops what a career from before knew about their arms.
 
 **Drawing a signal again.** After a head is aimed or a part is changed, `Signals.rebuild` makes a new `SiteView` that takes over
 the meshes of every pole and wire that would come out the same (`SiteView._again` compares what they are made from). So what

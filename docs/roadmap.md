@@ -1,6 +1,6 @@
 # Where things stand
 
-Last updated 2026-12-26. What is in the game, what is known to be wrong, what nobody has tried yet, and what comes next.
+Last updated 2026-12-30. What is in the game, what is known to be wrong, what nobody has tried yet, and what comes next.
 
 Pre-releases are on the [releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases), and the
 [changelog](../CHANGELOG.md) says what changed in each. `next` is where work comes together, and `main` follows it once the
@@ -11,7 +11,8 @@ tests have passed.
 - **Nineteen trades**, each with its own career, truck, guide, lessons and walk-through: traffic signals, paving, road crew
   and work zones; power, water, radio and cell; sanitation, street sweeping, snow and ice, and recovery; life safety, firefighting,
   paramedics, police traffic detail and the dispatcher; the city bus and the metro.
-- **One city**, Merrimack: 10 km across, 255 signals, 39 buildings to walk into, five bus routes and two metro lines.
+- **Two cities**: Merrimack, 10 km across, with 255 signals, 39 buildings to walk into, five bus routes and two metro lines, and
+  Mesa Quieta in the desert Southwest, an early look, with every trade but the metro and snow plowing.
 - **Shared systems**: working days, saving, food, drink and rest, fuel, a work bicycle for every crew, a phone, a tablet and
   a desk computer, weather and storms, crashes, a spoken dispatcher,
   first steps for a new player, and play by keyboard, mouse or controller.
@@ -49,8 +50,10 @@ And these have no test that can answer for them:
 ## Not there yet
 
 - **Work zones:** no pilot car.
-- **Dispatcher:** most of the crews the computer sends exist on the console only. Nobody sees them in the street, and what
-  they mend was never broken there.
+- **Dispatcher:** police officers, fire crews and ambulances that are sent to a place near a player really come. Most other
+  crews the computer sends exist on the console only, and what they mend was never broken in the street.
+- **Metro elevators:** Lowell Street, Granite Crossing, Mast Road, Merchants Way, Union Square, Brickyard, Coopers Landing and
+  South Bank have only stairs. There is no room for a shaft where they are now, so parts of them have to be laid out again.
 - **Fuel:** drivers at the pumps stay in their cars, other players don't see a hose, and in a shared company cars visit
   only the stations near the host.
 - **Playing together:** you see another player's work but can't share every step of it. You can fix their valve or their radio

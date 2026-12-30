@@ -70,14 +70,15 @@ static func _cab(kit: Dictionary, f: float) -> void:
 	kit[Vehicles.ROOM] = Vector4(f + 1.36, f + 3.06, 2.26, 1.12)
 	var slope := func(y: float) -> float: return f + 0.03 + 0.20 * (y - 1.55) / 1.19 - 0.006
 	for s: float in [-1.0, 1.0]:
-		# Half of the windshield, and its wiper.
+		# Half of the windshield, and its wiper, which lies along the foot of it: see Wipers.
 		var x0 := s * 0.03
 		var x1 := s * 1.10
 		var p := [v3(x0, 1.66, slope.call(1.66)), v3(x1, 1.66, slope.call(1.66)), v3(x1 - s * 0.03, 2.60, slope.call(2.60)), v3(x0, 2.60, slope.call(2.60))]
 		if s < 0.0:
 			p.reverse()
 		Vehicles.quad(kit, "glass", p[0], p[1], p[2], p[3])
-		_bar(kit, "trim", v3(s * 0.30, 1.62, slope.call(1.62) - 0.02), v3(s * 0.86, 2.18, slope.call(2.18) - 0.02), 0.010, 5)
+		var foot := -0.88 if s < 0.0 else 0.05
+		_bar(kit, "trim", v3(foot, 1.63, slope.call(1.63) - 0.02), v3(foot + 0.88, 1.67, slope.call(1.67) - 0.02), 0.010, 5)
 		# Side windows: the front door, over the wheel, the crew's door.
 		for q: Array in [[0.40, 1.28, 1.62], [1.52, 2.42, 1.80], [2.66, 3.46, 1.62]]:
 			_pane(kit, "trim", s, W + 0.004, q[2] - 0.03, 2.60, f + q[0] - 0.03, f + q[1] + 0.03)

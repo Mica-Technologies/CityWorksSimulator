@@ -29,6 +29,8 @@ func _go() -> void:
 		await _menus()
 	elif part == "hour":
 		await HourPlay.new(self).call_()
+	elif part == "scroll":
+		await ScrollPlay.new(self).call_()
 	elif part == "lessons":
 		await LessonsPlay.new(self).call_()
 	elif part == "free-roam":
@@ -649,6 +651,41 @@ func _west(n: int) -> void:
 			game.signals.by_node[int(made.d.node)] = made
 			print("made up for ", kinds[i])
 		await _follow(kinds[i], "rack_west")
+
+
+## The few old signals of the Southwest, on one wire or on posts, and in every city those with a radar on the wire: from the bucket every head over the road can be pointed at, and calls of each
+## sort can be done there by the walk-through.
+func _walk_old() -> void:
+	var list := game.signals.sites.filter(func(q: SignalSite) -> bool: return q.made_over() or q.d.style == "span" and q.sees == "radar")
+	ok(list.size() >= 3, "%d old signals on this map" % list.size())
+	var kinds := ["relamp", "head", "walk_head", "loop", "button_dead", "bbs", "yellow", "housings", "led", "det_card"]
+	var did := {}
+	for i in list.size():
+		var s: SignalSite = list[i]
+		await game.arrive(s, false)
+		for hi in s.d.heads.size() if s.d.style == "span" else 0:
+			var v: SiteView = game.signals.views[s.id]
+			v.uses["head:%d" % hi].act.call()
+			if p.perch.is_empty():
+				game.truck.put(v.head_at[hi] * Vector3(1, 0, 1) + Vector3(0, s.at.y + 0.2, 0), Vector3(0, 0, 1))
+				v.uses["head:%d" % hi].act.call()
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var eye := p.global_position + Vector3(0, Player.EYE, 0)
+			p.target = null
+			p.aim(eye, (v.point("head:%d" % hi) - eye).normalized())
+			ok(p.target == v.uses["head:%d" % hi], "head %d of %s can be pointed at" % [hi, s.d.name])
+			game.truck.lower()
+		# Two each, and those nobody has done yet first.
+		var here := kinds.filter(func(k: String) -> bool: return Jobs.KINDS.has(k) or Jobs.ORDERS.has(k)).filter(func(k: String) -> bool: return Jobs.suits(k, s))
+		if s.sees == "radar":
+			here = ["radar_dead", "radar_aim", "det_card"]
+		here.sort_custom(func(a: String, b: String) -> bool: return did.get(a, 0) * 100 + kinds.find(a) < did.get(b, 0) * 100 + kinds.find(b))
+		for kind: String in here.slice(0, 3 if s.sees == "radar" else 2):
+			did[kind] = did.get(kind, 0) + 1
+			game.jobs.take(game.jobs.make(kind, s))
+			await _follow(kind, "")
+	print("done at the old signals: ", did)
 
 
 func _west_look() -> void:
@@ -1379,7 +1416,16 @@ func _obey(st: Dictionary) -> void:
 			game.jobs.active.site.sensors[i].shift = Vector2.ZERO
 			ok(Sensors.save_zones(game.jobs.active.site, i), "the zones are on the lanes")
 			GameState.deed.emit("zones_set", game.jobs.active.site, i)
-		"wait": await fast(2)
+		"wait":
+			if game.coach.step.get("id", "") == "lit" and not between.is_valid():
+				# Only the signals run on in here, not the cars, so nobody would come up on the side street for its green. Where a test
+				# looks on it may be about just that.
+				var ctl: Variant = game.jobs.active.site.ctl
+				for a: Dictionary in game.jobs.active.site.approaches:
+					for q: int in [int(a.phase), int(a.leftPhase)]:
+						if q > 0 and not ctl._is_green(q):
+							ctl.place_call(q)
+			await fast(2)
 		"drive":
 			var j := game.jobs.active
 			var v: SiteView = game.signals.views[j.site.id]

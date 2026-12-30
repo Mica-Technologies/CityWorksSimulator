@@ -99,8 +99,8 @@ static func cab() -> Array[ArrayMesh]:
 	s.span(Vector3(-0.34, 1.74, BACK - 0.04), Vector3(0.34, ROOF - 0.12, BACK), "white", 0.0)
 	g.quad(Vector3(-0.34, 1.34, BACK - 0.02), Vector3(0.34, 1.34, BACK - 0.02), Vector3(0.34, 1.74, BACK - 0.02), Vector3(-0.34, 1.74, BACK - 0.02), Vector3.BACK)
 	# One long wiper, and black round the lamps.
-	s.tube([_pane(0.5, 0.0, 0.03), _pane(0.62, 0.30, 0.020)], 0.008, "trim", 6)
-	s.tube([_pane(0.60, 0.08, 0.014), _pane(0.62, 0.30, 0.014), _pane(0.63, 0.62, 0.014)], 0.008, "black", 6)
+	s.tube([_pane(0.16, 0.02, 0.03), _pane(0.30, 0.03, 0.026), _pane(0.50, 0.04, 0.020)], 0.008, "trim", 6)
+	s.tube([_pane(0.28, 0.035, 0.014), _pane(0.46, 0.045, 0.014), _pane(0.64, 0.05, 0.014), _pane(0.84, 0.06, 0.014)], 0.008, "black", 6)
 	for k: float in [-1.0, 1.0]:
 		DutyCab.grid(s, "#141517:0.5", 5, 2, func(u: float, v: float) -> Vector3: return _nose(k * lerpf(0.30, 0.61, u), lerpf(0.47, 0.63, v), 0.004), inner)
 	# The bumper, which the arms of the brooms are bolted to.
@@ -144,7 +144,7 @@ static func _side(s: Solid, g: Solid, k: float) -> void:
 	_span(s, k, 0.46, W + 0.02, Vector2(0.38, -0.60), Vector2(0.405, BACK), "worn", 0.005)
 	s.tube([Vector3(k * (W - 0.07), 1.66, NOSE + 0.24), Vector3(k * (W + 0.10), 1.70, NOSE + 0.08), Vector3(k * (W + 0.12), 1.58, NOSE + 0.06)], 0.011, "trim", 8)
 	s.box(Vector3(k * (W + 0.12), 1.44, NOSE + 0.06), Vector3(0.070, 0.135, 0.032), "trim", 0.028)
-	s.box(Vector3(k * (W + 0.12), 1.44, NOSE + 0.093), Vector3(0.060, 0.123, 0.003), "mirror", 0.002)
+	Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(k * (W + 0.12), 1.44, NOSE + 0.0925)), Vector2(0.060, 0.120), 0.16, W)
 	# The stripe with its two thin lines, under the glass.
 	for q: Array in [[0.825, 0.895, DutyCab.paint()], [0.815, 0.821, "#c9ccce:0.2:0.5:0.4"], [0.899, 0.905, "#c9ccce:0.2:0.5:0.4"]]:
 		_span(s, k, W, W + 0.002, Vector2(q[0], NOSE + 0.07), Vector2(q[1], BACK - 0.01), q[2], 0.0)

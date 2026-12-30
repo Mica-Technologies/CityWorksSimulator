@@ -67,7 +67,7 @@ static func _desk(s: Solid, kind: String, q: Array) -> void:
 	var on := Transform3D(Basis(Vector3.RIGHT, -0.62), mid)
 	s.span(Vector3(mid.x - w * 0.55, q[2], mid.z - 0.10), Vector3(mid.x + w * 0.55, mid.y - 0.06, mid.z - 0.005), "trim", 0.02)
 	s.span(Vector3(mid.x - w * 0.62, q[2], mid.z - 0.13), Vector3(mid.x + w * 0.62, float(q[2]) + 0.025, mid.z + 0.03), "steel", 0.006)
-	s.box(on.translated_local(Vector3(0, 0, -0.045)), Vector3(w + 0.018, 0.142, 0.050), "yellow", 0.022, 2)
+	s.box(on.translated_local(Vector3(0, 0, -0.045)), Vector3(w + 0.018, 0.142, 0.050), RigBodies.PAINT, 0.022, 2)
 	s.box(on.translated_local(Vector3(0, 0, 0.002)), Vector3(w, 0.124, 0.006), "#17191c:0.7", 0.005)
 	var put := func(x: float, y: float, z: float) -> Transform3D: return on.translated_local(Vector3(x, y, z))
 	# The screen, with a hood over it against the sun.
@@ -86,13 +86,13 @@ static func _desk(s: Solid, kind: String, q: Array) -> void:
 		s.box(put.call(x, -0.112, 0.0085), Vector3(0.012, 0.0025, 0.0006), ["#e08a1e:0.4", "#d8dadb:0.4", "#58b36a:0.4"][i % 3], 0.0)
 	var out := on.basis.z
 	var stop: Vector3 = (put.call(w - 0.052, -0.070, 0.008) as Transform3D).origin
-	s.turned(stop, out, [Vector2(0.036, 0.0), Vector2(0.036, 0.003), Vector2(0.0, 0.003)], "yellow", 20, true)
+	s.turned(stop, out, [Vector2(0.036, 0.0), Vector2(0.036, 0.003), Vector2(0.0, 0.003)], RigBodies.PAINT, 20, true)
 	s.turned(stop, out, [Vector2(0.014, 0.0), Vector2(0.014, 0.018), Vector2(0.026, 0.020), Vector2(0.025, 0.030), Vector2(0.0, 0.034)], "red", 18)
 	match kind:
 		"mill", "paver":
 			# One lever to drive, two to raise the ends, in a gaiter each.
 			for i in 3:
-				_lever(s, on, Vector3(w + 0.055, 0.055 - i * 0.055, -0.01), 0.17 if i == 0 else 0.10, ["black", "red", "yellow"][i])
+				_lever(s, on, Vector3(w + 0.055, 0.055 - i * 0.055, -0.01), 0.17 if i == 0 else 0.10, ["black", "red", RigBodies.PAINT][i])
 			s.box(put.call(w + 0.055, 0.0, -0.035), Vector3(0.036, 0.120, 0.022), "trim", 0.012)
 		_:
 			_lever(s, on, Vector3(w + 0.040, 0.0, -0.01), 0.18, "black")

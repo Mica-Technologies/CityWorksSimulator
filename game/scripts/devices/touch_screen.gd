@@ -96,6 +96,12 @@ func under(cam: Camera3D, at: Vector2) -> Variant:
 	return uv * Vector2(port.size) if Rect2(0, 0, 1, 1).has_point(uv) else null
 
 
+## The other way: where a point of the page is on the player's own screen.
+func seen(at: Vector2, cam: Camera3D) -> Vector2:
+	var uv := at / Vector2(logical)
+	return cam.unproject_position(global_transform * Vector3((uv.x - 0.5) * size_m.x, (0.5 - uv.y) * size_m.y, 0.0))
+
+
 ## Hands on a click, a move or a key. True when the glass took it.
 func poke(cam: Camera3D, e: InputEvent) -> bool:
 	if e is InputEventMouse:

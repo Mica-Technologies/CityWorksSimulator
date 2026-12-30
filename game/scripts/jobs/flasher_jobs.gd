@@ -159,7 +159,7 @@ static func _flasher(c: Coach, b: Beacon) -> void:
 		c._read("see", "fl:near", "Look up at the flashing light.", "It should blink about once a second. This one stays on. Drivers can mistake that for a traffic signal and wait for a green that never comes. The STOP signs still count, so everybody still has to stop where they always did.", "The light stays on when it should blink.")
 	elif c._job.kind == "fl_dead":
 		c._read("see", "fl:near", "Look up at the flashing light.", "It should blink about once a second. Here some of it, or all of it, stays dark. The STOP signs still count, but the light is there so drivers see them sooner.", "Lights that should blink are dark.")
-	c._add("open", b.state.get("door", false), ["use", "fl:door"], "Open the flasher box on the pole.", "It takes the %s. If you're holding a different key, press {next_key} to switch." % Kit.KEYS[BeaconView.KEY].to_lower())
+	c._add("open", b.state.get("door", false), ["use", "fl:door"], "Open the flasher box on the pole.", "It takes the %s. If you're holding a different key, press {next_key} to switch." % Kit.key_name(BeaconView.KEY))
 	if item.in and not item.bad.is_empty():
 		c._add("line", c._seen.has("v:fl:line"), ["meter", "fl:line"], "Meter the breaker.", "Always start where the power comes in. You want to see about 120 volts.", "The box has power.")
 		c._add("out", c._seen.has("v:fl:out%d" % (side + 1)), ["meter", "fl:out%d" % (side + 1)], "Meter the wire to the lights.", "The flasher switches this wire. With a good one the meter jumps between 120 volts and nothing, about once a second.")

@@ -143,7 +143,13 @@ func _ready() -> void:
 	if args.has("map"):
 		map_id = args.map
 	if args.has("quality"):
-		Graphics.choose(int(args.quality))
+		var want := Graphics.named(args.quality)
+		if want < 0:
+			var names := Graphics.PRESETS.map(func(p: String) -> String: return p.to_lower())
+			printerr("There is no quality \"%s\". Use --quality= with %s, or a number from 0 to %d." % [args.quality, ", ".join(names), names.size() - 1])
+			OS.kill(OS.get_process_id())     # quitting waits for a frame, and by then the game has begun
+			return
+		Graphics.choose(want)
 	for k: String in args:
 		if k.begins_with("set-") and typeof(get(k.substr(4))) != TYPE_NIL:
 			set(k.substr(4), type_convert(args[k], typeof(get(k.substr(4)))))

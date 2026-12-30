@@ -405,6 +405,10 @@ func _follow(r: Dictionary, delta: float) -> void:
 
 func _send(to: Vector3) -> Traffic.Car:
 	var t: Traffic = game.main.traffic
+	# From out of sight, if there is a way.
+	var far := game.seen.car_to(to, "tow")
+	if far:
+		return far
 	var ways := []
 	for q: Array in t._near:
 		var l := t.lane(q[0])

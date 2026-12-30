@@ -357,10 +357,15 @@ const COMMON = {
 	bike_post: (k) => { k.tube([[0, 0, 0], [0, 0.03, 0]], 0.11, [0.03, 0.03, 0.03], 0.8, 8); k.tube([[0, 0.03, 0], [0, 0.88, 0], [0, 0.91, 0]], [0.042, 0.042, 0.028], [0.78, 0.79, 0.77], 0.45, 8); for (const y of [0.6, 0.74]) k.tube([[0, y, 0], [0, y + 0.08, 0]], 0.045, [0.95, 0.95, 0.96], 0.2, 8, false); },
 	basin: (k) => { k.b(-0.55, -0.05, -0.32, 0.55, 0.018, 0.32, [0.1, 0.095, 0.09], 0.7); for (let i = 0; i < 9; i++) k.b(-0.47 + i * 0.105, 0, -0.26, -0.41 + i * 0.105, 0.026, 0.26, [0.17, 0.16, 0.15], 0.5); },
 	manhole: (k) => { k.tube([[0, -0.05, 0], [0, 0.014, 0]], 0.47, [0.16, 0.155, 0.15], 0.75, 20); k.tube([[0, 0.0, 0], [0, 0.02, 0]], 0.33, [0.105, 0.1, 0.095], 0.45, 20); },
-	mailbox: (k) => { k.b(-0.05, -0.2, -0.05, 0.05, 1.0, 0.05, WOOD, 0.9); k.b(-0.09, 1.0, -0.3, 0.09, 1.22, 0.24, [0.07, 0.07, 0.075], 0.4, ''); k.b(0.09, 1.1, 0.0, 0.1, 1.3, 0.05, [0.6, 0.05, 0.04], 0.5, ''); },
+	/** On a post with a board under it, its bottom 42 in over the street: a round top, a door with its pull to the street, and the flag down. */
+	mailbox: (k) => {
+		k.b(-0.05, -0.25, -0.02, 0.05, 1.05, 0.08, WOOD, 0.9); k.b(-0.07, 1.03, -0.24, 0.07, 1.07, 0.2, SLAT, 0.9, '');
+		arch(k, 0, 0.083, 1.07, 1.19, -0.27, 0.22, [0.035, 0.036, 0.04], 0.38); arch(k, 0, 0.09, 1.065, 1.19, -0.285, -0.265, [0.055, 0.056, 0.06], 0.35);
+		k.b(-0.018, 1.225, -0.3, 0.018, 1.24, -0.285, [0.45, 0.46, 0.47], 0.35, 'b'); flag(k, 0.083, 1.16, -0.14);
+	},
 	bench: (k) => { for (const x of [-0.7, 0.7]) k.b(x - 0.03, 0, -0.25, x + 0.03, 0.42, 0.25, BLACK, 0.5); for (const z of [-0.2, -0.06, 0.08]) k.b(-0.9, 0.42, z - 0.05, 0.9, 0.46, z + 0.05, SLAT, 0.8, ''); for (const y of [0.6, 0.76]) k.b(-0.9, y, 0.2, 0.9, y + 0.11, 0.24, SLAT, 0.8, ''); },
 	bin: (k) => k.tube([[0, 0, 0], [0, 0.9, 0], [0, 0.92, 0], [0, 1.02, 0]], [0.25, 0.29, 0.31, 0.16], [0.04, 0.09, 0.07], 0.5, 12),
-	/** The wood strain pole's cousin: a bus stop with its shelter. */
+	/** A bus stop with its shelter, as large as it is. What it looks like in the game is in stop_shape.gd, and so are bench and bin. */
 	shelter: (k) => {
 		for (const x of [-1.8, 1.8]) for (const z of [-0.6, 0.6]) k.b(x - 0.04, 0, z - 0.04, x + 0.04, 2.45, z + 0.04, BLACK, 0.5);
 		k.b(-2, 2.45, -0.85, 2, 2.55, 0.75, [0.08, 0.08, 0.085], 0.4, '');
@@ -368,6 +373,19 @@ const COMMON = {
 		k.b(-1.76, 0.25, 0.59, 1.76, 2.3, 0.61, [0.2, 0.25, 0.27], 0.08, '');
 	},
 };
+
+/** A box with a round top, as mailboxes have: `hw` half its width, straight up to `y1`; from z0 to z1. */
+export function arch(k, x, hw, y0, y1, z0, z1, c, rough) {
+	const s = k.get('flat'), n = 6, uv = [c[0], c[1]], u2 = [c[2], rough + (c.made || 0)];
+	// Up the right side, over the top and down the left one.
+	const row = [[hw, y0, 1, 0], ...Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * i / n; return [Math.cos(a) * hw, y1 + Math.sin(a) * hw, Math.cos(a), Math.sin(a)]; }), [-hw, y0, -1, 0]];
+	const at = (z, nz) => row.map(([a, y, nx, ny]) => s.vert([x + a, y, z], nz ? [0, 0, nz] : [nx, ny, 0], uv, u2));
+	const F = at(z0), B = at(z1), f = at(z0, -1), b = at(z1, 1);
+	for (let i = 0; i < row.length - 1; i++) { s.tri(B[i + 1], F[i + 1], F[i]); s.tri(B[i + 1], F[i], B[i]); }
+	for (let i = 1; i < row.length - 1; i++) { s.tri(f[0], f[i], f[i + 1]); s.tri(b[0], b[i + 1], b[i]); }
+}
+/** Its flag, down: on the right of whoever stands before the door, which is -x of the model. */
+export const flag = (k, x, y, z) => { const RED = [0.55, 0.03, 0.025]; k.b(-x - 0.012, y, z, -x, y + 0.018, z + 0.2, RED, 0.5, 'r'); k.b(-x - 0.012, y - 0.02, z + 0.14, -x, y + 0.045, z + 0.2, RED, 0.5, 'r'); };
 
 /** The poles of the map's region, with a plainer one of those there are many of. */
 const line = (MAP) => { const all = poles(MAP?.style, MAP?.power?.high, MAP?.power?.towers); return { ...all, ...rough(all, FAR.filter((k) => k in all)) }; };

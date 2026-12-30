@@ -555,6 +555,9 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"tow": game.tow_service.heard(from, data)
 		"ems": game.medic.calls.heard(from, data)
 		"crash": game.wreck.heard(from, data)
+		"air":
+			if from == led:
+				game.air.heard(data)
 		_: works.take(from, kind, data)
 
 
@@ -772,6 +775,7 @@ func _leaders() -> void:
 		_cars_at = now()
 		if led:
 			var needed := game.fire.address()
+			game.seen.clear()
 			game.crashes.clear()
 			game.main.railway.clear()
 			game.fire.clear()
@@ -841,7 +845,7 @@ func _let_go() -> void:
 func _say_pose() -> void:
 	var p := game.player
 	var t := game.truck
-	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.shown() if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
+	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.shown() if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of(), p.power.told() if p.power else []])
 
 
 func _pose(from: int, d: Array) -> void:

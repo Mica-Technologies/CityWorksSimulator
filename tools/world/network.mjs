@@ -4,6 +4,7 @@
 // is b to a, on its left. Lateral offsets are measured to the right of a->b.
 import { check, buttonAt, buttonOk } from './mutcd.mjs';
 import { clearSights } from './sights.mjs';
+import * as reach from './arms.mjs';
 import { packOf } from './rules.mjs';
 import * as bikes from './bikes.mjs';
 import { detection } from './loops.mjs';
@@ -497,8 +498,20 @@ function across(sig, bad, again) {
 	return could.sort((a, b) => b.pairs - a.pairs)[0] || null;
 }
 
-/** Phases, heads, poles, detectors and the cabinet of one signal. `ground(p)` gives the height. `wire`: the two corners of a single wire. */
-export function designSignal(n, net, ground, R, force = null, wire = null) {
+/** The old hardware for a signal of the Southwest, instead of `was`: `how` is 'wire', all of it on one from corner to corner, or 'post', on frames
+ * at the tops of posts. `eye`: what sees its cars since the loops were given up. Null where the manual would have more against it than against mast arms. Everything that crews and traffic
+ * know it by stays: its number, its name, its phases and its cabinet. */
+export function older(n, net, ground, was, how, eye) {
+	const make = (wire) => designSignal(n, net, ground, () => 0.5, how === 'wire' ? 'span' : 'post', wire, true);
+	const could = (how === 'wire' ? [[0, 2], [1, 3]].map(make) : [make(null)]).filter((s) => s.style === (how === 'wire' ? 'span' : 'post') && (how === 'post' || s.pairs >= 2) && s.mutcd.length <= was.mutcd.length && s.mutcd.every((b) => b.level !== 'must')
+		&& s.poles.every((p) => Math.hypot(p.p[0] - was.cabinet.p[0], p.p[2] - was.cabinet.p[2]) > 1.2) && JSON.stringify(s.phases) === JSON.stringify(was.phases));
+	const { pairs, ...one } = could.sort((a, b) => b.pairs - a.pairs)[0] || {};
+	return one.id === undefined ? null : { ...one, era: Math.min(was.era, 0.3), cabinet: was.cabinet, ...(how === 'post' && { framed: true }), ...(eye && { detection: { ...one.detection, kind: eye, scars: true } }) };
+}
+
+/** Phases, heads, poles, detectors and the cabinet of one signal. `ground(p)` gives the height. `wire`: the two corners of a single wire. `desert`: an
+ * old one among the hardware of the Southwest, with the cabinet of the rest. */
+export function designSignal(n, net, ground, R, force = null, wire = null, desert = false) {
 	const dice = R, drawn = [];
 	R = () => { drawn.push(dice()); return drawn.at(-1); };
 	const legs = n.legs;
@@ -921,7 +934,7 @@ export function designSignal(n, net, ground, R, force = null, wire = null) {
 	});
 	if (!cab) cab = { p: P3(add(n.p, mul(right(legs[0].d), width(legs[0].e, 0, 1) + 4)), 0.1), face: right(legs[0].d).map(round4), corner: 0 };
 	cab.kind = old ? (style === 'post' ? 'nema_m' : R() < 0.5 ? 'nema_m' : 'nema_p') : major ? (R() < 0.8 ? 'nema_p' : 'rack_332') : 'nema_p';
-	if (west) {
+	if (west || desert) {
 		// Every cabinet is the tall one with a rack. The meter stands in a pedestal of its own a few steps along the walk,
 		// and two in three have batteries in a cabinet at the side.
 		const away = right(cab.face), out = dot(away, sub([cab.p[0], cab.p[2]], n.p)) > 0 ? 1 : -1;
@@ -932,13 +945,32 @@ export function designSignal(n, net, ground, R, force = null, wire = null) {
 	const names = [legs[first].e.name, n.crossing || (legs[rest[0]] || legs[second]).e.name];
 	const whole = { ...ride, legs, name: `${names[0]} at ${names[1]}`, style, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow };
 	clearSights(whole, () => check(whole, net.pack));
-	const bad = check(whole, net.pack);
+	// Where an arm would run bare over a wide space at its right, another pole on the left may hold its heads, or one more: at a far
+	// left corner, or in the nose of the median beyond.
+	const spots = (ap) => {
+		const h = ap.heading, s2 = [ap.stop[0], ap.stop[2]], lum = style === 'galvanized' || west, out = [], on = legs[ap.leg].moves.T;
+		n.corners.forEach((c, corner) => {
+			let at = cornerPoint(corner, 1.6);
+			if (at && dot(sub(at, s2), h) < 13.5) at = add(at, mul(h, 13.5 - dot(sub(at, s2), h)));
+			if (at) at = settle(at, s2, h, 13.5);
+			if (at && offRoad(at, 0.5) && !inPath(at)) out.push({ p: P3(at, 0.15), corner, lum });
+		});
+		if (on !== undefined && legs[on].e.sec.median) {
+			const b = legs[on], a = b.e.ends[b.end].stop + 1.4, s = b.end === 0 ? a : b.e.len - a;
+			out.push({ p: P3(add(add(n.p, mul(b.d, a)), mul(right(b.d), pocket(b.e, s, b.dirIn) / 2)), 0.15), median: { e: b.e, s }, bare: reach.NOSE });
+		}
+		return out;
+	};
+	const arms = { pack: net.pack, spots };
+	whole.cabinet = cab;
+	reach.shorten(whole, arms);
+	const bad = [...check(whole, net.pack), ...reach.long(whole, arms)];
 	// Where posts at the corners or a box of wire cannot hold the heads properly, arms can.
 	if (style === 'post' && bad.some((b) => b.rule === '4D.07')) return designSignal(n, net, ground, () => 0.5, 'ornamental');
 	// So can they the three arrows of a wide street, each over its own lane.
 	if (style === 'post' && n.lefts && approaches.some((ap) => ap.left === 'protected')) return designSignal(n, net, ground, () => 0.5, 'ornamental');
 	if (style === 'span' && bad.some((b) => b.level === 'must')) return designSignal(n, net, ground, () => 0.5, 'galvanized');
-	const made = { id: n.sig, node: n.id, mutcd: bad, ...ride, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, detection: detection(n, style, era, Math.max(...approaches.map((a) => a.mph)), district), coordinated: major && district !== 'rural' };
+	const made = { id: n.sig, node: n.id, mutcd: bad, ...ride, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, ...(desert && { west: true }), era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, detection: detection(n, style, era, Math.max(...approaches.map((a) => a.mph)), district), coordinated: major && district !== 'rural', ...(whole.was && { was: whole.was }) };
 	if (wire) return { ...made, pairs };
 	const one = style === 'span' && !force ? across(made, bad, (w) => { let i = 0; return designSignal(n, net, ground, () => drawn[i++], 'span', w); }) : null;
 	if (one) delete one.pairs;

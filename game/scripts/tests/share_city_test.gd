@@ -4,6 +4,7 @@ extends Node
 ## they do has to reach the host.
 ##   godot --headless --path game res://scenes/share_city_test.tscn -- --test
 ## `--only=far` has the other on the far side of the city instead.
+## `--only=seen` has them see who comes when the radio sends somebody.
 ## `--only=power,road` runs those trades, and `--only=fire` none of them: it leaves the joining and the fire engine.
 ## `--every` does every kind of job of the trades in `--only`.
 ## `--seed=5 --many=20000` spoils more messages than it does otherwise, and others. `--calls=3000`: as many calls of each trade.
@@ -142,6 +143,10 @@ func _go() -> void:
 	add_child(main)
 	await until(func() -> bool: return is_instance_valid(Party.game) and Party.game.ready_, 180.0)
 	g = Party.game
+	if GameState.args.get("only") == "seen":
+		await _seen()
+		_end()
+		return
 	GameState.trade = str(GameState.args.get("only", "radio")).get_slice(",", 0).replace("fire", "radio").replace("metro", "radio").replace("far", "radio")    # those have no shop with doors near by
 	await g.begin("practice")
 	# Something was done before anybody came.
@@ -466,6 +471,17 @@ func _trains() -> void:
 	var l := Party.works.facts
 	for t: MetroTrain in m.sim.trains.slice(0, 12):
 		ok(l._sound(bytes_to_var(var_to_bytes(["metro.trains", id, m.sim.wire(t, true)]))), "a train of the %s is taken over: %s" % [t.line, m.sim.wire(t, true)])
+	# An elevator that the other has sent for.
+	for s: MetroNet.Station in m.net.stations.values():
+		if not s.lifts.is_empty():
+			var lift := s.id + ":0"
+			guest.say("facts", Party._pack([["metro.lifts", lift, [0, 1, g.signals.clock, 2.6]]]))
+			ok(await until(func() -> bool: return m.lifts.has(lift)), "an elevator goes where the other has sent it")
+			guest.say("facts", Party._pack([["metro.lifts", lift, [0, 9, 0.0, 2.6]]]))
+			await get_tree().create_timer(0.5).timeout
+			ok(int(m.lifts[lift][1]) == 1, "and to no floor it does not have")
+			m.lifts.erase(lift)
+			break
 	if m.sim.trains.is_empty():
 		return
 	var t: MetroTrain = m.sim.trains[0]
@@ -1058,6 +1074,83 @@ func _turnout() -> void:
 
 
 # ---------------------------------------------------------------- far apart
+
+## An officer who came to a dark signal before the other did, an engine that comes while they are there, and the words
+## for both: the other sees and hears what the host does.
+func _seen() -> void:
+	Saves.away = {}
+	GameState.trade = "signal"
+	await g.begin("new")
+	g.crashes.by_chance = false
+	var w := g.seen
+	var s: SignalSite = null
+	for q: SignalSite in g.signals.awake:
+		if not Hybrid.is_one(q.d) and not w.curb_by(q, 6.0).is_empty() and (s == null or w._gap(q.at) < w._gap(s.at)):
+			s = q
+	ok(s != null, "a signal near the host")
+	if s == null:
+		return
+	var was := PoliceTrade.darken(s)
+	await get_tree().create_timer(1.0).timeout
+	ok(w.officer_to(s), "an officer is sent to it")
+	ok(await until(func() -> bool: return not w.scenes.is_empty() and w.scenes[0].has("posted"), 150.0), "and directs traffic")
+	for i in 20:
+		if Party.open(port):
+			break
+		port += 1
+	if w.scenes.is_empty() or not await _joins_plainly():
+		return
+	var car: Traffic.Car = w.scenes[0].units[0].engine
+	ok(await until(func() -> bool: return guest.cars.has(car.uid)), "somebody who joins later sees the patrol car")
+	ok(guest.facts.get("police.details", {}).has(s.id), "and the officer in the middle: %s" % [guest.facts.get("police.details", {}).keys()])
+	PoliceTrade.lighten(s, was)
+	ok(await until(func() -> bool: return guest.facts.get("police.details", {}).is_empty()), "who stops when the signal runs")
+	var officer: Human = w.scenes[0].crew[0].who if not w.scenes.is_empty() else null
+	ok(officer != null and await until(func() -> bool: return is_instance_valid(officer) and guest.shown.nodes.has(officer.get_instance_id())), "and whom they see walk back to the car")
+	ok(await until(func() -> bool: return w.scenes.is_empty(), 60.0), "it drives off")
+	guest.got.erase("air")
+	var near: Array = g.signals.awake.filter(func(q: SignalSite) -> bool: return q != s and not Hybrid.is_one(q.d) and not w.curb_by(q, 9.8).is_empty())
+	near.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return w._gap(a.at) < w._gap(b.at))
+	ok(near.any(func(q: SignalSite) -> bool: return w.engine_run(q)), "an engine is sent")
+	if w.scenes.is_empty():
+		return
+	var r := w.scenes[0]
+	ok(await until(func() -> bool: return guest.got.has("air"), 60.0) and guest.got.air[0] == "run" and guest.got.air[2][0] == r.site.d.name and Air.sane(guest.got.air), "the other hears where to: %s" % [guest.got.get("air")])
+	ok(await until(func() -> bool: return r.stage == "work", 150.0), "it comes")
+	ok(guest.cars.has(r.units[0].engine.uid), "they see it")
+	ok(await until(func() -> bool: return r.crew.all(func(x: PlayerCrash.Walker) -> bool: return guest.shown.nodes.has(x.who.get_instance_id()))), "and both firefighters")
+	ok(_refused().is_empty(), "their game takes all of it: %s" % [_refused()])
+	ok(await until(func() -> bool: return w.scenes.is_empty(), 200.0), "and it leaves")
+	ok(await until(func() -> bool: return guest.got.get("air", [""])[0] == "clear"), "which they hear as well")
+	# In the streets that somebody else runs, nobody is sent from here.
+	Party.led = 1
+	ok(not w.run() and not w.officer_to(s), "whoever runs the streets sends them, and nobody else")
+	Party.led = 0
+
+
+## The connection alone, without what `_joins` looks for in a building.
+func _joins_plainly() -> bool:
+	var root := Node.new()
+	root.name = "Elsewhere"
+	get_tree().root.add_child(root)
+	var api := SceneMultiplayer.new()
+	get_tree().set_multiplayer(api, root.get_path())
+	guest.name = "Party"
+	guest.shown = Shown.new()
+	guest.shown.world = g.main.world
+	root.add_child(guest)
+	guest.add_child(guest.shown)
+	var p := ENetMultiplayerPeer.new()
+	p.create_client("127.0.0.1", port, 4)
+	api.multiplayer_peer = p
+	ok(await until(func() -> bool: return p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED), "somebody connects")
+	if p.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return false
+	id = api.get_unique_id()
+	guest.say("hello", {"version": Party._version(), "map": Party._map_mark(), "name": "Bo", "trade": ""})
+	ok(await until(func() -> bool: return guest.got.has("welcome")), "and is let in: %s" % guest.got.get("no", ""))
+	return guest.got.has("welcome")
+
 
 ## The cars that are the host's alone, but for buses and whoever has a siren.
 func _own_cars() -> int:

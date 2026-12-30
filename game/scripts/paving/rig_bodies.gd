@@ -3,6 +3,7 @@ extends RefCounted
 ## The bodies of the paving train: the milling machine, the sweeper, the paver, the roller and the truck that brings the
 ## mix. One mesh for each, with the lamps on it. What turns is made apart, see `roll`.
 
+const PAINT := "#cf970d:0.42:0:0.8"
 const PANEL := "#2c2e31:0.55"        # the dark lower panels
 const GRATE := "#5d6164:0.6:0.4"
 const MIX := "#121212:0.95:0:0"
@@ -12,7 +13,7 @@ const HINGE := Vector3(0, 1.10, 3.40)  # what the load truck's bed tips about
 
 
 static func mesh(kind: String) -> ArrayMesh:
-	var s := Solid.new()
+	var s := FineSolid.new()
 	var k := {}
 	match kind:
 		"mill": _mill(s, k)
@@ -25,7 +26,13 @@ static func mesh(kind: String) -> ArrayMesh:
 		"dump_gate": _gate(s)
 		"heap": _heap(s)
 		"kettle": _kettle(s, k)
+		"plate": RigCloseup.compactor(s, PAINT)
+		"tack":
+			RigCloseup.tack(s)
+			for x: float in [-0.855, 0.855]:
+				Vehicles.block(k, "tail", Vector3(x - 0.08, 0.75, 3.18), Vector3(x + 0.08, 0.87, 3.22))
 		"kettle_hand": s.box(Vector3(0, 0.026, 0), Vector3(0.0035, 0.040, 0.001), "#e2580a:0.4", 0.0)
+	RigCloseup.dress(s, kind)
 	var m := s.mesh()
 	if not k.is_empty():
 		var lamps := Vehicles.commit(k)
@@ -37,7 +44,7 @@ static func mesh(kind: String) -> ArrayMesh:
 
 ## What turns, about its own middle: the roller's drum, a sweeper's wheel, its brush.
 static func roll(kind: String) -> ArrayMesh:
-	var s := Solid.new()
+	var s := FineSolid.new()
 	match kind:
 		"roll_drum":
 			for e: float in [-1.0, 1.0]:
@@ -164,7 +171,7 @@ static func track(s: Solid, x: float, z: float, l: float, r: float, w: float) ->
 
 
 ## A handrail along points at foot height, with a middle bar.
-static func rail(s: Solid, feet: Array, high := 1.0, what := "yellow") -> void:
+static func rail(s: Solid, feet: Array, high := 1.0, what := PAINT) -> void:
 	var up := Vector3(0, high, 0)
 	for p: Vector3 in feet:
 		s.rod(p, p + up, 0.019, what, 8)
@@ -183,22 +190,32 @@ static func ladder(s: Solid, x: float, z: float, y0: float, y1: float, what := "
 		s.box(Vector3(x, y0 + 0.03 + i * 0.29, z), Vector3(0.035, 0.012, 0.19), "steel", 0.004)
 
 
+## What follows is only for a look from close by, if it is made for one.
+static func _near(s: Solid, on: bool) -> void:
+	if s is FineSolid:
+		(s as FineSolid).level = FineSolid.NEAR if on else FineSolid.ALL
+
+
 ## Slots for air in a side: a dark field with slats in it.
 static func louvre(s: Solid, x: float, k: float, y0: float, y1: float, z0: float, z1: float) -> void:
+	_near(s, true)
 	s.span(Vector3(minf(x, x + k * 0.006), y0, z0), Vector3(maxf(x, x + k * 0.006), y1, z1), "#0c0d0e:0.8", 0.0)
 	var n := int((y1 - y0) / 0.055)
 	for i in n:
 		s.box(Transform3D(Basis(Vector3.BACK, k * 0.6), Vector3(x + k * 0.012, y0 + (i + 0.5) * (y1 - y0) / n, (z0 + z1) / 2.0)), Vector3(0.018, 0.004, (z1 - z0) / 2.0 - 0.01), PANEL, 0.0)
+	_near(s, false)
 
 
 ## A door in a side: the gap round it, two hinges and a latch.
 static func door(s: Solid, x: float, k: float, y0: float, y1: float, z0: float, z1: float) -> void:
+	_near(s, true)
 	var o := x + k * 0.0015
 	for q: Array in [[y0, y0 + 0.008, z0, z1], [y1 - 0.008, y1, z0, z1], [y0, y1, z0, z0 + 0.008], [y0, y1, z1 - 0.008, z1]]:
 		s.span(Vector3(minf(x - k * 0.002, o), q[0], q[2]), Vector3(maxf(x - k * 0.002, o), q[1], q[3]), "#1a1a1a:0.9", 0.0)
 	s.box(Vector3(x + k * 0.008, (y0 + y1) / 2.0, z1 - 0.09), Vector3(0.010, 0.045, 0.022), "black", 0.006)
 	for y: float in [y0 + 0.10, y1 - 0.10]:
 		s.rod(Vector3(x + k * 0.006, y - 0.035, z0 + 0.012), Vector3(x + k * 0.006, y + 0.035, z0 + 0.012), 0.009, "steel", 6)
+	_near(s, false)
 
 
 ## Red and white tape across something, facing z.
@@ -213,7 +230,7 @@ static func canopy(s: Solid, k: Dictionary, z: float, l: float, w: float, floor_
 			s.box(Vector3(x * (w / 2.0 - 0.05), floor_ + h / 2.0, z + q * (l / 2.0 - 0.05)), Vector3(0.028, h / 2.0, 0.028), "black", 0.012)
 			s.box(Vector3(x * (w / 2.0 - 0.05), floor_ + 0.01, z + q * (l / 2.0 - 0.05)), Vector3(0.065, 0.010, 0.065), "black", 0.004)
 	var crown := func(p: Vector3) -> Vector3: return p + Vector3(0, 0.045 * (1.0 - pow(p.x / (w / 2.0 + 0.08), 2.0)), 0)
-	s.box(Vector3(0, floor_ + h + 0.035, z), Vector3(w / 2.0 + 0.08, 0.035, l / 2.0 + 0.14), "yellow", 0.030, 5, crown)
+	s.box(Vector3(0, floor_ + h + 0.035, z), Vector3(w / 2.0 + 0.08, 0.035, l / 2.0 + 0.14), PAINT, 0.030, 5, crown)
 	s.box(Vector3(0, floor_ + h - 0.012, z), Vector3(w / 2.0 - 0.01, 0.012, l / 2.0 + 0.04), "liner", 0.004)
 	s.turned(Vector3(0, floor_ + h + 0.10, z), Vector3.UP, [Vector2(0.085, 0.0), Vector2(0.085, 0.03), Vector2(0.0, 0.03)], "black", 16, true)
 	Vehicles.drum(k, "amber", Vector3(0, floor_ + h + 0.19, z), 0.065, 0.12, true)
@@ -253,10 +270,10 @@ static func _mill(s: Solid, k: Dictionary) -> void:
 			track(s, e * 0.94, z, 1.5, 0.30, 0.30)
 			# A leg that goes up and down, in its sleeve.
 			s.rod(Vector3(e * 0.94, 0.42, z), Vector3(e * 0.94, 1.25, z), 0.075, "rod", 18)
-			s.turned(Vector3(e * 0.94, 0.86, z), Vector3.UP, [Vector2(0.15, 0.0), Vector2(0.17, 0.02), Vector2(0.17, 0.40)], "yellow", 20)
-			hull(s, [Vector2(z - 0.24, 0.40), Vector2(z + 0.24, 0.40), Vector2(z + 0.12, 0.66), Vector2(z - 0.12, 0.66)], e * 0.94 - 0.17, e * 0.94 + 0.17, "yellow", 0.03, 0.012)
+			s.turned(Vector3(e * 0.94, 0.86, z), Vector3.UP, [Vector2(0.15, 0.0), Vector2(0.17, 0.02), Vector2(0.17, 0.40)], PAINT, 20)
+			hull(s, [Vector2(z - 0.24, 0.40), Vector2(z + 0.24, 0.40), Vector2(z + 0.12, 0.66), Vector2(z - 0.12, 0.66)], e * 0.94 - 0.17, e * 0.94 + 0.17, PAINT, 0.03, 0.012)
 	# The body: a long nose down to the belt, the platform, the engine behind it.
-	hull(s, [Vector2(-3.20, 1.12), Vector2(-3.52, 1.50), Vector2(-3.34, 1.90), Vector2(-1.4, 2.19), Vector2(1.34, 2.19), Vector2(1.42, 2.66), Vector2(3.05, 2.60), Vector2(3.42, 2.32), Vector2(3.46, 1.12)], -1.14, 1.14, "yellow", 0.10, 0.045)
+	hull(s, [Vector2(-3.20, 1.12), Vector2(-3.52, 1.50), Vector2(-3.34, 1.90), Vector2(-1.4, 2.19), Vector2(1.34, 2.19), Vector2(1.42, 2.66), Vector2(3.05, 2.60), Vector2(3.42, 2.32), Vector2(3.46, 1.12)], -1.14, 1.14, PAINT, 0.10, 0.045)
 	hull(s, [Vector2(-3.05, 1.02), Vector2(3.36, 1.02), Vector2(3.36, 1.36), Vector2(-3.18, 1.36)], -1.15, 1.15, PANEL, 0.05, 0.015)
 	for e: float in [-1.0, 1.0]:
 		louvre(s, e * 1.14, e, 1.62, 2.34, 2.10, 3.10)
@@ -273,7 +290,7 @@ static func _mill(s: Solid, k: Dictionary) -> void:
 	for x: float in [-0.55, 0.45]:
 		s.turned(Vector3(x, 2.06, -2.0 + x * 0.3), Vector3(0, 1, -0.14).normalized(), [Vector2(0.15, 0.0), Vector2(0.15, 0.08), Vector2(0.12, 0.10), Vector2(0.0, 0.10)], "black", 20)
 	# The drum's box, right across the lane, its side plates on the ground and the teeth under it.
-	hull(s, [Vector2(-0.42, 0.16), Vector2(-0.50, 0.78), Vector2(-0.24, 1.14), Vector2(0.84, 1.14), Vector2(1.10, 0.78), Vector2(1.02, 0.16)], -1.62, 1.62, "yellow", 0.07, 0.02)
+	hull(s, [Vector2(-0.42, 0.16), Vector2(-0.50, 0.78), Vector2(-0.24, 1.14), Vector2(0.84, 1.14), Vector2(1.10, 0.78), Vector2(1.02, 0.16)], -1.62, 1.62, PAINT, 0.07, 0.02)
 	for e: float in [-1.0, 1.0]:
 		hull(s, [Vector2(-0.62, 0.03), Vector2(-0.72, 0.13), Vector2(-0.56, 0.62), Vector2(1.16, 0.62), Vector2(1.32, 0.13), Vector2(1.22, 0.03)], e * 1.625, e * 1.68, PANEL, 0.05, 0.010)
 		for z: float in [-0.25, 0.85]:
@@ -309,13 +326,13 @@ static func _boom(s: Solid) -> void:
 	s.at = Transform3D(Basis.looking_at(b - a, Vector3.UP), a)
 	for e: float in [-1.0, 1.0]:
 		# A box girder each side, with its bracing.
-		s.span(Vector3(e * 0.47 - 0.03, 0.20, -l), Vector3(e * 0.47 + 0.03, 0.29, 0.0), "yellow", 0.010)
-		s.span(Vector3(e * 0.47 - 0.03, -0.18, -l + 0.12), Vector3(e * 0.47 + 0.03, -0.10, 0.0), "yellow", 0.010)
+		s.span(Vector3(e * 0.47 - 0.03, 0.20, -l), Vector3(e * 0.47 + 0.03, 0.29, 0.0), PAINT, 0.010)
+		s.span(Vector3(e * 0.47 - 0.03, -0.18, -l + 0.12), Vector3(e * 0.47 + 0.03, -0.10, 0.0), PAINT, 0.010)
 		var n := 9
 		for i in n:
 			var z0 := -l * i / n - 0.02
 			var z1 := -l * (i + 1) / n + 0.04
-			s.rod(Vector3(e * 0.47, -0.12 if i % 2 else 0.22, z0), Vector3(e * 0.47, 0.22 if i % 2 else -0.12, z1), 0.020, "yellow", 8)
+			s.rod(Vector3(e * 0.47, -0.12 if i % 2 else 0.22, z0), Vector3(e * 0.47, 0.22 if i % 2 else -0.12, z1), 0.020, PAINT, 8)
 		s.span(Vector3(e * 0.445 - 0.004, 0.02, -l + 0.05), Vector3(e * 0.445 + 0.004, 0.30, -0.02), PANEL, 0.0)
 	# The belt over its rollers, cleats on it, and the head that throws it off.
 	s.span(Vector3(-0.42, 0.11, -l), Vector3(0.42, 0.13, 0.0), "rubber", 0.0)
@@ -324,20 +341,20 @@ static func _boom(s: Solid) -> void:
 		s.span(Vector3(-0.38, 0.13, -l * (i + 0.5) / 24.0 - 0.012), Vector3(0.38, 0.155, -l * (i + 0.5) / 24.0 + 0.012), "#2a2a2b:0.9", 0.0)
 	for z: float in [-0.02, -l]:
 		s.rod(Vector3(-0.46, 0.035, z), Vector3(0.46, 0.035, z), 0.095, "rubber", 16)
-	hull(s, [Vector2(-l - 0.26, -0.22), Vector2(-l - 0.30, 0.34), Vector2(-l + 0.10, 0.42), Vector2(-l + 0.75, 0.36), Vector2(-l + 0.75, 0.30), Vector2(-l - 0.05, 0.30), Vector2(-l - 0.20, 0.10), Vector2(-l - 0.20, -0.22)], -0.52, 0.52, "yellow", 0.03, 0.012)
+	hull(s, [Vector2(-l - 0.26, -0.22), Vector2(-l - 0.30, 0.34), Vector2(-l + 0.10, 0.42), Vector2(-l + 0.75, 0.36), Vector2(-l + 0.75, 0.30), Vector2(-l - 0.05, 0.30), Vector2(-l - 0.20, 0.10), Vector2(-l - 0.20, -0.22)], -0.52, 0.52, PAINT, 0.03, 0.012)
 	s.at = was
 	# What holds it up: a post on the nose, and a stay to each side.
 	var hold := a.lerp(b, 0.50)
 	for e: float in [-1.0, 1.0]:
-		s.rod(Vector3(e * 0.62, 1.95, -3.05), Vector3(e * 0.62, 2.72, -3.25), 0.038, "yellow", 12)
+		s.rod(Vector3(e * 0.62, 1.95, -3.05), Vector3(e * 0.62, 2.72, -3.25), 0.038, PAINT, 12)
 		s.rod(Vector3(e * 0.62, 2.70, -3.25), hold + Vector3(e * 0.50, 0.27, 0), 0.016, "steel", 8)
 		s.rod(Vector3(e * 0.62, 1.30, -3.3), a.lerp(b, 0.30) + Vector3(e * 0.50, -0.12, 0), 0.040, "black", 12)
-	s.rod(Vector3(-0.62, 2.72, -3.25), Vector3(0.62, 2.72, -3.25), 0.030, "yellow", 12)
+	s.rod(Vector3(-0.62, 2.72, -3.25), Vector3(0.62, 2.72, -3.25), 0.030, PAINT, 12)
 
 
 static func _broom(s: Solid, k: Dictionary) -> void:
 	# The engine behind, under a sloping hood.
-	hull(s, [Vector2(0.62, 0.52), Vector2(0.60, 0.98), Vector2(0.74, 1.40), Vector2(1.55, 1.36), Vector2(2.02, 1.18), Vector2(2.08, 0.52)], -0.60, 0.60, "yellow", 0.10, 0.045)
+	hull(s, [Vector2(0.62, 0.52), Vector2(0.60, 0.98), Vector2(0.74, 1.40), Vector2(1.55, 1.36), Vector2(2.02, 1.18), Vector2(2.08, 0.52)], -0.60, 0.60, PAINT, 0.10, 0.045)
 	hull(s, [Vector2(-1.75, 0.42), Vector2(-1.80, 0.60), Vector2(0.66, 0.62), Vector2(2.05, 0.62), Vector2(2.05, 0.42)], -0.44, 0.44, "frame", 0.04, 0.012)
 	for e: float in [-1.0, 1.0]:
 		louvre(s, e * 0.60, e, 0.80, 1.16, 1.28, 1.90)
@@ -353,7 +370,7 @@ static func _broom(s: Solid, k: Dictionary) -> void:
 	stack(s, Vector3(0.42, 1.36, 0.90), 0.52)
 	# The floor, a cowl ahead of the knees, a step each side, mudguards.
 	s.box(Vector3(0, 0.675, 0.06), Vector3(0.68, 0.025, 0.76), GRATE, 0.008)
-	hull(s, [Vector2(-0.70, 0.62), Vector2(-0.78, 0.86), Vector2(-0.70, 1.14), Vector2(-0.56, 1.14), Vector2(-0.52, 0.62)], -0.60, 0.60, "yellow", 0.05, 0.03)
+	hull(s, [Vector2(-0.70, 0.62), Vector2(-0.78, 0.86), Vector2(-0.70, 1.14), Vector2(-0.56, 1.14), Vector2(-0.52, 0.62)], -0.60, 0.60, PAINT, 0.05, 0.03)
 	for e: float in [-1.0, 1.0]:
 		s.box(Vector3(e * 0.72, 0.44, 0.10), Vector3(0.09, 0.012, 0.22), GRATE, 0.004)
 		for z: float in [-0.10, 0.30]:
@@ -371,12 +388,12 @@ static func _broom(s: Solid, k: Dictionary) -> void:
 	for i in 23:
 		var a := lerpf(0.10, 2.65, i / 22.0)
 		over.append(Vector2(-2.2 + cos(a) * 0.47, 0.42 + sin(a) * 0.47))
-	s.sheet(over, -1.74, 1.74, 0.014, "yellow")
+	RigCloseup.curved(s, over, -1.74, 1.74, PAINT)
 	for e: float in [-1.0, 1.0]:
 		var end := [Vector2(-2.2, 0.34)]
 		for q: Vector2 in over:
 			end.append(q)
-		hull(s, end, e * 1.735, e * 1.755, "yellow", 0.0, 0.004)
+		hull(s, end, e * 1.735, e * 1.755, PAINT, 0.0, 0.004)
 		s.turned(Vector3(e * 1.755, 0.42, -2.2), Vector3.RIGHT * e, [Vector2(0.11, 0.0), Vector2(0.11, 0.06), Vector2(0.07, 0.10), Vector2(0.0, 0.10)], "black", 18)
 		s.tube([Vector3(e * 0.36, 0.52, -1.35), Vector3(e * 0.36, 0.70, -1.62), Vector3(e * 0.36, 0.84, -1.95)], 0.045, "black", 12)
 		s.rod(Vector3(e * 0.18, 0.62, -1.15), Vector3(e * 0.18, 0.86, -1.90), 0.024, "rod", 10)
@@ -391,7 +408,7 @@ static func _paver(s: Solid, k: Dictionary) -> void:
 	for e: float in [-1.0, 1.0]:
 		track(s, e * 0.95, 0.2, 3.3, 0.36, 0.38)
 	# The body, its engine under a hood that falls away toward the hopper.
-	hull(s, [Vector2(-1.12, 0.66), Vector2(-1.12, 1.30), Vector2(-0.95, 1.52), Vector2(0.24, 1.80), Vector2(1.74, 1.80), Vector2(1.82, 0.66)], -1.16, 1.16, "yellow", 0.07, 0.035)
+	hull(s, [Vector2(-1.12, 0.66), Vector2(-1.12, 1.30), Vector2(-0.95, 1.52), Vector2(0.24, 1.80), Vector2(1.74, 1.80), Vector2(1.82, 0.66)], -1.16, 1.16, PAINT, 0.07, 0.035)
 	hull(s, [Vector2(-1.02, 0.74), Vector2(1.74, 0.74), Vector2(1.74, 1.02), Vector2(-1.06, 1.02)], -1.17, 1.17, PANEL, 0.04, 0.012)
 	for i in 9:
 		var z := -0.80 + i * 0.105
@@ -409,25 +426,25 @@ static func _paver(s: Solid, k: Dictionary) -> void:
 		var wing := Transform3D(Basis(Vector3.BACK, e * 0.88), Vector3(e * 1.05, 0.62, -2.06))
 		var was := s.at
 		s.at = s.at * wing
-		s.span(Vector3(minf(0.0, e * 0.95), -0.02, -0.95), Vector3(maxf(0.0, e * 0.95), 0.02, 0.92), "yellow", 0.010)
+		s.span(Vector3(minf(0.0, e * 0.95), -0.02, -0.95), Vector3(maxf(0.0, e * 0.95), 0.02, 0.92), PAINT, 0.010)
 		for i in 4:
-			s.span(Vector3(minf(e * 0.05, e * 0.92), -0.08, -0.90 + i * 0.58), Vector3(maxf(e * 0.05, e * 0.92), -0.015, -0.84 + i * 0.58), "yellow", 0.006)
+			s.span(Vector3(minf(e * 0.05, e * 0.92), -0.08, -0.90 + i * 0.58), Vector3(maxf(e * 0.05, e * 0.92), -0.015, -0.84 + i * 0.58), PAINT, 0.006)
 		s.span(Vector3(minf(e * 0.02, e * 0.93), 0.02, -0.93), Vector3(maxf(e * 0.02, e * 0.93), 0.028, 0.90), "worn", 0.0)
 		s.at = was
 		s.rod(Vector3(e * 1.05, 0.62, -3.02), Vector3(e * 1.05, 0.62, -1.12), 0.035, "black", 12)
 		s.rod(Vector3(e * 0.98, 0.50, -1.45), Vector3(e * 1.42, 0.98, -1.45), 0.032, "rod", 10)
 		# A wall behind each wing closes the hopper.
-		s.wall(PackedVector2Array([Vector2(e * 1.04, 0.60), Vector2(e * 1.66, 1.36), Vector2(e * 1.10, 1.36)]), -1.15, -1.11, "yellow")
+		s.wall(PackedVector2Array([Vector2(e * 1.04, 0.60), Vector2(e * 1.66, 1.36), Vector2(e * 1.10, 1.36)]), -1.15, -1.11, PAINT)
 		s.turned(Vector3(e * 0.62 - 0.32, 0.50, -3.16), Vector3.RIGHT, [Vector2(0.0, 0.0), Vector2(0.115, 0.0), Vector2(0.12, 0.02), Vector2(0.12, 0.62), Vector2(0.115, 0.64), Vector2(0.0, 0.64)], "worn", 20)
-	s.span(Vector3(-1.10, 0.36, -3.10), Vector3(1.10, 0.50, -3.00), "yellow", 0.015)
+	s.span(Vector3(-1.10, 0.36, -3.10), Vector3(1.10, 0.50, -3.00), PAINT, 0.015)
 	s.sheet([Vector2(-3.02, 0.50), Vector2(-3.10, 0.66), Vector2(-3.09, 0.80)], -1.04, 1.04, 0.018, "rubber")
 	# The arms that tow the screed, the auger ahead of it, the screed, a walk behind it.
 	for e: float in [-1.0, 1.0]:
-		hull(s, [Vector2(-0.62, 0.74), Vector2(-0.62, 0.92), Vector2(1.55, 0.96), Vector2(2.62, 0.62), Vector2(2.62, 0.40), Vector2(1.45, 0.76)], e * 1.22, e * 1.33, "yellow", 0.05, 0.015)
+		hull(s, [Vector2(-0.62, 0.74), Vector2(-0.62, 0.92), Vector2(1.55, 0.96), Vector2(2.62, 0.62), Vector2(2.62, 0.40), Vector2(1.45, 0.76)], e * 1.22, e * 1.33, PAINT, 0.05, 0.015)
 		s.turned(Vector3(e * 1.33, 0.83, -0.45), Vector3.RIGHT * e, [Vector2(0.08, 0.0), Vector2(0.08, 0.03), Vector2(0.0, 0.035)], "steel", 16)
 		s.rod(Vector3(e * 1.05, 1.52, 1.86), Vector3(e * 1.18, 0.55, 2.52), 0.030, "rod", 10)
 		s.rod(Vector3(e * 1.05, 1.52, 1.86), Vector3(e * 1.12, 1.02, 2.20), 0.050, "black", 12)
-		s.span(Vector3(e * 1.69 - 0.02, 0.02, 1.92), Vector3(e * 1.69 + 0.02, 0.44, 3.02), "yellow", 0.012)
+		s.span(Vector3(e * 1.69 - 0.02, 0.02, 1.92), Vector3(e * 1.69 + 0.02, 0.44, 3.02), PAINT, 0.012)
 		s.rod(Vector3(e * 1.60, 0.40, 2.60), Vector3(e * 1.60, 0.80, 2.60), 0.018, "steel", 8)
 		s.rod(Vector3(e * 1.60, 0.80, 2.52), Vector3(e * 1.60, 0.80, 2.68), 0.014, "black", 8)
 	s.rod(Vector3(-1.62, 0.36, 2.06), Vector3(1.62, 0.36, 2.06), 0.05, "steel", 12)
@@ -445,7 +462,7 @@ static func _paver(s: Solid, k: Dictionary) -> void:
 				var o := Vector3.RIGHT * f
 				var d := o * 0.004
 				s.quad4([p[0] + d, p[1] + d, p[2] + d, p[3] + d], [o, o, o, o])
-	hull(s, [Vector2(2.38, 0.03), Vector2(2.36, 0.34), Vector2(2.48, 0.44), Vector2(2.96, 0.44), Vector2(3.04, 0.34), Vector2(3.04, 0.03)], -1.66, 1.66, "yellow", 0.03, 0.012)
+	hull(s, [Vector2(2.38, 0.03), Vector2(2.36, 0.34), Vector2(2.48, 0.44), Vector2(2.96, 0.44), Vector2(3.04, 0.34), Vector2(3.04, 0.03)], -1.66, 1.66, PAINT, 0.03, 0.012)
 	s.span(Vector3(-1.67, 0.015, 2.36), Vector3(1.67, 0.055, 3.06), "steel", 0.006)
 	for x: float in [-1.1, -0.36, 0.36, 1.1]:
 		s.box(Vector3(x, 0.452, 2.70), Vector3(0.26, 0.012, 0.17), PANEL, 0.006)
@@ -455,7 +472,6 @@ static func _paver(s: Solid, k: Dictionary) -> void:
 	tape(s, -1.62, 1.62, 0.29, 3.05, 1.0, 14)
 	for x: float in [-1.40, 1.40]:
 		_panel(s, Vector3(x, 0.44, 2.84))
-	s.turned(Vector3(-0.60, 0.44, 2.72), Vector3.UP, [Vector2(0.13, 0.0), Vector2(0.135, 0.04), Vector2(0.135, 0.36), Vector2(0.09, 0.44), Vector2(0.04, 0.46), Vector2(0.04, 0.52), Vector2(0.0, 0.52)], "decal", 20)
 	# The platform, wider than the machine: whoever drives sits out at the edge to see along it.
 	s.box(Vector3(0, 1.875, 0.98), Vector3(1.44, 0.024, 0.74), GRATE, 0.008)
 	for i in 14:
@@ -478,11 +494,11 @@ static func _paver(s: Solid, k: Dictionary) -> void:
 static func _panel(s: Solid, at: Vector3) -> void:
 	s.rod(at, at + Vector3(0, 0.62, 0), 0.028, "black", 10)
 	var on := Transform3D(Basis(Vector3.RIGHT, 0.75), at + Vector3(0, 0.72, 0.02))
-	s.box(on, Vector3(0.16, 0.035, 0.12), "yellow", 0.016)
+	s.box(on, Vector3(0.16, 0.035, 0.12), PAINT, 0.016)
 	s.box(on.translated_local(Vector3(0, 0.036, 0)), Vector3(0.145, 0.004, 0.105), "#17191c:0.7", 0.003)
 	s.box(on.translated_local(Vector3(-0.06, 0.042, -0.035)), Vector3(0.060, 0.002, 0.036), "screen", 0.0)
 	for i in 6:
-		s.turned(on * Vector3(-0.105 + i * 0.042, 0.040, 0.055), on.basis.y, [Vector2(0.012, 0.0), Vector2(0.012, 0.014), Vector2(0.0, 0.015)], ["grey", "grey", "yellow"][i % 3], 10, true)
+		s.turned(on * Vector3(-0.105 + i * 0.042, 0.040, 0.055), on.basis.y, [Vector2(0.012, 0.0), Vector2(0.012, 0.014), Vector2(0.0, 0.015)], ["grey", "grey", PAINT][i % 3], 10, true)
 	s.turned(on * Vector3(0.090, 0.040, -0.035), on.basis.y, [Vector2(0.022, 0.0), Vector2(0.022, 0.020), Vector2(0.0, 0.024)], "red", 14)
 
 
@@ -494,9 +510,9 @@ static func _roller(s: Solid, k: Dictionary) -> void:
 				o.append(Vector2(p.x * q, p.y))
 			return o
 		# A hood over each drum, and a yoke down to its axle.
-		hull(s, side.call([Vector2(0.92, 1.29), Vector2(0.90, 1.44), Vector2(1.10, 1.52), Vector2(2.05, 1.46), Vector2(2.36, 1.30), Vector2(2.40, 1.16), Vector2(2.24, 1.13), Vector2(2.10, 1.29)]), -0.96, 0.96, "yellow", 0.05, 0.035)
+		hull(s, side.call([Vector2(0.92, 1.29), Vector2(0.90, 1.44), Vector2(1.10, 1.52), Vector2(2.05, 1.46), Vector2(2.36, 1.30), Vector2(2.40, 1.16), Vector2(2.24, 1.13), Vector2(2.10, 1.29)]), -0.96, 0.96, PAINT, 0.05, 0.035)
 		for e: float in [-1.0, 1.0]:
-			hull(s, side.call([Vector2(0.78, 1.32), Vector2(2.22, 1.32), Vector2(2.14, 1.00), Vector2(1.90, 0.52), Vector2(1.76, 0.42), Vector2(1.48, 0.42), Vector2(1.34, 0.52), Vector2(1.00, 0.86), Vector2(0.78, 0.92)]), e * 0.885, e * 0.965, "yellow", 0.09, 0.018)
+			hull(s, side.call([Vector2(0.78, 1.32), Vector2(2.22, 1.32), Vector2(2.14, 1.00), Vector2(1.90, 0.52), Vector2(1.76, 0.42), Vector2(1.48, 0.42), Vector2(1.34, 0.52), Vector2(1.00, 0.86), Vector2(0.78, 0.92)]), e * 0.885, e * 0.965, PAINT, 0.09, 0.018)
 			s.turned(Vector3(e * 0.965, 0.62, q * 1.62), Vector3.RIGHT * e, [Vector2(0.13, 0.0), Vector2(0.13, 0.025), Vector2(0.09, 0.045), Vector2(0.0, 0.045)], "black", 20)
 			for i in 6:
 				var a := i * TAU / 6.0
@@ -515,7 +531,7 @@ static func _roller(s: Solid, k: Dictionary) -> void:
 	hull(s, [Vector2(-0.80, 0.52), Vector2(-0.88, 0.80), Vector2(-0.88, 1.27), Vector2(0.88, 1.27), Vector2(0.88, 0.80), Vector2(0.80, 0.52)], -0.66, 0.66, PANEL, 0.06, 0.03)
 	s.rod(Vector3(0, 0.44, 0), Vector3(0, 0.60, 0), 0.16, "frame", 20)
 	for e: float in [-1.0, 1.0]:
-		hull(s, [Vector2(-0.34, 0.62), Vector2(-0.40, 1.22), Vector2(0.66, 1.22), Vector2(0.60, 0.62)], e * 0.66, e * 0.80, "yellow", 0.06, 0.025)
+		hull(s, [Vector2(-0.34, 0.62), Vector2(-0.40, 1.22), Vector2(0.66, 1.22), Vector2(0.60, 0.62)], e * 0.66, e * 0.80, PAINT, 0.06, 0.025)
 		louvre(s, e * 0.80, e, 0.76, 1.10, 0.08, 0.52)
 		for i in 2:
 			s.box(Vector3(e * 0.84, 0.50 + i * 0.36, -0.58), Vector3(0.12, 0.013, 0.17), GRATE, 0.004)
@@ -660,7 +676,7 @@ static func _kettle(s: Solid, k: Dictionary) -> void:
 	s.span(Vector3(-0.26, 0.92, 1.058), Vector3(0.26, 1.18, 1.072), "#17191c:0.7", 0.006)
 	s.turned(Vector3(-0.16, 1.05, 1.070), Vector3.BACK, [Vector2(0.040, 0.0), Vector2(0.038, 0.030), Vector2(0.0, 0.034)], "red", 18)
 	for i in 3:
-		s.turned(Vector3(-0.03 + i * 0.10, 1.10, 1.070), Vector3.BACK, [Vector2(0.018, 0.0), Vector2(0.016, 0.014), Vector2(0.0, 0.016)], ["green", "yellow", "grey"][i], 14)
+		s.turned(Vector3(-0.03 + i * 0.10, 1.10, 1.070), Vector3.BACK, [Vector2(0.018, 0.0), Vector2(0.016, 0.014), Vector2(0.0, 0.016)], ["green", PAINT, "grey"][i], 14)
 		s.span(Vector3(-0.055 + i * 0.10, 1.005, 1.071), Vector3(-0.005 + i * 0.10, 1.025, 1.074), "decal", 0.0)
 	# The thermometer: a face on the jacket above, its ring and its marks. The hand is a part of its own.
 	s.span(Vector3(-0.05, 1.20, 0.74), Vector3(0.05, 1.40, 1.02), "black", 0.012)

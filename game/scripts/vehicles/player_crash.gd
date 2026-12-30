@@ -291,7 +291,7 @@ func _lights() -> void:
 	var t: Traffic = game.main.traffic
 	var have := {}
 	for c in t.beacons if Party.led != 0 else []:
-		if c.kind in KINDS and c != game.fire.engine and c != game.medic.ems.engine and have.size() < 6:
+		if (c.kind in KINDS or c.kind == "ladder") and c != game.fire.engine and c != game.medic.ems.engine and have.size() < 6:
 			have[c] = true
 			if not _seen.has(c):
 				var u := CrashUnit.of(c.kind, t, game.signals)
