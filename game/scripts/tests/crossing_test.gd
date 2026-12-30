@@ -252,8 +252,9 @@ func _drivers() -> void:
 
 
 ## One is too close to stop when somebody wants to cross, and goes on. Whoever comes behind it stops all the same.
+## At a dark hybrid beacon nobody has to: hybrid_test has those.
 func _behind() -> void:
-	for level: String in ["signs", "rrfb", "hybrid"]:
+	for level: String in ["signs", "rrfb"]:
 		var tried := 0
 		for w: Crossings.Walk in crossings.list.filter(func(q: Crossings.Walk) -> bool: return q.d.level == level):
 			for id: int in traffic._of_edge[int(w.d.e) * 2] + traffic._of_edge[int(w.d.e) * 2 + 1]:
