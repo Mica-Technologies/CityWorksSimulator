@@ -88,6 +88,12 @@ varying vec3 op;
 varying vec3 on;
 varying float metal;
 varying float takes;
+#ifdef LAMP
+// A lamp along x, for stop.gdshader: how high it is, how far back, half its length, and how bright.
+uniform vec4 lamp = vec4(2.4, 0.0, 1.35, 1.0);
+uniform vec3 warmth : source_color = vec3(1.0);
+varying vec2 stands;
+#endif
 
 vec3 three(vec3 p) {
 	return vec3(textureLod(noise_tex, p.xy + p.z * 0.37, 2.0).r, textureLod(noise_tex, p.yz + p.x * 0.41 + 0.3, 2.0).r, textureLod(noise_tex, p.zx + p.y * 0.43 + 0.6, 2.0).r) - 0.5;
@@ -98,6 +104,9 @@ void vertex() {
 	takes = UV.y;
 	op = VERTEX;
 	on = NORMAL;
+#ifdef LAMP
+	stands = MODEL_MATRIX[3].xz;
+#endif
 	if (crush > 0.001) {
 		vec3 d = normalize(crush_dir);
 		float a = dot(VERTEX, d);
@@ -202,4 +211,16 @@ void fragment() {
 		EMISSION = seen * mix(0.8, 0.05, night);
 	} else
 	EMISSION = vec3(1.0, 0.28, 0.03) * glow * smoothstep(0.35, 0.7, fine + broad * 0.4) * 6.0;
+#ifdef LAMP
+	METALLIC = max(METALLIC, 0.0);
+	float shines = night * powered(stands);
+	if (metal < -0.5) {
+		// The lens itself, and what is lit from behind.
+		EMISSION = COLOR.rgb * warmth * shines * (metal < -1.5 ? 4.0 : 0.55);
+	} else if (shines > 0.0) {
+		vec3 l = vec3(clamp(op.x, -lamp.z, lamp.z), lamp.x, lamp.y) - op;
+		float far = dot(l, l);
+		EMISSION = col * warmth * shines * lamp.w * max(dot(normalize(on), l / sqrt(far + 0.0001)) + 0.03, 0.0) / (0.6 + far) * step(op.y, lamp.x + 0.06);
+	}
+#endif
 }

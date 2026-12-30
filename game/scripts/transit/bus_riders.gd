@@ -220,6 +220,7 @@ func _light_up() -> void:
 				_roof.light_color = Color(0.92, 0.96, 1.0)
 				_roof.light_energy = 1.6
 				_roof.light_specular = 0.1
+				_roof.add_to_group("stop_lamp")
 				add_child(_roof)
 			_roof.position = stop.shade + Vector3.UP * 2.3
 	if _roof:
@@ -260,7 +261,9 @@ func _come(seed_: int, need: String, i: int, k: int, brings := "") -> Passenger:
 	# In the rain the first three stand under the roof of the shelter.
 	if raining and k < 3 and stop.has("shade") and r.load_ == null:
 		r.dry = true
-		r.home = stop.shade + h * (k - 1) * 1.0 - in_ * 0.15
+		# The end by the front door is for a wheelchair: the others stand closer to the bench then.
+		var before := people.any(func(p: Passenger) -> bool: return p.from == i and p.dry and p.on_wheels())
+		r.home = stop.shade + h * (1.15 if r.on_wheels() else float(k - (2 if before else 1))) - in_ * 0.15
 	r.global_position = r.home
 	r.look_at_ = (-in_ - h * 0.6).normalized()
 	r.turn_to(r.look_at_)

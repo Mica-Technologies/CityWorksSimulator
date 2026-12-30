@@ -797,15 +797,20 @@ func inject(j: Dictionary) -> void:
 
 ## Runs a signal on to where another street has just got its green and these channels are all at red. A relay that goes
 ## then is told by all of them: a moment earlier, one of them can still have green and the monitor misses only the other.
+## It must be a green that none of them may share: beside a left arrow, one of them can follow within the second.
 static func _to_red(s: SignalSite, chs: Array) -> void:
 	var was := true
 	var clock := s.ctl.clock
+	var rest := range(1, 9).filter(func(ch: int) -> bool: return s.cab.used[ch] and not ch in chs)
+	var apart := rest.filter(func(ch: int) -> bool: return chs.all(func(o: int) -> bool: return not s.cab.permit.has(s.cab._key(ch, o))))
+	if not apart.is_empty():
+		rest = apart
 	for i in 3000:
 		if i % 7 == 0:
 			# Cars that nobody sees, or one street could rest in green for good.
 			for d: Dictionary in s.ctl.detectors:
 				d.on = i % 70 < 21
-		var others := range(1, 9).any(func(ch: int) -> bool: return not ch in chs and s.ctl.out[ch] & 4 != 0)
+		var others := rest.any(func(ch: int) -> bool: return s.ctl.out[ch] & 4 != 0)
 		var now: bool = s.cab.mode == Cabinet.NORMAL and others and chs.all(func(ch: int) -> bool: return s.ctl.out[ch] & 1 != 0)
 		if now and not was:
 			break
