@@ -179,6 +179,15 @@ hanger (`gather`), which the game sees from their place on the wire (`HeadMounts
 `HeadMounts.around` its middle, which `headAt` in `mutcd.mjs` allows for, and swing slower. `SignalSite.refit` fits careers from when
 such a signal had four poles.
 
+**The tether.** Just over half of the span wire signals have a thin second wire below the heads (`HeadMounts.tied`, `tether`). A flat
+strap with holes goes from the foot of every head, sign and detector down to it and is clamped to it (`Hardware.strap`,
+`tether_clamp`); a cluster has one, from its lower hub. Everything tied hangs from the same place as the wire over it with the same
+drop, so it stays joined however hard it blows. A head that is down has no strap, and one that was hit hangs crooked from its pipe.
+Old motion units hang on a long strap from the wire, beside the heads of their approach (`HeadMounts.eye_at`), and only stand on a pole
+where there is no room. A sign on a wire is a node of its own and takes the bounce of the wire through `Wind.swing_on_wire`.
+`_joints` in `looks_test.gd` follows each of them from the wire to the tether through what is drawn, near by and from afar, and
+through a storm.
+
 **Frames and hung signs.** At a few of the signals on posts the heads of a corner are on one frame at the top, and those for
 people on another below (`HeadMounts.framed`). They stand round the pole as they do round a hanger. Where turns on red are not
 allowed at a signal on wires, the sign also hangs between two heads of that approach (`HeadMounts.sign_at`), at least 17 ft

@@ -23,6 +23,9 @@ static var snowed := 0.0            # the share of cameras with snow on the glas
 const PICTURE := ["bullet", "thermal", "hybrid", "fisheye"]
 
 
+const BEFORE := 0.115               # one on a wire is so far before the strap that it hangs on
+
+
 ## Fits out a signal: its list of devices, and which of them and which card each detector belongs to.
 static func fit(s: SignalSite) -> void:
 	s.sees = str(s.d.get("detection", {}).get("kind", "loop"))
@@ -88,7 +91,7 @@ static func _add(s: SignalSite, type: String, ap: Dictionary, share: float) -> v
 		q.foot = Vector3(from[0], from[1] + y + 0.07, from[2]) + Vector3(a.dir[0], 0, a.dir[1]) * u
 		q.at = q.foot + Vector3(0, {"radar": 0.55, "advance": 0.55}.get(type, 1.45), 0)
 	else:
-		# No arm faces it: the pole farthest ahead of the cars, near their side of the road.
+		# No arm faces it: beside its heads on their wire, or on the pole farthest ahead of the cars, near their side of the road.
 		var stop := Vector3(ap.stop[0], ap.stop[1], ap.stop[2])
 		var best := -1e9
 		for pi in s.d.poles.size():
@@ -101,6 +104,10 @@ static func _add(s: SignalSite, type: String, ap: Dictionary, share: float) -> v
 				q.pole = pi
 		var p: Dictionary = s.d.poles[q.pole]
 		q.at = Vector3(p.p[0], p.p[1] + (6.3 if p.kind in ["mast", "strain"] else 3.4), p.p[2]) - head * 0.42
+		var spot := HeadMounts.eye_at(s.d, ap, s.sensors.filter(func(o: Dictionary) -> bool: return o.has("wire")).map(func(o: Dictionary) -> Array: return o.wire))
+		if type == "motion" and not spot.is_empty():
+			q.wire = spot
+			q.at = HeadMounts.on_wire(HeadMounts.wire(s.d, spot[0]), spot[1]) * Vector3(1, 0, 1) + Vector3(0, s.d.p[1] + HeadMounts.HEADS + 0.30, 0) - head * BEFORE
 	s.sensors.append(q)
 
 
