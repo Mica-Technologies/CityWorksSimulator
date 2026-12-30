@@ -495,9 +495,14 @@ func _scroll(down: bool) -> void:
 	var on_it := get_viewport().gui_get_focus_owner()
 	var was := _at
 	if not _points:
-		_at = on_it.get_global_rect().get_center() if on_it else get_viewport().get_visible_rect().size / 2.0
-		if _glass():
-			_at = game.player.cam.unproject_position(_glass().global_position)
+		var glass := _glass()
+		if glass:
+			on_it = glass.port.gui_get_focus_owner()
+		var list := Scrolling.list_of(on_it, glass.port if glass else game.windows._root)
+		var spot: Control = list if list else on_it
+		_at = spot.get_global_rect().get_center() if spot else (Vector2(glass.logical) if glass else get_viewport().get_visible_rect().size) / 2.0
+		if glass:
+			_at = glass.seen(_at, game.player.cam)
 		_at = _at.clamp(Vector2.ONE, get_viewport().get_visible_rect().size - Vector2.ONE)
 	_click(MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP, true)
 	_click(MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP, false)

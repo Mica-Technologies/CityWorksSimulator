@@ -85,7 +85,8 @@ func _gui_input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton:
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and e.pressed:
 			var under: Vector2 = (e.position - size / 2.0) / scale_ + mid
-			scale_ = clampf(scale_ * (1.2 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.2), 0.05, 1.6)
+			var far: float = e.factor * (Scrolling.ZOOM if Scrolling.fingers else 1.0)
+			scale_ = clampf(scale_ * pow(1.2, far if e.button_index == MOUSE_BUTTON_WHEEL_UP else -far), 0.05, 1.6)
 			mid = under - (e.position - size / 2.0) / scale_
 			accept_event()
 		elif e.button_index == MOUSE_BUTTON_LEFT:
