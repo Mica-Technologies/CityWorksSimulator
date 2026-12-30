@@ -733,6 +733,18 @@ func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
 	return Transform3D(Basis.looking_at(-fwd, Vector3.UP), foot + Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0) - fwd * 0.30)
 
 
+## What looks at the cars from a signal on span wire: a small radar may hang on the wire. A camera needs to stand still, so it is on one of
+## the poles that carry the wire, and so is the box that listens to the sensors in the road.
+func _eyes(d: Dictionary) -> void:
+	var s := SignalSite.new(d, 0.0)
+	for q: Dictionary in s.sensors:
+		if q.type == "motion":
+			check(q.has("wire"), "%s: its small radar hangs on the wire" % d.name)
+		else:
+			var p: Dictionary = d.poles[q.pole]
+			check(not q.has("wire") and p.kind == "strain" and Vector2(q.at.x - p.p[0], q.at.z - p.p[2]).length() < 2.0, "%s: %s is on a pole that carries the wire" % [d.name, q.name])
+
+
 const PIPE := 0.027            # half as thick as the lines that are looked along: just over the pipes, whose skin is all there is of them
 
 ## Everything on a span wire is held: from the wire to each head, sign and detector there is no gap anywhere, nor from there to the
@@ -750,6 +762,7 @@ func _joints() -> void:
 		for d: Dictionary in map.signals:
 			if d.style == "span":
 				_joined(d, n, most, bad)
+				_eyes(d)
 			if PushButtons.desert(d) and d.style != "west":
 				_made_over(d)
 		for d: Dictionary in map.get("beacons", []):
