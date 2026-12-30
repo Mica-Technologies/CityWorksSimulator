@@ -147,7 +147,7 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and Keys.MICE.has(e.button_index):
 		_send(_key(Keys.MICE[e.button_index], e.pressed))
 	if on and not e.has_meta("pad"):
-		if e is InputEventKey and e.pressed or e is InputEventMouseButton and e.pressed or e is InputEventMouseMotion and e.relative.length() > 3.0 and Time.get_ticks_msec() - _warped > 250:
+		if e is InputEventKey and e.pressed or e is InputEventMouseButton and e.pressed or e is InputEventMouseMotion and e.relative.length() > 3.0 and Dice.msec() - _warped > 250:
 			_points = false
 			_at = Vector2.INF
 			_use(false)
@@ -470,7 +470,7 @@ func _point(by: Vector2) -> void:
 	var was := _at
 	_at = (_at + by).clamp(Vector2.ONE, view - Vector2.ONE)
 	_points = true
-	_warped = Time.get_ticks_msec()
+	_warped = Dice.msec()
 	get_viewport().warp_mouse(_at)
 	var e := InputEventMouseMotion.new()
 	e.position = _screen() * _at

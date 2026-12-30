@@ -126,8 +126,8 @@ func _work(kind: String) -> void:
 	var last := ""
 	var same := 0
 	var n := 0
-	var end := Time.get_ticks_msec() + 150000
-	while Time.get_ticks_msec() < end:
+	var end := Dice.msec() + 150000
+	while Dice.msec() < end:
 		await t.frames(4)
 		c.refresh()
 		if c.step.is_empty():

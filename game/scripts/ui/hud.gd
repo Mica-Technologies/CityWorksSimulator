@@ -398,7 +398,7 @@ func _draw_mark() -> void:
 	var cam := game.player.cam
 	var far := cam.global_position.distance_to(_mark_at)
 	var q := _mark_q
-	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0)
+	var beat := 0.5 + 0.5 * sin(Dice.msec() / 260.0)
 	var t := Hud.distance(far) if far > 15.0 else "%d ft" % roundi(far * 3.281)
 	if _mark_now[1]:
 		var r := lerpf(17.0, 22.0, beat) if game.player.close_up else lerpf(20.0, 27.0, beat)

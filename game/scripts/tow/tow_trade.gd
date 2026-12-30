@@ -615,7 +615,7 @@ func unpack_job(d: Dictionary) -> bool:
 		_scene.add_child(mess)
 		mess.keep(d.mess, game.crashes._bit(Color.WHITE))
 	if not cases.is_empty() and not at_yard(cases[0].car.global_position):
-		_people(RandomNumberGenerator.new())
+		_people(Dice.of("tow people"))
 	return true
 
 

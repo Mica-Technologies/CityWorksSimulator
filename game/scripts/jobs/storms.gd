@@ -27,7 +27,7 @@ var _since := 0.0               # seconds not reckoned yet: batteries and driver
 
 func setup(g: Game) -> void:
 	game = g
-	_rng.randomize()
+	Dice.shake(_rng, "storms")
 
 
 static func signs_out(s: SignalSite) -> int:

@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 		var from := Time.get_ticks_usec()
 		while s.catch_up > 0:
 			run_ahead(s, 5)
-			if Time.get_ticks_usec() - from >= ahead:
+			if Dice.spent(from, ahead):
 				break
 		if s.catch_up <= 0:
 			_pending.erase(s)

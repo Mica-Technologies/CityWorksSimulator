@@ -202,7 +202,7 @@ func _look(p: Place) -> void:
 		return
 	var near := far < SEE_IN + (12.0 if p.near else 0.0)
 	if near:
-		p.seen = Time.get_ticks_msec()
+		p.seen = Dice.msec()
 	if near != p.near or not is_equal_approx(p.glass, GameState.night):
 		p.near = near
 		p.glass = GameState.night
@@ -296,7 +296,7 @@ func _build(p: Place) -> void:
 		if not is_instance_valid(root):
 			return
 	if p.seed == 0:
-		p.seed = 7 if GameState.automated else int(Time.get_unix_time_from_system())
+		p.seed = 7 if GameState.automated else Dice.start("building") & 0x7fffffff
 	p.fire = FireWorld.new().setup(p.map, b, GameState.player, p.seed)
 	p.fire.here = false
 	root.add_child(p.fire)

@@ -276,7 +276,7 @@ func _physics_process(delta: float) -> void:
 		w = Vector2(Input.get_axis("left", "right"), Input.get_axis("forward", "back"))
 	if not GameState.automated:
 		if Input.is_action_just_pressed("crouch"):
-			var now := Time.get_ticks_msec() / 1000.0
+			var now := Dice.msec() / 1000.0
 			_stay_low = not _stay_low and now - _low_tap < TWICE
 			_low_tap = now
 		if Input.is_action_just_pressed("jump") and _stay_low:
@@ -421,7 +421,7 @@ func _ride() -> void:
 	var b := truck.global_basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 	if jar > 0.0 and not GameState.steady_view:
 		# Thrown forward, and then the head swims until it is over.
-		var t := Time.get_ticks_msec() / 1000.0
+		var t := Dice.msec() / 1000.0
 		var k := minf(1.0, jar / 2.5)
 		b = b * Basis.from_euler(Vector3(sin(t * 3.1) * 0.05 * k - 0.30 * maxf(0.0, k - 0.88) / 0.12, sin(t * 2.3) * 0.03 * k, sin(t * 2.7) * 0.06 * k))
 	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * truck.eyes)

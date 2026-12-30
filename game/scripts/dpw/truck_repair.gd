@@ -404,4 +404,4 @@ func _process(delta: float) -> void:
 	(pool.get_child(0) as CollisionShape3D).disabled = not _puddle.visible or _puddle.global_position.distance_to(pool.global_position) > 1.0
 	for i in FITTINGS:
 		_bubbles[i].visible = soaped.has(i) and k.faults.has("air") and i == bad
-		_bubbles[i].scale = Vector3.ONE * (0.6 + 0.7 * fmod(Time.get_ticks_msec() / 900.0, 1.0))
+		_bubbles[i].scale = Vector3.ONE * (0.6 + 0.7 * fmod(Dice.msec() / 900.0, 1.0))

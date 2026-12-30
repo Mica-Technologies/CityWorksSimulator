@@ -253,7 +253,7 @@ func _near(here: Vector3) -> void:
 	var best := Vector2i.ZERO
 	var least := FAR
 	var found := false
-	var now := Time.get_ticks_msec()
+	var now := Dice.msec()
 	var r := ceili(FAR / SnowField.GRID)
 	var k := SnowField.square(p)
 	for x in range(-r, r + 1):

@@ -166,7 +166,7 @@ func _look() -> void:
 	if lines.size() > 7:
 		lines = lines.slice(0, 6) + ["and %d more" % (lines.size() - 6)]
 	_lcd.text = "\n".join(lines.map(func(t: String) -> String: return t.left(74)))
-	var beat := fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.5 or GameState.reduce_flashing
+	var beat := fmod(Dice.msec() / 1000.0, 1.0) < 0.5 or GameState.reduce_flashing
 	var lit := [sys.ac_power, sys.in_alarm and (beat or sys.acknowledged), not sys.supervisories.is_empty(), not sys.troubles.is_empty(), sys.in_alarm and sys.silenced]
 	for i in _leds.size():
 		var c: Color = {"GREEN": Color(0.25, 0.95, 0.35), "RED": Color(1.0, 0.16, 0.12), "AMBER": Color(1.0, 0.70, 0.12)}[LEDS[i][1]]

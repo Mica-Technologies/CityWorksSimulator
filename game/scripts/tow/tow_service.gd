@@ -28,7 +28,7 @@ var said := Callable()               # a test that listens to what other players
 
 func setup(g: Game) -> void:
 	game = g
-	_rng.randomize()
+	Dice.shake(_rng, "tow service")
 	_nr = _rng.randi() % 1000000 * 1000      # what a player still has from another evening is not taken for one of these
 	g.crashes.towing = busy
 
@@ -386,7 +386,7 @@ func _follow(r: Dictionary, delta: float) -> void:
 		add_child(l)
 		r.lamp = l
 	r.lamp.global_position = at.origin + Vector3(0, 2.7, 0) - b.z * 3.4
-	r.lamp.light_energy = 2.4 if not r.done and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.3 else 0.0
+	r.lamp.light_energy = 2.4 if not r.done and fmod(Dice.msec() / 1000.0, 0.8) < 0.3 else 0.0
 	for i in r.cargo.size():
 		var v: Node3D = r.cargo[i][0]
 		var l: float = r.cargo[i][1]

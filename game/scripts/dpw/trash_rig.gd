@@ -33,7 +33,7 @@ var _posed := []                     # where everything was the last time
 var _mass := MeshInstance3D.new()
 var _rams: Array = []                # cylinders: [barrel, rod, a node, its point, b node, its point, length]
 var _dirt := 0.35
-var _rng := RandomNumberGenerator.new()
+var _rng := Dice.of("trash rig")
 
 
 static func make(kind_: String, packer_: Packer = null, dirt := 0.35) -> TrashRig:

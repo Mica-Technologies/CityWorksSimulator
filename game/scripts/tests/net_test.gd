@@ -17,8 +17,8 @@ func _init(test: Node) -> void:
 
 
 func until(what: Callable, secs := 30.0) -> bool:
-	var end := Time.get_ticks_msec() + int(secs * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var end := Dice.msec() + int(secs * 1000.0)
+	while Dice.msec() < end:
 		if what.call():
 			return true
 		await t.get_tree().process_frame

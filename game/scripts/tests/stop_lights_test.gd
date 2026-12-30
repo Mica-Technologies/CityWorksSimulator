@@ -149,8 +149,8 @@ func _flash(all: StopLights, speed: float, seconds: float) -> void:
 		was.append(all.near[i].post.lit())
 	var frames := 0
 	var clock := signals.clock + signals.since()
-	var wall := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - wall < seconds * 1000.0:
+	var wall := Dice.msec()
+	while Dice.msec() - wall < seconds * 1000.0:
 		await get_tree().process_frame
 		frames += 1
 		for i in n:

@@ -88,8 +88,8 @@ func one(kind: String) -> void:
 	await click("Send")
 	t.ok(x.sent and x.more == "", "%s has who it needs: %s" % [kind, x.more])
 	Engine.time_scale = 60.0
-	var end := Time.get_ticks_msec() + 60000
-	while x in c.calls and Time.get_ticks_msec() < end:
+	var end := Dice.msec() + 60000
+	while x in c.calls and Dice.msec() < end:
 		if x.step > 0 and x.more != "":
 			Engine.time_scale = 1.0
 			await t.frames(20)

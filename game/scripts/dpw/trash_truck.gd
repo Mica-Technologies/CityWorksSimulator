@@ -1177,7 +1177,7 @@ func _process(delta: float) -> void:
 	rig.light("back", 4.0 if backing else 0.0)
 	rig.light("work", 5.0 if dark and packer.pto else 0.0)
 	(get_node("Work") as Node3D).visible = dark and packer.pto
-	var flash := beacon_on and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.18
+	var flash := beacon_on and fmod(Dice.msec() / 1000.0, 0.8) < 0.18
 	_beacon.visible = beacon_on
 	_beacon.light_energy = 7.0 if flash else 0.0
 	rig.light("beacon", 8.0 if flash else 0.0)
@@ -1210,7 +1210,7 @@ func _process(delta: float) -> void:
 	_squat = lerpf(_squat, clampf(packer.res, 0.0, 1.2) if works and packer.cycle != "" else 0.0, minf(1.0, delta * 3.0))
 	if running or _shake > 0.0 or _squat > 0.001:
 		var shiver := _shake + (0.35 * maxf(0.0, _squat - 0.4))
-		rig.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004 * shiver + Vector3(0, (0.0012 * sin(Time.get_ticks_msec() * 0.045) if running else 0.0) - 0.014 * _squat, 0)
+		rig.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004 * shiver + Vector3(0, (0.0012 * sin(Dice.msec() * 0.045) if running else 0.0) - 0.014 * _squat, 0)
 		rig.rotation.x = 0.0045 * _squat * (-1.0 if p.type == "rear" else 1.0)
 	rig.crush.follow()
 	if driver:
@@ -1342,7 +1342,7 @@ func _sit(delta: float) -> void:
 	# The eyes last: they go along when the player is moved.
 	pl.global_position = global_position
 	var b := global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
-	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(seat()) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
+	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(seat()) + global_basis.y * 0.003 * sin(Dice.msec() * 0.05))
 	rig.rim.rotation = Vector3(-0.75, 0, 0)
 	rig.rim.rotate_object_local(Vector3.BACK, smooth.steer * 6.5)
 	var on := absf(pl._yaw) < 1.6

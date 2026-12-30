@@ -39,7 +39,7 @@ class Unit:
 var units: Array[Unit] = []
 var calls: Array[Dictionary] = []   # every call not closed yet, the oldest first
 var number := 0
-var rng := RandomNumberGenerator.new()
+var rng := Dice.of("dispatch board")
 
 
 func clear() -> void:

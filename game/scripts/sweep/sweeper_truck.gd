@@ -665,7 +665,7 @@ func _hum(a: AudioStreamPlayer3D, on: bool, pitch: float, db: float) -> void:
 
 ## The arrow bar, the work lamps and the picture of the camera.
 func _shine(delta: float) -> void:
-	var t := fmod(Time.get_ticks_msec() / 1000.0, 1.6)
+	var t := fmod(Dice.msec() / 1000.0, 1.6)
 	var on := 0
 	match mode:
 		# The arrow grows toward the side to pass on; caution goes to and fro between the ends.

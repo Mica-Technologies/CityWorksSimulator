@@ -26,8 +26,8 @@ func _ready() -> void:
 	GameState.trade = "sanitation"
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
-	var end := Time.get_ticks_msec() + 80000
-	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+	var end := Dice.msec() + 80000
+	while Dice.msec() < end and (game == null or not game.ready_):
 		await get_tree().process_frame
 		for c in main.get_children():
 			if c is Game:
@@ -49,8 +49,8 @@ func _ready() -> void:
 
 
 func _fitted(p: Premises.Place) -> void:
-	var end := Time.get_ticks_msec() + 40000
-	while Time.get_ticks_msec() < end and not (p.ready and game.main.dress.stages.has(p.id)):
+	var end := Dice.msec() + 40000
+	while Dice.msec() < end and not (p.ready and game.main.dress.stages.has(p.id)):
 		await get_tree().process_frame
 	check(game.main.dress.stages.has(p.id), "%s is fitted out" % p.id)
 	for i in 4:

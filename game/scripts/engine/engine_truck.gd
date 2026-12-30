@@ -284,7 +284,7 @@ func _process(delta: float) -> void:
 
 
 func _blink() -> void:
-	var t := Time.get_ticks_msec() / 1000.0
+	var t := Dice.msec() / 1000.0
 	for q: Array in _bar:
 		var on: bool = lights and (GameState.reduce_flashing or fmod(t * 1.8 + q[1] * 0.5, 1.0) < 0.5 and fmod(t * 8.0, 1.0) < 0.6)
 		q[0].emission_energy_multiplier = (3.0 if GameState.reduce_flashing else 8.0) if on else 0.0

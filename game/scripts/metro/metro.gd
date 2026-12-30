@@ -755,8 +755,8 @@ func put(at: Vector3, yaw: float) -> void:
 	main.focus_on(at)
 	_below(at)
 	_near_lifts(at)
-	var t := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t < 15000:
+	var t := Dice.msec()
+	while Dice.msec() - t < 15000:
 		squares.focus = at
 		squares.refresh()
 		if squares.settled(at):

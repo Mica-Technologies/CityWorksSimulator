@@ -70,11 +70,11 @@ func _leg(district: String, seconds: float) -> void:
 	if GameState.args.has("who"):
 		_take_over()
 	log_.begin()
-	var from := Time.get_ticks_msec()
+	var from := Dice.msec()
 	var far := 0.0
 	var off := 0.0
 	var start := _s
-	while Time.get_ticks_msec() - from < seconds * 1000.0 and _s < _cum[-1] - 30.0:
+	while Dice.msec() - from < seconds * 1000.0 and _s < _cum[-1] - 30.0:
 		_steer()
 		off = maxf(off, _off())
 		await tree.physics_frame

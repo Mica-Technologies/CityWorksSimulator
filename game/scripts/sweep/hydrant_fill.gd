@@ -218,7 +218,7 @@ func _mine(delta: float) -> void:
 		_who.stand(delta)
 		if on() and not info().mate and step() in ["fitting", "closing"] or on() and step() == "filling" and info().flow < 1.0:
 			_who._to(Human.ARM_R, 0.95, 0.0, 0.15)
-			_who._to(Human.FORE_R, 0.35 + 0.25 * sin(Time.get_ticks_msec() * 0.004))
+			_who._to(Human.FORE_R, 0.35 + 0.25 * sin(Dice.msec() * 0.004))
 	if not on():
 		if _left != Vector3.INF:
 			_drive_off(delta)

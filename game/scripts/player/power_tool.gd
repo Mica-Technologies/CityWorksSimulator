@@ -201,7 +201,7 @@ func _wrench(u: Usable, q: Dictionary, k: float, go: bool, delta: float) -> void
 		_noise.play()
 		_shots += 1
 	var hits := go and _noise.playing
-	_body.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(0, 1)) * 0.0022 if hits else Vector3.ZERO
+	_body.position = Vector3(Dice.heard.randf_range(-1, 1), Dice.heard.randf_range(-1, 1), Dice.heard.randf_range(0, 1)) * 0.0022 if hits else Vector3.ZERO
 
 
 ## The wrench on a nut that looks along `way`, its grip toward `eye`.
@@ -319,7 +319,7 @@ func follow(d: Array, body: Human, delta: float) -> void:
 		fasten(chest + out, way, body.global_position + Vector3(0, 1.4, 0), delta)
 		if d[3] and not _noise.playing and _t > 0.35:
 			_t = 0.0
-			_noise.stream = RoadSounds.shot("impact%d" % (randi() % 3))
+			_noise.stream = RoadSounds.shot("impact%d" % (Dice.heard.randi() % 3))
 			_noise.play()
 	visible = body.visible
 	run(d[3], delta)

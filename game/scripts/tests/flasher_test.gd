@@ -93,8 +93,8 @@ func _flash(all: Beacons, speed: float, seconds: float) -> void:
 	var half := {}
 	var frames := 0
 	var clock := signals.clock + signals.since()
-	var wall := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - wall < seconds * 1000.0:
+	var wall := Dice.msec()
+	while Dice.msec() - wall < seconds * 1000.0:
 		await get_tree().process_frame
 		frames += 1
 		for v: BeaconView in all.views.values():
@@ -108,7 +108,7 @@ func _flash(all: Beacons, speed: float, seconds: float) -> void:
 				lit[k] = lit.get(k, 0) + int(now)
 				half[v.b.n] = half.get(v.b.n, 0) + int(v._glow[i] > 0.0 and v._glow[i] < 1.0)
 	var passed := signals.clock + signals.since() - clock
-	var real := (Time.get_ticks_msec() - wall) / 1000.0
+	var real := (Dice.msec() - wall) / 1000.0
 	Engine.time_scale = 1.0
 	check(absf(passed - real * speed) < 0.12 * real * speed + 0.3, "at %d times the speed the clock went on %.1f s in %.1f" % [speed, passed, real])
 	check(half.get(1, 0) == 0, "far away a lamp is lit or dark, and never in between")
@@ -148,8 +148,8 @@ func _dark(all: Beacons) -> void:
 		await get_tree().process_frame            # a bulb takes a moment
 	var most := 0.0
 	var other := 0.0
-	var from := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - from < 2600:
+	var from := Dice.msec()
+	while Dice.msec() - from < 2600:
 		await get_tree().process_frame
 		for i in 4:
 			most = maxf(most, all.views[Beacon.FIRST]._glow[i])
@@ -158,9 +158,9 @@ func _dark(all: Beacons) -> void:
 	check(other > 0.9, "and the next one, which has power, goes on flashing")
 	GameState.outages = []
 	all.refresh()
-	from = Time.get_ticks_msec()
+	from = Dice.msec()
 	most = 0.0
-	while Time.get_ticks_msec() - from < 1600:
+	while Dice.msec() - from < 1600:
 		await get_tree().process_frame
 		most = maxf(most, all.views[Beacon.FIRST]._glow[0])
 	check(most > 0.9, "with the power back it flashes again")

@@ -46,8 +46,8 @@ func _pic(name_: String) -> void:
 
 
 func _until(done: Callable, seconds: float) -> bool:
-	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var end := Dice.msec() + int(seconds * 1000.0)
+	while Dice.msec() < end:
 		if done.call():
 			return true
 		await t.frames(1)

@@ -33,7 +33,7 @@ var _rng := RandomNumberGenerator.new()
 func setup(g: Game, s: CurbStreet) -> void:
 	game = g
 	street = s
-	_rng.randomize()
+	Dice.shake(_rng, "curb warden")
 
 
 func leads() -> bool:
@@ -320,9 +320,9 @@ func _lead(beat: Dictionary, t: float) -> void:
 var _looked := 0
 
 func _every_second() -> bool:
-	if Time.get_ticks_msec() - _looked < 1000:
+	if Dice.msec() - _looked < 1000:
 		return false
-	_looked = Time.get_ticks_msec()
+	_looked = Dice.msec()
 	return true
 
 

@@ -520,7 +520,7 @@ func _process(delta: float) -> void:
 	_glow("left", 4.5 if on and _turning == 1 else 0.0)
 	_glow("right", 4.5 if on and _turning == 2 else 0.0)
 	var busy := live and not stowed()
-	var flash := busy and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.18
+	var flash := busy and fmod(Dice.msec() / 1000.0, 0.8) < 0.18
 	_beacon.visible = busy
 	_beacon.light_energy = 7.0 if flash else 0.0
 	_glow("beacon", 8.0 if flash else 0.0)

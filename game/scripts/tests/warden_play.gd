@@ -22,7 +22,7 @@ func call_() -> void:
 	var rules := game.enforcement.rules
 	var came := 0
 	var tried := 0
-	var deal := CurbDeal.make(game.main.world, RandomNumberGenerator.new())
+	var deal := CurbDeal.make(game.main.world, Dice.of("curb deal"))
 	var l: Array = deal.places("meters", 600.0)
 	# A city with few meters has streets with a time limit.
 	l.append_array(deal.places("limit", 600.0).filter(func(k: Vector2i) -> bool: return k not in l))
@@ -117,8 +117,8 @@ func _follow(k: Vector2i, n: int) -> void:
 
 
 func _until(f: Callable, seconds: float) -> bool:
-	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var end := Dice.msec() + int(seconds * 1000.0)
+	while Dice.msec() < end:
 		if f.call():
 			return true
 		await t.frames(1)

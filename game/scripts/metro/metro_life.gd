@@ -12,7 +12,7 @@ var people: Array[Dictionary] = []  # {who, state, way: places to go, side}
 var riders: Array[Dictionary] = []  # {who, cars, c, x, z}
 var _gates: Array = []              # [node of the two leaves, open]
 var _t := 0.0
-var _rng := RandomNumberGenerator.new()
+var _rng := Dice.of("metro life")
 
 
 func _process(delta: float) -> void:

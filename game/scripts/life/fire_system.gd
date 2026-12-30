@@ -284,7 +284,7 @@ func flash_on() -> bool:
 		return false
 	if _flash_frame != Engine.get_process_frames():
 		_flash_frame = Engine.get_process_frames()
-		var t := float(Time.get_ticks_msec() - alarm_started_ms) / 1000.0
+		var t := float(Dice.msec() - alarm_started_ms) / 1000.0
 		var beat := int(t / FLASH_PERIOD)
 		_flash = beat != _flash_beat or fmod(t, FLASH_PERIOD) < FLASH_LENGTH
 		_flash_beat = beat
@@ -294,7 +294,7 @@ func flash_on() -> bool:
 func flash_slow() -> bool:
 	if not in_alarm:
 		return false
-	var t := float(Time.get_ticks_msec() - alarm_started_ms) / 1000.0
+	var t := float(Dice.msec() - alarm_started_ms) / 1000.0
 	return fmod(t, 1.0) < 0.5
 
 
@@ -328,7 +328,7 @@ func initiate(device: Node, description: String) -> void:
 
 func _start_alarm() -> void:
 	if not in_alarm:
-		alarm_started_ms = Time.get_ticks_msec()
+		alarm_started_ms = Dice.msec()
 	in_alarm = true
 	acknowledged = false
 	silenced = false
@@ -348,7 +348,7 @@ func start_storm() -> void:
 	in_alarm = true
 	alarm_zones["*"] = true
 	silenced = false
-	alarm_started_ms = Time.get_ticks_msec()
+	alarm_started_ms = Dice.msec()
 	log_event("MASS NOTIFICATION  Severe weather message")
 	_apply()
 
@@ -369,7 +369,7 @@ func acknowledge() -> void:
 func silence() -> String:
 	if not in_alarm or silenced:
 		return ""
-	var since := float(Time.get_ticks_msec() - alarm_started_ms) / 1000.0
+	var since := float(Dice.msec() - alarm_started_ms) / 1000.0
 	var inhibit := float(program.silence_inhibit)
 	if since < inhibit and not storm:
 		return "Silence inhibited: wait %d more second(s)." % ceili(inhibit - since)
@@ -465,7 +465,7 @@ func screen_lines() -> Array:
 		out.append_array([system_name.to_upper().left(20), "", "%d POINTS ON LINE" % device_count()])
 	else:
 		# One at a time, turning over every three seconds.
-		var i := int(Time.get_ticks_msec() / 3000) % list.size()
+		var i := int(Dice.msec() / 3000) % list.size()
 		var words := (list[i] as String).to_upper().split(" ", false)
 		var line := ""
 		for w in words:

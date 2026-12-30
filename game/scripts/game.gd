@@ -317,8 +317,8 @@ func settle(at: Vector3) -> void:
 	main.focus_on(at)
 	main.world.refresh()
 	Boot.breathe(true)
-	var t := Time.get_ticks_msec()
-	while not main.world.settled(1) and Time.get_ticks_msec() - t < 20000:
+	var t := Dice.msec()
+	while not main.world.settled(1) and Dice.msec() - t < 20000:
 		await get_tree().process_frame
 	Boot.mark("squares")
 	await get_tree().physics_frame
@@ -745,8 +745,8 @@ func _in_use(p: Premises.Place) -> bool:
 
 func visit(p: Premises.Place, driven: bool) -> void:
 	await _travel(p.d.address, p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), driven, func() -> Array:
-		var t := Time.get_ticks_msec()
-		while not main.premises.settled() and Time.get_ticks_msec() - t < 30000:
+		var t := Dice.msec()
+		while not main.premises.settled() and Dice.msec() - t < 30000:
 			await get_tree().process_frame
 		return _lot(p))
 	var to := p.door() - player.global_position

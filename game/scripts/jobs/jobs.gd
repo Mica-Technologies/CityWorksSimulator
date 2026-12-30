@@ -142,7 +142,7 @@ var _t := 0.0
 
 func setup(s: Signals) -> void:
 	signals = s
-	_rng.randomize()
+	Dice.shake(_rng, "jobs")
 	GameState.deed.connect(_deed)
 
 

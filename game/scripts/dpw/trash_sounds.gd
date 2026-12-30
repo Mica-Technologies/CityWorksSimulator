@@ -196,7 +196,7 @@ static var _warming := -1
 static func warm() -> void:
 	if _warming >= 0:
 		return
-	_warming = WorkerThreadPool.add_task(func() -> void:
+	_warming = Dice.task(func() -> void:
 		for how: String in ["bag", "card", "glass", "wood", "metal", "soft", "tin", "wet"]:
 			for i in 3:
 				smash(how, i)

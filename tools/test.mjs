@@ -3,6 +3,10 @@
 //     --only=fuel,metro    only the parts whose names begin so
 //     --shard=2/6          one share of six, for a computer that has five others to help it
 //     --list               says what would run, and runs nothing
+//     --dice=new           other dice than usual, as every night: a part that fails says how to have the same ones again
+//     --dice=1234          these dice. Without it a part has its own, always the same
+//     --part=tow           this part only, and not others that begin so
+//     --repeat=4           each part so many times, every other time on a slow computer, and says which of them went alike
 //     --map=mesaquieta     what is run on that map, which has to be in game/maps. Without it, all the rest: those use the first map
 //   node tools/test.mjs --report=<folder>   one table of what the shares left there; fails if a part failed or is missing
 //   node tools/test.mjs --learn=<folder>    keeps their times in tools/test-times.json, which is what makes the shares even
@@ -10,12 +14,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { findGodot } from './godot.mjs';
 const root = path.resolve(import.meta.dirname, '..'), logs = path.join(root, 'export', 'test-logs'), TIMES = path.join(root, 'tools', 'test-times.json');
 const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
 const [asked, width] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-for (const k in flags) if (!['only', 'shard', 'list', 'report', 'learn', 'map'].includes(k)) { console.error(`No such option: --${k}`); process.exit(1); }
+for (const k in flags) if (!['only', 'shard', 'list', 'report', 'learn', 'map', 'dice', 'part', 'repeat'].includes(k)) { console.error(`No such option: --${k}`); process.exit(1); }
 const wide = Number(width) || Math.max(1, Math.floor(os.availableParallelism() / 2));
 const [share, shares] = 'shard' in flags ? flags.shard.split('/').map(Number) : [1, 1];
 if (!(share >= 1 && share <= shares)) { console.error('--shard is one of so many: --shard=2/6'); process.exit(1); }
@@ -23,17 +28,35 @@ const onGitHub = !!process.env.GITHUB_ACTIONS;
 // Godot goes on after a script error and still leaves with 0, so what it says counts too.
 const WRONG = /SCRIPT ERROR|Parse Error|Compile Error|SHADER ERROR|^FAIL/m;
 const TOO_LONG = 'Stopped: it took too long.';
+// Every part has dice of its own, and they fall alike each time: see scripts/core/dice.gd.
+if (flags.dice !== undefined && flags.dice !== 'new' && !/^\d+$/.test(flags.dice)) { console.error('--dice is a number, or new'); process.exit(1); }
+const dice = (name) => {
+	if (flags.dice) return flags.dice === 'new' ? crypto.randomInt(1, 1e9) : Number(flags.dice);
+	let n = 0;
+	for (const c of name) n = (n * 31 + c.charCodeAt(0)) % 999999937;
+	return n + 1;
+};
+const again = (name, n) => `The same again: node tools/test.mjs${flags.map ? ` --map=${flags.map}` : ''} --part=${name} --dice=${n}`;
+// How long a step is must not depend on the computer either, but where two games talk to each other they need the real time.
+const LIVE = /^(together|district-together|discord)/;
+const thrown = (name, args, n) => {
+	const all = [...args], i = all.indexOf('--');
+	if (i < 0) return all;
+	all.splice(i + 1, 0, `--dice=${n}`);
+	return all.includes('--fixed-fps') || LIVE.test(name) ? all : ['--fixed-fps', '60', ...all];
+};
 const done = [];         // what ran: its name, whether it passed, its seconds, and the lines that say what went wrong
 // A part is run once. One that fails now and then has a fault, in the game or in the test, and trying again would hide it.
-const run = (name, args, { minutes = 12, program = godot, before = ['--headless', '--path', path.join(root, 'game')] } = {}) => new Promise((end) => {
-	const t = Date.now(), p = spawn(program, [...before, ...args]);
+const run = (name, args, { minutes = 12, program = godot, before = ['--headless', '--path', path.join(root, 'game')], slow = null, as = name } = {}) => new Promise((end) => {
+	const own = program === godot, n = own ? dice(name) : 0, all = [...before, ...(own ? thrown(name, args, n) : args)];
+	const t = Date.now(), p = slow ? spawn(slow[0], [...slow.slice(1), program, ...all]) : spawn(program, all);
 	let text = '';
 	const stop = setTimeout(() => { text += `\n${TOO_LONG}\n`; p.kill('SIGKILL'); }, minutes * 60000);
 	for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => { text += d; });
 	p.on('error', (e) => { text += e; });
 	p.on('close', (code, signal) => {
 		clearTimeout(stop);
-		fs.writeFileSync(path.join(logs, name + '.log'), text);
+		fs.writeFileSync(path.join(logs, as + '.log'), text);
 		const ok = code === 0 && !WRONG.test(text), seconds = Math.round((Date.now() - t) / 1000);
 		const lines = text.split('\n').filter((l) => l.trim() && !/leaked|at exit/.test(l));
 		let why = [];
@@ -42,14 +65,16 @@ const run = (name, args, { minutes = 12, program = godot, before = ['--headless'
 			// Killed from outside is most often a computer that ran out of memory. The part's own last words come with it.
 			if (signal && !why.includes(TOO_LONG)) why.push(`Stopped by ${signal}: the computer may have run out of memory.`);
 			if (!why.length) why = [`Left with ${code}.`, ...lines.slice(-6)];
+			if (own && all.includes(`--dice=${n}`)) why.push(again(name, n));
 		}
-		console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}  (${seconds} s)`);
+		console.log(`${ok ? 'ok  ' : 'FAIL'}  ${as}  (${seconds} s)`);
 		if (!ok) {
 			console.log(lines.slice(-40).map((l) => '      ' + l).join('\n'));
+			if (own) console.log('      ' + why.at(-1));
 			if (onGitHub) console.log(`::error title=${name}::${why.join('\n').replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A')}`);
 		}
-		done.push({ name, ok, seconds, why });
-		end(ok);
+		done.push({ name: as, ok, seconds, why });
+		end(ok, text);
 	});
 });
 // What a test or a trade lists in its own script is read from there, so that a new kind of job is tested without a word here.
@@ -292,9 +317,10 @@ if ('map' in flags) {
 } else if ('report' in flags || 'learn' in flags) jobs.push(...away);
 
 const times = fs.existsSync(TIMES) ? JSON.parse(fs.readFileSync(TIMES, 'utf8')) : {};
-const wanted = flags.only ? flags.only.split(',').filter(Boolean) : null;
+const wanted = flags.only ? flags.only.split(',').filter(Boolean) : flags.part ? flags.part.split(',') : null;
+if (flags.part) for (const w of wanted) if (!jobs.some(([n]) => n === w)) { console.error(`There is no part "${w}". --list names them all.`); process.exit(1); }
 if (wanted) for (const w of wanted) if (!jobs.some(([n]) => n.startsWith(w))) { console.error(`No part begins with "${w}". --list names them all.`); process.exit(1); }
-const every = jobs.filter(([n]) => !wanted || wanted.some((w) => n.startsWith(w)));
+const every = jobs.filter(([n]) => !wanted || (flags.part ? wanted.includes(n) : wanted.some((w) => n.startsWith(w))));
 // The longest first, each to the share with the least to do so far: every computer works this out alike, and the
 // shares end together. One that nobody has timed counts as a minute.
 const lots = Array.from({ length: shares }, () => ({ jobs: [], seconds: 0 })), long = ([n]) => times[n] ?? 60;
@@ -378,5 +404,25 @@ if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root,
 if (todo.some(([n]) => n.startsWith('district-'))) await run('map-district', [path.join(root, 'tools/world/build.mjs'), 'southwest_test', `--out=${path.join(DISTRICT, 'southwest_test')}`], { program: process.execPath, before: [] })
 	&& await run('map-ground-district', [path.join(root, 'tools/world/ground_check.mjs'), path.join(DISTRICT, 'southwest_test')], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'dry')) await run('map-testdry', [path.join(root, 'tools/world/build.mjs'), 'testdry', `--out=${path.join(DRY, 'testdry')}`], { program: process.execPath, before: [] });
+if ('repeat' in flags) {
+	// Nothing here says whether a part is right: only whether it does the same thing every time. What it says is compared without the
+	// times it took, and so is where all its dice ended, which nobody sees and which shows a difference long before anything fails.
+	const times = Math.max(2, Number(flags.repeat) || 4), seen = {}, runs = todo.flatMap((j) => Array.from({ length: times }, (_, i) => [j, i]));
+	const slow = { darwin: ['taskpolicy', '-b'], linux: ['taskset', '-c', '0'] }[process.platform] ?? null;
+	// A line that tells milliseconds or how fast it went has numbers of the computer's in it, and nothing but those is left out.
+	const plain = (text) => text.split('\n').filter((l) => l.trim() && !/leaked|at exit|^DICE|^WARNING|^\s+at: |^Godot Engine/.test(l)).map((l) => (/\d ?(ms|us|µs|microseconds|milliseconds|KB a second)\b/.test(l) ? l.replace(/[\d.]+/g, '#') : l.replace(/fps \d+/, 'fps #'))).join('\n');
+	await Promise.all(Array.from({ length: wide }, async () => {
+		while (runs.length) {
+			const [[name, args, how], i] = runs.shift(), as = `${name}.${i + 1}`;
+			const ok = await run(name, args, { minutes: 40, ...how, as, slow: i % 2 ? slow : null });
+			const text = fs.readFileSync(path.join(logs, as + '.log'), 'utf8');
+			(seen[name] ??= []).push({ i, ok, said: crypto.hash('sha1', plain(text)).slice(0, 8), dice: text.match(/^DICE end: (.*)$/m)?.[1] ?? 'none' });
+			if (seen[name].length < times) continue;
+			const all = seen[name].sort((a, b) => a.i - b.i), one = (k) => all.every((r) => r[k] === all[0][k]);
+			console.log(`${one('said') && one('dice') && one('ok') ? 'SAME' : one('ok') && one('said') ? 'WORDS' : one('ok') ? 'OTHER' : 'DIFFERS'}  ${name}  ${all.map((r) => `${r.ok ? 'ok' : 'FAIL'} ${r.said} ${r.dice}`).join(' | ')}`);
+		}
+	}));
+	process.exit(0);
+}
 await Promise.all(Array.from({ length: wide }, async () => { while (todo.length) await run(...todo.shift()); }));
 finish();

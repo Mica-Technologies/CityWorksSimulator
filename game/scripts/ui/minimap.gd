@@ -172,7 +172,7 @@ func tick(seconds: float) -> void:
 			_seek(me, there)
 	if _middle.distance_to(me) > MOVED and not _drawing:
 		_drawing = true
-		_tasks.append(WorkerThreadPool.add_task(_make_streets.bind(game.main.world.net, me)))
+		_tasks.append(Dice.task(_make_streets.bind(game.main.world.net, me)))
 	var text := "Finding the way..." if _busy else "%s, %s away" % [goal.name, Hud.distance(straight)]
 	if way:
 		text = say()
@@ -237,7 +237,7 @@ func _seek(me: Vector2, there: Vector2) -> void:
 	# A bus that isn't on its way yet: the corners it can't get round and the closed street count from the start.
 	var long: bool = game.trade == "bus" and game.player.truck != null and game.bus.net != null
 	var shut := {TransitNet.key(game.bus.active.shut): true} if long and game.bus.active.has("shut") else {}
-	_tasks.append(WorkerThreadPool.add_task(_search.bind(game.main.world.net, me, Vector2(f.x, f.z), there, _asked, game.bus.net if long else null, shut)))
+	_tasks.append(Dice.task(_search.bind(game.main.world.net, me, Vector2(f.x, f.z), there, _asked, game.bus.net if long else null, shut)))
 
 
 ## On another thread.

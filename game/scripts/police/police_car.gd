@@ -310,7 +310,7 @@ func _process(delta: float) -> void:
 	var dark := GameState.night > 0.1
 	for l in _heads:
 		l.visible = dark and driver != null
-	var t := Time.get_ticks_msec() / 1000.0
+	var t := Dice.msec() / 1000.0
 	for q: Array in _bar:
 		var on: bool = lights != "off" and (GameState.reduce_flashing or fmod(t * 1.7 + q[2] * 0.5, 1.0) < 0.5 and fmod(t * 9.0, 1.0) < 0.6)
 		q[0].emission_energy_multiplier = 9.0 if on else 0.05

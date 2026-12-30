@@ -21,8 +21,8 @@ func _ready() -> void:
 	GameState.trade = trade
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
-	var end := Time.get_ticks_msec() + 80000
-	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+	var end := Dice.msec() + 80000
+	while Dice.msec() < end and (game == null or not game.ready_):
 		await get_tree().process_frame
 		for c in main.get_children():
 			if c is Game:

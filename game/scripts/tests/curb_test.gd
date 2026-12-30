@@ -131,7 +131,7 @@ func _blocks(world: World) -> void:
 				pairs += int(l.size() > 1)
 				check(l[0] == int(n) and l.size() < 4 and l.all(func(i: int) -> bool: return int(n) in rules.beside(k, i)), "posts beside each other: %s" % [l])
 	check(pairs > 0, "%d posts have another beside them" % pairs)
-	var dice := RandomNumberGenerator.new()
+	var dice := Dice.of("test")
 	var worst := 0
 	var fair := {}
 	for kind: String in TIMES:

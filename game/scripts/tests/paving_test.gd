@@ -31,11 +31,11 @@ func _job(kind: String) -> void:
 	w.helper.turn(true)
 	g.truck.set_cones(false)
 	var c: PavingCoach = w.helper
-	var end := Time.get_ticks_msec() + 200000
+	var end := Dice.msec() + 200000
 	var last := ""
 	var same := 0
 	_n = 0
-	while Time.get_ticks_msec() < end:
+	while Dice.msec() < end:
 		await t.frames(3)
 		c.refresh()
 		if c.step.is_empty():
@@ -69,8 +69,8 @@ func _job(kind: String) -> void:
 func _hold(action: String, until: Callable, limit := 60.0) -> void:
 	Input.action_press(action)
 	Engine.time_scale = 3.0
-	var stop := Time.get_ticks_msec() + int(limit * 1000.0)
-	while Time.get_ticks_msec() < stop and not until.call():
+	var stop := Dice.msec() + int(limit * 1000.0)
+	while Dice.msec() < stop and not until.call():
 		await t.get_tree().process_frame
 	Input.action_release(action)
 	Engine.time_scale = 1.0
@@ -105,10 +105,10 @@ func _do(c: PavingCoach, kind: String) -> void:
 			g.player.perch.lower.call()
 			return
 		"go":
-			var began := Time.get_ticks_msec()
+			var began := Dice.msec()
 			var shot := [false]
 			await _hold("forward", func() -> bool:
-				if not shot[0] and Time.get_ticks_msec() - began > 4000 and GameState.args.has("pics"):
+				if not shot[0] and Dice.msec() - began > 4000 and GameState.args.has("pics"):
 					shot[0] = true
 					_look(kind, r)
 				return w.done(r.kind))

@@ -41,7 +41,7 @@ static func fit(p: Premises.Place, t: Traffic) -> FuelGuests:
 	g.place = p
 	g.traffic = t
 	g._node = -1000 - absi(hash(p.id)) % 100000
-	g._rng.randomize()
+	Dice.shake(g._rng, "guests " + p.id)
 	p.root.add_child(g)
 	return g
 

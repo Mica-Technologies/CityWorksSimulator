@@ -124,15 +124,15 @@ func air() -> void:
 		await t.frames(20)
 	t.ok(ok, "two cars meet")
 	Engine.time_scale = 4.0
-	var end := Time.get_ticks_msec() + 22000
-	while Time.get_ticks_msec() < end and not heard.any(func(h: Array) -> bool: return h[0] == "Police" and h[1].begins_with("Unit") and "scene" in h[2].to_lower()):
+	var end := Dice.msec() + 22000
+	while Dice.msec() < end and not heard.any(func(h: Array) -> bool: return h[0] == "Police" and h[1].begins_with("Unit") and "scene" in h[2].to_lower()):
 		await t.get_tree().process_frame
 	await t.pic("air_caption")
 	t.ok(heard.any(func(h: Array) -> bool: return h[0] == "Police"), "the police hear of the crash")
 	t.ok(heard.any(func(h: Array) -> bool: return h[1].begins_with("Unit")), "and a unit answers")
 	t.ok(game.storms.start(game.player.global_position), "a storm")
-	end = Time.get_ticks_msec() + 14000
-	while Time.get_ticks_msec() < end:
+	end = Dice.msec() + 14000
+	while Dice.msec() < end:
 		await t.get_tree().process_frame
 	t.ok(heard.any(func(h: Array) -> bool: return h[0] == "City works" and h[1].begins_with("Line")), "a line crew goes to the feeder")
 	Engine.time_scale = 1.0
@@ -174,8 +174,8 @@ func console() -> void:
 		if kind == "wires":
 			await t.pic("disp_sent")
 		Engine.time_scale = 60.0
-		var end := Time.get_ticks_msec() + 30000
-		while call_ in c.calls and Time.get_ticks_msec() < end:
+		var end := Dice.msec() + 30000
+		while call_ in c.calls and Dice.msec() < end:
 			if call_.step > 0 and call_.more != "":
 				# An alarm with no fire goes on to the life safety people.
 				c.send(call_, kind, c.units.filter(func(u: DispatchTrade.Unit) -> bool: return call_.need.has(u.kind) and u.ready()).slice(0, 1))

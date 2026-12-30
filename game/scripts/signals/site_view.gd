@@ -159,7 +159,7 @@ func complete() -> void:
 
 ## Between two pieces of a pole: a big mast arm takes far more than one frame can spare.
 func _breath() -> void:
-	if not _hurry and Time.get_ticks_usec() - _from > PIECE:
+	if not _hurry and Dice.spent(_from, PIECE):
 		_waits = true
 		await _go_on
 
@@ -188,7 +188,7 @@ func _drawn(plan: Array[Callable]) -> ArrayMesh:
 	if _hurry:
 		_draw_all(plan, out)
 	else:
-		_task = WorkerThreadPool.add_task(First.of("signal", _draw_all.bind(plan, out)))
+		_task = Dice.task(First.of("signal", _draw_all.bind(plan, out)))
 		_waits = true
 		await _go_on
 	return Hardware.mesh_of(out)
@@ -789,7 +789,7 @@ func _spans() -> void:
 			if _hurry:
 				_draw_span(parts, out, lit)
 			else:
-				_task = WorkerThreadPool.add_task(First.of("signal", _draw_span.bind(parts, out, lit)))
+				_task = Dice.task(First.of("signal", _draw_span.bind(parts, out, lit)))
 				_waits = true
 				await _go_on
 			_kept[part][1] = Hardware.mesh_of(out)

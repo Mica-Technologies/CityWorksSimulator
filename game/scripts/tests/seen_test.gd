@@ -74,8 +74,8 @@ func _physics_process(delta: float) -> void:
 func _go() -> void:
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	var end := Time.get_ticks_msec() + 180000
-	while not (is_instance_valid(Party.game) and Party.game.ready_) and Time.get_ticks_msec() < end:
+	var end := Dice.msec() + 180000
+	while not (is_instance_valid(Party.game) and Party.game.ready_) and Dice.msec() < end:
 		await get_tree().physics_frame
 	g = Party.game
 	GameState.trade = "signal"

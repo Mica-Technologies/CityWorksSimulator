@@ -630,7 +630,7 @@ func _ground(p: Vector3) -> float:
 
 
 func _stop(text: String) -> void:
-	var now := Time.get_ticks_msec()
+	var now := Dice.msec()
 	if now - int(_said.get(text, -9999)) > 4000:
 		_said[text] = now
 		held_up.emit(text)
@@ -983,7 +983,7 @@ func _process(delta: float) -> void:
 	_glow("work", 6.0 if work else 0.0)
 	for l in _spots:
 		l.visible = work
-	var t := Time.get_ticks_msec() / 1000.0
+	var t := Dice.msec() / 1000.0
 	for i in 2:
 		var on := lights and (fmod(t + i * 0.4, 0.8) < 0.34 if GameState.reduce_flashing else fmod(t + i * 0.4, 0.8) < 0.30 and fmod(t * 8.0, 1.0) < 0.6)
 		_glow("bar%d" % i, 8.0 if on else 0.0)
@@ -1011,7 +1011,7 @@ func _sit() -> void:
 	# The eyes last: they go along when the player is moved.
 	pl.global_position = global_position
 	var b := global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
-	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(TrashModels.places(P).eye) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
+	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(TrashModels.places(P).eye) + global_basis.y * 0.003 * sin(Dice.msec() * 0.05))
 	pl.target = null
 	_rim.rotation = Vector3(-0.75, 0, 0)
 	_rim.rotate_object_local(Vector3.BACK, smooth.steer * 6.5)

@@ -68,4 +68,4 @@ func _process(delta: float) -> void:
 	else:
 		# Beckoning, forearm over and over.
 		who._to(Human.ARM_R, 1.05, 0.0, 0.5, k)
-		who._to(Human.FORE_R, 1.2 + 0.8 * sin(Time.get_ticks_msec() * 0.006), 0.0, 0.0, k)
+		who._to(Human.FORE_R, 1.2 + 0.8 * sin(Dice.msec() * 0.006), 0.0, 0.0, k)

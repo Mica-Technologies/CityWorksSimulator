@@ -99,6 +99,11 @@ func _ready() -> void:
 
 
 func now() -> float:
+	return Dice.msec() / 1000.0
+
+
+## Goodbyes are waited for with the game standing still, so they go by the wall.
+func _real() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
@@ -239,22 +244,22 @@ func _part(m := multiplayer) -> void:
 		var q := p.get_peer(id)
 		if q and q.get_state() == ENetPacketPeer.STATE_CONNECTED:
 			q.peer_disconnect_later()
-	_going.append([p, now() + 3.0])
+	_going.append([p, _real() + 3.0])
 
 
 ## Goes on with the goodbyes, for so many seconds at most before it returns: none of them, while the game runs.
 func _see_off(wait := 0.0) -> void:
-	var end := now() + wait
+	var end := _real() + wait
 	while not _going.is_empty():
 		for q: Array in _going.duplicate():
 			var p: ENetMultiplayerPeer = q[0]
 			p.poll()
 			while p.get_available_packet_count() > 0:
 				p.get_packet()
-			if p.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED or now() > q[1] or p.host.get_peers().all(func(x: ENetPacketPeer) -> bool: return x.get_state() == ENetPacketPeer.STATE_DISCONNECTED):
+			if p.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED or _real() > q[1] or p.host.get_peers().all(func(x: ENetPacketPeer) -> bool: return x.get_state() == ENetPacketPeer.STATE_DISCONNECTED):
 				p.close()
 				_going.erase(q)
-		if now() >= end:
+		if _real() >= end:
 			break
 		OS.delay_msec(5)
 	if wait > 0.0:

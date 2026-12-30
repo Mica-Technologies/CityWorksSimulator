@@ -23,7 +23,7 @@ var list: Array[Stroller] = []
 var _lines: Array[PackedVector3Array] = []
 var _wide: Array[float] = []
 var _t := 0.0
-var _rng := RandomNumberGenerator.new()
+var _rng := Dice.of("strollers")
 
 
 func setup(w: World) -> void:

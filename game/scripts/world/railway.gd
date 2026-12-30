@@ -29,7 +29,7 @@ static var _meshes := {}
 func setup(net: Dictionary, t: Traffic, s: Signals) -> void:
 	traffic = t
 	signals = s
-	_rng.randomize()
+	Dice.shake(_rng, "railway")
 	for q: Dictionary in net.get("spurs", []):
 		_spur(q)
 	if not net.get("rail"):
@@ -295,7 +295,7 @@ func _crossing(x: Dictionary, delta: float) -> void:
 	x.closed = x.on or x.up < 0.98
 	for a: Array in x.arms:
 		a[0].rotation.z = -deg_to_rad(87.0) * smoothstep(0.0, 1.0, x.up)
-	var beat := fmod(Time.get_ticks_msec() / 1000.0, 1.2) < 0.6
+	var beat := fmod(Dice.msec() / 1000.0, 1.2) < 0.6
 	for q: Array in [[x.a, x.closed and beat], [x.b, x.closed and not beat], [x.steady, x.closed]]:
 		# As bright as a signal, and no whiter: lens.gdshader says why.
 		q[0].emission_energy_multiplier = lerpf(1.0, 0.55, GameState.night) if q[1] else 0.0

@@ -60,7 +60,7 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(map_id: String, how_things_are := Callable()) -> bool:
 	facts = how_things_are
-	_rng.randomize()
+	Dice.shake(_rng, "dispatcher")
 	talk.rng = _rng
 	for c: String in ALL:
 		_queue[c] = [] as Array[Exchange]

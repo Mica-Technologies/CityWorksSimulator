@@ -47,6 +47,7 @@ var _held_back := 0
 
 
 func _init() -> void:
+	Dice.begin()
 	var said := Array(OS.get_cmdline_user_args())
 	marks = said.has("--marks")
 	var bare := DisplayServer.get_name() == "headless"
@@ -173,6 +174,7 @@ func _stand() -> void:
 
 ## The engine waits for its threads when the game ends.
 func _exit_tree() -> void:
+	Dice.end()
 	for i in _held_back:
 		_gate.post()
 	_held_back = 0
@@ -346,6 +348,7 @@ func draw() -> void:
 
 
 func _process(_delta: float) -> void:
+	Dice.tick()
 	if on:
 		_shaders()
 		_drawn = Time.get_ticks_msec()
@@ -365,7 +368,7 @@ func over() -> void:
 		_forget()
 	picture = null
 	_rest = null
-	set_process(false)
+	set_process(Dice.fixed)
 	if marks:
 		print("WAIT longest without a picture %d ms, during: %s" % [longest, during])
 

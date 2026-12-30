@@ -29,7 +29,7 @@ static var _soft: Texture2D
 
 
 func _ready() -> void:
-	_rng.randomize()
+	Dice.shake(_rng, "crashes")
 	# Made now, while the map loads: each takes long enough to be seen as a hitch.
 	Sounds.siren()
 	for k: String in ["crash", "skid", "fall", "zap"]:
@@ -760,7 +760,7 @@ func _beacons(e: Dictionary) -> void:
 		e.car = n
 	e.car.visible = true
 	e.car.global_transform = traffic.shown_at(c)
-	var t: float = Time.get_ticks_msec() / 1000.0
+	var t: float = Dice.msec() / 1000.0
 	for i in 2:
 		var on: bool = fmod(t * 1.7 + i * 0.5, 1.0) < 0.5 and (GameState.reduce_flashing or fmod(t * 9.0, 1.0) < 0.6)
 		e.lights[i][0].light_energy = (6.0 if on else 0.0) * (1.0 if GameState.night > 0.2 else 0.35)

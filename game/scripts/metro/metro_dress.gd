@@ -98,7 +98,7 @@ func _ready() -> void:
 		words.append_array([p[1], p[2]])
 	for w: String in words:
 		_letters[w] = MetroKit.letters(w)
-	_task = WorkerThreadPool.add_task(_work)
+	_task = Dice.task(_work)
 
 
 func _exit_tree() -> void:

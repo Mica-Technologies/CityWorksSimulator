@@ -21,8 +21,8 @@ func _ready() -> void:
 
 
 func _until(what: Callable, secs: float) -> bool:
-	var by := Time.get_ticks_msec() + int(secs * 1000.0)
-	while not what.call() and Time.get_ticks_msec() < by:
+	var by := Dice.msec() + int(secs * 1000.0)
+	while not what.call() and Dice.msec() < by:
 		await get_tree().physics_frame
 	return what.call()
 

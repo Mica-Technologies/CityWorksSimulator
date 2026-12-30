@@ -428,7 +428,7 @@ func _build_screen() -> void:
 func _read_out() -> void:
 	var on := system != null
 	_screen.visible = on
-	var beat := fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.5 or LifeState.reduce_flashing
+	var beat := fmod(Dice.msec() / 1000.0, 1.0) < 0.5 or LifeState.reduce_flashing
 	var lit := [on and system.ac_power, on and system.in_alarm and (beat or system.acknowledged), on and not system.supervisories.is_empty(), on and not system.troubles.is_empty(), on and system.in_alarm and system.silenced]
 	for i in _lamps_lit.size():
 		(_lamps_lit[i].material_override as StandardMaterial3D).emission_enabled = lit[i]
@@ -650,7 +650,7 @@ func _build_led(at: Vector3) -> void:
 
 func _process_led() -> void:
 	var alarm := latched
-	var on := alarm or fmod(Time.get_ticks_msec() / 1000.0 + _led_phase, 5.0) < 0.1
+	var on := alarm or fmod(Dice.msec() / 1000.0 + _led_phase, 5.0) < 0.1
 	if on and system == null and not alarm:
 		on = false   # not wired to a panel: no power, no blink
 	var c := Color(1.0, 0.08, 0.05) if alarm else Color(0.2, 1.0, 0.3)
@@ -789,7 +789,7 @@ func _play(player: AudioStreamPlayer3D, sound: String) -> void:
 	if system and player.stream:
 		var length := player.stream.get_length()
 		if length > 0.0:
-			offset = fmod(float(Time.get_ticks_msec() - system.alarm_started_ms) / 1000.0, length)
+			offset = fmod(float(Dice.msec() - system.alarm_started_ms) / 1000.0, length)
 	player.play(offset)
 
 

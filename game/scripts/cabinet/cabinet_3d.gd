@@ -1663,7 +1663,7 @@ func _refresh(all := false) -> void:
 	for ch in range(1, 17):
 		for c in 3:
 			var x := 1.0 if mon and v[ch * 3 + c] > 60.0 else 0.0
-			if mon and b.m_state == Cabinet.M_FAULT and ch in b.fault_ch and int(Time.get_ticks_msec() / 250) % 2 == 0:
+			if mon and b.m_state == Cabinet.M_FAULT and ch in b.fault_ch and int(Dice.msec() / 250) % 2 == 0:
 				x = 0.35 if x == 0.0 else 0.3
 			_on[LED.icons + (ch - 1) * 3 + c] = x
 	_on[LED.ctl] = 1.0 if ctl_on else 0.0
@@ -1696,7 +1696,7 @@ func _refresh(all := false) -> void:
 		if ctl_on and not b.unit.bad.has("screen"):
 			var rows := panel.lines()
 			var cur := panel.cursor_at()
-			var blink := int(Time.get_ticks_msec() / 350) % 3 != 0
+			var blink := int(Dice.msec() / 350) % 3 != 0
 			if cur.z > 0 and blink:
 				# The field under the cursor is shown reversed, as a real unit's is.
 				var under := PackedStringArray()

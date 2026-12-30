@@ -22,8 +22,8 @@ func _ready() -> void:
 	Saves.away = {}
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
-	var end := Time.get_ticks_msec() + 120000
-	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+	var end := Dice.msec() + 120000
+	while Dice.msec() < end and (game == null or not game.ready_):
 		await get_tree().process_frame
 		for q in main.get_children():
 			if q is Game:
@@ -45,9 +45,9 @@ func _ready() -> void:
 
 
 func until(yes: Callable, seconds := 20.0) -> bool:
-	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	var end := Dice.msec() + int(seconds * 1000.0)
 	while not yes.call():
-		if Time.get_ticks_msec() > end:
+		if Dice.msec() > end:
 			return false
 		await get_tree().process_frame
 	return true

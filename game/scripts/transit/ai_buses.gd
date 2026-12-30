@@ -9,7 +9,7 @@ const TO := 420.0
 
 var trade: BusTrade
 var _t := 2.0
-var _rng := RandomNumberGenerator.new()
+var _rng := Dice.of("other buses")
 var called := 0                      # stops they have made
 var _mine: Array = []
 var _left := {}
