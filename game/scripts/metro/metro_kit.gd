@@ -3,7 +3,7 @@ extends RefCounted
 ## Shapes for the metro's trains and gear, in the same paint as its stations (shaders/metro.gdshader): each face has a colour, what it
 ## is made of, and the light of the lamps on it.
 
-enum { PAINT, TILE, CONCRETE, LAMP, METAL, STONES, DOMES, FLOOR }
+enum { PAINT, TILE, CONCRETE, LAMP, METAL, STONES, DOMES, FLOOR, TERRAZZO, PANEL, MOSAIC }
 enum { ALL, NEAR, FAR }
 
 const LESS := 0.014               # how fine the closer version is, in metres: it goes about 12 m away
@@ -19,6 +19,7 @@ var idx := PackedInt32Array()
 var less := PackedInt32Array()      # the simpler version, which the renderer takes from farther off: see `level`
 var level := ALL                    # what comes next is for both versions, or for one of them
 var at := Transform3D.IDENTITY
+var type := {}                       # letters made beforehand, for a kit that is filled on a worker thread: see `letters`
 
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, what := PAINT, lit := 0.0, out := Vector3.ZERO) -> void:
@@ -76,13 +77,21 @@ func soft(lo: Vector3, hi: Vector3, col: Color, what := PAINT, lit := 0.0, r := 
 		return
 	level = NEAR
 	r = minf(r, minf(size.x, minf(size.y, size.z)) * 0.499)
+	var names := [["l", "r"], ["d", "u"], ["f", "b"]]
+	# Where a side is left out the others go on to the end: something else begins there.
+	var in_lo := Vector3.ONE * r
+	var in_hi := Vector3.ONE * r
+	for i in 3:
+		if names[i][0] in skip:
+			in_lo[i] = 0.0
+		if names[i][1] in skip:
+			in_hi[i] = 0.0
 	# The corner of the face across `a`.
 	var p := func(a: int, s: Vector3) -> Vector3:
 		var q := Vector3.ZERO
 		for i in 3:
-			q[i] = (hi[i] - (0.0 if i == a else r)) if s[i] > 0.0 else (lo[i] + (0.0 if i == a else r))
+			q[i] = (hi[i] - (0.0 if i == a else in_hi[i])) if s[i] > 0.0 else (lo[i] + (0.0 if i == a else in_lo[i]))
 		return q
-	var names := [["l", "r"], ["d", "u"], ["f", "b"]]
 	for a in 3:
 		var b := (a + 1) % 3
 		var c := (a + 2) % 3
@@ -164,8 +173,8 @@ func pipe(pts: Array, r: float, col: Color, what := METAL, lit := 0.0, sides := 
 		bar(pts[i], pts[i + 1], r, col, what, lit, sides)
 
 
-## Letters flat on something, for whoever is close: `on` has their middle, +X to the right and +Z to the reader.
-func text(on: Transform3D, what: String, high: float, col: Color, lit := 0.0, most := 0.0) -> void:
+## The shapes of some letters, made once. Only on the main thread.
+static func letters(what: String) -> Array:
 	if not _type.has(what):
 		var tm := TextMesh.new()
 		if _face == null:
@@ -179,7 +188,12 @@ func text(on: Transform3D, what: String, high: float, col: Color, lit := 0.0, mo
 		tm.curve_step = 8.0
 		tm.text = what
 		_type[what] = tm.get_mesh_arrays()
-	var a: Array = _type[what]
+	return _type[what]
+
+
+## Letters flat on something, for whoever is close: `on` has their middle, +X to the right and +Z to the reader.
+func text(on: Transform3D, what: String, high: float, col: Color, lit := 0.0, most := 0.0) -> void:
+	var a: Array = type[what] if type.has(what) else letters(what)
 	if a.is_empty() or a[Mesh.ARRAY_VERTEX] == null:
 		return
 	var pts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -197,6 +211,28 @@ func text(on: Transform3D, what: String, high: float, col: Color, lit := 0.0, mo
 		uv2.append(Vector2(col.b, PAINT + clampf(lit, 0.0, 1.0) * 0.98))
 	for i in ix:
 		idx.append(k + i)
+
+
+## What another kit holds, put down once more at `to`: something that is there many times is only worked out once.
+func stamp(o: MetroKit, to: Transform3D) -> void:
+	var k := v.size()
+	var all := at * to
+	v.append_array(all * o.v)
+	n.append_array(Transform3D(all.basis, Vector3.ZERO) * o.n)
+	uv.append_array(o.uv)
+	uv2.append_array(o.uv2)
+	if level != FAR:
+		idx.append_array(_past(o.idx, k))
+	if level != NEAR:
+		less.append_array(_past(o.less, k))
+
+
+static func _past(from: PackedInt32Array, k: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(from.size())
+	for i in from.size():
+		out[i] = from[i] + k
+	return out
 
 
 func box(lo: Vector3, hi: Vector3, col: Color, what := PAINT, lit := 0.0, skip := "") -> void:
