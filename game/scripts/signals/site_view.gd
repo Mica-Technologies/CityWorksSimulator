@@ -217,9 +217,10 @@ func _pole(pi: int) -> void:
 		_stump(root, pi)
 		return
 	var step := MastWork.at(site, pi)
-	if step == MastWork.BARE:
+	if step in [MastWork.CUT, MastWork.BARE]:
 		var there := MastWork.place(p) - MastWork.was(p) + Vector3(0, 0.4, 0)
-		MastView.corner(self, root, there, pi)
+		if step == MastWork.BARE:
+			MastView.corner(self, root, there, pi)
 		for hi: int in MastWork.heads(site, pi):
 			head_at[hi] = root.position + Vector3(0, 6, 0)
 		return

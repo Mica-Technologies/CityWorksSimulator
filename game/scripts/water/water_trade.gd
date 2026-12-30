@@ -6,6 +6,8 @@ extends StreetCrew
 
 const CLASSES := [["Light blue", 1500.0, Color(0.25, 0.55, 0.85), "AA"], ["Green", 1000.0, Color(0.05, 0.42, 0.15), "A"], ["Orange", 500.0, Color(0.9, 0.35, 0.02), "B"], ["Red", 0.0, Color(0.6, 0.02, 0.02), "C"]]
 const NEAR := 34.0
+const HAMMER := 10.0                 # seconds with the jackhammer until the pavement is in pieces
+const DIG := 2.6
 
 var net := WaterNet.new()
 var wet := WetHydrants.here()         # hydrants that stand full of water, where it never freezes
@@ -43,7 +45,7 @@ func _init() -> void:
 		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the Jobs page takes you there. Parts are in the bins on the truck. {hands} is your hands, {keys} the valve key and {meter} the gauge, which is also what you listen for leaks with.\n811 marks the lines before you dig. Call them from the Jobs page, or from Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the truck\"."],
 		["Shutting off a main", "A main has a gate valve near each end of its block. Close those two and nobody else loses water. A valve takes three turns for each inch of pipe, plus two or three more. Turn slowly, especially at the end: water that stops all at once hits the pipe like a hammer, and old mains break somewhere else."],
 		["Before you dig", "Call 811 first. They mark the spot you give them, so find it before you call. Gas, power and telephone lines run in the same street. In an emergency they come right away, and you can start once they've marked the lines."],
-		["Fixing a break", "Shut it off, pump the hole dry, clean the pipe and swab the clamp with chlorine. Tighten the clamp from the middle out. Open one valve a little and let the air out at a hydrant, then open both fully and flush until the water runs clear."],
+		["Fixing a break", "Shut it off. Break up the pavement over it with the jackhammer, dig down to the pipe, pump the hole dry, clean the pipe and swab the clamp with chlorine. Tighten the clamp from the middle out. Open one valve a little and let the air out at a hydrant, then open both fully and flush until the water runs clear."],
 		["Pressure", "A gauge on a closed hydrant reads the static pressure: 0.433 psi for each foot of water above it. With a hydrant running next door it reads the residual. Don't let it fall below 20 psi, or dirty water can get pulled in through every small leak."],
 		["Hydrants", "A dry-barrel hydrant keeps its valve below the frost line, and the barrel drains when it's shut. That's why knocking one over with a car doesn't always bring up water. Open it all the way or not at all: half open, it washes out the ground through the drain. Put a diffuser on before you flush, and close it slowly."],
 		["Hydrant colors", "The barrel is the same color all over the city. The top and the caps tell you how much water a hydrant can give while the main still holds 20 psi. Light blue: 1,500 gallons a minute or more. Green: 1,000 or more. Orange: 500 or more. Red: less. Purple would be reclaimed water, and nobody drinks that.\nThe color is only as good as the last flow test. Open the next hydrant, read the drop on this one, and paint what you find."],
@@ -283,7 +285,10 @@ func _build() -> void:
 			var down: MultiMeshInstance3D = game.main.world.hydrants.one(h, Hydrants.FRONT_OFF)
 			_stand("fallen", down, i.at + Vector3(net.hydrants[h][3], 0.12, net.hydrants[h][4]) * -0.9)
 			down.rotation = Vector3(0.2, 0.7, PI / 2 - 0.1)
-			_use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return ("Put in new bolts and stand it up" if wet else "Install the breakaway kit and stand it up") if Kit.has("flange_kit") else ("Needs break-off bolts and a gasket from the truck" if wet else "Needs a hydrant breakaway kit from the truck"), 2.5)
+			var u := _use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return ("Put in new bolts and stand it up" if wet else "Install the breakaway kit and stand it up") if Kit.has("flange_kit") else ("Needs break-off bolts and a gasket from the truck" if wet else "Needs a hydrant breakaway kit from the truck"), 5.6)
+			# Its eight bolts, across the flange each time.
+			var bolts := [0, 4, 2, 6, 1, 5, 3, 7].map(func(k: int) -> Vector3: return Vector3(cos(TAU * (k + 0.5) / 8.0) * 0.15, -0.17, sin(TAU * (k + 0.5) / 8.0) * 0.15))
+			PowerTool.give(u, "impact", {"nuts": bolts, "way": Vector3.UP, "when": func() -> bool: return Kit.has("flange_kit") and not i.step.has("up")})
 		"curb_shut", "meter_stuck": _service()
 		"sewer": _sewer()
 		"prv_high", "prv_low": ZoneValves.build(self)
@@ -300,9 +305,27 @@ func _gush(name_: String, at: Vector3) -> Gush:
 # --- digging
 
 func _dig_here(at: Vector3) -> void:
-	var u := _use("dig", at + Vector3(0, 0.1, 0), Vector3(1.6, 0.35, 2.2), func() -> String: return _dig_label(), Callable(), "", _dig, func() -> String: return _dig_hint(), 2.6)
+	var u := _use("dig", at + Vector3(0, 0.1, 0), Vector3(1.6, 0.35, 2.2), func() -> String: return _dig_label(), Callable(), "", _dig, func() -> String: return _dig_hint(), DIG)
 	var d: Vector3 = net.along(_pipe(), active.info.s)[1]
 	u.rotation.y = atan2(-d.x, -d.z)
+	var s: Dictionary = active.info.step
+	if s.has("filled") or s.has("dug"):
+		return
+	# The jackhammer first. What it broke stays broken, also after a while away.
+	var b := BreakUp.make(Vector2(0.76, 1.06))
+	b.broken = _broken()
+	_stand("broken", b, at + Vector3(0, 0.012, 0))
+	_lie(b)
+	if _broken() >= 1.0:
+		return
+	u.hold = HAMMER
+	u.info.done = _broken()
+	PowerTool.give(u, "jackhammer", {"body": b, "when": func() -> bool: return not active.is_empty() and _broken() < 1.0, "keep": func(k: float) -> void: s.broke = snappedf(k, 0.01)})
+
+
+## How much of the pavement over the main is in pieces, 0 to 1.
+func _broken() -> float:
+	return float(active.info.step.get("broke", 0.0))
 
 
 func _dig_label() -> String:
@@ -313,6 +336,8 @@ func _dig_label() -> String:
 		return "Repaired main"
 	if s.has("dug"):
 		return "%d inch %s main, cracked all around" % [int(net.pipes[_pipe()].d), net.pipes[_pipe()].m] if active.kind == "break" else "%d inch %s main, leaking at a joint" % [int(net.pipes[_pipe()].d), net.pipes[_pipe()].m]
+	if _broken() >= 1.0:
+		return "Broken pavement"
 	return "Pavement, lifted by the water" if active.kind == "break" else "Your mark"
 
 
@@ -322,7 +347,7 @@ func _dig_hint() -> String:
 	if s.has("filled"):
 		return ""
 	if not s.has("dug"):
-		return "Cut the pavement and dig"
+		return "Break up the pavement" if _broken() < 1.0 else "Dig down to the main"
 	if not s.has("clamped"):
 		if not s.has("clean"):
 			return "Clean the pipe and swab the clamp" if Kit.has("chlorine") else "Needs chlorine and swabs from the truck"
@@ -337,19 +362,25 @@ func _dig() -> void:
 	var y: float = i.at.y
 	if s.has("filled"):
 		return
-	if not s.has("dug"):
-		if did("marked") == 0:
-			blame(12, "You dug without calling 811")
-		if not game.truck.cones:
-			blame(8, "You dug in the street with no cones out")
+	if not s.has("dug") and _broken() < 1.0:
+		s.broke = 1.0
+		(things.dig as Usable).hold = DIG
+		things.broken.broken = 1.0
+		_careless()
+		game.hud.toast("The pavement is in pieces. Now dig.", "good")
+	elif not s.has("dug"):
+		_careless()
 		if active.kind == "leak" and Vector2(i.mark.x - i.at.x, i.mark.z - i.at.z).length() > 2.2:
 			deed("dry_hole")
 			GameState.toast.emit("Dry dirt, and the pipe is fine. The leak isn't here.", "warn")
 			things.dig.queue_free()
 			things.erase("dig")
+			_no_pieces()
+			s.erase("broke")
 			i.erase("mark")
 			return
 		s.dug = true
+		_no_pieces()
 		_pit(i.at)
 		game.hud.toast("You're down to the main.", "good")
 	elif not s.has("clean"):
@@ -382,6 +413,20 @@ func _dig() -> void:
 		things.erase("pit")
 		_patch(i.at)
 	_noise(i.at, "rattle")
+
+
+## What you should have done before you broke the street open.
+func _careless() -> void:
+	if did("marked") == 0:
+		blame(12, "You dug without calling 811")
+	if not game.truck.cones:
+		blame(8, "You dug in the street with no cones out")
+
+
+func _no_pieces() -> void:
+	if things.has("broken"):
+		things.broken.queue_free()
+		things.erase("broken")
 
 
 func _patch(at: Vector3) -> void:
