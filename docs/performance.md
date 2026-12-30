@@ -330,7 +330,7 @@ Those places are on the first map. For Mesa Quieta there is a list of cameras:
 
 | Option | |
 |---|---|
-| `--quality=0` to `3` | the preset, Low to Ultra |
+| `--quality=0` to `3` | the preset, Low to Ultra. The names work too: `--quality=high` |
 | `--only=mall,storm` | some of the places |
 | `--seconds=30` | how long to watch |
 | `--who=1` | which scripts take the time |
