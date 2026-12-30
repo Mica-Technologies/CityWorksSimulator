@@ -858,6 +858,10 @@ func _masts(signals: Signals, jobs: Jobs) -> void:
 func _swaps(jobs: Jobs, signals: Signals) -> void:
 	var sorts := {}
 	for s in signals.sites:
+		if Hybrid.is_one(s.d):
+			# There are no such calls to a beacon: its head is none of the sorts among the parts.
+			ok(not HeadSwap.KINDS.any(func(k: String) -> bool: return Jobs.suits(k, s)), "%s: nobody is sent to change a head there" % s.d.name)
+			continue
 		for h: int in HeadSwap.all("head", s) + HeadSwap.all("walk_head", s):
 			var r := HeadSwap.right(s, h)
 			sorts.get_or_add("%s %s" % [r.type, r.mount], [s, h])
