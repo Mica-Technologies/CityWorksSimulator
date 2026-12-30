@@ -277,6 +277,7 @@ for (const id of CITIES) {
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
 	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing', 'hybrid', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city']) add(n, jobs.find(([j]) => j === n)[1]);
+	if (/^\tolder: \[/m.test(plain)) add('walk-old', ['--fixed-fps', '30', '--', '--auto=walk_old']);
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {
