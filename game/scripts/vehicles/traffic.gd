@@ -1069,6 +1069,7 @@ func _think(c: Car) -> void:
 	var first := false                   # in line, with nobody between it and the junction
 	var gap := 999.0
 	var lead_v := 99.0
+	var halt := 999.0                    # and to where it stops for people on a crosswalk
 	var after: FlagZone.Rule = null      # of the lane it is going into
 	var rule: FlagZone.Rule = null if rules.is_empty() or not street else rules.get(c.lane)
 	var aim := 0.0                       # what lies ahead is seen from where it is going to be
@@ -1205,7 +1206,8 @@ func _think(c: Car) -> void:
 			top = 6.2 if c.link.mv == "L" else 4.8
 	if not crossed.is_empty():
 		var g := _for_walkers(c, l, street)
-		if g + GAP - 0.4 < gap:
+		halt = g + GAP - 0.4
+		if halt < gap:
 			gap = maxf(g, 0.0) + GAP - 0.4
 			lead_v = 0.0
 	if not passes.is_empty():
@@ -1393,6 +1395,9 @@ func _think(c: Car) -> void:
 	var free := 1.0 - full * full * full * full
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2 * c.grip)))
 	var hold := want / maxf(gap, 0.3) if gap < 200.0 else 0.0
+	if halt < 200.0:
+		# Whoever is ahead may be too close to the crosswalk to stop, and goes on: that is no reason to go by as well.
+		hold = maxf(hold, (GAP + c.v * 1.35 + c.v * c.v / (2.0 * sqrt(c.a_max * 2.2 * c.grip))) / maxf(halt, 0.3))
 	hold *= hold
 	c.acc = clampf(c.a_max * (free - hold), -7.5 * maxf(c.grip, 0.3), c.a_max * maxf(c.grip, 0.4))
 	# Room was left to swing out. It takes a slow roll forward to do it.
@@ -1431,7 +1436,7 @@ func _for_walkers_in(c: Car, l: Lane, s: float) -> float:
 		if must == 1:
 			if c.beacon:
 				must = 0                 # people at the curb let a siren by
-			elif c.stopped > Crossings.STAYS and w.over.is_empty():
+			elif c.stopped > Crossings.STAYS and g < 30.0 and w.over.is_empty():     # not at a red light farther back
 				c.gone_by = w.id         # nobody sets out: on they go
 			if c.gone_by == w.id and w.over.is_empty():
 				must = 0
