@@ -12,6 +12,7 @@ static var _face: Font
 
 var level := ALL                     # what comes next is for both versions, or for one of them
 var rust := Vector2.ZERO             # up to which height it rusts, and over how many metres that fades out
+var thrifty := false                 # the simpler version is made simpler by itself, see box()
 var letters_later := false           # beside the game: letters wait until it is made into a mesh
 var _letters := []
 var _near := PackedInt32Array()
@@ -37,6 +38,46 @@ func tri(a: Vector3, b: Vector3, d: Vector3, na: Vector3, nb: Vector3, nd: Vecto
 				var l := q.lerp(RUST, minf(much, 0.85))
 				l.a = lerpf(q.a, 0.92, minf(much, 1.0))
 				c[i + k] = l
+
+
+## With `thrifty` the simpler version gets square corners and half as many sides by itself, and nothing smaller than a fist.
+func box(mid: Variant, half: Vector3, what: String, r := 0.012, div := 1, warp := Callable()) -> void:
+	if not thrifty or level != ALL:
+		super(mid, half, what, r, div, warp)
+		return
+	level = NEAR
+	super(mid, half, what, r, div, warp)
+	if maxf(half.x, maxf(half.y, half.z)) > 0.04:
+		level = FAR
+		super(mid, half, what, 0.0, 1, warp)
+	level = ALL
+
+
+func turned(mid: Vector3, axis: Vector3, line: Array, what: String, sides := 24, sharp := false) -> void:
+	if not thrifty or level != ALL:
+		super(mid, axis, line, what, sides, sharp)
+		return
+	level = NEAR
+	super(mid, axis, line, what, sides, sharp)
+	var most := 0.0
+	for q: Vector2 in line:
+		most = maxf(most, maxf(q.x, absf(q.y)))
+	if most > 0.04:
+		level = FAR
+		super(mid, axis, line, what, maxi(6, sides / 2), sharp)
+	level = ALL
+
+
+func tube(pts: Array, r: Variant, what: String, sides := 12, caps := true) -> void:
+	if not thrifty or level != ALL:
+		super(pts, r, what, sides, caps)
+		return
+	level = NEAR
+	super(pts, r, what, sides, caps)
+	if (pts[0] as Vector3).distance_to(pts[-1]) > 0.08:
+		level = FAR
+		super(pts, r, what, maxi(4, sides / 2), caps)
+	level = ALL
 
 
 ## Lettering that faces -Z, its middle at `p`, `cap` metres high and never wider than `most`.
