@@ -24,6 +24,8 @@ var _walk := Glide.make(Transform3D.IDENTITY, 1.2)
 var _drive := Glide.make(Transform3D.IDENTITY, 1.2)
 var _pitch := 0.0
 var _new := true
+var _tool: Array = []               # in both hands: see PowerTool.told
+var _power: PowerTool
 var _aboard: Array = []             # in a train: see Metro.seat_of
 var _in := Vector2.ZERO             # where in it they are shown: across, and along from its head
 var _kind := ""
@@ -117,6 +119,10 @@ func pose(p: Array) -> void:
 	truck_at = p[5]
 	_drive.aim(truck_at)
 	wheels.pose(p[9] if p.size() > 9 else [])
+	_tool = p[11] if p.size() > 11 else []
+	if _power == null and not _tool.is_empty():
+		_power = PowerTool.new()
+		add_child(_power)
 	var was := _aboard
 	_aboard = p[10] if p.size() > 10 else []
 	if not _aboard.is_empty() and (was.is_empty() or was[0] != _aboard[0]):
@@ -177,10 +183,14 @@ func _process(delta: float) -> void:
 	tag.modulate = UI.DARK.GREEN if talking > 0.0 else Color.WHITE
 	_feed()
 	if driving or wheels.riding:
+		if _power:
+			_power.follow([], body, delta)
 		return
 	body.walk(speed if speed > 0.2 else 0.0, delta)
 	body._to(Human.HEAD, _pitch * 0.7, 0.0, 0.0, 0.4)
 	body.scale.y = lerpf(body.scale.y, 0.72 if low else 1.0, k)
+	if _power:
+		_power.follow(_tool, body, delta)
 
 
 ## In a train they stand where they are in it, however far that train is from where it is for them.

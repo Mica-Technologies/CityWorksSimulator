@@ -371,11 +371,8 @@ func _build_controls() -> void:
 	var board := Node3D.new()
 	board.position = -rig.gate.position
 	rig.gate.add_child(board)
-	var s := Solid.new()
-	s.box(at + Vector3(0.012, 0.0, 0), Vector3(0.028, 0.20, 0.17), "yellow", 0.012)
-	s.box(at + Vector3(0.042, 0.115, 0.07), Vector3(0.004, 0.055, 0.075), "trim", 0.004)
-	s.turned(at + Vector3(0.04, 0.115, -0.095), out, [Vector2(0.055, 0.0), Vector2(0.055, 0.016), Vector2(0.046, 0.019)], "chrome", 24)
-	s.turned(at + Vector3(0.04, 0.115, -0.095), out, [Vector2(0.047, 0.010), Vector2(0.0, 0.010)], "white", 24)
+	var s := FineSolid.new()
+	TrashCloseup.panel(s, at, kind == "packmule")
 	s.node(board, 0.25)
 	_panel = Label3D.new()
 	_panel.font = UI.mono_font()
@@ -390,9 +387,9 @@ func _build_controls() -> void:
 	_needle = Node3D.new()
 	_needle.position = at + Vector3(0.053, 0.115, -0.095)
 	board.add_child(_needle)
-	s = Solid.new()
-	s.box(Vector3(0, 0.018, 0), Vector3(0.001, 0.020, 0.002), "red", 0.0)
-	s.node(_needle, 0.0)
+	var hand := Solid.new()
+	hand.box(Vector3(0, 0.018, 0), Vector3(0.001, 0.020, 0.002), "red", 0.0)
+	hand.node(_needle, 0.0)
 	var on := at + Vector3(0.042, 0, 0)
 	if kind == "packmule":
 		_lever(board, on + Vector3(0, -0.03, 0.10), out, "Upper plate", "slide", "up", "down", "red")
@@ -1306,6 +1303,13 @@ func _build_cab() -> void:
 	var box := Node3D.new()
 	box.transform = b
 	add_child(box)
+	var written := MeshInstance3D.new()
+	written.mesh = TrashCloseup.mesh("box:%s" % p.type)
+	written.visibility_range_end = 5.0
+	written.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	written.set_instance_shader_parameter("dirt", 0.05)
+	written.set_instance_shader_parameter("indoors", 1.0)
+	box.add_child(written)
 	var up_ := Vector3.UP
 	var row := [["pto", "#2a5d9a:0.3", "Pump", -0.095, -0.13], ["throttle", "white", "Fast idle", -0.045, -0.13], ["pack", "#1f8a3a:0.3", "Pack", 0.005, -0.13], ["reverse", "yellow", "Reverse the packer", 0.055, -0.13], ["key", "#8d7a2a:0.3:0.6", "Tailgate key", -0.095, -0.07], ["beacon", "orange", "Beacon", -0.045, -0.07]]
 	for r: Array in row:

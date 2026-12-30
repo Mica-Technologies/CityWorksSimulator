@@ -97,6 +97,7 @@ jobs.push(['saving-play', ['--', '--auto=saving']]);
 jobs.push(['free-roam', ['--', '--auto=free-roam']]);
 jobs.push(['minimap', ['--', '--auto=minimap']]);
 jobs.push(['lessons', ['--', '--auto=lessons']]);
+jobs.push(['scroll', ['--', '--auto=scroll']]);
 jobs.push(['menus', ['--', '--auto=menus']]);
 jobs.push(['music', ['--', '--auto=hour', '--only=music,music_gone', '--quality=0', '--tally=1']]);
 // The first lesson of each trade, come up to from 300 m off: the walk-through's step doesn't flip and its mark doesn't go away.
@@ -159,6 +160,7 @@ jobs.push(['strollers', ['res://scenes/strollers_test.tscn', '--', '--test']]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
 const DRY = path.join(root, '.tmp', 'dry');
 jobs.push(['dry', ['res://scenes/dry_test.tscn', '--', '--test', '--map=testdry', `--maps=${DRY}`]]);
+jobs.push(['power-tools', ['res://scenes/power_tool_test.tscn', '--', '--test']]);
 jobs.push(['smooth', ['res://scenes/smooth_test.tscn', '--', '--test']]);
 jobs.push(['bike-flow', ['res://scenes/bike_flow_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);

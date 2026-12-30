@@ -136,6 +136,7 @@ func _main(i: Dictionary, s: Dictionary, leak: bool) -> void:
 	_fetch("clamp_%d" % d, fixed)
 	_fetch("chlorine", s.has("clean"))
 	var at: Vector3 = i.at + Vector3(0, 0.12, 0)
+	_add("break", s.has("dug") or t._broken() >= 1.0, ["hold"], "Break up the pavement with the jackhammer.", "It works from the spot nearest you to the far end. If you let go, it goes on where you stopped.", "", at)
 	_add("dig", s.has("dug"), ["hold"], "Dig down to the main.", "", "", at)
 	_add("clean", s.has("clean"), ["hold"], "Clean the pipe, and swab the clamp with chlorine.", "People drink this water.", "", at)
 	_add("clamp", fixed, ["hold"], "Tighten the clamp around the pipe.", "", "", at)

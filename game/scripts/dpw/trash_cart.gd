@@ -5,6 +5,9 @@ extends RigidBody3D
 
 const KINDS := {"96": {"name": "96-gallon cart", "w": 0.34, "d": 0.40, "h": 1.06, "kg": 20.0, "m3": 0.36}, "64": {"name": "64-gallon cart", "w": 0.30, "d": 0.34, "h": 0.96, "kg": 15.0, "m3": 0.24}}
 
+## By what goes in it; "third" is the trash cart of a town that also has one for yard waste, for green is that one's.
+const PAINT := {"trash": "#24432f:0.52:0:0.8", "recycling": "#1e4a86:0.52:0:0.8", "green": "#3f6b2c:0.52:0:0.8", "third": "#34373a:0.52:0:0.8"}
+
 var kind := "96"
 var stream := "trash"               # or "recycling" or "green", for yard waste
 var things: Array = []              # [kind, kg] of what is in it
@@ -23,7 +26,6 @@ var _left := 0                       # steps until what is in it has come to res
 var _roll := AudioStreamPlayer3D.new()
 var _hit := AudioStreamPlayer3D.new()
 var _tag: Node3D
-static var _made := {}
 
 
 static func make(kind_: String, stream_: String, things_: Array, number_ := 0) -> TrashCart:
@@ -62,22 +64,16 @@ func _ready() -> void:
 	cs.shape = b
 	cs.position.y = float(d.h) / 2.0
 	add_child(cs)
-	var col := {"trash": "#24432f:0.55:0:0.8", "recycling": "#1e4a86:0.55:0:0.8", "green": "#2f6b35:0.55:0:0.8"}[stream] as String
-	# With a third cart for yard waste, green is that one's and the trash goes in a gray one.
 	var three: bool = stream == "trash" and (Maps.here().get("trash", {}).get("carts", []) as Array).has("green")
-	if three:
-		col = "#34373a:0.55:0:0.8"
-	var key := kind + stream + ("3" if three else "")
-	if not _made.has(key):
-		_made[key] = _build(d, col)
+	var key := "cart:%s:%s:" % [kind, "third" if three else stream]
 	var mi := MeshInstance3D.new()
-	mi.mesh = _made[key][0]
+	mi.mesh = TrashCloseup.mesh(key + "body")
 	add_child(mi)
 	mi.set_instance_shader_parameter("dirt", 0.35 + 0.3 * absf(sin(number * 1.7)))
 	lid.position = Vector3(0, float(d.h) + 0.005, float(d.d) + 0.015)
 	add_child(lid)
 	var lm := MeshInstance3D.new()
-	lm.mesh = _made[key][1]
+	lm.mesh = TrashCloseup.mesh(key + "lid")
 	lid.add_child(lm)
 	lm.set_instance_shader_parameter("dirt", 0.4)
 	var l := Label3D.new()
@@ -86,7 +82,7 @@ func _ready() -> void:
 	l.pixel_size = 0.0014
 	l.modulate = Color(0.85, 0.85, 0.82)
 	l.outline_size = 0
-	l.position = Vector3(0, float(d.h) * 0.60, -float(d.d) * 0.955)
+	l.position = Vector3(0, float(d.h) * 0.585, -float(d.d) * 0.8965 - 0.0095)
 	l.rotation = Vector3(deg_to_rad(4.0), PI, 0)
 	l.visibility_range_end = 25.0
 	add_child(l)
@@ -109,63 +105,6 @@ func _ready() -> void:
 			_hit.play())
 	if tagged:
 		tag()
-
-
-static func _loft(s: Solid, rings: Array, what: String, inside := false) -> void:
-	s.use(what)
-	for i in rings.size() - 1:
-		var a: Array = rings[i]
-		var b: Array = rings[i + 1]
-		for k in a.size():
-			var m: int = (k + 1) % a.size()
-			var o0 := Vector3((a[k] as Vector3).x, 0, (a[k] as Vector3).z).normalized() * (-1.0 if inside else 1.0)
-			var e := ((a[m] as Vector3) - (a[k] as Vector3)).cross((b[k] as Vector3) - (a[k] as Vector3)).normalized()
-			if e.dot(o0) < 0.0:
-				e = -e
-			s.quad(a[k], a[m], b[m], b[k], e)
-
-
-static func _ring(w: float, d: float, y: float, r: float) -> Array:
-	return Array(Solid.rounded(w, -d, d, r, 0.0, 4)).map(func(p: Vector2) -> Vector3: return Vector3(p.x, y, p.y))
-
-
-static func _build(d: Dictionary, col: String) -> Array:
-	var s := Solid.new()
-	var w: float = d.w
-	var dd: float = d.d
-	var h: float = d.h
-	var low := 0.78
-	_loft(s, [_ring(w * low, dd * low, 0.06, 0.05), _ring(w * low + 0.01, dd * low + 0.01, 0.10, 0.05), _ring(w * 0.96, dd * 0.96, h - 0.09, 0.055), _ring(w * 0.96 + 0.018, dd * 0.96 + 0.018, h - 0.085, 0.06), _ring(w * 0.96 + 0.022, dd * 0.96 + 0.022, h - 0.02, 0.06), _ring(w * 0.97, dd * 0.97, h, 0.055), _ring(w * 0.92, dd * 0.92, h, 0.05)], col)
-	_loft(s, [_ring(w * 0.92, dd * 0.92, h, 0.05), _ring(w * low - 0.015, dd * low - 0.015, 0.09, 0.04)], col, true)
-	s.box(Vector3(0, 0.075, 0), Vector3(w * low - 0.01, 0.015, dd * low - 0.01), col, 0.01)
-	# Ribs pressed into the front and sides, the bar a tipper catches, and where a gripper's belts go.
-	for x: float in [-0.5, 0.0, 0.5]:
-		s.box(Transform3D(Basis(Vector3.RIGHT, -0.075), Vector3(x * w, h * 0.33, -dd * 0.86)), Vector3(0.012, h * 0.17, 0.010), col, 0.006)
-	s.rod(Vector3(-w * 0.55, h * 0.72, -dd * 0.93), Vector3(w * 0.55, h * 0.72, -dd * 0.93), 0.014, "steel", 10)
-	for x: float in [-0.62, 0.62]:
-		s.box(Vector3(x * w, h * 0.72, -dd * 0.90), Vector3(0.018, 0.045, 0.035), col, 0.008)
-	# Handle.
-	s.tube([Vector3(-w * 0.80, h - 0.05, dd * 0.94), Vector3(-w * 0.80, h - 0.015, dd + 0.075), Vector3(w * 0.80, h - 0.015, dd + 0.075), Vector3(w * 0.80, h - 0.05, dd * 0.94)], 0.015, col, 10)
-	# Wheels at the back, in their hollows.
-	s.rod(Vector3(-w * 0.98, 0.125, dd * 0.80), Vector3(w * 0.98, 0.125, dd * 0.80), 0.010, "steel", 8)
-	for e: float in [-1.0, 1.0]:
-		var line := [Vector2(0.03, -0.028), Vector2(0.095, -0.028), Vector2(0.122, -0.022), Vector2(0.125, 0.0), Vector2(0.122, 0.022), Vector2(0.095, 0.028), Vector2(0.03, 0.028), Vector2(0.0, 0.028)]
-		s.turned(Vector3(e * (w * 0.90), 0.125, dd * 0.80), Vector3.RIGHT * e, line, "rubber", 22)
-		for i in 5:
-			var a := TAU * i / 5.0
-			s.box(Transform3D(Basis(Vector3.RIGHT, a), Vector3(e * (w * 0.90 + 0.030), 0.125 + cos(a) * 0.055, dd * 0.80 + sin(a) * 0.055)), Vector3(0.003, 0.032, 0.009), "grey", 0.002)
-	var l := Solid.new()
-	# The lid about its hinge, reaching forward: a shallow dome with a lip.
-	var arch := func(p: Vector3) -> Vector3:
-		var q := Vector2(p.x / w, (p.z + dd) / dd)
-		return p + Vector3(0, 0.035 * clampf(1.0 - q.length_squared() * 0.9, 0.0, 1.0), 0)
-	l.box(Vector3(0, 0.022, -dd - 0.015), Vector3(w * 1.015, 0.016, dd * 1.03), col, 0.014, 6, arch)
-	for x: float in [-0.45, 0.45]:
-		l.box(Vector3(x * w, 0.058, -dd), Vector3(0.012, 0.010, dd * 0.62), col, 0.006, 3)
-	for x: float in [-0.55, 0.55]:
-		l.box(Vector3(x * w, 0.008, 0.006), Vector3(0.045, 0.020, 0.022), col, 0.010)
-	l.box(Vector3(0, 0.012, -dd * 2.03), Vector3(w * 0.4, 0.010, 0.022), col, 0.008)
-	return [s.mesh(), l.mesh()]
 
 
 func weight() -> float:
@@ -210,10 +149,13 @@ func _settle() -> void:
 	if things.size() <= _pile.bodies.size():
 		dy = minf(dy, 0.0)
 	var y := INF
+	var high := _pile.top() + dy
 	for q in _pile.bodies:
 		q.p.y += dy
+		_keep_in(q, d)
 		var low := q.p.y - q.reach(Vector3.UP)
-		q.node.visible = low > 0.05
+		# What lies well under the top is covered by the rest.
+		q.node.visible = low > 0.05 and q.p.y + q.reach(Vector3.UP) > high - 0.36
 		_pile.show(q)
 		if q.node.visible:
 			y = minf(y, low)
@@ -222,6 +164,20 @@ func _settle() -> void:
 		var fit := lerpf(0.78, 0.92, minf(1.0, y / float(d.h))) - 0.05
 		s.box(Vector3(0, y + 0.06, 0), Vector3(float(d.w) * fit, 0.03, float(d.d) * fit), "#0b0b0c:0.9", 0.02)
 		_heap = s.node(self, 0.2)
+
+
+## The pile settles between straight walls, but the cart's come closer toward the floor: what would stand through one is
+## moved off it, and made smaller if there is no room to.
+func _keep_in(q: TrashPile.Body, d: Dictionary) -> void:
+	var wall := TrashCloseup.wall(d, (q.p.y - q.reach(Vector3.UP) * 0.5) / float(d.h)) - Vector2(0.035, 0.035)
+	var out := Vector2(q.reach(Vector3.RIGHT), q.reach(Vector3.BACK)) * 1.18
+	var fit := minf(1.0, minf(wall.x / out.x, wall.y / out.y))
+	if fit < 1.0:
+		q.size *= fit
+		q.off *= fit
+		out *= fit
+	q.p.x = clampf(q.p.x, out.x - wall.x, wall.x - out.x)
+	q.p.z = clampf(q.p.z, out.y - wall.y, wall.y - out.y)
 
 
 func _pose_lid() -> void:

@@ -16,6 +16,7 @@ const OWN := {
 	"RoadStrip": [["pts", "cum", "length", "lines", "wide", "colour", "dash", "gap", "phase", "wants"], ["thick", "_strokes"], ["wet"], "_stale"],
 	"Lay": [["_pts", "_cum", "_s0"], ["milled", "dust", "tack", "laid", "dens", "torn"], ["heat", "cured", "air"], "_dirty"],
 	"Gush": [["up"], ["power", "brown"], [], ""],
+	"BreakUp": [["half", "round_", "stuff"], ["from", "broken"], [], ""],
 	"Human": [["seed_", "role"], ["umbrella"], [], ""],
 }
 const LABEL := ["text", "font_size", "pixel_size", "modulate", "outline_size", "outline_modulate", "billboard", "shaded", "double_sided", "alpha_cut", "no_depth_test", "horizontal_alignment", "vertical_alignment", "width", "autowrap_mode", "line_spacing", "visibility_range_end"]
@@ -38,7 +39,7 @@ var _going := {}                     # those that moved the last time
 
 static func _name_all() -> void:
 	_names.clear()
-	for q: Array in [["mats", Mats._m], ["vehicles", Vehicles._mats], ["hardware", Hardware._mats], ["radio", RadioArt._mats], ["rig", RigModels._done]]:
+	for q: Array in [["mats", Mats._m], ["vehicles", Vehicles._mats], ["hardware", Hardware._mats], ["radio", RadioArt._mats], ["rig", RigModels._done], ["trashy", TrashCloseup._made]]:
 		for k: Variant in q[1]:
 			# A lamp's glow is made for its brightness: it is sent like any other.
 			if q[1][k] is Resource and not (q[0] == "radio" and str(k).contains(".")):
@@ -70,6 +71,7 @@ static func by_name(n: String) -> Resource:
 		"@radio": return RadioArt.mat(k)
 		"@rig": return RigModels.mesh(k) if k in RigModels.KINDS else null
 		"@trash": return TrashRig.parts(k.get_slice(":", 0)).get(k.get_slice(":", 1)) if TrashModels.SPEC.has(k.get_slice(":", 0)) else null
+		"@trashy": return TrashCloseup.mesh(k)
 		"@tow": return TowModels.named(k)
 		"@duty": return RoadModels.named(k)
 		"@solid": return Solid.material()
