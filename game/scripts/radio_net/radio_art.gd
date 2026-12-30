@@ -198,6 +198,16 @@ static func put(parent: Node3D, kit: Dictionary, far := 0.0) -> MeshInstance3D:
 	return mi
 
 
+## The same for a mesh that is made already.
+static func show(parent: Node3D, m: Mesh, far := 0.0, where := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.position = where
+	mi.visibility_range_end = far
+	parent.add_child(mi)
+	return mi
+
+
 static func at(x: float, y: float, z: float) -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(x, y, z))
 

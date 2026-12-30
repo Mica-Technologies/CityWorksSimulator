@@ -330,6 +330,10 @@ static func _torso(s: Skin_, k: Look, at: Array[Vector3]) -> void:
 		rows.append([Vector3(0, y, 0.008), float(q[1]) + off, float(q[2]) + off, b[0], b[1], b[2]])
 	if hem > 0.86:
 		rows.push_front([Vector3(0, hem, 0.008), hip + loose + 0.013, deep + 0.027 + loose, HIPS, SPINE, 0.0])
+	# It hangs outside whatever the legs are in: see _legs for how far out that is.
+	var legs := absf(at[THIGH_L].x) + 0.085 * (1.0 + 0.24 * fat + 0.10 * thin) + 0.004 + 0.012
+	for q: Array in rows:
+		q[1] = maxf(q[1], legs - 0.10 * maxf(0.0, (q[0] as Vector3).y - 0.90))
 	# The bottom edge turns under.
 	var f: Array = rows[0].duplicate()
 	f[0] = f[0] + Vector3(0, 0.012, 0)
@@ -357,9 +361,16 @@ static func _torso(s: Skin_, k: Look, at: Array[Vector3]) -> void:
 	# A collar, or the hood that lies behind one.
 	if k.cut in [Look.SHIRT, Look.JACKET, Look.UNIFORM, Look.PLAID]:
 		var col := top if k.cut != Look.JACKET else k.under.srgb_to_linear()
-		_rings(s, [[Vector3(0, 1.448, 0.010), 0.079, 0.073, CHEST, HEAD, 0.0], [Vector3(0, 1.492, 0.014), 0.066, 0.064, CHEST, HEAD, 0.35], [Vector3(0, 1.494, 0.014), 0.060, 0.058, CHEST, HEAD, 0.35], [Vector3(0, 1.462, 0.012), 0.058, 0.056, CHEST, HEAD, 0.0]], 16, col, 6.0)
+		# Whoever has a thick neck has a wider one: it never comes through.
+		var w := _neck(k)
+		_rings(s, [[Vector3(0, 1.440, 0.010), maxf(0.076, w + 0.022), maxf(0.066, w + 0.011), CHEST, HEAD, 0.0], [Vector3(0, 1.468, 0.014), maxf(0.071, w + 0.017), maxf(0.068, w + 0.0145), CHEST, HEAD, 0.15], [Vector3(0, 1.492, 0.015), maxf(0.066, w + 0.013), maxf(0.064, w + 0.014), CHEST, HEAD, 0.35], [Vector3(0, 1.494, 0.015), maxf(0.060, w + 0.007), maxf(0.058, w + 0.008), CHEST, HEAD, 0.35], [Vector3(0, 1.462, 0.012), 0.058, 0.056, CHEST, HEAD, 0.0]], 16, col, 6.0)
 	elif k.cut == Look.ZIP:
 		_ball(s, Vector3(0, 1.425, 0.085), Vector3(0.115, 0.060, 0.050), top, 2.0, CHEST, 14, 7)
+
+
+## Half as wide as the neck is.
+static func _neck(k: Look) -> float:
+	return (0.047 if k.woman else 0.056) + 0.003 * float(k.f.neck) + 0.006 * maxf(k.heavy, 0.0)
 
 
 ## Cloth that hangs below the hips goes with the thigh on its side.
@@ -398,7 +409,7 @@ static func _legs(s: Skin_, k: Look, at: Array[Vector3]) -> void:
 		_follow(s, first, 0.90)
 	else:
 		# The seat, which the legs come out of.
-		_rings(s, [[Vector3(0, 0.80, 0.004), 0.02, 0.05, HIPS, SPINE, 0.0], [Vector3(0, 0.835, 0.006), hip * 0.86, deep * 0.92, HIPS, SPINE, 0.0], [Vector3(0, 0.89, 0.008), hip - 0.002, deep, HIPS, SPINE, 0.0], [Vector3(0, 0.96, 0.008), hip - 0.010, deep - 0.006, HIPS, SPINE, 0.0], [Vector3(0, 1.02, 0.008), hip - 0.022, deep - 0.008, HIPS, SPINE, 0.5]], 22, col, 3.0, 1.0 if k.leg == "jeans" else 0.0, 2.3)
+		_rings(s, [[Vector3(0, 0.80, 0.004), 0.02, 0.05, HIPS, SPINE, 0.0], [Vector3(0, 0.835, 0.006), hip * 0.86, deep * 0.92, HIPS, SPINE, 0.0], [Vector3(0, 0.89, 0.008), hip - 0.002, deep, HIPS, SPINE, 0.0], [Vector3(0, 0.96, 0.008), hip - 0.010, deep - 0.010, HIPS, SPINE, 0.0], [Vector3(0, 1.02, 0.006), hip - 0.022, deep - 0.018, HIPS, SPINE, 0.5]], 22, col, 3.0, 1.0 if k.leg == "jeans" else 0.0, 2.3)
 	for side in 2:
 		var th: int = [THIGH_L, THIGH_R][side]
 		var hp := at[th]
@@ -585,7 +596,7 @@ static func _head(s: Skin_, k: Look, skin: Color) -> void:
 			s.put(mid + p, skin, Vector2(p.x, p.y), 1.0, 1.0 if d.z < 0.1 and p.z < 0.0 else 0.0, HEAD, HEAD, 0.0)
 	s.grid(first, ROWS + 1, COLS + 1, mid)
 	# Neck.
-	var w := (0.047 if k.woman else 0.056) + 0.003 * float(k.f.neck) + 0.006 * maxf(k.heavy, 0.0)
+	var w := _neck(k)
 	_rings(s, [[Vector3(0, 1.425, 0.016), w + 0.030, w + 0.012, CHEST, HEAD, 0.0], [Vector3(0, 1.462, 0.016), w + 0.012, w + 0.008, CHEST, HEAD, 0.1], [Vector3(0, 1.50, 0.015), w, w + 0.002, CHEST, HEAD, 0.45], [Vector3(0, 1.53, 0.014), w, w + 0.004, CHEST, HEAD, 0.9], [Vector3(0, 1.57, 0.012), w - 0.004, w + 0.004, HEAD, HEAD, 0.0]], 18, skin, 0.0)
 	if k.hair_style == "scarf":
 		return

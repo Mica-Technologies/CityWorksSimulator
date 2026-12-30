@@ -85,6 +85,7 @@ for (const [n, t] of [['medic', 'medic'], ['others', 'fire,engine,police,tow']])
 jobs.push(['dispatch', ['res://scenes/dispatch_test.tscn', '--', '--test']]);
 jobs.push(['yards', ['res://scenes/yard_test.tscn', '--', '--test']]);
 for (const t of ['power,bus', 'tow,engine,police,sweep,parking', 'sanitation,snow,zone,road', 'medic', 'signal']) jobs.push(['rescue-' + t.split(',')[0], ['res://scenes/rescue_test.tscn', '--', '--test', '--trade=' + t]]);
+jobs.push(['set-down', ['res://scenes/set_down_test.tscn', '--', '--test']]);
 jobs.push(['slide', ['--fixed-fps', '60', 'res://scenes/slide_test.tscn', '--', '--test']]);
 jobs.push(['ground', ['res://scenes/ground_test.tscn', '--', '--test']]);
 jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);
@@ -344,6 +345,7 @@ if (share === 1 && !wanted && !flags.map) await run('mutcd', [path.join(root, 't
 if (share === 1 && !wanted && !flags.map && await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] })) await run('styles', [path.join(root, 'tools/world/styles_test.mjs'), path.join(TOWN, 'testlook')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted && !flags.map) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted && !flags.map) await run('kerbs', [path.join(root, 'tools/world/kerbs_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted && !flags.map) await run('clearway', [path.join(root, 'tools/world/clearway_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted && !flags.map) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
 // For every map that is built here, or the one that was asked for.
 if (share === 1 && !wanted) for (const id of fs.readdirSync(path.join(root, 'game/maps')).filter((d) => (!flags.map || d === flags.map) && fs.existsSync(path.join(root, 'game/maps', d, 'world.json')))) await run(id === 'merrimack' ? 'voices' : 'voices-' + id, [path.join(root, 'tools/voice/build.mjs'), '--check', id], { program: process.execPath, before: [] });
@@ -359,6 +361,9 @@ if (todo.some(([n]) => n === 'world-testlook' || n === 'maps') && !done.some((r)
 if (todo.some(([n]) => n === 'world-testlook')) await run('map-ground', [path.join(root, 'tools/world/ground_check.mjs'), path.join(TOWN, 'testlook'), ...(process.env.CI ? [path.join(root, 'game/maps/merrimack')] : [])], { program: process.execPath, before: [] });
 // Nor in the other cities, which are only there when their own parts run.
 for (const id of CITIES) if (process.env.CI && todo.some(([n]) => n === `${id}-ready`)) await run(`${id}-map-ground`, [path.join(root, 'tools/world/ground_check.mjs'), path.join(root, 'game/maps', id)], { program: process.execPath, before: [] });
+// And a truck gets along every lane of a city without touching anything that is drawn.
+for (const id of CITIES) if (process.env.CI && todo.some(([n]) => n === `${id}-ready`)) await run(`${id}-map-clear`, [path.join(root, 'tools/world/clear_check.mjs'), path.join(root, 'game/maps', id)], { program: process.execPath, before: [] });
+if (process.env.CI && todo.some(([n]) => n === 'world-testlook')) await run('map-clear', [path.join(root, 'tools/world/clear_check.mjs'), path.join(root, 'game/maps/merrimack')], { program: process.execPath, before: [] });
 // The walks along the river are whole, dry and clear. A city built here before it had them is older than this check; GitHub's never is.
 const city = path.join(root, 'game/maps/merrimack');
 if (todo.some(([n]) => n === 'world-testlook') && (process.env.CI || (fs.existsSync(path.join(city, 'world.json')) && fs.readFileSync(path.join(city, 'world.json'), 'utf8').includes('"riverwalk"')))) await run('map-river', [path.join(root, 'tools/world/river_check.mjs'), city, '--must'], { program: process.execPath, before: [] });

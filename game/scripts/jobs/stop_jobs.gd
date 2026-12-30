@@ -184,7 +184,7 @@ static func _down(c: Coach, p: SolarPost, done: bool) -> void:
 static func _open(c: Coach, p: SolarPost) -> void:
 	var open: bool = p.state.get("door", false)
 	c._add("climb", open or p.box.up(), ["use", "st:ladder"], "Set up the ladder and climb.", "The box is up by the panel. You're off the road here, so you don't need the bucket truck or cones. Point at the foot of the post.")
-	c._add("open", open, ["use", "st:door"], "Open the box.", "It takes the %s. If you're holding a different key, press {next_key} to switch." % Kit.KEYS[SolarBox.KEY].to_lower())
+	c._add("open", open, ["use", "st:door"], "Open the box.", "It takes the %s. If you're holding a different key, press {next_key} to switch." % Kit.key_name(SolarBox.KEY))
 
 
 static func _swap(c: Coach, p: SolarPost, type: String, at: String, name_: String, there: bool) -> void:
