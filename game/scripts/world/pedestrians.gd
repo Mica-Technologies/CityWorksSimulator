@@ -19,6 +19,7 @@ class Walker:
 	var stage := 0           # 0 walking, 1 waiting, 2 crossing
 	var t := 0.0
 	var pace := 1.35
+	var lets := 0.0           # how long they have stood in the street to let a car out of their way
 	var pressed := -1.0       # when they pressed the button of a crossing in the middle of a block, on their own clock
 
 var signals: Signals
@@ -68,7 +69,7 @@ func in_road() -> Array:
 				var f := (w.pts[w.cross + 1] - w.node.position) / 3.0
 				for i in range(1, 4):
 					out.append([w.node.position + f * i, 0.6])
-			elif w.seed_ < 0:
+			elif w.seed_ < 0 and w.lets == 0.0:
 				# For a child a driver who turns waits a step sooner.
 				out.append([w.node.position + (w.pts[w.cross + 1] - w.node.position).limit_length(1.8), 0.6])
 	return out
@@ -433,7 +434,7 @@ func _go(w: Walker, delta: float) -> bool:
 			if best >= 0:
 				w.site.press_button(best)
 		var walk: bool = c.ped[p] == Controller.WALK if c.prog.ped_use[p] else (c.out[p] == Controller.G and w.t > 3.0)
-		if (normal and walk) or (not normal and w.t > 3.0 and (w.t > 10.0 or not _coming(w))) or w.t > 150.0:
+		if (normal and walk and not _rolls_in(w)) or (not normal and w.t > 3.0 and (w.t > 10.0 or not _coming(w))) or w.t > 150.0:
 			w.stage = 2
 			w.k = w.cross + 1
 		w.node.stand(delta)
@@ -449,6 +450,15 @@ func _go(w: Walker, delta: float) -> bool:
 				w.node.stand(delta)
 				return true
 			w.t = 0.0
+	if w.stage == 2 and w.site != null:
+		if w.lets < 12.0 and _in_front(w):
+			w.lets += delta
+			w.node.stand(delta)
+			return true
+		if w.lets < 12.0:
+			w.lets = 0.0
+	else:
+		w.lets = 0.0
 	var to := goal - w.node.position
 	to.y = 0.0
 	var far := to.length()
@@ -561,6 +571,66 @@ func _gap(w: Walker, second := false, red := false) -> bool:
 		if q[0].distance_squared_to(q[1]) < (3.6 if c.v > 0.5 else 0.9):
 			return false
 	return true
+
+
+## Whether somebody who turned late is still on the crosswalk they stand at, or too close to it to stop: the walk signal comes on
+## for people all the same, and they let that one by.
+func _rolls_in(w: Walker) -> bool:
+	if traffic == null:
+		return false
+	var a := Vector2(w.pts[w.cross].x, w.pts[w.cross].z)
+	var b := Vector2(w.pts[w.cross + 1].x, w.pts[w.cross + 1].z)
+	for c in traffic.cars:
+		if c.pos.distance_squared_to(w.node.position) > 2500.0:
+			continue
+		var p := Vector2(c.pos.x, c.pos.z)
+		var d := Vector2(c.dir.x, c.dir.z) * c.length * 0.5
+		var near := 3.6 if c.v > 0.5 else 0.9
+		var q := Geometry2D.get_closest_points_between_segments(a, b, p - d, p + d)
+		if q[0].distance_squared_to(q[1]) < near:
+			return true
+		if c.v <= 0.5:
+			continue
+		# The way they stop in, round the turn if they are in one.
+		var last := p + d
+		var on := c.v * 0.5 + c.v * c.v / 10.0
+		var l := traffic.lane(c.lane if c.link.is_empty() else int(c.link.to))
+		while on > 0.0:
+			var far := c.s + c.v * 0.5 + c.v * c.v / 10.0 - on + minf(on, 2.0)
+			on -= 2.0
+			var at: Vector3
+			if c.link.is_empty():
+				at = Traffic.along(l.pts, l.cum, minf(far, l.length))[0]
+			elif far < c.link.length:
+				at = Traffic.along(c.link.pts, c.link.cum, far)[0]
+			else:
+				at = Traffic.along(l.pts, l.cum, far - c.link.length)[0]
+			var next := Vector2(at.x, at.z)
+			q = Geometry2D.get_closest_points_between_segments(a, b, last, next)
+			if q[0].distance_squared_to(q[1]) < near:
+				return true
+			last = next
+	return false
+
+
+## Whether the next step on the crosswalk is into the side of a car: one that is over it, or cannot stop before it any more.
+## They stay just out of its path, and its driver has no reason to stop for them. Whoever is in front of it goes on.
+func _in_front(w: Walker) -> bool:
+	if traffic == null:
+		return false
+	var f := w.pts[w.cross + 1] - w.pts[w.cross]
+	for c in traffic.cars:
+		var d := w.node.position - c.pos
+		if d.length_squared() > 225.0 or absf(d.y) > 2.0:
+			continue
+		var right := c.dir.cross(Vector3.UP)
+		var side := d.dot(right)
+		if absf(side) < 1.75 or absf(side) > 2.6 or side * f.dot(right) >= 0.0:
+			continue
+		var on := d.dot(c.dir)
+		if on > -c.length * 0.5 - 0.3 and on < c.length * 0.5 + 0.3 + (c.v * 0.5 + c.v * c.v / 10.0 if c.v > 0.5 else 0.0):
+			return true
+	return false
 
 
 ## Whether a car is about to be on the crosswalk they stand at.
