@@ -963,6 +963,13 @@ func ride(delta: float, hip: Vector3, back: float, grips: Array[Vector3], feet: 
 		_bend([ARM_L, ARM_R][side], 0.281, 0.335, grips[side] / s, Vector3(out * 0.8, -1.0, 0.25))
 
 
+## Both hands at places in the world, left and right: round the handles of a tool.
+func grip(at: Array[Vector3]) -> void:
+	var here := skel.global_transform.affine_inverse()
+	for side in 2:
+		_bend([ARM_L, ARM_R][side], 0.281, 0.335, here * at[side], Vector3(-0.8 if side == 0 else 0.8, -1.0, 0.25))
+
+
 ## Bends a limb of two bones so that its end is at a place (in the skeleton's space), its joint toward `pole`.
 func _bend(bone: int, a: float, b: float, to: Vector3, pole: Vector3) -> Basis:
 	var on := skel.get_bone_global_pose(PARENT[bone])
