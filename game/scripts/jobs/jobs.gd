@@ -529,6 +529,8 @@ func unpack_job(d: Dictionary) -> bool:
 		if active.info.has("pole"):
 			active.info.pole = s.arm_now(int(active.info.pole))
 	if d.get("lefts", "") != s.lefts():
+		if s.made_over() and (not suits(active.kind, s) or ["pole", "hurt", "sensor"].any(func(k: String) -> bool: return active.info.has(k))):
+			return false             # what was to be done there is on hardware that is gone
 		s.refit(d.site)
 		if s.one_wire() and active.info.has("pole"):
 			active.info.pole = maxi(s.pole_now(int(active.info.pole)), 0)
@@ -1124,7 +1126,12 @@ func _process(delta: float) -> void:
 		# Somebody may be at that signal already: it is drawn again, with its places to measure at.
 		if survey >= 0:
 			GameState.remake.emit(active.site)
-	Renewal.writing = active.site.id if active.kind == "housings" and active.info.first else -1
+	var list: int = active.site.id if active.kind == "housings" and active.info.first else -1
+	if list != Renewal.writing:
+		Renewal.writing = list
+		# The same for a list of its heads.
+		if list >= 0:
+			GameState.remake.emit(active.site)
 	if not active.site is SignalSite:
 		_ok_t = Roadside.of(active.site).watch(active, _ok_t, delta)
 		return

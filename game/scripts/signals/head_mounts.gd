@@ -195,9 +195,9 @@ static func _on_post(d: Dictionary, pi: int) -> Array:
 
 
 ## Whether the signal heads of a post are on one frame at its top, with those for people on another below: at a few of
-## the signals that stand on posts, wherever two streets or more have theirs on the same one.
+## the signals that stand on posts, or where the map says so, wherever two streets or more have theirs on the same one.
 static func framed(d: Dictionary, pi: int) -> bool:
-	if d.style != "post" or not d.has("id") or hash("%d frames" % int(d.id)) % 100 >= 14:
+	if d.style != "post" or not d.has("id") or not d.get("framed", false) and hash("%d frames" % int(d.id)) % 100 >= 14:
 		return false
 	var mine := _on_post(d, pi)
 	return mine.size() > 1 and mine.all(func(i: int) -> bool: return mine.all(func(j: int) -> bool:
@@ -213,6 +213,64 @@ static func around(d: Dictionary, q: Dictionary) -> float:
 		return 0.0
 	return AROUND + (WIDER if by.any(func(o: Dictionary) -> bool: return o.type == "doghouse") else 0.0)
 
+
+
+# ---------------------------------------------------------------- the wires
+
+const HEADS := 6.0                      # the middle of the heads on a wire, over the middle of the junction
+const TETHER := 5.25                    # and the tether below them, at its poles
+
+## One wire: {a, b: its ends, long, sag}.
+static func wire(d: Dictionary, wi: int) -> Dictionary:
+	var w: Dictionary = d.spans[wi]
+	var p: Array = d.poles[int(w.a)].p
+	var q: Array = d.poles[int(w.b)].p
+	var a := Vector3(p[0], d.p[1] + 8.7, p[2])
+	var b := Vector3(q[0], d.p[1] + 8.7, q[2])
+	var long := a.distance_to(b)
+	# A long one across the junction is drawn tighter, or its middle would be too low.
+	return {"a": a, "b": b, "long": long, "sag": minf(0.05 * long, 1.4) if d.spans.size() == 1 else 0.05 * long}
+
+
+## A place on it, so far from its first end.
+static func on_wire(w: Dictionary, u: float) -> Vector3:
+	var f: float = u / w.long
+	return (w.a as Vector3).lerp(w.b, f) - Vector3(0, 4.0 * w.sag * f * (1.0 - f), 0)
+
+
+## Whether a signal has a light tether below its heads, from pole to pole, which keeps them from swinging much. Many have.
+static func tied(id: int) -> bool:
+	return hash("%d tether" % id) % 100 < 55
+
+
+## How high the tether is over `HEADS`' level, so far along.
+static func tether(w: Dictionary, u: float) -> float:
+	var f: float = u / w.long
+	return TETHER - 0.48 * f * (1.0 - f)
+
+
+## Where on the wire of an approach what sees its cars hangs, as [wire, how far along]: as near to its heads as there is room beside
+## all that hangs there. `others`: the places of those that are there already. Nothing where there is no room.
+static func eye_at(d: Dictionary, ap: Dictionary, others: Array) -> Array:
+	var mine: Array = d.heads.filter(func(q: Dictionary) -> bool: return q.mount == "span" and int(q.leg) == int(ap.leg))
+	if d.style != "span" or mine.is_empty():
+		return []
+	var wi := int(mine[0].span)
+	var long: float = wire(d, wi).long
+	var busy := others.filter(func(o: Array) -> bool: return o[0] == wi).map(func(o: Array) -> float: return o[1])
+	for q: Dictionary in d.heads:
+		if q.mount == "span" and int(q.span) == wi:
+			busy.append(float(q.u))
+	for a: Dictionary in d.approaches:
+		var s := sign_at(d, a)
+		if not s.is_empty() and s[0] == wi:
+			busy.append(s[1])
+	var mid: float = mine.map(func(q: Dictionary) -> float: return q.u).reduce(func(t: float, u: float) -> float: return t + u) / mine.size()
+	for i in 80:
+		var u := mid + 0.1 * (i / 2) * (1.0 if i % 2 else -1.0)
+		if u > 1.5 and u < long - 1.5 and busy.all(func(o: float) -> bool: return absf(o - u) > 0.9):
+			return [wi, u]
+	return []
 
 
 # ---------------------------------------------------------------- a sign between two heads

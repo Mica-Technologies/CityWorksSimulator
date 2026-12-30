@@ -74,6 +74,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `playable` | `false` for a map that only the tools and tests use: it is not in the list of maps, nor in a release |
 | `early` | `true` for a map that is still being worked on: the front page says so beside its name |
 | `equipment` | the signal hardware: `southwest`, or left out for the first map's. The build needs it too, so build the map again after a change. See [Signal hardware by region](#signal-hardware-by-region) |
+| `older` | the few intersections of a `southwest` map that kept old signals, each `[name, 'wire']` for one wire from corner to corner or `[name, 'post']` for frames on posts. The build stops where the manual doesn't allow it |
 | `apart` | `true` for a map that is a download of its own and does not come with the game: see [below](#a-map-that-is-a-download-of-its-own) |
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
 | `climate` | the coolest and the warmest of a clear day, in °F |

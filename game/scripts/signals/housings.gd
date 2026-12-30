@@ -12,6 +12,7 @@ const FROM := [0, 9, 20, 34, 46]
 const SPAN := [[28, 56], [13, 33], [0, 16]]
 ## The sun of the Southwest does to paint in three years what takes four elsewhere, and its hardware is of all ages.
 const SPAN_WEST := [0, 36]
+const OLD_WEST := [26, 40]        # of the few signals there on a wire or on posts
 const SUN := 1.33
 ## Out of a hundred signals. Poles that are painted black mostly carry black heads.
 const PAINTS := {
@@ -28,14 +29,14 @@ static func _of(words: String, n := 100) -> int:
 
 ## How long ago the hardware was put up.
 static func years(id: int, d: Dictionary) -> int:
-	var of: Array = SPAN_WEST if d.style == "west" else SPAN[SignalSite.generation(id, d)]
+	var of: Array = SPAN_WEST if d.style == "west" else OLD_WEST if PushButtons.desert(d) else SPAN[SignalSite.generation(id, d)]
 	var f := 0.75 * _of("%d put up" % id, 1000) / 1000.0 + 0.25 * (1.0 - clampf(float(d.get("era", 0.5)), 0.0, 1.0))
 	return roundi(lerpf(of[0], of[1], f))
 
 
 ## The same in years of ordinary weather.
 static func weather(id: int, d: Dictionary) -> float:
-	return years(id, d) * (SUN if d.style == "west" else 1.0)
+	return years(id, d) * (SUN if PushButtons.desert(d) else 1.0)
 
 
 static func grade(w: float) -> String:
@@ -48,7 +49,7 @@ static func grade(w: float) -> String:
 
 ## The paint of a signal's housings, for traffic and for people on foot: "yellow", "black" or "gray".
 static func paint(id: int, d: Dictionary) -> String:
-	var of: Dictionary = PAINTS["west" if d.style == "west" else ("dark" if d.style in ["black", "ornamental"] else "other")]
+	var of: Dictionary = PAINTS["west" if PushButtons.desert(d) else ("dark" if d.style in ["black", "ornamental"] else "other")]
 	var h := _of("%d coat" % id)
 	for k: String in of:
 		h -= of[k]
@@ -85,7 +86,7 @@ static func state(id: int, d: Dictionary, what: String) -> Dictionary:
 	var all := years(id, d)
 	var replaced := all > 12 and _of(words + " changed") < 3
 	var own := _of(words + " since", 4) if replaced else maxi(all + _of(words + " luck", 7) - 3, 0)
-	var w := own * (SUN if d.style == "west" else 1.0)
+	var w := own * (SUN if PushButtons.desert(d) else 1.0)
 	var body := paint(id, d)
 	if replaced and _of(words + " no more left") < 14:
 		body = "black" if body != "black" else "yellow"

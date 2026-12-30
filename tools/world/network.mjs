@@ -498,8 +498,20 @@ function across(sig, bad, again) {
 	return could.sort((a, b) => b.pairs - a.pairs)[0] || null;
 }
 
-/** Phases, heads, poles, detectors and the cabinet of one signal. `ground(p)` gives the height. `wire`: the two corners of a single wire. */
-export function designSignal(n, net, ground, R, force = null, wire = null) {
+/** The old hardware for a signal of the Southwest, instead of `was`: `how` is 'wire', all of it on one from corner to corner, or 'post', on frames
+ * at the tops of posts. Null where the manual would have more against it than against mast arms. Everything that crews and traffic
+ * know it by stays: its number, its name, its phases and its cabinet. */
+export function older(n, net, ground, was, how) {
+	const make = (wire) => designSignal(n, net, ground, () => 0.5, how === 'wire' ? 'span' : 'post', wire, true);
+	const could = (how === 'wire' ? [[0, 2], [1, 3]].map(make) : [make(null)]).filter((s) => s.style === (how === 'wire' ? 'span' : 'post') && (how === 'post' || s.pairs >= 2) && s.mutcd.length <= was.mutcd.length && s.mutcd.every((b) => b.level !== 'must')
+		&& s.poles.every((p) => Math.hypot(p.p[0] - was.cabinet.p[0], p.p[2] - was.cabinet.p[2]) > 1.2) && JSON.stringify(s.phases) === JSON.stringify(was.phases));
+	const { pairs, ...one } = could.sort((a, b) => b.pairs - a.pairs)[0] || {};
+	return one.id === undefined ? null : { ...one, era: Math.min(was.era, 0.3), cabinet: was.cabinet, ...(how === 'post' && { framed: true }) };
+}
+
+/** Phases, heads, poles, detectors and the cabinet of one signal. `ground(p)` gives the height. `wire`: the two corners of a single wire. `desert`: an
+ * old one among the hardware of the Southwest, with the cabinet of the rest. */
+export function designSignal(n, net, ground, R, force = null, wire = null, desert = false) {
 	const dice = R, drawn = [];
 	R = () => { drawn.push(dice()); return drawn.at(-1); };
 	const legs = n.legs;
@@ -922,7 +934,7 @@ export function designSignal(n, net, ground, R, force = null, wire = null) {
 	});
 	if (!cab) cab = { p: P3(add(n.p, mul(right(legs[0].d), width(legs[0].e, 0, 1) + 4)), 0.1), face: right(legs[0].d).map(round4), corner: 0 };
 	cab.kind = old ? (style === 'post' ? 'nema_m' : R() < 0.5 ? 'nema_m' : 'nema_p') : major ? (R() < 0.8 ? 'nema_p' : 'rack_332') : 'nema_p';
-	if (west) {
+	if (west || desert) {
 		// Every cabinet is the tall one with a rack. The meter stands in a pedestal of its own a few steps along the walk,
 		// and two in three have batteries in a cabinet at the side.
 		const away = right(cab.face), out = dot(away, sub([cab.p[0], cab.p[2]], n.p)) > 0 ? 1 : -1;
@@ -958,7 +970,7 @@ export function designSignal(n, net, ground, R, force = null, wire = null) {
 	// So can they the three arrows of a wide street, each over its own lane.
 	if (style === 'post' && n.lefts && approaches.some((ap) => ap.left === 'protected')) return designSignal(n, net, ground, () => 0.5, 'ornamental');
 	if (style === 'span' && bad.some((b) => b.level === 'must')) return designSignal(n, net, ground, () => 0.5, 'galvanized');
-	const made = { id: n.sig, node: n.id, mutcd: bad, ...ride, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, detection: detection(n, style, era, Math.max(...approaches.map((a) => a.mph)), district), coordinated: major && district !== 'rural', ...(whole.was && { was: whole.was }) };
+	const made = { id: n.sig, node: n.id, mutcd: bad, ...ride, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, ...(desert && { west: true }), era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, detection: detection(n, style, era, Math.max(...approaches.map((a) => a.mph)), district), coordinated: major && district !== 'rural', ...(whole.was && { was: whole.was }) };
 	if (wire) return { ...made, pairs };
 	const one = style === 'span' && !force ? across(made, bad, (w) => { let i = 0; return designSignal(n, net, ground, () => drawn[i++], 'span', w); }) : null;
 	if (one) delete one.pairs;

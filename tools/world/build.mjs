@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildNetwork, designSignal, width, centre, strip, rightLane, pocket, bound } from './network.mjs';
+import { buildNetwork, designSignal, older, width, centre, strip, rightLane, pocket, bound } from './network.mjs';
 import { chooseLefts } from './lefts.mjs';
 import { planLeads, postSigns } from './leads.mjs';
 import { check as checkSignal, checkLead } from './mutcd.mjs';
@@ -462,6 +462,13 @@ if (MAP.lefts) {
 	if (process.argv.includes('--lefts')) for (const a of chosen) console.log(`    ${a.on ? 'protected ' : 'permissive'} ${a.district.padEnd(10)} ${String(a.points).padStart(3)}  ${a.name}: ${a.why.map((w) => w[1]).join('; ') || 'nothing speaks for it'}`);
 }
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
+// A few old ones among the hardware of the Southwest. Each stands where the map says, or the build stops: the manual is not bent for one.
+for (const [name, how] of MAP.older || []) {
+	const i = signals.findIndex((s) => s.name === name), it = i < 0 ? null : older(net.signals[i], net, roadY, signals[i], how);
+	if (!it) throw new Error(`${name} can't have its signals on ${how === 'wire' ? 'one wire' : 'posts'}: take another place`);
+	signals[i] = it;
+}
+if (MAP.older) log(`old signals: ${MAP.older.map(([name, how]) => `${name} (${how})`).join(', ')}`);
 {
 	const kinds = signals.map((s) => s.approaches.filter((a) => a.leftPhase).map((a) => a.left)).filter((l) => l.length), on = kinds.filter((l) => l.every((k) => k === 'protected'));
 	log(`left turns: ${on.length} of ${kinds.length} signals with a phase for them protected only (${(on.length / (kinds.length || 1) * 100).toFixed(0)}%)`);
