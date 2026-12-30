@@ -76,6 +76,7 @@ var rescue := Rescue.new()
 var wreck := PlayerCrash.new()
 var first := FirstSteps.new()
 var pad := Pad.new()
+var scrolling := Scrolling.new()
 var music := MenuMusic.new()
 var _moving := false
 var _call_t := 60.0
@@ -136,6 +137,8 @@ func _ready() -> void:
 	first.game = self
 	pad.game = self
 	add_child(pad)
+	scrolling.game = self
+	add_child(scrolling)
 	# Over everything, the menus as well, so that a change of settings shows at once.
 	var over := CanvasLayer.new()
 	over.layer = 60
