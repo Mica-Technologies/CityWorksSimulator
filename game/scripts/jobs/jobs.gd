@@ -521,6 +521,8 @@ func unpack_job(d: Dictionary) -> bool:
 	Unfinished.lay_over(active, d.job)
 	s.visited = true
 	if d.get("lefts", "") != s.lefts():
+		if s.made_over() and (not suits(active.kind, s) or ["pole", "hurt", "sensor"].any(func(k: String) -> bool: return active.info.has(k))):
+			return false             # what was to be done there is on hardware that is gone
 		s.refit(d.site)
 		if s.one_wire() and active.info.has("pole"):
 			active.info.pole = maxi(s.pole_now(int(active.info.pole)), 0)

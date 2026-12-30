@@ -191,7 +191,12 @@ through a storm.
 **Frames and hung signs.** At a few of the signals on posts the heads of a corner are on one frame at the top, and those for
 people on another below (`HeadMounts.framed`). They stand round the pole as they do round a hanger. Where turns on red are not
 allowed at a signal on wires, the sign also hangs between two heads of that approach (`HeadMounts.sign_at`), at least 17 ft
-up. Both follow from the map as it is and need no field of their own.
+up. Both follow from the map as it is and need no field of their own, but a map may ask for a frame with `framed`.
+
+**Old signals in the Southwest.** Mesa Quieta has mast arms everywhere, but for a few places that its map names under `older`: one wire
+across, or frames on posts. `older` in `network.mjs` puts them there only where the MUTCD check finds no more wrong than
+with arms, and else the build stops. They keep their number, name, timing and tall cabinet, and `west: true` gives them the paint, lamps
+and buttons of the region. `SignalSite.made_over` drops what a career from before knew about their arms.
 
 **Drawing a signal again.** After a head is aimed or a part is changed, `Signals.rebuild` makes a new `SiteView` that takes over
 the meshes of every pole and wire that would come out the same (`SiteView._again` compares what they are made from). So what

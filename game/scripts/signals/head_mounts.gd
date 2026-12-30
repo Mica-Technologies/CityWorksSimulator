@@ -195,9 +195,9 @@ static func _on_post(d: Dictionary, pi: int) -> Array:
 
 
 ## Whether the signal heads of a post are on one frame at its top, with those for people on another below: at a few of
-## the signals that stand on posts, wherever two streets or more have theirs on the same one.
+## the signals that stand on posts, or where the map says so, wherever two streets or more have theirs on the same one.
 static func framed(d: Dictionary, pi: int) -> bool:
-	if d.style != "post" or not d.has("id") or hash("%d frames" % int(d.id)) % 100 >= 14:
+	if d.style != "post" or not d.has("id") or not d.get("framed", false) and hash("%d frames" % int(d.id)) % 100 >= 14:
 		return false
 	var mine := _on_post(d, pi)
 	return mine.size() > 1 and mine.all(func(i: int) -> bool: return mine.all(func(j: int) -> bool:

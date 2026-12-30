@@ -480,7 +480,7 @@ func _ages(id: String, list: Array) -> void:
 		var again: Dictionary = d.duplicate(true)
 		check(look == Housings.casing(i, again) and Housings.state(i, d, "head:1") == Housings.state(i, again, "head:1"), "signal %d keeps its heads" % i)
 		var y := Housings.years(i, d)
-		var span: Array = Housings.SPAN_WEST if d.style == "west" else Housings.SPAN[SignalSite.generation(i, d)]
+		var span: Array = Housings.SPAN_WEST if d.style == "west" else Housings.OLD_WEST if PushButtons.desert(d) else Housings.SPAN[SignalSite.generation(i, d)]
 		check(y >= span[0] and y <= span[1], "%s: %d years go with its lamps" % [d.name, y])
 		var grade := Housings.grade(Housings.weather(i, d))
 		of[look.case] += 1
@@ -685,6 +685,8 @@ func _joints() -> void:
 		for d: Dictionary in map.signals:
 			if d.style == "span":
 				_joined(d, n, most, bad)
+			if PushButtons.desert(d) and d.style != "west":
+				_made_over(d)
 		for d: Dictionary in map.get("beacons", []):
 			var b := Beacon.new(d)
 			var v := BeaconView.new(b)
@@ -714,7 +716,20 @@ func _joints() -> void:
 			v.free()
 		print("%s: what hangs is joined: %s; widest gap %.4f m, and %.3f m in a storm" % [id, n, most[0], most[1]])
 		check(bad.is_empty(), "%s: %d things hang in the air: %s" % [id, bad.size(), bad.slice(0, 8)])
+		check(id != "mesaquieta" or n.clusters >= 6, "%s: a few old signals hang on one wire: %s" % [id, n])
 		check(n.flashers > 0 and (id != "merrimack" or n.heads > 200 and n.clusters > 5 and n.signs > 0 and n.detectors > 5 and n.tethers > 30), "%s: there is something to look at: %s" % [id, n])
+
+
+## One of the few old signals of the Southwest: its heads share hangers or frames, its cabinet and its buttons are those of the region, and a
+## career from when it had mast arms opens with nothing left of what was wrong with those.
+func _made_over(d: Dictionary) -> void:
+	var s := SignalSite.new(d, 0.0)
+	check(d.cabinet.kind == "rack_west" and d.cabinet.has("service") and s.lefts() != "", "%s has the cabinet of the others, and a save knows what it is" % d.name)
+	check(d.heads.any(func(q: Dictionary) -> bool: return HeadMounts.cluster(d, q).size() > 1), "%s: some of its heads are clustered" % d.name)
+	check(range(d.peds.size()).all(func(i: int) -> bool: return PushButtons.at(s.id, d, i).up == PushButtons.UP_WEST), "%s: its buttons are as high as the others" % d.name)
+	var st := {"site": {"fallen": {9: {"way": 1.0, "stage": 1}}, "turned": {11: 0.4}, "strips": {10: 2}, "sensors": [{"pole": 9, "bad": "aim"}], "stuck_button": {1: "dead"}}, "cab": {"breaker": false}}
+	s.refit(st)
+	check(st.site == {"stuck_button": {1: "dead"}} and st.cab == {"breaker": false}, "%s: what was wrong with its arms is gone, and all else is as it was left: %s" % [d.name, st])
 
 
 func _joined(d: Dictionary, n: Dictionary, most: Array, bad: Array[String]) -> void:

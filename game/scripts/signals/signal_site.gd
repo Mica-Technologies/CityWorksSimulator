@@ -373,7 +373,14 @@ func lefts() -> String:
 	out.sort()
 	if one_wire():
 		out.append("wire")
+	elif made_over():
+		out.append("post")
 	return " ".join(out)
+
+
+## Whether this is one of the few old ones of the Southwest, which had mast arms like the rest in the fifth pre-release.
+func made_over() -> bool:
+	return d.style != "west" and PushButtons.desert(d)
 
 
 ## Whether all its heads hang on one wire from corner to corner.
@@ -393,7 +400,11 @@ func pole_now(pi: int) -> int:
 func refit(st: Dictionary) -> void:
 	var in_: Dictionary = st.get("site", {})
 	var box: Dictionary = st.get("cab", {})
-	if one_wire():
+	if made_over():
+		# It has other poles and other heads now, and other things see its cars. What was wrong with those went with them.
+		for k: String in ["fallen", "turned", "sensors", "broken", "fresh", "beside", "strips", "renew", "masts", "evp_bad", "bad_splice", "lamps", "leds"]:
+			in_.erase(k)
+	elif one_wire():
 		if in_.has("fallen"):
 			var to := {}
 			for pi: int in in_.fallen:

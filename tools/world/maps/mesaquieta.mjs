@@ -444,6 +444,9 @@ export default {
 	// Lights of their own on some STOP signs: how many, and how many of those have a head over the sign. See stop_lights.mjs.
 	stopLights: { count: 8, above: 4 },
 	equipment: 'southwest',
+	// The few signals from before all the mast arms: on one wire from corner to corner, or on frames at the tops of posts. See `older` in network.mjs.
+	older: [['Fifth Street at Paseo Cantera', 'wire'], ['Fairlead Street at Longshore Way', 'wire'], ['State Highway at Exit 11', 'wire'],
+		['Camino Alondra at Seventh Place', 'post'], ['Camino Brisa at Ninth Place', 'post']],
 	makePlan, districtAt, landAt, damp, ridge, hill,
 	waters: [HARBOR, ...WASHES],
 	// The height of the water past the edge of the map, south of the harbor.
