@@ -155,7 +155,7 @@ func _fault(c: Traffic.Car, at: Vector3, way: Vector3) -> String:
 	var from := c.dir
 	if c.v > 1.0:
 		for s in game.signals.awake:
-			if s.at.distance_to(at) > 32.0 or s.cab.mode != Cabinet.NORMAL:
+			if Hybrid.is_one(s.d) or s.at.distance_to(at) > 32.0 or s.cab.mode != Cabinet.NORMAL:
 				continue
 			var mine := _leg(s, way)
 			var theirs := _leg(s, c.dir)
@@ -199,7 +199,7 @@ func _open(from: int, at: Vector3, way: Vector3, car: Traffic.Car, lost: float, 
 	var t: Traffic = game.main.traffic
 	var e := {}
 	var near: SignalSite = null
-	for s in game.signals.awake:
+	for s in game.signals.awake.filter(func(q: SignalSite) -> bool: return not Hybrid.is_one(q.d)):
 		if near == null or s.at.distance_squared_to(at) < near.at.distance_squared_to(at):
 			near = s
 	if near != null:

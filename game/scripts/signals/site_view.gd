@@ -408,7 +408,8 @@ func _pole(pi: int) -> void:
 		if lenses > 0:
 			_kept[part][2] = lens.commit()
 	mi.mesh = _kept[part][1]
-	mi.visibility_range_end = 900.0
+	# On the lowest setting a pole goes once it is thinner than a dot on the screen. What is lit on it stays.
+	mi.visibility_range_end = 900.0 if GameState.quality > 0 else (350.0 if mi.mesh.get_aabb().end.y < 5.0 else 550.0)
 	root.add_child(mi)
 	await _breath()
 	if lenses > 0:
@@ -576,7 +577,8 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 	# Toward the traffic it faces.
 	var fwd := Vector3.ZERO
 	for ap: Dictionary in d.approaches:
-		if int(ap.phase) == int(a.phase):
+		# Both ways past a hybrid beacon have one phase: an arm there is for those who have its pole on their right.
+		if int(ap.phase) == int(a.phase) and (not Hybrid.is_one(d) or float(ap.heading[1]) * a.dir[0] > float(ap.heading[0]) * a.dir[1]):
 			fwd = Vector3(ap.heading[0], 0, ap.heading[1])
 	if fwd == Vector3.ZERO:
 		return
@@ -613,6 +615,12 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 					plan.append(Hardware.box.bind("galv", Transform3D(Basis.looking_at(fwd, Vector3.UP), dir * float(q.u) * 0.5 + Vector3(0, float(q.y) + y * 0.13, 0)), Vector3(absf(q.u) * 0.5, 0.012, 0.006)))
 		s.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), dir * float(q.u) + Vector3(0, float(q.y), 0) - fwd * before)
 		root.add_child(s)
+	# What hangs between two faces: CROSSWALK, STOP ON RED at a hybrid beacon.
+	for b: Dictionary in a.get("boards", []):
+		var n := Node3D.new()
+		SignArt.bike(n, b.code)
+		n.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), dir * float(b.u) + Vector3(0, a.y, 0) - fwd * 0.1)
+		root.add_child(n)
 
 
 func _spans() -> void:
@@ -975,9 +983,9 @@ func _lamp_kinds() -> void:
 func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 	var q: Dictionary = site.d.heads[hi]
 	var rides := SignalSite.is_bike(q)
-	var name_ := ("Bicycle signal, %s" if rides else "Signal head, %s") % _bound(q)
-	var tall := 0.62 if q.type != "fya4" else 0.80
-	var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.36 if q.type != "doghouse" else 0.72, tall * 2.0, 0.17), name_)
+	var name_ := ("Bicycle signal, %s" if rides else ("Hybrid beacon, %s" if q.type == Hybrid.TYPE else "Signal head, %s")) % _bound(q)
+	var tall := 0.80 if q.type == "fya4" else (0.44 if q.type == Hybrid.TYPE else 0.62)
+	var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.36 if q.type not in ["doghouse", Hybrid.TYPE] else 0.72, tall * 2.0, 0.17), name_)
 	u.basis = frame.basis
 	u.reach = 22.0
 	uses["head:%d" % hi] = u

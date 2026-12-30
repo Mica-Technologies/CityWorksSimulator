@@ -226,7 +226,7 @@ static func wait_at(r: Cyclists.Rider, sites: Array, riders: Cyclists) -> bool:
 		return false
 	var nose := r.pos + r.dir * Cyclists.LONG
 	for s: SignalSite in sites:
-		if s.at.distance_squared_to(r.pos) > 4900.0:
+		if Hybrid.is_one(s.d) or s.at.distance_squared_to(r.pos) > 4900.0:
 			continue
 		for leg: Dictionary in riders.traffic.net.nodes[int(s.d.node)].legs:
 			var t := riders.track(int(leg.e) * 2 + 1 - int(leg.end))

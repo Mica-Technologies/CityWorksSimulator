@@ -28,9 +28,8 @@ func call_() -> void:
 	var h := Vector3(a.heading[0], 0, a.heading[1]).normalized()
 	var r := Vector3(-h.z, 0, h.x)
 	var line := Vector3(a.stop[0], a.stop[1], a.stop[2])
-	var hi: float = a.lanes.map(func(l: Dictionary) -> float: return l.o).max()
-	var node: Array = game.main.world.net.nodes[int(s.d.node)].p
-	var mid := Vector3(node[0], node[1], node[2])
+	var hi: float = a.lanes.map(func(l: Dictionary) -> float: return l.o).max() if not a.lanes.is_empty() else 5.0
+	var mid := s.at
 	await game._travel("the signal", line, false, func() -> Array: return [line + r * (hi + 1.4) - h * 13.0, h])
 	await t.frames(30)
 	game.crashes.by_chance = false

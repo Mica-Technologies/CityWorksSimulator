@@ -78,7 +78,7 @@ static func beside(d: Dictionary, q: Dictionary, r: float) -> Transform3D:
 
 ## What a signal head fills in its frame `f`, as upright blocks `room` larger all round: the housing, the visors, the plate.
 static func solid(f: Transform3D, q: Dictionary, plate: bool, room := 0.0) -> Array:
-	var wide := 0.345 if q.type == "doghouse" else 0.175
+	var wide := 0.345 if q.type in ["doghouse", Hybrid.TYPE] else 0.175
 	var tall := 0.69 if q.type == "fya4" else 0.52
 	var y := f.origin.y
 	var out := [
@@ -257,7 +257,7 @@ static func boxes_of(d: Dictionary, p: Dictionary, pj: int, kind: String) -> Arr
 
 static func _signal(d: Dictionary, q: Dictionary, r: float) -> Array:
 	var f := beside(d, q, r)
-	var wide := 0.36 if q.type == "doghouse" else 0.19
+	var wide := 0.36 if q.type in ["doghouse", Hybrid.TYPE] else 0.19
 	var tall := 0.69 if q.type == "fya4" else 0.52
 	var out := [_block(f, Vector2(0, -0.06), Vector2(wide, 0.22), f.origin.y - tall, f.origin.y + tall)]
 	if d.style == "west":

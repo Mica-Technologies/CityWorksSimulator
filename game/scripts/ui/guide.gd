@@ -176,6 +176,7 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - TEST has the lights flash for 30 seconds at any hour. Watch it at every end you worked on.
 - The panel and the lights are low enough for the ladder. No bucket truck, no cones.
 - Some STOP signs have a light of the same kind, on top or in the border. Its box is up by the panel, so you need the ladder for that too. It has no schedule and flashes day and night. If the post got knocked round, turn it back from the ground.
+- The posts of a crossing with flashing lights are the same again, with a push button and a radio between them. A press at one sets off all of them. If only one post flashes, look at the switch. If all of them flash all the time, a button is stuck. If each side only flashes for its own button, one radio is on the wrong channel. The right channel is on the work order. When you're done, press the button and look at every post.
 - A power outage doesn't touch them."""],
 	["Flashing lights over stop signs", """Some crossings with STOP signs have red or yellow lights flashing overhead. The signs are what counts. The lights only help people see them sooner, so a broken one never changes who has to stop.
 - They blink about once a second. The plug-in flasher in the box on the pole does that. It has two circuits that take turns.
@@ -184,6 +185,15 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - One light dark while the others blink: that light is bad. Change it from the bucket.
 - Lights that blink but face the wrong way: go up in the bucket and aim them down the road again.
 - If the whole block is dark, the light is too. Wait for the power company."""],
+	["Crosswalk beacons that rest dark", """A pedestrian hybrid beacon hangs over a crosswalk in the middle of a block: two reds side by side, one yellow under them. It has a cabinet, a controller and a monitor like any signal.
+- The round: dark, flashing yellow, steady yellow, both reds while people have their walk, the reds in turn while the hand flashes, dark again.
+- What drivers do: dark means go. Both reds mean stop and stay. Reds in turn work like a STOP sign: stop, then go if your half of the crosswalk is free.
+- Dark is normal, so nobody reports one that has died. Look at the walk signals: the hand should always be lit.
+- It may keep somebody waiting for a while. It rests between two rounds, and it waits for a gap behind the cars from the signal next door.
+- The monitor watches both reds during the walk. RED FAIL there means that one of them had no voltage: look at that channel's load switch.
+- In flash it only shows yellow, and the walk signals are dark. Nobody gets across safely, so don't leave it like that.
+- PED CLR is the time while the hand flashes. When it's over the cars go, so it has to be long enough for the whole width.
+- After any repair, press the button and watch a whole round."""],
 	["Railroad crossings", """A signal within about 200 feet of a crossing is wired to it. Cars waiting at a red must never back up over the track.
 - TRACK CLEAR: about 40 seconds before the train, the street off the track gets a green to empty it. It can cut a walk short. Nothing else can.
 - TRAIN: then only the street beside the track runs, with no turns toward the crossing. When the gates go up, the street that waited goes first.

@@ -23,8 +23,10 @@ const LESSONS := {
 	"detection": ["Never get a green", "Loops and detector cards.", "det_card"],
 	"preempt": ["Railroad preemption", "The wire between a crossing and a signal, and what a broken one does.", "rail_stuck"],
 	"pole": ["Pole down", "Making it safe, clearing it and setting a new one.", "pole"],
+	"hybrid": ["The crosswalk beacon that rests dark", "Reading a hybrid beacon through its round, and giving people more time to cross.", "ped"],
 	"beacon_power": ["A dark school beacon", "It makes its own power. Panel, battery and controller, with a meter and a ladder.", "sz_battery"],
 	"beacon_clock": ["A school beacon's clock", "An hour off, at both ends of the zone. Reading the controller and setting it right.", "sz_clock"],
+	"rapid": ["A crossing whose posts don't agree", "Two posts that talk by radio, and one on the wrong channel.", "rb_link"],
 	"flasher": ["The flasher over the stop signs", "A light that should blink and doesn't. Finding out why with a meter.", "fl_solid"],
 }
 
@@ -49,9 +51,14 @@ static func here(sites: Array) -> Dictionary:
 		if Roadside.of_kind(l[id][2]):
 			if not Roadside.fit_for(l[id][2]).is_empty():
 				out[id] = l[id]
-		elif sites.is_empty() or sites.any(func(s: SignalSite) -> bool: return Jobs.suits(l[id][2], s)):
+		elif sites.is_empty() or sites.any(func(s: SignalSite) -> bool: return fits(id, l[id][2], s)):
 			out[id] = l[id]
 	return out
+
+
+## A hybrid beacon has a lesson of its own. The others are about signals at corners.
+static func fits(id: String, kind: String, s: SignalSite) -> bool:
+	return Jobs.suits(kind, s) and Hybrid.is_one(s.d) == (id == "hybrid")
 
 
 ## What gave each fault away, in a sentence or two.
@@ -209,6 +216,8 @@ func _watch() -> void:
 				if d[1][0] == "signal":
 					_was_on = d[1][1]
 	_n = _job.deeds.size()
+	if Hybrid.is_one(s.d):
+		HybridJobs.see(self, s)
 	if c.fault != "":
 		_fault = c.fault
 		_fault_ch = c.fault_ch.duplicate()
@@ -339,6 +348,12 @@ func how() -> String:
 # ---------------------------------------------------------------- building the list
 
 func _add(id: String, done: bool, act: Array, do: String, why := "", know := "") -> void:
+	if _job.site is SignalSite and Hybrid.is_one(_job.site.d):
+		var other := HybridJobs.says(_job.kind, id, int(_job.info.get("phase", 0)))
+		if not other.is_empty():
+			do = do if other[0] == "" else other[0]
+			why = other[1]
+			know = other[2] if other.size() > 2 else know
 	if SignalGear.west():
 		var here: Array = SignalGear.STEPS.get(id, ["", ""])
 		do = SignalGear.say(do if here[0] == "" else here[0])
@@ -378,6 +393,8 @@ func _make() -> void:
 		return
 	if lesson == "cabinet":
 		_read("walk", "cab:door", "Walk with {move}, look with {look_with}, {run} to run.", "The orange ring shows where to go or what to touch. {coach} hides and shows this help. The checklist on the left shows what's needed before you can close the call.")
+	if lesson == "hybrid":
+		HybridJobs.read_round(self)
 	call("_" + _job.kind, s, s.cab)
 	_put_back(s.cab)
 
@@ -1617,6 +1634,8 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
 		_add("test", false, ["use", "cab:sw:SIGNALS"] if not c.sw.flash else ["wait"], "Put SIGNALS on FLASH again and watch every light.", "Both lamps on the flasher should blink in turn, and every street should have a flashing light.")
 	_left_wrong(s, cab)
+	if Hybrid.is_one(s.d):
+		HybridJobs.try_it(self)
 	var left := ceili(45.0 - j._ok_t)
 	_add("watch", left <= 0, ["wait"], "Watch it run.%s" % ("  %d seconds to go." % left if left < 45 else ""), "Never drive away from a signal you just reset. It flashes for a few seconds as it starts, then runs through its movements." if c.healthy() else "It's starting up: a few seconds of flash, then all red, then the first green.")
 	if game.truck.cones:
@@ -1624,4 +1643,5 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 	_add("shut", not cab.open and cab.locked, ["use", "cab:door"], "Close and lock the cabinet.")
 	_add("shut_b", not c.bbs_open, ["use", "cab:bbs_door"], "Close the battery cabinet.")
 	_add("shut_p", not cab.police_open, ["use", "cab:police"], "Close the police door.")
-	_add("report", false, ["report"], "File the report on the tablet.", "What gave it away: " + SignalGear.tell(_job.kind) if SignalGear.tell(_job.kind) != "" else "Say what you found, or that nothing was wrong.")
+	var tell := SignalGear.tell(_job.kind, s)
+	_add("report", false, ["report"], "File the report on the tablet.", "What gave it away: " + tell if tell != "" else "Say what you found, or that nothing was wrong.")

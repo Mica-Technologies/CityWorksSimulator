@@ -94,7 +94,7 @@ func _wire() -> void:
 	add_child(details)
 	details.game = game
 	share.traffic = game.main.traffic
-	share.sites = game.signals.sites
+	share.sites = game.signals.corners
 	share.rail = game.main.railway
 	share.peds = game.peds
 	share.details = details
@@ -182,7 +182,7 @@ func _near_home(at: Vector3) -> bool:
 func _find_place(j: Dictionary) -> void:
 	j.seed = _rng.randi() % 100000
 	if j.kind in AT_SIGNAL:
-		var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.approaches.size() == 4 and s.rail.is_empty() and s.d.district != "rural" and _near_home(s.at) and s.cab.mode == Cabinet.NORMAL and not details.list.has(s.id) and (j.kind != "school" or _crossing(s) >= 0) and game.jobs.active.get("site") != s)
+		var list := game.signals.corners.filter(func(s: SignalSite) -> bool: return s.approaches.size() == 4 and s.rail.is_empty() and s.d.district != "rural" and _near_home(s.at) and s.cab.mode == Cabinet.NORMAL and not details.list.has(s.id) and (j.kind != "school" or _crossing(s) >= 0) and game.jobs.active.get("site") != s)
 		var v := func(s: SignalSite) -> float: return game.storms.volume(s)
 		var good := list.filter(func(s: SignalSite) -> bool: return v.call(s) > 350.0 and v.call(s) < 1900.0)
 		if good.is_empty():
@@ -1466,7 +1466,7 @@ func _limit(k: int) -> int:
 		var like := Vector2(a.heading[0], a.heading[1]).dot(Vector2(came.x, came.z).normalized())
 		if like > best:
 			best = like
-			mph = int(game.main.world.net.edges[int(game.main.world.net.nodes[int(s.d.node)].legs[int(a.leg)].e)].mph)
+			mph = int(s.street(game.main.world.net, a).mph)
 	return mph
 
 

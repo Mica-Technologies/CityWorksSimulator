@@ -76,6 +76,9 @@ and only says whether it differs.
 - **School signs** (Part 7) come in two sizes by Table 7B-1, and where these have different proportions each is a face of its own:
   `S4-3P`, `S5-3`, `W16-9P`. The page draws one of the two and `other_size()` sets the other from its table. S4-5 is drawn with 20;
   `school_ahead()` puts in another number. W16-9P is yellow in the book and yellow-green at a school.
+- **Signs at a crossing in the middle of a block:** W11-2 is yellow in the book and yellow-green here, as 2C.55 allows for all of them on a street
+  alike. W16-7P has its arrow both ways, `W16-7P:L` and `W16-7P:R`, for whoever sees it. YIELD HERE TO is R1-5
+  where people walk and R1-5d where a trail crosses.
 - **Words on the pavement** have the letters of the federal book's pavement markings, cut into bands by `tools/signs/pavement.py` into
   `tools/world/letters.json`. A new word may need a new letter there. Old paint loses flakes, and never a whole stroke
   (`paint.gdshader`). The word at a school is never very old.

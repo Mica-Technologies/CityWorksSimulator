@@ -12,6 +12,7 @@ const SOON := 250.0
 var sites: Array[SignalSite] = []
 var by_node := {}
 var views := {}             # site id -> SiteView
+var corners: Array[SignalSite] = []   # those where streets meet: all but the hybrid beacons, which stand between corners
 var cabs := {}              # site id -> Cabinet3D
 var awake: Array[SignalSite] = []
 var clock := 0.0
@@ -38,8 +39,13 @@ func setup(net: Dictionary, now: float) -> void:
 	for d: Dictionary in net.signals:
 		var s := SignalSite.new(d, now)
 		sites.append(s)
-		by_node[int(d.node)] = s
+		if not Hybrid.is_one(d):
+			corners.append(s)
+			by_node[int(d.node)] = s
 		Boot.breathe()
+	for s in sites:
+		if Hybrid.is_one(s.d) and int(s.d.hybrid.get("near", -1)) >= 0:
+			s.ctl.mate = site(int(s.d.hybrid.near)).ctl
 
 
 ## Ties a level crossing to the signal beside it, if there is one close enough for its queue to reach the track.
@@ -69,9 +75,10 @@ func site(id: int) -> SignalSite:
 	return null
 
 
+## The corner with a signal that is nearest to a place.
 func nearest(p: Vector3) -> SignalSite:
 	var best: SignalSite = null
-	for s in sites:
+	for s in corners:
 		if best == null or s.at.distance_squared_to(p) < best.at.distance_squared_to(p):
 			best = s
 	return best

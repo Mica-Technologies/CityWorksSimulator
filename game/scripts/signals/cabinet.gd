@@ -118,6 +118,8 @@ static func channel_name(ch: int) -> String:
 
 ## What a channel is for at this signal.
 func name_of(ch: int) -> String:
+	if not ctl.prog.hybrid.is_empty():
+		return Hybrid.channel_name(ch)
 	return "Bicycles, with phases 2 and 6" if ch == bike_ch and ch > 0 else channel_name(ch)
 
 
@@ -427,6 +429,9 @@ func _watch(cvm: bool, dc: bool) -> void:
 	if mode != NORMAL or m_t < 0.5:
 		_yellow.fill(0.0)
 		_was_green.fill(0)
+		return
+	if not ctl.prog.hybrid.is_empty():
+		Hybrid.watch(self)
 		return
 	var go: Array[int] = []
 	var red_fail := []

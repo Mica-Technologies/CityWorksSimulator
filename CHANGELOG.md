@@ -18,7 +18,8 @@ What has landed since the fourth pre-release.
   A patrol car, an ambulance and a fire engine come right away, with the lights turned green for them. They check on you, look
   over your vehicle and take a report, and if the other driver ran the red, it's not on you. Once somebody is there you can carry
   on without waiting. It costs a little time and the repair, and above about 31 mph a car, pickup or van gets towed and
-  you get another one
+  you get another one. The dispatcher says every call about it
+  out loud, the ambulance's too. Damaged signal heads and walk signals have calls of their own as well
 - **Cones that fit the street:** the cones around the bucket truck used to land in the same row wherever you parked, even right
   across an intersection. Now they close only what the truck is in the way of, and traffic gets a lane past you in each
   direction where there's room. In the middle of an intersection, only the turns you're blocking are closed. On a narrow street
@@ -38,6 +39,15 @@ What has landed since the fourth pre-release.
 - **School beacons, for the signal technician:** twelve new calls, from an old battery or a dirty, cracked or crooked solar panel to a
   dead light. Most of all it's the clock: an hour off after the time change, the wrong plan, a missing holiday, or two ends that don't
   agree. There's a box to open, a ladder to climb, two lessons, a walk-through for each call and a page in the guide
+- **Crossings with flashing lights:** some long blocks now have a crosswalk in the middle, near schools, parks, bus stops and stores, and so do
+  the streets that Merrimack's river trail crosses. At the busier ones, press the button and bright amber lights flash on both sides. Most drivers stop for
+  you then, but not all, so look first. Quiet streets have just the crosswalk and its signs
+- **Crosswalk signals that sleep:** the widest and fastest streets have a new kind of crosswalk light, with two reds over one yellow. It stays dark until
+  somebody presses the button. Then it flashes yellow, turns yellow, and shows two steady reds while people walk. When the reds flash back and
+  forth, stop first, then go if nobody is in your way. Dark just means drive on. There are six in Merrimack and eight in Mesa Quieta
+- **Work on those signals:** signal technicians get fifteen kinds of calls to them, from a dead button or a light that points the wrong way
+  to one that's been dead for days. Drivers never noticed, because it's always dark when nobody walks. After a repair you press the
+  button and watch it go all the way through. There's a lesson on reading one and a page in the guide. When a storm takes out the power, they go dark too
 - **Flashing lights over STOP signs:** some of the busier crossings without a traffic signal now have red or yellow lights flashing over the
   middle of the road, on a wire or at the end of a long arm. Red means you have a STOP sign. Yellow means the other street
   does, so keep an eye on it. They go dark in a power outage, and the signs still count. There are thirteen in Merrimack and four in Mesa Quieta
@@ -47,6 +57,9 @@ What has landed since the fourth pre-release.
 - **Work on STOP signs that flash:** signal technicians now get called to those too. The battery, the solar panel or the flasher
   can fail, the light can go dark, half dark or stay on, and sometimes somebody bumps the post and the sign looks the wrong way.
   The box is up by the panel, so bring the ladder. Drivers stop there whatever the light does
+- **Work on crossings with flashing lights:** seven new calls for signal technicians. A battery, a solar panel or half of the light bar
+  can fail, a button can be dead or stuck, the lights may never stop, or the two sides don't hear each other because one radio is on the
+  wrong channel. There's a lesson about that last one. While a post is dark, fewer drivers stop, so look before you cross
 - **STOP signs that flash:** a few STOP signs where people tend to miss them now have a red light flashing on top, or a ring of
   small lights around the edge. They run on a little solar panel, so they keep going when the power is out. There are sixteen
   in Merrimack and eight in Mesa Quieta
@@ -218,6 +231,11 @@ What has landed since the fourth pre-release.
 - Drivers who go around a crash or a tow truck on the wrong side of the street hardly ever meet somebody head on now, and no
   longer drive into the wreck from a turn lane that hasn't opened yet. Those who come the other way wait far enough back until
   everybody is by
+- A bus or a truck that turns left through oncoming traffic waits for a gap long enough to get its tail out of the way
+- Drivers who have waited to turn left set off while the light is yellow, once those opposite stop. Before, many of them only
+  went when it was red
+- Whoever has the green light and sees a car turn across in front of them eases off early, and lets it go if it will be gone in
+  time. Before, they drove on until just before the crossing and braked hard
 - A driver who has waited to turn left doesn't set off anymore when the cross street is about to get green, and whoever gets
   green lets out everybody who is still turning. Now and then the two drove into each other
 - Another player's small car, such as the parking officer's, is as short to run into as it looks. You could bump into nothing in front of it and behind it

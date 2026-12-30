@@ -348,7 +348,7 @@ func _place_in(j: Dictionary, how: String) -> bool:
 				j.spot = "%d %s" % [2 * int(float(h[2]) / 7.0) + (101 if h[3] > 0.0 else 100), street.name]
 				return true
 		"street", "crash":
-			var l: Array = game.signals.sites.filter(func(s: SignalSite) -> bool: return s.rail.is_empty() and s.at.distance_to(from) > 200.0 and s.at.distance_to(from) < 3500.0 and (how == "crash" or not s.d.crosswalks.is_empty()))
+			var l: Array = game.signals.corners.filter(func(s: SignalSite) -> bool: return s.rail.is_empty() and s.at.distance_to(from) > 200.0 and s.at.distance_to(from) < 3500.0 and (how == "crash" or not s.d.crosswalks.is_empty()))
 			if l.is_empty():
 				return false
 			var s: SignalSite = l[_rng.randi() % l.size()]
@@ -391,7 +391,7 @@ func spot(j: Dictionary) -> Dictionary:
 
 ## A stretch of the way with signals that are dark: everybody crawls through those, an ambulance too.
 func dark_between(a: Vector3, b: Vector3) -> int:
-	return game.signals.sites.filter(func(s: SignalSite) -> bool:
+	return game.signals.corners.filter(func(s: SignalSite) -> bool:
 		var p := Geometry3D.get_closest_point_to_segment(s.at, a, b)
 		return s.cab.mode == Cabinet.DARK and Vector2(p.x - s.at.x, p.z - s.at.z).length() < 130.0).size()
 
@@ -800,7 +800,7 @@ func _job_at(at: Vector3, nature: String, place: String, scene: bool) -> Diction
 	var j := make(kind)
 	j.asked_at = at
 	var near: SignalSite = null
-	for s in game.signals.sites:
+	for s in game.signals.corners:
 		if near == null or s.at.distance_squared_to(at) < near.at.distance_squared_to(at):
 			near = s
 	if scene:

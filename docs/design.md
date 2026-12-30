@@ -72,6 +72,21 @@ without a word between them, and both ends flash by the one clock. Traffic slows
 beacon flashes, and at no other time. Drivers ease off well ahead of it. While children come and go, small groups of them walk and
 cross near the school. They count toward the most people there may be.
 
+**Hybrid beacons.** A pedestrian hybrid beacon is a `SignalSite` like any other, with its own round in the controller and its own watch in the
+monitor (`Hybrid`): dark, flashing yellow, yellow, both reds with the walk, the reds in turn, dark. It is in `Signals.sites` but not in `Signals.corners`, which is
+what everything asks that means a place where streets meet. `HybridDrivers` says how drivers and riders read it, with nothing left to chance: dark
+means drive, at the steady reds they wait, at the reds in turn they stop first and go on when their way is clear. Beside a signal that runs in step with others it waits
+until the cars from there have passed. People on foot press its real button and wait for its real walk; if none comes for a minute or two, they cross in a gap.
+Calls to one are those of `Jobs`, with its cabinet and its parts. `HybridJobs` says which of them it can have, in whose words, and what the walk-through says
+differently. Dark is how it rests, so a dead one is found only by somebody who presses, and no repair counts before a whole round has been seen. In a
+storm those near a lost feeder go dark with the signals, but need no STOP signs and aren't on the list.
+
+**Crossings in the middle of a block.** `Crossings` knows who waits and who is in the road, and for how long the lamps still flash. People and
+players press, and drivers ask it. Out of a hundred drivers 62 stop for somebody at the curb where there are only signs, 30 where the lamps are dark and 90 while they flash;
+all of them stop for who is in the road, if they still can. Nobody on foot steps out before the cars have stopped or there is a gap. On an island they look again. A queue leaves
+the crosswalk free. The flash itself is in the shader of the lamps (`rapid.gdshader`), so a crossing at rest costs nothing, and one that flashes sets a
+number twice. With less flashing asked for in Settings the lamps glow instead. In a company who runs the streets runs these too, and a press goes to them.
+
 **Equipment.** A map picks its set (`equipment`, see [maps.md](maps.md#signal-hardware-by-region)). `SignalGear` puts the words of
 the set in place where they are shown, so jobs, coach and guide are written once. A call that only one set can have is in
 `SignalGear.KINDS`; ask `Jobs.kinds()`, not `Jobs.KINDS`, for all there are on this map.
@@ -265,6 +280,12 @@ can be touched, and is there only while somebody is within 45 m.
 with the box at half the size up by the panel (`SolarKit.box_frame`). A post is one mesh until somebody is near or something is wrong
 with it (`SolarPost._come_apart`). The sign itself is part of the city: while its post is knocked round, it is hidden and a copy turns with the
 post. Only a sign with nothing else on its post can be. Traffic looks at none of it.
+
+**Trouble with the lights of a crossing** (`crossing_jobs.gd`, `CrossingEnds`). Each post of a crossing with rapid beacons is a place of its own,
+and one call is about all of them. The state of a post is kept while it isn't drawn. The posts talk by radio: `Crossings.press` with the place where it was
+pressed sets off all posts on that channel (`_set_off`), a stuck button does so again and again, and a post without power, or on another
+channel, stays dark. `Walk.shows` says whether drivers see any of it: if not, only as many stop as for a dark one. Those with a
+hybrid beacon aren't among them.
 
 **Trouble with a flasher over STOP signs** (`flasher_jobs.gd`). A technician can be sent to a `Beacon` as to a signal: `site` of a job in
 `Jobs` is either. `Beacon.state` holds what is not as it was hung and nothing else: the flasher unit, hangers that have been turned,
@@ -690,7 +711,7 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job. One in a flasher over STOP
 signs goes in `flasher_jobs.gd` instead, with its steps, and `walk_flasher` plays it. One at a school beacon goes in `school_jobs.gd`,
-and `walk_school` plays it. `stop_jobs.gd` has those on STOP signs, and `walk_stop` plays them.
+and `walk_school` plays it. `stop_jobs.gd` has those on STOP signs, and `walk_stop` plays them. `crossing_jobs.gd` has those of crossings, and `walk_crossing` plays them.
 
 ## Sources for buried lines, desert faults, wet hydrants, pressure zones and purple pipe
 

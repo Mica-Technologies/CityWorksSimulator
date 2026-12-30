@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 
 
 func _close_by() -> Array:
-	return signals.awake.filter(func(s: SignalSite) -> bool: return s.catch_up <= 0 and traffic.foci.gap(s.at, traffic.focus) < FAR)
+	return signals.awake.filter(func(s: SignalSite) -> bool: return s.catch_up <= 0 and not Hybrid.is_one(s.d) and traffic.foci.gap(s.at, traffic.focus) < FAR)
 
 
 ## Tries to set one off at a signal. False when no two cars are placed for it just now.

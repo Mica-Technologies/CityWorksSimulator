@@ -97,6 +97,8 @@ static func rightward(d: Dictionary, pj: int) -> bool:
 ## The sign of a button, by its number in the manual (2B.58). Older ones say what to push for: R10-3a in words, R10-3 with a symbol.
 ## Newer ones explain the signal, and for that every head here counts down: R10-3e. The one for a head that does not is R10-3b.
 static func sign_of(b: Dictionary) -> String:
+	if b.has("sign"):
+		return b.sign                # one that is not at a signal says so itself
 	match b.kind:
 		"cast": return "R10-3a"
 		"dome", "flat": return "R10-3"

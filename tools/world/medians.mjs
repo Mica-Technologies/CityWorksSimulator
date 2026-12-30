@@ -2,6 +2,7 @@
 // lanes, open at signals, at openings and at a railroad, and running on through a junction that has none.
 import { mul, lerp, norm, right, mix } from './util.mjs';
 import { centre, pocket } from './network.mjs';
+import { REFUGE } from './midblock.mjs';
 
 /** The kerb stands this far from the edge of the lane beside it; a street's own kerb is as near. */
 const SHY = 0.25, RAIL = 9, GRAVEL = [0.4, 0.34, 0.265];
@@ -42,10 +43,17 @@ export function drawMedians({ net, onRoad, chunkAt, solid, KERB, UPN }) {
 		}
 	};
 	const runs = (n) => (n.opening === 'closed' || n.ctl === 'free') && n.legs.filter((l) => l.e.sec.median).length === 2;
+	// Where people cross in the middle of a block, and there is a lane for turning: an island on each side of the crosswalk.
+	for (const e of net.edges) for (const x of e.crosses || []) if (x.isle && !x.isle.raised) for (const [a, b] of [[x.s - x.wide / 2 - REFUGE, x.s - x.wide / 2], [x.s + x.wide / 2, x.s + x.wide / 2 + REFUGE]]) {
+		const ss = [a, ...e.st.map((q) => q.s).filter((s) => s > a + 0.3 && s < b - 0.3), b];
+		piece(ss.map((s) => ({ p: onRoad(e, s, x.isle.l), q: onRoad(e, s, x.isle.r) })));
+	}
 	for (const e of net.edges) {
 		if (!e.sec.median) continue;
 		const from = [0, 1].map((end) => { const n = net.nodes[end === 0 ? e.a : e.b]; return n.ctl === 'gate' ? 0.1 : runs(n) ? e.ends[end].cut || 0 : nose(e, end); });
 		const lo = from[0], hi = e.len - from[1], cuts = e.rail ? [[lo, e.rail.s - RAIL], [e.rail.s + RAIL, hi]] : [[lo, hi]];
+		// The crosswalk goes through it on the level.
+		for (const x of e.crosses || []) { const i = cuts.findIndex(([a, b]) => x.s > a && x.s < b); if (i >= 0) cuts.splice(i, 1, [cuts[i][0], x.s - x.wide / 2], [x.s + x.wide / 2, cuts[i][1]]); }
 		for (const [a, b] of cuts) {
 			if (b - a < 2) continue;
 			const ss = [a, ...e.st.map((q) => q.s).filter((s) => s > a + 0.3 && s < b - 0.3), b];

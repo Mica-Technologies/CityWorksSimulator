@@ -30,7 +30,7 @@ func _ready() -> void:
 	traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	traffic.hour = hour
 	var only := str(GameState.args.get("signals", "")).split(",", false)
-	var left: Array = signals.sites.filter(func(s: SignalSite) -> bool: return only.is_empty() or str(s.id) in only)
+	var left: Array = signals.corners.filter(func(s: SignalSite) -> bool: return only.is_empty() or str(s.id) in only)
 	while not left.is_empty():
 		# Those close to the first of them are looked at in the same run.
 		var s: SignalSite = left[0]

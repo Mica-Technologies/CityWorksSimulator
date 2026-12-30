@@ -22,6 +22,8 @@ func _ready() -> void:
 		Signals._tie(net, i)
 	for d: Dictionary in net.signals:
 		signals.sites.append(SignalSite.new(d, 36000.0))
+		if not Hybrid.is_one(d):
+			signals.corners.append(signals.sites[-1])
 	_bench()
 	_lights()
 	_shelf()

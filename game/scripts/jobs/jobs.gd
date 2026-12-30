@@ -200,6 +200,9 @@ func fill(near: Vector3, count := 4) -> void:
 		var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
 		if list.is_empty():
 			continue
+		var few := list.filter(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d)) if _rng.randf() < HybridJobs.OFTEN else []
+		if not few.is_empty():
+			list = few
 		# The worst kept of three.
 		var s: SignalSite = list[_rng.randi() % list.size()]
 		for i in 2 if weigh.is_valid() else 0:
@@ -242,7 +245,7 @@ static func causes() -> Dictionary:
 
 
 static func suits(kind: String, s: SignalSite) -> bool:
-	if Roadside.of_kind(kind):
+	if Roadside.of_kind(kind) or Hybrid.is_one(s.d) and not HybridJobs.suits(kind):
 		return false
 	match kind:
 		"bbs": return s.d.cabinet.get("bbs", false)
@@ -299,6 +302,8 @@ func make(kind: String, s: Variant) -> Dictionary:
 		var v := MastWork.visit(s)
 		j.title += ", visit %d of %d" % v
 		j.text = k[1][mini(v[0] - 1, 2)]
+	if s is SignalSite and Hybrid.is_one(s.d):
+		HybridJobs.word(j, _rng)
 	if kind in HeadSwap.KINDS:
 		j.info.hurt = HeadSwap.trouble(kind, s, _rng)
 		j.text = j.info.hurt.said
@@ -401,7 +406,7 @@ func pack_job() -> Dictionary:
 		return {"job": Unfinished.slim(active), "states": states, "ok": _ok_t}
 	var s: SignalSite = active.site
 	var n := _new_one(s)
-	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, [])}
+	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, Share.CTL_SKIP)}
 	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t, "lefts": s.lefts()}
 
 
@@ -520,7 +525,7 @@ func unpack_job(d: Dictionary) -> bool:
 		if s.one_wire() and active.info.has("pole"):
 			active.info.pole = maxi(s.pole_now(int(active.info.pole)), 0)
 	var n := _new_one(s)
-	var full := {"site": Share.fields(n, Share.SITE_SKIP), "cab": Share.fields(n.cab, Share.CAB_SKIP), "ctl": Share.fields(n.ctl, [])}.duplicate(true)
+	var full := {"site": Share.fields(n, Share.SITE_SKIP), "cab": Share.fields(n.cab, Share.CAB_SKIP), "ctl": Share.fields(n.ctl, Share.CTL_SKIP)}.duplicate(true)
 	for k: String in full:
 		full[k].merge(d.site[k], true)
 	Share.into_site(s, full)
@@ -578,6 +583,7 @@ func inject(j: Dictionary) -> void:
 		"police_off": c.sw.police_signals = false
 		"controller_off": c.sw.controller = false
 		"card": c.mmu.card = false
+		"ls_open" when Hybrid.is_one(s.d): HybridJobs.one_red(j, _rng)
 		"ls_open": c.ls[ph].bad = {["R", "G"][_rng.randi() % 2]: "open"}
 		"ls_short":
 			# Green stuck on while the other street has its turn.
@@ -998,6 +1004,8 @@ func checks() -> Array:
 	# Only once the fault itself is mended, or the list would name a timing fault before it's found.
 	for left: String in left_wrong(s) if mended(active) else []:
 		list.append([left, false])
+	if Hybrid.is_one(s.d):
+		list.append(["Button pressed and a whole round seen", active.info.has("proved")])
 	if active.kind in HeadSwap.KINDS:
 		# What is still wrong with the new one is there for all to see.
 		for left: String in HeadSwap.wrong(s, active.info.hurt.head):
@@ -1123,6 +1131,8 @@ func _process(delta: float) -> void:
 			if s.leds.has(i) and s.lamps[i].bad == "" and s.awake and s.lit(i) and (active.kind in ORDERS and (active.kind not in ["housings", "masts"] or s.fresh.has(s.lamps[i].head)) or mended(active)):
 				active.info.seen[i] = true
 	elif mended(active):
+		if Hybrid.is_one(s.d):
+			HybridJobs.watch(active)
 		# Long enough in flash to see both halves of it.
 		if active.kind in IN_FLASH and not active.info.has("flashed"):
 			if s.cab.mode != Cabinet.FLASH or float(active.info.get("flash_from", 0.0)) > s.cab.t:

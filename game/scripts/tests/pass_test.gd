@@ -56,6 +56,10 @@ func _ready() -> void:
 		for k in int(GameState.args.get("seeds", 4)):
 			_dice(k + int(GameState.args.get("first", 1)))
 			_met()
+	if only == "lefts":
+		for kind: String in ["permissive", "fya"]:
+			if GameState.args.get("left", kind) == kind:
+				_lefts(kind)
 	if only == "grows":
 		_grows()
 	if only == "bay":
@@ -1061,6 +1065,110 @@ func _lifted() -> void:
 	print("  a shared lane is given back with somebody still in it: %d of %d times all got by, %d met another car" % [kept, n, met.size()])
 	check(met.is_empty() and n > 40, "nobody meets those who are still over when a shared lane is given back: %d of %d times: %s" % [met.size(), n, met.slice(0, 3)])
 	check(kept == n, "and all of them drive on: %d of %d" % [kept, n])
+
+
+## Signals where one turns left through gaps, with cars that keep coming from all sides, and every second one that turns a bus.
+## Nobody touches, hardly anybody sets off at red, and most of those who come need not brake hard for one who turned in front.
+func _lefts(kind: String) -> void:
+	var n := 0
+	var met := []
+	var late := []
+	var soon := [0]
+	var turned := [0, 0]
+	var worst := {}
+	for i in net.lanes.size():
+		if n >= int(GameState.args.get("signals", 24)):
+			break
+		var l := traffic.lane(i)
+		if l.site == null or l.length < 70.0 or net.nodes[l.to].legs.size() != 4 or l.ap.is_empty() or str(l.ap.get("left", "")) != kind:
+			continue
+		var k := -1
+		for j in l.next.size():
+			if l.next[j].mv == "L":
+				k = j
+		if k < 0:
+			continue
+		var o: Traffic.Lane = null
+		for id: int in traffic._into[l.to]:
+			var p := traffic.lane(id)
+			if p.site == l.site and p.length > 90.0 and (p.pts[-1] - p.pts[-2]).normalized().dot((l.pts[-1] - l.pts[-2]).normalized()) < -0.97 and p.next.any(func(w: Dictionary) -> bool: return w.mv == "T"):
+				o = p
+		if o == null:
+			continue
+		n += 1
+		start(l.pts[-1], n + int(GameState.args.get("first", 100)))
+		traffic.hour = 3.0
+		traffic.clear()
+		var next := {}
+		var seen := {}
+		var count := [0]
+		var mine := {}
+		var red := [0.0]
+		run(60.0 * float(GameState.args.get("minutes", 5)), func(at: float) -> void:
+			var see := traffic._shown(l)
+			red[0] = red[0] + Traffic.STEP if see == "R" else 0.0
+			for id: int in traffic._into[l.to]:
+				var q := traffic.lane(id)
+				# A turn lane runs along the lane beside it until it opens.
+				var from: float = q.starts + 16.0 if net.lanes[id].turn else (13.0 if id == l.id else 5.0)
+				if q.length < 45.0 or net.lanes[id].turn and (id != l.id or q.length - from < 14.0) or at < next.get(id, 0.0) or q.cars.any(func(c: Traffic.Car) -> bool: return c.s - c.length < from + 9.0) or traffic._on_node.get(traffic._begins(q), []).any(func(c: Traffic.Car) -> bool: return c.link.to == q.id):
+					continue
+				next[id] = at + traffic._rng.randf_range(4.0, 14.0) * (1.5 if id == l.id else 1.0)
+				var way := k
+				if id != l.id:
+					way = 0
+					for j in q.next.size():
+						if q.next[j].mv == "T":
+							way = j
+				var c := traffic.add_car(id, from, way, 8.0 if not net.lanes[id].turn else 5.0)
+				c.length = 4.7
+				if id == l.id:
+					count[0] += 1
+					mine[c] = false
+					if count[0] % 2 == 0:
+						c.length = 12.2
+			for c: Traffic.Car in mine:
+				if not mine[c] and not c.link.is_empty() and c.link.from == l.id and c.link.mv == "L":
+					mine[c] = true
+					turned[int(c.length > 7.0)] += 1
+					if red[0] > 0.5 and c.v < 3.5:
+						soon[0] += 1
+						if not traffic._just_red(l, c.link):
+							late.append("%s, %.1f s after red" % [l.site.d.name, red[0]])
+				if not c.link.is_empty() and c.link.from == l.id:
+					for a in traffic.cars:
+						if a.lane != c.lane and a.pos.distance_squared_to(c.pos) < 400.0 and not seen.has([a.uid, c.uid]) and LaneWatch.touch(a, c):
+							seen[[a.uid, c.uid]] = true
+							met.append("%s: one of %.0f m, %.1f m/s, and one from lane %d (%s), %.1f m/s, light %s" % [l.site.d.name, c.length, c.v, a.lane, "across" if not a.link.is_empty() else "in the street", a.v, see])
+			for c: Traffic.Car in mine:
+				if c.link.is_empty() or c.link.from != l.id or c.link.mv != "L":
+					continue
+				# Whoever has a green light, comes from across and has to brake hard, with one who turns still in the way.
+				for a: Traffic.Car in o.cars.slice(0, 2):
+					if see != "R" and a.want >= 0 and o.next[a.want].mv == "T" and a.v > 3.0 and o.length - a.s < 60.0 and traffic._shown(o) == "G" and traffic._cross(o.next[a.want], c.link):
+						var was: Array = worst.get(c.uid, [c.length, 0.0, 0.0])
+						was[1] = maxf(was[1], -a.acc)
+						worst[c.uid] = was)
+	var by := [[], []]
+	for w: Array in worst.values():
+		by[int(w[0] > 7.0)].append(w[1])
+	for k in 2:
+		var w: Array = by[k]
+		w.sort()
+		var at := [0.5, 0.75, 0.9, 0.99].map(func(f: float) -> String: return "%.1f" % w[int(w.size() * f)] if not w.is_empty() else "-")
+		print("  %s: %d turned with somebody coming, who brakes at %s (half, 75, 90, 99 of 100)" % [["cars", "buses"][k], w.size(), at])
+	traffic.clear()
+	print("  left turns through gaps, %s: %d signals, %d cars and %d buses turned, %d touched, %d set off just after red, %d of them with the others at green" % [kind, n, turned[0], turned[1], met.size(), soon[0], late.size()])
+	if GameState.args.has("say"):
+		for b: String in met + late:
+			print("     ", b)
+	var most: int = turned[0] + turned[1]
+	check(met.is_empty() and turned[0] > 40 and turned[1] > 30, "%s: nobody who turns left touches anybody: %d times: %s" % [kind, met.size(), met.slice(0, 4)])
+	check(by[1].size() * 12 < turned[1], "%s: a bus takes no gap that is too small for it: %d of %d" % [kind, by[1].size(), turned[1]])
+	check(soon[0] * 20 < most, "%s: hardly anybody starts a left turn when the light is red already: %d of %d" % [kind, soon[0], most])
+	var all: Array = by[0] + by[1]
+	all.sort()
+	check(all.size() > 8 and all[int(all.size() * 0.75)] < 3.0, "%s: most of those who come the other way need not brake hard for them" % kind)
 
 
 ## Something long stands in the street from beside a turn lane of the others to where that has not opened yet. Whoever goes
