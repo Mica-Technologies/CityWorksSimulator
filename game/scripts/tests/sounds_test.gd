@@ -224,7 +224,8 @@ func _radio() -> void:
 	var all := {}
 	for v: String in bank.phrases.voices:
 		var t: Array = bank.texts(v)
-		all["recordings, " + v] = [bank.stream(v, t[t.size() / 3]), bank.stream(v, t[t.size() / 2])]
+		# Six lines from all over: two short ones can be mostly pauses.
+		all["recordings, " + v] = range(6).map(func(i: int) -> AudioStream: return bank.stream(v, t[t.size() * (i * 2 + 1) / 12]))
 	for k: String in ["chirp", "alert", "tail"]:
 		all[k] = [RadioSound.tone(k)]
 	for k: String in all:

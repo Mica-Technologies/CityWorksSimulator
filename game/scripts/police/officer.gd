@@ -133,10 +133,8 @@ func facing(from: Vector3, look: Vector3) -> int:
 
 ## The street an approach comes along, and which way it is headed.
 func name_of(i: int) -> String:
-	var net := traffic.net
-	var leg: Dictionary = net.nodes[int(site.d.node)].legs[int(site.approaches[i].leg)]
 	var h: Array = site.approaches[i].heading
-	return "%s, %s" % [net.edges[int(leg.e)].name, compass(Vector3(h[0], 0, h[1]))]
+	return "%s, %s" % [site.street(traffic.net, site.approaches[i]).name, compass(Vector3(h[0], 0, h[1]))]
 
 
 static func compass(d: Vector3) -> String:

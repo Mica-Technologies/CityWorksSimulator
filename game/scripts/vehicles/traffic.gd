@@ -1404,6 +1404,7 @@ func _think(c: Car) -> void:
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2 * c.grip)))
 	var hold := want / maxf(gap, 0.3) if gap < 200.0 else 0.0
 	if line < 200.0:
+		# Whoever is ahead may be too close to the crosswalk to stop, and goes on: that is no reason to go by as well.
 		hold = maxf(hold, (GAP + c.v * 1.35 + c.v * c.v / (2.0 * sqrt(c.a_max * 2.2 * c.grip))) / maxf(line, 0.3))
 	hold *= hold
 	c.acc = minf(clampf(c.a_max * (free - hold), -7.5 * maxf(c.grip, 0.3), c.a_max * maxf(c.grip, 0.4)), ease_)
@@ -1446,7 +1447,7 @@ func _for_walkers_in(c: Car, l: Lane, s: float) -> float:
 		if must == 1:
 			if c.beacon:
 				must = 0                 # people at the curb let a siren by
-			elif c.stopped > Crossings.STAYS and w.over.is_empty():
+			elif c.stopped > Crossings.STAYS and g < 30.0 and w.over.is_empty():     # not at a red light farther back
 				c.gone_by = w.id         # nobody sets out: on they go
 			if c.gone_by == w.id and w.over.is_empty():
 				must = 0

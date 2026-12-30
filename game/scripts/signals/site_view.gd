@@ -408,7 +408,8 @@ func _pole(pi: int) -> void:
 		if lenses > 0:
 			_kept[part][2] = lens.commit()
 	mi.mesh = _kept[part][1]
-	mi.visibility_range_end = 900.0
+	# On the lowest setting a pole goes once it is thinner than a dot on the screen. What is lit on it stays.
+	mi.visibility_range_end = 900.0 if GameState.quality > 0 else (350.0 if mi.mesh.get_aabb().end.y < 5.0 else 550.0)
 	root.add_child(mi)
 	await _breath()
 	if lenses > 0:

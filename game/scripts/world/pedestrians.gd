@@ -466,6 +466,7 @@ func _go(w: Walker, delta: float) -> bool:
 		if w.stage == 0 and w.k == w.cross:
 			w.stage = 1
 			w.t = 0.0
+			w.pressed = -1.0                 # whoever comes back to a button has to press it again
 			return true
 		w.stage = 0
 		w.k += 1

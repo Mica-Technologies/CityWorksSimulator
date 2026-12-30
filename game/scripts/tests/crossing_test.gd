@@ -51,6 +51,7 @@ func _ready() -> void:
 	_lamps()
 	_faults()
 	_drivers()
+	_behind()
 	_truck()
 	var tried := {}
 	for w in crossings.list.filter(func(q: Crossings.Walk) -> bool: return q.site == null):
@@ -250,6 +251,46 @@ func _drivers() -> void:
 		crossings.feet = []
 
 
+## One is too close to stop when somebody wants to cross, and goes on. Whoever comes behind it stops all the same.
+## At a dark hybrid beacon nobody has to: hybrid_test has those.
+func _behind() -> void:
+	for level: String in ["signs", "rrfb"]:
+		var tried := 0
+		for w: Crossings.Walk in crossings.list.filter(func(q: Crossings.Walk) -> bool: return q.d.level == level):
+			for id: int in traffic._of_edge[int(w.d.e) * 2] + traffic._of_edge[int(w.d.e) * 2 + 1]:
+				var q: Array = traffic.lane(id).walks.filter(func(p: Array) -> bool: return p[3] == w)[0]
+				if tried >= 2 or q[0] < 65.0:
+					continue
+				tried += 1
+				_go_to(w)
+				traffic.clear()
+				var a := traffic.add_car(id, q[0] - 15.0, -1, 11.0)
+				var b := traffic.add_car(id, q[0] - 50.0, -1, 11.0)
+				w.waits = 1
+				w.left = 20.0 if w.beacon else 0.0
+				for i in 500:
+					w.fresh = i
+					if w.wants(a.uid, q[4]) == 1 and w.wants(b.uid, q[4]) == 1:
+						break
+				# Whoever has stood at a red light far back has not waited here yet.
+				b.stopped = Crossings.STAYS + 5.0
+				traffic._for_walkers(b, traffic.lane(id), true)
+				b.stopped = 0.0
+				check(b.gone_by != w.id, "%s, %d: a wait far back is none at the crosswalk" % [w.d.street, w.id])
+				var least := 0.0
+				var went := false
+				for i in 12 * 15:
+					traffic._step()
+					least = minf(least, b.acc)
+					went = went or a.lane == id and a.s > q[2] and a.v > 3.0
+				check(went and b.v < 0.5 and b.s <= q[1] and b.s > q[0] - 5.0, "%s, %d: the first goes on, and the one behind stops: %.1f m before the line at %.1f m/s" % [w.d.street, w.id, q[0] - b.s, b.v])
+				check(least > -4.0, "%s, %d: without a hard stop: %.1f" % [w.d.street, w.id, least])
+				w.waits = 0
+				w.left = 0.0
+		check(tried > 0, "%s: a street long enough to try it" % level)
+	traffic.clear()
+
+
 # ---------------------------------------------------------------- a truck with its cones out on it
 
 func _truck() -> void:
@@ -263,6 +304,7 @@ func _truck() -> void:
 			var what := "%s, %d, with a truck on it" % [w.d.street, w.id]
 			_go_to(w)
 			traffic.clear()
+			traffic._rng.seed = int(GameState.args.get("dice", 5))
 			traffic._find_near()
 			traffic.populate()
 			var ahead := Vector3.UP.cross(w.right)
@@ -316,7 +358,9 @@ func _people(w: Crossings.Walk) -> void:
 	var on := 0.0
 	var hard := {}
 	var gave := {}
-	var passed := {}
+	var passed := {}                 # those that could have stopped when somebody first wanted to cross
+	var could := {}                  # car -> whether it could, and meant to all the time since
+	var bold := {}
 	var queue := 0
 	var stuck := 0.0
 	var held := ""
@@ -367,8 +411,19 @@ func _people(w: Crossings.Walk) -> void:
 						if c.stopped > stuck and c.stopped > 50.0:
 							held = "%.0f m before the line, lane %d, asked %d, waits %d, over %s, next ahead %s" % [q[0] - c.s, c.lane, w.wants(c.uid, q[4]), w.waits, w.over, traffic.lane(c.lane).cars.filter(func(o: Traffic.Car) -> bool: return o.s > c.s).map(func(o: Traffic.Car) -> String: return "%.0f m %.1f m/s" % [o.s - c.s, o.v])]
 						stuck = maxf(stuck, c.stopped)
-				if w.waits > 0 and c.s > q[1] and c.s < q[2] and c.v > 3.0:
+				if w.waits == 0 and w.over.is_empty():
+					could.erase(c)
+				elif w.waits > 0 and c.s <= q[1]:
+					if not could.has(c):
+						# As hard as a driver brakes for somebody at the curb, with a second to take it in.
+						could[c] = [q[0] - c.s - c.v > c.v * c.v / (2.0 * 2.6 * c.grip), true]
+					could[c][1] = could[c][1] and c.gone_by != w.id and w.wants(c.uid, q[4]) == 1
+				if could.has(c) and not w.over.is_empty():
+					could[c][1] = false          # it has let somebody go, or has room to go on before them
+				if w.waits > 0 and c.s > q[1] and c.s < q[2] and c.v > 3.0 and could.get(c, [false])[0]:
 					passed[c] = true
+					if could[c][1]:
+						bold[c] = c.v
 				if c.acc < -6.0 and c.v > 4.0 and c.s < q[1] and c.s > q[0] - 60.0 and w.waits + w.over.size() > 0:
 					if not hard.has(c):
 						print("      hard: %.1f m/s, %.0f m before the line, %d waiting, in the road %s, left %.0f, it is asked %d" % [c.v, q[0] - c.s, w.waits, w.over, w.left, w.wants(c.uid, q[4])])
@@ -391,10 +446,11 @@ func _people(w: Crossings.Walk) -> void:
 	var times := waited.values()
 	times.sort()
 	_all += times
-	print("  %s: %d people over the street in %.1f min, waited %.0f s in the middle and %.0f at most; pressed %d times, %d cars stopped for them, %d went by, %d braked hard; at most %d in the queue, the longest stood %.0f s, %.0f m from where the street begins; %.1f s on the crosswalk" % [what, crossed.size(), SECS / 60.0, times[times.size() / 2] if not times.is_empty() else 0.0, times[-1] if not times.is_empty() else 0.0, pressed, gave.size(), passed.size(), hard.size(), queue, stuck, tail, on])
+	print("  %s: %d people over the street in %.1f min, waited %.0f s in the middle and %.0f at most; pressed %d times, %d cars stopped for them, %d went by that could have stopped, %d braked hard; at most %d in the queue, the longest stood %.0f s, %.0f m from where the street begins; %.1f s on the crosswalk" % [what, crossed.size(), SECS / 60.0, times[times.size() / 2] if not times.is_empty() else 0.0, times[-1] if not times.is_empty() else 0.0, pressed, gave.size(), passed.size(), hard.size(), queue, stuck, tail, on])
 	check(crossed.size() >= 3, "%s: people cross: %d" % [what, crossed.size()])
 	check(hit.is_empty(), "%s: nobody is hit: %s" % [what, hit.values()])
 	check(times.is_empty() or times[-1] < 90.0, "%s: nobody waits for long: %.0f s" % [what, times[-1] if not times.is_empty() else 0.0])
+	check(bold.is_empty(), "%s: whoever means to stop and can does: %s" % [what, bold.values()])
 	check(gave.size() >= 1 or passed.size() < 10, "%s: cars stop for them: %d" % [what, gave.size()])
 	check(not w.beacon or pressed >= 2, "%s: they press the button: %d" % [what, pressed])
 	check(on < 3.0, "%s: no car stands on the crosswalk: %.1f s" % [what, on])

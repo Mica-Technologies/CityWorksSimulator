@@ -236,6 +236,23 @@ func _jobs() -> void:
 	signals.free()
 
 
+## What looks for the junction of a signal finds the street of a beacon, which has none.
+func _where(signals: Signals, traffic: Traffic, what: String) -> void:
+	var net: Dictionary = traffic.net
+	var storms := Storms.new()
+	for s in signals.sites:
+		if not Hybrid.is_one(s.d):
+			continue
+		var on: Dictionary = net.edges[int(net.midblock.filter(func(q: Dictionary) -> bool: return int(q.id) == int(s.d.crossing))[0].e)]
+		for a: Dictionary in s.approaches:
+			check(s.street(net, a) == on, "%s, %s: the street it stands on" % [what, s.d.name])
+		check(storms.cars_a_day(net, s) > 0.0, "%s, %s: cars go by" % [what, s.d.name])
+		var o := Officer.at(traffic, s)
+		for i in s.approaches.size():
+			check(o.name_of(i).begins_with(str(on.name)), "%s, %s: an officer has a name for each way" % [what, s.d.name])
+	storms.free()
+
+
 func _in_step() -> void:
 	var s := _new()
 	s.ctl.prog.patterns = [{"cycle": 100.0, "splits": [], "offset": 30.0}]
@@ -295,6 +312,7 @@ func _streets() -> void:
 		n.process_mode = Node.PROCESS_MODE_DISABLED
 	var of := crossings.list.filter(func(w: Crossings.Walk) -> bool: return w.site != null)
 	check(not of.is_empty(), "this map has hybrid beacons")
+	_where(signals, traffic, GameState.map_id)
 	for w: Crossings.Walk in of if GameState.args.has("all") else of.slice(0, 2):
 		await _street(w, signals, traffic, crossings, peds)
 
