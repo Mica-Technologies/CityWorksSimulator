@@ -44,6 +44,7 @@ func _ready() -> void:
 	await _shoved()
 	if net:
 		_ride()
+		_stops_look()
 		_signs()
 		_runs()
 		_wants_out()
@@ -1039,6 +1040,28 @@ func _how_far() -> void:
 	check(corners > 20 and worst < 40.0, "the bus knows how far it has come, also round corners: %.0f m out at worst" % worst)
 
 
+## What stands at a stop, in either city: no larger than the map keeps free for it, light from far off, with the free end free; and the
+## times on the post are those of the lines that stop there.
+func _stops_look() -> void:
+	for m in Maps.all():
+		for kind in StopShape.KINDS:
+			var near := StopShape.of(kind, false, m)
+			var box := near.get_aabb()
+			var most: Vector3 = {"shelter": Vector3(4.65, 3.35, 2.4), "bench": Vector3(1.95, 1.0, 0.6), "bin": Vector3(0.66, 1.2, 0.66)}[kind]
+			check(box.size.x < most.x and box.size.y < most.y and box.size.z < most.z, "the %s of %s keeps to its place: %s" % [kind, m.id, box.size])
+			check(near.surface_get_array_index_len(0) / 3 < (24000 if kind == "shelter" else 2400), "and to what it may cost")
+		var far := StopShape.of("shelter", true, m)
+		check(far.get_surface_count() == 1 and far.surface_get_array_len(0) / 3 < 200, "one of %s far off is next to nothing" % m.id)
+		for w: Array in StopShape.walls(StopShape.south(m)):
+			var b := AABB(w[0] - w[1] / 2.0, w[1])
+			check(not b.intersects(AABB(Vector3(0.45, 0.1, -0.5), Vector3(0.85, 1.5, 0.9))), "nothing solid where a wheelchair waits")
+		var lines := StopShape.lines(m)
+		var wrong: Array = lines.stops.filter(func(s: Dictionary) -> bool:
+			var calls := StopArt._calls({"t": s.name, "r": s.routes, "p": s.sign}, lines)
+			return calls.is_empty() or calls.any(func(q: Dictionary) -> bool: return not q.number in s.routes or q.past < 0 or q.past > 14))
+		check(wrong.is_empty(), "every stop of %s has the times of its own lines: %d do not" % [m.id, wrong.size()])
+
+
 ## Rain at the stops, how people pay, what is called out, and the signs of a detour.
 func _signs() -> void:
 	var ways := {}
@@ -1067,6 +1090,16 @@ func _signs() -> void:
 	p.tick(STEP)
 	check(p.people.slice(0, 3).all(func(r: Passenger) -> bool: return r.dry and not r.human.umbrella and r.home.distance_to(stop.shade) < 1.3), "the first three stand under the roof, without umbrellas")
 	check(p.people.slice(3).all(func(r: Passenger) -> bool: return r.human.umbrella), "the others put theirs up")
+	# With a wheelchair among them, that one has the free end by the front door, and nobody stands on anybody.
+	for q: Passenger in p.people:
+		q.free()
+	p.people.clear()
+	for k in 3:
+		p._come(3 + k, "ramp" if k == 1 else "", 0, k)
+	var ends := p.people.map(func(r: Passenger) -> float: return (r.home - stop.shade).dot(stop.h))
+	check(ends[1] > 1.0 and ends.min() > -1.6 and absf(ends[0] - ends[2]) > 0.6 and ends[1] - maxf(ends[0], ends[2]) > 0.8, "a wheelchair waits at the free end of the shelter: %s" % [ends])
+	for k in range(3, 5):
+		p._come(3, "", 0, k)
 	var was := GameState.night
 	GameState.night = 1.0
 	p.tick(STEP)
