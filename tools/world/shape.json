@@ -1458,6 +1458,8 @@
 			"transit.json.stops[].routes: list",
 			"transit.json.stops[].routes[]: string",
 			"transit.json.stops[].s: number",
+			"transit.json.stops[].seat: list",
+			"transit.json.stops[].seat[]: number",
 			"transit.json.stops[].shade: list",
 			"transit.json.stops[].shade[]: number",
 			"transit.json.stops[].shelter: boolean",
@@ -2252,6 +2254,8 @@
 			"world.json.signals[].stages[].to: number",
 			"world.json.signals[].stages[]: table",
 			"world.json.signals[].style: string",
+			"world.json.signals[].was.*: number",
+			"world.json.signals[].was: table",
 			"world.json.signals[]: table",
 			"world.json.stop_lights: list",
 			"world.json.stop_lights[].body: string",
@@ -3293,5 +3297,5 @@
 			"world.json: table"
 		]
 	},
-	"why": "all that is new about crossings with a hybrid beacon may be missing: a map without it has the crossings it had"
+	"why": "A signal without 'was' never had its arms rearranged, and a bus stop without 'seat' has its shelter and bench but no slab or place kept for a wheelchair. The game was tested on the maps of the fifth pre-release: careers, places, bus, signals and calls."
 }

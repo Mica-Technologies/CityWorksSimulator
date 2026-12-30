@@ -26,6 +26,7 @@ static func stop(at: Node3D, l: Dictionary) -> void:
 	post.mesh = StopShape.pole()
 	post.position.y = -UP
 	post.visibility_range_end = 150.0
+	post.set_meta("post", true)
 	at.add_child(post)
 	_aside(at).add_child(SignBoard.node("flag %s %s %s %s %s" % [l.t, l.get("n", 0), list, teal, gold], func(b: SignBoard) -> void:
 		b.panel(0.46, 0.66, teal, WHITE, 0.011, 0.038, true)

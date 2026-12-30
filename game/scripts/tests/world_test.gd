@@ -298,6 +298,9 @@ func _sign_posts() -> void:
 						if not c.has_meta("lettering") or absf(c.position.y - stands.origin.y) > 5.0 or not World._over(c.position, stands.origin):
 							continue
 						for m: MeshInstance3D in c.find_children("*", "MeshInstance3D", true, false):
+							# The post of a bus stop comes with its flag, and is no plate.
+							if m.has_meta("post"):
+								continue
 							# As the sign is seen from its front, the post from in front of it to right behind its face.
 							var to: Transform3D = c.global_transform.affine_inverse() * stands
 							var post: AABB = to * pole
