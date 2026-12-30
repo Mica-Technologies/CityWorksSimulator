@@ -22,9 +22,8 @@ var driver: MetroTrade              # whoever is at the handle
 var awake := false
 var _acc := 0.0                     # seconds since the trains were last stepped
 var _t := 0.0
-var _lamps: Array = []              # [signal, node, lens, aspect]
+var _lamps: Array = []              # [signal, where its head is, MetroSignal or null while it is too far to see]
 var _boards: Array[Node3D] = []     # speed boards for work on the track
-var _look := {}
 var _hidden := false
 var _told_climb := false
 var _yaw := 0.0
@@ -49,8 +48,6 @@ func setup(map: Dictionary, main_: Node3D) -> void:
 	add_child(bed)
 	life.metro = self
 	add_child(life)
-	for c: Color in [Color(1.0, 0.06, 0.04), Color(1.0, 0.62, 0.05), Color(0.1, 1.0, 0.45)]:
-		_look[_look.size()] = MetroKit.glow(c, 3.0)
 	_gear()
 
 
@@ -563,20 +560,8 @@ func next_trains(s: MetroNet.Station, way: int) -> String:
 # ---------------------------------------------------------------- signals and boards along the track
 
 func _gear() -> void:
-	var k := MetroKit.new()
-	k.box(Vector3(-0.16, -0.48, -0.10), Vector3(0.16, 0.48, 0.0), Color(0.04, 0.04, 0.045), MetroKit.PAINT, 0.06)
-	k.box(Vector3(-0.03, -2.6, -0.09), Vector3(0.03, -0.48, -0.03), Color(0.3, 0.3, 0.3), MetroKit.METAL, 0.05)
-	var body := k.mesh()
-	var q := MetroKit.new()
-	q.bar(Vector3(0, 0, 0), Vector3(0, 0, 0.03), 0.085, Color.WHITE, MetroKit.PAINT, 0.0, 12)
-	q.quad(Vector3(-0.07, -0.07, 0.031), Vector3(0.07, -0.07, 0.031), Vector3(0.07, 0.07, 0.031), Vector3(-0.07, 0.07, 0.031), Color.WHITE, 0, 0.0, Vector3.BACK)
-	var lens := q.mesh()
 	for s: Dictionary in net.signals:
-		var t: MetroNet.Track = net.tracks[s.t]
-		var n := _beside(t, s.s, s.way, 1.95, 2.55)
-		MetroKit.node(n, body)
-		var l := MetroKit.node(n, lens, Vector3.ZERO, _look[0])
-		_lamps.append([s, n, l, -1])
+		_lamps.append([s, MetroSignal.place(net, s).origin, null])
 	# A mark for the head of the train at the end of each platform.
 	var b := MetroKit.new()
 	b.box(Vector3(-0.17, -0.17, -0.02), Vector3(0.17, 0.17, 0.0), Color(0.95, 0.70, 0.05), MetroKit.PAINT, 0.5)
@@ -608,15 +593,27 @@ func _beside(t: MetroNet.Track, s: float, way: int, out: float, up: float, side 
 
 func _show_signals(at: Vector3) -> void:
 	for q: Array in _lamps:
-		var n: Node3D = q[1]
-		n.visible = n.global_position.distance_to(at) < 420.0 and (squares.under or squares.near_way or not net.tracks[q[0].t].roofed(q[0].s))
-		if not n.visible:
+		var n: MetroSignal = q[2]
+		var far: float = q[1].distance_to(at)
+		if far > (420.0 if n == null else 440.0) or not (squares.under or squares.near_way or not net.tracks[q[0].t].roofed(q[0].s)):
+			if n:
+				n.queue_free()
+				q[2] = null
 			continue
-		var a := sim.aspect(q[0])
-		if a != q[3]:
-			q[3] = a
-			q[2].material_override = _look[a]
-			q[2].position.y = [0.30, 0.0, -0.30][a] * -1.0
+		if n == null:
+			n = MetroSignal.make(net, q[0])
+			add_child(n)
+			q[2] = n
+		n.show_(sim.aspect(q[0]), _over(net.tracks[q[0].t].at(q[0].s)))
+
+
+## Whether a car of a train that can be seen stands over this place on the track.
+func _over(p: Vector3) -> bool:
+	for t: MetroTrain in shown:
+		for c: Node3D in shown[t].cars:
+			if c.global_position.distance_squared_to(p) < 100.0:
+				return true
+	return false
 
 
 ## Speed boards at both ends of a stretch where people work on the track.

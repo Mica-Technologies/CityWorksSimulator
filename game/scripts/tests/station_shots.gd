@@ -34,10 +34,14 @@ func _ready() -> void:
 	m.squares.setup(map, m.net.data.index)
 	m.bed.net = m.net
 	m.add_child(m.bed)
+	m._gear()
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	for id: String in String(GameState.args.get("studio", "lowell,loom,crossing,brickyard")).split(","):
 		_pics.clear()
-		await _station(m.net.stations[id])
+		if GameState.args.has("tunnel"):
+			await _tunnel(m.net.stations[id])
+		else:
+			await _station(m.net.stations[id])
 		_save(id)
 	GameState.player.free()
 	GameState.player = null
@@ -128,6 +132,54 @@ func _station(s: MetroNet.Station) -> void:
 		c.free()
 
 
+## The signals and lamps in the tunnel past a station, from the cab and close by: --studio=... --tunnel=1
+func _tunnel(s: MetroNet.Station) -> void:
+	var t: MetroNet.Track = m.net.tracks[s.line + "0"]
+	var best := {}
+	for q: Dictionary in m.net.signals:
+		if q.t == t.id and q.way > 0 and q.s > s.at[0][1] - 1.0 and (best.is_empty() or q.s < best.s):
+			best = q
+	if best.is_empty():
+		return
+	var at := MetroSignal.place(m.net, best)
+	sky.under = 1.0 if t.roofed(best.s) else 0.0
+	m.squares.under = t.roofed(best.s)
+	m.sim.populate(12.0 * 3600.0)
+	m._show_signals(at.origin)
+	m._dress(at.origin)
+	m.bed.update(at.origin, true, true)
+	for a in 3:
+		for q: Array in m._lamps:
+			if q[2]:
+				q[2].show_(a, false)
+		await get_tree().create_timer(0.7).timeout
+		if a == 0:
+			await _view("signal_80m", at * Vector3(-1.5, 0.0, 80.0), at.origin, 40.0)
+			await _view("signal_side", at * Vector3(-1.3, -0.5, 1.6), at * Vector3(0.1, -0.2, -0.2), 60.0)
+			await _view("signal_stop", at * Vector3(-1.6, -1.7, 1.5), at * Vector3(-1.4, -2.55, -0.2), 60.0)
+			await _view("signal_back", at * Vector3(-1.7, -0.3, -2.0), at * Vector3(0.1, -0.5, -0.2), 65.0)
+		await _view("signal_cab_%d" % a, at * Vector3(-2.4, 0.0, 9.0), at * Vector3(-0.9, -0.6, 0.0), 60.0)
+	# And a lamp.
+	for c: String in m.bed._on:
+		if not c.begins_with(t.id):
+			continue
+		for mi: Node in m.bed._on[c].get_children():
+			var mm := (mi as MultiMeshInstance3D).multimesh
+			if mm.mesh == MetroBed._shape("tunnel_lamp"):
+				var l := mm.get_instance_transform(0)
+				await _view("lamp", l * Vector3(0.7, -0.5, -1.3), l.origin, 60.0)
+				await _view("lamp_cab", l * Vector3(9.0, -0.5, -2.7), l * Vector3(0, -0.4, -1.0), 65.0)
+				return
+
+
+func _view(name_: String, from: Vector3, to: Vector3, fov: float) -> void:
+	var s := MetroNet.Station.new()      # a place of the map as it is
+	s.id = "tunnel"
+	s.d = Vector3.RIGHT
+	s.r = Vector3.BACK
+	await _shoot(s, name_, from, to, fov)
+
+
 func _shoot(s: MetroNet.Station, name_: String, from: Vector3, to: Vector3, fov: float) -> void:
 	if GameState.args.has("only") and not name_ in str(GameState.args.only).split(","):
 		return
@@ -157,4 +209,4 @@ func _save(id: String) -> void:
 	var big := Image.create(TILE.x * 3, TILE.y * ceili(_pics.size() / 3.0), false, Image.FORMAT_RGB8)
 	for i in _pics.size():
 		big.blit_rect(_pics[i], Rect2i(Vector2i.ZERO, TILE), Vector2i(i % 3, i / 3) * TILE)
-	big.save_jpg("res://../.tmp/a/station_%s.jpg" % id, 0.9)
+	big.save_jpg("res://../.tmp/a/%s_%s.jpg" % ["tunnel" if GameState.args.has("tunnel") else "station", id], 0.9)
