@@ -22,36 +22,7 @@ const TYRE := 0.52
 
 ## A lorry wheel about its own middle, the outside to +X.
 static func wheel(twin: bool) -> ArrayMesh:
-	var s := Solid.new()
-	for k in (2 if twin else 1):
-		var x := -k * 0.33
-		var line := []
-		for q: Array in [[0.29, -0.125], [0.40, -0.140], [0.475, -0.138], [0.508, -0.120], [TYRE, -0.088], [TYRE, 0.088], [0.508, 0.120], [0.475, 0.138], [0.40, 0.140], [0.29, 0.125]]:
-			line.append(Vector2(q[0], q[1] + x))
-		s.turned(Vector3.ZERO, Vector3.RIGHT, line, "rubber", 40)
-		# Tread: grooves round it and lugs at the shoulders.
-		for g: float in [-0.055, 0.0, 0.055]:
-			s.turned(Vector3.ZERO, Vector3.RIGHT, [Vector2(TYRE + 0.0015, x + g - 0.006), Vector2(TYRE + 0.0015, x + g + 0.006)], "#060606:0.95", 40)
-		for i in 36:
-			var a := TAU * i / 36.0
-			for e: float in [-0.105, 0.105]:
-				s.box(Transform3D(Basis(Vector3.RIGHT, a), Vector3(x + e, cos(a) * 0.507, sin(a) * 0.507)), Vector3(0.020, 0.012, 0.022), "rubber", 0.0)
-	var o := 0.0
-	# The rim: a deep dish on a drive wheel, a domed one in front.
-	if twin:
-		s.turned(Vector3.ZERO, Vector3.RIGHT, [Vector2(0.300, 0.125), Vector2(0.300, 0.105), Vector2(0.275, 0.095), Vector2(0.262, -0.055), Vector2(0.15, -0.085), Vector2(0.15, -0.02), Vector2(0.135, 0.075), Vector2(0.10, 0.095), Vector2(0.0, 0.10)], "rim", 32)
-		o = -0.075
-	else:
-		s.turned(Vector3.ZERO, Vector3.RIGHT, [Vector2(0.300, 0.125), Vector2(0.300, 0.110), Vector2(0.272, 0.100), Vector2(0.262, 0.055), Vector2(0.21, 0.110), Vector2(0.13, 0.135), Vector2(0.115, 0.135), Vector2(0.105, 0.185), Vector2(0.085, 0.20), Vector2(0.0, 0.205)], "rim", 32)
-		o = 0.115
-	for i in 10:
-		var a := TAU * i / 10.0
-		var r := 0.205 if twin else 0.165
-		s.rod(Vector3(o - 0.02, cos(a) * r, sin(a) * r), Vector3(o + 0.028, cos(a) * r, sin(a) * r), 0.016, "steel", 6)
-	for i in 10:
-		var a := TAU * (i + 0.5) / 10.0
-		s.box(Transform3D(Basis(Vector3.RIGHT, a), Vector3(o + (0.022 if twin else -0.045), cos(a) * 0.238, sin(a) * 0.238)), Vector3(0.004, 0.016, 0.028), "#0a0a0a:0.9", 0.004)
-	return s.mesh()
+	return TrashCloseup.mesh("wheel:twin" if twin else "wheel:front")
 
 
 static func _chassis(s: Solid, p: Dictionary, back: float) -> void:
@@ -313,24 +284,8 @@ static func places(p: Dictionary) -> Dictionary:
 	return {"eye": Vector3(sx, (2.30 if low else 2.13), f + 1.05), "rim": Vector3(sx, belt - 0.075, f + 0.61), "box": Vector3(sx - side * 0.42, belt - 0.14, f + 0.66), "screen": Vector3(sx - side * 0.40, belt + 0.10, f + 0.36), "side": side, "front": f, "belt": belt, "w": 1.16 if low else 1.02, "dash": Vector3(sx, belt - 0.077, f + 0.4565)}
 
 
-## A rim that is fatter where the thumbs lie, three flat spokes, and a padded hub with a ring round the horn button.
 static func steering() -> ArrayMesh:
-	var s := Solid.new()
-	var ring := []
-	var fat := []
-	for k in 33:
-		var a := TAU * k / 32.0
-		ring.append(Vector3(cos(a) * 0.225, sin(a) * 0.225, 0))
-		fat.append(0.0185 if absf(sin(a) - 0.42) < 0.22 else 0.016)
-	s.tube(ring, fat, "trim", 8, false)
-	s.box(Vector3(0, -0.004, 0.0), Vector3(0.078, 0.062, 0.024), "trim", 0.022, 3)
-	s.turned(Vector3(0, 0.0, 0.022), Vector3.BACK, [Vector2(0.041, 0.0), Vector2(0.040, 0.004), Vector2(0.036, 0.005), Vector2(0.034, 0.003), Vector2(0.0, 0.0065)], "black", 18)
-	for a: float in [0.35, PI - 0.35, -PI / 2.0]:
-		var out := Vector3(cos(a), sin(a), 0)
-		s.box(Transform3D(Basis(out, Vector3.BACK.cross(out), Vector3.BACK), out * 0.142 - Vector3(0, 0, 0.004)), Vector3(0.078, 0.017, 0.007), "trim", 0.006)
-		s.box(Transform3D(Basis(out, Vector3.BACK.cross(out), Vector3.BACK), out * 0.142 + Vector3(0, 0, 0.0035)), Vector3(0.050, 0.008, 0.001), "worn", 0.0)
-	s.turned(Vector3(0, 0, -0.020), Vector3.FORWARD, [Vector2(0.040, 0.0), Vector2(0.030, 0.05), Vector2(0.028, 0.06)], "black", 14)
-	return s.mesh()
+	return TrashCloseup.mesh("steering")
 
 
 static func _skin_line(p: Dictionary) -> PackedVector2Array:
@@ -400,7 +355,7 @@ static func trough(p: Dictionary) -> Array:
 
 
 static func tailgate(p: Dictionary) -> ArrayMesh:
-	var s := Solid.new()
+	var s := FineSolid.new()
 	var q := rear(p)
 	var k: float = q.k
 	var z: float = p.body[1]
@@ -457,12 +412,13 @@ static func tailgate(p: Dictionary) -> ArrayMesh:
 		s.span(Vector3(a, t - 0.60, z + 1.70 * k), Vector3(a + (2.0 * w - 0.16) / 12.0, t - 0.52, z + 1.715 * k), "red" if i % 2 == 0 else "white", 0.0)
 	# A tray for tools and the fixed shield in front of the slide.
 	s.sheet([Vector2(z + 0.06, t - 0.06), Vector2(z + 0.30 * k, y + 1.70 * k)], -x, x, 0.02, "worn")
+	TrashCloseup.dress_gate(s, p, q)
 	return s.mesh()
 
 
 static func slide(p: Dictionary) -> ArrayMesh:
 	# About the lower hinge; the panel runs up and forward from it.
-	var s := Solid.new()
+	var s := FineSolid.new()
 	var q := rear(p)
 	var k: float = q.k
 	var d := ((q.up as Vector2) - (q.down as Vector2)).normalized()
@@ -482,7 +438,7 @@ static func slide(p: Dictionary) -> ArrayMesh:
 
 static func sweep(p: Dictionary) -> ArrayMesh:
 	# About the hinge, hanging straight down; the face that works is toward -Z.
-	var s := Solid.new()
+	var s := FineSolid.new()
 	var q := rear(p)
 	var n: float = q.len
 	var x: float = q.x - 0.035
@@ -512,7 +468,7 @@ static func blade(p: Dictionary) -> ArrayMesh:
 
 static func tipper(p: Dictionary) -> ArrayMesh:
 	# Hangs behind the sill about the shaft it turns on.
-	var s := Solid.new()
+	var s := FineSolid.new()
 	s.rod(Vector3(-0.42, 0, 0), Vector3(0.42, 0, 0), 0.032, "steel", 12)
 	for e: float in [-0.24, 0.24]:
 		s.sheet([Vector2(0.0, 0.0), Vector2(0.07, -0.06), Vector2(0.07, -0.52)], e - 0.03, e + 0.03, 0.03, "yellow")
@@ -537,7 +493,7 @@ static func rail(top: float) -> Array:
 
 
 static func mast(p: Dictionary) -> ArrayMesh:
-	var s := Solid.new()
+	var s := FineSolid.new()
 	var line := rail(float(p.top) + 0.12)
 	for z: float in [-0.20, 0.20]:
 		var pts := []
@@ -554,7 +510,7 @@ static func mast(p: Dictionary) -> ArrayMesh:
 
 static func grabber(side: float) -> ArrayMesh:
 	# One of the two arms that close round a cart, about its own pin; +X is away from the truck.
-	var s := Solid.new()
+	var s := FineSolid.new()
 	var pts := []
 	for i in 9:
 		var t := i / 8.0
@@ -694,7 +650,7 @@ static func hopper_front(p: Dictionary) -> float:
 
 static func back_door(p: Dictionary) -> ArrayMesh:
 	# The domed door of a side or front loader, about its top hinge.
-	var s := Solid.new()
+	var s := FineSolid.new()
 	var line := _skin_line(p)
 	var col: String = p.colour
 	var y: float = float(p.top) - 0.08
@@ -739,15 +695,14 @@ static func fork_shaft(p: Dictionary) -> Vector2:
 
 static func arms(p: Dictionary) -> ArrayMesh:
 	# Both arms and the shaft between them, about the pivot behind the cab.
-	var s := Solid.new()
+	var s := FineSolid.new()
 	var c := fork_pivot(p)
 	var f := fork_shaft(p)
 	var l: float = p.l
 	s.at = Transform3D(Basis.IDENTITY, Vector3(0, -c.y, -c.x))
 	for k: float in [-1.0, 1.0]:
 		var line := [c, Vector2(c.x - 0.30, 2.62), Vector2(-l + 1.0, 2.74), Vector2(-l - 0.10, 2.62), Vector2(-l - 0.42, 2.22), Vector2(-l - 0.60, 1.30), f]
-		s.sheet(line, k * 1.20, k * 1.31, 0.23, "tan")
-		s.sheet(line, k * 1.195, k * 1.315, 0.12, "yellow")
+		TrashCloseup.arm(s, line, k)
 		s.rod(Vector3(k * 1.10, c.y, c.x), Vector3(k * 1.36, c.y, c.x), 0.13, "steel", 20)
 		s.rod(Vector3(k * 1.18, f.y, f.x), Vector3(k * 1.34, f.y, f.x), 0.12, "steel", 20)
 	s.rod(Vector3(-1.2, f.y, f.x), Vector3(1.2, f.y, f.x), 0.065, "worn", 16)
@@ -756,7 +711,7 @@ static func arms(p: Dictionary) -> ArrayMesh:
 
 static func forks() -> ArrayMesh:
 	# About the shaft, reaching forward.
-	var s := Solid.new()
+	var s := FineSolid.new()
 	for k: float in [-0.98, 0.98]:
 		s.plate(PackedVector2Array([Vector2(0.10, 0.09), Vector2(0.10, -0.09), Vector2(-1.25, -0.055), Vector2(-1.32, -0.02), Vector2(-1.25, 0.0)]), k - 0.035, k + 0.035, "worn")
 		s.box(Vector3(k, 0, 0), Vector3(0.09, 0.12, 0.12), "yellow", 0.03)
@@ -768,7 +723,7 @@ static func forks() -> ArrayMesh:
 # ---------------------------------------------------------------- everything that does not move
 
 static func hull(p: Dictionary) -> ArrayMesh:
-	var s := Solid.new()
+	var s := FineSolid.new()
 	var z0: float = p.body[0]
 	var z1: float = p.body[1]
 	_chassis(s, p, z1 + (-0.04 if p.type == "rear" else 0.42))
@@ -811,8 +766,14 @@ static func hull(p: Dictionary) -> ArrayMesh:
 	if p.type != "front":
 		s.tube([ex + Vector3(0.2, 0.95, 0), ex + Vector3(0, 1.10, 0), ex + Vector3(0, 1.55, 0), ex + Vector3(0, t + 0.05, 0), ex + Vector3(0, t + 0.20, 0.10)], [0.055, 0.055, 0.055, 0.055, 0.058], "chrome", 14)
 		s.rod(ex + Vector3(0, 1.45, 0), ex + Vector3(0, 2.5, 0), 0.095, "worn", 18)
-		for k in 8:
-			s.rod(ex + Vector3(0, 1.52 + k * 0.125, 0), ex + Vector3(0, 1.55 + k * 0.125, 0), 0.100, "#0b0b0c:0.9", 18)
+		s.level = FineSolid.NEAR
+		for k in 7:
+			for n in 9:
+				var a := PI * 0.55 + n * 0.30
+				s.box(Transform3D(Basis(Vector3.UP, -a), ex + Vector3(cos(a) * 0.0945, 1.56 + k * 0.14, sin(a) * 0.0945)), Vector3(0.0015, 0.042, 0.007), "#0b0b0c:0.9", 0.0)
+		for h: float in [1.47, 2.48]:
+			s.turned(ex + Vector3(0, h, 0), Vector3.UP, [Vector2(0.095, -0.012), Vector2(0.100, -0.010), Vector2(0.100, 0.010), Vector2(0.095, 0.012)], "steel", 18)
+		s.level = FineSolid.ALL
 	# Side underrun rails, a broom and a shovel on the body, a tool box.
 	var g0: float = float(p.axles[0]) + (2.15 if low else 1.95)
 	var g1: float = float(p.axles[1]) - 0.75

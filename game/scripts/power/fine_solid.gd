@@ -187,6 +187,14 @@ func whole() -> ArrayMesh:
 	return m
 
 
+## The same for whoever builds with it as with any other Solid.
+func mesh(mat: Material = null) -> ArrayMesh:
+	var m := whole()
+	if mat and m.get_surface_count() > 0:
+		m.surface_set_material(0, mat)
+	return m
+
+
 ## Only the simpler version: for what stands far away by the dozen.
 func plain() -> ArrayMesh:
 	var s := Solid.new()
