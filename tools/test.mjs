@@ -97,6 +97,7 @@ jobs.push(['saving-play', ['--', '--auto=saving']]);
 jobs.push(['free-roam', ['--', '--auto=free-roam']]);
 jobs.push(['minimap', ['--', '--auto=minimap']]);
 jobs.push(['lessons', ['--', '--auto=lessons']]);
+jobs.push(['scroll', ['--', '--auto=scroll']]);
 jobs.push(['menus', ['--', '--auto=menus']]);
 jobs.push(['music', ['--', '--auto=hour', '--only=music,music_gone', '--quality=0', '--tally=1']]);
 // The first lesson of each trade, come up to from 300 m off: the walk-through's step doesn't flip and its mark doesn't go away.
