@@ -29,6 +29,8 @@ var _hidden := false
 var _told_climb := false
 var _yaw := 0.0
 var _signs := 0
+var bed := MetroBed.new()
+var _dressed: Array[MetroDress] = []  # the station the player is at, and where two cross, both
 var heard_ := {}                    # player: the train they drive, as they last told it
 var _away := {}                     # player: that train here
 
@@ -43,6 +45,8 @@ func setup(map: Dictionary, main_: Node3D) -> void:
 	sim.happened.connect(_happened)
 	add_child(squares)
 	squares.setup(map, net.data.index)
+	bed.net = net
+	add_child(bed)
 	life.metro = self
 	add_child(life)
 	for c: Color in [Color(1.0, 0.06, 0.04), Color(1.0, 0.62, 0.05), Color(0.1, 1.0, 0.45)]:
@@ -69,6 +73,7 @@ func _process(delta: float) -> void:
 		_below(at)
 		_show_signals(at)
 		_times(at)
+		_dress(at)
 	if awake:
 		_clock(delta)
 		for t: MetroTrain in shown:
@@ -493,6 +498,31 @@ func car_of(name_: String, i: int) -> Node3D:
 		if _called(t) == name_:
 			return shown[t].cars[clampi(i, 0, MetroTrain.CARS - 1)]
 	return null
+
+
+# ---------------------------------------------------------------- the station the player is at
+
+## One station at a time is fitted out. In a train it is the one ahead as soon as it is nearer than the one behind.
+func _dress(at: Vector3) -> void:
+	var s := net.near_station(at, 260.0 if not ride.is_empty() else 130.0) if awake or not game else null
+	var want := []
+	if s:
+		want.append(s)
+		if net.meets(s.id):
+			want.append_array(net.stations.values().filter(func(o: MetroNet.Station) -> bool: return o.below == s.id or s.below == o.id))
+	for i in range(_dressed.size() - 1, -1, -1):
+		if _dressed[i].station not in want:
+			_dressed[i].queue_free()
+			_dressed.remove_at(i)
+	for o: MetroNet.Station in want:
+		if not _dressed.any(func(d: MetroDress) -> bool: return d.station == o):
+			var d := MetroDress.make(net, o)
+			add_child(d)
+			_dressed.append(d)
+	var under_ := squares.under or squares.near_way
+	for d in _dressed:
+		d.show_(under_, sim.time)
+	bed.update(at, s != null or not ride.is_empty() or awake and under_, under_)
 
 
 # ---------------------------------------------------------------- when the next trains come
