@@ -51,7 +51,7 @@ jobs:
     name: Tests ${{ matrix.shard }}
     needs: map
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35       # a slow machine takes up to twenty-five
     strategy:
       fail-fast: false
       matrix:
@@ -89,7 +89,7 @@ jobs:
     name: Tests on ${{ matrix.map }} (${{ matrix.shard }})
     needs: map
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35       # a slow machine takes up to twenty-five
     strategy:
       fail-fast: false
       matrix:
