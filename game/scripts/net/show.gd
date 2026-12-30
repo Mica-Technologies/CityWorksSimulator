@@ -38,7 +38,7 @@ var _going := {}                     # those that moved the last time
 
 static func _name_all() -> void:
 	_names.clear()
-	for q: Array in [["mats", Mats._m], ["vehicles", Vehicles._mats], ["hardware", Hardware._mats], ["radio", RadioArt._mats], ["rig", RigModels._done], ["trashy", TrashCloseup._made]]:
+	for q: Array in [["mats", Mats._m], ["vehicles", Vehicles._mats], ["hardware", Hardware._mats], ["radio", RadioArt._mats], ["rig", RigModels._done], ["trashy", TrashCloseup._made], ["snow", PlowModels._c]]:
 		for k: Variant in q[1]:
 			# A lamp's glow is made for its brightness: it is sent like any other.
 			if q[1][k] is Resource and not (q[0] == "radio" and str(k).contains(".")):
@@ -71,6 +71,7 @@ static func by_name(n: String) -> Resource:
 		"@rig": return RigModels.mesh(k) if k in RigModels.KINDS else null
 		"@trash": return TrashRig.parts(k.get_slice(":", 0)).get(k.get_slice(":", 1)) if TrashModels.SPEC.has(k.get_slice(":", 0)) else null
 		"@trashy": return TrashCloseup.mesh(k)
+		"@snow": return PlowModels.named(k)
 		"@tow": return TowModels.named(k)
 		"@duty": return RoadModels.named(k)
 		"@solid": return Solid.material()
