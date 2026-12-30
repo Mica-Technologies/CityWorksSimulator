@@ -181,6 +181,8 @@ export function build(ctx) {
 		for (const t of [0, 1.4, -1.4, 2.8, -2.8, 4.2]) {
 			const q = clamp(s + t, e.st[0].s, e.st[e.st.length - 1].s), p = add(e.path.at(q), mul(right(e.path.dir(q)), side * (width(e, q, side) + back)));
 			if (taken(p, 1.1) || (e.drives || []).some((d) => d.side === side && Math.abs(d.s - q) < d.hw + 0.8)) continue;
+			// Nor in a crosswalk, where its ramp is.
+			if (e.ends.some((E, i) => E.xw && (i ? e.len - q : q) > E.xw[0] - 0.1 && (i ? e.len - q : q) < E.xw[1] + 0.1)) continue;
 			const y = roadY(p) + (e.rural ? 0 : KERB);
 			put('sign_post', p, y, f);
 			(chunkAt(p).sigs ||= []).push(p);

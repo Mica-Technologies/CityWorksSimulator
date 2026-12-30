@@ -2,7 +2,7 @@
 // furniture that differs. Each is modelled about its foot with its front to -Z, like the rest in prefabs.mjs.
 // The roughness of a "flat" surface also says what it is made of where the style draws plaster (flat.gdshader):
 // 2 + r the instance's own color, 4 + r roof tiles, 6 + r blocks in the instance's color. `made` in mesh.mjs has the rest.
-import { P, leaves, tree } from '../prefabs.mjs';
+import { P, leaves, tree, arch, flag } from '../prefabs.mjs';
 import { faceNormal, made, STEEL, SHINGLES } from '../mesh.mjs';
 import { rng } from '../util.mjs';
 
@@ -304,7 +304,14 @@ export const PREFABS = {
 		k.b(-0.32, 1.0, -0.33, 0.32, 1.06, 0.36, c, 0.5, ''); k.b(-0.24, 0.98, 0.36, 0.24, 1.02, 0.42, DARK, 0.6, '');
 	},
 	/** Letter boxes for a row of houses, on a plastered pillar. */
-	mailbox: (k) => { k.b(-0.3, -0.3, -0.24, 0.3, 1.32, 0.24, [0.50, 0.42, 0.32], 0.9); k.b(-0.35, 1.32, -0.29, 0.35, 1.4, 0.29, TILE, 0.9, ''); for (const x of [-0.13, 0.13]) for (let i = 0; i < 3; i++) k.b(x - 0.11, 0.62 + i * 0.21, -0.255, x + 0.11, 0.8 + i * 0.21, -0.24, METAL, 0.35); },
+	/** Built into a plastered pillar with a round cap, as the houses are: the box looks out of it to the street, with its door and flag. */
+	mailbox: (k) => {
+		const wall = [0.50, 0.42, 0.32];
+		k.b(-0.21, -0.3, -0.19, 0.21, 1.36, 0.2, wall, 0.9, 'ut'); k.b(-0.24, -0.3, -0.22, 0.24, 0.12, 0.23, [0.42, 0.34, 0.26], 0.9);
+		arch(k, 0, 0.21, 1.33, 1.38, -0.19, 0.2, wall, 0.9); k.b(-0.23, 1.32, -0.21, 0.23, 1.36, 0.22, TILE, 0.9, '');
+		arch(k, 0, 0.083, 1.02, 1.14, -0.25, -0.18, DARK, 0.4); arch(k, 0, 0.09, 1.015, 1.14, -0.264, -0.246, METAL, 0.35);
+		k.b(-0.018, 1.175, -0.279, 0.018, 1.19, -0.264, DARK, 0.4, 'b'); k.b(-0.1, 0.8, -0.2, 0.1, 0.9, -0.19, TILE_B, 0.8, 'b'); flag(k, 0.21, 1.1, -0.17);
+	},
 	/** A bench of punched steel, which does not hold the sun as wood does. */
 	bench: (k) => { for (const x of [-0.75, 0.75]) { k.b(x - 0.03, 0, -0.22, x + 0.03, 0.42, 0.22, DARK, 0.5); k.b(x - 0.03, 0.42, 0.2, x + 0.03, 0.86, 0.25, DARK, 0.5); } k.b(-0.95, 0.42, -0.25, 0.95, 0.455, 0.22, [0.16, 0.29, 0.31], 0.5, ''); k.b(-0.95, 0.56, 0.19, 0.95, 0.86, 0.215, [0.16, 0.29, 0.31], 0.5, ''); },
 	/** A round litter bin of washed concrete with a steel top. */

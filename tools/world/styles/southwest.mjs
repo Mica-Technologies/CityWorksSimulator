@@ -149,7 +149,9 @@ function home(q, kinds, set, walled) {
 	if (R() < 0.3 && set < 12) {
 		// Behind the kerb, also where there is no verge, by the street as it runs at that end of the lot.
 		const ms = clamp(Math.min(s + W * 2 - 0.3, stop), 0, e.len);
-		put('mailbox', e.path.offset(ms, side * (H.width(e, ms, side) + Math.max(0.35, e.sec.verge - 0.55))), H.roadY(at(0, W * 2)) + H.KERB, f);
+		const p = e.path.offset(ms, side * (H.width(e, ms, side) + Math.max(0.35, e.sec.verge - 0.55)));
+		put('mailbox', p, H.roadY(at(0, W * 2)) + H.KERB, f);
+		H.mail.push({ e, side, s: ms, from: s, to: Math.min(s + W * 2 + 2, stop), p, y: (v) => H.roadY(v) + (e.rural ? 0 : H.KERB) });
 	}
 	return W * 2 + 0.1 + (walled ? 0 : set > 12 ? 14 : R.range(0, 2));
 }
