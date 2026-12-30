@@ -1227,7 +1227,7 @@ func _by_a_bay() -> void:
 	var joined := 0
 	for i in net.edges.size():
 		var e: Dictionary = net.edges[i]
-		if n >= 24 or int(e.n) != 1 or e.get("oneway", false) or float(e.len) < 100.0:
+		if n >= 24 and joined >= 24 or int(e.n) != 1 or e.get("oneway", false) or float(e.len) < 100.0:
 			continue
 		for way in 2:
 			var bay: Traffic.Lane = null
@@ -1243,30 +1243,35 @@ func _by_a_bay() -> void:
 			var l := traffic.lane(mine[0])
 			# Where the turn lane opens, by this lane.
 			var opens: float = l.length - bay.starts
+			# Where the turn lane is so long that whoever goes first is back before it begins.
+			if opens > 55.0 and l.length > 80.0 and joined < 24:
+				traffic.focus = l.pts[0]
+				traffic.hour = 3.0
+				traffic.clear()
+				# One who only needs the turn lane's strip has it. Whoever joins and goes farther over needs the lane beside it too,
+				# and does not get it while somebody is right there.
+				var a := traffic.add_car(l.id, 14.0, 0, 0.0)
+				var b := traffic.add_car(l.id, 7.0, 0, 0.0)
+				a.length = 4.7
+				b.length = 4.7
+				var first := traffic.take(a, l, -2.0, 4.0)
+				var had: Array = traffic.passes[0].over.map(func(q: Array) -> int: return q[0]) if traffic.passes.size() == 1 else []
+				if first and had == [bay.id]:
+					var d := traffic.add_car(o.id, FlagZone.along(o, a.pos), 0, 5.0)
+					if traffic.take(a, l, -4.5, 4.0):
+						short.append("lane %d: farther over with somebody there" % l.id)
+					traffic._remove(traffic.cars.find(d))
+					if not traffic.take(b, l, -4.5, 8.0) or not traffic.passes[0].over.any(func(q: Array) -> bool: return q[0] == o.id):
+						short.append("lane %d: the lane beside it is not held" % l.id)
+					joined += 1
 			# Long enough for whoever comes to start well before the place where they have to wait.
-			if opens < 24.0 or opens > 45.0 or l.length < opens + 75.0:
+			if n >= 24 or opens < 24.0 or opens > 45.0 or l.length < opens + 75.0:
 				continue
 			n += 1
 			traffic.focus = l.pts[0]
 			traffic.hour = 3.0
 			traffic.clear()
 			watch.again()
-			# One who only needs the turn lane's strip has it. Whoever joins and goes farther over needs the lane beside it too,
-			# and does not get it while somebody is right there.
-			var a := traffic.add_car(l.id, 14.0, 0, 0.0)
-			var b := traffic.add_car(l.id, 7.0, 0, 0.0)
-			a.length = 4.7
-			b.length = 4.7
-			var first := traffic.take(a, l, -2.0, 4.0)
-			var had: Array = traffic.passes[0].over.map(func(q: Array) -> int: return q[0]) if traffic.passes.size() == 1 else []
-			if first and had == [bay.id]:
-				var d := traffic.add_car(o.id, FlagZone.along(o, a.pos), 0, 5.0)
-				if traffic.take(a, l, -4.5, 4.0):
-					short.append("lane %d: farther over with somebody there" % l.id)
-				traffic._remove(traffic.cars.find(d))
-				if not traffic.take(b, l, -4.5, 8.0) or not traffic.passes[0].over.any(func(q: Array) -> bool: return q[0] == o.id):
-					short.append("lane %d: the lane beside it is not held" % l.id)
-				joined += 1
 			traffic.clear()
 			var there := []
 			for z in 12:
