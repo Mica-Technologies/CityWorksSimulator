@@ -41,6 +41,9 @@ static func dress(t: TowTrade, c: Casualty) -> void:
 		u.hold = 0.9
 		u.reach = 3.2
 		u.name = "wheel_%d" % i
+		var out := signf(w.at.x)
+		var nuts := [0, 2, 4, 1, 3].map(func(k: int) -> Vector3: return Vector3(-out * 0.10, cos(TAU * k / 5.0) * 0.057, sin(TAU * k / 5.0) * 0.057))
+		PowerTool.give(u, "impact", {"nuts": nuts, "way": Vector3(out, 0, 0), "hold": [3.5, 0.9], "when": func() -> bool: return "nuts" in _tighten(t, c, i)})
 	var hood := Usable.make(c, Vector3(0.25, 0.98, -l + 0.55), Vector3(0.8, 0.22, 0.7), _hood.bind(t), _open_hood.bind(t), _hood_hint.bind(t))
 	hood.reach = 3.2
 	hood.name = "hood"

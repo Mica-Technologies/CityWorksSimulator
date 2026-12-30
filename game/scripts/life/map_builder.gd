@@ -432,13 +432,13 @@ func _floor(f: Dictionary) -> void:
 			# Open to the roof deck: high-bay fixtures hang a little below it.
 			var deck: float = room.get("ceiling_height", h)
 			ceilings.furnish(room, {}, y + deck, deck)
-			_room_probe(r, y, deck)
+			_room_probe(r, y, _open_height(r, deck, h))
 		elif _is_service(room):
 			# Bare rooms under the deck: a strip light, and no probe (they stay as they were).
 			ceilings.furnish(room, {}, y + float(room.get("ceiling_height", h)), h)
-			_room_probe(r, y, float(room.get("ceiling_height", h)))
+			_room_probe(r, y, _open_height(r, float(room.get("ceiling_height", h)), h))
 		if room.get("ceiling", "ceiling") == "none" and String(room.get("name", "")).to_lower().begins_with("stair") and not _is_service(room) and not room.has("ceiling_height"):
-			_room_probe(r, y, h)
+			_room_probe(r, y, _open_height(r, h, h))
 		ceilings.wall_lights(room, y)
 		await _breathe()
 	for w in _walls:
@@ -520,6 +520,24 @@ func _wall_covers(walls: Array, p: Vector2) -> bool:
 ## Indoors, surfaces must not reflect or be lit by the outdoor sky: a probe per room gives it
 ## its own reflections and a dim ambient light instead.
 var _probes := 0
+
+
+## How high a room without a ceiling is closed in: as high as the lowest of its four sides, whose walls are as high as the
+## storey if they do not say otherwise. Where its probe ended below that, sky lay along the top of a wall.
+func _open_height(r: Array, h: float, storey: float) -> float:
+	var sides := [storey, storey, storey, storey]
+	for w: Dictionary in _walls:
+		var a := Vector2(w.a[0], w.a[1])
+		var b := Vector2(w.b[0], w.b[1])
+		for i in 2:
+			var j := 1 - i
+			# Along this side, for more than the corner.
+			if absf(a[i] - b[i]) > 0.05 or minf(maxf(a[j], b[j]), r[j + 2]) - maxf(minf(a[j], b[j]), r[j]) < 0.3:
+				continue
+			for e in 2:
+				if absf(a[i] - float(r[i + e * 2])) < 0.25:
+					sides[i * 2 + e] = maxf(sides[i * 2 + e], float(w.get("height", storey)))
+	return maxf(h, sides.min())
 
 
 func _room_probe(r: Array, y: float, h: float) -> void:

@@ -900,16 +900,67 @@ func let_be(body: PhysicsBody3D) -> void:
 
 
 ## A truck is about to stand at `at`: cars that are just there are gone, or the two would push each other away. So are
-## those that come up behind it too fast to stop.
+## those that could not stop before it any more, whichever way they come, along the street or over a junction. One that
+## somebody could see go, and that is not there yet, stays and has slowed down in time.
 func make_room(at: Vector3, heading: Vector3, half := 5.5) -> void:
 	if led:
-		return
-	var side := heading.cross(Vector3.UP)
+		return                      # another player's computer drives them, and looks after them
 	for c: Car in cars.duplicate():
-		var d := c.pos - at
-		var stop := 3.0 + c.v * 0.6 + c.v * c.v / 5.0 if c.dir.dot(heading) > 0.5 and d.dot(heading) < 0.0 else 0.0
-		if absf(d.dot(heading)) < half + c.length / 2.0 + 0.5 + stop and absf(d.dot(side)) < 2.7 and absf(d.y) < 4.0:
+		if c.pos.distance_squared_to(at) > 14400.0 or absf(c.pos.y - at.y) > 6.0:
+			continue
+		if _would_be_in(c.pos, c.dir, at, heading, half + c.length / 2.0 * absf(c.dir.dot(heading)), c.length / 2.0):
 			pull(c)
+			continue
+		var stop := _pulls_up_in(c, c.v)
+		var free := _free_before(c, at, heading, half, stop)
+		if free >= stop:
+			continue
+		if free < 2.0 or foci.unseen(c.pos, focus, facing, 25.0, 260.0):
+			pull(c)
+			continue
+		while c.v > 0.5 and _pulls_up_in(c, c.v) > free:
+			c.v = maxf(0.0, c.v - 0.5)
+
+
+## How far a car goes before it stands, for a driver who sees something new and brakes as one does in a street.
+func _pulls_up_in(c: Car, v: float) -> float:
+	return 3.0 + v * 0.6 + v * v / (5.0 * clampf(c.grip, 0.3, 1.0))
+
+
+## How far the nose of a car can go on its way before the car is in what stands at `at`, looked at as far as `upto`.
+func _free_before(c: Car, at: Vector3, heading: Vector3, half: float, upto: float) -> float:
+	var l := lane(c.lane)
+	var ways := []                  # [its points, how far along each of them is, where on it the nose is when this begins]
+	var next: Dictionary = c.link
+	if next.is_empty():
+		ways.append([l.pts, l.cum, c.s])
+		if c.want >= 0 and c.want < l.next.size():
+			next = l.next[c.want]
+	if not next.is_empty():
+		ways.append([next.pts, next.cum, c.s if not c.link.is_empty() else 0.0])
+		var after := lane(next.to)
+		ways.append([after.pts, after.cum, 0.0])
+	var gone := 0.0
+	for w: Array in ways:
+		var end: float = (w[1] as PackedFloat32Array)[-1]
+		var s: float = w[2]
+		while s < end:
+			var p := along(w[0], w[1], s)
+			if _would_be_in(p[0], p[1], at, heading, half, 0.0):
+				return gone
+			if gone >= upto:
+				return gone
+			s += 1.0
+			gone += 1.0
+	return INF
+
+
+## Whether a car whose middle or nose is at `p` is in what stands at `at` and reaches `half` before and behind it.
+func _would_be_in(p: Vector3, dir: Vector3, at: Vector3, heading: Vector3, half: float, own: float) -> bool:
+	var d := p - at
+	var side := heading.cross(Vector3.UP)
+	var across := absf(dir.dot(side))
+	return absf(d.y) < 4.0 and absf(d.dot(heading)) < half + 0.5 + across and absf(d.dot(side)) < 1.7 + absf(dir.dot(heading)) + own * across
 
 
 ## Whether one more can be put into a lane, with its nose at `s`: not on top of anybody, nor before somebody who could not

@@ -631,6 +631,7 @@ static func _made(what: String, live: Dictionary, made: Dictionary) -> bool:
 	match what:
 		"Human": return made.seed_ is int and word(made.role, 40) and live.umbrella is bool
 		"Gush": return made.up is bool and num(live.power, 0.0, 10.0) and num(live.brown, 0.0, 10.0)
+		"BreakUp": return made.half is Vector2 and made.half.is_finite() and made.half.x > 0.1 and made.half.y > 0.1 and made.half.length() < 6.0 and made.round_ is bool and made.stuff is String and BreakUp.SHADES.has(made.stuff) and live.from is Vector2 and live.from.is_finite() and num(live.broken, 0.0, 1.0)
 		"RoadPatch": return _floats(made.deep, HOLE) and _floats(made.mask, HOLE) and _floats(live.dirt, HOLE) and _floats(live.tack, HOLE) and _floats(live.fill, HOLE) and _floats(live.tight, HOLE) and num(live.heat, -100.0, 2000.0)
 		"RoadPanel":
 			if not (made.size is Vector2 and made.size.is_finite() and made.size.length() < 60.0 and word(made.letter, 4) and whole(made.w, 1, 600) and whole(made.h, 1, 600) and live.laid is bool and num(live.wet)):

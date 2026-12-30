@@ -404,6 +404,7 @@ func _slide(name_: String, note: String, key: String, lo: float, hi: float, step
 	if key not in _shown:
 		_shown.append(key)
 	s.custom_minimum_size = Vector2(250, 28)
+	s.scrollable = false             # the wheel turns the page, and does not change what it happens to be over
 	r.add_child(s)
 	var l := UI.label("", 18, UI.MUTED)
 	l.custom_minimum_size.x = 66

@@ -34,6 +34,13 @@ static var spent := 0.0
 static var used := {}               # new parts that went into the job in hand: they come back if it starts over
 
 
+## What a key is called in the middle of a sentence: "the police panel key", but "the P-17 padlock key".
+static func key_name(k: int) -> String:
+	var name_: String = KEYS[k]
+	var first := name_.get_slice(" ", 0)
+	return name_ if first.to_upper() == first or first.ends_with(".") or first.contains("-") else name_.left(1).to_lower() + name_.substr(1)
+
+
 static func reset() -> void:
 	carried.clear()
 	BikeBag.items.clear()

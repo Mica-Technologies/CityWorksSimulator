@@ -845,7 +845,7 @@ func _let_go() -> void:
 func _say_pose() -> void:
 	var p := game.player
 	var t := game.truck
-	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.shown() if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
+	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.shown() if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of(), p.power.told() if p.power else []])
 
 
 func _pose(from: int, d: Array) -> void:

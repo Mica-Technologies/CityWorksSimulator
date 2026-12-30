@@ -114,6 +114,12 @@ func warning(p: Vector3, half: Vector2, below := "HIGH VOLTAGE") -> void:
 	text(INK, "CALL US IF IT IS OPEN", half.y * 0.12, p + Vector3(0, -half.y * 0.66, -0.0008), half.x * 1.8)
 
 
+## What was built so far is only for close by, and what comes next only for farther off.
+func afar() -> void:
+	_far.clear()
+	level = FAR
+
+
 ## A bolt head on a washer.
 func bolt(p: Vector3, way: Vector3, r := 0.008, what := "#8f9396:0.45:0.7:0.8", sides := 6) -> void:
 	var was := level
@@ -143,6 +149,14 @@ func whole() -> ArrayMesh:
 	var less := {} if _far.is_empty() or _far.size() == _near.size() else {Hardware.FINE: _far}
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], less)
 	m.surface_set_material(0, material())
+	return m
+
+
+## The same for whoever builds with it as with any other Solid.
+func mesh(mat: Material = null) -> ArrayMesh:
+	var m := whole()
+	if mat and m.get_surface_count() > 0:
+		m.surface_set_material(0, mat)
 	return m
 
 
