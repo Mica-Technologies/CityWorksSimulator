@@ -28,7 +28,8 @@ gh workflow run build-release-pre-release.yml --ref main -f kind=pre-release
 | `pre-release` | the tests, then all of that, then a tag and a GitHub pre-release. From any branch |
 | `release` | the same as a full release. From `main` only |
 
-A pre-release runs the tests again itself. The first two commands are how to find out beforehand, without publishing.
+When the first command has passed on the very same files, on any branch, the release goes by that and builds at once.
+Otherwise it runs the tests itself. The page of the run says which it was. So test on `next`, then merge it into `main`.
 
 ### Before `kind=pre-release`
 
