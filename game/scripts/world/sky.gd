@@ -311,8 +311,9 @@ func _halos() -> void:
 	RenderingServer.global_shader_parameter_set("mist", m)
 	env.glow_intensity = lerpf(0.55, 2.2, m)
 	env.glow_hdr_threshold = lerpf(1.1, 0.7, m)
+	# Without fog, what the engine has by itself: a narrow glow. A wide one lies like haze over a white hood in the sun.
 	for i in 7:
-		env.set_glow_level(i, lerpf([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0][i], [0.0, 0.0, 0.5, 0.9, 1.4, 1.5, 0.8][i], m))
+		env.set_glow_level(i, lerpf([0.0, 0.8, 0.4, 0.1, 0.0, 0.0, 0.0][i], [0.0, 0.0, 0.5, 0.9, 1.4, 1.5, 0.8][i], m))
 
 
 func night() -> float:
