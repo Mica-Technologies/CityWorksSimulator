@@ -151,7 +151,7 @@ static func _along(pts: PackedVector3Array, cum: PackedFloat32Array, p: Vector3)
 func _way(z: float) -> Dictionary:
 	if not _ways.has(z):
 		_ways[z] = _draw_way(z)
-	return {"pts": _ways[z][0], "cum": _ways[z][1], "length": _ways[z][1][-1], "cars": [], "node": _node, "to": lane, "from": lane, "n": _node, "mv": "R", "enter": back, "hold": 999.0}
+	return {"pts": _ways[z][0], "cum": _ways[z][1], "length": _ways[z][1][-1], "cars": [], "node": _node, "to": lane, "from": lane, "n": _node, "id": "fuel %d" % _node, "mv": "R", "enter": back, "hold": 999.0}
 
 
 func _draw_way(z: float) -> Array:

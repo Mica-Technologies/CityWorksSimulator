@@ -149,7 +149,9 @@ function home(q, kinds, set, walled) {
 	if (R() < 0.3 && set < 12) {
 		// Behind the kerb, also where there is no verge, by the street as it runs at that end of the lot.
 		const ms = clamp(Math.min(s + W * 2 - 0.3, stop), 0, e.len);
-		put('mailbox', e.path.offset(ms, side * (H.width(e, ms, side) + Math.max(0.35, e.sec.verge - 0.55))), H.roadY(at(0, W * 2)) + H.KERB, f);
+		const p = e.path.offset(ms, side * (H.width(e, ms, side) + Math.max(0.35, e.sec.verge - 0.55)));
+		put('mailbox', p, H.roadY(at(0, W * 2)) + H.KERB, f);
+		H.mail.push({ e, side, s: ms, from: s, to: Math.min(s + W * 2 + 2, stop), p, y: (v) => H.roadY(v) + (e.rural ? 0 : H.KERB) });
 	}
 	return W * 2 + 0.1 + (walled ? 0 : set > 12 ? 14 : R.range(0, 2));
 }
@@ -209,7 +211,8 @@ function motel(q) {
 	const om = at(5, 5), ot = H.building(om, f, 4.4, 3.6, 3.7, 7, { name: null });
 	H.lot(om, f, 4.4, 3.6, true);
 	H.dress(om, f, ot, (k) => { coping(k, 4.4, 3.6, 3.7, TILE); k.b(-4.6, 2.75, -5.6, 4.6, 2.95, -3.6, CREAM, 0.9, ''); });
-	const sm = at(1.6, hw * 2 - 1);
+	// The street may be wider at this end of the lot than where the lot begins.
+	const x = hw * 2 - 1, sm = at(1.6 + Math.max(0, H.width(e, clamp(s + x, 0, e.len), side) - H.width(e, s, side)), x);
 	const name = R.pick(MOTELS);
 	H.put('pylon', sm, q.over(sm), mul(d, -1));
 	for (const w of [1, -1]) H.sign(name, sm, mul(d, w), 0, q.over(sm) + 7.3, 0.34, 5.6, { h: 0.85 });

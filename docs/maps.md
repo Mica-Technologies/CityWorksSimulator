@@ -16,6 +16,11 @@ choice. It looks beside the project, beside the program, and in the player's own
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
    It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
    (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
+   And it stops when anything it put up is in the way of those who drive, ride or walk (`tools/world/clearway.mjs`): in a street, a
+   junction, a turnaround, a ramp, the freeway with its shoulders, a driveway, a crosswalk or the room of a train, too low over a lane, or
+   so far into a sidewalk that less than 36 in is left (32 in past something short). `--clear` ends the build after that check and
+   `--all` lists everything it finds. `node tools/world/clearway_test.mjs` tries it on two streets.
+   `node tools/world/clear_check.mjs game/maps/merrimack` drives a truck along every lane of the built map and names whatever is drawn in its way.
    `node tools/world/ground_check.mjs game/maps/merrimack` (or any other map; GitHub's tests do it for each city) then looks at the built map: no gap under the edge of a sidewalk or a lawn,
    no drop there that would hold a truck, no foundation in the air, parked cars on their wheels, and every way of the traffic on
    the pavement as it is drawn.
@@ -74,6 +79,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `playable` | `false` for a map that only the tools and tests use: it is not in the list of maps, nor in a release |
 | `early` | `true` for a map that is still being worked on: the front page says so beside its name |
 | `equipment` | the signal hardware: `southwest`, or left out for the first map's. The build needs it too, so build the map again after a change. See [Signal hardware by region](#signal-hardware-by-region) |
+| `older` | the few intersections of a `southwest` map that kept old signals, each `[name, 'wire']` for one wire from corner to corner or `[name, 'post']` for frames on posts, with `'radar'` as a third where radar on the wire has taken the place of the loops. The build stops where the manual doesn't allow it |
 | `apart` | `true` for a map that is a download of its own and does not come with the game: see [below](#a-map-that-is-a-download-of-its-own) |
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
 | `climate` | the coolest and the warmest of a clear day, in °F |
