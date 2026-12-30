@@ -5,6 +5,7 @@
 // The side of the street is the one `near` lies on. See docs/maps.md.
 import { add, mul, dot, right, dist, sub, norm, spline, Path } from './util.mjs';
 import { Kit } from './mesh.mjs';
+import { across } from './medians.mjs';
 
 const STEEL = [0.5, 0.51, 0.52], PALE = [0.72, 0.7, 0.66], DARK = [0.06, 0.065, 0.07], GLASS = [0.2, 0.27, 0.3], AMBER = [0.75, 0.5, 0.05];
 
@@ -67,7 +68,7 @@ export function landmarks(ctx) {
 	for (const q of MAP.footbridges || []) {
 		const { e, s, p, dir } = find(q, 'a footbridge'), rr = right(dir), c = chunkAt(p), kit = new Kit(), W = [-1, 1].map((d) => width(e, s, d) + e.sec.verge + e.sec.walk + 4.6);
 		// In the bridge's own space x runs to the right across the street and z against it; the deck clears trucks by 18 ft.
-		const f = dir, base = Math.max(...[-W[0], 0, W[1]].map((o) => roadY(e.path.offset(s, o)))), deck = base + 6.1, H = deck - base, wide = 1.9;
+		const isle = e.sec.median ? across(e, s) : null, f = dir, base = Math.max(...[-W[0], 0, W[1]].map((o) => roadY(e.path.offset(s, o)))), deck = base + 6.1, H = deck - base, wide = 1.9;
 		for (const [o, d] of [[-W[0], -1], [W[1], 1]]) { const m = e.path.offset(s, o + d * 0.4); if (!lot(add(m, mul(dir, 7)), dir, 1.1, 10)) throw new Error(`no room for the stairs of the footbridge on ${q.street}`); lot(add(m, mul(dir, 7)), dir, 2, 11, true); }
 		kit.box([-W[0] - 1.4, H - 0.55, -wide], [W[1] + 1.4, H, wide], STEEL, 0.6);
 		// Glass at both sides, open where the stairs come up at the far end of each landing.
@@ -77,7 +78,7 @@ export function landmarks(ctx) {
 			kit.box([-W[0] - 1.4 + open, H + 1.25, z - 0.09], [W[1] + 1.4 - open, H + 1.33, z + 0.09], STEEL, 0.4);
 		}
 		for (const x of [-W[0] - 1.35, W[1] + 1.35]) kit.box([x - 0.05, H, -wide], [x + 0.05, H + 1.25, wide], GLASS, 0.15);
-		const posts = [-W[0] + 0.7, W[1] - 0.7, ...(e.sec.median && e.sec.c > 1.8 ? [0] : [])];
+		const posts = [-W[0] + 0.7, W[1] - 0.7, ...(isle && isle[1] - isle[0] > 1.6 ? [(isle[0] + isle[1]) / 2] : [])];
 		for (const x of posts) kit.box([x - 0.45, -0.8, -0.45], [x + 0.45, H - 0.5, 0.45], PALE, 0.8, 'tu');
 		const steps = 36, run = 0.3, rise = H / steps;
 		const place = (x, z, y) => { const v = add(add(p, mul(rr, x)), mul(f, -z)); return [v[0], y, v[1]]; }, yaw = Math.atan2(-f[0], -f[1]);

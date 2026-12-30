@@ -304,6 +304,8 @@ func make(kind: String, s: Variant) -> Dictionary:
 		j.text = k[1][mini(v[0] - 1, 2)]
 	if s is SignalSite and Hybrid.is_one(s.d):
 		HybridJobs.word(j, _rng)
+	if s is SignalSite and s.d.style == "span":
+		j.text = j.text.replace("something on the arm", "something on the wire")
 	if kind in HeadSwap.KINDS:
 		j.info.hurt = HeadSwap.trouble(kind, s, _rng)
 		j.text = j.info.hurt.said
@@ -407,7 +409,7 @@ func pack_job() -> Dictionary:
 	var s: SignalSite = active.site
 	var n := _new_one(s)
 	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, Share.CTL_SKIP)}
-	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t, "lefts": s.lefts()}
+	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t, "lefts": s.lefts(), "arms": s.d.has("was")}
 
 
 ## The same signal as it was on the day it was built. Only what differs from that is worth writing down.
@@ -466,6 +468,7 @@ func left() -> Dictionary:
 			d.loops = loops
 		if not d.is_empty():
 			d.lefts = s.lefts()
+			d.arms = s.d.has("was")
 			_left[s.id] = d
 	for b: Variant in Roadside.places():
 		_left.erase(b.id)
@@ -484,6 +487,9 @@ func put_left(all: Dictionary) -> void:
 		if s == null:
 			continue
 		var d: Dictionary = all[id]
+		if s.d.has("was") and not d.get("arms", false):
+			s.rearm(d)
+			d.arms = true
 		if d.get("lefts", "") != s.lefts():
 			s.refit(d)
 			d.lefts = s.lefts()
@@ -491,6 +497,7 @@ func put_left(all: Dictionary) -> void:
 		var to := _parts(s)
 		for k: String in to:
 			Share.pour(to[k], d.get(k, {}).duplicate(true))
+		Sensors.tidy(s)
 		var l: Array = d.get("loops", [])
 		for i in mini(l.size(), s.ctl.detectors.size()):
 			# An older save has fewer of them.
@@ -520,7 +527,15 @@ func unpack_job(d: Dictionary) -> bool:
 	var s: SignalSite = active.site
 	Unfinished.lay_over(active, d.job)
 	s.visited = true
+	if s.d.has("was") and not d.get("arms", false):
+		s.rearm(d.site)
+		if active.info.has("pole"):
+			active.info.pole = s.arm_now(int(active.info.pole))
 	if d.get("lefts", "") != s.lefts():
+		if s.resensed() and (not suits(active.kind, s) or ((["sensor", "card", "det"] + (["pole", "hurt"] if s.made_over() else [])) as Array).any(func(k: String) -> bool: return active.info.has(k))):
+			return false             # what was to be done there is on hardware that is gone
+		if s.made_over() and ["lamps", "fallen", "turned", "broken", "fresh", "strips", "beside"].any(func(k: String) -> bool: return d.site.get("site", {}).has(k)):
+			return false             # and so was what is wrong: the call starts over, on what hangs there now
 		s.refit(d.site)
 		if s.one_wire() and active.info.has("pole"):
 			active.info.pole = maxi(s.pole_now(int(active.info.pole)), 0)
@@ -529,6 +544,7 @@ func unpack_job(d: Dictionary) -> bool:
 	for k: String in full:
 		full[k].merge(d.site[k], true)
 	Share.into_site(s, full)
+	Sensors.tidy(s)
 	s.crane = []                     # it comes back with the cones
 	for pi: int in corners("marked"):
 		MastWork.marked[[s.id, pi]] = true
@@ -781,15 +797,20 @@ func inject(j: Dictionary) -> void:
 
 ## Runs a signal on to where another street has just got its green and these channels are all at red. A relay that goes
 ## then is told by all of them: a moment earlier, one of them can still have green and the monitor misses only the other.
+## It must be a green that none of them may share: beside a left arrow, one of them can follow within the second.
 static func _to_red(s: SignalSite, chs: Array) -> void:
 	var was := true
 	var clock := s.ctl.clock
+	var rest := range(1, 9).filter(func(ch: int) -> bool: return s.cab.used[ch] and not ch in chs)
+	var apart := rest.filter(func(ch: int) -> bool: return chs.all(func(o: int) -> bool: return not s.cab.permit.has(s.cab._key(ch, o))))
+	if not apart.is_empty():
+		rest = apart
 	for i in 3000:
 		if i % 7 == 0:
 			# Cars that nobody sees, or one street could rest in green for good.
 			for d: Dictionary in s.ctl.detectors:
 				d.on = i % 70 < 21
-		var others := range(1, 9).any(func(ch: int) -> bool: return not ch in chs and s.ctl.out[ch] & 4 != 0)
+		var others := rest.any(func(ch: int) -> bool: return s.ctl.out[ch] & 4 != 0)
 		var now: bool = s.cab.mode == Cabinet.NORMAL and others and chs.all(func(ch: int) -> bool: return s.ctl.out[ch] & 1 != 0)
 		if now and not was:
 			break
@@ -1116,7 +1137,12 @@ func _process(delta: float) -> void:
 		# Somebody may be at that signal already: it is drawn again, with its places to measure at.
 		if survey >= 0:
 			GameState.remake.emit(active.site)
-	Renewal.writing = active.site.id if active.kind == "housings" and active.info.first else -1
+	var list: int = active.site.id if active.kind == "housings" and active.info.first else -1
+	if list != Renewal.writing:
+		Renewal.writing = list
+		# The same for a list of its heads.
+		if list >= 0:
+			GameState.remake.emit(active.site)
 	if not active.site is SignalSite:
 		_ok_t = Roadside.of(active.site).watch(active, _ok_t, delta)
 		return

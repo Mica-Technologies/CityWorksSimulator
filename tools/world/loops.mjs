@@ -15,6 +15,8 @@ export function detection(n, style, era, mph, district) {
 	else if (style === 'galvanized' && era < 0.25) kind = pick([['loop', 0.5], ['bullet', 0.26], ['fisheye', 0.12], ['puck', 0.12]]);
 	else if (style === 'west') kind = pick([['bullet', 0.32], ['loop', 0.24], ['radar', 0.16], ['hybrid', 0.10], ['thermal', 0.08], ['puck', 0.10]]);
 	else kind = pick([['bullet', 0.25], ['fisheye', 0.21], ['loop', 0.17], ['radar', 0.14], ['hybrid', 0.09], ['thermal', 0.06], ['puck', 0.08]]);
+	// Where cars are fast some of the old loops have been given up for a radar on the wire. Cameras stay off it, for it moves.
+	if (style === 'span' && kind === 'loop' && mph >= 40 && hash2(n.id, 43, 17) > 0.4) kind = 'radar';
 	if (kind === 'radar' && mph < 35) kind = 'fisheye';
 	const shape = w < 0.34 ? 'square' : w < 0.62 ? 'quad' : w < 0.82 ? 'round' : 'diamond';
 	return { kind, shape, make: Math.floor(g * 3), scars: kind !== 'loop' && g < 0.42 && district !== 'office' };

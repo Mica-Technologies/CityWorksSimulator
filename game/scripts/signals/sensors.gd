@@ -23,6 +23,32 @@ static var snowed := 0.0            # the share of cameras with snow on the glas
 const PICTURE := ["bullet", "thermal", "hybrid", "fisheye"]
 
 
+const BEFORE := 0.115               # one on a wire is so far before the strap that it hangs on
+const PANEL := {"radar": 0.165, "advance": 0.125}     # half as wide as a radar is, and half as high
+const BEHIND := 0.125               # and the pipe that holds it is so far behind its middle
+const BELOW := 0.47                 # a radar on a wire hangs so far under it
+
+
+## What sees the cars there, in a sentence.
+static func seen_by(s: SignalSite) -> String:
+	if s.sensors.is_empty():
+		return SEES[s.sees]
+	return (SEES[s.sees] as String).replace("on the arm", "on the wire" if s.sensors[0].has("wire") else "on the arm" if s.sensors[0].arm >= 0 else "on the pole")
+
+
+## After a save has been laid over a signal: each device is where it is now, and has wrong with it what was wrong then.
+static func tidy(s: SignalSite) -> void:
+	var was := s.sensors.map(func(q: Dictionary) -> Array: return [q.get("type"), q.get("approach"), q.get("bad"), q.get("shift")])
+	fit(s)
+	for i in mini(was.size(), s.sensors.size()):
+		var q: Dictionary = s.sensors[i]
+		if was[i][0] == q.type and was[i][1] == q.approach:
+			if was[i][2] is String:
+				q.bad = was[i][2]
+			if was[i][3] is Vector2:
+				q.shift = was[i][3]
+
+
 ## Fits out a signal: its list of devices, and which of them and which card each detector belongs to.
 static func fit(s: SignalSite) -> void:
 	s.sees = str(s.d.get("detection", {}).get("kind", "loop"))
@@ -87,8 +113,12 @@ static func _add(s: SignalSite, type: String, ap: Dictionary, share: float) -> v
 		var from: Array = p.old[0] if p.has("old") else p.p
 		q.foot = Vector3(from[0], from[1] + y + 0.07, from[2]) + Vector3(a.dir[0], 0, a.dir[1]) * u
 		q.at = q.foot + Vector3(0, {"radar": 0.55, "advance": 0.55}.get(type, 1.45), 0)
+		if type == "advance" and int(s.d.detection.make) == 1 and p.get("lum", false) and s.d.style != "ornamental":
+			# This make goes on the pole itself, over the arm, where that goes on up to a street light.
+			q.erase("foot")
+			q.at = Vector3(p.p[0], p.p[1] + a.y + 1.15, p.p[2]) - head * 0.42
 	else:
-		# No arm faces it: the pole farthest ahead of the cars, near their side of the road.
+		# No arm faces it: beside its heads on their wire, or on the pole farthest ahead of the cars, near their side of the road.
 		var stop := Vector3(ap.stop[0], ap.stop[1], ap.stop[2])
 		var best := -1e9
 		for pi in s.d.poles.size():
@@ -101,6 +131,12 @@ static func _add(s: SignalSite, type: String, ap: Dictionary, share: float) -> v
 				q.pole = pi
 		var p: Dictionary = s.d.poles[q.pole]
 		q.at = Vector3(p.p[0], p.p[1] + (6.3 if p.kind in ["mast", "strain"] else 3.4), p.p[2]) - head * 0.42
+		var spot := HeadMounts.eye_at(s.d, ap, s.sensors.filter(func(o: Dictionary) -> bool: return o.has("wire")).map(func(o: Dictionary) -> Array: return o.wire))
+		# Radar does not mind that the wire moves. A camera does, so it goes on one of the poles.
+		if type in ["motion", "radar", "advance"] and not spot.is_empty():
+			q.wire = spot
+			var on := HeadMounts.on_wire(HeadMounts.wire(s.d, spot[0]), spot[1])
+			q.at = on * Vector3(1, 0, 1) + Vector3(0, s.d.p[1] + HeadMounts.HEADS + 0.30, 0) - head * BEFORE if type == "motion" else on - Vector3(0, BELOW, 0) - head * BEHIND
 	s.sensors.append(q)
 
 
@@ -195,13 +231,7 @@ static func draw(kit: Dictionary, q: Dictionary, make: int, f: Transform3D, foot
 			# The cable leaves behind in a loop, so that rain drips off it before the pipe.
 			Hardware.tube(kit, "cable", [c * Vector3(0, -0.02, 0.19), c * Vector3(0.0, -0.05, 0.27), f * Vector3(0.02, -0.26, 0.20), f * Vector3(0.0, -0.24, 0.05), f * Vector3(0, -0.12, 0.01)], [0.007, 0.007, 0.007, 0.007, 0.007], 6)
 		"radar", "advance":
-			_riser(kit, pipe, f.origin - Vector3(0, 0.02, 0) - f.basis.z * -0.05, foot)
-			var c := f * Transform3D(Basis(Vector3.RIGHT, -0.10 if type == "radar" else -0.04), Vector3.ZERO)
-			var w := 0.17 if type == "radar" else 0.115
-			Hardware.box(kit, "white", c, Vector3(w, 0.135, 0.030))
-			Hardware.box(kit, "ivory" if make == 2 else "white", c * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.034)), Vector3(w - 0.014, 0.121, 0.005))
-			Hardware.box(kit, "alu", c * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.045)), Vector3(0.045, 0.07, 0.016))
-			Hardware.tube(kit, "cable", [c * Vector3(0.05, -0.13, 0.01), c * Vector3(0.05, -0.24, 0.03), f * Vector3(0.01, -0.22, 0.05)], [0.007, 0.007, 0.007], 6)
+			_radar(kit, type, make, f, foot, pipe, "arm" if q.has("foot") else "wire" if q.has("wire") else "pole")
 		"fisheye":
 			# A bell at the end of a pipe bent like a cane.
 			var p := f.origin
@@ -229,3 +259,71 @@ static func _riser(kit: Dictionary, key: String, top: Vector3, foot: Vector3) ->
 	Hardware.tube(kit, key, [foot, top] if foot.distance_to(up) < 0.3 else [foot, up, top], [0.024, 0.024] if foot.distance_to(up) < 0.3 else [0.024, 0.024, 0.024], 8)
 	if foot.distance_to(up) < 0.3:
 		Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, foot + Vector3(0, 0.02, 0)), Vector3(0.05, 0.035, 0.05))
+
+
+## A radar: a flat, nearly square panel with round corners, in two halves that are clipped together all round. On its back is a yoke
+## that turns on the pipe or tube it is held by, and its cable leaves from below in a loop. `on`: "arm" for a pipe up from its clamp there,
+## "wire" for one that comes down (what draws the wire has that), "pole" for a tube from a bracket with two bands.
+static func _radar(kit: Dictionary, type: String, make: int, f: Transform3D, foot: Vector3, pipe: String, on: String) -> void:
+	var w: float = PANEL[type]
+	var body := "ivory" if make == 2 else "white"
+	var c := f * Transform3D(Basis(Vector3.RIGHT, -0.10 if type == "radar" else -0.04), Vector3.ZERO)
+	# From its back to its face, which is toward -Z.
+	var rings := [[w - 0.045, w - 0.045, 0.030, 0.036], [w - 0.022, w - 0.022, 0.045, 0.026], [w - 0.014, w - 0.014, 0.050, 0.006], [w, w, 0.058, 0.005], [w, w, 0.058, -0.005], [w - 0.012, w - 0.012, 0.050, -0.006], [w - 0.018, w - 0.018, 0.046, -0.020], [w - 0.036, w - 0.036, 0.034, -0.027]]
+	Hardware._shell(kit, body + "+", c, rings, 4, true)
+	var face := Hardware._plate_ring(c, Vector2(w - 0.036, w - 0.036), 0.034, -0.027, 4)
+	for i in range(1, face.size() - 1):
+		Hardware._quad(kit, body + "+", face[0], face[i], face[i + 1], face[0], -1, 0.0)
+	Hardware.box(kit, body + "-", c, Vector3(w - 0.006, w - 0.006, 0.027))
+	# The clips of the seam.
+	for i in 4:
+		var side := Basis(Vector3.BACK, TAU * i / 4.0)
+		for x: float in [-0.55, 0.0, 0.55]:
+			Hardware.box(kit, "alu+", c * Transform3D(side, side * Vector3(x * w, w, 0)), Vector3(0.007, 0.004, 0.009))
+	# The yoke: a plate on the back, two cheeks with a bolt through them, and a block round the pipe.
+	var hold := f * Vector3(0, 0, BEHIND)
+	Hardware.box(kit, "alu", c * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.040)), Vector3(0.062, 0.062, 0.005))
+	for x: float in [-0.034, 0.034]:
+		Hardware.box(kit, "alu", f * Transform3D(Basis.IDENTITY, Vector3(x, 0, 0.082)), Vector3(0.0035, 0.034, 0.046))
+		for y: float in [-0.048, 0.048]:
+			Hardware.box(kit, "galv+", c * Transform3D(Basis.IDENTITY, Vector3(x * 1.35, y, 0.047)), Vector3(0.006, 0.006, 0.004))
+	Hardware.box(kit, "alu", Transform3D(f.basis, hold), Vector3(0.031, 0.036, 0.031))
+	Hardware.tube(kit, "galv+", [f * Vector3(-0.047, 0.012, 0.092), f * Vector3(0.047, 0.012, 0.092)], [0.007, 0.007], 6)
+	# The plug under it, and the loop that the rain drips from.
+	var out := c * Vector3(0.05, -w + 0.030, 0.030)
+	Hardware.tube(kit, "dark", [out, c * Vector3(0.05, -w - 0.045, 0.034)], [0.014, 0.011], 8)
+	var start := c * Vector3(0.05, -w - 0.04, 0.034)
+	var end := foot - Vector3(0, 0.12, 0) if on == "pole" else hold + f.basis.x * 0.024 - Vector3(0, w * 0.45, 0)
+	var sag := minf(start.y, end.y) - 0.19
+	var loop: Array = []
+	var thick: Array = []
+	for i in 9:
+		var t := i / 8.0
+		loop.append(start.bezier_interpolate(Vector3(start.x, sag, start.z) + f.basis.x * 0.20, Vector3(end.x, sag, end.z) - f.basis.x * 0.16, end, t))
+		thick.append(0.006)
+	Hardware.tube(kit, "cable", loop, thick, 5)
+	match on:
+		"arm":
+			_riser(kit, pipe, hold + Vector3(0, 0.06, 0), foot)
+		"pole":
+			# `foot` is on the skin of the pole, whose middle is the middle of everything here.
+			var far := foot * Vector3(1, 0, 1)
+			var away := far.normalized()
+			var level := Basis.looking_at(-away, Vector3.UP)
+			Hardware.box(kit, "alu", Transform3D(level, foot + away * 0.012), Vector3(0.038, 0.105, 0.014))
+			Hardware.tube(kit, "alu", [foot, foot + away * 0.05, hold], [0.026, 0.026, 0.026], 10)
+			for y: float in [-0.075, 0.075]:
+				Hardware.band(kit, "alu", foot.y + y, far.length())
+			# A box for its plug a quarter of the way round, with what is left of the cable coiled up under it.
+			var by := away.rotated(Vector3.UP, 1.25)
+			var box := by * (far.length() + 0.040) + Vector3(0, foot.y - 0.22, 0)
+			var flat := Basis.looking_at(-by, Vector3.UP)
+			Hardware.box(kit, "galv", Transform3D(flat, box), Vector3(0.055, 0.075, 0.038))
+			Hardware.band(kit, "alu", box.y, far.length())
+			var coil: Array = [end]
+			var thin: Array = [0.006]
+			for i in 11:
+				var turn := TAU * i / 10.0
+				coil.append(by * (far.length() + 0.014) + flat.x * 0.085 * sin(turn) + Vector3(0, box.y - 0.075 - 0.13 + 0.12 * cos(turn), 0))
+				thin.append(0.006)
+			Hardware.tube(kit, "cable", coil, thin, 5)

@@ -54,7 +54,7 @@ When it goes wrong, it goes wrong for every street at once:
 - Dead card: the same, no calls at all.
 How to test it: watch the eight lights. All on with an empty junction is the camera. All dark with cars waiting is the card, the aim or the zones, and the screen tells you which.
 How to fix it: one trip up in the bucket for the camera or its glass. It is the most expensive part on the truck, so look at the screen before you order one."""],
-	["Radar", """What it is: a flat white box on the arm. The Quarry watches the stop line. The Longsight looks farther up the road, for fast cars that should not be caught by a yellow. Each has a radar card.
+	["Radar", """What it is: a flat, nearly square panel with round corners, white or off-white. At most signals it stands on the arm. On an old span wire signal it hangs from the wire on a pipe, next to the heads. Radar doesn't mind that the wire moves. The Quarry watches the stop line. The Longsight looks farther up the road, for fast cars that should not be caught by a yellow. Each has a radar card.
 How it finds a car: it sends out radio waves and times the echo, so it knows how far off each car is and how fast it goes. Rain, fog, dirt and darkness hardly matter.
 On the card: a THRU light and a TURN light. The screen is a plan of the lanes with a dot for each car, its speed in mph, and boxes for the zones.
 When it goes wrong:
@@ -72,7 +72,7 @@ When it goes wrong:
 - Dead hub card: CARD NOT ANSWERING. No phase calls.
 How to test it: look down the list. One bad line is a sensor. All bad together is the hub.
 How to fix it: the battery is sealed in, so you change the whole sensor. Park the truck between you and the traffic, set out cones, then hold {work} on the old one to core it out and set the new one. The hub is changed from the bucket."""],
-	["Motion units", """What it is: a Buzzard, a small horn on an old span wire signal. It plugs into an ordinary detector card.
+	["Motion units", """What it is: a Buzzard, a small radar shaped like a horn. It hangs on the wire of an old span wire signal, next to the heads. Cameras are never up there: the wire moves too much, so they go on the poles. It plugs into an ordinary detector card.
 How it finds a car: it listens for its own echo to change pitch off something that moves. A car that stands still is invisible, so the card has to catch it as it rolls up and hold the call.
 On the card: the same lights as a loop card. There is no picture, only a list that says clear or CALL.
 When it goes wrong:

@@ -46,7 +46,7 @@ static func _pick(shares: Dictionary, h: int) -> int:
 ## What most lamps of a signal are.
 static func most(id: int, d: Dictionary) -> int:
 	var years := Housings.years(id, d)
-	var rows: Array = SHARES["west" if d.style == "west" else ["old", "middle", "new"][SignalSite.generation(id, d)]]
+	var rows: Array = SHARES["west" if PushButtons.desert(d) else ["old", "middle", "new"][SignalSite.generation(id, d)]]
 	for row: Array in rows:
 		if years >= row[0]:
 			return _pick(row[1], _of("%d lamps" % id))

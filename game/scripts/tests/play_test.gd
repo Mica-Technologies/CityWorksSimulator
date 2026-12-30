@@ -653,6 +653,41 @@ func _west(n: int) -> void:
 		await _follow(kinds[i], "rack_west")
 
 
+## The few old signals of the Southwest, on one wire or on posts, and in every city those with a radar on the wire: from the bucket every head over the road can be pointed at, and calls of each
+## sort can be done there by the walk-through.
+func _walk_old() -> void:
+	var list := game.signals.sites.filter(func(q: SignalSite) -> bool: return q.made_over() or q.d.style == "span" and q.sees == "radar")
+	ok(list.size() >= 3, "%d old signals on this map" % list.size())
+	var kinds := ["relamp", "head", "walk_head", "loop", "button_dead", "bbs", "yellow", "housings", "led", "det_card"]
+	var did := {}
+	for i in list.size():
+		var s: SignalSite = list[i]
+		await game.arrive(s, false)
+		for hi in s.d.heads.size() if s.d.style == "span" else 0:
+			var v: SiteView = game.signals.views[s.id]
+			v.uses["head:%d" % hi].act.call()
+			if p.perch.is_empty():
+				game.truck.put(v.head_at[hi] * Vector3(1, 0, 1) + Vector3(0, s.at.y + 0.2, 0), Vector3(0, 0, 1))
+				v.uses["head:%d" % hi].act.call()
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var eye := p.global_position + Vector3(0, Player.EYE, 0)
+			p.target = null
+			p.aim(eye, (v.point("head:%d" % hi) - eye).normalized())
+			ok(p.target == v.uses["head:%d" % hi], "head %d of %s can be pointed at" % [hi, s.d.name])
+			game.truck.lower()
+		# Two each, and those nobody has done yet first.
+		var here := kinds.filter(func(k: String) -> bool: return Jobs.KINDS.has(k) or Jobs.ORDERS.has(k)).filter(func(k: String) -> bool: return Jobs.suits(k, s))
+		if s.sees == "radar":
+			here = ["radar_dead", "radar_aim", "det_card"]
+		here.sort_custom(func(a: String, b: String) -> bool: return did.get(a, 0) * 100 + kinds.find(a) < did.get(b, 0) * 100 + kinds.find(b))
+		for kind: String in here.slice(0, 3 if s.sees == "radar" else 2):
+			did[kind] = did.get(kind, 0) + 1
+			game.jobs.take(game.jobs.make(kind, s))
+			await _follow(kind, "")
+	print("done at the old signals: ", did)
+
+
 func _west_look() -> void:
 	await WestLook.new(self).run()
 

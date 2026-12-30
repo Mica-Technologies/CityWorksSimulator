@@ -353,7 +353,7 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 	var arrow := 2.0 if type == "fyaR" else 1.0
 	var h := SECTION / 2.0 - 0.002
 	if broken == "tilt":
-		at = at * Transform3D(Basis(Vector3.BACK, 0.13) * Basis(Vector3.RIGHT, 0.10), Vector3.ZERO)
+		at = slipped(at, look.get("held", Vector3.ZERO))
 	for i in spots.size():
 		# Drivers see the frame's X reversed.
 		var c := at * Transform3D(Basis.IDENTITY, Vector3(-spots[i].x, spots[i].y, 0))
@@ -392,6 +392,39 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 	for y: float in [1.0, -1.0]:
 		tube(kit, body + "+", [at * Vector3(0, y * (spots[0].y + SECTION * 0.5 - 0.004), 0.075), at * Vector3(0, y * (spots[0].y + SECTION * 0.5 + 0.020), 0.075)], [0.042, 0.037], 10)
 	kit.erase(COAT)
+
+
+## Where a head is that hangs crooked: `by` is where in its frame it is still held.
+static func slipped(at: Transform3D, by: Vector3) -> Transform3D:
+	var how := Basis(Vector3.BACK, 0.13) * Basis(Vector3.RIGHT, 0.10)
+	return at * Transform3D(how, by - how * by)
+
+
+## From the middle of a head down to its foot, m.
+static func low(type: String) -> float:
+	return SECTION / 2.0 - layout(type)[-1].y
+
+
+## A flat strap with a row of holes, its broad side toward `face`.
+static func strap(kit: Dictionary, key: String, from: Vector3, to: Vector3, face: Vector3) -> void:
+	var up := (from - to).normalized()
+	var side := up.cross(face).normalized()
+	var at := Transform3D(Basis(side, up, side.cross(up)), (from + to) / 2.0)
+	var long := from.distance_to(to)
+	box(kit, key, at, Vector3(0.019, long / 2.0, 0.003))
+	var n := clampi(int(long / 0.055), 1, 26)
+	for i in n:
+		var y := ((i + 0.5) / n - 0.5) * long
+		for s: float in [1.0, -1.0]:
+			var x := 0.0055 * s
+			_quad(kit, "cable+" if key != "black" else "galv+", at * Vector3(-x, y + 0.0055, 0.0034 * s), at * Vector3(x, y + 0.0055, 0.0034 * s), at * Vector3(x, y - 0.0055, 0.0034 * s), at * Vector3(-x, y - 0.0055, 0.0034 * s))
+
+
+## What holds a strap to the tether, `on` it: two plates with a bolt through them. `side`: from the tether to the strap.
+static func tether_clamp(kit: Dictionary, on: Vector3, level: Basis, side: Vector3) -> void:
+	box(kit, "galv", Transform3D(level, on + side * 0.5), Vector3(0.022, 0.013, side.length() / 2.0 + 0.010))
+	for x: float in [-0.012, 0.012]:
+		box(kit, "galv+", Transform3D(level, on + side * 0.5 + level * Vector3(x, 0, 0)), Vector3(0.005, 0.022, 0.005))
 
 
 ## A cracked lens: thin lines from where something hit it, dark on a light one and bright on a dark one.
@@ -866,23 +899,31 @@ static func side_mount(kit: Dictionary, f: Transform3D, look: Dictionary, r: flo
 	kit.erase(COAT)
 
 
+const UNDER := 0.078            # from the foot of the lowest head of a cluster to the hub below it, and from the top to the one above
+const INTO := 0.010             # how far a pipe goes into a head, so that no gap shows from any distance
+
 ## What holds a cluster together: a hub over the middle and one below it, and from both a pipe to each head. `frames`: where
 ## the heads are, `tall`: from the middle of each to its top and its foot, `up`: the wire above, `r`: half of the
-## pole that goes up through the middle, if there is one.
-static func cluster(kit: Dictionary, frames: Array, tall: Array, up: Vector3, look: Dictionary, r := 0.034) -> void:
+## pole that goes up through the middle, if there is one. `loose`: which heads are not held at their foot, because they are down
+## or hang crooked. With all of them so there is no hub below.
+static func cluster(kit: Dictionary, frames: Array, tall: Array, up: Vector3, look: Dictionary, r := 0.034, loose := []) -> void:
 	var key: String = look.body
 	if look.get("age", 0.0) > 0.0:
 		kit[COAT] = [look.age, look.wear]
 	var most: float = tall.max()
 	var foot := Vector3(up.x, (frames[0] as Transform3D).origin.y, up.z)
 	for s: float in [1.0, -1.0]:
-		var hub := foot + Vector3(0, s * (most + 0.078), 0)
+		if s < 0.0 and loose.size() == frames.size():
+			break
+		var hub := foot + Vector3(0, s * (most + UNDER), 0)
 		tube(kit, key + "+", [hub - Vector3(0, 0.040, 0), hub - Vector3(0, 0.036, 0), hub + Vector3(0, 0.036, 0), hub + Vector3(0, 0.040, 0)], [r - 0.004, r + 0.012, r + 0.012, r - 0.004], 12)
 		tube(kit, key + "-", [hub - Vector3(0, 0.040, 0), hub + Vector3(0, 0.040, 0)], [r + 0.012, r + 0.012], 6)
 		for i in frames.size():
+			if s < 0.0 and i in loose:
+				continue
 			var end: Vector3 = (frames[i] as Transform3D) * Vector3(0, 0, 0.075)
 			end.y = hub.y
-			bent(kit, key, hub, end, -s * (0.078 + most - float(tall[i])), 0.0235, 0.042, look.get("tee", false))
+			bent(kit, key, hub, end, -s * (UNDER + INTO + most - float(tall[i])), 0.0235, 0.042, look.get("tee", false))
 	var top := foot + Vector3(0, most + 0.10, 0)
 	if up.y > top.y:
 		tube(kit, key, [top, up], [0.024, 0.024], 8)

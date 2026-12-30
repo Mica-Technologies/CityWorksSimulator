@@ -11,7 +11,8 @@ tests have passed.
 - **Nineteen trades**, each with its own career, truck, guide, lessons and walk-through: traffic signals, paving, road crew
   and work zones; power, water, radio and cell; sanitation, street sweeping, snow and ice, and recovery; life safety, firefighting,
   paramedics, police traffic detail and the dispatcher; the city bus and the metro.
-- **One city**, Merrimack: 10 km across, 255 signals, 39 buildings to walk into, five bus routes and two metro lines.
+- **Two cities**: Merrimack, 10 km across, with 255 signals, 39 buildings to walk into, five bus routes and two metro lines, and
+  Mesa Quieta in the desert Southwest, an early look, with every trade but the metro and snow plowing.
 - **Shared systems**: working days, saving, food, drink and rest, fuel, a work bicycle for every crew, a phone, a tablet and
   a desk computer, weather and storms, crashes, a spoken dispatcher,
   first steps for a new player, and play by keyboard, mouse or controller.
