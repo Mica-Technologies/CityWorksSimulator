@@ -71,224 +71,67 @@ func floor_at(z: float) -> float:
 
 # ---------------------------------------------------------------- building
 
-func _side(s: Solid, k: float, z0: float, z1: float, axles: Array, what: String, y0: float, y1: float) -> void:
-	# A side panel with the wheels cut out of it. A wheel that is taller than the panel cuts it in two.
-	var r := 0.62
-	var low := asin(clampf((y0 - 0.52) / r, -1.0, 1.0))
-	var high := asin(clampf((y1 - 0.52) / r, -1.0, 1.0))
-	var line := PackedVector2Array([Vector2(z0, y0)])
-	for a: float in axles:
-		if a < z0 or a > z1:
-			continue
-		for i in 13:
-			line.append(_rim(a, r, lerpf(PI - low, PI - high, i / 12.0)))
-		if y1 < 0.52 + r:
-			line.append(Vector2(line[0].x, y1))
-			_panel(s, k, line, what)
-			line = PackedVector2Array()
-		for i in 13:
-			line.append(_rim(a, r, lerpf(high, low, i / 12.0)))
-	line.append_array([Vector2(z1, y0), Vector2(z1, y1)])
-	if line[0].y < y1 - 0.001:
-		line.append(Vector2(line[0].x, y1))
-	_panel(s, k, line, what)
+## All that is only for near by. What is far away is one plain shape, the lamps that burn, and the signs.
+const AWAY := 65.0
 
-
-func _rim(a: float, r: float, t: float) -> Vector2:
-	return Vector2(a + cos(t) * r, 0.52 + sin(t) * r)
-
-
-func _panel(s: Solid, k: float, line: PackedVector2Array, what: String) -> void:
-	s.plate(line, k * (W - 0.045), k * W, what)
+func _part(on: Node3D, name_: String, dirt: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = BusModels.get_(kind, name_)
+	if dirt >= 0.0:
+		mi.set_instance_shader_parameter("dirt", dirt)
+	on.add_child(mi)
+	return mi
 
 
 func _build() -> void:
 	var l: float = q.l
 	var n := -l
-	var d1 := [n + 0.42, n + 1.52]
-	var d2: Array = q.door2
-	var ax := [float(q.front), float(q.rear)]
-	var step: float = q.step
-	var col: Array = Maps.livery("bus", COLORS)
-	var body: String = col[0] + ":0.34:0.0:0.8"
-	var skirt: String = col[1] + ":0.34:0.0:0.9"
-	var stripe: String = col[2] + ":0.4:0.0:0.7"
-	var s := Solid.new()
-	var g := Solid.new()
-	# Sides: the skirt, the panel under the windows, the posts, the header.
-	for k: float in [-1.0, 1.0]:
-		var gaps: Array = [[n + 0.06, l - 0.04]] if k < 0.0 else [[n + 0.06, d1[0]], [d1[1], d2[0]], [d2[1], l - 0.04]]
-		for z: Array in gaps:
-			_side(s, k, z[0], z[1], ax, skirt, 0.30, 0.86)
-			_side(s, k, z[0], z[1], ax, body, 0.86, BELT)
-			s.span(Vector3(k * (W + 0.001), 0.80, z[0]), Vector3(k * (W + 0.008), 0.87, z[1]), stripe, 0.0)
-			var a: float = maxf(z[0], n + 0.30)
-			var b: float = minf(z[1], l - 1.25)
-			if b - a > 0.3:
-				g.span(Vector3(k * (W - 0.030), BELT, a), Vector3(k * (W - 0.018), TOP, b), "screen", 0.0)
-				var m := maxi(1, roundi((b - a) / 1.45))
-				for i in m + 1:
-					var x := lerpf(a, b, float(i) / m)
-					s.span(Vector3(k * (W - 0.06), BELT, x - 0.035), Vector3(k * (W - 0.005), TOP, x + 0.035), "trim", 0.008)
-				s.span(Vector3(k * (W - 0.05), 2.02, a), Vector3(k * (W - 0.008), 2.05, b), "trim", 0.0)
-			if z[1] > l - 1.0:
-				s.span(Vector3(k * (W - 0.045), BELT, maxf(b, z[0])), Vector3(k * W, TOP, z[1]), body, 0.0)
-		s.span(Vector3(k * (W - 0.05), TOP - 0.03, n + 0.10), Vector3(k * W, TOP + 0.10, l - 0.05), body, 0.0)
-	# Roof, with the air conditioning on it.
-	s.box(Vector3(0, 2.72, 0), Vector3(W, 0.31, l - 0.03), body, 0.13, 1)
-	s.box(Vector3(0, 3.10, 0.6), Vector3(0.82, 0.13, 1.35), "#cfcfca:0.5", 0.08)
-	s.box(Vector3(0, 3.06, -l * 0.55), Vector3(0.30, 0.05, 0.30), "trim", 0.03)
-	# The front: bumper, panel, windshield posts, the box for the sign.
-	s.box(Vector3(0, 0.50, n + 0.02), Vector3(W, 0.17, 0.10), "trim", 0.07)
-	s.box(Vector3(0, 0.90, n + 0.06), Vector3(W - 0.01, 0.27, 0.06), body, 0.05)
-	s.span(Vector3(-W + 0.05, 1.10, n + 0.02), Vector3(W - 0.05, 1.17, n + 0.10), "trim", 0.02)
-	s.box(Vector3(0, 2.62, n + 0.10), Vector3(W - 0.02, 0.24, 0.10), "trim", 0.06)
-	for x: float in [-W + 0.06, 0.0, W - 0.06]:
-		s.span(Vector3(x - (0.05 if x != 0.0 else 0.018), 1.15, n + 0.02), Vector3(x + (0.05 if x != 0.0 else 0.018), TOP, n + 0.10), "trim", 0.015)
-	g.span(Vector3(-W + 0.09, 1.16, n + 0.05), Vector3(W - 0.09, TOP, n + 0.062), "screen", 0.0)
-	# The lamps sit in dark frames. A plate at each end.
-	for k: float in [-1.0, 1.0]:
-		s.box(Vector3(k * 0.975, 0.835, n - 0.001), Vector3(0.175, 0.090, 0.006), "black", 0.005)
-		s.box(Vector3(k * 1.12, 1.44, l + 0.002), Vector3(0.085, 0.275, 0.005), "black", 0.004)
-	s.box(Vector3(0, 0.50, n - 0.083), Vector3(0.152, 0.076, 0.004), "white", 0.002)
-	s.box(Vector3(-0.60, 1.42, l + 0.004), Vector3(0.170, 0.094, 0.006), "black", 0.002)
-	s.box(Vector3(-0.60, 1.42, l + 0.010), Vector3(0.152, 0.076, 0.004), "white", 0.002)
-	# A rack for bicycles, folded up against the front until somebody brings one.
+	_part(self, "shell", 0.30)
+	var room := _part(self, "room", 0.10)
+	room.set_instance_shader_parameter("indoors", 0.85)
+	_part(self, "glass", -1.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rack.position = Vector3(0, 0.55, n - 0.10)
 	add_child(rack)
-	var t := Solid.new()
-	for x: float in [-0.7, 0.7]:
-		t.rod(Vector3(x, 0.0, 0.0), Vector3(x, 0.47, -0.06), 0.018, "steel", 8)
-	for y: float in [0.07, 0.25, 0.43]:
-		t.rod(Vector3(-0.72, y, -0.01 - y * 0.12), Vector3(0.72, y, -0.01 - y * 0.12), 0.012, "steel", 8)
-	t.node(rack, 0.1)
-	# The back: engine doors and grille.
-	s.box(Vector3(0, 1.45, l - 0.05), Vector3(W - 0.01, 1.15, 0.05), body, 0.04)
-	s.box(Vector3(0, 0.45, l + 0.01), Vector3(W, 0.15, 0.09), "trim", 0.06)
-	s.span(Vector3(-0.95, 0.72, l - 0.01), Vector3(0.95, 1.30, l + 0.008), "trim", 0.0)
-	for i in 8:
-		s.box(Transform3D(Basis(Vector3.RIGHT, 0.5), Vector3(0, 0.78 + i * 0.065, l + 0.012)), Vector3(0.90, 0.020, 0.005), "grey", 0.0)
-	s.span(Vector3(-0.62, 1.98, l + 0.002), Vector3(0.62, 2.30, l + 0.012), "screen", 0.0)
-	# The floor: low to the back door and beyond, then up two steps over the axle and the engine.
-	var deck := "#4a4e53:0.85:0.0:0.4"
-	s.span(Vector3(-W + 0.05, 0.31, n + 0.10), Vector3(W - 0.05, FLOOR, step - 0.30), deck, 0.0)
-	s.span(Vector3(-W + 0.05, 0.31, step - 0.30), Vector3(W - 0.05, (FLOOR + HIGH) / 2.0, step), deck, 0.0)
-	s.span(Vector3(-W + 0.05, 0.60, step), Vector3(W - 0.05, HIGH, l - 0.10), deck, 0.0)
-	for y: float in [(FLOOR + HIGH) / 2.0, HIGH]:
-		s.span(Vector3(-0.45, y - 0.03, step - (0.31 if y < HIGH - 0.01 else 0.01)), Vector3(0.45, y + 0.003, step - (0.27 if y < HIGH - 0.01 else -0.03)), "yellow", 0.0)
-	for z: Array in [d1, d2]:
-		s.span(Vector3(W - 0.10, FLOOR - 0.01, z[0]), Vector3(W - 0.045, FLOOR + 0.003, z[1]), "yellow", 0.0)
-	for k: float in [-1.0, 1.0]:
-		s.span(Vector3(k * (W - 0.05), FLOOR, ax[0] - 0.64), Vector3(k * 0.78, 1.10, ax[0] + 0.64), "liner", 0.05)
-		s.span(Vector3(k * (W - 0.05), HIGH, ax[1] - 0.66), Vector3(k * 0.78, 1.14, ax[1] + 0.66), "liner", 0.05)
-	s.span(Vector3(-W + 0.05, HIGH, l - 0.62), Vector3(W - 0.05, HIGH + 0.42, l - 0.10), "liner", 0.03)
-	# Frame and axles under it.
-	s.box(Vector3(0, 0.36, 0), Vector3(0.45, 0.06, l - 0.6), "frame", 0.02)
-	for a: float in ax:
-		s.rod(Vector3(-1.0, 0.52, a), Vector3(1.0, 0.52, a), 0.07, "frame", 10)
-	_cab(s, n)
-	_fit_seats(s)
-	# Poles and rails.
-	for k: float in [-1.0, 1.0]:
-		s.rod(Vector3(k * 0.42, 2.18, n + 1.9), Vector3(k * 0.42, 2.18, l - 0.8), 0.016, "yellow", 8)
-	for z: float in [d1[1] + 0.05, d2[0] - 0.05, d2[1] + 0.05]:
-		s.rod(Vector3(0.78, floor_at(z), z), Vector3(0.78, 2.42, z), 0.017, "yellow", 8)
-	s.rod(Vector3(-0.38, FLOOR, n + 2.05), Vector3(-0.38, 2.42, n + 2.05), 0.017, "yellow", 8)
-	s.node(self, 0.30)
-	g.node(self, 0.1, Solid.glass())
-	_doors(d1, d2)
-	_wheels(ax)
-	_mirrors(n)
+	_part(rack, "rack", 0.1)
+	for x: Array in BusModels.seats(q):
+		seats.append({"at": x[0], "yaw": x[1], "who": null})
+	_places()
+	_doors(BusModels.doors(q))
+	_wheels([float(q.front), float(q.rear)])
 	_glass(n)
 	_lamps(n, l)
+	RoadTruck._near(self)
+	_part(self, "far", 0.3).visibility_range_begin = AWAY
 	_letters(n, l)
 
 
-func _cab(s: Solid, n: float) -> void:
-	# The driver's place: a platform, the dash, the seat, the barrier behind.
-	s.span(Vector3(-W + 0.05, FLOOR, n + 0.12), Vector3(-0.38, FLOOR + 0.14, n + 1.95), "trim", 0.02)
-	s.box(Vector3(-0.62, 0.98, n + 0.36), Vector3(0.62, 0.17, 0.24), "dash", 0.05)
-	s.box(Transform3D(Basis(Vector3.RIGHT, -0.55), Vector3(-0.74, 1.17, n + 0.47)), Vector3(0.34, 0.09, 0.05), "trim", 0.03)
-	s.tube([Vector3(-0.74, 0.60, n + 0.45), Vector3(-0.74, 1.10, n + 0.80)], 0.04, "trim", 10)
-	TrashModels._seat(s, -0.74, FLOOR + 0.60, n + 1.42)
-	s.span(Vector3(-W + 0.06, FLOOR + 0.1, n + 1.97), Vector3(-0.40, 1.75, n + 2.00), "liner", 0.01)
-	# The side console and the box beside the wheel.
-	s.box(Vector3(-W + 0.14, 1.02, n + 1.10), Vector3(0.08, 0.05, 0.42), "dash", 0.02)
-	s.span(Vector3(-W + 0.05, FLOOR, n + 0.6), Vector3(-W + 0.10, BELT, n + 1.95), "dash", 0.0)
-	# The farebox: a steel post with a slot, a screen and a pad for cards.
-	var f := farebox()
-	s.box(f + Vector3(0, 0.50, -0.28), Vector3(0.10, 0.50, 0.11), "steel", 0.02)
-	s.box(f + Vector3(0, 1.05, -0.28), Vector3(0.13, 0.09, 0.14), "trim", 0.03)
-	s.box(Transform3D(Basis(Vector3.UP, 0.0) * Basis(Vector3.BACK, -0.35), f + Vector3(0.10, 1.17, -0.28)), Vector3(0.07, 0.008, 0.09), "#2f6db5:0.3", 0.004)
-	# A fire extinguisher behind the seat.
-	s.turned(Vector3(-0.55, FLOOR + 0.14, n + 2.12), Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.065, 0.0), Vector2(0.065, 0.36), Vector2(0.03, 0.42), Vector2(0.0, 0.44)], "red", 14)
-
-
-func _seat(s: Solid, at: Vector3, yaw: float) -> void:
-	var was := s.at
-	s.at = Transform3D(Basis(Vector3.UP, yaw), at)
-	s.box(Vector3(0, 0.43, 0.0), Vector3(0.215, 0.035, 0.215), "#23565f:0.85", 0.03)
-	s.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, 0.78, 0.225)), Vector3(0.215, 0.36, 0.030), "#23565f:0.85", 0.03)
-	s.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, 0.78, 0.262)), Vector3(0.222, 0.37, 0.012), "liner", 0.01)
-	s.rod(Vector3(0.0, 0.02, 0.08), Vector3(0.0, 0.41, 0.02), 0.022, "steel", 8)
-	s.tube([Vector3(-0.20, 1.12, 0.27), Vector3(-0.10, 1.19, 0.28), Vector3(0.10, 1.19, 0.28), Vector3(0.20, 1.12, 0.27)], 0.012, "yellow", 6)
-	s.at = was
-	seats.append({"at": at, "yaw": yaw, "who": null})
-
-
-func _fit_seats(s: Solid) -> void:
-	for z: float in q.left:
-		for x: float in [-1.0, -0.55]:
-			_seat(s, Vector3(x, FLOOR, z), 0.0)
-	for z: float in q.right:
-		for x: float in [1.0, 0.55]:
-			_seat(s, Vector3(x, FLOOR, z), 0.0)
-	for z: float in q.back:
-		for x: float in [-1.0, -0.55, 0.55, 1.0]:
-			_seat(s, Vector3(x, HIGH, z), 0.0)
-	# Seats that fold up, facing the aisle, with the wheelchair's place across from them.
+## Where a wheelchair rides, and where people stand.
+func _places() -> void:
 	var a: float = float(q.front) + 0.95
-	for i in 2:
-		_seat(s, Vector3(0.98, FLOOR, a + i * 0.48), PI / 2.0)
 	bay = {"at": Vector3(-0.86, FLOOR, a + 0.35), "yaw": 0.0, "who": null}
-	s.span(Vector3(-W + 0.06, FLOOR + 0.75, a - 0.25), Vector3(-W + 0.09, FLOOR + 0.80, a + 0.9), "yellow", 0.0)
-	s.span(Vector3(-1.18, FLOOR + 0.2, a + 0.86), Vector3(-0.55, 1.45, a + 0.90), "liner", 0.01)
 	var z := a - 0.2
 	while z < float(q.step) - 0.45:
 		stands.append({"at": Vector3(0.14 if stands.size() % 2 == 0 else -0.14, FLOOR, z), "yaw": PI / 2.0 if stands.size() % 2 == 0 else -PI / 2.0, "who": null})
 		z += 0.52
 
 
-func _doors(d1: Array, d2: Array) -> void:
+func _doors(list: Array) -> void:
 	for i in 2:
-		var z: Array = [d1, d2][i]
+		var z: Array = list[i]
 		var half: float = (z[1] - z[0]) / 2.0
 		for e: float in [-1.0, 1.0]:
-			var s := Solid.new()
-			var g := Solid.new()
 			var x := -e * half                           # the leaf runs from its hinge to the middle
-			for y: Array in [[FLOOR + 0.02, FLOOR + 0.12], [1.18, 1.24], [2.24, 2.34]]:
-				s.span(Vector3(-0.02, y[0], 0.0), Vector3(0.02, y[1], x), "trim", 0.0)
-			for w: float in [0.02, 0.97]:
-				s.span(Vector3(-0.022, FLOOR + 0.02, x * w - 0.03), Vector3(0.022, 2.34, x * w + 0.03), "trim" if w < 0.5 else "rubber", 0.006)
-			s.rod(Vector3(-0.05, 0.95, x * 0.75), Vector3(-0.05, 1.45, x * 0.75), 0.012, "yellow", 8)
-			g.span(Vector3(-0.006, FLOOR + 0.10, x * 0.05), Vector3(0.006, 2.26, x * 0.95), "screen", 0.0)
 			var leaf := Node3D.new()
 			leaf.position = Vector3(W - 0.03, 0, z[0] if e < 0.0 else z[1])
 			add_child(leaf)
-			s.node(leaf, 0.2)
-			g.node(leaf, 0.1, Solid.glass())
+			_part(leaf, "leaf_%d" % roundi(x * 1000.0), 0.15)
+			_part(leaf, "pane_%d" % roundi(x * 1000.0), -1.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_leaves.append([leaf, i, e])
 	# The ramp folds out of the floor inside the front door.
 	ramp = Node3D.new()
-	ramp.position = Vector3(W - 0.05, FLOOR + 0.004, (d1[0] + d1[1]) / 2.0)
+	ramp.position = Vector3(W - 0.05, FLOOR + 0.004, (list[0][0] + list[0][1]) / 2.0)
 	add_child(ramp)
-	var s := Solid.new()
-	s.span(Vector3(0.0, 0.0, -0.42), Vector3(1.15, 0.022, 0.42), "#6c7074:0.8:0.2", 0.004)
-	for e: float in [-1.0, 1.0]:
-		s.span(Vector3(0.02, -0.004, e * 0.42), Vector3(1.13, 0.045, e * 0.40), "yellow", 0.0)
-	s.span(Vector3(1.10, -0.004, -0.42), Vector3(1.16, 0.026, 0.42), "yellow", 0.0)
-	s.node(ramp, 0.4)
+	_part(ramp, "ramp", 0.4)
 
 
 func _wheels(ax: Array) -> void:
@@ -310,18 +153,6 @@ func _wheels(ax: Array) -> void:
 			wheels.append(w)
 
 
-func _mirrors(n: float) -> void:
-	var s := Solid.new()
-	for m: Array in [[Vector3(1.42, 1.98, n - 0.16), 1.0], [Vector3(-1.50, 1.78, n + 0.34), -1.0]]:
-		var at: Vector3 = m[0]
-		var k: float = m[1]
-		s.tube([Vector3(k * (W - 0.05), 2.45, n + (0.05 if k > 0.0 else 0.30)), Vector3(at.x, 2.42, at.z), at + Vector3(0, 0.18, 0)], 0.018, "trim", 8)
-		s.box(at, Vector3(0.115, 0.20, 0.035), "trim", 0.03)
-		s.box(at + Vector3(0, -0.29, 0), Vector3(0.105, 0.075, 0.035), "trim", 0.03)
-		s.box(at + Vector3(0, -0.29, 0.034), Vector3(0.09, 0.06, 0.003), "mirror", 0.002)
-	s.node(self, 0.2)
-
-
 const HUBS := [-1.02, 0.12]          # of the wipers, across
 const PARKED := 0.06
 const SWEEP := 1.5
@@ -333,11 +164,7 @@ func _glass(n: float) -> void:
 		arm.position = Vector3(x, 1.18, n + 0.030)
 		arm.rotation.z = PARKED
 		add_child(arm)
-		var s := Solid.new()
-		s.rod(Vector3.ZERO, Vector3(0.52, 0.012, -0.012), 0.008, "trim", 6)
-		s.box(Vector3(0.52, 0.0, 0.002), Vector3(0.40, 0.011, 0.005), "black", 0.003)
-		s.turned(Vector3(0, 0, -0.012), Vector3.BACK, [Vector2(0.0, 0.0), Vector2(0.02, 0.0), Vector2(0.02, 0.022), Vector2(0.0, 0.022)], "trim", 10)
-		s.node(arm, 0.05)
+		_part(arm, "wiper", 0.05)
 		_wipers.append(arm)
 	_wet = MeshInstance3D.new()
 	var t := SurfaceTool.new()
@@ -377,51 +204,25 @@ func wipe(delta: float, rain: float, seen: bool) -> void:
 		m.set_shader_parameter("amount", rain)
 
 
-static var _lens: SphereMesh          # one for every round lamp
+var _burns := {}                      # group of lamps -> its mesh
 
-func _lamp(name_: String, at: Vector3, half: Vector3, col: Color, round_ := false) -> void:
-	var mi := MeshInstance3D.new()
-	if round_:
-		if _lens == null:
-			_lens = SphereMesh.new()
-			_lens.radial_segments = 18
-			_lens.rings = 6
-			_lens.radius = 1.0
-			_lens.height = 2.0
-		mi.mesh = _lens
-		mi.scale = half
-	else:
-		var b := BoxMesh.new()
-		b.size = half * 2.0
-		mi.mesh = b
-	mi.position = at
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if not lamps.has(name_):
+## Each group of lamps is one shape with a material of its own, whose glow says how bright it is.
+func _lamps(n: float, l: float) -> void:
+	var groups := BusModels.lamps(kind)
+	groups["inside"] = [Color(0.93, 0.97, 1.0)]
+	for g: String in groups:
+		var col: Color = groups[g][0]
 		var m := StandardMaterial3D.new()
-		m.albedo_color = col.darkened(0.55)
+		m.albedo_color = col.darkened(0.55 if g != "inside" else 0.15)
 		m.roughness = 0.2
 		m.emission_enabled = true
 		m.emission = col
 		m.emission_energy_multiplier = 0.0
-		lamps[name_] = m
-	mi.material_override = lamps[name_]
-	add_child(mi)
-
-
-func _lamps(n: float, l: float) -> void:
-	var amber := Color(1.0, 0.50, 0.05)
-	var red := Color(1.0, 0.06, 0.03)
-	for k: float in [-1.0, 1.0]:
-		var side := "left" if k < 0.0 else "right"
-		for x: float in [0.89, 1.06]:
-			_lamp("head", Vector3(k * x, 0.835, n - 0.012), Vector3(0.070, 0.070, 0.022), Color(1.0, 0.96, 0.88), true)
-		_lamp(side, Vector3(k * 1.16, 0.98, n - 0.002), Vector3(0.07, 0.04, 0.012), amber)
-		_lamp(side, Vector3(k * (W + 0.006), 0.95, float(q.front) + 0.85), Vector3(0.008, 0.03, 0.06), amber)
-		_lamp(side, Vector3(k * 1.12, 1.44, l + 0.010), Vector3(0.068, 0.068, 0.020), amber, true)
-		_lamp("brake_" + side, Vector3(k * 1.12, 1.62, l + 0.010), Vector3(0.068, 0.068, 0.020), red, true)
-		_lamp("back", Vector3(k * 1.12, 1.26, l + 0.010), Vector3(0.068, 0.068, 0.020), Color.WHITE, true)
-		_lamp("marker", Vector3(k * 1.10, 2.94, n + 0.02), Vector3(0.05, 0.02, 0.012), amber)
-		_lamp("tail", Vector3(k * 1.10, 2.90, l + 0.0), Vector3(0.05, 0.02, 0.012), red)
+		lamps[g] = m
+		var mi := _part(self, "lamp_" + g if g != "inside" else "tubes", -1.0)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_burns[g] = mi
 	entry.position = Vector3(W + 0.1, 2.2, front_door().z)
 	entry.omni_range = 3.2
 	entry.light_color = Color(1.0, 0.95, 0.85)
@@ -482,7 +283,12 @@ func sign_(number: String, to: String, next := "") -> void:
 
 
 func light(name_: String, k: float) -> void:
-	(lamps[name_] as StandardMaterial3D).emission_energy_multiplier = k
+	var m := lamps[name_] as StandardMaterial3D
+	if m.emission_energy_multiplier == k:
+		return
+	m.emission_energy_multiplier = k
+	# Only those that burn are drawn far away.
+	(_burns[name_] as MeshInstance3D).visibility_range_end = 0.0 if k > 0.0 else AWAY + 3.0
 
 
 func pose(b: BusSystems) -> void:
@@ -503,6 +309,7 @@ func pose(b: BusSystems) -> void:
 ## The lamps over the seats. The one by the driver is turned down on the road, as drivers do to see out, and up again with
 ## the front door open.
 func night(dark: bool, on: bool, door := 0.0) -> void:
+	light("inside", 1.6 if dark and on else 0.0)
 	for i in _inside.size():
 		_inside[i].visible = dark and on
 		_inside[i].light_energy = lerpf(0.30, 1.1, door) if i == 0 else 1.1

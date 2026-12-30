@@ -50,6 +50,11 @@ static func _name_all() -> void:
 	for k: String in TowModels._c:
 		if TowModels._c[k] is Mesh:
 			_names[TowModels._c[k]] = "@tow:%s" % k
+	for k: String in BusModels._c:
+		# In the colors of this city: another map's are not asked for by name.
+		var short := ":".join(k.split(":").slice(0, 2))
+		if k == BusModels.key(k.get_slice(":", 0), k.get_slice(":", 1)):
+			_names[BusModels._c[k]] = "@bus:%s" % short
 	var duty := RoadModels.names() if not DutyCab._c.is_empty() else {}
 	for m: Mesh in duty:
 		_names[m] = "@duty:" + duty[m]
@@ -75,6 +80,7 @@ static func by_name(n: String) -> Resource:
 		"@snow": return PlowModels.named(k)
 		"@tow": return TowModels.named(k)
 		"@duty": return RoadModels.named(k)
+		"@bus": return BusModels.named(k)
 		"@solid": return Solid.material()
 		"@pile": return TrashPile.material()
 		"@glass": return Solid.glass()
@@ -92,11 +98,13 @@ func key(r: Resource) -> String:
 	if r.resource_path.begins_with("res://") and not r.resource_path.contains("::"):
 		return r.resource_path
 	var like := 0
+	var big := false
 	if r is Mesh:
 		var n := [r.get_surface_count(), r.get_aabb()]
 		if r is ArrayMesh:
 			for i in r.get_surface_count():
 				n.append(r.surface_get_array_len(i))
+				big = big or r.surface_get_array_len(i) > 20000
 				n.append(r.surface_get_material(i).get_instance_id() if r.surface_get_material(i) else 0)
 		like = hash(n)
 	elif r is ShaderMaterial:
@@ -105,7 +113,8 @@ func key(r: Resource) -> String:
 		like = hash([r.albedo_color, r.emission_enabled, r.emission, snappedf(r.emission_energy_multiplier, 0.25), r.roughness, r.metallic])
 	var k := "#%d.%d" % [r.get_instance_id(), like]
 	if not res.has(k):
-		if _names.is_empty() or res.size() % 40 == 0:
+		# A body made a moment ago has a name by now: as a shape it could be more than anybody takes.
+		if _names.is_empty() or big or res.size() % 40 == 0:
 			_name_all()
 			if _names.has(r):
 				return _names[r]

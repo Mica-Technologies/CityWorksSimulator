@@ -263,7 +263,7 @@ static func _build(q: Dictionary) -> Dictionary:
 		# The mirror in the middle of the windshield.
 		s.rod(Vector3(0, ly - 0.03, z1 + 0.02), Vector3(0, ly - 0.09, z1 + 0.05), 0.010, "trim", 6)
 		s.box(Vector3(0, ly - 0.115, z1 + 0.055), Vector3(0.125, 0.034, 0.014), "trim", 0.012)
-		s.box(Vector3(0, ly - 0.115, z1 + 0.070), Vector3(0.115, 0.027, 0.002), "mirror", 0.0)
+		Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(0, ly - 0.115, z1 + 0.0705)), Vector2(0.115, 0.027), 0.10, 0.0, _tip(e, Vector3(0, ly - 0.115, z1 + 0.07)))
 	_mirrors(s, q, p, zs, rings)
 	var by := Vector3(0, 0, q.at)
 	more.merge({"mesh": s.mesh(), "lit": g.mesh(glow()), "rim": Vector3(e.x, d + 0.03, e.z - 0.46) + by, "dial": Vector3(e.x, d + 0.052, zd - 0.018) + by, "light": Vector3(0, e.y + 0.12, e.z - 0.15) + by})
@@ -346,7 +346,7 @@ static func _engine() -> Dictionary:
 		s.span(Vector3(k * 1.06, 2.58, f + 0.26), Vector3(k * 1.17, 2.72, back), "liner", 0.02)
 		s.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(e.x * k, 2.655, f + 0.47)), Vector3(0.27, 0.010, 0.08), "seat", 0.008)
 		# Bright faces on the mirrors outside.
-		s.span(Vector3(k * (Rigs.W + 0.27) - 0.085, 1.84, f + 0.061), Vector3(k * (Rigs.W + 0.27) + 0.085, 2.32, f + 0.064), "mirror", 0.0)
+		Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(k * (Rigs.W + 0.27), 2.08, f + 0.064)), Vector2(0.085, 0.24), 0.12, Rigs.W)
 	s.span(Vector3(-1.12, 2.59, f + 0.235), Vector3(1.12, 2.73, f + 0.34), "liner", 0.02)
 	s.span(Vector3(-1.14, 1.30, f + 0.055), Vector3(1.14, 1.655, f + 0.11), "trim", 0.0)
 	s.span(Vector3(-1.12, 2.68, f + 0.26), Vector3(1.12, 2.73, back), "liner", 0.0)
@@ -607,17 +607,23 @@ static func _wall(s: Solid, ring: Array, z: float, fl: float, window: bool) -> v
 		s.span(Vector3(-0.57, 1.49, z - 0.016), Vector3(0.57, 1.85, z - 0.012), "screen", 0.0)
 
 
+## How far a mirror at `m` is tipped for eyes at `e`, so that they see the horizon in it.
+static func _tip(e: Vector3, m: Vector3) -> float:
+	return 0.5 * (e.y - m.y) / maxf(Vector2(e.x - m.x, e.z - m.z).length(), 0.3)
+
+
 ## Bright faces for the door mirrors, and what the tall ones hang from.
 static func _mirrors(s: Solid, q: Dictionary, p: Dictionary, zs: Array[float], rings: Array) -> void:
+	var e: Vector3 = q.eye - Vector3(0, 0, q.at)
 	for m: float in [-1.0, 1.0]:
 		if q.has("mirror"):
 			var at := Vector3(float(q.mirror[0]) * m, q.mirror[1], float(q.mirror[2]) - float(q.at))
 			var x := at.x + 0.17 * m
-			s.box(Vector3(x, at.y, at.z + 0.037), Vector3(0.066, 0.168, 0.0015), "mirror", 0.0)
-			s.box(Vector3(x, at.y - 0.29, at.z + 0.018), Vector3(0.036, 0.036, 0.0015), "mirror", 0.0)
+			Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(x, at.y, at.z + 0.0385)), Vector2(0.066, 0.168), 0.12, float(p.w), _tip(e, Vector3(x, at.y, at.z)))
+			Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(x, at.y - 0.29, at.z + 0.0195)), Vector2(0.036, 0.036), 0.40, float(p.w), _tip(e, Vector3(x, at.y - 0.29, at.z)))
 			# A bar in the front corner of the window, from the door to the roof, takes both arms.
 			var o := Vehicles._ring_at(rings, zs, at.z + 0.10)
 			s.tube([Vector3((o[4] as Vector3).x * m, (o[4] as Vector3).y - 0.02, at.z + 0.10), Vector3((o[5] as Vector3).x * m, (o[5] as Vector3).y + 0.01, at.z + 0.10)], 0.020, "trim", 8)
 		else:
 			var at := Vector3((float(p.w) + 0.065) * m, Vehicles._curve(p.belt, float(p.screen[0]) + 0.40) + 0.07, float(p.screen[0]) + 0.42)
-			s.box(at + Vector3(0, 0, 0.0475), Vector3(0.068, 0.049, 0.001), "mirror", 0.0)
+			Fittings.mirror(s, Transform3D(Basis.IDENTITY, at + Vector3(0, 0, 0.0485)), Vector2(0.068, 0.049), 0.14, float(p.w), _tip(e, at))

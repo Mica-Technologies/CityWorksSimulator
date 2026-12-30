@@ -170,16 +170,36 @@ void fragment() {
 	METALLIC = metal * (1.0 - g) * (1.0 - chip);
 	SPECULAR = 0.5 * (1.0 - 0.8 * indoors * night);
 	if (metal > 1.5) {
-		// A mirror nobody pays a camera for: the sky, a dim line of trees and the road, by the way it looks.
+		// A mirror nobody pays a camera for: the sky, a dim line of trees and the road, by the way it looks. In those out on
+		// their arms the lines of the lanes run back to the horizon, and the side of the truck, which is this far from
+		// its middle, stands along the edge.
 		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
 		float trees = 0.02 + 0.13 * texture(noise_tex, vec2(atan(r.x, r.z) * 0.9, 0.37)).r;
 		vec3 sky = mix(vec3(0.34, 0.41, 0.47), vec3(0.13, 0.21, 0.33), smoothstep(0.0, 0.5, r.y));
 		vec3 land = mix(vec3(0.115, 0.12, 0.12), vec3(0.06, 0.063, 0.066), 1.0 - smoothstep(-0.4, 0.0, r.y));
 		land = mix(vec3(0.035, 0.05, 0.032), land, 1.0 - smoothstep(-0.035, 0.0, r.y));
+		vec3 seen = mix(land, sky, smoothstep(trees - 0.012, trees + 0.012, r.y));
+		float s = sign(op.x);
+		vec3 b = normalize(transpose(mat3(MODEL_MATRIX)) * r) * vec3(s, 1.0, 1.0);
+		if (takes > 0.5 && b.z > 0.0) {
+			if (b.y < -0.012) {
+				vec2 road = b.xz * (max(op.y, 0.5) / -b.y);
+				float soft = 0.05 + road.y * 0.012;
+				float lane = 1.0 - smoothstep(0.06, 0.06 + soft, abs(road.x - 0.9));
+				lane = max(lane * step(0.55, fract(road.y / 9.0)), 1.0 - smoothstep(0.06, 0.06 + soft, abs(road.x - 4.6)));
+				seen = mix(seen, vec3(0.42, 0.42, 0.40), lane * 0.75 * smoothstep(0.012, 0.05, -b.y));
+			}
+			float away = (abs(op.x) - takes) / max(-b.x, 0.0001);
+			if (b.x < 0.0 && away > 0.0 && away * b.z < 7.0) {
+				float up = op.y + away * b.y;
+				float side = smoothstep(0.42, 0.50, up) * (1.0 - smoothstep(2.75, 2.85, up));
+				seen = mix(seen, mix(vec3(0.24, 0.24, 0.235), vec3(0.09), smoothstep(1.35, 1.2, up)), side);
+			}
+		}
 		ALBEDO = vec3(0.0);
 		METALLIC = 0.0;
 		SPECULAR = 0.0;
-		EMISSION = mix(land, sky, smoothstep(trees - 0.012, trees + 0.012, r.y)) * mix(0.8, 0.05, night);
+		EMISSION = seen * mix(0.8, 0.05, night);
 	} else
 	EMISSION = vec3(1.0, 0.28, 0.03) * glow * smoothstep(0.35, 0.7, fine + broad * 0.4) * 6.0;
 }
