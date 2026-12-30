@@ -445,7 +445,7 @@ export default {
 	stopLights: { count: 8, above: 4 },
 	equipment: 'southwest',
 	// The few signals from before all the mast arms: on one wire from corner to corner, or on frames at the tops of posts. See `older` in network.mjs.
-	older: [['Fifth Street at Paseo Cantera', 'wire'], ['Fairlead Street at Longshore Way', 'wire'], ['State Highway at Exit 11', 'wire'],
+	older: [['Fifth Street at Paseo Cantera', 'wire'], ['Fairlead Street at Longshore Way', 'wire'],
 		['Camino Alondra at Seventh Place', 'post'], ['Camino Brisa at Ninth Place', 'post']],
 	makePlan, districtAt, landAt, damp, ridge, hill,
 	waters: [HARBOR, ...WASHES],

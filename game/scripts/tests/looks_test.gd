@@ -41,6 +41,7 @@ func _ready() -> void:
 		_solar()
 		_filament()
 		_seen()
+		_moved_arms()
 		_mounts()
 		await _wind()
 		_joints()
@@ -648,6 +649,70 @@ func _seen() -> void:
 		check(looked > all, "%s: the faces were looked at" % id)
 		check(inside.is_empty(), "%s: %d pairs of signal heads are in each other: %s" % [id, inside.size(), inside.slice(0, 5)])
 		check(hidden.is_empty(), "%s: %d signal heads are covered by another: %s" % [id, hidden.size(), hidden.slice(0, 8)])
+
+
+## Arms that hang from a pole on the left, or on the other side of one: what is on them faces its drivers and can be got at, no arm
+## goes through another, and a career from before they were moved still fits, whichever of its poles was down.
+func _moved_arms() -> void:
+	for id: String in ["merrimack", "mesaquieta"]:
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		var list: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals
+		var some := list.filter(func(d: Dictionary) -> bool: return d.has("was"))
+		var rights := 0
+		for d: Dictionary in some:
+			var s := SignalSite.new(d, 0.0)
+			var v := SiteView.new(s)
+			for hi in d.heads.size():
+				if d.heads[hi].mount == "arm":
+					check(v.head_at[hi].distance_to(_hung(d, d.heads[hi]).origin) < 0.01, "%s: head %d hangs where the checks look for it" % [d.name, hi])
+			var lines := []
+			for pi in d.poles.size():
+				var p: Dictionary = d.poles[pi]
+				var foot := Vector3(p.p[0], p.p[1], p.p[2])
+				check(p.kind != "mast" or not p.arms.is_empty(), "%s: pole %d is a mast with no arm" % [d.name, pi])
+				check(SiteView.lying(p, 1.0).determinant() > 0.9, "%s: pole %d can fall" % [d.name, pi])
+				for a: Dictionary in p.arms:
+					var dir := Vector3(a.dir[0], 0, a.dir[1])
+					# Two streets can have their green together: the heads say which one this arm is for.
+					var hangs: Array = d.heads.filter(func(q: Dictionary) -> bool: return q.mount == "arm" and int(q.pole) == pi and p.arms[int(q.arm)] == a)
+					check(not hangs.is_empty(), "%s: the arm of phase %d has heads" % [d.name, a.phase])
+					if hangs.is_empty():
+						continue
+					var h := Vector3(hangs[0].h[0], 0, hangs[0].h[1])
+					var right := dir.dot(h.cross(Vector3.UP)) > 0.9
+					rights += int(right)
+					lines.append([pi, foot + dir * 0.3, foot + dir * float(a.len)])
+					check(not right or hangs.all(func(q: Dictionary) -> bool: return float(q.u) > 0.6 and float(q.u) < float(a.len)), "%s: the heads are on the arm of phase %d" % [d.name, a.phase])
+					if "evp" in p.extras:
+						check(d.poles[s.evp[int(a.phase)]].arms.any(func(q: Dictionary) -> bool: return int(q.phase) == int(a.phase)) and v.evp_head(int(a.phase)) >= 0, "%s: the bucket finds the preemption detector of phase %d" % [d.name, a.phase])
+					var n := v.poles[pi].find_child("Name%d" % int(a.phase), true, false) as Node3D
+					check((n != null) == (a.get("sign") != null), "%s: the street name for phase %d is there" % [d.name, a.phase])
+					if n:
+						check(n.global_basis.z.dot(h) < -0.99 if n.is_inside_tree() else n.basis.z.dot(h) < -0.99, "%s: those of phase %d can read it" % [d.name, a.phase])
+			for i in lines.size():
+				for j in i:
+					if lines[i][0] != lines[j][0]:
+						var c := Geometry3D.get_closest_points_between_segments(lines[i][1], lines[i][2], lines[j][1], lines[j][2])
+						check(c[0].distance_to(c[1]) > 0.5, "%s: two arms are clear of each other" % d.name)
+			for i in s.sensors.size():
+				var q: Dictionary = s.sensors[i]
+				check(q.arm < 0 or d.poles[q.pole].arms.size() > q.arm and int(d.poles[q.pole].arms[q.arm].phase) == int(q.phase), "%s: device %d is on the arm of its street" % [d.name, i])
+			v.free()
+			# As it was: each number that a pole had then, down, and what sees the cars somewhere else.
+			for pi in d.poles.size() + 1:
+				var now := s.arm_now(pi)
+				if now >= d.poles.size():
+					continue
+				var st := {"site": {"fallen": {pi: {"way": 1.0, "stage": 1}}, "lamps": s.lamps.map(func(l: Dictionary) -> Dictionary: return l.merged({"bad": "dead" if l.section == 0 else ""}, true)),
+					"sensors": s.sensors.map(func(q: Dictionary) -> Dictionary: return q.merged({"pole": 40, "arm": 3, "bad": "dirty"}, true))}}
+				s.rearm(st)
+				check(st.site.fallen.keys() == [now], "%s: pole %d is down as %d" % [d.name, pi, now])
+				check(range(s.lamps.size()).all(func(i: int) -> bool: return (st.site.lamps[i].bad == "dead") == (s.pole_of(i) == now)), "%s: what hangs on it is dark, and nothing else" % d.name)
+				check(range(s.sensors.size()).all(func(i: int) -> bool: return st.site.sensors[i].pole == s.sensors[i].pole and st.site.sensors[i].bad == "dirty"), "%s: what sees the cars is where it is, and as dirty as it was" % d.name)
+		print("%s: %d signals with an arm that has moved, %d arms to the right" % [id, some.size(), rights])
+		check(some.size() > 0 and rights > 0, "%s has some" % id)
 
 
 ## Where a signal head is in the world, as SiteView hangs it.

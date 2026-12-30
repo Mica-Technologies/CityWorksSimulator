@@ -394,6 +394,35 @@ func pole_now(pi: int) -> int:
 	return pi - 2 if pi >= 4 else -1
 
 
+## Makes the state of this signal from a save fit its poles, where the save is from before one of its mast arms moved to another
+## pole: `was` in the map says which number a pole has now that had another. A pole that is down stays down. If it is gone, the
+## one is down that carries its arm now.
+func rearm(st: Dictionary) -> void:
+	var in_: Dictionary = st.get("site", {})
+	if in_.has("sensors"):
+		var fixed := sensors.duplicate(true)
+		for i in mini(in_.sensors.size(), fixed.size()):
+			fixed[i].bad = in_.sensors[i].bad
+			fixed[i].shift = in_.sensors[i].shift
+		in_.sensors = fixed
+	if in_.get("fallen", {}).is_empty():
+		return
+	var to := {}
+	for pi: int in in_.fallen:
+		to[arm_now(pi)] = in_.fallen[pi]
+	in_.fallen = to
+	# What hangs on it is dark, and that is not the same faces now.
+	for i in mini(in_.lamps.size(), lamps.size()) if in_.has("lamps") else 0:
+		var down: bool = to.has(pole_of(i))
+		if down or in_.lamps[i].bad == "dead":
+			in_.lamps[i].bad = "dead" if down else ""
+
+
+## The number that a pole has since then.
+func arm_now(pi: int) -> int:
+	return int(d.get("was", {}).get(str(pi), pi))
+
+
 ## Makes the state of this signal from a save fit it, where the save is from before its left turns were changed: from a
 ## flashing arrow to a green one only, say. What was wrong or taken out stays so, on the light or the load switch that does
 ## the same work now. `st` is {site, cab, ctl}, with only what differed from the signal as it was built.

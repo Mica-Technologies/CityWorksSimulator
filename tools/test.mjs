@@ -347,6 +347,8 @@ if (share === 1 && !wanted && !flags.map) await run('kerbs', [path.join(root, 't
 if (share === 1 && !wanted && !flags.map) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
 // For every map that is built here, or the one that was asked for.
 if (share === 1 && !wanted) for (const id of fs.readdirSync(path.join(root, 'game/maps')).filter((d) => (!flags.map || d === flags.map) && fs.existsSync(path.join(root, 'game/maps', d, 'world.json')))) await run(id === 'merrimack' ? 'voices' : 'voices-' + id, [path.join(root, 'tools/voice/build.mjs'), '--check', id], { program: process.execPath, before: [] });
+// No mast arm comes a long way from the right where a pole on the left would do. A city built here before that rule fails until it is built again.
+if (share === 1 && !wanted) { const built = fs.readdirSync(path.join(root, 'game/maps')).filter((d) => (!flags.map || d === flags.map) && fs.existsSync(path.join(root, 'game/maps', d, 'world.json')) && fs.existsSync(path.join(root, 'tools/world/maps', `${d}.mjs`))); if (built.length) await run('map-arms', [path.join(root, 'tools/world/arms.mjs'), ...built.map((d) => path.join(root, 'game/maps', d))], { program: process.execPath, before: [] }); }
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();
