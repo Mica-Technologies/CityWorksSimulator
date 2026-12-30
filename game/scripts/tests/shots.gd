@@ -423,10 +423,15 @@ func _ready() -> void:
 				Hybrid.rest(w.site.ctl)
 				w.site.ctl.hy_t = 99.0
 				w.site.press_button(0)
-				for i in 900:
+				for i in 3000:
 					if w.site.ctl.hy == int(s.round[0]) and w.site.ctl.hy_t >= float(s.round[1]) - 0.05:
 						break
 					main.signals._run(w.site)
+					# The one next door, whose cars it lets by first, has to go on as well.
+					for q: SignalSite in main.signals.sites:
+						if q.ctl == w.site.ctl.mate:
+							main.signals._run(q)
+				print("  %s: %s, %.1f s in" % [s.name, Hybrid.NAMES[w.site.ctl.hy], w.site.ctl.hy_t])
 			if s.has("state"):
 				# As SolarPost.state has it, for the post in "post". With "ladder" there is one against it.
 				var e: CrossingEnds.End = w.ends[int(s.get("post", 0))]
