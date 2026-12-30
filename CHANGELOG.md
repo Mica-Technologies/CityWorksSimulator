@@ -2,6 +2,84 @@
 
 What changed for players, newest first.
 
+## Sixth pre-release, on the way to 0.1.0
+
+The radio isn't just talk anymore: when it sends somebody to a place near you, they show up. You can ride an elevator down to
+the metro, most trucks and equipment have been redrawn for a close look, and a lot of what you reported about the streets is
+fixed.
+
+### New
+
+- **See who the radio sends:** when the dispatcher sends somebody to a place near you, you can watch them arrive.
+  Officers direct traffic at dark and flashing signals and talk to the drivers after a crash. Fire engines come with their crew
+  when wires are down, and the ladder truck comes along to an alarm when the radio names it. Playing together, you both see the same
+- **Metro elevators:** 14 stations have elevators you can ride, from the street to the ticket hall and down to the
+  trains. Call one, pick a floor and hold the doors for the person behind you. When the power is out, take the stairs
+- **Jackhammer:** break up the street over a leaking water main, or an old signal foundation, before you dig
+- **Impact wrench:** for the big nuts of a new mast arm, the bolts of a hydrant and the wheel nuts of a flat tire
+- **Old signals in Mesa Quieta:** a few small intersections still have theirs on a single wire strung from corner to corner,
+  or clustered on posts
+- **Radar sensors:** some signals now watch for cars with a flat radar panel, on the wire or up on the pole
+
+### Better
+
+- **A closer look at the trades:** garbage trucks, carts and dumpsters, paving machines, plows, the salt yard, radio and cell sites, tow
+  trucks, city buses and metro trains have been redrawn, with labels, bolts, hoses, cables and proper wheels
+- **Bus stops** are real shelters now, with a bench, a light and a map of every line, and shady ones made for the desert sun in
+  Mesa Quieta. The signs show each route in its own color, with the times on the post
+- **Metro stations** have tiled walls and columns, clocks, maps, posters, ticket machines, fare gates and covered street
+  entrances. The tunnels have cables, pipes, a covered third rail, proper lamps and working signals with train stops
+- **Cab mirrors** look like mirrors, and the wipers run when it rains or snows
+- **Snow** piles up in lumps in front of the blade and along the curb
+- **Signals on a wire** are strapped to the lower wire where there is one, and stay joined when a storm swings them
+- **Mast arms** at freeway ramps hang from the nearer pole. Some used to reach all the way across the road for two lights next to
+  the pole on the other side
+- **Mailboxes** have a rounded top and a door
+- **Maps** zoom when you scroll with two fingers
+
+### Fixed
+
+- Two-finger scrolling on a trackpad works on the phone, the tablet and the shop computer. You had to drag the bar before
+- Flashing lights that hang from a wire no longer float below their mounts
+- Bridges no longer have supports in the lanes or on the shoulders of a freeway, and you can't drive through the supports anymore
+- Mailboxes stand at the curb and no longer in driveways
+- Freeway ramps meet the freeway at the right height
+- Traffic no longer gets confused by cones next to a gas station
+- When you skip the drive to a job, your truck isn't put down right in front of a moving car
+- A few street name signs faced the wrong way
+- You can write down a signal's heads for a new set if you were already standing there when you took the call
+- When a call starts over after you load a saved game, the parts the shop had put on your truck for it no longer pile up
+- White hoods no longer glow in bright sun
+- Shirts and collars fit the people who wear them, and trash bags stay inside their carts
+- The pale strip along the top of the wall in the training shop's electrical room is gone
+- Scrolling through the settings no longer moves a slider that happens to be under your pointer
+
+### Still wrong
+
+- Mesa Quieta is still an early look. Parking jobs there keep going back to the same five blocks, and it has no railroad lesson.
+  At its busiest crosswalk signal, cars can line up for a couple of minutes
+- Now and then a driver still brakes hard for a car that turns left in front of it
+- Now and then a car still runs into a tow truck standing in the street, or a long truck brushes its corner while changing
+  lanes around it. On rare occasions two cars touch where a left-turn lane begins
+- When an ambulance comes to a crash in the city, its crew stays inside. After a storm you hear the line crew on the radio, but
+  don't see them
+- Eight metro stations have only stairs so far: Lowell Street, Granite Crossing, Mast Road, Merchants Way, Union Square,
+  Brickyard, Coopers Landing and South Bank
+- The new jackhammer is only for the water and signal crews so far, not for road crews
+- Mirrors show a road and sky, but not the traffic behind you
+- The crosswalk signals that sleep aren't quite finished: you can't change a whole signal head there yet, and fire engines and
+  police officers treat them like nothing special
+- The solar street lights in the desert never break, so there's no repair job for them yet
+- On sloping grass, the paint marks that show where pipes and cables run can float a little above the ground
+- When you put up new mast arms, the crane truck may stand partly inside a parked car
+- Left turns in a city bus are tight where cars park close to the corner. Hold left until the bus is straight
+- Your Discord status on Windows should show up now, but nobody has seen it work on a real PC yet. If it doesn't for you, please
+  say so
+- Some sounds were set by measuring, and not all of them have been listened to yet. If something is too loud or too quiet,
+  please say which
+- The school hall draws more than it should on the lowest setting
+- What the first pre-release says under [good to know](#good-to-know) still goes for this one
+
 ## Fifth pre-release, on the way to 0.1.0
 
 This one is about the street itself: signals, signs, power lines and hydrants that look and age like real ones, and a lot of new
