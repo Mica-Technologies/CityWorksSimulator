@@ -738,8 +738,8 @@ func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
 func _eyes(d: Dictionary) -> void:
 	var s := SignalSite.new(d, 0.0)
 	for q: Dictionary in s.sensors:
-		if q.type == "motion":
-			check(q.has("wire"), "%s: its small radar hangs on the wire" % d.name)
+		if q.type in ["motion", "radar", "advance"]:
+			check(q.has("wire") and q.at.y - float(d.p[1]) > 5.4, "%s: %s hangs on the wire, high enough" % [d.name, q.name])
 		else:
 			var p: Dictionary = d.poles[q.pole]
 			check(not q.has("wire") and p.kind == "strain" and Vector2(q.at.x - p.p[0], q.at.z - p.p[2]).length() < 2.0, "%s: %s is on a pole that carries the wire" % [d.name, q.name])
@@ -805,9 +805,9 @@ func _made_over(d: Dictionary) -> void:
 	check(d.cabinet.kind == "rack_west" and d.cabinet.has("service") and s.lefts() != "", "%s has the cabinet of the others, and a save knows what it is" % d.name)
 	check(d.heads.any(func(q: Dictionary) -> bool: return HeadMounts.cluster(d, q).size() > 1), "%s: some of its heads are clustered" % d.name)
 	check(range(d.peds.size()).all(func(i: int) -> bool: return PushButtons.at(s.id, d, i).up == PushButtons.UP_WEST), "%s: its buttons are as high as the others" % d.name)
-	var st := {"site": {"fallen": {9: {"way": 1.0, "stage": 1}}, "turned": {11: 0.4}, "strips": {10: 2}, "sensors": [{"pole": 9, "bad": "aim"}], "stuck_button": {1: "dead"}}, "cab": {"breaker": false}}
+	var st := {"site": {"fallen": {9: {"way": 1.0, "stage": 1}}, "turned": {11: 0.4}, "strips": {10: 2}, "sensors": [{"pole": 9, "bad": "aim"}], "stuck_button": {1: "dead"}}, "cab": {"breaker": false, "cards": [{"in": true, "bad": {}}]}, "loops": [[2]], "ctl": {"detectors": [{}], "clock_error": 5}}
 	s.refit(st)
-	check(st.site == {"stuck_button": {1: "dead"}} and st.cab == {"breaker": false}, "%s: what was wrong with its arms is gone, and all else is as it was left: %s" % [d.name, st])
+	check(st.site == {"stuck_button": {1: "dead"}} and st.cab == {"breaker": false} and not st.has("loops") and st.ctl == {"clock_error": 5}, "%s: what was wrong with its arms is gone, and all else is as it was left: %s" % [d.name, st])
 
 
 func _joined(d: Dictionary, n: Dictionary, most: Array, bad: Array[String]) -> void:

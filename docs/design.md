@@ -184,7 +184,10 @@ strap with holes goes from the foot of every head, sign and detector down to it 
 `tether_clamp`); a cluster has one, from its lower hub. Everything tied hangs from the same place as the wire over it with the same
 drop, so it stays joined however hard it blows. A head that is down has no strap, and one that was hit hangs crooked from its pipe.
 Old motion units hang on a long strap from the wire, beside the heads of their approach (`HeadMounts.eye_at`), and only stand on a pole
-where there is no room. A sign on a wire is a node of its own and takes the bounce of the wire through `Wind.swing_on_wire`.
+where there is no room. Where cars are fast a few of these signals have a radar on the wire instead of their loops: a panel on a pipe, with a strap
+from its foot. Cameras never hang on a wire, for it moves: at such a signal they are on the poles that carry it. What sees the cars at a
+signal is part of `SignalSite.lefts` where it has changed since a release, and `refit` then drops the cards and detectors of an
+older save (`resensed`). `Sensors.tidy` puts every device where it is now and keeps what was wrong with it. A sign on a wire is a node of its own and takes the bounce of the wire through `Wind.swing_on_wire`.
 `_joints` in `looks_test.gd` follows each of them from the wire to the tether through what is drawn, near by and from afar, and
 through a storm.
 

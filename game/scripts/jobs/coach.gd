@@ -1430,7 +1430,7 @@ func _rail_short(s: SignalSite, _c: Cabinet) -> void:
 
 func _det_card(_s: SignalSite, _c: Cabinet) -> void:
 	var n: int = _job.info.card
-	_read("see", "view:near", "Watch the side street or the left turn.", "Cars wait and wait. The controller only gives a green to a movement that asks for one. Here a %s does the asking, through a card in the cabinet." % Sensors.SEES[_job.site.sees])
+	_read("see", "view:near", "Watch the side street or the left turn.", "Cars wait and wait. The controller only gives a green to a movement that asks for one. Here a %s does the asking, through a card in the cabinet." % Sensors.seen_by(_job.site))
 	_open()
 	_read("card", "cab:det%d" % n, "Watch the lights on detector card %d." % n, "A light should come on each time a car stops at the line. The other cards blink as cars pass. This one stays dark with cars waiting.", "Detector card %d sees nothing." % n)
 	_change("det%d" % n, _job.site.card_part(), "The card failed quietly. Nothing trips for this, so people sit at a red until somebody calls it in.")

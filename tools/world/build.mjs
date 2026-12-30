@@ -463,8 +463,8 @@ if (MAP.lefts) {
 }
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
 // A few old ones among the hardware of the Southwest. Each stands where the map says, or the build stops: the manual is not bent for one.
-for (const [name, how] of MAP.older || []) {
-	const i = signals.findIndex((s) => s.name === name), it = i < 0 ? null : older(net.signals[i], net, roadY, signals[i], how);
+for (const [name, how, eye] of MAP.older || []) {
+	const i = signals.findIndex((s) => s.name === name), it = i < 0 ? null : older(net.signals[i], net, roadY, signals[i], how, eye);
 	if (!it) throw new Error(`${name} can't have its signals on ${how === 'wire' ? 'one wire' : 'posts'}: take another place`);
 	signals[i] = it;
 }

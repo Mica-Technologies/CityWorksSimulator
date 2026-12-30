@@ -189,6 +189,7 @@ jobs.push(['walk-signal-hybrid', ['--fixed-fps', '30', '--', '--auto=walk_hybrid
 jobs.push(['walk-signal-school', ['--fixed-fps', '30', '--', '--auto=walk_school']]);
 jobs.push(['walk-signal-stop', ['--fixed-fps', '30', '--', '--auto=walk_stop']]);
 jobs.push(['walk-signal-crossing', ['--fixed-fps', '30', '--', '--auto=walk_crossing']]);
+jobs.push(['walk-signal-wire', ['--fixed-fps', '30', '--', '--auto=walk_old']]);
 jobs.push(['signal-pole-far', ['--fixed-fps', '30', '--', '--auto=pole_far']]);
 for (const p of ['heads', 'buttons']) jobs.push(['walk-' + p, ['--fixed-fps', '30', '--', '--auto=walk_' + p]]);
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.
@@ -262,6 +263,7 @@ jobs.push(['play-police-crash-near', ['--', '--auto=police_b', '--only=crash', '
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
 // Careers of the first pre-release, each left in the middle of a job.
 jobs.push(['old-saves-lefts', ['res://scenes/lefts_saves_test.tscn', '--', '--test']]);
+jobs.push(['old-saves-eyes', ['res://scenes/lefts_saves_test.tscn', '--', '--test', '--eyes']]);
 jobs.push(['old-saves-first', ['--fixed-fps', '30', '--', '--auto=resume', '--old']]);
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
 if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
@@ -278,7 +280,7 @@ for (const id of CITIES) {
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
 	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing', 'hybrid', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city']) add(n, jobs.find(([j]) => j === n)[1]);
-	if (/^\tolder: \[/m.test(plain)) add('walk-old', ['--fixed-fps', '30', '--', '--auto=walk_old']);
+	if (/^\tolder: \[/m.test(plain)) { add('walk-old', ['--fixed-fps', '30', '--', '--auto=walk_old']); add('old-saves-eyes', ['res://scenes/lefts_saves_test.tscn', '--', '--test', '--eyes']); }
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {
