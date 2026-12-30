@@ -296,7 +296,7 @@ func _signal() -> void:
 	game.started = false
 	await game.begin("continue")
 	ok(jobs.active.is_empty() and jobs.open.slice(0, waiting.size()).map(_plain) == waiting and jobs.open[0].site.id == id, "signal: a call that cannot be put back as it was is on top of the list again")
-	ok(BikeBag.kept() == whole and Kit.used.is_empty() and Kit.spent == 0.0, "signal: with the parts that went into it")
+	ok(BikeBag.kept() == whole and Kit.used.is_empty() and Kit.spent == 0.0, "signal: with the parts that went into it: %s, %s for %s, the bag %s and before %s" % [jobs.open[0].kind, Kit.used, Kit.spent, BikeBag.kept(), whole])
 	ok(jobs.open[0].site.fine() if not jobs.open[0].site is SignalSite else Jobs._parts_good(jobs.open[0].site.cab), "signal: and nothing is left broken by it")
 	# With no working day at the shop, as in a test, the start is at a signal: the way back is asked for here.
 	game.keeper._where = {"truck": [at.x, at.y, at.z, 0.0]}
@@ -335,6 +335,53 @@ func _signal() -> void:
 	game.started = false
 	await game.begin("continue")
 	ok(game.career.day() > day and not game.career.turned_in and is_equal_approx(floorf(game.career.minute()), Career.START), "signal: the game was closed after clocking out, and it is the next morning")
+	await _orders()
+
+
+## The shop puts parts on the truck for some orders. When such an order cannot be put back, they are not there twice.
+func _orders() -> void:
+	var jobs := game.jobs
+	for kind: String in ["borders", "relamp"]:
+		jobs.give_up()
+		jobs.open.clear()
+		BikeBag.items.clear()
+		Kit.reset()
+		var fit := game.jobs.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))
+		ok(not fit.is_empty(), "orders: somewhere to do %s" % kind)
+		if fit.is_empty():
+			continue
+		var before := BikeBag.kept()
+		jobs.open.append(jobs.make(kind, fit[0]))
+		jobs.take(jobs.open[0])
+		jobs.minutes = 3.0
+		var loaded := BikeBag.kept()
+		ok(loaded != before, "orders: the shop put the parts for %s on the truck" % kind)
+		game.keeper.forced = true
+		ok(game.save_now(), "orders: %s is saved" % kind)
+		game.keeper.forced = false
+		Saves.finish()
+		await _again()
+		ok(not jobs.active.is_empty() and BikeBag.kept() == loaded, "orders: %s goes on with its parts: %s, not %s" % [kind, BikeBag.kept().get("strips"), loaded.get("strips")])
+		game.keeper.forced = true
+		ok(game.save_now(), "orders: %s is saved" % kind)
+		game.keeper.forced = false
+		Saves.finish()
+		var broken: Dictionary = JSON.parse_string(_text("career.json"))
+		var half: Dictionary = JSON.to_native(broken.half)
+		half.done = half.done.map(func(_q: bool) -> bool: return true)
+		broken.half = JSON.from_native(half)
+		_put("career.json", JSON.stringify(broken))
+		await _again()
+		ok(jobs.active.is_empty() and BikeBag.kept() == before, "orders: %s starts over, and its parts are off the truck again: %s, not %s" % [kind, BikeBag.kept(), before])
+
+
+## The game is closed and opened again: nothing is left of the truck and the list but what was saved.
+func _again() -> void:
+	game.jobs.give_up()
+	game.jobs.open.clear()
+	Kit.reset()
+	game.started = false
+	await game.begin("continue")
 
 
 ## The host of a company goes on with the job in hand. Somebody else keeps the books: then it is not the host's to go on with.

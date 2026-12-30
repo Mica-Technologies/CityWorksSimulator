@@ -172,6 +172,8 @@ jobs.push(['sounds', ['res://scenes/sounds_test.tscn', '--', '--test']]);
 jobs.push(['sirens', ['res://scenes/siren_test.tscn', '--', '--test']]);
 jobs.push(['skids', ['res://scenes/skid_test.tscn', '--', '--test']]);
 jobs.push(['player-crash', ['res://scenes/player_crash_test.tscn', '--', '--test']]);
+// Who comes when the radio sends somebody to a place near the player.
+for (const p of ['signal,before,job', 'flash,run,boxed', 'crash,words,desk', 'wires', 'ladder']) jobs.push(['seen-calls-' + p.split(',')[0], ['--fixed-fps', '30', 'res://scenes/seen_test.tscn', '--', '--test', `--only=${p}`]]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 // Every kind of signal call, done in the city by its own walk-through and by nothing else.
@@ -212,7 +214,7 @@ jobs.push(['radio-system', ['res://scenes/radio_net_test.tscn', '--', '--test']]
 jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
 const sharing = 'tests/share_city_test.gd', shared = listed(sharing, 'const TRADES := {');
 if (!shared.length) shared.push(...listed(sharing, 'for t: Array in ['));
-for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['fire'], ['far']]) jobs.push(['share-city-' + p[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
+for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['fire'], ['far'], ['seen']]) jobs.push(['share-city-' + p[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
 // Two games at once, one of them the host's: a call done by the second, who leaves on the way and comes back to it.
 jobs.push(['together', ['--', '--auto=together', '--trade=water', '--leave=8']]);
 jobs.push(['together-same', ['--', '--auto=together', '--trade=water', '--same', '--leave=8']]);

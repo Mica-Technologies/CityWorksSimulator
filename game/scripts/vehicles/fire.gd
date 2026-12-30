@@ -10,6 +10,8 @@ var traffic: Traffic
 var signals: Signals
 var game: Game
 var kind := "engine"                # the sort of vehicle: EmsRuns sends another
+var strict := false                  # it starts out of sight of every player, or not at all
+var least := 10.0                    # metres of its last street before the door: with more it does not stop in the junction
 var engine: Traffic.Car
 var passed: Array = []              # signals the engine has come by: [site, had the green, its speed]
 var _node: Node3D
@@ -127,7 +129,7 @@ func to_address(door: Vector3) -> bool:
 			if d < near:
 				near = d
 				from = l.cum[i] + l.pts[i].distance_to(p)
-		if from > 10.0:
+		if from > least:
 			ways.append([near, l, from])
 	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	if ways.is_empty():
@@ -152,7 +154,10 @@ func to_address(door: Vector3) -> bool:
 			for back: float in [6.0, 60.0, 120.0] + ([q[1] - 420.0, q[1] - 260.0] if q[1] > 560.0 else []):
 				var there: Vector3 = Traffic.along(q[0].pts, q[0].cum, back)[0]
 				if back < q[0].length - 20.0 and q[1] - back > 70.0 and traffic.foci.gap(there, traffic.focus) < Traffic.DROP - 25.0:
-					starts.append([_worth(q[3], q[1] - back), q, back])
+					# Rather from where no player sees it appear, and for some only from there.
+					var seen := not traffic.foci.unseen(there, traffic.focus, traffic.facing, 120.0, 260.0)
+					if not (seen and strict):
+						starts.append([_worth(q[3], q[1] - back) - (1e6 if seen else 0.0), q, back])
 			if q[1] > 700.0:
 				continue
 			for w: Array in into.get(q[0].id, []):
@@ -319,7 +324,11 @@ func _process(delta: float) -> void:
 			_node.visible = false
 			_siren.stop()
 		if _due < 0.0 and not traffic.led and game != null and game.started and not GameState.automated:
-			_due = _rng.randf_range(50.0, 90.0) if str(game.jobs.active.get("kind", "")).begins_with("evp") else _rng.randf_range(300.0, 700.0)
+			var for_job := str(game.jobs.active.get("kind", "")).begins_with("evp")
+			_due = _rng.randf_range(50.0, 90.0) if for_job else _rng.randf_range(300.0, 700.0)
+			# Mostly it is wanted near here, and stops. Now and then it only comes past on its way to somewhere else.
+			if not for_job and _rng.randf() < 0.7 and game.seen.run():
+				return
 			var near: Array = signals.awake.filter(func(s: SignalSite) -> bool: return not s.evp.is_empty() and traffic.foci.gap(s.at, traffic.focus) < 260.0)
 			if not near.is_empty():
 				near.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return traffic.foci.gap(a.at, traffic.focus) < traffic.foci.gap(b.at, traffic.focus))

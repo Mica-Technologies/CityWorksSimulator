@@ -147,7 +147,7 @@ static func turn(d: Dictionary, id: String) -> Dictionary:
 ## The parts, the calls and where the truck is. `work` is the trade's Jobs or Crew.
 func common(work: Node) -> Dictionary:
 	var busy: bool = not work.active.is_empty()
-	var out := {"stock": BikeBag.kept(busy), "bag": _things(BikeBag.items, busy), "hands": _things(Kit.carried, busy), "map": GameState.map_id, "city": city(),
+	var out := {"stock": _without_order(work, BikeBag.kept(busy)), "bag": _things(BikeBag.items, busy), "hands": _things(Kit.carried, busy), "map": GameState.map_id, "city": city(),
 		"calls": work.open.map(pack_job.bind(work is Jobs)).filter(func(j: Dictionary) -> bool: return not j.is_empty()), "where": where()}
 	if not elsewhere.is_empty():
 		out.maps = elsewhere
@@ -160,6 +160,16 @@ func common(work: Node) -> Dictionary:
 	else:
 		out.left = left(work)
 	return out
+
+
+## The parts without those the shop put on the truck for the order in hand: when that starts over, they are put on again.
+static func _without_order(work: Node, all: Dictionary) -> Dictionary:
+	var info: Variant = work.active.get("info") if work is Jobs else null
+	if info is Dictionary and not info.get("crate", false):
+		var over: Dictionary = info.get("brought", {})
+		for k: String in over:
+			all[k] = maxi(0, int(all.get(k, 0)) - int(over[k]))
+	return all
 
 
 ## The job in hand as it stands, or {} when it can only start over.
