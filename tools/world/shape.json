@@ -1191,6 +1191,17 @@
 			"metro.json.stations[].gates[][]: number",
 			"metro.json.stations[].id: string",
 			"metro.json.stations[].kind: string",
+			"metro.json.stations[].lifts: list",
+			"metro.json.stations[].lifts[].f: list",
+			"metro.json.stations[].lifts[].f[]: number",
+			"metro.json.stations[].lifts[].high: number",
+			"metro.json.stations[].lifts[].low: number",
+			"metro.json.stations[].lifts[].p: list",
+			"metro.json.stations[].lifts[].p[]: number",
+			"metro.json.stations[].lifts[].street: boolean",
+			"metro.json.stations[].lifts[].walk: list",
+			"metro.json.stations[].lifts[].walk[]: number",
+			"metro.json.stations[].lifts[]: table",
 			"metro.json.stations[].line: string",
 			"metro.json.stations[].name: string",
 			"metro.json.stations[].open: boolean",
@@ -3297,5 +3308,5 @@
 			"world.json: table"
 		]
 	},
-	"why": "A signal without 'was' never had its arms rearranged, and a bus stop without 'seat' has its shelter and bench but no slab or place kept for a wheelchair. The game was tested on the maps of the fifth pre-release: careers, places, bus, signals and calls."
+	"why": "A metro station without 'lifts' has its stairs and no elevator, as all of them had. A signal without 'was' never had its arms rearranged, and a bus stop without 'seat' has its shelter and bench but no slab or place kept for a wheelchair. The game was tested on the maps of the fifth pre-release."
 }
