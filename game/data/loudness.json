@@ -88,6 +88,8 @@
 		"thud": ["tool", -1.8],
 		"s_zap": ["work", -12.2],
 		"s_die": ["tool", -2.6],
+		"s_chime": ["tool", -9.6],
+		"s_chimes": ["tool", -9.6],
 		"s_fall": ["work", -8.1],
 		"s_skid": ["work", 0],
 		"thunder": ["detail", 0],

@@ -67,6 +67,8 @@ var _alive := true
 const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "sign_post_36": 260.0, "sign_post_42": 260.0, "bike_post": 130.0, "park_post": 130.0, "park_meter": 90.0, "park_station": 160.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0,
 	"river_rail": 210.0, "river_table": 160.0, "river_reeds": 70.0, "river_rock_a": 90.0, "river_rock_b": 90.0, "river_rock_c": 90.0, "river_shrub_a": 170.0, "river_shrub_b": 170.0,
 	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
+## Things for a close look that are drawn from less far away with little detail, and so without a shadow.
+const LITTLE: Array[String] = ["bench", "park_station", "park_meter"]
 ## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
 const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 ## Poles and transformers that nobody can tell apart from where the simpler ones are drawn: all of a square are one batch there.
@@ -865,6 +867,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		var far: float = REACH.get(name, 0.0)
+		if GameState.g_detail == 0 and name in LITTLE:
+			far *= 0.65
 		# Some things have a simpler version for the squares farther off, which takes the place of the other as a whole.
 		var one: String = ALIKE.get(name, name)
 		var plain: Mesh = _prefabs.get((one if alike.has(one) else name) + "~far")

@@ -5,6 +5,7 @@ extends Node3D
 ## anybody can ride. What is done in a cab goes to the operator's trade (MetroTrade).
 
 const SHOW := 280.0
+const STAIRS := 14.0                # so near the top of the stairs somebody could look down them
 const STEP := 0.1
 const MOST := 4                     # trains drawn at once
 const ISLAND := 6.0                 # from the middle to the track, where the platform lies between the tracks
@@ -34,6 +35,7 @@ var heard_ := {}                    # player: the train they drive, as they last
 var _away := {}                     # player: that train here
 var lifts := {}                     # elevator: what it was last told, see MetroLift.plan
 var lift_clock := 0.0               # the time of the day for them, without the steps the city's own goes in
+var _stairs := false                # at a way in or on it: from the street around it no train can be seen, and they are a lot to draw
 var _lifts: Array[MetroLift] = []   # those near the player
 
 
@@ -188,7 +190,7 @@ func _near(at: Vector3) -> void:
 			shown[t] = c
 	for t: MetroTrain in shown:
 		# Out in the open they are seen from the street; below only from below.
-		shown[t].visible = squares.under or squares.near_way or not t.path.roofed(t.x) or not t.path.roofed(maxf(0.0, t.tail()))
+		shown[t].visible = squares.under or _stairs or not t.path.roofed(t.x) or not t.path.roofed(maxf(0.0, t.tail()))
 
 
 func _far(t: MetroTrain, at: Vector3) -> float:
@@ -204,6 +206,7 @@ func _below(at: Vector3) -> void:
 	var deep := false
 	var keep := true                # the city's own squares can stay few
 	var near := false
+	var stairs := not ride.is_empty()
 	if not ride.is_empty():
 		var t: MetroTrain = ride.cars.train
 		deep = t.path.roofed(clampf(t.x + 260.0, 0.0, t.path.length)) and t.path.roofed(t.x) and t.path.roofed(maxf(0.0, t.x - 200.0))
@@ -220,14 +223,17 @@ func _below(at: Vector3) -> void:
 			var top := INF
 			for w: Dictionary in s.ways:
 				top = minf(top, float(w.stair[1]))
-				if MetroNet.v3(w.stair).distance_to(at) < 85.0:
+				var far := MetroNet.v3(w.stair).distance_to(at)
+				if far < 85.0:
 					near = true
+					stairs = stairs or far < STAIRS or at.y < float(w.stair[1]) - 0.5
 			if s.below != "":
 				top = s.c.y + 12.0
 			if at.y < top - 4.2 and at.y > s.c.y - 3.0:
 				deep = true
 		keep = deep
 	squares.near_way = near
+	_stairs = stairs
 	squares.under = deep
 	main.world.deep = keep
 	main.sky.under = 1.0 if deep else 0.0
