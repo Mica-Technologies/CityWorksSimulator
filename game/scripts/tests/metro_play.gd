@@ -37,6 +37,8 @@ func call_(part: String) -> void:
 			await job("round", true)
 		"metro_ways":
 			await ways()
+		"metro_lifts":
+			await lifts()
 		"metro_red":
 			await red()
 		"metro_ride":
@@ -578,3 +580,214 @@ func _walk(l: Array, what: String) -> void:
 				t.ok(false, "%s: stuck %.1f m from point %d of %d, at %s" % [what, d, i + 1, l.size(), p.global_position])
 				return
 	_let_go()
+
+
+## Every elevator there is: called by its button, ridden down from the street to the platform and up again; its doors on somebody who
+## stands in them; away and back again in the middle of a ride; another player's word; and the power gone.
+func lifts() -> void:
+	var p := g.player
+	var none := []
+	for s: MetroNet.Station in m.net.stations.values():
+		if s.lifts.is_empty():
+			none.append(s.id)
+			continue
+		if not GameState.args.has("only") or s.id in str(GameState.args.only).split(","):
+			await _lift_ride(s)
+	t.ok(none.size() < m.net.stations.size(), "some stations have elevators; none at %s" % [none])
+	if GameState.args.has("only"):
+		return
+	var s: MetroNet.Station = m.net.stations.values().filter(func(o: MetroNet.Station) -> bool: return not o.lifts.is_empty())[0]
+	var n: int = s.lifts.size() - 1
+	var out := Vector3(s.lifts[n].f[0], 0, s.lifts[n].f[1])
+	var top := Vector3(s.lifts[n].p[0], s.lifts[n].high, s.lifts[n].p[2])
+	await m.put(top + out * 1.4 + Vector3(0, 0.05, 0), 0.0)
+	var l := m.lift("%s:%d" % [s.id, n])
+	# The doors on somebody.
+	l.press(1)
+	await _until(func() -> bool: return l.open_ >= 1.0, 20.0)
+	await _walk([l.global_transform * Vector3(0, l.rise, -0.15)], "into the door")
+	for i in 240:
+		await t.get_tree().physics_frame
+		t.checks += 1
+		if absf(l.y - l.rise) > 0.03 or l.open_ < 0.3:
+			t.ok(false, "with somebody in the door it stays, open %.2f, at %.2f" % [l.open_, l.y])
+			break
+	var began: float = m.lift_clock
+	while m.lift_clock - began < 14.0:
+		await t.frames(1)
+	t.ok(l.open_ > 0.3 and absf(l.y - l.rise) < 0.03, "after the time is long up as well")
+	l.press(0, true)
+	await _wait_for(4.0)
+	t.ok(absf(l.y - l.rise) < 0.03, "and when it is sent off")
+	# In, and it goes. Halfway the clock is put on by an hour, as when a day is over.
+	await _walk([l.global_transform * Vector3(0, l.rise, -1.2)], "into the car")
+	l.press(0, true)
+	await _until(func() -> bool: return l.y < l.rise - 1.0, 30.0)
+	t.ok(l.aboard(p.global_position), "they go down with it, %s" % l.local(p.global_position))
+	var told := m.seat_of()
+	t.ok(told.size() == 6 and m.car_of(told[0], 0) != null, "the others are told of it like of a train: %s" % [told])
+	var mate := Mate.new()
+	mate.game = g
+	mate.name_ = "Casey"
+	g.add_child(mate)
+	mate.pose([p.global_position + Vector3(0, 1.4, 0), p.rotation.y, 0.0, false, false, Transform3D.IDENTITY, "", 0.0, false, [], told])
+	await t.frames(3)
+	t.ok(mate.global_position.distance_to(p.global_position) < 0.35, "somebody with them stands on the same floor, %.2f m off" % mate.global_position.distance_to(p.global_position))
+	mate.queue_free()
+	g.signals.clock = fposmod(g.signals.clock + 3600.0, 86400.0)
+	await _wait_for(1.0)
+	t.ok(l.aboard(p.global_position) and l.y < 0.03, "when the clock is put on they are down with it, %s" % l.local(p.global_position))
+	# From the shaft without a car, as after a save: out before the nearest door.
+	p.global_position = l.global_transform * Vector3(0, l.rise + 0.3, -1.2)
+	await _wait_for(0.3)
+	var at := l.local(p.global_position)
+	t.ok(at.z > 0.4 and absf(at.y - l.rise) < 0.3, "nobody stays in the shaft: %s" % at)
+	# Another player sends it; what they say is looked at first.
+	var works := Ledger.new()
+	for q: Array in g.crews.metro.shared():
+		works.table.callv(q)
+	t.ok(works._sound(["metro.lifts", l.id, [0, 1, m.lift_clock, 2.6]]), "another player's word for it is taken")
+	for bad: Array in [["metro.lifts", l.id, [0, 7, 0.0, 1.0]], ["metro.lifts", "nowhere:0", [0, 1, 0.0, 1.0]], ["metro.lifts", l.id, "up"], ["metro.lifts", s.id + ":99", null], ["metro.lifts", l.id, [0, 1, INF, 1.0]]]:
+		t.ok(not works._sound(bad), "and nonsense is not: %s" % [bad])
+	works.changes()
+	works.hear([["metro.lifts", l.id, [0, 1, m.lift_clock, 2.6], 9]])
+	await _until(func() -> bool: return l.y > l.rise - 0.01 and l.open_ > 0.95, 30.0)
+	t.ok(l.y > l.rise - 0.01 and l.open_ > 0.95, "it comes for them here too")
+	# Away and back: made anew, it is where the fact says.
+	await _until(func() -> bool: return l.open_ <= 0.0, 30.0)
+	await m.put(m.net.stations.values().filter(func(o: MetroNet.Station) -> bool: return Vector2(o.c.x - s.c.x, o.c.z - s.c.z).length() > 600.0)[0].c + Vector3(0, 1.1, 0), 0.0)
+	await t.frames(20)
+	t.ok(m.lift(l.id if is_instance_valid(l) else "%s:%d" % [s.id, n]) == null, "far away it is freed")
+	await m.put(top + out * 1.4 + Vector3(0, 0.05, 0), 0.0)
+	l = m.lift("%s:%d" % [s.id, n])
+	t.ok(l != null and l.y > l.rise - 0.01 and l.open_ <= 0.0, "back again it stands where it was left")
+	# The power goes while they are on their way.
+	l.press(1)
+	await _until(func() -> bool: return l.open_ >= 1.0, 20.0)
+	await _walk([l.global_transform * Vector3(0, l.rise, -1.2)], "into the car again")
+	l.press(0, true)
+	await _until(func() -> bool: return l.y < l.rise - 1.0, 30.0)
+	var was: Array = GameState.outages
+	GameState.outages = [Vector4(s.c.x, s.c.z, 300.0, 1.0)]
+	await _until(func() -> bool: return l.open_ >= 1.0, 30.0)
+	t.ok(l.y < 0.03 and l.open_ >= 1.0 and l.aboard(p.global_position), "without power it goes to a floor and opens")
+	await _wait_for(16.0)
+	t.ok(l.open_ >= 1.0, "and stays open")
+	l.press(1, true)
+	await _wait_for(5.0)
+	t.ok(l.y < 0.03 and l.open_ >= 1.0, "and goes nowhere")
+	await _walk([l.global_transform * Vector3(0, 0, 1.2)], "out of it")
+	GameState.outages = was
+	await _until(func() -> bool: return l.open_ <= 0.0, 30.0)
+	t.ok(l.open_ <= 0.0, "with the power back the doors shut")
+	l.press(1)
+	await _until(func() -> bool: return l.y > l.rise - 0.01, 40.0)
+	t.ok(l.y > l.rise - 0.01, "and it runs again")
+
+
+func _until(done: Callable, most: float) -> void:
+	var began: float = m.lift_clock
+	while not done.call() and fposmod(m.lift_clock - began, 86400.0) < most:
+		await t.frames(1)
+
+
+func _wait_for(seconds: float) -> void:
+	await _until(func() -> bool: return false, seconds)
+
+
+## From the sidewalk down to each platform, and back up.
+func _lift_ride(s: MetroNet.Station) -> void:
+	var p := g.player
+	var n: int = s.lifts.size() - 1
+	for i in n:
+		for way: Array in [[n, 1, 0], [i, 1, 0], [i, 0, 1], [n, 0, 1]]:
+			var q: Dictionary = s.lifts[way[0]]
+			var out := Vector3(q.f[0], 0, q.f[1])
+			var door := func(level: int, off: float) -> Vector3: return Vector3(q.p[0], q.high if level else q.low, q.p[2]) + out * off
+			var what := "%s, elevator %d, %s" % [s.id, way[0], "down" if way[1] else "up"]
+			if way == [n, 1, 0]:
+				await m.put(door.call(1, 1.3) + Vector3(0, 0.05, 0), 0.0)
+			else:
+				await m.put(door.call(way[1], 1.3) + Vector3(0, 0.05, 0), 0.0)
+			var l := m.lift("%s:%d" % [s.id, way[0]])
+			t.ok(l != null and absf(l.local(p.global_position).y - way[1] * l.rise) < 0.12, "%s: there is a floor before its door, %s" % [what, l.local(p.global_position) if l else null])
+			if l == null:
+				return
+			# A shut door holds.
+			if absf(l.y - way[1] * l.rise) > 0.1:
+				for k in 40:
+					_toward(door.call(way[1], -1.2))
+					await t.frames(1)
+				_let_go()
+				t.ok(l.local(p.global_position).z > 0.1, "%s: nobody walks into the shaft, %s" % [what, l.local(p.global_position)])
+				await _walk([door.call(way[1], 1.3)], what)
+			# The button is where a hand can get at it.
+			p.face(l.global_rotation.y, 0.0)
+			await t.get_tree().physics_frame
+			var b: Vector3 = l.to_global(Vector3(0.69, way[1] * l.rise + 1.067, 0.05))
+			p.target = null
+			p.aim(p.cam.global_position, (b - p.cam.global_position).normalized())
+			var u: Usable = p.target if p.target != null else p.target_far
+			t.ok(u != null and Usable.say(u.label) == "Elevator", "%s: its button is found, %s" % [what, u.label if u else null])
+			if u:
+				u.act.call()
+			await _until(func() -> bool: return l.open_ >= 1.0, 40.0)
+			await _lift_pic(s, l, way, "open")
+			t.ok(l.open_ >= 1.0 and absf(l.y - way[1] * l.rise) < 0.01, "%s: it comes and opens" % what)
+			await _walk([door.call(way[1], 0.6), door.call(way[1], -1.2)], what)
+			t.ok(l.aboard(p.global_position), "%s: they are in the car, %s" % [what, l.local(p.global_position)])
+			var pb: Vector3 = l.car.to_global(MetroLift._panel() * Vector3(0, MetroLift.BUTTONS[1 - way[2]][0], 0.03))
+			p.target = null
+			p.aim(p.cam.global_position, (pb - p.cam.global_position).normalized())
+			var v: Usable = p.target
+			t.ok(v != null and Usable.say(v.label) == l.names[way[2]], "%s: the panel in the car is in reach, %s" % [what, v.label if v else null])
+			if v:
+				v.act.call()
+			var worst := 0.0
+			var began: float = m.lift_clock
+			while not (absf(l.y - way[2] * l.rise) < 0.01 and l.open_ >= 1.0) and fposmod(m.lift_clock - began, 86400.0) < 40.0:
+				await t.frames(1)
+				worst = maxf(worst, absf(l.local(p.global_position).y - l.y))
+			t.ok(absf(l.y - way[2] * l.rise) < 0.01 and l.open_ >= 1.0 and l.aboard(p.global_position), "%s: it takes them there and opens, %s" % [what, l.local(p.global_position)])
+			t.ok(worst < 0.15, "%s: with the floor under their feet all the way, %.2f m" % [what, worst])
+			await _walk([door.call(way[2], 0.5), door.call(way[2], 1.4)], what)
+			t.ok(absf(l.local(p.global_position).y - way[2] * l.rise) < 0.12, "%s: and they walk out, %s" % [what, l.local(p.global_position)])
+			# Between the elevators, and from the street, it can all be walked.
+			if way == [n, 1, 0]:
+				await _walk(_through_gate(s, door.call(0, 1.4)), "%s: through a gate to the hall" % what)
+	# The pad outside leads to the sidewalk without a step.
+	var q: Dictionary = s.lifts[n]
+	var out := Vector3(q.f[0], 0, q.f[1])
+	var top := Vector3(q.p[0], q.high, q.p[2])
+	await m.put(MetroNet.v3(q.walk) + Vector3(0, 0.05, 0), 0.0)
+	await _walk([top + out * 1.0], "%s: from the sidewalk to its door" % s.id)
+	t.ok(absf(p.global_position.y - top.y) < 0.1, "%s: which is level with the pad, %.2f m off" % [s.id, p.global_position.y - top.y])
+
+
+## From the passage by the street's elevator through a fare gate.
+func _through_gate(s: MetroNet.Station, from: Vector3) -> Array:
+	var gate: Vector3 = s.gates[0]
+	for e: Vector3 in s.gates:
+		if e.distance_to(from) < gate.distance_to(from):
+			gate = e
+	var on := s.r * -signf(s.to_local(from).z)
+	return [gate - on * 1.6, gate + on * 1.4]
+
+
+## With a window: the elevator on the street, from the sidewalk and from its door.
+func _lift_pic(s: MetroNet.Station, l: MetroLift, way: Array, what: String) -> void:
+	if DisplayServer.get_name() == "headless" or not l.street or way[1] != 1:
+		return
+	var p := g.player
+	var was := p.global_position
+	var walk := MetroNet.v3(s.lifts[-1].walk)
+	for q: Array in [["walk", walk + (walk - l.to_global(Vector3(0, l.rise, 0))).normalized() * 3.0], ["along", walk + l.global_basis.z * 7.0], ["door", was]]:
+		p.global_position = q[1]
+		p.frozen = true
+		var to: Vector3 = l.to_global(Vector3(0, l.rise + 1.4, 0)) - p.cam.global_position
+		p.face(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+		l.hold()
+		await t.get_tree().create_timer(1.2).timeout
+		await t.pic("lift_%s_%s_%s" % [s.id, q[0], what])
+	p.frozen = false
+	p.global_position = was

@@ -466,6 +466,17 @@ func _trains() -> void:
 	var l := Party.works.facts
 	for t: MetroTrain in m.sim.trains.slice(0, 12):
 		ok(l._sound(bytes_to_var(var_to_bytes(["metro.trains", id, m.sim.wire(t, true)]))), "a train of the %s is taken over: %s" % [t.line, m.sim.wire(t, true)])
+	# An elevator that the other has sent for.
+	for s: MetroNet.Station in m.net.stations.values():
+		if not s.lifts.is_empty():
+			var lift := s.id + ":0"
+			guest.say("facts", Party._pack([["metro.lifts", lift, [0, 1, g.signals.clock, 2.6]]]))
+			ok(await until(func() -> bool: return m.lifts.has(lift)), "an elevator goes where the other has sent it")
+			guest.say("facts", Party._pack([["metro.lifts", lift, [0, 9, 0.0, 2.6]]]))
+			await get_tree().create_timer(0.5).timeout
+			ok(int(m.lifts[lift][1]) == 1, "and to no floor it does not have")
+			m.lifts.erase(lift)
+			break
 	if m.sim.trains.is_empty():
 		return
 	var t: MetroTrain = m.sim.trains[0]

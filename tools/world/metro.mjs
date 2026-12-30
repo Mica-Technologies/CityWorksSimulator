@@ -204,7 +204,12 @@ export function planMetro(ctx) {
 		for (let s = l.from; s < l.to; s += 5) if (l.kindAt(s) === 'box') { deep = Math.max(deep, l.land(s) - l.y(s)); high = Math.min(high, l.land(s) - l.y(s)); }
 		log(`${l.name}: ${((l.stations[l.stations.length - 1].s - l.stations[0].s) / 1000).toFixed(2)} km between the ends, ${l.stations.length} stations, ${l.stations.map((S) => `${S.name} ${(S.ways.length ? low(S.c) - S.y : 0).toFixed(0)}`).join(', ')}; ${high.toFixed(1)} to ${deep.toFixed(1)} m under the ground`);
 	}
-	return { holes, finish: (out, size) => finish({ ...ctx, lines, holes, ways }, out, size), opener: (size) => opener(holes, HALF, size) };
+	const cut = [];
+	return {
+		holes, finish: (out, size) => finish({ ...ctx, lines, holes, ways }, out, size), opener: (size) => opener([...holes, ...cut], HALF, size),
+		/** The elevators, once everything else stands: gives what of them stands on the street, and the ground they take. */
+		lifts: (street) => { const out = placeLifts({ ...ctx, lines }, street); for (const q of out) cut.push(...q.holes); return out; },
+	};
 }
 
 /** From a point to the middle of a street. */
@@ -297,6 +302,83 @@ function layTracks(line) {
 		if (t.k && last.yard) line.signals.push({ t: t.id, s: r2(own[own.length - 1].a), way: -1, home: true, yard: true });
 	}
 	return out;
+}
+
+// ================================================================ elevators
+// One size of car for all of them: 54 by 80 inches inside, with a door of 36. `W` is half the width of a shaft and `D` its depth.
+const LIFT = { W: 0.92, D: 2.42, DOOR: 0.46, HIGH: 2.1, HEAD: 2.95, PAD: 1.9 };
+/** Where the elevators of a station go, for the stations the map names in `lifts`: 1 or -1 is the way in that gets the one to the
+ * street, to the right or the left of the line. From the platform to the hall it stands in the middle, or on side platforms by the
+ * wall, and from the hall to the street at the end of the passage that has no stairs. A pad leads from its door to the sidewalk: level
+ * before the door, then nowhere steeper than 1 in 20 along or 1 in 48 across until it meets the sidewalk, flush. Whatever does not fit stops the build. */
+function placeLifts({ M, lines, net, landY, log }, { stAt, profile, taken }) {
+	const out = [];
+	for (const line of lines) for (const S of line.stations) {
+		S.lifts = [];
+		const want = M.lifts?.[S.id];
+		if (!want) continue;
+		const no = (why) => { throw new Error(`metro: no elevator at ${S.name}: ${why}`); }, P = (t, o) => add(add(S.c, mul(S.d, t)), mul(S.r, o));
+		if (S.open || S.below || lines.some((l) => l.stations.some((x) => x.below === S.id))) no('its layout has no room');
+		// ---- from the platforms to the hall
+		if (S.kind === 'island') S.lifts.push({ t: 1.25, o: 0, f: 1, y0: PLATFORM, y1: MEZZ });
+		else {
+			const [tm, tt] = ticketWall(S, [[8, 0, 5.3, 7.1], [8, 0, -7.1, -5.3], [-8, 0, 5.3, 7.1], [-8, 0, -7.1, -5.3]].map(([a, , b, c]) => [a, a + Math.sign(a) * 4.75, b, c]), Math.max(17, ...S.ways.map((q) => Math.abs(q.mouth) + 2.6)), 7.2);
+			for (const m of [1, -1]) {
+				const shut = S.ways.filter((q) => Math.sign(q.E) === m).map((q) => [q.mouth - 2.2, q.mouth + 2.2]);      // the ends of the fare gates
+				if (tm === m) shut.push([tt - 1.6, tt + 1.6]);
+				const spots = [];
+				for (let t = -6.5; t <= 6.5; t += 0.1) for (const f of [1, -1]) {
+					const a = Math.min(t, t - f * LIFT.D), b = Math.max(t, t - f * LIFT.D), c = Math.min(t, t + f * 1.55), d = Math.max(t, t + f * 1.55);
+					// Room to come off the stairs behind it, and nothing at all where one waits before its door.
+					if (a < -6.5 || b > 6.5 || c < -8 || d > 8 || shut.some(([x, y]) => Math.max(b, d) > x && Math.min(a, c) < y)) continue;
+					spots.push({ t: r2(t), o: m * 6.3, f, y0: PLATFORM, y1: MEZZ, cost: Math.abs(t - f * LIFT.D / 2) });
+				}
+				if (!spots.length) no('no room beside the platform');
+				S.lifts.push(spots.sort((a, b) => a.cost - b.cost)[0]);
+			}
+		}
+		// ---- from the hall to the street
+		const w = S.ways.find((q) => Math.sign(q.E) === want) || no('no way in on that side'), e = w.e, f = w.q, t0 = w.mouth - f * 2.1;
+		const along = Math.sign(dot(e.path.dir(w.s), S.d)), at = (t) => { let s = w.s + (t - w.top) * along; for (let k = 0; k < 4; k++) s += (t - dot(sub(e.path.at(s), S.c), S.d)) * along; return s; };
+		const ts = [0, 1, 2, 3, 4].map((k) => t0 + f * LIFT.PAD * k / 4), ss = ts.map(at);
+		const lo = Math.min(...ss), hi = Math.max(...ss);
+		if (lo < (e.ends[0].xw ? e.ends[0].xw[1] : e.ends[0].cut || 0) || hi > e.len - (e.ends[1].xw ? e.ends[1].xw[1] : e.ends[1].cut || 0) ) no(`too near the corner: ${lo.toFixed(1)} to ${hi.toFixed(1)} of ${e.len.toFixed(1)} m, crosswalks to ${(e.ends[0].xw?.[1] ?? e.ends[0].cut ?? 0).toFixed(1)} and ${(e.ends[1].xw?.[1] ?? e.ends[1].cut ?? 0).toFixed(1)}`);
+		if ((e.drives || []).some((d) => d.side === w.side && d.s > lo - d.hw - 1.5 && d.s < hi + d.hw + 1.5)) no('a driveway there');
+		const edge = ss.map((s) => { const q = profile(e, stAt(e, s), w.side, !e.rural && e.cls !== 'ramp' && e.cls !== 'alley'); return { p: q.x, f: q.f, o: dot(sub([q.x[0], q.x[2]], S.c), S.r) }; });
+		const k = Math.sign(edge[2].o - w.E), near_ = w.E + k * 0.95, far = w.E - k * 0.95, gap = Math.min(...edge.map((q) => (q.o - near_) * k)), high = edge.map((q) => q.p[1]);
+		if (gap < 0.3) no(`the sidewalk is ${gap.toFixed(2)} m from the door`);
+		// The ground as it is: the slope behind the sidewalk, or the land itself where that is higher.
+		const land = (t, o) => { const i = clamp(Math.round((t - t0) * f / LIFT.PAD * 4), 0, 4), q = edge[i], p = P(t, o), u = dist(p, [q.p[0], q.p[2]]) / Math.max(0.1, dist([q.f[0], q.f[2]], [q.p[0], q.p[2]])); return Math.max(landY(p[0], p[1]), u < 1 ? lerp(q.p[1], q.f[1], u) : -1e9); };
+		const round_ = [];
+		for (const o of [far, w.E, near_]) for (const t of [t0 - f * LIFT.D, t0, t0 + f * LIFT.PAD / 2, t0 + f * LIFT.PAD]) round_.push(land(t, o));
+		// The height of the landing, and of the line where the walk begins to turn into the slope of the street: up to there it is no
+		// steeper across than 1 in 48, and from there on it comes to lie flush with the sidewalk.
+		const climb = high[4] - high[0], bank = clamp(climb, -LIFT.PAD / 50, LIFT.PAD / 50), blend = Math.abs(climb) > LIFT.PAD / 48 ? 0.6 : 0, mean = (high[0] + high[4]) / 2;
+		if (blend && gap < 1.2) no(`only ${gap.toFixed(1)} m to take up a sidewalk that climbs 1 in ${(LIFT.PAD / Math.abs(climb)).toFixed(0)}`);
+		const line_ = (h) => high.map((v, i) => (blend ? mean + (h - mean) * blend / gap + bank * (i / 4 - 0.5) : v));
+		const steep = (h) => Math.max(...line_(h).map((v, i) => Math.max(Math.abs(h - v) / (gap - blend), blend ? Math.abs(v - high[i]) / blend : 0)));
+		const wish = Math.max(...round_) + 0.04, y = Array.from({ length: 200 }, (_, i) => wish + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.005).find((h) => steep(h) <= 1 / 20);
+		if (y === undefined) no('no height for the pad that is flat enough');
+		const turn = line_(y).map((v, i) => [edge[i].o - k * blend, v - S.y]);
+		// Nothing that stands there may go for it, but trees and bushes.
+		const box = (a, b, c, d) => [[a, c], [b, c], [b, d], [a, d]].map(([t, o]) => P(t, o));
+		const house = box(t0 - f * (LIFT.D + 0.2), t0, w.E - 1.12, w.E + 1.12), path_ = box(t0, t0 + f * LIFT.PAD, far, edge[2].o);
+		const bad = taken(house, path_);
+		if (bad) no(`${bad} in the way`);
+		const L = { t: t0, o: w.E, f, y0: MEZZ, y1: y - S.y, way: w, pad: { ts, edge: edge.map((q) => [q.o, q.p[1] - S.y]), turn, near: near_, far, k, land: (t, o) => land(t, o) - S.y } };
+		S.lifts.push(L);
+		const inn = 0.02;
+		out.push({
+			S, L, y, p: P(t0 - f * LIFT.D / 2, w.E), f: mul(S.d, f), house, path: path_,
+			holes: [box(t0 - f * LIFT.D, t0 + f * 0.01, w.E - LIFT.W, w.E + LIFT.W), [P(t0, far), P(t0 + f * LIFT.PAD, far), ...[4, 3, 2, 1, 0].map((i) => P(ts[i], edge[i].o - k * inn))]],
+		});
+		log(`  elevator at ${S.name}: ${w.street}, ${gap.toFixed(1)} m from the sidewalk, 1 in ${(LIFT.PAD / Math.max(1e-4, Math.abs(blend ? bank : climb))).toFixed(0)} across${blend ? `, the last ${blend} m turning into the 1 in ${(LIFT.PAD / Math.abs(climb)).toFixed(0)} of the street` : ''}, 1 in ${(1 / Math.max(1e-4, steep(y))).toFixed(0)} along, ground ${(Math.min(...round_) - y).toFixed(2)} to ${(Math.max(...round_) - y).toFixed(2)}; platforms ${S.lifts.slice(0, -1).map((q) => `${q.t}/${q.o}`).join(' ')}`);
+	}
+	return out;
+}
+/** The stretch of wall in the hall that has the ticket machines: [side, along]. */
+function ticketWall(S, shafts, half, w) {
+	return [1, -1].flatMap((m) => [0, 4, -4, 5.5, -5.5, 7, -7, 8.5, -8.5, 10, -10].map((t) => [m, t])).find(([m, t]) => Math.abs(t) < half - 1.7 && S.ways.every((q) => Math.sign(q.E) !== m || Math.abs(q.mouth - t) > 4) && shafts.every(([a, b, o0, o1]) => Math.max(a, b) < t - 1.7 || Math.min(a, b) > t + 1.7 || (m > 0 ? o1 < w - 2 : o0 > 2 - w)));
 }
 
 // ================================================================ drawing
@@ -432,6 +514,7 @@ async function finish(ctx, OUT, size) {
 			ways: S.ways.map((w) => ({ street: w.street, p: S.F.P(w.top + w.q * 1.4, w.E, w.yard - S.y).map(r2), stair: S.F.P(w.top, w.E, w.yard - S.y).map(r2), foot: S.F.P(w.foot, w.E, (S.open ? BRIDGE : MEZZ)).map(r2), hall: S.F.P(w.mouth, Math.sign(w.E) * 4, (S.open ? BRIDGE : MEZZ)).map(r2) })),
 			gates: (S.gates || []).map((q) => q[0]), across: [r3(S.F.N(0, 1, 0)[0]), r3(S.F.N(0, 1, 0)[2])],
 			steps: S.steps.map((q) => q.map((v) => v.map(r2))),
+			...(S.lifts?.length ? { lifts: S.lifts.map((q) => ({ p: S.F.P(q.t, q.o, 0).map(r3), f: S.F.N(q.f, 0, 0).filter((_, i) => i !== 1).map((v) => Math.round(v * 1e5) / 1e5), low: r3(S.y + q.y0), high: r3(S.y + q.y1), street: !!q.way, ...(q.way ? { walk: S.F.P(q.pad.ts[2], q.pad.edge[2][0] + q.pad.k * 0.7, q.pad.edge[2][1]).map(r3) } : {}) })) } : {}),
 		}))),
 		depot,
 	};
@@ -544,12 +627,13 @@ function station(ink, S, M, lines) {
 	const ends = [line.stations[0].name, line.stations[line.stations.length - 1].name];
 	S.steps = [];
 	const upper = S.id === 'crossing' || lines.some((q) => q.stations.some((x) => x.below === S.id)), deep = !!S.below, wells = [];
+	const lifts = (S.lifts || []).filter((q) => !q.way).map((q) => [Math.min(q.t, q.t - q.f * LIFT.D), Math.max(q.t, q.t - q.f * LIFT.D), q.o - LIFT.W, q.o + LIFT.W]);
 	// Down to the line below, where two cross: the stairs of both meet in the middle.
 	if (upper) for (const m of [1, -1]) wells.push([Math.min(-m * 10.23, m * 0.83), Math.max(-m * 10.23, m * 0.83), m * 1.6 - 1.1, m * 1.6 + 1.1, m]);
 	// ------------------------------------------------ platforms
 	for (const [o0, o1] of plats) {
 		const cuts = wells.map((w) => [Math.min(w[4] * -10.23, w[4] * -1.5), Math.max(w[4] * -10.23, w[4] * -1.5), w[2], w[3]]);
-		F.plate(set, [-H, H, o0, o1], cuts, PLATFORM, FLOOR(l));
+		F.plate(set, [-H, H, o0, o1], [...cuts, ...lifts], PLATFORM, FLOOR(l));
 		const edges = island ? [o0, o1] : [o0 > 0 ? o0 : o1];
 		for (const e of edges) {
 			const inw = e === o0 ? 1 : -1;
@@ -593,13 +677,13 @@ function station(ink, S, M, lines) {
 	const W = island ? ISLAND + 2.25 : 7.22, shafts = stairs.map(([a, b, o0, o1]) => { const c = a + Math.sign(b - a) * (rise - (ROOF - 2.25)) / SLOPE; return [Math.min(a, c), Math.max(a, c), o0, o1]; });
 	const over = deep ? [-1, 1].map((m) => [Math.min(-m * 4.6, m * 2.4), Math.max(-m * 4.6, m * 2.4), m * 1.6 - 1.1, m * 1.6 + 1.1]).map(([a, b, c, d]) => [-d, -c, a, b]) : shafts;
 	// (Below, the stairs come down across the platform, so the opening is turned a quarter.)
-	F.plate(set, [-H, H, -W, W], over, ROOF, [0.66, 0.66, 0.63, 2, l * 0.9], true);
+	F.plate(set, [-H, H, -W, W], [...over, ...lifts], ROOF, [0.66, 0.66, 0.63, 2, l * 0.9], true);
 	if (!island) for (const m of [1, -1]) F.wall(set, -H, H, -0.5, ROOF, m * W, -m, TILE(l));
 	for (const m of [1, -1]) {
 		const y0 = 2.3, y1 = 3.1, o = m * (W - 0.03);
 		F.box(set, -H, H, Math.min(o, o - m * 0.02), Math.max(o, o - m * 0.02), y0, y1, [...col, 1, l * 1.2], { hard: false, skip: 'tu-+' });
 		// Low enough to read from inside a train.
-		for (const t of [-34, 0, 34]) F.label(set, 'wall', S.name, [t, o - m * 0.04, 2.7], F.N(0, -m, 0), { c: '#ffffff', h: 0.48 });
+		for (const t of [-34, 0, 34]) if (!lifts.some((q) => q[0] < t + 2 && q[1] > t - 2 && q[2] < o && q[3] > o - m)) F.label(set, 'wall', S.name, [t, o - m * 0.04, 2.7], F.N(0, -m, 0), { c: '#ffffff', h: 0.48 });
 		// Where the tunnel is narrower than the station.
 		if (!island) for (const e of [1, -1]) F.wall(set, Math.min(m * 4.35, m * W), Math.max(m * 4.35, m * W), -0.5, ROOF, e * H, -e, TILE(l), [], true);
 	}
@@ -622,7 +706,7 @@ function station(ink, S, M, lines) {
 	if (deep) return;
 	// ------------------------------------------------ the hall above: from the street to the stairs
 	const Y = rise, C = rise + 2.9, w = island ? 7.5 : 7.2, half = Math.max(17, ...S.ways.map((q) => Math.abs(q.mouth) + 2.6)), doors = (m) => S.ways.filter((q) => Math.sign(q.E) === m).map((q) => [q.mouth - 2.1, q.mouth + 2.1, Y - 0.01, Y + 2.7]);
-	F.plate(set, [-half, half, -w, w], shafts, Y, FLOOR(l));
+	F.plate(set, [-half, half, -w, w], [...shafts, ...lifts], Y, FLOOR(l));
 	F.plate(set, [-half, half, -w, w], [], C, [0.66, 0.66, 0.63, 2, l * 0.9], true);
 	for (const m of [1, -1]) {
 		F.wall(set, -half, half, Y, C, m * w, -m, TILE(l), doors(m));
@@ -639,7 +723,7 @@ function station(ink, S, M, lines) {
 	}
 	for (let t = -half + 2; t < half; t += 6) for (const o of [-4.2, 4.2]) { F.box(set, t - 1, t + 1, o - 0.12, o + 0.12, C - 0.1, C - 0.03, LAMP, { hard: false }); if (Math.round((t + half) / 6) % 2 === 0) ink.at(set, F.P(t, o, C - 0.4)).lamps.push(F.P(t, o, C - 0.4).map(r2)); }
 	// Ticket machines, on a stretch of wall clear of the passages and the stairs.
-	const side = [1, -1].flatMap((m) => [0, 4, -4, 5.5, -5.5, 7, -7, 8.5, -8.5, 10, -10].map((t) => [m, t])).find(([m, t]) => Math.abs(t) < half - 1.7 && S.ways.every((q) => Math.sign(q.E) !== m || Math.abs(q.mouth - t) > 4) && shafts.every(([a, b, o0, o1]) => Math.max(a, b) < t - 1.7 || Math.min(a, b) > t + 1.7 || (m > 0 ? o1 < w - 2 : o0 > 2 - w)));
+	const side = ticketWall(S, shafts, half, w);
 	if (!side) throw new Error(`metro: no wall for the ticket machines at ${S.name}`);
 	const [tm, tt] = side;
 	F.box(set, tt - 1.5, tt + 1.5, Math.min(tm * (w - 0.7), tm * (w - 0.1)), Math.max(tm * (w - 0.7), tm * (w - 0.1)), Y, Y + 1.9, DARK(l), { skip: 'u' });
@@ -648,7 +732,7 @@ function station(ink, S, M, lines) {
 		const m = Math.sign(q.E), top = q.yard - S.y, e0 = Math.min(m * w, q.E + m * 1.2), e1 = Math.max(m * w, q.E + m * 1.2), t0 = q.mouth - 2.1, t1 = q.mouth + 2.1, D = Y + 2.7;
 		// The passage under the street.
 		F.plate(set, [t0, t1, e0, e1], [], Y, FLOOR(l)); F.plate(set, [t0, t1, e0, e1], [], D, [0.66, 0.66, 0.63, 2, l * 0.8], true);
-		for (const [t, n] of [[t0, 1], [t1, -1]]) F.wall(set, e0, e1, Y, D, t, n, TILE(l * 0.9), (n > 0) === (q.q < 0) ? [[q.E - 1.2, q.E + 1.2, Y - 0.01, D + 1]] : [], true);
+		for (const [t, n] of [[t0, 1], [t1, -1]]) F.wall(set, e0, e1, Y, D, t, n, TILE(l * 0.9), (n > 0) === (q.q < 0) ? [[q.E - 1.2, q.E + 1.2, Y - 0.01, D + 1]] : (S.lifts || []).some((x) => x.way === q) ? [[q.E - LIFT.DOOR, q.E + LIFT.DOOR, Y - 0.01, Y + LIFT.HIGH]] : [], true);
 		F.wall(set, t0, t1, Y, D, m > 0 ? e1 : e0, -m, TILE(l * 0.9));
 		for (let o = m * (w + 3); Math.abs(o) < Math.abs(q.E); o += m * 6) { F.box(set, q.mouth - 0.8, q.mouth + 0.8, o - 0.1, o + 0.1, D - 0.09, D - 0.02, LAMP, { hard: false }); ink.at(set, F.P(q.mouth, o, D - 0.4)).lamps.push(F.P(q.mouth, o, D - 0.4).map(r2)); }
 		F.label(set, 'wall', `${q.street}`, [q.mouth, m * (Math.abs(q.E) + 1.1), Y + 2.0], F.N(0, -m, 0), { c: '#ffffff', b: '#1b2430', h: 0.24 });
@@ -673,6 +757,70 @@ function station(ink, S, M, lines) {
 		F.plate('u', [Math.min(T(open), T(open) - q.q * 0.16), Math.max(T(open), T(open) - q.q * 0.16), o0 - 0.16, o1 + 0.16], [], wallTo, CONC(0));
 		pad(F, S, q, top, M, col, line);
 	}
+	for (const q of S.lifts || []) lift(F, q, col, C);
+}
+
+/** The shaft of an elevator: its walls, the sills and a floor under it. The game has the glass, the doors and the car (metro_lift.gd). */
+function lift(F, q, col, ceiling) {
+	const { W, D, DOOR, HIGH, HEAD } = LIFT, set = q.way ? 'u' : 'd', l = q.way ? 0.3 : S_, tile = TILE(l * 0.8), steel = [0.235, 0.24, 0.245, 4, l], T = (u) => q.t - q.f * u, top = q.way ? q.y1 + HEAD : ceiling;
+	const box = (u0, u1, v0, v1, y0, y1, look, more) => F.box(set, Math.min(T(u0), T(u1)), Math.max(T(u0), T(u1)), q.o + v0, q.o + v1, y0, y1, look, more);
+	// Upright faces that look into the shaft, and with `out` the other way.
+	const sides = (y0, y1, look, u0 = 0.04, out = 1) => { if (y1 - y0 < 0.01) return; for (const m of [1, -1]) F.wall(set, Math.min(T(u0), T(D)), Math.max(T(u0), T(D)), y0, y1, q.o + m * W, -m * out, look); F.wall(set, q.o - W, q.o + W, y0, y1, T(D), q.f * out, look, [], true); };
+	const glass = (y0, y1) => {
+		const hard = (a, b, c, d) => F.ink.hard(set, F.P(a, b, y0), F.P(c, d, y0), F.P(c, d, y1), F.P(a, b, y1));
+		for (const m of [1, -1]) hard(T(0), q.o + m * W, T(D), q.o + m * W);
+		hard(T(D), q.o - W, T(D), q.o + W);
+		for (const m of [1, -1]) { box(D - 0.07, D, m > 0 ? W - 0.07 : -W, m > 0 ? W : 0.07 - W, y0, y1, steel, { skip: 'u' }); for (const y of [y0, y0 + 1.02, y1 - 0.08]) box(0.04, D - 0.07, m > 0 ? W - 0.05 : -W, m > 0 ? W : 0.05 - W, y, y + (y === y0 ? 0.16 : 0.06), steel, { hard: false }); }
+		for (const y of [y0, y0 + 1.02, y1 - 0.08]) box(D - 0.05, D, 0.07 - W, W - 0.07, y, y + (y === y0 ? 0.16 : 0.06), steel, { hard: false });
+	};
+	/** The front of a landing: a frame of steel round the door, and the sill. */
+	const front = (y, y1) => {
+		for (const m of [1, -1]) box(0, 0.04, m > 0 ? DOOR : -W, m > 0 ? W : -DOOR, y, y1, steel, { skip: 'u' });
+		box(0, 0.04, -DOOR, DOOR, y + HIGH, y1, steel);
+		box(0, 0.10, -W, W, y - 0.25, y, steel);
+	};
+	const pit = q.y0 - 0.35;
+	F.plate(set, [Math.min(T(0), T(D)), Math.max(T(0), T(D)), q.o - W, q.o + W], [], pit, CONC(l * 0.4));
+	sides(pit, q.y0, CONC(l * 0.5));
+	F.wall(set, q.o - W, q.o + W, pit, q.y0 - 0.25, T(0.04), -q.f, CONC(l * 0.5), [], true);
+	if (!q.way) {
+		front(q.y0, ROOF); glass(q.y0, ROOF);
+		sides(ROOF, q.y1, tile); F.wall(set, q.o - W, q.o + W, ROOF, q.y1 - 0.25, T(0.04), -q.f, tile, [], true);
+		front(q.y1, top); glass(q.y1, top);
+		return;
+	}
+	front(q.y0, q.y0 + HIGH + 0.35);
+	sides(q.y0, q.y1, tile);
+	F.wall(set, q.o - W, q.o + W, q.y0 + HIGH + 0.35, q.y1 - 0.25, T(0.04), -q.f, tile, [], true);
+	// On the street a house of glass and steel, with a roof that comes out over the door.
+	front(q.y1, top); glass(q.y1, top);
+	sides(q.y1 - 0.9, q.y1 + 0.02, CONC(0), 0, -1);
+	const dark = DARK(0);
+	F.plate(set, [Math.min(T(0), T(D)), Math.max(T(0), T(D)), q.o - W, q.o + W], [], top, [0.6, 0.6, 0.57, 0, 0.4], true);
+	box(-1.0, D + 0.12, -W - 0.12, W + 0.12, top, top + 0.15, dark);
+	box(-1.02, D + 0.14, -W - 0.14, W + 0.14, top + 0.03, top + 0.12, [...col, 4, 0], { hard: false, skip: 'tu' });
+	box(-0.62, -0.44, -0.45, 0.45, top - 0.05, top, LAMP, { hard: false, skip: 't' });
+	// The way to the sidewalk: level before the door, then evenly up or down to the edge of the walk, whose line and height it takes.
+	const { ts, edge, turn, near, far, k, land } = q.pad, sl = [0.34, 0.335, 0.32, 7, 0], y = q.y1, ink = F.ink, n = ts.length - 1;
+	for (let i = 0; i < n; i++) {
+		const a = ts[i], b = ts[i + 1], [oa, ya] = edge[i], [ob, yb] = edge[i + 1], [ma, ha] = turn[i], [mb, hb] = turn[i + 1];
+		ink.quad(set, F.P(a, far, y), F.P(b, far, y), F.P(b, near, y), F.P(a, near, y), sl, [0, 1, 0], true);
+		ink.quad(set, F.P(a, near, y), F.P(b, near, y), F.P(b, mb, hb), F.P(a, ma, ha), sl, [0, 1, 0], true);
+		if (ma !== oa) ink.quad(set, F.P(a, ma, ha), F.P(b, mb, hb), F.P(b, ob, yb), F.P(a, oa, ya), sl, [0, 1, 0], true);
+	}
+	// Its edges go down into the ground, or where that is higher there is a low kerb.
+	const rim = (t0, o0, y0, t1, o1, y1, dt, d_o) => {
+		const over = Math.max(land(t0, o0) - y0, land(t1, o1) - y1, land((t0 + t1) / 2, (o0 + o1) / 2) - (y0 + y1) / 2);
+		ink.quad(set, F.P(t0, o0, y0), F.P(t1, o1, y1), F.P(t1 + dt * 1.1, o1 + d_o * 1.1, y1 - 0.45), F.P(t0 + dt * 1.1, o0 + d_o * 1.1, y0 - 0.45), sl, [0, 1, 0], true);
+		if (over <= 0) return;
+		const h = over + 0.05, v = 0.1, up = (t, o, y, s) => F.P(t + dt * s, o + d_o * s, y);
+		ink.quad(set, up(t0, o0, y0, 0), up(t1, o1, y1, 0), up(t1, o1, y1 + h, 0), up(t0, o0, y0 + h, 0), CONC(0), F.N(-dt, -d_o, 0), true);
+		ink.quad(set, up(t0, o0, y0 + h, 0), up(t1, o1, y1 + h, 0), up(t1, o1, y1 + h, v), up(t0, o0, y0 + h, v), CONC(0), [0, 1, 0], true);
+		ink.quad(set, up(t0, o0, y0 - 0.1, v), up(t1, o1, y1 - 0.1, v), up(t1, o1, y1 + h, v), up(t0, o0, y0 + h, v), CONC(0), F.N(dt, d_o, 0), true);
+	};
+	rim(ts[0], far, y, ts[n], far, y, 0, -k);
+	rim(ts[n], far, y, ts[n], near, y, q.f, 0); 
+	for (const [i, dir] of [[n, q.f], [0, -q.f]]) { rim(ts[i], near, y, ts[i], ...turn[i], dir, 0); if (turn[i][0] !== edge[i][0]) rim(ts[i], ...turn[i], ts[i], ...edge[i], dir, 0); }
 }
 
 /** Where the paddles of the fare gates are, for the game to open. */

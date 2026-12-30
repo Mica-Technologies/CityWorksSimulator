@@ -1726,9 +1726,40 @@ const stopLights = !MAP.stopLights ? [] : (() => {
 	if (bad.length) process.exit(2);
 	if (process.argv.includes('--kerbs')) process.exit();
 }
+// The elevators of the metro come last, where nothing stands: all that was left to chance has been settled without them.
+const inRing = (p, ring, more = 0) => { const c = mul(ring.reduce((a, q) => add(a, q), [0, 0]), 1 / ring.length); let area = 0; ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]; area += a[0] * b[1] - b[0] * a[1]; }); return dist(c, p) < 60 && ring.every((a, i) => { const b = ring[(i + 1) % ring.length], n = mul(right(norm(sub(b, a))), area > 0 ? 1 : -1); return dot(sub(p, a), n) > -more; }); };
+const elevators = !metro ? [] : metro.lifts({
+	stAt, profile,
+	taken: (house, way) => {
+		const c = mix(house[0], house[2], 0.5);
+		for (const b of buildings) { const v = sub(c, b.p); if (Math.abs(dot(v, right(b.f))) < b.hw + 2 && Math.abs(dot(v, b.f)) < b.hd + 2) return 'a building'; }
+		const spots = [house, way].flatMap((r) => { const out = []; for (let i = 0; i <= 8; i++) for (let j = 0; j <= 12; j++) out.push(mix(mix(r[0], r[1], i / 8), mix(r[3], r[2], i / 8), j / 12)); return out; });
+		for (const q of chunks.values()) for (let i = 0; i < q.boxes.length; i += 7) {
+			const [x, y, z, hx, hy, hz, a] = q.boxes.slice(i, i + 7), f = [-Math.sin(a), -Math.cos(a)];
+			if (dist([x, z], c) < 14 + Math.hypot(hx, hz) && spots.some((p) => { const v = sub(p, [x, z]); return Math.abs(dot(v, f)) < hz + 0.3 && Math.abs(dot(v, right(f))) < hx + 0.3; })) return `a solid box ${(hx * 2).toFixed(1)} by ${(hz * 2).toFixed(1)} by ${(hy * 2).toFixed(1)} m at ${x.toFixed(1)}, ${z.toFixed(1)}`;
+		}
+		for (const s of stood) if (inRing(s[1], house, 0.5) || inRing(s[1], way, 0.5)) return s[0];
+		return '';
+	},
+});
+if (elevators.length) {
+	const n = {};
+	for (const c of chunks.values()) for (const k of Object.keys(c.inst)) {
+		const l = c.inst[k], keep = [], green = /^(tree_|bush|scrub_|grass|flower)/.test(k);
+		for (let i = 0; i < l.length; i += 16) {
+			const p = [l[i + 3], l[i + 11]], q = elevators.find((v) => inRing(p, v.house, k.startsWith('tree_') ? 1.4 : 0.6) || inRing(p, v.path, k.startsWith('tree_') ? 0.8 : 0.5));
+			if (!q) { keep.push(...l.slice(i, i + 16)); continue; }
+			if (!green) throw new Error(`metro: ${k} stands where the elevator of ${q.S.name} goes`);
+			n[k] = (n[k] || 0) + 1;
+			if (c.far.trees) c.far.trees = c.far.trees.filter((t) => t[0] !== p[0] || t[1] !== p[1]);
+		}
+		if (keep.length !== l.length) c.inst[k] = keep;
+	}
+	log(`elevators at ${elevators.length} stations; left out for them: ${JSON.stringify(n)}`);
+}
 {
 	// And no part of anything is in the way of those who drive, ride or walk, on the ground or over a lane: see clearway.mjs.
-	const things = [...piers], models = prefabs(LOOK.prefabs, MAP), sizes = new Map();
+	const things = [...piers, ...elevators.map((q) => block('elevator', q.p, q.f, 1.06, 2.25, q.y - 0.3, q.y + 3.1))], models = prefabs(LOOK.prefabs, MAP), sizes = new Map();
 	for (const { e, a, b } of decks) for (let s = a; s <= b; s += 3) { const q = stAt(e, s); things.push(block('bridge', q.p, e.path.dir(s), Math.min(q.hr, q.hl), 0.1, q.yc - 1.5, q.yc - 1.3)); }
 	/** Something of a signal or a flasher, which may be put a little aside. */
 	const at = (what, p, r, most = 0) => { const t = block(what, [p[0], p[2]], [0, 1], r, r, p[1], p[1] + 5); if (most) Object.assign(t, { most, move: (d) => { p[0] = r2(p[0] + d[0]); p[2] = r2(p[2] + d[1]); } }); things.push(t); };
@@ -1794,6 +1825,7 @@ const stopLights = !MAP.stopLights ? [] : (() => {
 	for (const s of beacons) for (const q of s.poles) things.push(post('flasher pole', [q.p[0], q.p[2]], q.p[1], 0.16));
 	for (const q of stopLights) things.push(post('stop beacon', [q.p[0] - q.f[0] * 0.03, q.p[2] - q.f[1] * 0.03], q.p[1], 0.04, q.high));
 	for (const b of buildings) things.push(slab('building', b.p, 0, b.f, b.hw, b.hd, -100, 500));
+	for (const q of elevators) things.push(slab('elevator', q.p, q.y, q.f, 1.06, 2.25, 0, 3.1));
 	for (const s of everySignal) {
 		things.push(slab('cabinet', [s.cabinet.p[0], s.cabinet.p[2]], s.cabinet.p[1], s.cabinet.f || [0, 1], 0.45, 0.4, 0, 1.75));
 		s.poles.forEach((q, i) => {

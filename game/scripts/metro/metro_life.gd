@@ -65,7 +65,7 @@ func _fill() -> void:
 			var st: Array = s.steps[_rng.randi() % s.steps.size()]
 			var q := _wait(_place(_side()))
 			q.who.global_position = st[1]
-			q.way = [st[0], q.spot]
+			q.way = _round([st[0], q.spot])
 			q.state = "walk"
 	_ride_along()
 
@@ -84,9 +84,39 @@ func _place(side: int) -> Vector3:
 		var along := _rng.randf_range(-42.0, 42.0)
 		var out := _rng.randf_range(3.05, 3.3) if station.kind == "island" else _rng.randf_range(4.95, 6.1)
 		var p := station.place(along, 1.05, side * out)
-		if not station.steps.any(func(q: Array) -> bool: return Geometry3D.get_closest_point_to_segment(p, q[0], q[1]).distance_to(p) < 1.7) and not people.any(func(q: Dictionary) -> bool: return q.spot.distance_to(p) < 0.9):
+		if not station.steps.any(func(q: Array) -> bool: return Geometry3D.get_closest_point_to_segment(p, q[0], q[1]).distance_to(p) < 1.7) and not _by_lift(p) and not people.any(func(q: Dictionary) -> bool: return q.spot.distance_to(p) < 0.9):
 			return p
 	return station.place(30.0 * _side(), 1.05, side * (3.2 if station.kind == "island" else 5.1))
+
+
+## Whether a place is in an elevator of the platform, or in front of its door.
+func _by_lift(p: Vector3) -> bool:
+	return station.lifts.any(func(l: Dictionary) -> bool:
+		var v := p - Vector3(l.p[0], p.y, l.p[2])
+		var out: float = v.x * l.f[0] + v.z * l.f[1]
+		return not l.street and out > -2.9 and out < 1.9 and absf(v.x * l.f[1] - v.z * l.f[0]) < 1.35)
+
+
+## The same places to go, by way of the side of an elevator that stands between two of them.
+func _round(way: Array) -> Array:
+	var out := [way[0]]
+	for i in range(1, way.size()):
+		var a := station.to_local(way[i - 1])
+		var b := station.to_local(way[i])
+		for l: Dictionary in station.lifts:
+			var m := station.to_local(Vector3(l.p[0], 0, l.p[2]) - Vector3(l.f[0], 0, l.f[1]) * MetroLift.DEEP / 2.0)
+			if l.street or absf(a.y - 1.05) > 0.5 or absf(b.y - 1.05) > 0.5 or (a.x - m.x) * (b.x - m.x) >= 0.0:
+				continue
+			var z := lerpf(a.z, b.z, (m.x - a.x) / (b.x - a.x))
+			if absf(z - m.z) < 1.5:
+				# On the island by the side they are bound for; by the wall there is only one.
+				var side := (signf(b.z) if b.z != 0.0 else 1.0) if station.kind == "island" else -signf(m.z)
+				var s := signf(b.x - a.x)
+				for x: float in [m.x - s * 1.6, m.x + s * 1.6]:
+					if (x - a.x) * s > 0.1 and (b.x - x) * s > 0.1:
+						out.append(station.place(x, 1.05, m.z + side * 1.55))
+		out.append(way[i])
+	return out
 
 
 func _wait(p: Vector3) -> Dictionary:
@@ -124,7 +154,7 @@ func _go(q: Dictionary, delta: float) -> bool:
 		else:
 			h.stand(delta)
 			return true
-	elif q.state == "leave" and q.on != null and q.way.size() == 3:
+	elif q.state == "leave" and q.on != null and q.way[0] == q.first:
 		if _gone(q):
 			return false
 		if not _open_door(q):
@@ -198,7 +228,7 @@ func doors(t: MetroTrain) -> void:
 		for st: Array in station.steps:
 			if st[0].distance_to(s[0]) < near[0].distance_to(s[0]):
 				near = st
-		people.append({"who": h, "state": "leave", "way": [s[0], near[0], near[1]], "spot": s[1], "side": here, "on": c, "door": 1 if side > 0 else 0})
+		people.append({"who": h, "state": "leave", "way": [s[0]] + _round([s[0], near[0]]).slice(1) + [near[1]], "spot": s[1], "first": s[0], "side": here, "on": c, "door": 1 if side > 0 else 0})
 
 
 ## A few people in the player's car.
