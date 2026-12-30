@@ -41,6 +41,14 @@ static func upscalers() -> Array:
 	return out
 
 
+## The preset somebody means by its name or its number, or -1.
+static func named(what: String) -> int:
+	for p in PRESETS.size():
+		if what.to_lower() == PRESETS[p].to_lower() or what == str(p):
+			return p
+	return -1
+
+
 ## Sets everything a preset covers.
 static func choose(preset: int) -> void:
 	GameState.quality = preset

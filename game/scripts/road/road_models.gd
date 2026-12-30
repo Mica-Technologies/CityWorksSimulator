@@ -277,7 +277,7 @@ static func _motor(s: Solid, at: Vector3, col := "#c9281c:0.4:0:0.6") -> void:
 static func tool(name: String) -> ArrayMesh:
 	if _c.has(name):
 		return _c[name]
-	var s := Solid.new()
+	var s := FineSolid.new()
 	match name:
 		"striper":
 			# Two wheels behind, one in front; the gun hangs on the right with a pointer out ahead.
@@ -321,16 +321,7 @@ static func tool(name: String) -> ArrayMesh:
 			_wheel(s, Vector3(0.27, 0.05, -0.82), 0.05, 0.008)
 			_bars(s, 0.20, 0.98, 0.78, Vector3(0.15, 0.35, 0.32))
 		"plate":
-			# A plate with its lips turned up, and a motor over it on rubber feet.
-			s.sheet([Vector2(-0.34, 0.10), Vector2(-0.28, 0.025), Vector2(0.20, 0.025), Vector2(0.27, 0.09)], -0.25, 0.25, 0.016, "worn")
-			s.box(Vector3(0, 0.12, -0.06), Vector3(0.10, 0.07, 0.10), "#c9a21a:0.4:0:0.7", 0.02)
-			for e: float in [-1.0, 1.0]:
-				for z: float in [-0.18, 0.14]:
-					s.turned(Vector3(e * 0.17, 0.04, z), Vector3.UP, [Vector2(0.030, 0.0), Vector2(0.024, 0.05), Vector2(0.030, 0.10)], "rubber", 12)
-			s.box(Vector3(0, 0.155, 0.0), Vector3(0.20, 0.012, 0.21), "#c9a21a:0.4:0:0.7", 0.006)
-			_motor(s, Vector3(0, 0.29, -0.02), "#c9a21a:0.4:0:0.6")
-			s.tube([Vector3(-0.21, 0.16, -0.20), Vector3(-0.21, 0.58, -0.18), Vector3(0.21, 0.58, -0.18), Vector3(0.21, 0.16, -0.20)], 0.014, "#c9a21a:0.4:0:0.7", 8)
-			s.tube([Vector3(-0.20, 0.17, 0.16), Vector3(-0.21, 0.55, 0.45), Vector3(-0.21, 0.94, 0.78), Vector3(0.21, 0.94, 0.78), Vector3(0.21, 0.55, 0.45), Vector3(0.20, 0.17, 0.16)], 0.015, "black", 10)
+			RigCloseup.compactor(s, RigBodies.PAINT)
 		"shovel", "shovel_full":
 			s.rod(Vector3(0, 0.0, 0.02), Vector3(0, 0.16, 1.12), 0.016, "#9a7440:0.6:0:0.5", 10)
 			s.tube([Vector3(-0.06, 0.165, 1.13), Vector3(-0.06, 0.18, 1.24), Vector3(0.06, 0.18, 1.24), Vector3(0.06, 0.165, 1.13)], 0.013, "red", 8)
