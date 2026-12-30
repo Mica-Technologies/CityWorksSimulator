@@ -211,6 +211,7 @@ func car_to(at: Vector3, kind := "police") -> Traffic.Car:
 	u.kind = kind
 	u.traffic = _traffic()
 	u.strict = true
+	u.least = 10.0 if kind == "police" else 45.0
 	var c: Traffic.Car = null
 	if u.to_address(at):
 		c = u.engine

@@ -11,6 +11,7 @@ var signals: Signals
 var game: Game
 var kind := "engine"                # the sort of vehicle: EmsRuns sends another
 var strict := false                  # it starts out of sight of every player, or not at all
+var least := 10.0                    # metres of its last street before the door: with more it does not stop in the junction
 var engine: Traffic.Car
 var passed: Array = []              # signals the engine has come by: [site, had the green, its speed]
 var _node: Node3D
@@ -128,7 +129,7 @@ func to_address(door: Vector3) -> bool:
 			if d < near:
 				near = d
 				from = l.cum[i] + l.pts[i].distance_to(p)
-		if from > 10.0:
+		if from > least:
 			ways.append([near, l, from])
 	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	if ways.is_empty():
