@@ -311,7 +311,8 @@ func _halos() -> void:
 	env.glow_enabled = g.g_bloom >= 1 or m > 0.02
 	RenderingServer.global_shader_parameter_set("mist", m)
 	env.glow_intensity = lerpf(0.55, 2.2, m)
-	env.glow_hdr_threshold = lerpf(1.1, 0.7, m)
+	# White paint in full sun is brighter than what glows after dark. By day only what shines by itself, or a glint, is above this.
+	env.glow_hdr_threshold = lerpf(lerpf(2.6, 1.1, 1.0 if under > 0.5 else night()), 0.7, m)
 	# Without fog, what the engine has by itself: a narrow glow. A wide one lies like haze over a white hood in the sun.
 	for i in 7:
 		env.set_glow_level(i, lerpf([0.0, 0.8, 0.4, 0.1, 0.0, 0.0, 0.0][i], [0.0, 0.0, 0.5, 0.9, 1.4, 1.5, 0.8][i], m))

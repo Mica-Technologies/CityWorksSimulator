@@ -107,6 +107,8 @@ static func _pose(d: Variant) -> bool:
 	# Aboard a train: which one, the car, where in it, which way they look, and whether they sit.
 	if d.size() > 10 and not (d[10] is Array and (d[10].is_empty() or d[10].size() == 6 and d[10][0] is String and d[10][0].length() < 40 and num(d[10][1]) and num(d[10][2]) and num(d[10][3]) and num(d[10][4]) and d[10][5] is bool)):
 		return false
+	if d.size() > 11 and not PowerTool.fits(d[11]):
+		return false
 	# A bicycle: where it stands, whether they are on it, and three numbers.
 	if d.size() < 10 or not d[9] is Array or d[9].is_empty():
 		return d.size() < 10 or d[9] is Array

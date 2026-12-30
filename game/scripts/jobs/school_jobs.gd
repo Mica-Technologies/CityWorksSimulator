@@ -263,7 +263,7 @@ static func _see(c: Coach, j: Dictionary, e: SchoolZones.Way) -> void:
 
 
 static func _open(c: Coach, p: SolarPost) -> void:
-	c._add("open", p.state.get("door", false), ["use", "sz:door"], "Open the box on the post.", "It takes the %s. If you're holding a different key, press {next_key} to switch." % Kit.KEYS[SolarBox.KEY].to_lower())
+	c._add("open", p.state.get("door", false), ["use", "sz:door"], "Open the box on the post.", "It takes the %s. If you're holding a different key, press {next_key} to switch." % Kit.key_name(SolarBox.KEY))
 
 
 static func _climb(c: Coach, p: SolarPost) -> void:

@@ -486,7 +486,7 @@ func _winter() -> void:
 	await _views("plow", [[Vector3(-3.4, 1.8, -7.6), Vector3(0, 1.0, -4.6)], [Vector3(2.9, 1.7, 5.9), Vector3(0, 1.2, 2.6)], [Vector3(3.6, 1.7, -2.6), Vector3(0.8, 1.1, 0.4)], [Vector3(-1.9, 3.1, 4.3), Vector3(0, 1.8, 1.2)], [Vector3(-6.4, 2.6, -8.4), Vector3(0, 1.4, -0.8), 45.0]])
 	t.queue_free()
 	var l := PlowModels.loader()
-	var made := [_mesh(l[0]), _mesh(l[1], Vector3(0, 1.45, -0.9)), _mesh(PlowModels.brine_tank(), Vector3(3.6, 0, 0)), _mesh(PlowModels.mound(3), Vector3(-3.2, 0, 0.8), 0.0, 0.0), _mesh(PlowModels.shovel(), Vector3(-2.2, 0.4, -1.4), 0.7)]
+	var made := [_mesh(l[0]), _mesh(l[1], Vector3(0, 1.45, -0.65)), _mesh(PlowModels.brine_tank(), Vector3(3.6, 0, 0)), _mesh(PlowModels.mound(3), Vector3(-3.2, 0, 0.8), 0.0, 0.0), _mesh(PlowModels.shovel(), Vector3(-2.2, 0.4, -1.4), 0.7)]
 	for i in made.size():
 		_count(["loader", "its arm", "brine tank", "mound", "shovel"][i], made[i])
 	await _views("yard", [[Vector3(-3.4, 1.8, -4.6), Vector3(0.2, 1.1, -0.4)], [Vector3(3.0, 1.7, -3.6), Vector3(3.4, 1.1, 0)], [Vector3(-2.9, 1.3, -2.6), Vector3(-2.4, 0.4, -1.0)]])

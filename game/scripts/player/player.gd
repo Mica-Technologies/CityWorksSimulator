@@ -11,6 +11,7 @@ var cam := Camera3D.new()
 var smooth := Smooth.make(self, false)
 var truck: Truck = null             # when driving
 var bike: WorkBike = null           # when riding
+var power: PowerTool = null         # a tool held in both hands, once one was needed
 var perch := {}                     # when in the bucket: {at, site}
 var target: Usable = null
 var target_far: Usable = null
@@ -583,12 +584,17 @@ func _hold(delta: float) -> void:
 			_goes_on = _goes_on and Input.is_action_just_pressed("work")
 		_on_what = target
 		down = _goes_on and not GameState.automated
+	if target and target.info.has("power"):
+		PowerTool.take(self)
 	if target and target.second.is_valid() and down and not _hold_done:
+		if held <= 0.0 and target.info.has("done"):
+			held = float(target.info.done) * target.hold      # broken pavement stays broken
 		held += delta / toil
 		if held >= target.hold:
 			_hold_done = true
 			held = 0.0
 			pushed = true
+			target.info.erase("done")
 			target.second.call()
 	elif not down:
 		held = 0.0
