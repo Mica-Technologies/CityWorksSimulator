@@ -1416,7 +1416,16 @@ func _obey(st: Dictionary) -> void:
 			game.jobs.active.site.sensors[i].shift = Vector2.ZERO
 			ok(Sensors.save_zones(game.jobs.active.site, i), "the zones are on the lanes")
 			GameState.deed.emit("zones_set", game.jobs.active.site, i)
-		"wait": await fast(2)
+		"wait":
+			if game.coach.step.get("id", "") == "lit" and not between.is_valid():
+				# Only the signals run on in here, not the cars, so nobody would come up on the side street for its green. Where a test
+				# looks on it may be about just that.
+				var ctl: Variant = game.jobs.active.site.ctl
+				for a: Dictionary in game.jobs.active.site.approaches:
+					for q: int in [int(a.phase), int(a.leftPhase)]:
+						if q > 0 and not ctl._is_green(q):
+							ctl.place_call(q)
+			await fast(2)
 		"drive":
 			var j := game.jobs.active
 			var v: SiteView = game.signals.views[j.site.id]

@@ -221,9 +221,16 @@ func obey(st: Dictionary) -> void:
 		await once(id)
 		return
 	if id.begins_with("set_"):
-		await stand_by(at - Vector3(0, 0.3, 0), at + c.ahead_() * 1.6)
-		c.hands._unhandled_input(_use())
-		await t.frames(1)
+		# Whoever walks by may be in front of the mark just then: wait a moment, or step to the side.
+		var left := c.zone.missing().size()
+		for a: float in [0.0, 0.0, 0.5, -0.5, 1.0, -1.0]:
+			await stand_by(at - Vector3(0, 0.3, 0), at + (c.ahead_() * 1.6).rotated(Vector3.UP, a))
+			c.hands._unhandled_input(_use())
+			await t.frames(1)
+			if c.zone.missing().size() < left:
+				break
+			print("    %s: in the way: %s" % [id, Usable.say(p.target.label) if p.target else "nothing to point at"])
+			await wait(1.0)
 		if c.zone.missing().is_empty():
 			var a := c.at_(-15.0, 0.4) + Vector3(0, 3.2, 0)
 			await view("ro_%s_zone" % kind, a, c.at_(2.0, 1.5), 62.0)
