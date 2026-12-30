@@ -487,7 +487,7 @@ static func _box_words(s: FineSolid, type: String) -> void:
 	for x: float in [-0.120, 0.120]:
 		for z: float in [-0.166, 0.146]:
 			s.bolt(Vector3(x, 0.0, z), Vector3.UP, 0.0022)
-	for q: Array in [["PUMP", -0.095, -0.13], ["IDLE", -0.045, -0.13], ["PACK", 0.005, -0.13], ["OPEN", 0.055, -0.13], ["GATE KEY", -0.095, -0.07], ["BEACON", -0.045, -0.07]]:
+	for q: Array in [["PUMP", -0.095, -0.13], ["IDLE", -0.045, -0.13], ["PACK", 0.005, -0.13], ["REVERSE", 0.055, -0.13], ["GATE KEY", -0.095, -0.07], ["BEACON", -0.045, -0.07]]:
 		say(s, Vector3(q[1], 0.0006, float(q[2]) + 0.0245), READ, WHITE, q[0], 0.0062, 0.044)
 	say(s, Vector3(0.095, 0.0006, -0.056), READ, "#d8402c:0.5", "STOP", 0.0085)
 	var l := [["GATE", -0.085], ["BLADE", -0.03]]
@@ -520,7 +520,7 @@ static func panel(s: FineSolid, at: Vector3, levers: bool) -> void:
 		for z: float in [-0.156, 0.156]:
 			s.bolt(at + Vector3(0.0395, y, z), out, 0.0045)
 	var rows := [["STOP", -0.082, -0.095, "#e0452f:0.5"], ["PUMP", -0.171, 0.10, PAPER], ["BUZZER", -0.171, 0.02, PAPER]]
-	rows.append_array([["UPPER PLATE", 0.034, 0.10, PAPER], ["LOWER PLATE", 0.034, 0.02, PAPER]] if levers else [["PACK", -0.051, 0.10, PAPER], ["OPEN", -0.051, 0.02, PAPER]])
+	rows.append_array([["UPPER PLATE", 0.034, 0.10, PAPER], ["LOWER PLATE", 0.034, 0.02, PAPER]] if levers else [["PACK", -0.051, 0.10, PAPER], ["REVERSE", -0.051, 0.02, PAPER]])
 	for q: Array in rows:
 		say(s, face + Vector3(0.0014, q[1], q[2]), FACE_X, q[3], q[0], 0.0125 if q[0] != "STOP" else 0.016, 0.072)
 	# A guard round the stop button, so that a bag does not press it.
