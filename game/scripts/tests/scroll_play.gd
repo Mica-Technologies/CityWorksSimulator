@@ -83,7 +83,10 @@ func _trade(id: String) -> void:
 	w.show_("title")
 	game.started = false
 	GameState.trade = id
-	await game.begin("new" if id == "signal" else "practice")
+	if id == RoamCrew.ID:
+		await game.free_roam()
+	else:
+		await game.begin("new" if id == "signal" else "practice")
 	w.close()
 	var work: Node = game.work
 	if work.active.is_empty():
