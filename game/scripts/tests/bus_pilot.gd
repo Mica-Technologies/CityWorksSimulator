@@ -59,6 +59,33 @@ func place(s: float) -> Array:
 	return [q[0] + d.cross(Vector3.UP) * over, d]
 
 
+## How fast it may be at one place on the line, for the bends ahead of it.
+func _for_bends(from: float) -> float:
+	var v := most
+	for k in 9:
+		var s := from + k * 4.0
+		var a: Vector3 = place(s)[1]
+		var b: Vector3 = place(s + 5.0)[1]
+		var bend := absf(a.signed_angle_to(b, Vector3.UP)) / 5.0
+		if bend > 0.004:
+			# A corner is taken at a walk, or the wheel cannot keep up.
+			v = minf(v, sqrt(minf(1.3 / bend if bend < 0.06 else 4.4, 400.0) + 2.0 * 0.9 * maxf(0.0, k * 4.0 - 3.0)))
+	return v
+
+
+const EASES := 2.2                   # m/s2 that it slows down with before a bend
+
+## In how many seconds it is so many metres further on if nothing holds it up: as fast as now, but slower into a bend.
+func secs_to(metres: float) -> float:
+	var secs := 0.0
+	var v := bus.speed
+	for k in ceili(maxf(0.0, metres)):
+		var dt := minf(1.0, metres - k) / maxf(1.0, v)
+		secs += dt
+		v = maxf(minf(v, _for_bends(at + k)), v - EASES * dt)
+	return secs
+
+
 ## [pedal, wheel] for now.
 func steer() -> Array:
 	var front: Vector3 = bus.global_transform * Vector3(0, 0, float(bus.rig.q.front))
@@ -96,15 +123,7 @@ func steer() -> Array:
 	var full := lerpf(0.78, 0.06, clampf(absf(bus.speed) / 18.0, 0.0, 1.0))
 	var turn := clampf(want / full, -1.0, 1.0)
 	# Slow enough for the bends ahead, and to stop where it should.
-	var v := most
-	for k in 9:
-		var s := at + k * 4.0
-		var a: Vector3 = place(s)[1]
-		var b: Vector3 = place(s + 5.0)[1]
-		var bend := absf(a.signed_angle_to(b, Vector3.UP)) / 5.0
-		if bend > 0.004:
-			# A corner is taken at a walk, or the wheel cannot keep up.
-			v = minf(v, sqrt(minf(1.3 / bend if bend < 0.06 else 4.4, 400.0) + 2.0 * 0.9 * maxf(0.0, k * 4.0 - 3.0)))
+	var v := _for_bends(at)
 	# Coming out of a corner wide of its line it goes no faster than it can get back on.
 	if off > 0.35 and absf((-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP)) > 0.07:
 		v = minf(v, 3.2)
