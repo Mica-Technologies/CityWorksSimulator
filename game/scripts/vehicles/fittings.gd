@@ -242,3 +242,27 @@ static func work_lamp(s: FineSolid, at: Vector3, way: Vector3, half := Vector2(0
 	s.level = l
 	s.box(Vector3(0, -half.y - 0.012, 0.018), Vector3(half.x * 0.35, 0.014, 0.004), CAST, 0.002)
 	s.at = was
+
+
+## A looking glass that faces +Z of `on`, `half` its size. It bends a little, or much for the small wide one, so that it
+## shows the sky, the road and the side of the truck at once: see the end of dpw.gdshaderinc. `flank` is how far from the
+## middle of the truck its side is, for a mirror out on its arm; without it there are no lanes in the picture either.
+## `up` is how far its picture is tipped, so that the horizon is in it for eyes above it.
+static func mirror(s: Solid, on: Transform3D, half: Vector2, bend := 0.12, flank := 0.0, up := 0.0) -> void:
+	var was := s.at
+	s.at = s.at * on
+	s.use("mirror")
+	s._u.y = flank
+	const N := 4
+	var most := maxf(half.x, half.y)
+	for i in N:
+		for j in N:
+			var p := []
+			var q := []
+			for c: Vector2 in [Vector2(i, j), Vector2(i + 1, j), Vector2(i + 1, j + 1), Vector2(i, j + 1)]:
+				var at := (c / N * 2.0 - Vector2.ONE) * half
+				p.append(Vector3(at.x, at.y, 0.0))
+				q.append(Vector3(at.x / most * bend, at.y / most * bend + up, 1.0).normalized())
+			s.quad4(p, q)
+	s._last = ""
+	s.at = was

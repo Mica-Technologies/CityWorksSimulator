@@ -99,9 +99,9 @@ static func _mirrors(s: Solid, w: float, z: float, y: float, lean: float) -> voi
 		var x := k * (w + 0.26)
 		s.tube([Vector3(k * (w - 0.065), y + 0.36, z - 0.13 + lean * 0.85), Vector3(x, y + 0.40, z), Vector3(x, y - 0.42, z), Vector3(k * (w - 0.03), y - 0.38, z - 0.11)], 0.014, "trim", 8)
 		s.box(Vector3(x, y + 0.08, z), Vector3(0.105, 0.215, 0.045), "trim", 0.035)
-		s.box(Vector3(x, y + 0.08, z + 0.046), Vector3(0.088, 0.195, 0.003), "mirror", 0.002)
+		Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(x, y + 0.08, z + 0.0465)), Vector2(0.088, 0.190), 0.12, w)
 		s.box(Vector3(x, y - 0.25, z), Vector3(0.10, 0.085, 0.045), "trim", 0.035)
-		s.box(Vector3(x, y - 0.25, z + 0.046), Vector3(0.083, 0.068, 0.003), "mirror", 0.002)
+		Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(x, y - 0.25, z + 0.0465)), Vector2(0.080, 0.066), 0.35, w)
 
 
 static func _seat(s: Solid, x: float, y: float, z: float, lean := 0.14) -> void:
@@ -175,10 +175,10 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 	s.box(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(0, roof - 0.105, f + lean)), Vector3(w - 0.06, 0.05, 0.04), paint, 0.02)
 	if not low:
 		s.tube([Vector3(0, belt - 0.12, f), Vector3(0, roof - 0.12, f + lean)], 0.022, "trim", 8)
-	for k: float in [-0.52, 0.34]:
-		var foot := Vector3(k, belt - 0.13, f - 0.02)
-		s.tube([foot, foot + Vector3(0.36, 0.22, 0.02)], 0.007, "trim", 6)
-		s.tube([foot + Vector3(0.18, 0.02, 0.0), foot + Vector3(0.56, 0.38, 0.045)], 0.008, "trim", 6)
+	for k: float in [-0.80, 0.04]:
+		var foot := Vector3(k * (w - 0.06), belt - 0.09, f - 0.012)
+		s.tube([foot, foot + Vector3(w * 0.48, 0.025, 0.002)], 0.007, "trim", 6)
+		s.tube([foot + Vector3(w * 0.18, 0.018, 0.006), foot + Vector3(w * 0.84, 0.050, 0.010)], 0.008, "black", 6)
 	if low:
 		# The front: one tall panel with a grille, lamps in a steel bumper.
 		s.box(Vector3(0, 1.17, f + 0.03), Vector3(w - 0.02, 0.50, 0.045), paint, 0.035, 2)
@@ -313,15 +313,23 @@ static func places(p: Dictionary) -> Dictionary:
 	return {"eye": Vector3(sx, (2.30 if low else 2.13), f + 1.05), "rim": Vector3(sx, belt - 0.075, f + 0.61), "box": Vector3(sx - side * 0.42, belt - 0.14, f + 0.66), "screen": Vector3(sx - side * 0.40, belt + 0.10, f + 0.36), "side": side, "front": f, "belt": belt, "w": 1.16 if low else 1.02, "dash": Vector3(sx, belt - 0.077, f + 0.4565)}
 
 
+## A rim that is fatter where the thumbs lie, three flat spokes, and a padded hub with a ring round the horn button.
 static func steering() -> ArrayMesh:
 	var s := Solid.new()
 	var ring := []
-	for k in 25:
-		ring.append(Vector3(cos(TAU * k / 24.0) * 0.225, sin(TAU * k / 24.0) * 0.225, 0))
-	s.tube(ring, 0.016, "trim", 8, false)
-	s.box(Vector3.ZERO, Vector3(0.075, 0.06, 0.025), "trim", 0.02)
+	var fat := []
+	for k in 33:
+		var a := TAU * k / 32.0
+		ring.append(Vector3(cos(a) * 0.225, sin(a) * 0.225, 0))
+		fat.append(0.0185 if absf(sin(a) - 0.42) < 0.22 else 0.016)
+	s.tube(ring, fat, "trim", 8, false)
+	s.box(Vector3(0, -0.004, 0.0), Vector3(0.078, 0.062, 0.024), "trim", 0.022, 3)
+	s.turned(Vector3(0, 0.0, 0.022), Vector3.BACK, [Vector2(0.041, 0.0), Vector2(0.040, 0.004), Vector2(0.036, 0.005), Vector2(0.034, 0.003), Vector2(0.0, 0.0065)], "black", 18)
 	for a: float in [0.35, PI - 0.35, -PI / 2.0]:
-		s.tube([Vector3.ZERO, Vector3(cos(a) * 0.22, sin(a) * 0.22, 0)], 0.013, "trim", 6)
+		var out := Vector3(cos(a), sin(a), 0)
+		s.box(Transform3D(Basis(out, Vector3.BACK.cross(out), Vector3.BACK), out * 0.142 - Vector3(0, 0, 0.004)), Vector3(0.078, 0.017, 0.007), "trim", 0.006)
+		s.box(Transform3D(Basis(out, Vector3.BACK.cross(out), Vector3.BACK), out * 0.142 + Vector3(0, 0, 0.0035)), Vector3(0.050, 0.008, 0.001), "worn", 0.0)
+	s.turned(Vector3(0, 0, -0.020), Vector3.FORWARD, [Vector2(0.040, 0.0), Vector2(0.030, 0.05), Vector2(0.028, 0.06)], "black", 14)
 	return s.mesh()
 
 

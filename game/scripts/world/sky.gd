@@ -187,6 +187,7 @@ func _process(delta: float) -> void:
 	wetness = move_toward(wetness, goal, delta * (0.05 if goal > wetness else 0.012))
 	RenderingServer.global_shader_parameter_set("wet", wetness)
 	Truck.wet = wetness
+	Truck.falling = 1.0 if weather == STORM else (0.6 if weather >= RAIN else (0.3 if snowing > 0.0 or drizzling() else 0.0))
 	# It rolls in and lifts over a few minutes.
 	_mist = move_toward(_mist, fog_now(), delta * 0.008)
 	if absf(hour - _shown.x) > 0.02 or _shown.y != _kind() or absf(snowing - _snow_shown) > 0.05 or absf(_mist - _mist_shown) > 0.01:
