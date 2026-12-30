@@ -1220,6 +1220,12 @@ func _think(c: Car) -> void:
 			lead_v = 0.0
 	if not passes.is_empty():
 		var g := _let_by(c)
+		if g < 900.0 and street:
+			# Nor on a crosswalk, to wait for those who come round something: then before it.
+			for q: Array in l.walks:
+				var to: float = q[0] - c.s
+				if to > -0.3 and g > to and c.s + g - c.length < q[2] and c.v * c.v < 6.0 * maxf(to, 0.05):
+					g = maxf(to, 0.0)
 		if g + GAP - 0.4 < gap:
 			gap = maxf(g, 0.0) + GAP - 0.4
 			lead_v = 0.0
