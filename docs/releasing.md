@@ -63,7 +63,7 @@ Afterwards:
 | Job | | About |
 |---|---|---|
 | Map | builds the map, and keeps it in the cache until something it is made of changes | 1 min, or less from the cache |
-| Tests 1 to 8 | each runs an eighth of the tests | 6 to 10 min |
+| Tests 1 to 12 | each runs a twelfth of the tests | 14 to 18 min |
 | Tests on mesaquieta 1 and 2 | two jobs of every trade on the second map, the lessons and the menus | not measured |
 | Export and start the Linux game | | 1 min |
 | Build & Test | passes when all the others did. Its page has a table of every test, with the lines that say what went wrong. This is the check to require once pull requests are required | under 1 min |
