@@ -16,6 +16,7 @@ const OWN := {
 	"RoadStrip": [["pts", "cum", "length", "lines", "wide", "colour", "dash", "gap", "phase", "wants"], ["thick", "_strokes"], ["wet"], "_stale"],
 	"Lay": [["_pts", "_cum", "_s0"], ["milled", "dust", "tack", "laid", "dens", "torn"], ["heat", "cured", "air"], "_dirty"],
 	"Gush": [["up"], ["power", "brown"], [], ""],
+	"BreakUp": [["half", "round_", "stuff"], ["from", "broken"], [], ""],
 	"Human": [["seed_", "role"], ["umbrella"], [], ""],
 }
 const LABEL := ["text", "font_size", "pixel_size", "modulate", "outline_size", "outline_modulate", "billboard", "shaded", "double_sided", "alpha_cut", "no_depth_test", "horizontal_alignment", "vertical_alignment", "width", "autowrap_mode", "line_spacing", "visibility_range_end"]
