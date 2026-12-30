@@ -5,7 +5,7 @@ extends Node
 ## off, and the street is as it was. Nobody comes to a place where the player has a job.
 ## With a window, `--pics=<folder>` takes a picture of each.
 
-const PARTS := ["signal", "before", "flash", "job", "run", "boxed", "crash", "wires", "words", "ladder"]
+const PARTS := ["signal", "before", "flash", "job", "run", "boxed", "crash", "wires", "words", "desk", "ladder"]
 const LIMIT := 900.0                 # seconds of real time
 
 var only: Array = PARTS
@@ -435,6 +435,25 @@ func _words() -> void:
 	print("      ", aired)
 	ok(aired.any(func(l: String) -> bool: return "Unit 12" in l) and aired.any(func(l: String) -> bool: return "Engine 2" in l) and aired.any(func(l: String) -> bool: return "Unit 14" in l), "with the units that are seen there")
 	ok(w.scenes.is_empty(), "and nobody is sent from here for it")
+
+
+## A dispatcher has sent somebody to a dark signal, and has said so.
+func _desk() -> void:
+	var s: SignalSite = _near()[0]
+	ok(not w.officer_for(s.at), "nobody goes where the signal runs")
+	var was := PoliceTrade.darken(s)
+	await wait(1.0)
+	ok(not w.officer_for(s.at + Vector3(3000, 0, 0)), "nor by car to where nobody would see it")
+	ok(w.officer_for(s.at) and w.scenes.size() == 1, "whom a dispatcher sends comes by car")
+	var r := w.scenes[0]
+	ok(await until(func() -> bool: return r.has("posted"), 200.0) and g.police.details.list.has(s.id), "and directs traffic")
+	ok(not aired.any(func(l: String) -> bool: return "signal is dark" in l), "with nothing said a second time")
+	# The call is closed at the desk.
+	g.police.details.recall_from(s.at)
+	ok(await until(func() -> bool: return w.scenes.is_empty(), 90.0) and not w.last.at_once, "and leaves when the call is closed")
+	PoliceTrade.lighten(s, was)
+	await wait(1.0)
+	await _clear("desk", s.at)
 
 
 func _cost() -> void:
