@@ -365,7 +365,7 @@ const COMMON = {
 	},
 	bench: (k) => { for (const x of [-0.7, 0.7]) k.b(x - 0.03, 0, -0.25, x + 0.03, 0.42, 0.25, BLACK, 0.5); for (const z of [-0.2, -0.06, 0.08]) k.b(-0.9, 0.42, z - 0.05, 0.9, 0.46, z + 0.05, SLAT, 0.8, ''); for (const y of [0.6, 0.76]) k.b(-0.9, y, 0.2, 0.9, y + 0.11, 0.24, SLAT, 0.8, ''); },
 	bin: (k) => k.tube([[0, 0, 0], [0, 0.9, 0], [0, 0.92, 0], [0, 1.02, 0]], [0.25, 0.29, 0.31, 0.16], [0.04, 0.09, 0.07], 0.5, 12),
-	/** The wood strain pole's cousin: a bus stop with its shelter. */
+	/** A bus stop with its shelter, as large as it is. What it looks like in the game is in stop_shape.gd, and so are bench and bin. */
 	shelter: (k) => {
 		for (const x of [-1.8, 1.8]) for (const z of [-0.6, 0.6]) k.b(x - 0.04, 0, z - 0.04, x + 0.04, 2.45, z + 0.04, BLACK, 0.5);
 		k.b(-2, 2.45, -0.85, 2, 2.55, 0.75, [0.08, 0.08, 0.085], 0.4, '');

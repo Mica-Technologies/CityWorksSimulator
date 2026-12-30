@@ -142,6 +142,8 @@ func _item(what: String) -> MeshInstance3D:
 			mi.mesh = hole
 		"dig":
 			mi.mesh = DigCloseup.patch() if a[1] == "patch" else DigCloseup.heap(Vector3(0.78, 0.80, 1.22))
+		"street" when a[1] in StopShape.KINDS:
+			mi.mesh = StopShape.of(a[1], false, Maps.find(GameState.args.get("map", "merrimack")))
 		"street" when a[1] in StreetShape.KINDS:
 			mi.mesh = StreetShape.of(a[1])
 		"street":
