@@ -1054,8 +1054,9 @@ func _masts(s: SignalSite, c: Cabinet) -> void:
 			_add("again", false, ["cones", "truck:cones"], "Pick the cones up and set them out again closer to the corner.", "The crane comes when there's room for it inside the cones.")
 	_add("down", st > MastWork.LOOSE, ["hold", at], "Have the crane take the arm down.", "Stay out from under it. Nobody walks below a load.")
 	_add("pole", st > MastWork.NO_ARM, ["hold", at], "Have the crane take the pole down.")
+	_add("footing", st > MastWork.CUT, ["hold", at], "Break out the old foundation with the jackhammer.", "What stays in the ground there would heave up in a hard winter, and someone would trip over it. If you let go, it goes on where you stopped.")
 	_add("stand", st > MastWork.BARE, ["hold", at], "Have the crane set the new pole.", "It comes down over the four bolts, and the nuts underneath level it.")
-	_add("nuts", st > MastWork.STOOD, ["hold", at], "Tighten the nuts, corner to corner.", "Going around in a circle would pull the pole to one side.")
+	_add("nuts", st > MastWork.STOOD, ["hold", at], "Tighten the nuts with the impact wrench, corner to corner.", "Going around in a circle would pull the pole to one side.")
 	_add("arm", st > MastWork.TIGHT, ["hold", at], "Have the crane hang the new arm.", "Its heads, the street name sign and whatever watches the traffic were put on while it lay on the ground.")
 	if st == MastWork.HUNG and MastWork.live(s, pi):
 		_read("live", "cab:terms", "Somebody has connected the wires again.", "Lift them before you touch the other end.")

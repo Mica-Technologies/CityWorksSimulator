@@ -145,6 +145,7 @@ func _own(st: Array) -> Node3D:
 		"RoadSlot": n = RoadSlot.new()
 		"RoadStrip": n = RoadStrip.new()
 		"Gush": n = Gush.new()
+		"BreakUp": n = BreakUp.new()
 		"Lay":
 			n = Lay.new()
 			(n as Lay).setup(made._pts, made._cum, made._s0, world)

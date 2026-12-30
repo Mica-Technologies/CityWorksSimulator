@@ -1967,9 +1967,9 @@ const GUIDE := [
 - Good battery and it cranks? Look at the gas gauge.
 - Good battery, gas in the tank, and just a clunk? That's the starter. It comes with you on the bed.
 Jump pack: red clamp first, then black. Start it, take the clamps off, close the hood."""],
-	["Flat tire", """1. Crack the nuts loose while the tire is still on the road.
+	["Flat tire", """1. Crack the nuts loose with the impact wrench while the tire is still on the road.
 2. Jack it up, take the wheel off, put the spare on.
-3. Let it down, then tighten the nuts."""],
+3. Let it down, then tighten the nuts with the same wrench, across and not round."""],
 	["Keys locked in the car", """Ask the driver whose car it is first. Then take the lockout kit: wedge the top of the door open a little, reach in with the rod and pull the lock."""],
 	["Stuck in the mud", """Keep the truck on solid ground and hook the car from there. Pull slowly and keep the rope tight: mud lets go all at once."""],
 	["Against a signal pole", """Call the signal shop before you touch anything. The pole is cracked and its wires may be live. Stay away from it until they say the power is off, then load the car like any other."""],
