@@ -16,11 +16,13 @@ static func rest(v: SiteView) -> void:
 	for pi: int in MastWork.masts(s):
 		if not pi in MastWork.up(s):
 			_spot(v, pi)
-		if MastWork.at(s, pi) >= MastWork.STOOD or pi in MastWork.up(s):
+		if MastWork.at(s, pi) >= MastWork.BARE or pi in MastWork.up(s):
 			# Where the old one was cut off and filled up.
 			var kit := {}
 			Hardware.tube(kit, "concrete", [Vector3(0, -0.3, 0), Vector3(0, 0.012, 0)], [0.55, 0.55], 20)
 			_put(v, kit, MastWork.was(s.d.poles[pi]), Basis.IDENTITY)
+		elif MastWork.at(s, pi) == MastWork.CUT:
+			_footing(v, pi)
 		if MastWork.at(s, pi) >= MastWork.SIGNED and MastWork.at(s, pi) < MastWork.WIRED:
 			_stop_sign(v, pi)
 
@@ -119,6 +121,39 @@ static func _hole(kit: Dictionary, turned: bool) -> void:
 	for z: float in [-0.23, 0.23]:
 		Hardware.box(kit, "wood", Transform3D(b, b * Vector3(0, 0.155, z)), Vector3(0.36, 0.012, 0.05))
 	_bolts(kit, turn, false)
+
+
+## The old foundation with its bolts burned off. It is broken out with a jackhammer.
+static func _footing(v: SiteView, pi: int) -> void:
+	var s := v.site
+	var kit := {}
+	Hardware.tube(kit, "concrete", [Vector3(0, -0.3, 0), Vector3(0, 0.02, 0)], [0.55, 0.55], 24)
+	for q: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		Hardware.tube(kit, "w_brown", [Vector3(q.x * 0.2, 0, q.y * 0.2), Vector3(q.x * 0.2, 0.034, q.y * 0.2)], [0.018, 0.018], 6)
+	var n := _put(v, kit, MastWork.was(s.d.poles[pi]), Basis.IDENTITY)
+	var b := BreakUp.make(Vector2(0.55, 0.55), "concrete", true)
+	var key := [s.id, pi]
+	b.broken = float(MastWork.chipped.get(key, 0.0))
+	b.position.y = 0.022
+	n.add_child(b)
+	var u := Usable.make(n, Vector3(0, 0.12, 0), Vector3(1.1, 0.35, 1.1), "Foundation of the old pole")
+	u.reach = 3.2
+	u.hold = 9.0
+	u.second_hint = SAY[MastWork.CUT]
+	u.info.done = b.broken
+	u.second = func() -> void:
+		if MastWork.at(s, pi) == MastWork.CUT:
+			MastWork.chipped.erase(key)
+			_did(s, pi, MastWork.CUT)
+	PowerTool.give(u, "jackhammer", {"body": b, "when": func() -> bool: return MastWork.at(s, pi) == MastWork.CUT, "keep": func(k: float) -> void: MastWork.chipped[key] = k})
+	v.uses["mast:%d" % pi] = u
+
+
+static func _did(s: SignalSite, pi: int, st: int) -> void:
+	MastWork.step(s, pi)
+	GameState.deed.emit("mast", s, [pi, st])
+	GameState.toast.emit(DONE[st], "good")
+	GameState.remake.emit(s)
 
 
 static func _concrete(kit: Dictionary, caps: bool) -> void:
@@ -239,9 +274,11 @@ static func _dig(v: SiteView, u: Usable, pi: int) -> void:
 
 const SAY := {
 	MastWork.OLD: "Have STOP signs put out for this approach", MastWork.SIGNED: "Take the wires of the arm apart", MastWork.LOOSE: "Have the crane take the arm down", MastWork.NO_ARM: "Have the crane take the pole down",
+	MastWork.CUT: "Break out the old foundation",
 	MastWork.BARE: "Have the crane set the new pole", MastWork.STOOD: "Tighten the nuts, corner to corner", MastWork.TIGHT: "Have the crane hang the new arm", MastWork.HUNG: "Join the wires of the new arm"}
 const DONE := {
-	MastWork.OLD: "STOP signs stand where drivers will look for the signal.", MastWork.SIGNED: "Every wire of this arm is off and has a cap.", MastWork.LOOSE: "The old arm is on the bed of the truck.", MastWork.NO_ARM: "The old pole is down. The crew cuts off what's left and fills it up.",
+	MastWork.OLD: "STOP signs stand where drivers will look for the signal.", MastWork.SIGNED: "Every wire of this arm is off and has a cap.", MastWork.LOOSE: "The old arm is on the bed of the truck.", MastWork.NO_ARM: "The old pole is down, and its bolts are cut off. Its foundation still has to go.",
+	MastWork.CUT: "The old foundation is broken out down past the sidewalk. The crew fills the hole.",
 	MastWork.BARE: "It stands on its bolts. The crew levels it with the nuts underneath.", MastWork.STOOD: "All of them are tight, and the pole is plumb.", MastWork.TIGHT: "The arm is up, with its new heads, the street name sign and the wires. Now join them at the foot of the pole.", MastWork.HUNG: "Every wire is joined to its own color. Now aim the new heads."}
 
 
@@ -249,10 +286,18 @@ const DONE := {
 static func corner(v: SiteView, parent: Node3D, at: Vector3, pi: int) -> void:
 	var s := v.site
 	var st := MastWork.at(s, pi)
-	var u := Usable.make(parent, at, Vector3(0.95, 0.9, 0.95), {MastWork.BARE: "New foundation, its concrete is hard", MastWork.STOOD: "New pole, its nuts are loose", MastWork.TIGHT: "New pole", MastWork.HUNG: "New mast arm, not wired yet", MastWork.WIRED: "New mast arm"}.get(st, "Old mast arm for %s" % MastWork.corner(s, pi)))
+	var nuts := st == MastWork.STOOD
+	if nuts:
+		at.y = 0.55
+	var u := Usable.make(parent, at, Vector3(0.95, 1.1 if nuts else 0.9, 0.95), {MastWork.BARE: "New foundation, its concrete is hard", MastWork.STOOD: "New pole, its nuts are loose", MastWork.TIGHT: "New pole", MastWork.HUNG: "New mast arm, not wired yet", MastWork.WIRED: "New mast arm"}.get(st, "Old mast arm for %s" % MastWork.corner(s, pi)))
 	v.uses["mast:%d" % pi] = u
 	u.reach = 3.2
-	u.hold = 5.0 if st in [MastWork.STOOD, MastWork.SIGNED, MastWork.HUNG] else 2.0
+	u.hold = 6.0 if nuts else 5.0 if st in [MastWork.SIGNED, MastWork.HUNG] else 2.0
+	if nuts:
+		# Across the plate each time, so the pole stays plumb.
+		var b := Basis.looking_at(MastWork.dir(s.d.poles[pi]), Vector3.UP)
+		var l := [Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1)].map(func(q: Vector2) -> Vector3: return b * Vector3(q.x * 0.23, 0, q.y * 0.23) + Vector3(0, 0.17 - at.y, 0))
+		PowerTool.give(u, "impact", {"nuts": l, "way": Vector3.UP, "when": func() -> bool: return MastWork.at(s, pi) == st})
 	if not SAY.has(st):
 		return
 	var lifts := st in [MastWork.LOOSE, MastWork.NO_ARM, MastWork.BARE, MastWork.TIGHT]
@@ -270,18 +315,16 @@ static func corner(v: SiteView, parent: Node3D, at: Vector3, pi: int) -> void:
 				v._noise("zap", u.global_position)
 			else:
 				v._noise("unplug", u.global_position)
-		elif st == MastWork.STOOD:
-			v._noise("wrench", u.global_position)
 		var then := func() -> void:
 			if MastWork.at(s, pi) != st:
 				return
 			if st == MastWork.SIGNED:
 				MastWork.unplug(s, pi)
+				GameState.deed.emit("mast", s, [pi, st])
+				GameState.toast.emit(DONE[st], "good")
+				GameState.remake.emit(s)
 			else:
-				MastWork.step(s, pi)
-			GameState.deed.emit("mast", s, [pi, st])
-			GameState.toast.emit(DONE[st], "good")
-			GameState.remake.emit(s)
+				_did(s, pi, st)
 		if lifts and not GameState.automated:
 			_lift(v, pi, st, then)
 		else:
@@ -394,7 +437,7 @@ static func _crane(v: SiteView) -> void:
 		return
 	_covers(v, pi)
 	var st := MastWork.at(s, pi)
-	for q: Array in [["bed_pole", false, true, st < MastWork.STOOD], ["bed_arm", true, true, st < MastWork.HUNG], ["old_pole", false, false, st >= MastWork.BARE], ["old_arm", true, false, st >= MastWork.NO_ARM]]:
+	for q: Array in [["bed_pole", false, true, st < MastWork.STOOD], ["bed_arm", true, true, st < MastWork.HUNG], ["old_pole", false, false, st >= MastWork.CUT], ["old_arm", true, false, st >= MastWork.NO_ARM]]:
 		if q[3]:
 			var n := _load(s, pi, q[1], q[2])
 			n.name = q[0]
