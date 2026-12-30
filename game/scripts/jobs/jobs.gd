@@ -1118,7 +1118,12 @@ func _process(delta: float) -> void:
 		# Somebody may be at that signal already: it is drawn again, with its places to measure at.
 		if survey >= 0:
 			GameState.remake.emit(active.site)
-	Renewal.writing = active.site.id if active.kind == "housings" and active.info.first else -1
+	var list: int = active.site.id if active.kind == "housings" and active.info.first else -1
+	if list != Renewal.writing:
+		Renewal.writing = list
+		# The same for a list of its heads.
+		if list >= 0:
+			GameState.remake.emit(active.site)
 	if not active.site is SignalSite:
 		_ok_t = Roadside.of(active.site).watch(active, _ok_t, delta)
 		return
