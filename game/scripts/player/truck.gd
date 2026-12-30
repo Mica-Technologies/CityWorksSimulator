@@ -19,6 +19,10 @@ var driver: Player = null:
 			cab = CabKit.fit(self)
 		if cab:
 			cab.seat(v != null)
+		if v and wipers == null:
+			wipers = Wipers.fit(self)
+		if wipers:
+			wipers.seat(v != null)
 		if dials:
 			dials.set_process(v != null)
 		if siren_on:
@@ -26,9 +30,11 @@ var driver: Player = null:
 var siren_on: AudioStreamPlayer3D = null      # its siren, when it has one: quieter from the driver's seat
 var dials: DashDials = null          # its speedometer and fuel gauge
 var cab: CabKit = null               # its inside, while somebody sits there
+var wipers: Wipers = null            # which go in the rain, while somebody drives
 var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
 static var wet := 0.0                 # the street, from 0 to 1: see SkyDome
+static var falling := 0.0              # what falls on the windshield, from 0 to 1
 var foot := Footing.new()           # what the ground under it does to it
 var skid := Slide.new()             # what it does when the back wheels let go
 var tread := 1.0                     # of its tyres: less on snow and ice, see Winter

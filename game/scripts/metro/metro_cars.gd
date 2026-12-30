@@ -13,7 +13,7 @@ const BULK := -7.0                  # the wall behind the cab
 
 const SKIN := Color(0.60, 0.61, 0.62)
 const DARK := Color(0.05, 0.055, 0.06)
-const INSIDE := Color(0.70, 0.71, 0.69)
+const INSIDE := Color(0.52, 0.53, 0.50)
 const LIT := 0.55
 const CAB := Color(0.15, 0.165, 0.175)   # inside the cab: dark, so that the eye goes to the track
 const SILL := 0.18                  # beside a window
@@ -264,7 +264,16 @@ static func handle(t: MetroTrain) -> String:
 static func _side(k: MetroKit, m: float, from: float, to: float, y0: float, y1: float, col: Color, what := MetroKit.METAL, dark := false) -> void:
 	k.quad(Vector3(m * WIDE, y0, from), Vector3(m * WIDE, y0, to), Vector3(m * WIDE, y1, to), Vector3(m * WIDE, y1, from), col, what, 0.06, Vector3(m, 0, 0))
 	var i := m * (WIDE - 0.09)
-	k.quad(Vector3(i, y0, from), Vector3(i, y0, to), Vector3(i, y1, to), Vector3(i, y1, from), CAB if dark else INSIDE, MetroKit.PAINT, CAB_LIT if dark else LIT, Vector3(-m, 0, 0))
+	# Darker toward the floor, where less of the lamps comes.
+	var l0 := _glow(y0, dark)
+	var l1 := _glow(y1, dark)
+	var way := Vector3(-m, 0, 0)
+	k.bent([Vector3(i, y0, from), Vector3(i, y0, to), Vector3(i, y1, to), Vector3(i, y1, from)], [way, way, way, way], CAB if dark else INSIDE, MetroKit.PAINT, [l0, l0, l1, l1])
+
+
+## The light on a wall inside, so high up.
+static func _glow(y: float, dark: bool) -> float:
+	return (CAB_LIT if dark else LIT) * lerpf(0.45, 1.0, smoothstep(FLOOR, FLOOR + 1.3, y))
 
 
 ## The walls between the doorways, from the front: [from, to, what]: `cab`, `car` with a window, or none.
@@ -282,10 +291,15 @@ static func _body(cab: bool, col: Color) -> ArrayMesh:
 	var front := -HALF
 	# Doorways with walls between, and a window in each wall.
 	for m: float in [-1.0, 1.0]:
+		var nth := 0 if m < 0.0 else 3
 		for q: Array in _walls(cab):
 			var a: float = q[0]
 			var b: float = q[1]
 			var dark: bool = q[2] == "cab"
+			MetroFit.skin(k, m, a, b, q[2] != "")
+			if q[2] == "car":
+				MetroFit.wall(k, m, a, b, nth)
+				nth += 1
 			_side(k, m, a, b, FLOOR - 0.25, FLOOR + 0.62, SKIN, MetroKit.METAL, dark)
 			_side(k, m, a, b, FLOOR + 0.62, FLOOR + 0.80, col, MetroKit.PAINT, dark)
 			_side(k, m, a, b, HEAD - 0.12, ROOF - 0.22, SKIN, MetroKit.METAL, dark)
@@ -298,6 +312,7 @@ static func _body(cab: bool, col: Color) -> ArrayMesh:
 			for e: Array in [[a, -1.0], [b, 1.0]]:
 				k.quad(Vector3(m * WIDE, FLOOR, e[0]), Vector3(m * (WIDE - 0.09), FLOOR, e[0]), Vector3(m * (WIDE - 0.09), HEAD, e[0]), Vector3(m * WIDE, HEAD, e[0]), SKIN * 0.8, MetroKit.METAL, 0.2, Vector3(0, 0, e[1]))
 		for d: float in MetroTrain.DOORS:
+			MetroFit.doorway(k, m, d, col)
 			_side(k, m, d - DOOR, d + DOOR, HEAD, ROOF - 0.22, SKIN)
 			k.box(Vector3(minf(m * WIDE, m * (WIDE - 0.14)), FLOOR - 0.25, d - DOOR), Vector3(maxf(m * WIDE, m * (WIDE - 0.14)), FLOOR, d + DOOR), DARK, MetroKit.METAL, 0.1)
 			k.box(Vector3(m * (WIDE - 0.4) - 0.24, FLOOR, d - DOOR), Vector3(m * (WIDE - 0.4) + 0.24, FLOOR + 0.004, d + DOOR), Color(0.75, 0.55, 0.06), MetroKit.DOMES, LIT * 0.8, "dlrfb")
@@ -310,28 +325,23 @@ static func _body(cab: bool, col: Color) -> ArrayMesh:
 	for q: Array in ([[front, BULK, CAB, CAB_LIT], [BULK, HALF, INSIDE, LIT]] if cab else [[front, HALF, INSIDE, LIT]]):
 		k.quad(Vector3(-0.8, ROOF - 0.14, q[0]), Vector3(0.8, ROOF - 0.14, q[0]), Vector3(0.8, ROOF - 0.14, q[1]), Vector3(-0.8, ROOF - 0.14, q[1]), q[2], MetroKit.PAINT, q[3], Vector3.DOWN)
 		k.quad(Vector3(-WIDE, FLOOR, q[0]), Vector3(WIDE, FLOOR, q[0]), Vector3(WIDE, FLOOR, q[1]), Vector3(-WIDE, FLOOR, q[1]), Color(0.16, 0.18, 0.20), MetroKit.FLOOR, q[3], Vector3.UP)
-	k.box(Vector3(-WIDE + 0.1, 0.45, front + 0.3), Vector3(WIDE - 0.1, FLOOR - 0.02, HALF - 0.3), DARK, MetroKit.PAINT, 0.02)
-	# Trucks and wheels.
-	for z: float in [-6.1, 6.1]:
-		k.box(Vector3(-1.05, 0.30, z - 1.45), Vector3(1.05, 0.55, z + 1.45), DARK, MetroKit.METAL)
-		for w: float in [-1.05, 1.05]:
-			for x: float in [-0.80, 0.80]:
-				k.bar(Vector3(x - 0.06, 0.40, z + w), Vector3(x + 0.06, 0.40, z + w), 0.40, Color(0.30, 0.29, 0.28), MetroKit.METAL, 0.0, 14)
-				k.quad(Vector3(x * 1.08, 0.12, z + w - 0.28), Vector3(x * 1.08, 0.12, z + w + 0.28), Vector3(x * 1.08, 0.68, z + w + 0.28), Vector3(x * 1.08, 0.68, z + w - 0.28), Color(0.22, 0.21, 0.20), MetroKit.METAL, 0.0, Vector3(x, 0, 0))
+	k.box(Vector3(-WIDE + 0.55, 0.62, front + 0.3), Vector3(WIDE - 0.55, FLOOR - 0.02, HALF - 0.3), DARK * 0.6, MetroKit.PAINT, 0.0)
+	k.box(Vector3(-WIDE + 0.04, FLOOR - 0.27, front + 0.02), Vector3(WIDE - 0.04, FLOOR - 0.02, HALF - 0.02), DARK, MetroKit.METAL, 0.02, "u")
+	MetroFit.under(k, front)
+	MetroFit.ceiling(k, BULK + 0.05 if cab else -8.3, 8.3)
 	# Seats along the walls between the doors, poles by the doors.
 	for m: float in [-1.0, 1.0]:
 		for q: Array in [[-4.75, -0.85], [0.85, 4.75], [6.5, 8.3]] + ([] if cab else [[-8.3, -6.5]]):
-			k.box(Vector3(minf(m * 1.32, m * 0.86), FLOOR + 0.38, q[0]), Vector3(maxf(m * 1.32, m * 0.86), FLOOR + 0.45, q[1]), col.lerp(Color(0.2, 0.2, 0.22), 0.45), MetroKit.PAINT, LIT)
-			k.box(Vector3(minf(m * 1.32, m * 1.24), FLOOR + 0.45, q[0]), Vector3(maxf(m * 1.32, m * 1.24), FLOOR + 0.92, q[1]), col.lerp(Color(0.2, 0.2, 0.22), 0.45), MetroKit.PAINT, LIT)
-			k.box(Vector3(minf(m * 1.32, m * 1.0), FLOOR, q[0] + 0.05), Vector3(maxf(m * 1.32, m * 1.0), FLOOR + 0.38, q[1] - 0.05), Color(0.3, 0.31, 0.32), MetroKit.METAL, LIT * 0.6)
-			for z: float in [q[0], q[1]]:
-				k.bar(Vector3(m * 0.84, FLOOR, z), Vector3(m * 0.84, ROOF - 0.15, z), 0.017, Color(0.75, 0.76, 0.77), MetroKit.METAL, LIT)
-			k.bar(Vector3(m * 0.84, FLOOR + 1.98, q[0]), Vector3(m * 0.84, FLOOR + 1.98, q[1]), 0.015, Color(0.75, 0.76, 0.77), MetroKit.METAL, LIT)
+			MetroFit.bench(k, m, q[0], q[1], col)
+			MetroFit.poles(k, m, q[0], q[1])
 	# The board with the next stop.
 	for z: float in [-2.8, 2.8]:
-		k.box(Vector3(-0.75, 2.92, z - 0.028), Vector3(0.75, 3.12, z + 0.028), DARK, MetroKit.PAINT, 0.1)
+		k.soft(Vector3(-0.75, 2.92, z - 0.028), Vector3(0.75, 3.12, z + 0.028), DARK, MetroKit.PAINT, 0.1, 0.012)
+		for x: float in [-0.6, 0.6]:
+			k.bar(Vector3(x, 3.11, z), Vector3(x, ROOF - 0.14, z), 0.012, SKIN, MetroKit.METAL, 0.3, 8)
 	for z: float in ([HALF] if cab else [HALF, -HALF]):
 		var o := signf(z)
+		MetroFit.end(k, z)
 		# The way through to the next car, in a bellows.
 		for m: float in [-1.0, 1.0]:
 			for f: float in [1.0, -1.0]:
@@ -343,6 +353,8 @@ static func _body(cab: bool, col: Color) -> ArrayMesh:
 		k.quad(Vector3(-0.46, FLOOR, z), Vector3(0.46, FLOOR, z), Vector3(0.46, FLOOR, z + o * 0.16), Vector3(-0.46, FLOOR, z + o * 0.16), Color(0.3, 0.3, 0.3), MetroKit.METAL, LIT, Vector3.UP)
 	if cab:
 		_nose(k, col)
+		MetroFit.nose(k, col)
+		MetroFit.cab(k)
 	_shell[key] = k.mesh()
 	return _shell[key]
 
@@ -350,32 +362,28 @@ static func _body(cab: bool, col: Color) -> ArrayMesh:
 ## The cab: its front with a windshield, the wall behind it, a desk and a seat.
 static func _nose(k: MetroKit, col: Color) -> void:
 	var z := -HALF
-	for f: float in [1.0, -1.0]:
-		var out := Vector3(0, 0, f)
-		var c := Color(0.13, 0.14, 0.15) if f > 0 else col
-		var l := LIT * 0.35 if f > 0 else 0.03
-		var i := z + (0.08 if f > 0 else 0.0)
-		k.quad(Vector3(-WIDE, FLOOR - 0.35, i), Vector3(WIDE, FLOOR - 0.35, i), Vector3(WIDE, FLOOR + 0.82, i), Vector3(-WIDE, FLOOR + 0.82, i), c, MetroKit.PAINT, l, out)
-		k.quad(Vector3(-WIDE, 3.02, i), Vector3(WIDE, 3.02, i), Vector3(WIDE - 0.3, ROOF - 0.02, i), Vector3(-WIDE + 0.3, ROOF - 0.02, i), c if f > 0 else DARK, MetroKit.PAINT, l, out)
-		for m: float in [-1.0, 1.0]:
-			k.quad(Vector3(m * WIDE, FLOOR + 0.82, i), Vector3(m * (WIDE - 0.14), FLOOR + 0.82, i), Vector3(m * (WIDE - 0.14), 3.02, i), Vector3(m * WIDE, 3.02, i), c if f > 0 else DARK, MetroKit.PAINT, l, out)
+	var y := z + 0.08
+	var c := Color(0.13, 0.14, 0.15)
+	var l := CAB_LIT
+	k.quad(Vector3(-WIDE, FLOOR - 0.35, y), Vector3(WIDE, FLOOR - 0.35, y), Vector3(WIDE, FLOOR + 0.82, y), Vector3(-WIDE, FLOOR + 0.82, y), c, MetroKit.PAINT, l, Vector3.BACK)
+	k.quad(Vector3(-WIDE, 3.02, y), Vector3(WIDE, 3.02, y), Vector3(WIDE - 0.3, ROOF - 0.02, y), Vector3(-WIDE + 0.3, ROOF - 0.02, y), c, MetroKit.PAINT, l, Vector3.BACK)
+	for m: float in [-1.0, 1.0]:
+		k.quad(Vector3(m * WIDE, FLOOR + 0.82, y), Vector3(m * (WIDE - 0.14), FLOOR + 0.82, y), Vector3(m * (WIDE - 0.14), 3.02, y), Vector3(m * WIDE, 3.02, y), c, MetroKit.PAINT, l, Vector3.BACK)
 	# The wall between the cab and the car, with the doorway on the right.
 	for f: float in [1.0, -1.0]:
 		var i := BULK + 0.03 * f
 		for q: Array in [[-WIDE + 0.08, 0.32, FLOOR, ROOF - 0.15], [1.02, WIDE - 0.08, FLOOR, ROOF - 0.15], [0.32, 1.02, FLOOR + 1.98, ROOF - 0.15]]:
 			k.quad(Vector3(q[0], q[2], i), Vector3(q[1], q[2], i), Vector3(q[1], q[3], i), Vector3(q[0], q[3], i), INSIDE * (0.45 if f < 0 else 1.0), MetroKit.PAINT, LIT * (0.4 if f < 0 else 1.0), Vector3(0, 0, f))
-	# A dark frame round the windshield and the side windows, and the wiper.
+	# A dark frame round the windshield and the side windows.
 	var rubber := Color(0.012, 0.013, 0.014)
-	k.box(Vector3(-WIDE + 0.1, FLOOR + 0.80, z + 0.05), Vector3(WIDE - 0.1, FLOOR + 0.845, z + 0.12), rubber, MetroKit.PAINT, 0.1)
-	k.box(Vector3(-WIDE + 0.1, 2.985, z + 0.05), Vector3(WIDE - 0.1, 3.03, z + 0.12), rubber, MetroKit.PAINT, 0.1)
+	k.soft(Vector3(-WIDE + 0.1, FLOOR + 0.80, z + 0.05), Vector3(WIDE - 0.1, FLOOR + 0.845, z + 0.12), rubber, MetroKit.PAINT, 0.1, 0.012)
+	k.soft(Vector3(-WIDE + 0.1, 2.985, z + 0.05), Vector3(WIDE - 0.1, 3.03, z + 0.12), rubber, MetroKit.PAINT, 0.1, 0.012)
 	for m: float in [-1.0, 1.0]:
-		k.box(Vector3(minf(m * (WIDE - 0.10), m * (WIDE - 0.18)), FLOOR + 0.80, z + 0.05), Vector3(maxf(m * (WIDE - 0.10), m * (WIDE - 0.18)), 3.03, z + 0.12), rubber, MetroKit.PAINT, 0.1)
+		k.soft(Vector3(minf(m * (WIDE - 0.10), m * (WIDE - 0.18)), FLOOR + 0.80, z + 0.05), Vector3(maxf(m * (WIDE - 0.10), m * (WIDE - 0.18)), 3.03, z + 0.12), rubber, MetroKit.PAINT, 0.1, 0.012)
 		var x0 := minf(m * (WIDE - 0.05), m * (WIDE - 0.12))
 		var x1 := maxf(m * (WIDE - 0.05), m * (WIDE - 0.12))
 		for q: Array in [[z + SILL - 0.03, BULK - SILL + 0.03, FLOOR + 0.77, FLOOR + 0.82], [z + SILL - 0.03, BULK - SILL + 0.03, HEAD - 0.14, HEAD - 0.09], [z + SILL - 0.03, z + SILL + 0.02, FLOOR + 0.8, HEAD - 0.1], [BULK - SILL - 0.02, BULK - SILL + 0.03, FLOOR + 0.8, HEAD - 0.1], [-7.78, -7.74, FLOOR + 0.8, HEAD - 0.1]]:
-			k.box(Vector3(x0, q[2], q[0]), Vector3(x1, q[3], q[1]), rubber, MetroKit.PAINT, 0.1)
-	k.bar(Vector3(0.10, FLOOR + 0.78, z - 0.03), Vector3(0.62, FLOOR + 1.22, z - 0.03), 0.008, rubber, MetroKit.PAINT, 0.02, 5)
-	k.box(Vector3(0.10, FLOOR + 0.74, z - 0.05), Vector3(0.16, FLOOR + 0.80, z), rubber, MetroKit.PAINT, 0.02)
+			k.soft(Vector3(x0, q[2], q[0]), Vector3(x1, q[3], q[1]), rubber, MetroKit.PAINT, 0.1, 0.012)
 
 
 static func _glass(cab: bool) -> ArrayMesh:
@@ -411,6 +419,7 @@ static func _door_leaf(side: int, w: int, col: Color, which: int) -> ArrayMesh:
 				for z: Array in [[a, a + 0.09], [b - 0.09, b]]:
 					k.quad(Vector3(i, FLOOR + 0.8, z[0]), Vector3(i, FLOOR + 0.8, z[1]), Vector3(i, HEAD - 0.12, z[1]), Vector3(i, HEAD - 0.12, z[0]), INSIDE if inside else SKIN * 0.95, MetroKit.METAL, LIT if inside else 0.06, Vector3(f, 0, 0))
 			k.box(Vector3(x - 0.02, FLOOR, -0.012), Vector3(x + 0.02, HEAD, 0.012), DARK, MetroKit.PAINT, 0.1)
+			MetroFit.leaf(k, side, x, w)
 		_leaf[key] = k.mesh()
 	return _leaf[key]
 
@@ -429,9 +438,18 @@ static func _pane(side: int, which: int) -> ArrayMesh:
 static func _knob() -> ArrayMesh:
 	if not _leaf.has("knob"):
 		var k := MetroKit.new()
-		k.box(Vector3(-0.03, -0.05, -0.09), Vector3(0.03, 0.05, 0.09), Color.WHITE)
+		k.soft(Vector3(-0.03, -0.05, -0.09), Vector3(0.03, 0.05, 0.09), Color.WHITE, MetroKit.PAINT, 0.0, 0.018)
 		_leaf.knob = k.mesh()
 	return _leaf.knob
+
+
+## The glass of a round lamp, 1 m across, facing the front.
+static func _lens() -> ArrayMesh:
+	if not _leaf.has("lens"):
+		var k := MetroKit.new()
+		k.turned(Vector3.ZERO, Vector3.FORWARD, [Vector2(0.5, 0.0), Vector2(0.36, 0.07), Vector2(0.18, 0.11), Vector2(0.0, 0.12)], Color.WHITE, MetroKit.PAINT, 0.0, 20)
+		_leaf.lens = k.mesh()
+	return _leaf.lens
 
 
 # ---------------------------------------------------------------- the cabs
@@ -443,15 +461,15 @@ func _cab(e: int) -> Dictionary:
 	var z := -HALF
 	var c := {"root": root, "desk": null}
 	MetroKit.node(root, MetroCab.desk()).visibility_range_end = 30.0
-	c.sign = MetroKit.words(root, "", Vector3(0, 3.2, z - 0.02), 0.20, Color(1.0, 0.65, 0.2), PI)
-	var lamp := func(col: Color, y: float, power: float) -> Node3D:
+	c.sign = MetroKit.words(root, "", Vector3(0, 3.225, z - MetroFit.MASK - 0.004), 0.17, Color(1.0, 0.65, 0.2), PI)
+	var lamp := func(col: Color, y: float, wide: float, power: float) -> Node3D:
 		var n := Node3D.new()
 		root.add_child(n)
 		for m: float in [-1.0, 1.0]:
-			MetroKit.node(n, _knob(), Vector3(m * 1.05, y, z - 0.02), MetroKit.glow(col, power)).scale = Vector3(4.0, 1.5, 0.5)
+			MetroKit.node(n, _lens(), Vector3(m * MetroFit.LAMP_X, y, z - MetroFit.MASK - 0.004), MetroKit.glow(col, power)).scale = Vector3(wide, wide, 0.16)
 		return n
-	c.white = lamp.call(Color(1.0, 0.96, 0.85), FLOOR + 0.35, 5.0)
-	c.red = lamp.call(Color(1.0, 0.05, 0.03), FLOOR + 0.62, 2.5)
+	c.white = lamp.call(Color(1.0, 0.96, 0.85), MetroFit.LAMP_Y, 0.185, 5.0)
+	c.red = lamp.call(Color(1.0, 0.05, 0.03), MetroFit.TAIL_Y, 0.108, 2.5)
 	var beam := SpotLight3D.new()
 	beam.position = Vector3(0, FLOOR + 0.4, z - 0.3)
 	beam.spot_range = 90.0
