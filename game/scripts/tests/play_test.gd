@@ -29,6 +29,8 @@ func _go() -> void:
 		await _menus()
 	elif part == "hour":
 		await HourPlay.new(self).call_()
+	elif part == "scroll":
+		await ScrollPlay.new(self).call_()
 	elif part == "lessons":
 		await LessonsPlay.new(self).call_()
 	elif part == "free-roam":
