@@ -24,6 +24,11 @@ const APART := 3.05             # 10 ft: nearer than this two that speak need wo
 
 # ---------------------------------------------------------------- which button stands where
 
+## Whether a signal has the hardware of the Southwest, or is one of the few old ones there that hang on a wire or stand on posts.
+static func desert(d: Dictionary) -> bool:
+	return d.style == "west" or d.get("west", false)
+
+
 static func share(what: String) -> Variant:
 	var own: Variant = Maps.here().get("crosswalks", {})
 	return own[what] if own is Dictionary and own.has(what) else SHARES[what]
@@ -59,7 +64,7 @@ static func crowded(d: Dictionary, pj: int) -> bool:
 ## The button at a pedestrian head: {kind, colour, touchless, up}. Every player's game says the same, and so does the next day's.
 ## `fitted`: one that speaks has been put in since the map was made.
 static func at(id: int, d: Dictionary, pj: int, fitted := false) -> Dictionary:
-	var age: String = "west" if d.style == "west" else ["old", "middle", "new"][SignalSite.generation(id, d)]
+	var age: String = "west" if desert(d) else ["old", "middle", "new"][SignalSite.generation(id, d)]
 	var kind := pick(age, "%d buttons" % id)
 	var pole := int(d.peds[pj].pole)
 	if d.phases.get(str(int(d.peds[pj].phase)), {}).has("lead"):
@@ -70,8 +75,8 @@ static func at(id: int, d: Dictionary, pj: int, fitted := false) -> Dictionary:
 			kind = "drop"
 	if kind in SPEAKS and crowded(d, pj):
 		kind = "large"
-	var yellow: bool = d.style != "west" and hash("%d yellow" % id) % 100 < int(share("yellow"))
-	return {"kind": kind, "colour": "yellow" if yellow else "black", "touchless": kind == "slab" and hash("%d wave" % id) % 100 < int(share("touchless")), "up": UP_WEST if d.style == "west" else UP}
+	var yellow: bool = not desert(d) and hash("%d yellow" % id) % 100 < int(share("yellow"))
+	return {"kind": kind, "colour": "yellow" if yellow else "black", "touchless": kind == "slab" and hash("%d wave" % id) % 100 < int(share("touchless")), "up": UP_WEST if desert(d) else UP}
 
 
 ## Which way a button looks: square to the crossing it is for, toward the crosswalk, so that its face is parallel to it.

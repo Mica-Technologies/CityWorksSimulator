@@ -101,6 +101,13 @@ static func swing(n: Node3D, drop: float, number: int, heads: PackedVector3Array
 		watch(m, heads)
 
 
+## The same for what hangs from a wire that moves: `beat` is where in its swing the wire is, `give` how much of its bounce there is there.
+static func swing_on_wire(n: Node3D, drop: float, beat: float, heads: PackedVector3Array, freely: float, give: float) -> void:
+	swing(n, drop, 0, heads, freely)
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		m.set_instance_shader_parameter(&"hang", Vector4(drop, beat, freely, give))
+
+
 ## A mesh that swings: it is not left out of the picture for being out of its place, and keeps still for whoever works on it.
 static func watch(m: MeshInstance3D, heads: PackedVector3Array) -> void:
 	m.extra_cull_margin = 1.2
@@ -185,8 +192,25 @@ static func strung(surfaces: Array, of: Callable) -> Array:
 ## How far something leans at a moment, in radians: along the wind and across it. The sums of wind.gdshaderinc.
 static func tilt(place: Vector3, drop: float, freely: float, at_phase: float, f: float, t: float, w := Vector2.RIGHT) -> Vector2:
 	var often := func(times: float) -> float: return TAU * times * t / AGAIN
-	var far := Vector2(place.x, place.z).dot(w)
-	var gust := clampf(0.45 + 0.30 * sin(often.call(29.0) - far * 0.021) + 0.20 * sin(often.call(67.0) - far * 0.043 + 1.7) + 0.15 * sin(often.call(131.0) - far * 0.08 + 0.6), 0.0, 1.0)
+	var gust := gusts(place, t, w)
 	var swing_ := 0.012 + 0.075 * f * (0.4 + 0.6 * gust)
 	var beat := floorf(AGAIN / (TAU * sqrt(maxf(drop, 0.3) / 9.81)) + 0.5)
 	return Vector2(f * (0.02 + 0.16 * gust * f) + swing_ * sin(often.call(beat) + TAU * at_phase), 0.6 * swing_ * sin(often.call(beat + 7.0) + TAU * at_phase * 3.0)) * freely
+
+
+## Where a corner at `v` is at a moment that hangs from `pivot`, all of it in the world: `blow` of wind.gdshaderinc.
+static func moved(v: Vector3, pivot: Vector3, drop: float, how: Vector4, f: float, t: float, w := Vector2.RIGHT) -> Vector3:
+	var lean := tilt(pivot, drop, how.y, how.z, f, t, w)
+	var way_ := Vector3(w.x, 0, w.y)
+	var push := way_ * lean.x + Vector3(-w.y, 0, w.x) * lean.y
+	var often := func(times: float) -> float: return TAU * times * t / AGAIN
+	var gust := gusts(pivot, t, w)
+	if push.length() > 0.00001:
+		v = pivot + (v - pivot).rotated(push.normalized().cross(Vector3.UP), push.length())
+	return v + (way_ * f * (0.02 + 0.10 * gust) + Vector3(0, (0.004 + 0.035 * f * (0.4 + 0.6 * gust)) * sin(often.call(437.0) + TAU * how.w), 0)) * how.x
+
+
+static func gusts(place: Vector3, t: float, w: Vector2) -> float:
+	var often := func(times: float) -> float: return TAU * times * t / AGAIN
+	var far := Vector2(place.x, place.z).dot(w)
+	return clampf(0.45 + 0.30 * sin(often.call(29.0) - far * 0.021) + 0.20 * sin(often.call(67.0) - far * 0.043 + 1.7) + 0.15 * sin(often.call(131.0) - far * 0.08 + 0.6), 0.0, 1.0)

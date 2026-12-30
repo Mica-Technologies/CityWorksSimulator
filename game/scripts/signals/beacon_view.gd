@@ -604,8 +604,10 @@ func _hanger(kit: Dictionary, lens: SurfaceTool, h: int, n: int) -> int:
 	var visor := "tunnel" if hash("%d visors" % id) % 100 < 38 else "cut"
 	var top := -down + HALF + 0.055                       # the cross that the heads hang from
 	var pipe := "galv" if hash("%d pipes" % id) % 100 < 55 else paint
-	Hardware.tube(kit, pipe, [Vector3(0, -0.10, 0), Vector3(0, top, 0)], [0.020, 0.020], 9)
-	Hardware.tube(kit, "cable", [Vector3(0.02, -0.02, 0.02), Vector3(0.05, -0.06, 0.04), Vector3(0.075, -0.13, 0.05), Vector3(0.075, -0.22, 0.05), Vector3(0.055, top + 0.10, 0.04), Vector3(0.03, top + 0.03, 0.03)], [0.0115, 0.0115, 0.0115, 0.0115, 0.0115, 0.0115], 6, Vector3.BACK)
+	# A head by itself hangs right on the pipe, and the cable goes in beside it.
+	var into := top if faces.size() > 1 else HALF - down
+	Hardware.tube(kit, pipe, [Vector3(0, -0.10, 0), Vector3(0, into if faces.size() > 1 else into - Hardware.INTO, 0)], [0.020, 0.020], 9)
+	Hardware.tube(kit, "cable", [Vector3(0.02, -0.02, 0.02), Vector3(0.05, -0.06, 0.04), Vector3(0.075, -0.13, 0.05), Vector3(0.075, -0.22, 0.05), Vector3(0.055, into + 0.13, 0.04), Vector3(0.012, into + 0.02, 0.010)], [0.0115, 0.0115, 0.0115, 0.0115, 0.0115, 0.0115], 6, Vector3.BACK)
 	if faces.size() > 1:
 		Hardware.tube(kit, pipe, [Vector3(0, top + 0.055, 0), Vector3(0, top - 0.035, 0)], [0.040, 0.046], 10)
 		Hardware.tube(kit, "galv", [Vector3(0, -down - HALF - 0.016, 0), Vector3(0, -down - HALF - 0.040, 0)], [0.020, 0.020], 8)
@@ -625,7 +627,7 @@ func _hanger(kit: Dictionary, lens: SurfaceTool, h: int, n: int) -> int:
 		Hardware.head(kit, lens, frame, "oneR" if f.c == "R" else "oneY", look, n, 0.0)
 		if not one:
 			var plug := -way * (OUT - 0.075)
-			Hardware.tube(kit, pipe, [Vector3(0, top + 0.008, 0), plug * 0.86 + Vector3(0, top + 0.004, 0), plug + Vector3(0, top - 0.040, 0)], [0.026, 0.020, 0.030], 8, way.cross(Vector3.UP))
+			Hardware.tube(kit, pipe, [Vector3(0, top + 0.008, 0), plug * 0.86 + Vector3(0, top + 0.004, 0), plug + Vector3(0, HALF - down - Hardware.INTO, 0)], [0.026, 0.020, 0.030], 8, way.cross(Vector3.UP))
 			# A flat strap from each to the middle, underneath.
 			Hardware.box(kit, "galv", Transform3D(Basis.looking_at(way, Vector3.UP), plug * 0.5 + Vector3(0, -down - HALF - 0.024, 0)), Vector3(0.017, 0.003, plug.length() * 0.5 + 0.03))
 		n += 1

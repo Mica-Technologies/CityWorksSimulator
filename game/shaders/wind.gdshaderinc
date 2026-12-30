@@ -8,7 +8,7 @@
 // it is, 0 to 1.
 global uniform vec4 wind;                       // which way it blows on the map, how strong, and the time within ten minutes
 instance uniform float held = 0.0;              // 1 while somebody works on it
-instance uniform vec4 hang = vec4(0.0);         // for a mesh that hangs as one from its own origin: its length, its place in the swing, how freely
+instance uniform vec4 hang = vec4(0.0);         // for a mesh that hangs as one from its own origin: its length, its place in the swing, how freely, how much of a wire's bounce it takes
 
 const float AGAIN = 600.0;
 
@@ -20,7 +20,7 @@ float often(float times) {
 void blow(inout vec3 v, inout vec3 n, vec4 from, vec4 how, mat4 model) {
 	if (hang.z > 0.0) {
 		from = vec4(0.0, 0.0, 0.0, hang.x);
-		how = vec4(0.0, hang.z, hang.y, hang.y);
+		how = vec4(hang.w, hang.z, hang.y, hang.y);
 	}
 	mat3 back = transpose(mat3(model));
 	vec3 way = back * vec3(wind.x, 0.0, wind.y);

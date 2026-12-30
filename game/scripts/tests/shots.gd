@@ -19,6 +19,7 @@ extends Node
 ## "set": new heads for the signal "of", {"0": 1}, as far as Renewal has them, and 4 for one that has taken over. "body": their paint.
 ## "film": this many frames in a row, as they come, from the moment a bulb of that head comes on or goes out.
 ## "head" or "ped": one of the heads of the signal "of", seen from "off" metres before it and "turn" degrees round it.
+## "sensor": what sees the cars of the signal "of", by its number there, from "off" metres before it, "turn" degrees round and "up" metres higher.
 ## "button": with "of", the push button of a pedestrian head by its number, "off" meters away.
 ## "board": a road sign next to that head, by its number in the manual, to compare the two.
 ## "beams": true has the headlights of a car on, whose driver the camera is.
@@ -302,6 +303,11 @@ func _ready() -> void:
 			await get_tree().process_frame
 			await get_tree().process_frame
 			main.signals.finish()
+		if s.has("sensor"):
+			# What sees the cars, "off" metres before it.
+			var q: Dictionary = _signal(s.of).sensors[int(s.sensor)]
+			to = q.at
+			at = to + (q.out as Vector3).rotated(Vector3.UP, deg_to_rad(float(s.get("turn", 20.0)))) * float(s.get("off", 3.0)) + Vector3(0, float(s.get("up", 0.0)), 0)
 		if s.has("head"):
 			# Face to face with one head of the signal in "of", "off" metres before it.
 			var g: SignalSite = _signal(s.of)
