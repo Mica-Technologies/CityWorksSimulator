@@ -189,18 +189,7 @@ func _yard() -> void:
 	_use(self, "gen_battery", g + Vector3(-0.70, 0.52, -0.52), Vector3(0.46, 0.30, 0.08), "Starting battery", "Put in a new battery", "replace", "", "", "gen_battery")
 	if not roof:
 		var t := Vector3(-5.9, 0, -2.6)
-		for z: float in [-0.85, 0.85]:
-			Hardware.box(kit, "concrete", _at(t.x, 0.16, t.z + z), Vector3(0.42, 0.18, 0.11))
-		var pts: Array = []
-		var rs: Array = []
-		for i in 9:
-			var f := i / 8.0
-			var end := minf(f, 1.0 - f)
-			pts.append(t + Vector3(0, 0.82, lerpf(-1.5, 1.5, f)))
-			rs.append(0.5 * sqrt(clampf(end * 7.0, 0.02, 1.0)))
-		Hardware.tube(kit, "white", pts, rs, 26)
-		Hardware.tube(kit, "white", [t + Vector3(0, 1.28, 0), t + Vector3(0, 1.44, 0), t + Vector3(0, 1.48, 0)], [0.15, 0.15, 0.10], 18)
-		Hardware.tube(kit, "copper", [t + Vector3(0, 1.36, 0.14), t + Vector3(0.1, 1.36, 0.5), t + Vector3(0.52, 0.9, 0.7), t + Vector3(0.56, 0.05, 0.75)], [0.010, 0.010, 0.010, 0.010], 8)
+		RadioArt.show(self, RadioCloseup.tank(), 300.0, t)
 		_solid(self, t + Vector3(0, 0.62, 0), Vector3(1.0, 1.24, 3.0))
 		_text(self, "PROPANE", 0.14, Color(0.55, 0.03, 0.02), Vector3.ZERO, 0.0, 60.0).transform = Transform3D(Basis(Vector3.UP, PI / 2.0), t + Vector3(0.503, 0.86, 0))
 		_valve(t + Vector3(0.17, 1.36, 0))
@@ -635,14 +624,11 @@ func _antenna_rack() -> void:
 		var m := site.meter(meter_channel)
 		return "Channel %d: %.1f W %s" % [meter_channel, m.y if slug_back else m.x, "coming back" if slug_back else "going up"], "Next channel", "dial", "Turn the slug around", "slug", "watts")
 	# Six tall cans, two deep. Each passes one channel and stops the rest.
-	Hardware.box(r[1], "rack", _at(0, 0.60, 0.09), Vector3(0.265, 0.014, 0.25))
+	RadioArt.show(r[0], RadioCloseup.cans(), 35.0)
 	for i in 6:
 		var x := 0.172 - (i % 3) * 0.172
 		var z := -0.010 + (i / 3) * 0.185
 		var base := 0.615 + (i / 3) * 0.0
-		Hardware.tube(r[1], "silver", [Vector3(x, base, z), Vector3(x, base + 0.60, z), Vector3(x, base + 0.606, z)], [0.082, 0.082, 0.076], 28)
-		for y: float in [0.02, 0.585]:
-			Hardware.tube(r[1], "galv", [Vector3(x, base + y - 0.010, z), Vector3(x, base + y + 0.010, z)], [0.0845, 0.0845], 28)
 		n = _node(r[0], "can%d" % (i + 1), Vector3(x, base + 0.606, z))
 		k = {}
 		Hardware.tube(k, "brass", [Vector3.ZERO, Vector3(0, 0.14, 0)], [0.005, 0.005], 8)
@@ -657,10 +643,6 @@ func _antenna_rack() -> void:
 		_use(n, "can%d" % (i + 1), Vector3(0, 0.08, 0), Vector3(0.14, 0.17, 0.13), func() -> String: return "Combiner can %d%s" % [i + 1, "" if site.rec.cans[str(i + 1)].nut else ": the nut is loose"], "Turn the rod", "turn", func() -> String: return "Loosen the nut" if site.rec.cans[str(i + 1)].nut else "Tighten the nut", "nut", "watts%d" % (i + 1))
 	_text(r[0], "QUILLMERE QC-6", 0.014, Color(0.82, 0.85, 0.88), Vector3(0, 0.570, -0.165), 0.0, 5.0)
 	RadioArt.slab(r[1], "unit", _at(0, 0.570, -0.160), Vector3(0.20, 0.018, 0.003), 0.003, 0.001)
-	# Jumpers from the stations come in low at the front.
-	for i in 6:
-		var x := 0.172 - (i % 3) * 0.172
-		Hardware.tube(r[1], "cable", [Vector3(x + (0.02 if i > 2 else -0.02), 0.64, -0.09 if i < 3 else 0.09), Vector3(x, 0.50, -0.12 + i * 0.01), Vector3(0.10 - i * 0.04, 0.34, -0.05), Vector3(0.22, 0.20 + i * 0.012, 0.05), Vector3(0.30, 0.18 + i * 0.012, 0.10)], [0.0065, 0.0065, 0.0065, 0.0065, 0.0065], 7)
 	RadioArt.put(r[0], r[1], 35.0)
 
 
@@ -678,11 +660,7 @@ func _walls_inside() -> void:
 		var q := ex + Vector3(0, 0.09 - (i / 3) * 0.18, -0.18 + (i % 3) * 0.18)
 		Hardware.tube(kit, "rubber", [q + Vector3(-0.150, 0, 0), q + Vector3(-0.135, 0, 0), q + Vector3(0.004, 0, 0), q + Vector3(0.022, 0, 0)], [0.036, 0.056, 0.056, 0.036], 20)
 	var bar := _node(_inside, "bar", Vector3(wx + 0.035, FLOOR + 1.88, 1.95))
-	var bk := {}
-	Hardware.box(bk, "copper", Transform3D(side, Vector3.ZERO), Vector3(0.30, 0.050, 0.0032))
-	for i in 12:
-		Hardware.tube(bk, "silver", [Vector3(0.003, 0.028 - (i / 6) * 0.056, -0.25 + (i % 6) * 0.10), Vector3(0.010, 0.028 - (i / 6) * 0.056, -0.25 + (i % 6) * 0.10)], [0.007, 0.006], 6)
-	RadioArt.put(bar, bk, 25.0)
+	RadioArt.show(bar, RadioCloseup.ground_bar(), 25.0)
 	for z: float in [-0.27, 0.27]:
 		Hardware.tube(kit, "ivory", [Vector3(wx, FLOOR + 1.88, 1.95 + z), Vector3(wx + 0.03, FLOOR + 1.88, 1.95 + z)], [0.016, 0.014], 12)
 	Hardware.tube(kit, "w_green", [Vector3(wx + 0.045, FLOOR + 1.86, 1.72), Vector3(wx + 0.05, FLOOR + 1.5, 1.70), Vector3(wx + 0.02, FLOOR + 0.9, 1.69), Vector3(wx + 0.02, FLOOR + 0.02, 1.69)], [0.0075, 0.0075, 0.0075, 0.0075], 8)
@@ -690,14 +668,10 @@ func _walls_inside() -> void:
 	for i in 3:
 		var key: String = ["tx", "rx", "link"][i]
 		var n := _node(_inside, "arrestor_" + key, Vector3(wx + 0.045, FLOOR + 2.06, 1.77 + i * 0.18))
-		var k := {}
-		RadioArt.slab(k, "silver", Transform3D(side, Vector3(0.012, 0, 0)), Vector3(0.030, 0.030, 0.020), 0.005, 0.002)
-		for s: float in [-1.0, 1.0]:
-			Hardware.tube(k, "brass", [Vector3(0.012, s * 0.028, 0), Vector3(0.012, s * 0.052, 0)], [0.012, 0.010], 12)
-		RadioArt.put(n, k, 20.0)
+		RadioArt.show(n, RadioCloseup.arrestor(), 20.0)
 		var burnt := _node(n, "burnt_" + key)
 		var bb := {}
-		RadioArt.slab(bb, "hole", Transform3D(side, Vector3(0.0328, 0.004, 0.004)), Vector3(0.018, 0.022, 0.0008), 0.016, 0.0003)
+		RadioArt.slab(bb, "hole", Transform3D(side, Vector3(0.0418, 0.002, 0.0)), Vector3(0.018, 0.022, 0.0008), 0.016, 0.0003)
 		RadioArt.put(burnt, bb, 12.0)
 		burnt.visible = false
 		if key == "link":
@@ -774,22 +748,9 @@ func _battery_stand() -> void:
 		var n := _node(_inside, "string%d" % (s + 1), o + Vector3(0, y, 0))
 		for b in 4:
 			var m := _node(n, "block%d%d" % [s + 1, b + 1], Vector3(0.435 - b * 0.29, 0, 0))
-			var k := {}
-			RadioArt.slab(k, "charcoal", _at(0, 0.13, 0), Vector3(0.130, 0.128, 0.245), 0.010, 0.006)
-			RadioArt.slab(k, "putty", _at(0, 0.13, -0.246), Vector3(0.095, 0.055, 0.002), 0.004, 0.001)
-			for q: Array in [["w_red", 0.075], ["w_black", -0.075]]:
-				Hardware.tube(k, "copper", [Vector3(q[1], 0.256, -0.17), Vector3(q[1], 0.275, -0.17)], [0.010, 0.010], 10)
-				Hardware.tube(k, q[0], [Vector3(q[1], 0.256, -0.17), Vector3(q[1], 0.268, -0.17)], [0.018, 0.016], 12)
-			RadioArt.put(m, k, 20.0)
-			_text(m, "STAVRENN", 0.019, Color(0.05, 0.05, 0.06), Vector3(0, 0.150, -0.2485), 0.0, 5.0)
-			_text(m, "LONGCELL 200   12 V", 0.012, Color(0.05, 0.05, 0.06), Vector3(0, 0.118, -0.2485), 0.0, 5.0)
+			RadioArt.show(m, RadioCloseup.battery(true), 20.0)
 			_use(m, "block%d%d" % [s + 1, b + 1], Vector3(0, 0.14, -0.05), Vector3(0.27, 0.27, 0.44), func() -> String: return "Battery string %d, block %d" % [s + 1, b + 1], "Change the whole string", "replace", "", "", "block%d%d" % [s + 1, b + 1])
-		var k := {}
-		for b in 3:
-			Hardware.tube(k, "cable", [Vector3(0.36 - b * 0.29, 0.275, -0.17), Vector3(0.29 - b * 0.29, 0.292, -0.17), Vector3(0.22 - b * 0.29, 0.275, -0.17)], [0.008, 0.008, 0.008], 8)
-		Hardware.tube(k, "w_red", [Vector3(0.51, 0.275, -0.17), Vector3(0.60, 0.31, -0.15), Vector3(0.64, 0.42, 0.05), Vector3(0.66, 1.0 - s * 0.4, 0.28)], [0.009, 0.009, 0.009, 0.009], 8)
-		Hardware.tube(k, "cable", [Vector3(-0.51, 0.275, -0.17), Vector3(-0.60, 0.31, -0.15), Vector3(-0.64, 0.42, 0.05), Vector3(-0.66, 1.0 - s * 0.4, 0.28)], [0.009, 0.009, 0.009, 0.009], 8)
-		RadioArt.put(n, k, 20.0)
+		RadioArt.show(n, RadioCloseup.straps(true), 20.0)
 	_solid(_inside, o + Vector3(0, 0.5, 0.055), Vector3(1.26, 1.0, 0.51))
 	# The two grilles of the air conditioners above.
 	for i in 2:

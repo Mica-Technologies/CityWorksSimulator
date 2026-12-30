@@ -75,30 +75,13 @@ func _deck() -> void:
 ## The steel box with its door: gives the node its insides hang on.
 func _cabinet(key: String, name_: String, hinge: float) -> Node3D:
 	var n := _node(self, key + "_body", CAB[key] + Vector3(0, DECK, 0))
-	var kit := {}
-	Hardware.box(kit, "rack", _at(0, 0.05, 0), Vector3(WIDE - 0.02, 0.05, DEEP - 0.03))
-	for s: float in [-1.0, 1.0]:
-		Hardware.box(kit, "ivory", _at(s * (WIDE - 0.012), 0.10 + TALL / 2.0, 0), Vector3(0.012, TALL / 2.0, DEEP))
-		for i in 7:
-			Hardware.box(kit, "rack", _at(s * (WIDE + 0.001), 0.35 + i * 0.035, 0.05), Vector3(0.001, 0.006, 0.20))
-	Hardware.box(kit, "ivory", _at(0, 0.10 + TALL / 2.0, DEEP - 0.012), Vector3(WIDE - 0.02, TALL / 2.0, 0.012))
-	Hardware.box(kit, "ivory", _at(0, 0.112, 0), Vector3(WIDE - 0.02, 0.012, DEEP))
-	RadioArt.slab(kit, "ivory", _flat(0, 0.10 + TALL + 0.02, 0.0), Vector3(WIDE + 0.03, DEEP + 0.04, 0.025), 0.03, 0.01)
-	Hardware.box(kit, "inner", _at(0, 0.10 + TALL / 2.0, 0.02), Vector3(WIDE - 0.03, TALL / 2.0 - 0.02, 0.004))
-	RadioArt.put(n, kit, 260.0)
+	RadioArt.show(n, RadioCloseup.cabinet(key == "cab_p"), 260.0)
 	_solid(n, Vector3(0, 1.0, 0.13), Vector3(WIDE * 2, 2.1, 0.56))
 	for s: float in [-1.0, 1.0]:
 		_solid(n, Vector3(s * (WIDE - 0.02), 1.0, -0.2), Vector3(0.04, 2.1, 0.42))
 	var d := _node(n, key, Vector3(hinge * WIDE, 0, -DEEP - 0.012))
-	var dk := {}
 	var mid := -hinge * WIDE
-	RadioArt.slab(dk, "ivory", _at(mid, 0.10 + TALL / 2.0, 0), Vector3(WIDE - 0.004, TALL / 2.0, 0.014), 0.012, 0.005)
-	Hardware.box(dk, "inner", _at(mid, 0.10 + TALL / 2.0, 0.018), Vector3(WIDE - 0.05, TALL / 2.0 - 0.05, 0.004))
-	Hardware.box(dk, "silver", _at(-hinge * (WIDE * 2 - 0.07), 1.10, -0.030), Vector3(0.014, 0.085, 0.012))
-	Hardware.tube(dk, "silver", [Vector3(-hinge * (WIDE * 2 - 0.07), 1.0, -0.014), Vector3(-hinge * (WIDE * 2 - 0.07), 1.0, -0.034)], [0.013, 0.013], 12)
-	for i in 6:
-		Hardware.box(dk, "rack", _at(mid, 0.26 + i * 0.03, -0.0148), Vector3(0.26, 0.005, 0.001))
-	RadioArt.put(d, dk, 260.0)
+	RadioArt.show(d, RadioCloseup.cabinet_door(hinge), 260.0)
 	_text(d, CellWorld.carrier().to_upper(), 0.052, Color(0.03, 0.12, 0.30), Vector3(mid, 1.80, -0.016), 0.7, 40.0)
 	_text(d, name_, 0.036, Color(0.05, 0.05, 0.06), Vector3(mid, 1.70, -0.016), 0.7, 25.0)
 	_solid(d, Vector3(mid, 1.05, 0), Vector3(WIDE * 2 - 0.02, TALL, 0.03))
@@ -224,20 +207,9 @@ func _power_cabinet() -> void:
 		Hardware.box(r[1], "galv", _at(0, y - 0.006, 0.0), Vector3(0.40, 0.006, 0.20))
 		for b in 4:
 			var m := _node(r[0], "block%d%d" % [s + 1, b + 1], Vector3(0.273 - b * 0.182, y, 0.02))
-			var k := {}
-			RadioArt.slab(k, "charcoal", _at(0, 0.155, 0), Vector3(0.084, 0.152, 0.17), 0.008, 0.004)
-			RadioArt.slab(k, "putty", _at(0, 0.12, -0.1715), Vector3(0.060, 0.060, 0.002), 0.004, 0.001)
-			for q: Array in [["w_red", 0.045], ["w_black", -0.045]]:
-				Hardware.tube(k, q[0], [Vector3(q[1], 0.27, -0.168), Vector3(q[1], 0.27, -0.186)], [0.016, 0.014], 12)
-				Hardware.tube(k, "copper", [Vector3(q[1], 0.27, -0.186), Vector3(q[1], 0.27, -0.192)], [0.007, 0.007], 8)
-			RadioArt.put(m, k, 20.0)
-			_text(m, "STAVRENN", 0.013, Color(0.05, 0.05, 0.06), Vector3(0, 0.135, -0.1745), 0.11, 5.0)
-			_text(m, "12 V  190 AH", 0.010, Color(0.05, 0.05, 0.06), Vector3(0, 0.108, -0.1745), 0.11, 5.0)
+			RadioArt.show(m, RadioCloseup.battery(false), 20.0)
 			_use(m, "block%d%d" % [s + 1, b + 1], Vector3(0, 0.155, -0.08), Vector3(0.172, 0.30, 0.24), func() -> String: return "Battery string %d, block %d" % [s + 1, b + 1], "Change the whole string", "replace", "", "", "block%d%d" % [s + 1, b + 1])
-			if b < 3:
-				Hardware.tube(r[1], "cable", [Vector3(0.273 - b * 0.182 - 0.045, y + 0.27, -0.168), Vector3(0.273 - b * 0.182 - 0.091, y + 0.285, -0.180), Vector3(0.273 - b * 0.182 - 0.137, y + 0.27, -0.168)], [0.006, 0.006, 0.006], 8)
-		Hardware.tube(r[1], "w_red", [Vector3(0.318, y + 0.27, -0.168), Vector3(0.37, y + 0.30, -0.14), Vector3(0.375, 1.5, -0.02)], [0.007, 0.007, 0.007], 8)
-		Hardware.tube(r[1], "cable", [Vector3(-0.318, y + 0.27, -0.168), Vector3(-0.37, y + 0.30, -0.14), Vector3(-0.375, 1.5, -0.02)], [0.007, 0.007, 0.007], 8)
+		RadioArt.show(r[0], RadioCloseup.straps(false), 20.0, Vector3(0, y, 0.02))
 	RadioArt.put(r[0], r[1], 26.0)
 
 
@@ -302,28 +274,7 @@ func _sectors(y: float, r: float) -> void:
 		var dir := Vector3(sin(a), 0, -cos(a)).rotated(Vector3.UP, -site.turn)
 		var n := _node(_tower, "sec_" + k, dir * r + Vector3(0, y, 0))
 		n.basis = Basis.looking_at(dir, Vector3.UP)
-		var kit := {}
-		if r < 3.0:
-			for q: float in [-1.22, 0.55]:
-				Hardware.tube(kit, "galv", [Vector3(-1.15, q, 0.16), Vector3(1.45, q, 0.16)], [0.030, 0.030], 10)
-				Hardware.tube(kit, "galv", [Vector3(0, q, 0.16), Vector3(0, q, r - 0.05)], [0.042, 0.042], 10)
-				Hardware.tube(kit, "galv", [Vector3(0.75, q, 0.16), Vector3(0.05, q, 0.95)], [0.022, 0.022], 8)
-			# Something to stand on.
-			Hardware.box(kit, "galv", _at(-0.1, -1.42, 0.62), Vector3(1.05, 0.012, 0.34))
-			for x: float in [-1.0, 0.8]:
-				Hardware.tube(kit, "galv", [Vector3(x, -1.42, 0.3), Vector3(x, -1.22, 0.16)], [0.014, 0.014], 6)
-			Hardware.tube(kit, "galv", [Vector3(0, -1.42, 0.3), Vector3(0, -1.42, r)], [0.030, 0.030], 8)
-		for x: float in [0.25, 1.2]:
-			Hardware.tube(kit, "galv", [Vector3(x, -1.30, 0.09), Vector3(x, 1.18, 0.09)], [0.030, 0.030], 12)
-			for q: float in [-1.22 if r < 3.0 else -0.60, 0.55]:
-				Hardware.box(kit, "galv", _at(x, q, 0.13), Vector3(0.055, 0.045, 0.030))
-		# The older antenna beside the one that is worked on, for the low bands.
-		RadioArt.slab(kit, "white", _at(1.2, 0.05, -0.16), Vector3(0.14, 1.05, 0.055), 0.03, 0.012)
-		for q: float in [-0.7, 0.8]:
-			Hardware.box(kit, "galv", _at(1.2, q, -0.04), Vector3(0.03, 0.025, 0.10))
-		# The head's supply and fibre, up from the middle.
-		Hardware.tube(kit, "cable", RadioArt.bend([Vector3(0.02, -1.2, minf(r - 0.35, 1.0)), Vector3(0.05, -1.1, 0.7), Vector3(0.12, -0.85, 0.42), Vector3(0.18, -0.74, 0.32), Vector3(0.18, -0.62, 0.30)]), RadioArt.even(0.012, 25), 8)
-		RadioArt.put(n, kit, 2200.0)
+		RadioArt.show(n, RadioCloseup.sector(r), 2200.0)
 		_antenna(n, k)
 		stops["sector_" + k] = foot + n.position
 		eyes[k] = foot + n.transform * Vector3(-0.78, 0.18, 0.62)
@@ -334,40 +285,17 @@ func _antenna(n: Node3D, k: String) -> void:
 	var rec: Dictionary = site.rec.sectors[k]
 	# The antenna swings and tips about its pipe.
 	var a := _node(n, "ant_" + k, Vector3(0.25, 0.1, 0.09))
-	var kit := {}
-	RadioArt.slab(kit, "white", _at(0, 0, -0.27), Vector3(0.205, 0.95, 0.065), 0.045, 0.016)
-	for q: float in [-0.68, 0.68]:
-		Hardware.box(kit, "galv", _at(0, q, -0.12), Vector3(0.035, 0.030, 0.10))
-		Hardware.box(kit, "galv", _at(0, q, 0.0), Vector3(0.060, 0.045, 0.035))
-	for x: float in [-0.12, -0.04, 0.04, 0.12]:
-		Hardware.tube(kit, "brass", [Vector3(x, -0.95, -0.26), Vector3(x, -0.985, -0.26)], [0.013, 0.012], 12)
-	RadioArt.put(a, kit, 2200.0)
-	var l := _text(a, "ARDENCOTE  5G-64", 0.022, Color(0.35, 0.36, 0.38), Vector3(0, -0.4, -0.19), 0.0, 8.0)
-	l.rotation.y = 0.0
+	RadioArt.show(a, RadioCloseup.antenna(), 2200.0)
 	# The radio head hangs behind it: fins, a sun shield, a lamp.
 	var h := _node(n, "head_" + k, Vector3(0.25, -0.36, 0.29))
-	kit = {}
-	RadioArt.slab(kit, "putty", _at(0, 0, 0), Vector3(0.165, 0.25, 0.065), 0.02, 0.008)
-	for i in 11:
-		Hardware.box(kit, "bare", _at(-0.14 + i * 0.028, 0, 0.082), Vector3(0.0025, 0.22, 0.022))
-	for s: float in [-1.0, 1.0]:
-		Hardware.box(kit, "galv", _at(0, s * 0.17, -0.10), Vector3(0.05, 0.03, 0.06))
-	for x: float in [-0.10, -0.03, 0.04, 0.11]:
-		Hardware.tube(kit, "brass", [Vector3(x, -0.25, 0), Vector3(x, -0.285, 0)], [0.013, 0.012], 12)
-	Hardware.box(kit, "rack", _at(-0.166, 0.12, 0), Vector3(0.002, 0.05, 0.04))
-	RadioArt.put(h, kit, 500.0)
+	RadioArt.show(h, RadioCloseup.head(), 500.0)
 	_lamp(h, "head_" + k, Vector3(-0.170, 0.14, 0), 0.008)
 	_use(h, "radio_" + k, Vector3.ZERO, Vector3(0.36, 0.52, 0.24), func() -> String: return "Radio head, sector %s%s" % [up, "" if rec_of(k).radio else ": red lamp"], "Hang a new one", "replace", "", "", "radio_" + k)
 	# Jumpers from head to antenna; the first is the one that goes wrong.
-	kit = {}
-	for i in 4:
-		var x0 := 0.15 + i * 0.07
-		var x1 := 0.13 + i * 0.08
-		Hardware.tube(kit, "cable", RadioArt.bend([Vector3(x0, -0.64, 0.29), Vector3(x0, -0.80, 0.29), Vector3((x0 + x1) / 2.0, -1.02, 0.10), Vector3(x1, -1.02, -0.12), Vector3(x1, -0.88, -0.17)]), RadioArt.even(0.0085, 25), 8)
-	RadioArt.put(n, kit, 60.0)
+	RadioArt.show(n, RadioCloseup.jumpers(), 60.0)
 	var wet := _node(n, "wet_" + k)
-	kit = {}
-	Hardware.tube(kit, "pcb", [Vector3(0.15, -0.66, 0.29), Vector3(0.15, -0.71, 0.29)], [0.0145, 0.014], 10)
+	var kit := {}
+	Hardware.tube(kit, "pcb", [Vector3(0.15, -0.668, 0.29), Vector3(0.15, -0.712, 0.29)], [0.0168, 0.0172], 10)
 	Hardware.box(kit, "rubber", Transform3D(Basis(Vector3.BACK, 0.4), Vector3(0.135, -0.76, 0.29)), Vector3(0.004, 0.07, 0.012))
 	RadioArt.put(wet, kit, 30.0)
 	_use(n, "jumper_" + k, Vector3(0.18, -0.79, 0.26), Vector3(0.24, 0.24, 0.16), func() -> String: return "Jumper, sector %s%s" % [up, ": its wrap has split" if rec_of(k).state == "wet" else ""], "Put on a new jumper and wrap it", "replace", "", "", "vswr_" + k)
