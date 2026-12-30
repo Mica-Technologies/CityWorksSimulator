@@ -424,7 +424,7 @@ func _send(traffic: Traffic, i: int) -> void:
 		for k in l.next.size():
 			if int(l.next[k].to) == r.lane and l.length > 40.0:
 				ways.append([id, k, l.length - 34.0])
-	ways.shuffle()
+	Dice.shuffle(ways)
 	ways.append([r.lane, -1, 6.0])
 	for q: Array in ways:
 		if float(q[2]) > r.hold and q[1] < 0:

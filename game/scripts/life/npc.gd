@@ -161,7 +161,7 @@ func _pose(delta: float) -> void:
 		_carry.position = to_local(_who.hand()) + Vector3(0, -0.05, 0)
 		_jet.visible = person.spraying and person.ext != ""
 		if _jet.visible:
-			_jet.scale = Vector3.ONE * randf_range(0.9, 1.1)
+			_jet.scale = Vector3.ONE * Dice.looks.randf_range(0.9, 1.1)
 	if person.spraying:
 		_who.aim(delta)
 		return

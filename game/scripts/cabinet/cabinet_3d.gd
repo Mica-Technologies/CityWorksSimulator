@@ -1610,7 +1610,7 @@ func _process(delta: float) -> void:
 		if absf(now - to) > 0.001:
 			t[0].rotation = Vector3(0, lerp_angle(now, to, minf(1.0, delta * 22.0) if _close else 1.0), 0)
 	if _out_t <= 0.0:
-		_out_t = randf_range(0.2, 0.3)     # not all of them in one frame
+		_out_t = Dice.looks.randf_range(0.2, 0.3)     # not all of them in one frame
 		var cam := get_viewport().get_camera_3d()
 		_close = cam == null or cam.global_position.distance_squared_to(global_position) < 400.0
 		for q: Array in _lamps:

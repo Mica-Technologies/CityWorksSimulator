@@ -326,8 +326,8 @@ func _storm(delta: float) -> void:
 	if weather == STORM:
 		_next -= delta
 		if _next <= 0.0:
-			_next = randf_range(9.0, 28.0)
-			_boom = randf_range(0.4, 4.5)
+			_next = Dice.looks.randf_range(9.0, 28.0)
+			_boom = Dice.looks.randf_range(0.4, 4.5)
 			_close = _boom < 1.4
 			_flash = 0.0 if GameState.reduce_flashing else (1.0 if _close else 0.5)
 	if _flash > 0.0:

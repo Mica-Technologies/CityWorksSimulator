@@ -10,15 +10,21 @@ class_name Dice
 static var fixed := false            # --dice was given
 static var number := 0
 
+## What the city rolls that has no generator of its own. Nothing of the game asks the engine's randi and shuffle: the engine rolls
+## those as well, for itself and when it likes.
+static var city := RandomNumberGenerator.new()
+
+## For how things look and sound: the pitch of a noise, a spark, how somebody stands, the last digit of a meter. It falls alike each time
+## too, but has nothing to do with what the city rolls. A new puff of smoke must not send the traffic another way.
+static var looks := RandomNumberGenerator.new()
+
 ## For what goes on as long as a sound is heard, and for that alone. The sound card has a clock of its own, which nothing here can hold,
 ## so how often this one is asked is never the same twice. It must not decide anything.
 static var heard := RandomNumberGenerator.new()
 
 static var _made := {}               # name: how many of it there are
 static var _all: Array = []          # [name, generator], to tell two runs apart
-static var _sum := 0
 static var _trace := 0               # --dice-trace=<frames>: says that often what has become of them
-const EVERY := 60
 
 
 static func _static_init() -> void:
@@ -34,6 +40,8 @@ static func _static_init() -> void:
 static func begin() -> void:
 	if fixed:
 		seed(hash("everybody %d" % number))
+		shake(city, "city")
+		shake(looks, "looks")
 		print("DICE --dice=%d" % number)
 
 
@@ -50,6 +58,20 @@ static func shake(r: RandomNumberGenerator, name: String) -> void:
 	r.seed = start(name)
 	if fixed:
 		_all.append([name, r])
+
+
+## For a test that wants the city to roll the same from here on, as often as it likes.
+static func again(n: int) -> void:
+	seed(n)
+	city.seed = n
+
+
+static func shuffle(l: Array) -> void:
+	for i in range(l.size() - 1, 0, -1):
+		var j := city.randi_range(0, i)
+		var was: Variant = l[i]
+		l[i] = l[j]
+		l[j] = was
 
 
 ## A number to begin with that is another one each time, for what keeps its own.
@@ -86,16 +108,13 @@ static func msec() -> int:
 
 # ---------------------------------------------------------------- whether two runs were the same
 
-## Each frame, from the first of the autoloads. The more often it asks, the more it would change what is rolled, so it asks
-## as often whether anybody wants to know or not.
+## Each frame, from the first of the autoloads.
 static func tick() -> void:
 	var n := Engine.get_process_frames()
-	if fixed and n % EVERY == 0:
-		_sum = hash([_sum, randi()])
 	if _trace > 0 and n % _trace == 0:
-		print("DICE at %d: %x %s" % [n, _sum, " ".join(_all.map(func(q: Array) -> String: return "%s=%x" % [q[0].replace(" ", "_"), hash(q[1].state) & 0xffff]))])
+		print("DICE at %d: %s" % [n, " ".join(_all.map(func(q: Array) -> String: return "%s=%x" % [q[0].replace(" ", "_"), hash(q[1].state) & 0xffff]))])
 
 
 static func end() -> void:
 	if fixed:
-		print("DICE end: %d frames, %x" % [Engine.get_process_frames(), hash([_sum, randi(), _all.map(func(q: Array) -> int: return q[1].state)])])
+		print("DICE end: %d frames, %x" % [Engine.get_process_frames(), hash(_all.map(func(q: Array) -> int: return q[1].state))])

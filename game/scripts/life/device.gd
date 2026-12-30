@@ -644,7 +644,7 @@ func _build_led(at: Vector3) -> void:
 	_led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_led.transform = _mesh.transform * Transform3D(Basis.IDENTITY, at)
 	_led.visible = false
-	_led_phase = randf() * 5.0
+	_led_phase = Dice.looks.randf() * 5.0
 	add_child(_led)
 
 

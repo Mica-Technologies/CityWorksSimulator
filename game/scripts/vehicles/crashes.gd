@@ -95,7 +95,7 @@ func _close_by() -> Array:
 func happen(s: SignalSite, how := "") -> bool:
 	var ways := ["angle", "pole", "rear"] if how == "" else [how]
 	if how == "":
-		ways.shuffle()
+		Dice.shuffle(ways)
 	for w: String in ways:
 		match w:
 			"angle":

@@ -116,7 +116,7 @@ func _dice(n: int) -> void:
 
 
 func start(at: Vector3, seed_: int, hour := 17.0) -> void:
-	seed(seed_)
+	Dice.again(seed_)
 	traffic.focus = at
 	traffic.hour = hour
 	traffic._rng.seed = seed_

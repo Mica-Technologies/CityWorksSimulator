@@ -41,4 +41,4 @@ static func breath() -> AudioStreamWAV:
 	return _loop("e_breath", 3.4, func(t: float) -> float:
 		var in_ := sin(PI * clampf(t / 1.1, 0.0, 1.0))
 		var out := sin(PI * clampf((t - 1.5) / 1.3, 0.0, 1.0))
-		return (randf() * 2.0 - 1.0) * (in_ * 0.10 + out * 0.05) + sin(TAU * 118.0 * t) * out * 0.03)
+		return (Dice.looks.randf() * 2.0 - 1.0) * (in_ * 0.10 + out * 0.05) + sin(TAU * 118.0 * t) * out * 0.03)

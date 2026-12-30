@@ -1432,7 +1432,7 @@ func _say_books() -> void:
 			if j.has("desk"):
 				continue        # dispatch gave it to me alone
 			if not j.has("uid"):
-				j.uid = randi()
+				j.uid = Dice.city.randi()
 			var w: Variant = _wrap(j)
 			if Share.plain(w):
 				open.append(w)
@@ -1601,7 +1601,7 @@ func _hear(from: int, near: bool, b: PackedByteArray) -> void:
 		r = minf(reach.call(game.player.global_position, "City works"), reach.call(mates[from].global_position, "City works"))
 	radio_from = _name(from)
 	_radio_t = 0.4
-	if r < 0.15 or r < 0.7 and randf() > r + 0.25:
+	if r < 0.15 or r < 0.7 and Dice.heard.randf() > r + 0.25:
 		s.fill(0.0)
 	# Rather a gap than words that come later and later.
 	var held: PackedFloat32Array = _radio_held.get(from, PackedFloat32Array())

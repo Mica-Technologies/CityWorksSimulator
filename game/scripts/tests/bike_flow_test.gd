@@ -164,7 +164,7 @@ func _flow() -> void:
 	for place: Array in _places(int(GameState.args.get("places", 5))).slice(int(GameState.args.get("from", 0)), int(GameState.args.get("to", 99))):
 		var s: SignalSite = place[1]
 		for seed_ in range(1, int(GameState.args.get("seeds", 2)) + 1):
-			seed(seed_)
+			Dice.again(seed_)
 			traffic.clear()
 			traffic.focus = s.at
 			traffic.hour = 17.0

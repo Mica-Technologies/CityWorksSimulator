@@ -342,7 +342,7 @@ func lesson(id: String) -> void:
 		list = signals.sites.filter(func(s: SignalSite) -> bool: return Coach.fits(id, kind, s))
 	if list.is_empty():
 		return                           # no signal here to learn it on
-	var s: SignalSite = list[0 if GameState.automated else randi() % list.size()]
+	var s: SignalSite = list[0 if GameState.automated else Dice.city.randi() % list.size()]
 	if not started:
 		await begin("practice", s)
 	else:
@@ -464,7 +464,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 	var home := signals.corners.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized", "west"] and s.cab.used[2])
 	if home.is_empty():
 		home = signals.corners
-	var s: SignalSite = home[0 if GameState.automated else randi() % home.size()]
+	var s: SignalSite = home[0 if GameState.automated else Dice.city.randi() % home.size()]
 	if how in ["new", "continue"]:
 		if how == "continue":
 			career.unpack(jobs.kept)
@@ -929,11 +929,11 @@ func practise(kind: String) -> void:
 		var all := Roadside.fit_for(kind, func(b: Variant) -> bool: return not Roadside.busy(b, []))
 		all.sort_custom(func(a: Variant, b: Variant) -> bool: return a.at.distance_squared_to(player.global_position) < b.at.distance_squared_to(player.global_position))
 		if not all.is_empty():
-			jobs.take(jobs.make(kind, all[randi() % mini(3, all.size())]))
+			jobs.take(jobs.make(kind, all[Dice.city.randi() % mini(3, all.size())]))
 		return
 	var near := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
 	near.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(player.global_position) < b.at.distance_squared_to(player.global_position))
-	jobs.take(jobs.make(kind, near[randi() % mini(5, near.size())]))
+	jobs.take(jobs.make(kind, near[Dice.city.randi() % mini(5, near.size())]))
 
 
 func _process(delta: float) -> void:
@@ -999,18 +999,18 @@ func _process(delta: float) -> void:
 		asked_at = Vector3.INF
 	_weather_t -= delta
 	if _weather_t < 0.0 and (Party.host or not Party.on):
-		_weather_t = randf_range(1500.0, 5000.0)
+		_weather_t = Dice.city.randf_range(1500.0, 5000.0)
 		var snowed := winter.from_sky
 		if snowed:
 			winter.end()
 		main.sky.weather = Scenery.roll()
-		main.sky.drizzle = randf() < 0.35
+		main.sky.drizzle = Dice.city.randf() < 0.35
 		main.sky.fog = Scenery.fog()
 		main.sky.fog_stays = false
 		if snowed:
 			main.sky.weather = mini(main.sky.weather, SkyDome.CLOUDY)
 			GameState.toast.emit("It has stopped snowing, and the streets are clearing up.", "info")
-		elif randi() % 8 == 0 and winter.may():
+		elif Dice.city.randi() % 8 == 0 and winter.may():
 			winter.come()
 			GameState.toast.emit("It's snowing.", "info")
 		if main.sky.weather == SkyDome.STORM and not jobs.practice and jobs.done_count >= 3 and jobs.active.is_empty() and not GameState.automated:
@@ -1019,7 +1019,7 @@ func _process(delta: float) -> void:
 		main.sky.weather = 2
 	_call_t -= delta
 	if _call_t < 0.0 and trade == "signal":
-		_call_t = randf_range(100.0, 260.0)
+		_call_t = Dice.city.randf_range(100.0, 260.0)
 		if jobs.open.size() < 6 and not Party.helps():
 			var n := jobs.open.size()
 			jobs.fill(p, n + 1)

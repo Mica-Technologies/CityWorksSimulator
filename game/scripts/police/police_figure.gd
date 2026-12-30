@@ -49,7 +49,7 @@ func _process(delta: float) -> void:
 			for i in officer.says.size():
 				if best < 0 or officer.since[i] < officer.since[best]:
 					best = i
-			var i := best if best >= 0 and officer.since[best] < 3.0 else randi() % officer.says.size()
+			var i := best if best >= 0 and officer.since[best] < 3.0 else Dice.looks.randi() % officer.says.size()
 			var h: Array = officer.site.approaches[i].heading
 			look = -Vector3(h[0], 0, h[1])
 			word = officer.says[i]

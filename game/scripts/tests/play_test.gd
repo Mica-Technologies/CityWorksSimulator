@@ -746,7 +746,7 @@ func _walk_hybrid() -> void:
 		await _follow("ped", "hybrid")
 		# A lost feeder takes those near it as well, and its return brings them back.
 		var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return Hybrid.is_one(q.d))[0]
-		seed(3)
+		Dice.again(3)
 		ok(game.storms.start(s.at), "a storm")
 		for a: Dictionary in game.storms.active.areas:
 			game.storms._restore(a)

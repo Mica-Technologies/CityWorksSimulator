@@ -171,7 +171,7 @@ func empty() -> void:
 func hit(what: String, db := -4.0) -> void:
 	_hit.stream = RoadSounds.shot(what)
 	_hit.volume_db = db
-	_hit.pitch_scale = randf_range(0.94, 1.06)
+	_hit.pitch_scale = Dice.looks.randf_range(0.94, 1.06)
 	_hit.play()
 
 
@@ -266,7 +266,7 @@ func _physics_process(delta: float) -> void:
 		_node.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), at)
 		head = _node.global_transform * (PUSHED[held] as Vector3)
 		if on:
-			_node.position += Vector3(randf_range(-1, 1), randf_range(0, 1), randf_range(-1, 1)) * (0.008 if held == "plate" else 0.0015)
+			_node.position += Vector3(Dice.looks.randf_range(-1, 1), Dice.looks.randf_range(0, 1), Dice.looks.randf_range(-1, 1)) * (0.008 if held == "plate" else 0.0015)
 	else:
 		head = aim()
 		if head != Vector3.INF and Vector2(head.x - player.global_position.x, head.z - player.global_position.z).length() > 2.7:

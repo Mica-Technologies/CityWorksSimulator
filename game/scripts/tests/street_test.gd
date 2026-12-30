@@ -32,7 +32,7 @@ func _ready() -> void:
 		await game.begin("practice")
 		game.player.frozen = false
 		var seed_ := int(GameState.args.get("seed", 1))
-		seed(seed_)
+		Dice.again(seed_)
 		game.main.traffic._rng.seed = seed_
 		FlagZone.dice = seed_
 		if game.crews.has(trade):

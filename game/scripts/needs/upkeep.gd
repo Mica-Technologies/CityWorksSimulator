@@ -307,7 +307,7 @@ func _start(it: Dictionary, then: Callable) -> void:
 
 func _sip() -> void:
 	_noise.stream = NeedsHud.sound(Needs.drink(eating.type))
-	_noise.pitch_scale = randf_range(0.92, 1.08)
+	_noise.pitch_scale = Dice.looks.randf_range(0.92, 1.08)
 	_noise.play()
 
 

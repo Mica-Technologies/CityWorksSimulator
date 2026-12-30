@@ -20,7 +20,7 @@ func _init() -> void:
 func start() -> void:
 	if not mine.is_empty():
 		_note(mark, mine)
-	mark = randi() | 1
+	mark = Dice.city.randi() | 1
 	mine = {}
 
 

@@ -119,7 +119,7 @@ func _knock(_b: Node) -> void:
 		return
 	_hit.stream = TrashSounds.drop(KINDS[kind].how)
 	_hit.volume_db = lerpf(-16.0, 0.0, clampf(v / 6.0, 0.0, 1.0))
-	_hit.pitch_scale = randf_range(0.88, 1.14)
+	_hit.pitch_scale = Dice.looks.randf_range(0.88, 1.14)
 	_hit.play()
 
 

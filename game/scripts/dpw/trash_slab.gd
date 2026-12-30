@@ -89,8 +89,8 @@ func _break_off(heap: MeshInstance3D) -> void:
 		mi.set_meta("unseen", true)
 		heap.add_child(mi)
 		var at := Vector3((-0.75 + 0.5 * i) * _size().x, float(p.floor) + 0.1 + (0.75 if i % 2 else 0.0), float(p.body[1]) + 0.35)
-		mi.global_transform = truck.global_transform * Transform3D(Basis(Vector3.UP, randf_range(-0.2, 0.2)), at)
-		_falling.append({"node": mi, "heap": heap, "v": truck.global_basis * Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(0.9, 1.7)), "w": truck.global_basis * Vector3(randf_range(1.0, 2.6), randf_range(-0.8, 0.8), randf_range(-0.8, 0.8)), "half": half, "hits": 0})
+		mi.global_transform = truck.global_transform * Transform3D(Basis(Vector3.UP, Dice.city.randf_range(-0.2, 0.2)), at)
+		_falling.append({"node": mi, "heap": heap, "v": truck.global_basis * Vector3(Dice.city.randf_range(-0.3, 0.3), 0.0, Dice.city.randf_range(0.9, 1.7)), "w": truck.global_basis * Vector3(Dice.city.randf_range(1.0, 2.6), Dice.city.randf_range(-0.8, 0.8), Dice.city.randf_range(-0.8, 0.8)), "half": half, "hits": 0})
 	set_process(true)
 
 

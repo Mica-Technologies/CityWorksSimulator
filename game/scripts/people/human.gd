@@ -51,8 +51,8 @@ func _ready() -> void:
 	skel.reset_bone_poses()
 	skel.scale = Vector3.ONE * look.tall
 	add_child(skel)
-	_t = randf() * 100.0
-	_phase = randf() * TAU
+	_t = Dice.looks.randf() * 100.0
+	_phase = Dice.looks.randf() * TAU
 	if GameState.automated and GameState.args.has("gear"):
 		_mesh = _build(look, _at)
 		_show()

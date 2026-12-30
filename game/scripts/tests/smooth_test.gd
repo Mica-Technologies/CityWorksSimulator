@@ -311,13 +311,13 @@ func _side_by_side(net: Dictionary) -> void:
 			q.ctl.clock = 36000.0 - 90.0
 			s.awake.append(q)
 			s._pending.append(q)
-		seed(11)
+		Dice.again(11)
 		if way == 0:
 			s.finish()
 		else:
 			for q: SignalSite in s._pending:
 				var luck := RandomNumberGenerator.new()
-				luck.seed = randi()
+				luck.seed = Dice.city.randi()
 				s.run_ahead(q, 5000, luck)
 		made.append(s.awake.map(func(q: SignalSite) -> String:
 			var c := q.ctl

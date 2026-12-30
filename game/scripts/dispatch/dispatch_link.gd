@@ -222,7 +222,7 @@ func _take_in(d: Array) -> void:
 		# No job of ours in it: somebody wants us there. It goes on the map.
 		t.game.asked_at = g.at
 	else:
-		j.uid = randi()
+		j.uid = Dice.city.randi()
 		j.desk = n
 		t.game.work.open.push_front(j)
 		t.game.work.changed.emit()

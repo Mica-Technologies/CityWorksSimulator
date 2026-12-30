@@ -605,7 +605,7 @@ func _drive(q: Array, seed_: int, minutes: float) -> Array:
 	truck.set_cones(false)
 	_clear_old()
 	var at: Vector3 = q[2]
-	seed(seed_ + 1)
+	Dice.again(seed_ + 1)
 	traffic.obstacles = []
 	traffic.focus = at
 	traffic.hour = 17.0

@@ -309,10 +309,10 @@ func _physics_process(delta: float) -> void:
 
 ## One footstep: never the same twice in a row, softer the slower you go and when you crouch.
 func _step(pace: float) -> void:
-	_foot = (_foot + randi_range(1, 2)) % 3
+	_foot = (_foot + Dice.looks.randi_range(1, 2)) % 3
 	_feet.stream = Sounds.step(underfoot(), _foot)
-	_feet.pitch_scale = randf_range(0.94, 1.06)
-	_feet.volume_db = lerpf(-5.0, 0.0, clampf(pace / RUN, 0.0, 1.0)) - randf_range(0.0, 2.0) - (4.0 if low else 0.0)
+	_feet.pitch_scale = Dice.looks.randf_range(0.94, 1.06)
+	_feet.volume_db = lerpf(-5.0, 0.0, clampf(pace / RUN, 0.0, 1.0)) - Dice.looks.randf_range(0.0, 2.0) - (4.0 if low else 0.0)
 	_feet.play()
 
 

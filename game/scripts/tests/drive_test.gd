@@ -48,7 +48,7 @@ func call_() -> void:
 
 func _leg(district: String, seconds: float) -> void:
 	game.signals.clock = 14.0 * 3600.0
-	seed(7)
+	Dice.again(7)
 	game.main.traffic._rng.seed = 99
 	t.ok(_plan(district, seconds * FAST + 60.0), "%s: there is a street long enough" % district)
 	if _pts.is_empty():
