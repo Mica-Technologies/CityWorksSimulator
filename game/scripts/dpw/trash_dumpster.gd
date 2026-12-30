@@ -4,6 +4,8 @@ extends StaticBody3D
 ## truck comes from; the pockets run along Z.
 
 const YARDS := {4: [1.83, 1.25, 1.25], 6: [1.83, 1.55, 1.45], 8: [1.83, 1.75, 1.75]}   # wide, deep, high
+const FULL := 10                     # so many things and its lids no longer shut
+const PAINT := ["#2a5a3c:0.5:0:1.0", "#27496e:0.5:0:1.0", "#5c3a22:0.55:0:1.0"]
 
 var yards := 4
 var things: Array = []
@@ -39,60 +41,37 @@ func _ready() -> void:
 	cs.shape = b
 	cs.position.y = h / 2.0 + 0.12
 	add_child(cs)
-	var s := Solid.new()
-	var col := ["#2a5a3c:0.5:0:1.0", "#27496e:0.5:0:1.0", "#5c3a22:0.55:0:1.0"][number % 3] as String
 	var y := 0.14
-	var side := PackedVector2Array([Vector2(-d, y), Vector2(-d, y + h * 0.78), Vector2(d, y + h), Vector2(d, y)])
-	for e: float in [-1.0, 1.0]:
-		s.plate(side, e * (w - 0.02), e * w, col)
-		# The pocket, and the ribs over it.
-		s.span(Vector3(e * w, y + 0.44, -d + 0.02), Vector3(e * (w + 0.14), y + 0.47, d - 0.02), col, 0.0)
-		s.span(Vector3(e * w, y + 0.64, -d + 0.02), Vector3(e * (w + 0.14), y + 0.67, d - 0.02), col, 0.0)
-		s.span(Vector3(e * (w + 0.12), y + 0.44, -d + 0.02), Vector3(e * (w + 0.14), y + 0.67, d - 0.02), col, 0.0)
-		for z: float in [-0.5, 0.0, 0.5]:
-			s.span(Vector3(e * w, y + 0.02, z * d * 1.5 - 0.03), Vector3(e * (w + 0.04), y + 0.44, z * d * 1.5 + 0.03), col, 0.0)
-		for z: float in [-d + 0.18, d - 0.18]:
-			s.turned(Vector3(e * (w - 0.18), 0.07, z), Vector3.RIGHT, [Vector2(0.0, -0.025), Vector2(0.068, -0.025), Vector2(0.070, 0.0), Vector2(0.068, 0.025), Vector2(0.0, 0.025)], "rubber", 16)
-			s.span(Vector3(e * (w - 0.18) - 0.035, 0.08, z - 0.05), Vector3(e * (w - 0.18) + 0.035, 0.15, z + 0.05), "steel", 0.0)
-	s.span(Vector3(-w, y, -d - 0.01), Vector3(w, y + h * 0.78, -d + 0.01), col, 0.0)
-	s.span(Vector3(-w, y, d - 0.01), Vector3(w, y + h, d + 0.01), col, 0.0)
-	s.span(Vector3(-w, y - 0.01, -d), Vector3(w, y + 0.02, d), col, 0.0)
-	s.rod(Vector3(-w, y + h * 0.78, -d), Vector3(w, y + h * 0.78, -d), 0.028, col, 10)
-	s.rod(Vector3(-w, y + h, d), Vector3(w, y + h, d), 0.028, col, 10)
-	for e: float in [-1.0, 1.0]:
-		s.rod(Vector3(e * w, y + h * 0.78, -d), Vector3(e * w, y + h, d), 0.024, col, 10)
-	for i in 5:
-		s.span(Vector3(-w + 0.25 + i * (w * 2.0 - 0.5) / 4.0 - 0.03, y + 0.05, -d - 0.045), Vector3(-w + 0.25 + i * (w * 2.0 - 0.5) / 4.0 + 0.03, y + h * 0.70, -d), col, 0.0)
-	s.node(self, 0.75)
+	var body := MeshInstance3D.new()
+	body.mesh = TrashCloseup.mesh("dumpster:%d:%d" % [yards, number % 3])
+	add_child(body)
+	body.set_instance_shader_parameter("dirt", 0.62)
 	var m := MeshInstance3D.new()
 	m.name = "Heap"
-	if not things.is_empty():
+	# With its lids shut nobody sees what is in it; a full one holds them open.
+	if things.size() >= FULL:
 		m.mesh = TrashFx.heap(0.5 * w * d * 4.0 * 0.7, number, d / w)
 		var box := m.mesh.get_aabb()
-		m.position.y = y + h * 0.62
-		m.scale = Vector3((w - 0.04) * 2.0 / box.size.x, h * 0.36 / box.size.y, (d - 0.04) * 2.0 / box.size.z)
+		m.position.y = y + h * 0.55
+		m.scale = Vector3((w - 0.04) * 2.0 / box.size.x, h * 0.42 / box.size.y, (d - 0.04) * 2.0 / box.size.z)
 		add_child(m)
+	else:
+		m.free()
 	for e: float in [-1.0, 1.0]:
 		var n := Node3D.new()
 		n.position = Vector3(e * w / 2.0, y + h + 0.03, d)
+		n.rotation.x = _shut()
 		add_child(n)
-		var l := Solid.new()
-		var sl := atan2(h * 0.22, d * 2.0)
-		l.box(Transform3D(Basis(Vector3.RIGHT, sl), Vector3(0, -h * 0.11, -d)), Vector3(w / 2.0 - 0.012, 0.012, d * 1.02), "#141416:0.6:0:0.8", 0.008, 5)
-		for x: float in [-0.22, 0.0, 0.22]:
-			l.box(Transform3D(Basis(Vector3.RIGHT, sl), Vector3(x, -h * 0.11 + 0.018, -d)), Vector3(0.018, 0.012, d * 0.9), "#141416:0.6:0:0.8", 0.006, 3)
-		l.node(n, 0.6)
+		var l := MeshInstance3D.new()
+		l.mesh = TrashCloseup.mesh("dumplid:%d" % yards)
+		n.add_child(l)
+		l.set_instance_shader_parameter("dirt", 0.55)
 		_lids.append(n)
-	var t := Label3D.new()
-	t.text = "NO PARKING\n%d YD" % yards
-	t.font_size = 56
-	t.pixel_size = 0.0022
-	t.outline_size = 0
-	t.modulate = Color(0.85, 0.85, 0.8)
-	t.position = Vector3(0, y + h * 0.42, -d - 0.05)
-	t.rotation.y = PI
-	t.visibility_range_end = 40.0
-	add_child(t)
+
+
+## How its lids stand while nobody tips it.
+func _shut() -> float:
+	return 0.16 if things.size() >= FULL else 0.0
 
 
 func weight() -> float:
@@ -145,14 +124,14 @@ func ride(t: Transform3D) -> void:
 			_pile.step(1.0 / 60.0)
 	var over := global_basis.y.y
 	for n in _lids:
-		n.rotation.x = clampf(remap(over, 0.2, -0.6, 0.0, 2.2), 0.0, 2.2)
+		n.rotation.x = clampf(remap(over, 0.2, -0.6, _shut(), 2.2), _shut(), 2.2)
 
 
 func set_down() -> void:
 	ridden = false
 	collision_layer = Usable.LAYER | 2
 	for n in _lids:
-		n.rotation.x = 0.0
+		n.rotation.x = _shut()
 	# What is still in it is laid in anew when it is lifted again.
 	for e: Array in _rest:
 		if is_instance_valid(e[1]):

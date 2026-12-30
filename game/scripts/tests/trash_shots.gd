@@ -1,5 +1,7 @@
 extends Node3D
-## Pictures of the sanitation trucks and what they do, in a plain yard: --gear --studio=<part>,<part>.
+## Pictures of the sanitation trucks and what they do, in a plain yard: --gear --studio=<part>,<part>. The parts "close",
+## "rigs" and "winter" show the trucks and carts, the paving train and the snow gear from as near as a player stands, and
+## say how many triangles and draws each has.
 
 var cam := Camera3D.new()
 
@@ -344,3 +346,157 @@ func _station() -> void:
 	for i in 500:
 		await get_tree().physics_frame
 	await shoot("st5", Vector3(1.0, 2.4, -36.5), Vector3(8, 1.6, -50), 70.0, 3)
+
+
+## What a player has before them at work, by its name: from where, to where, how wide.
+func _views(name_: String, l: Array) -> void:
+	for i in l.size():
+		await shoot("%s%d" % [name_, i], l[i][0], l[i][1], l[i][2] if l[i].size() > 2 else 55.0, 4)
+
+
+## Its triangles and draws, near by and with the simpler version of each mesh that has one.
+func _count(what: String, n: Node) -> void:
+	var tris := 0
+	var far := 0
+	var draws := 0
+	for mi: MeshInstance3D in ([n] if n is MeshInstance3D else []) + n.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh is not ArrayMesh or mi.visibility_range_begin > 0.0:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var a: Dictionary = RenderingServer.mesh_get_surface(mi.mesh.get_rid(), s)
+			var m := int(a.index_count if a.get("index_count", 0) > 0 else a.vertex_count) / 3
+			var less := m
+			for q: Dictionary in a.get("lods", []):
+				less = mini(less, (q.index_data as PackedByteArray).size() / (2 if a.vertex_count <= 65536 else 4) / 3)
+			tris += m
+			far += less
+			draws += 1
+	print("%s: %d triangles, %d from afar, %d draws" % [what, tris, far, draws])
+
+
+## The same for each of the parts by name.
+func _parts() -> void:
+	for k: String in TrashModels.KINDS:
+		for q: String in TrashRig.parts(k):
+			var mi := _mesh(TrashRig.parts(k)[q])
+			_count(k + " " + q, mi)
+			mi.free()
+
+
+func _mesh(m: Mesh, at := Vector3.ZERO, turn := 0.0, dirt := 0.4) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.position = at
+	mi.rotation.y = turn
+	add_child(mi)
+	if m.surface_get_material(0) == Solid.material():
+		mi.set_instance_shader_parameter("dirt", dirt)
+	return mi
+
+
+func _close() -> void:
+	for k: String in TrashModels.KINDS:
+		var r := TrashRig.make(k)
+		add_child(r)
+		_count(k, r)
+		var z: float = r.p.body[1]
+		match k:
+			"rearhog", "packmule":
+				await _views(k, [[Vector3(0.9, 1.75, z + 3.6), Vector3(0, 1.25, z + 1.5)], [Vector3(2.6, 1.7, z + 2.9), Vector3(1.1, 1.2, z + 1.4)], [Vector3(-3.0, 1.7, -1.9), Vector3(-1.0, 1.3, -3.4)]])
+			"sidekick":
+				await _views(k, [[Vector3(3.6, 1.7, -3.4), Vector3(1.3, 1.4, -1.6)], [Vector3(-2.2, 1.7, 7.0), Vector3(0, 1.7, 4.5)]])
+			"overlord":
+				await _views(k, [[Vector3(-3.4, 1.7, -7.6), Vector3(-0.6, 1.4, -5.2)]])
+		r.queue_free()
+		await get_tree().process_frame
+	for k: String in ["rearhog", "packmule"]:
+		GameState.player = Player.new()
+		var t := _truck(k)
+		var z: float = t.p.body[1]
+		await _views("panel_" + k, [[Vector3(2.35, 1.65, z + 1.75), Vector3(1.2, 1.40, z + 1.35), 45.0]])
+		_clear()
+		await get_tree().process_frame
+	var x := -1.6
+	for q: Array in [["96", "trash", 412], ["96", "recycling", 413], ["64", "green", 414]]:
+		var c := TrashCart.make(q[0], q[1], [["bag", 9.0]], q[2])
+		add_child(c)
+		c.freeze = true
+		c.position = Vector3(x, 0, 0)
+		c.rotation.y = [PI + 0.35, PI - 0.5, 0.45][q[2] - 412]
+		if q[2] == 412:
+			_count("cart", c)
+		x += 1.05
+	await _views("cart", [[Vector3(-0.4, 1.6, 2.6), Vector3(-0.6, 0.55, 0)], [Vector3(-1.1, 1.45, 1.35), Vector3(-1.5, 0.75, 0)], [Vector3(0.75, 1.5, 1.5), Vector3(0.45, 0.75, 0)]])
+	_clear()
+	for y: int in [4, 8]:
+		var d := TrashDumpster.make(y, [["bag", 12.0], ["carton", 3.0]], y / 4)
+		add_child(d)
+		d.position = Vector3(-1.4 if y == 4 else 1.4, 0, 0)
+		d.rotation.y = PI + 0.25
+		_count("dumpster", d)
+	await _views("dumpster", [[Vector3(0.2, 1.7, 4.2), Vector3(0, 0.9, 0)], [Vector3(0.0, 1.7, 2.1), Vector3(-1.0, 0.8, 0.3)]])
+	_clear()
+
+
+func _rigs() -> void:
+	GameState.player = Player.new()
+	var at := {
+		"mill": [[Vector3(-3.6, 1.7, 1.2), Vector3(-1.0, 1.0, 0.0)], [Vector3(-4.2, 2.0, -5.0), Vector3(0, 1.3, -1.6)]],
+		"broom": [[Vector3(-2.6, 1.7, -3.9), Vector3(0, 0.8, -1.2)]],
+		"tack": [[Vector3(-3.2, 1.7, 5.4), Vector3(0, 1.2, 2.2)], [Vector3(3.4, 1.7, 3.4), Vector3(0.3, 1.2, 1.4)]],
+		"paver": [[Vector3(-2.9, 1.7, 4.6), Vector3(0, 0.8, 2.4)], [Vector3(-3.2, 1.8, -4.4), Vector3(0, 0.8, -1.6)], [Vector3(3.2, 1.7, 0.6), Vector3(1.0, 1.0, 1.4)]],
+		"roller": [[Vector3(-2.7, 1.7, -3.3), Vector3(0, 0.9, -0.6)], [Vector3(-2.4, 1.7, 0.9), Vector3(-0.6, 0.9, 0.9)]],
+	}
+	for k: String in at:
+		var n := Node3D.new()
+		add_child(n)
+		for q: String in [k, "at_" + k]:
+			var mi := _mesh(RigModels.mesh(q))
+			mi.reparent(n)
+		for q: Array in RigModels.rolls(k):
+			_mesh(q[0], q[1]).reparent(n)
+		if k == "tack":
+			Rig.cab(n).position = RigStation.TACK
+			Rig.wheels(n, [-2.45, 1.90])
+		if k == "paver":
+			_mesh(RigModels.mesh("heap"), Vector3(0, 0.70, -2.06)).reparent(n)
+		_count(k, n)
+		await _views(k, at[k])
+		n.queue_free()
+		await get_tree().process_frame
+	var t := LoadTruck.new()
+	add_child(t)
+	_count("load truck", t)
+	await _views("dump", [[Vector3(-3.4, 1.7, 6.4), Vector3(0, 1.6, 2.6)]])
+	t.queue_free()
+	var a := [_mesh(RigModels.mesh("plate"), Vector3(-0.9, 0, 0), 0.5), _mesh(RigModels.mesh("kettle"), Vector3(1.2, 0, 0), 0.6)]
+	_count("plate", a[0])
+	_count("kettle", a[1])
+	await _views("small", [[Vector3(-0.4, 1.6, 2.9), Vector3(0.1, 0.6, 0)], [Vector3(-0.3, 1.5, 1.2), Vector3(-0.9, 0.4, 0.1)]])
+	for q: Node in a:
+		q.queue_free()
+
+
+func _winter() -> void:
+	GameState.player = Player.new()
+	var t := PlowTruck.make()
+	add_child(t)
+	t.set_physics_process(false)
+	_count("plow truck", t)
+	await _views("plow", [[Vector3(-3.4, 1.8, -7.6), Vector3(0, 1.0, -4.6)], [Vector3(2.9, 1.7, 5.9), Vector3(0, 1.2, 2.6)], [Vector3(3.6, 1.7, -2.6), Vector3(0.8, 1.1, 0.4)], [Vector3(-1.9, 3.1, 4.3), Vector3(0, 1.8, 1.2)], [Vector3(-6.4, 2.6, -8.4), Vector3(0, 1.4, -0.8), 45.0]])
+	t.queue_free()
+	var l := PlowModels.loader()
+	var made := [_mesh(l[0]), _mesh(l[1], Vector3(0, 1.45, -0.9)), _mesh(PlowModels.brine_tank(), Vector3(3.6, 0, 0)), _mesh(PlowModels.mound(3), Vector3(-3.2, 0, 0.8), 0.0, 0.0), _mesh(PlowModels.shovel(), Vector3(-2.2, 0.4, -1.4), 0.7)]
+	for i in made.size():
+		_count(["loader", "its arm", "brine tank", "mound", "shovel"][i], made[i])
+	await _views("yard", [[Vector3(-3.4, 1.8, -4.6), Vector3(0.2, 1.1, -0.4)], [Vector3(3.0, 1.7, -3.6), Vector3(3.4, 1.1, 0)], [Vector3(-2.9, 1.3, -2.6), Vector3(-2.4, 0.4, -1.0)]])
+	for q: Node in made:
+		q.queue_free()
+	var salt := MeshInstance3D.new()
+	salt.mesh = Stock.piece("heap:4.4:4.2:3.3:salt").whole()
+	salt.material_override = ShaderMaterial.new()
+	(salt.material_override as ShaderMaterial).shader = load("res://shaders/stock.gdshader")
+	add_child(salt)
+	_count("salt", salt)
+	await _views("salt", [[Vector3(-3.4, 1.7, -4.6), Vector3(0, 0.8, 0)]])
+	salt.queue_free()
