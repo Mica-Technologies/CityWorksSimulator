@@ -677,6 +677,10 @@ func _driver(e: Dictionary, w: Wreck) -> void:
 			if d < near and d > 2.6:
 				near = d
 				p = k
+	for o: Variant in e.people:
+		# Beside whoever stands there already, not inside them.
+		if is_instance_valid(o) and Vector2(o.global_position.x - p.x, o.global_position.z - p.z).length() < 1.0:
+			p = o.global_position + (w.global_position - p).cross(Vector3.UP).normalized() * 1.2
 	p.y = world.ground(p, p.y, p.y + 1.2)
 	var n := peds.stander(p, w.global_position - p)
 	add_child(n)

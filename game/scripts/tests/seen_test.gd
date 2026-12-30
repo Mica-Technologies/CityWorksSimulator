@@ -123,6 +123,11 @@ func _pic(name_: String, from: Vector3, to: Vector3) -> void:
 	g.hud.visible = false
 	for i in 20:
 		await RenderingServer.frame_post_draw
+	# Not in the moment between two flashes of a light bar.
+	for i in 60:
+		if w.scenes.is_empty() or w.scenes[0].units.is_empty() or w.scenes[0].units[0]._lights.any(func(q: Array) -> bool: return q[0].emission_energy_multiplier > 1.0):
+			break
+		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(dir.path_join("seen_%s.png" % name_))
 	was.current = true
 	cam.queue_free()
@@ -184,7 +189,7 @@ func _signal() -> void:
 	await wait(6.0)
 	if c:
 		var side: Vector3 = r.spot.right
-		await _pic("signal", c.pos + c.dir * 9.0 - side * 7.0 + Vector3(0, 3.2, 0), s.at + Vector3(0, 0.5, 0))
+		await _pic("signal", c.pos + c.dir * 6.0 + side * 3.4 + Vector3(0, 2.6, 0), s.at + Vector3(0, 0.8, 0))
 	await wait(34.0)
 	ok(r.stage == "work", "as long as it is dark")
 	PoliceTrade.lighten(s, was)
