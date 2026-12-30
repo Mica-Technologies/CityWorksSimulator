@@ -375,12 +375,19 @@ func lefts() -> String:
 		out.append("wire")
 	elif made_over():
 		out.append("post")
+	if d.style == "span" and sees == "radar":
+		out.append("radar")
 	return " ".join(out)
 
 
 ## Whether this is one of the few old ones of the Southwest, which had mast arms like the rest in the fifth pre-release.
 func made_over() -> bool:
 	return d.style != "west" and PushButtons.desert(d)
+
+
+## Whether something else sees its cars than when a save was made that does not say so.
+func resensed() -> bool:
+	return made_over() or d.style == "span" and sees == "radar"
 
 
 ## Whether all its heads hang on one wire from corner to corner.
@@ -429,6 +436,12 @@ func arm_now(pi: int) -> int:
 func refit(st: Dictionary) -> void:
 	var in_: Dictionary = st.get("site", {})
 	var box: Dictionary = st.get("cab", {})
+	if resensed():
+		# Other cards are in its rack. What was wrong with a loop, a camera or the card of either went with it.
+		in_.erase("sensors")
+		box.erase("cards")
+		st.erase("loops")
+		st.get("ctl", {}).erase("detectors")
 	if made_over():
 		# It has other poles and other heads now, and other things see its cars. What was wrong with those went with them.
 		for k: String in ["fallen", "turned", "sensors", "broken", "fresh", "beside", "strips", "renew", "masts", "evp_bad", "bad_splice", "lamps", "leds"]:

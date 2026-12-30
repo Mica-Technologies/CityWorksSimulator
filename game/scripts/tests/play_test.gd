@@ -653,10 +653,10 @@ func _west(n: int) -> void:
 		await _follow(kinds[i], "rack_west")
 
 
-## The few old signals of the Southwest, on one wire or on posts: from the bucket every head over the road can be pointed at, and calls of each
-## sort can be done there by the walk-through. Start it with --map=mesaquieta.
+## The few old signals of the Southwest, on one wire or on posts, and in every city those with a radar on the wire: from the bucket every head over the road can be pointed at, and calls of each
+## sort can be done there by the walk-through.
 func _walk_old() -> void:
-	var list := game.signals.sites.filter(func(q: SignalSite) -> bool: return q.made_over())
+	var list := game.signals.sites.filter(func(q: SignalSite) -> bool: return q.made_over() or q.d.style == "span" and q.sees == "radar")
 	ok(list.size() >= 3, "%d old signals on this map" % list.size())
 	var kinds := ["relamp", "head", "walk_head", "loop", "button_dead", "bbs", "yellow", "housings", "led", "det_card"]
 	var did := {}
@@ -678,8 +678,10 @@ func _walk_old() -> void:
 			game.truck.lower()
 		# Two each, and those nobody has done yet first.
 		var here := kinds.filter(func(k: String) -> bool: return Jobs.KINDS.has(k) or Jobs.ORDERS.has(k)).filter(func(k: String) -> bool: return Jobs.suits(k, s))
+		if s.sees == "radar":
+			here = ["radar_dead", "radar_aim", "det_card"]
 		here.sort_custom(func(a: String, b: String) -> bool: return did.get(a, 0) * 100 + kinds.find(a) < did.get(b, 0) * 100 + kinds.find(b))
-		for kind: String in here.slice(0, 2):
+		for kind: String in here.slice(0, 3 if s.sees == "radar" else 2):
 			did[kind] = did.get(kind, 0) + 1
 			game.jobs.take(game.jobs.make(kind, s))
 			await _follow(kind, "")

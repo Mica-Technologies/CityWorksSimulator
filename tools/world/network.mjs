@@ -499,14 +499,14 @@ function across(sig, bad, again) {
 }
 
 /** The old hardware for a signal of the Southwest, instead of `was`: `how` is 'wire', all of it on one from corner to corner, or 'post', on frames
- * at the tops of posts. Null where the manual would have more against it than against mast arms. Everything that crews and traffic
+ * at the tops of posts. `eye`: what sees its cars since the loops were given up. Null where the manual would have more against it than against mast arms. Everything that crews and traffic
  * know it by stays: its number, its name, its phases and its cabinet. */
-export function older(n, net, ground, was, how) {
+export function older(n, net, ground, was, how, eye) {
 	const make = (wire) => designSignal(n, net, ground, () => 0.5, how === 'wire' ? 'span' : 'post', wire, true);
 	const could = (how === 'wire' ? [[0, 2], [1, 3]].map(make) : [make(null)]).filter((s) => s.style === (how === 'wire' ? 'span' : 'post') && (how === 'post' || s.pairs >= 2) && s.mutcd.length <= was.mutcd.length && s.mutcd.every((b) => b.level !== 'must')
 		&& s.poles.every((p) => Math.hypot(p.p[0] - was.cabinet.p[0], p.p[2] - was.cabinet.p[2]) > 1.2) && JSON.stringify(s.phases) === JSON.stringify(was.phases));
 	const { pairs, ...one } = could.sort((a, b) => b.pairs - a.pairs)[0] || {};
-	return one.id === undefined ? null : { ...one, era: Math.min(was.era, 0.3), cabinet: was.cabinet, ...(how === 'post' && { framed: true }) };
+	return one.id === undefined ? null : { ...one, era: Math.min(was.era, 0.3), cabinet: was.cabinet, ...(how === 'post' && { framed: true }), ...(eye && { detection: { ...one.detection, kind: eye, scars: true } }) };
 }
 
 /** Phases, heads, poles, detectors and the cabinet of one signal. `ground(p)` gives the height. `wire`: the two corners of a single wire. `desert`: an

@@ -304,6 +304,8 @@ func make(kind: String, s: Variant) -> Dictionary:
 		j.text = k[1][mini(v[0] - 1, 2)]
 	if s is SignalSite and Hybrid.is_one(s.d):
 		HybridJobs.word(j, _rng)
+	if s is SignalSite and s.d.style == "span":
+		j.text = j.text.replace("something on the arm", "something on the wire")
 	if kind in HeadSwap.KINDS:
 		j.info.hurt = HeadSwap.trouble(kind, s, _rng)
 		j.text = j.info.hurt.said
@@ -495,6 +497,7 @@ func put_left(all: Dictionary) -> void:
 		var to := _parts(s)
 		for k: String in to:
 			Share.pour(to[k], d.get(k, {}).duplicate(true))
+		Sensors.tidy(s)
 		var l: Array = d.get("loops", [])
 		for i in mini(l.size(), s.ctl.detectors.size()):
 			# An older save has fewer of them.
@@ -529,8 +532,10 @@ func unpack_job(d: Dictionary) -> bool:
 		if active.info.has("pole"):
 			active.info.pole = s.arm_now(int(active.info.pole))
 	if d.get("lefts", "") != s.lefts():
-		if s.made_over() and (not suits(active.kind, s) or ["pole", "hurt", "sensor"].any(func(k: String) -> bool: return active.info.has(k))):
+		if s.resensed() and (not suits(active.kind, s) or ((["sensor", "card", "det"] + (["pole", "hurt"] if s.made_over() else [])) as Array).any(func(k: String) -> bool: return active.info.has(k))):
 			return false             # what was to be done there is on hardware that is gone
+		if s.made_over() and ["lamps", "fallen", "turned", "broken", "fresh", "strips", "beside"].any(func(k: String) -> bool: return d.site.get("site", {}).has(k)):
+			return false             # and so was what is wrong: the call starts over, on what hangs there now
 		s.refit(d.site)
 		if s.one_wire() and active.info.has("pole"):
 			active.info.pole = maxi(s.pole_now(int(active.info.pole)), 0)
@@ -539,6 +544,7 @@ func unpack_job(d: Dictionary) -> bool:
 	for k: String in full:
 		full[k].merge(d.site[k], true)
 	Share.into_site(s, full)
+	Sensors.tidy(s)
 	s.crane = []                     # it comes back with the cones
 	for pi: int in corners("marked"):
 		MastWork.marked[[s.id, pi]] = true

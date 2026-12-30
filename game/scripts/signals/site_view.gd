@@ -233,6 +233,7 @@ func _pole(pi: int) -> void:
 	var lenses := 0
 	var h: float = p.get("h", 3.2)
 	var r := 0.16
+	var slim := Vector3.ZERO         # a pole that gets thinner: at its foot, at its top, and how high that is
 	var held := HeadMounts.on(site.id, d, pi, site.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi))
 	match p.kind:
 		"mast":
@@ -253,6 +254,7 @@ func _pole(pi: int) -> void:
 				r = clampf(0.13 + longest * 0.0035, 0.15, 0.19)
 				if p.get("lum", false):
 					plan.append(Hardware.pole.bind(_key, 10.7, r, 0.10))
+					slim = Vector3(r, 0.10, 10.7)
 					plan.append(Hardware.tube.bind(_key, [Vector3(0, 10.3, 0), dir * 1.5 + Vector3(0, 10.95, 0), dir * 3.4 + Vector3(0, 11.15, 0)], [0.055, 0.045, 0.032], 8))
 					var f := Transform3D(Basis.looking_at(dir, Vector3.UP), dir * 3.7 + Vector3(0, 11.14, 0))
 					plan.append(Hardware.box.bind("galv", f, Vector3(0.13, 0.045, 0.32)))
@@ -262,6 +264,7 @@ func _pole(pi: int) -> void:
 					plan.append(Hardware.pole.bind(_key, h, r, r * 0.8))
 			elif p.get("lum", false):
 				plan.append(Hardware.pole.bind(_key, 9.6, r, 0.09))
+				slim = Vector3(r, 0.09, 9.6)
 				var dir := _inward(p)
 				plan.append(Hardware.tube.bind(_key, [Vector3(0, 9.3, 0), dir * 1.2 + Vector3(0, 9.9, 0), dir * 2.8 + Vector3(0, 10.1, 0)], [0.045, 0.04, 0.03], 8))
 				var f := Transform3D(Basis.looking_at(dir, Vector3.UP), dir * 3.1 + Vector3(0, 10.09, 0))
@@ -273,8 +276,10 @@ func _pole(pi: int) -> void:
 		"strain":
 			if _rng.randf() < 0.35:
 				plan.append(Hardware.tube.bind("wood", [Vector3(0, -0.5, 0), Vector3(0, 10.6, 0)], [0.17, 0.115], 14))
+				slim = Vector3(0.17, 0.115, 10.6)
 			else:
 				plan.append(Hardware.pole.bind("galv", 9.1, 0.17, 0.11))
+				slim = Vector3(0.17, 0.11, 9.1)
 		"bike":
 			# A pipe set in the walk beside the path.
 			r = 0.045
@@ -297,7 +302,7 @@ func _pole(pi: int) -> void:
 			_arm(root, plan, p, p.arms[ai], r)
 	for i in site.sensors.size():
 		if site.sensors[i].pole == pi and not armless and not site.sensors[i].has("wire"):
-			_sensor(root, plan, i, r)
+			_sensor(root, plan, i, r if slim == Vector3.ZERO else lerpf(slim.x, slim.y, clampf((site.sensors[i].at.y - root.position.y) / slim.z, 0.0, 1.0)))
 	# Bolts and bands are bare steel where the pole has some already. Elsewhere they are painted with the rest.
 	var steel: String = "galv" if _key in ["galv", "alu"] or (p.kind in ["mast", "strain"] and d.style != "ornamental") else _look.arms
 	var hang := {"arms": _look.arms, "tee": _look.tee, "steel": steel, "banded": p.kind in ["mast", "strain"], "age": _look.age, "wear": _look.wear}
@@ -810,6 +815,19 @@ func _wire_eye(i: int, on: Vector3, tie: Vector3) -> Array[Callable]:
 	var level := Basis.looking_at(way, Vector3.UP)
 	f.basis = f.basis * Basis(Vector3.RIGHT, 0.22 if q.bad == "aim" else -0.16)
 	var held := Vector3(on.x, q.at.y, on.z)
+	if q.type != "motion":
+		# A radar turns on a pipe that comes down from the wire as those of the heads do, and a strap goes on from its foot.
+		var foot: Vector3 = held - Vector3(0, Sensors.PANEL[q.type] + 0.05, 0)
+		plan.append(Hardware.tube.bind("galv", [foot, on + Vector3(0, 0.05, 0)], [0.022, 0.022], 8))
+		plan.append(Hardware.box.bind("galv", Transform3D(level, on), Vector3(0.05, 0.05, 0.05)))
+		if tie != Vector3.INF:
+			plan.append(Hardware.box.bind("galv", Transform3D(level, foot + Vector3(0, 0.02, 0)), Vector3(0.027, 0.018, 0.027)))
+			plan.append(Hardware.strap.bind("galv", foot + Vector3(0, 0.02, 0), tie - Vector3(0, 0.055, 0), way))
+			plan.append(Hardware.tether_clamp.bind(tie, level, Vector3.ZERO))
+		plan.append(Sensors.draw.bind(q, int(site.d.detection.make), f, held, "galv"))
+		sensor_at[i] = {"at": q.at, "out": way}
+		_sensor_use(self, i, q.at)
+		return plan
 	var end := tie - Vector3(0, 0.055, 0) if tie != Vector3.INF else held - Vector3(0, 0.25, 0)
 	plan.append(Hardware.strap.bind("galv", on + Vector3(0, 0.05, 0), end, way))
 	plan.append(Hardware.box.bind("galv", Transform3D(level, on), Vector3(0.032, 0.030, 0.022)))
