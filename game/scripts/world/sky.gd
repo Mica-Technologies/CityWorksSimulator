@@ -14,6 +14,10 @@ var env := Environment.new()
 var lens := CameraAttributesPractical.new()
 var hour := 10.0
 var weather := CLEAR
+var fog := 0.0                      # how thick it gets this time, 0 to 1. It comes at night and burns off in the morning
+var fog_stays := false              # asked for: at any hour
+var _mist := 0.0                    # how thick it is now
+var _mist_shown := 0.0
 var drizzle := false                 # under clouds: a fine rain that only wets the street
 var daylight := 1.0
 var wetness := 0.0
@@ -26,6 +30,7 @@ var under := 0.0:
 var snowing := 0.0                  # how hard: 0 is not at all. The snow itself is Winter's
 var slush := 0.0                    # how wet melting snow keeps the ground
 var _snow_shown := 0.0
+var wind := Wind.new(self)
 var _sun := DirectionalLight3D.new()
 var _mat := ShaderMaterial.new()
 var _rain := GPUParticles3D.new()
@@ -42,7 +47,7 @@ func _ready() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	we.camera_attributes = lens
-	lens.auto_exposure_min_sensitivity = 55.0
+	lens.auto_exposure_min_sensitivity = 20.0
 	lens.auto_exposure_max_sensitivity = 170.0
 	lens.auto_exposure_scale = 0.22
 	lens.auto_exposure_speed = 1.4
@@ -80,6 +85,7 @@ func _ready() -> void:
 	add_child(_sun)
 	add_child(_rain_sound)
 	add_child(_thunder)
+	add_child(wind)
 	_make_rain()
 	apply_settings()
 	GameState.changed.connect(apply_settings)
@@ -119,7 +125,7 @@ func apply_settings() -> void:
 	env.volumetric_fog_anisotropy = 0.45
 	env.volumetric_fog_ambient_inject = 0.0
 	env.volumetric_fog_sky_affect = 0.0
-	env.glow_enabled = g.g_bloom >= 1
+	_halos()
 	lens.auto_exposure_enabled = g.g_eye >= 1
 	_mat.set_shader_parameter("steps", [0, 20, 32, 48][g.g_clouds])
 	env.adjustment_enabled = true
@@ -180,7 +186,10 @@ func _process(delta: float) -> void:
 	var goal := 1.0 if weather >= RAIN else (maxf(slush, 0.55) if drizzling() else slush)
 	wetness = move_toward(wetness, goal, delta * (0.05 if goal > wetness else 0.012))
 	RenderingServer.global_shader_parameter_set("wet", wetness)
-	if absf(hour - _shown.x) > 0.02 or _shown.y != _kind() or absf(snowing - _snow_shown) > 0.05:
+	Truck.wet = wetness
+	# It rolls in and lifts over a few minutes.
+	_mist = move_toward(_mist, fog_now(), delta * 0.008)
+	if absf(hour - _shown.x) > 0.02 or _shown.y != _kind() or absf(snowing - _snow_shown) > 0.05 or absf(_mist - _mist_shown) > 0.01:
 		refresh()
 	var cam := get_viewport().get_camera_3d()
 	if cam:
@@ -192,6 +201,16 @@ func drizzling() -> bool:
 	return drizzle and weather == CLOUDY and snowing <= 0.0
 
 
+## How thick the fog ought to be at this hour. Rain washes it out of the air, and under clouds it lasts longer.
+func fog_now() -> float:
+	if weather >= RAIN or snowing > 0.0:
+		return 0.0
+	if fog_stays:
+		return fog
+	var late := 1.5 if weather == CLOUDY else 0.0
+	return fog * maxf(1.0 - smoothstep(7.5 + late, 10.0 + late, hour), smoothstep(20.5, 23.5, hour))
+
+
 ## The weather as one number, so that a drizzle that begins is seen.
 func _kind() -> float:
 	return weather + (0.5 if drizzling() else 0.0)
@@ -200,17 +219,21 @@ func _kind() -> float:
 ## Shows the hour and weather now, with the ground already wet or dry: for pictures and tests.
 func settle() -> void:
 	wetness = 1.0 if weather >= RAIN else (0.55 if drizzling() else 0.0)
+	_mist = fog_now()
+	wind.settle()
 	refresh()
 
 
 func refresh() -> void:
 	_shown = Vector2(hour, _kind())
 	_snow_shown = snowing
+	_mist_shown = _mist
+	GameState.mist = _mist
 	var air := Scenery.look()
 	var up := sun_height(hour)
 	var day := smoothstep(-6.0, 14.0, up)
 	var dusk: float = (1.0 - smoothstep(3.0, 16.0, absf(up))) * [1.0, 0.4, 0.06, 0.0][weather]
-	daylight = day * SKY[weather]
+	daylight = day * SKY[weather] * (1.0 - 0.25 * _mist)
 	var sunny := up > -1.0
 	_sun.rotation_degrees = Vector3(-maxf(absf(up), 4.0) if sunny else -48.0, 90.0 - (hour - 6.0) * 13.6 if sunny else 75.0, 0)
 	if sunny:
@@ -219,6 +242,7 @@ func refresh() -> void:
 	else:
 		_sun.light_color = Color(0.55, 0.68, 1.0)
 		_sun.light_energy = 0.16 * SUN[weather] * smoothstep(1.0, 8.0, -up)
+	_sun.light_energy *= 1.0 - 0.85 * _mist
 	_sun.visible = _sun.light_energy > 0.001
 	_mat.set_shader_parameter("sun_dir", _sun.basis.z if sunny else Vector3(0, -1, 0))
 	_mat.set_shader_parameter("day", day)
@@ -229,20 +253,32 @@ func refresh() -> void:
 	_mat.set_shader_parameter("drift", hour * 6.0)
 	env.ambient_light_sky_contribution = lerpf(0.25, 0.55, day)
 	env.ambient_light_color = Color(0.30, 0.33, 0.44).lerp(Color(0.88, 0.89, 0.92), day)
-	env.ambient_light_energy = 0.40 + 0.32 * daylight
+	env.ambient_light_energy = lerpf(0.40, 0.17, night()) + 0.32 * daylight
 	env.fog_density = air.haze[weather] + 0.0062 * snowing
 	env.fog_light_color = Color(0.030, 0.034, 0.048).lerp(Color(0.50, 0.62, 0.78), day).lerp(Color(0.95, 0.62, 0.44), dusk * 0.45) * (0.4 + 0.6 * SKY[weather])
 	env.fog_light_energy = 0.9
 	if air.dust != null and weather == CLOUDY:
 		env.fog_light_color = env.fog_light_color.lerp(air.dust, 0.7 * day)
 	_mat.set_shader_parameter("dust", day if air.dust != null and weather == CLOUDY else 0.0)
-	env.volumetric_fog_density = [0.0010, 0.0014, 0.0030, 0.0045][weather] * (1.0 + 1.5 * dusk)
+	# At its thickest one sees a block and a half.
+	if _mist > 0.0:
+		env.fog_density += 0.020 * _mist * _mist + 0.004 * _mist
+		env.fog_light_color = env.fog_light_color.lerp(Color(0.012, 0.013, 0.013).lerp(Color(0.66, 0.69, 0.72), day), minf(1.0, _mist * 1.6))
+	_mat.set_shader_parameter("veil", minf(1.0, _mist * 1.5))
+	_mat.set_shader_parameter("mist_color", Vector3(env.fog_light_color.r, env.fog_light_color.g, env.fog_light_color.b) * env.fog_light_energy)
+	env.volumetric_fog_sky_affect = minf(1.0, _mist * 1.5) * night()
+	env.fog_aerial_perspective = 0.35 * (1.0 - minf(1.0, _mist * 2.0))
+	_halos()
+	# Each street lamp lights the haze around it, and all of them together would lay a grey veil over the dark.
+	env.volumetric_fog_density = [0.0010, 0.0014, 0.0030, 0.0045][weather] * (1.0 + 1.5 * dusk) * lerpf(1.0 - minf(1.0, _mist * 1.5), 0.22, night()) + 0.0012 * night() * _mist
 	env.volumetric_fog_albedo = Color(0.86, 0.90, 0.96)
 	GameState.night = night()
 	RenderingServer.global_shader_parameter_set("night", GameState.night)
 	RenderingServer.global_shader_parameter_set("day_in", daylight)
 	# At night the eye opens only so far: dark stays dark, and a lit signal stays plain.
-	lens.auto_exposure_max_sensitivity = lerpf(170.0, 95.0, GameState.night)
+	lens.auto_exposure_max_sensitivity = lerpf(170.0, 60.0, GameState.night)
+	# The eye brings every picture to one brightness, and at night that has to be a dark one.
+	lens.auto_exposure_scale = lerpf(0.22, 0.05, GameState.night)
 	get_tree().call_group("street_light", "set_visible", GameState.night > 0.05)
 	RenderingServer.global_shader_parameter_set("wet", wetness)
 	_rain.emitting = weather >= RAIN or drizzling()
@@ -264,6 +300,20 @@ func refresh() -> void:
 		env.fog_density = 0.0008
 		env.fog_light_color = Color(0.02, 0.02, 0.022)
 		lens.auto_exposure_max_sensitivity = 130.0
+
+
+## Fog spreads every light into a wide soft ball at night. This is the glow round bright things, only wider: no light more
+## has to be worked out for it.
+func _halos() -> void:
+	var g := GameState
+	var m := _mist * night() if g.g_halos >= 1 else 0.0
+	env.glow_enabled = g.g_bloom >= 1 or m > 0.02
+	RenderingServer.global_shader_parameter_set("mist", m)
+	env.glow_intensity = lerpf(0.55, 2.2, m)
+	env.glow_hdr_threshold = lerpf(1.1, 0.7, m)
+	# Without fog, what the engine has by itself: a narrow glow. A wide one lies like haze over a white hood in the sun.
+	for i in 7:
+		env.set_glow_level(i, lerpf([0.0, 0.8, 0.4, 0.1, 0.0, 0.0, 0.0][i], [0.0, 0.0, 0.5, 0.9, 1.4, 1.5, 0.8][i], m))
 
 
 func night() -> float:

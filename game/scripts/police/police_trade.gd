@@ -94,7 +94,7 @@ func _wire() -> void:
 	add_child(details)
 	details.game = game
 	share.traffic = game.main.traffic
-	share.sites = game.signals.sites
+	share.sites = game.signals.corners
 	share.rail = game.main.railway
 	share.peds = game.peds
 	share.details = details
@@ -182,7 +182,7 @@ func _near_home(at: Vector3) -> bool:
 func _find_place(j: Dictionary) -> void:
 	j.seed = _rng.randi() % 100000
 	if j.kind in AT_SIGNAL:
-		var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.approaches.size() == 4 and s.rail.is_empty() and s.d.district != "rural" and _near_home(s.at) and s.cab.mode == Cabinet.NORMAL and not details.list.has(s.id) and (j.kind != "school" or _crossing(s) >= 0) and game.jobs.active.get("site") != s)
+		var list := game.signals.corners.filter(func(s: SignalSite) -> bool: return s.approaches.size() == 4 and s.rail.is_empty() and s.d.district != "rural" and _near_home(s.at) and s.cab.mode == Cabinet.NORMAL and not details.list.has(s.id) and (j.kind != "school" or _crossing(s) >= 0) and game.jobs.active.get("site") != s)
 		var v := func(s: SignalSite) -> float: return game.storms.volume(s)
 		var good := list.filter(func(s: SignalSite) -> bool: return v.call(s) > 350.0 and v.call(s) < 1900.0)
 		if good.is_empty():
@@ -509,6 +509,9 @@ func _again() -> void:
 		_staged = false
 
 
+const BACK := 34.0                    # m behind the stop line, where a whole row of cars ran into each other
+
+
 ## At a signal the car stands at the curb of an approach; at a crash it stands between the crash and the traffic.
 func _by_signal(s: SignalSite) -> Array:
 	if active.get("kind", "") == "crash" and not event.is_empty():
@@ -520,7 +523,7 @@ func _by_signal(s: SignalSite) -> Array:
 				best = d
 				a = q
 		var h := Vector3(a.heading[0], 0, a.heading[1])
-		var at := Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * (34.0 if active.truth == "too_close" else 15.0)
+		var at := Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * (BACK if active.truth == "too_close" else 15.0)
 		# Nobody is left standing where the car goes, nor right behind it.
 		var t: Traffic = game.main.traffic
 		for i in range(t.cars.size() - 1, -1, -1):
@@ -732,6 +735,11 @@ func packed() -> bool:
 
 
 # ---------------------------------------------------------------- directing traffic
+
+## Whether the car is near enough to keep the traffic off the scene.
+func covers() -> bool:
+	return car.global_position.distance_to(scene_at()) < 45.0
+
 
 ## Where the job is: for a crash, between the wrecks.
 func scene_at() -> Vector3:
@@ -949,7 +957,7 @@ func _look() -> void:
 	if active.kind == "radar":
 		_read()
 	_safe()
-	if not active.info.protected and active.kind in ["crash", "disabled"] and _staged and car.driver == null and car.lights == "scene" and car.global_position.distance_to(scene_at()) < 45.0:
+	if not active.info.protected and active.kind in ["crash", "disabled"] and _staged and car.driver == null and car.lights == "scene" and covers():
 		active.info.protected = true
 		GameState.toast.emit("Your car covers the scene.", "good")
 
@@ -1458,7 +1466,7 @@ func _limit(k: int) -> int:
 		var like := Vector2(a.heading[0], a.heading[1]).dot(Vector2(came.x, came.z).normalized())
 		if like > best:
 			best = like
-			mph = int(game.main.world.net.edges[int(game.main.world.net.nodes[int(s.d.node)].legs[int(a.leg)].e)].mph)
+			mph = int(s.street(game.main.world.net, a).mph)
 	return mph
 
 

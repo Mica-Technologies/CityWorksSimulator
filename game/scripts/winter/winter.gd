@@ -97,6 +97,7 @@ func end() -> void:
 	game.truck.tread = 1.0
 	Sensors.snowed = 0.0
 	RenderingServer.global_shader_parameter_set("snow", 0.0)
+	Footing.snow = 0.0
 	game.main.sky.snowing = 0.0
 	game.main.sky.slush = 0.0
 	game.main.sky.weather = SkyDome.CLEAR if _was_weather >= SkyDome.RAIN else _was_weather
@@ -155,6 +156,7 @@ func pass_(seconds: float) -> void:
 func _white() -> void:
 	whole = clampf((field.plain.loose[0] + field.plain.pack[0]) / FULL, 0.0, 1.0)
 	RenderingServer.global_shader_parameter_set("snow", whole)
+	Footing.snow = whole
 	game.main.sky.slush = 0.55 * clampf(field.fell / 0.5, 0.0, 1.0) if temp > 15.0 else 0.0
 	# Snow sticks to the glass of the cameras over the road. They call all the time then, as a dirty one does.
 	Sensors.snowed = clampf((fall - 0.4) * 0.35, 0.0, 0.5) + 0.12 * whole

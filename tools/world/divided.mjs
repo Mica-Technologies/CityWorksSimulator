@@ -56,7 +56,9 @@ export function planDivided({ net, SIGNS, signs, roadY, taken, keep, beside, KER
 		for (const c of crossers(n)) {
 			const big = lanes(c.l) > 1, one = big ? 'R6-1 48' : 'R6-1', turn = big ? ' 36' : '', major = n.opening && n.majorLegs.includes(n.legs.indexOf(c.l));
 			const f = c.l.d, more = { node: n, toward: c.l }, ahead = n.legs.some((q) => q !== c.l && q.out && dot(q.d, f) < -0.7);
-			const post = (m, side, dir, where) => { const s = corner(m); beside(one, m.e, m.end === 0 ? s : m.e.len - s, side, m.end === 0 ? 1 : -1, { ...more, f, dir, corner: where, close: true }); };
+			const post = (m, side, dir, where) => { const s = corner(m); beside(one, m.e, m.end === 0 ? s : m.e.len - s, side, m.end === 0 ? 1 : -1, { ...more, f, dir, corner: where, close: true, or: where === 'near' ? own : null }); };
+			// Where a house stands out to the corner, that by the street they come along: at the back of its sidewalk, clear of a STOP sign.
+			const own = () => { const { e, end } = c.l, s = (e.ends[end].xw ? e.ends[end].xw[1] : c.l.cut) + 0.45, side = sideTo(c.l, right(mul(f, -1))); return beside(one, e, end === 0 ? s : e.len - s, side, end === 0 ? 1 : -1, { ...more, f, dir: 1, corner: 'near', close: true, sure: true, off: 0.15 + e.sec.verge + e.sec.walk - SIGNS[one].w / 2 - 0.1 }); };
 			if (through(n)) {
 				if (major || !c.near) continue;
 				// To them it is a one-way street across the end of theirs (2B.49, 11).

@@ -7,7 +7,7 @@ extends RefCounted
 
 const PARTS := {
 	"power": ["light_lamp", "light_day", "light_fuse", "light_cycle", "light_ballast", "light_driver"],
-	"power_b": ["light_violet", "light_led", "light_block", "light_move", "light_down", "squirrel"],
+	"power_b": ["light_violet", "light_led", "light_street", "light_block", "light_move", "light_down", "squirrel"],
 	"power_c": ["tx_dead", "tx_over", "neutral", "tree", "recloser", "tie"],
 	"power_d": ["wire_down", "pole_hit", "cable", "vault", "station_fan"],
 }
@@ -31,11 +31,16 @@ func _init(test: Node) -> void:
 
 
 func run(part: String) -> void:
+	if part == "power_street":
+		await street_pictures()
+		return
 	if part == "power_look":
 		await pictures()
 		return
 	if part == "power_e":
 		await wrong_order()
+		await half_a_street()
+		_on_the_sun()
 		await outage()
 		await days()
 		await pages()
@@ -72,7 +77,7 @@ func follow(kind: String) -> void:
 	var last := ""
 	var same := 0
 	var n := 0
-	while n < 140:
+	while n < (400 if kind == "light_street" else 140):
 		n += 1
 		w.helper.refresh()
 		var st: Dictionary = w.helper.step
@@ -295,6 +300,72 @@ func outage() -> void:
 	t.ok(g.is_out(dark[0]) and not g.is_out(dark[1]), "two reasons do not cancel")
 	g.set_out("other")
 	t.ok(not g.is_out(dark[0]), "and all is well")
+	# What is not on a pole of the power company's: lamps of buildings, and the signals.
+	var game: Game = w.game
+	var sig: Array = game.signals.sites.filter(func(q: SignalSite) -> bool: return q.cab.utility and g.feeds(q.at) >= 0 and game.jobs.active.get("site") != q)
+	t.ok(sig.size() > game.signals.sites.size() * 0.9, "%d of %d signals are on a transformer" % [sig.size(), game.signals.sites.size()])
+	var s0: SignalSite = sig[0]
+	var lamp := World.street_lamps()
+	lamp.add_child(OmniLight3D.new())
+	lamp.get_child(0).position = s0.at
+	game.main.add_child(lamp)
+	t.ok(lamp.get_child(0).visible, "a lamp by %s is lit" % s0.d.name)
+	var held: float = s0.cab.battery.get("left", 0.0)
+	g.set_out("test", [], [g.feeds(s0.at)])
+	game.storms._follow_grid(1.0)
+	t.ok(not lamp.get_child(0).visible, "and out with the transformer there")
+	t.ok(not s0.cab.utility and s0.cab.source() != "utility", "so is the signal's supply")
+	game.storms._follow_grid(held + 5.0)
+	t.ok(s0.cab.source() == "" and s0.cab.line_v() == 0.0, "and the signal is dark when its battery is empty")
+	var late := World.street_lamps()
+	late.add_child(OmniLight3D.new())
+	late.get_child(0).position = s0.at
+	game.main.add_child(late)
+	t.ok(not late.get_child(0).visible, "a lamp that loads meanwhile is out as well")
+	g.set_out("test")
+	game.storms._follow_grid(1.0)
+	t.ok(lamp.get_child(0).visible and s0.cab.source() == "utility", "all of it comes back")
+	game.storms._follow_grid(99999.0)
+	t.ok(game.storms._off.is_empty(), "and the batteries charge")
+	lamp.queue_free()
+	late.queue_free()
+
+
+## A street that is changed over two shifts: what hangs stays and is paid for, and the next work order takes up the rest.
+func half_a_street() -> void:
+	Kit.reset()
+	w.swapped.clear()
+	var j := w.make("light_street")
+	t.ok(j.has("row") and j.row.size() >= StreetLed.LEAST and w.grid().amber(j.row[0]), "there is a street to change: %s" % [j.get("spot")])
+	if not j.has("row"):
+		return
+	var street := StreetLed.street_of(w.grid(), j.row[0])
+	t.ok(StreetLed.sound(w.grid(), j) and [[], [3], [-1, 3], [0, w.grid().n_lights], ["a", "b"]].all(func(row: Array) -> bool: return not StreetLed.sound(w.grid(), {"row": row})), "another player's game takes it with its lights, and not without")
+	w.take(j)
+	await w.go_to(j)
+	await fast(2.0)
+	var stop := func() -> bool: return w.calls().any(func(q: Dictionary) -> bool: return q.id == "stop")
+	w.game.truck.set_cones(true)
+	for id: String in ["ppe", "see", "cell_off0", "dead", "off0"]:
+		w.do(w.act_of(id))
+	t.ok(not stop.call(), "nobody stops with a light off its arm")
+	for id: String in ["fix0", "cell_off1", "off1", "fix1"]:
+		if id.begins_with("fix"):
+			Kit.load_up("head_street")
+		w.do(w.act_of(id))
+	t.ok(stop.call() and w.card_line(j).begins_with("2 of"), "after two lights one may: %s" % w.card_line(j))
+	t.ok(not w.ready_to_close(), "not finished before operations know")
+	for id: String in ["stop", "prove", "box"]:
+		w.do(w.act_of(id))
+	t.ok(w.ready_to_close() and w.next().is_empty(), "then it can be filed")
+	var r := w.close("light_street")
+	t.ok(r.total >= 95 and w.swapped.size() == 2, "two lights were changed: %s" % [r])
+	t.ok(is_equal_approx(float(j.pay), StreetLed.START + 2.0 * StreetLed.EACH), "and paid for: %s" % j.pay)
+	var m := w.make("light_street")
+	t.ok(StreetLed.street_of(w.grid(), m.row[0]) == street and not m.row.any(func(i: int) -> bool: return w.swapped.has(i)), "the next order is for the rest of it: %s, %s" % [street, m.get("spot")])
+	for i: int in w.swapped:
+		w.grid().set_head(i, 0)
+	w.swapped.clear()
 
 
 func days() -> void:
@@ -404,6 +475,44 @@ func through(kind: String, last: String, hour := 10.0) -> void:
 			Kit.load_up(a.part)
 		w.do(a)
 	await t.frames(5)
+
+
+## Where a map has lights with a panel and a battery, the grid has nothing to do with them.
+func _on_the_sun() -> void:
+	var g := w.grid()
+	var sun := range(g.n_lights).filter(func(i: int) -> bool: return g.head(i) == 7)
+	if sun.is_empty():
+		return
+	g.set_out("test", range(g.secs.size()), range(g.n_tx))
+	t.ok(sun.all(func(i: int) -> bool: return g.glow(i).a == 1.0) and g.glow(0).a == 0.0, "%d solar lights stay on without power" % sun.size())
+	g.set_out("test")
+	t.ok(range(200).all(func(_i: int) -> bool: return w.jobs._light(func(_q: int) -> bool: return true) not in sun), "and nobody is sent to one for a blown fuse")
+
+
+## One street at night with its old lights, half changed and all changed.
+func street_pictures() -> void:
+	game.hud.visible = false
+	game.signals.clock = 21.5 * 3600.0
+	var g := w.grid()
+	var j := w.make("light_street")
+	w.take(j)
+	await w.go_to(j)
+	await fast(3.0)
+	var a := g.light_foot(j.row[0])
+	var b := g.light_foot(j.row[-1])
+	var on := (b - a).normalized()
+	var from := a - on * 14.0 + g.light_front(j.row[0]) * 3.5 + Vector3(0, 1.8, 0)
+	w.do(w.act_of("ppe"))
+	w.do(w.act_of("see"))
+	for part: Array in [["before", 0], ["half", j.row.size() / 2], ["after", j.row.size()]]:
+		for q: Dictionary in w.acts():
+			if q.tool != "call" and q.on != "locker" and not w.did_act(q.id) and q.id != "see" and int(str(q.on).right(1)) < int(part[1]):
+				if q.get("part", "") != "":
+					Kit.load_up(q.part)
+				w.do(q)
+		await fast(2.0)
+		await look("street_%s" % part[0], from, a + on * 60.0 + Vector3(0, 2.5, 0), 65.0)
+	w.give_up()
 
 
 ## Looks at the work from outside, by day and by night.

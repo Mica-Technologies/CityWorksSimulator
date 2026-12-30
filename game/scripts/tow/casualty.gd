@@ -110,6 +110,17 @@ func dragging() -> int:
 	return wheels.filter(func(w: Dictionary) -> bool: return locked(w) and not w.skate).size()
 
 
+## Which of its axles turn as it goes, the front one and the back one, 1 or 0. Of one in the wheel-lift the end that hangs
+## stands still, and so does the other on dollies.
+func turning() -> Vector2i:
+	var on := Vector2i.ONE
+	for w in wheels:
+		var i := 0 if w.front else 1
+		if locked(w) or w.skate or where == "lift" and (dolly or w.front == (low_end > 0.0)):
+			on[i] = 0
+	return on
+
+
 ## Its front wheels are locked: nobody can steer it into line, it comes the way the rope pulls.
 func stiff() -> bool:
 	return wheels.any(func(w: Dictionary) -> bool: return w.front and locked(w))

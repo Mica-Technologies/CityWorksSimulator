@@ -1,0 +1,509 @@
+{
+	"about": "The recordings the game plays, and whom to thank for them. `from`: where each comes from; all are in the public domain (CC0), so nobody has to be named, and the Credits page names them all the same. `cuts`: the stretch of it that each sound is, for tools/sounds/build.mjs. See docs/sound.md.",
+	"from": {
+		"453415": {
+			"name": "bus coach ext diesel truck engine idle throaty",
+			"by": "kyles",
+			"page": "https://freesound.org/people/kyles/sounds/453415/",
+			"license": "CC0 1.0"
+		},
+		"519577": {
+			"name": "Cars - truck interior while driving 2 (loud)",
+			"by": "jodybruchon",
+			"page": "https://freesound.org/people/jodybruchon/sounds/519577/",
+			"license": "CC0 1.0"
+		},
+		"383470": {
+			"name": "Car interior driving 01",
+			"by": "Daphne_in_Wonderland",
+			"page": "https://freesound.org/people/Daphne_in_Wonderland/sounds/383470/",
+			"license": "CC0 1.0"
+		},
+		"540398": {
+			"name": "Bus Engine Idling",
+			"by": "bikesnbassboi",
+			"page": "https://freesound.org/people/bikesnbassboi/sounds/540398/",
+			"license": "CC0 1.0"
+		},
+		"504865": {
+			"name": "air_brakes_loud_fade_out",
+			"by": "rabbydaw",
+			"page": "https://freesound.org/people/rabbydaw/sounds/504865/",
+			"license": "CC0 1.0"
+		},
+		"271337": {
+			"name": "Car peels off",
+			"by": "therisingorder",
+			"page": "https://freesound.org/people/therisingorder/sounds/271337/",
+			"license": "CC0 1.0"
+		},
+		"237375": {
+			"name": "Car Crash",
+			"by": "squareal",
+			"page": "https://freesound.org/people/squareal/sounds/237375/",
+			"license": "CC0 1.0"
+		},
+		"861043": {
+			"name": "Hard Glass Break 2",
+			"by": "ElevatorFan2020",
+			"page": "https://freesound.org/people/ElevatorFan2020/sounds/861043/",
+			"license": "CC0 1.0"
+		},
+		"272252": {
+			"name": "concrete_08a_womanshoes_walk",
+			"by": "sturmankin",
+			"page": "https://freesound.org/people/sturmankin/sounds/272252/",
+			"license": "CC0 1.0"
+		},
+		"521587": {
+			"name": "Hiking Boot Footsteps on Grass",
+			"by": "Fission9",
+			"page": "https://freesound.org/people/Fission9/sounds/521587/",
+			"license": "CC0 1.0"
+		},
+		"556002": {
+			"name": "Footsteps_Mountain_Boots_Gravel_Mono",
+			"by": "Nox_Sound",
+			"page": "https://freesound.org/people/Nox_Sound/sounds/556002/",
+			"license": "CC0 1.0"
+		},
+		"420547": {
+			"name": "Footsteps_Snow_03",
+			"by": "MarcMatthewsMusic",
+			"page": "https://freesound.org/people/MarcMatthewsMusic/sounds/420547/",
+			"license": "CC0 1.0"
+		},
+		"778421": {
+			"name": "Car_Door_Closing_Dull_04",
+			"by": "BlondPanda",
+			"page": "https://freesound.org/people/BlondPanda/sounds/778421/",
+			"license": "CC0 1.0"
+		},
+		"842580": {
+			"name": "Car Door Close 2",
+			"by": "AardsReal",
+			"page": "https://freesound.org/people/AardsReal/sounds/842580/",
+			"license": "CC0 1.0"
+		},
+		"345994": {
+			"name": "Chainsaw_2",
+			"by": "ivolipa",
+			"page": "https://freesound.org/people/ivolipa/sounds/345994/",
+			"license": "CC0 1.0"
+		},
+		"131623": {
+			"name": "Leaf Blower",
+			"by": "m1a2t3z4",
+			"page": "https://freesound.org/people/m1a2t3z4/sounds/131623/",
+			"license": "CC0 1.0"
+		},
+		"503672": {
+			"name": "Shovel in dirt",
+			"by": "RavenWolfProds",
+			"page": "https://freesound.org/people/RavenWolfProds/sounds/503672/",
+			"license": "CC0 1.0"
+		},
+		"678342": {
+			"name": "garbage truck pickup + compactor operating",
+			"by": "msx2plus",
+			"page": "https://freesound.org/people/msx2plus/sounds/678342/",
+			"license": "CC0 1.0"
+		},
+		"529144": {
+			"name": "Glass Smash 4",
+			"by": "magnuswaker",
+			"page": "https://freesound.org/people/magnuswaker/sounds/529144/",
+			"license": "CC0 1.0"
+		},
+		"853498": {
+			"name": "EarlyFiles-TSR-Throw Away Garbage 3",
+			"by": "CAT-FOX_ALEX",
+			"page": "https://freesound.org/people/CAT-FOX_ALEX/sounds/853498/",
+			"license": "CC0 1.0"
+		},
+		"128307": {
+			"name": "Thunder",
+			"by": "DiArchangeli",
+			"page": "https://freesound.org/people/DiArchangeli/sounds/128307/",
+			"license": "CC0 1.0"
+		},
+		"581124": {
+			"name": "Distant Thunder 3",
+			"by": "Fission9",
+			"page": "https://freesound.org/people/Fission9/sounds/581124/",
+			"license": "CC0 1.0"
+		},
+		"rain": {
+			"name": "40 CC0 water / splash / slime SFX (rain)",
+			"by": "rubberduck",
+			"page": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+			"license": "CC0 1.0"
+		},
+		"453646": {
+			"name": "water exit pipe spray gush into pool reservoir ext",
+			"by": "kyles",
+			"page": "https://freesound.org/people/kyles/sounds/453646/",
+			"license": "CC0 1.0"
+		},
+		"131930": {
+			"name": "Industrial Air Horn",
+			"by": "mcpable",
+			"page": "https://freesound.org/people/mcpable/sounds/131930/",
+			"license": "CC0 1.0"
+		},
+		"351370": {
+			"name": "HeavyRingingClang",
+			"by": "wilhellboy",
+			"page": "https://freesound.org/people/wilhellboy/sounds/351370/",
+			"license": "CC0 1.0"
+		},
+		"749711": {
+			"name": "Steps boots on metal surface",
+			"by": "RFCaldas",
+			"page": "https://freesound.org/people/RFCaldas/sounds/749711/",
+			"license": "CC0 1.0"
+		},
+		"148465": {
+			"name": "FOLEY_Footsteps_Laminate_001",
+			"by": "conleec",
+			"page": "https://freesound.org/people/conleec/sounds/148465/",
+			"license": "CC0 1.0"
+		},
+		"438628": {
+			"name": "G39-11-Fire Hose Spray Foam",
+			"by": "craigsmith",
+			"page": "https://freesound.org/people/craigsmith/sounds/438628/",
+			"license": "CC0 1.0"
+		}
+	},
+	"cuts": {
+		"m_car_idle": {
+			"of": "383470",
+			"at": 56.5,
+			"secs": 3.6,
+			"loop": true
+		},
+		"m_car": {
+			"of": "383470",
+			"at": 17,
+			"secs": 7,
+			"loop": true
+		},
+		"m_truck_idle": {
+			"of": "453415",
+			"at": 14.5,
+			"secs": 8,
+			"loop": true
+		},
+		"m_truck": {
+			"of": "519577",
+			"at": 91.5,
+			"secs": 8,
+			"loop": true
+		},
+		"m_bus_idle": {
+			"of": "540398",
+			"at": 10,
+			"secs": 8,
+			"loop": true
+		},
+		"air": {
+			"of": "504865",
+			"at": 0,
+			"secs": 1.6,
+			"fade": 1.0
+		},
+		"s_skid": {
+			"of": "271337",
+			"at": 0,
+			"secs": 1.4,
+			"fade": 0.3
+		},
+		"s_crash": {
+			"of": "237375",
+			"at": 0.2,
+			"secs": 3.2,
+			"fade": 1.2
+		},
+		"clang": {
+			"of": "351370",
+			"at": 0.11,
+			"secs": 1.15,
+			"fade": 0.4
+		},
+		"glass0": {
+			"of": "861043",
+			"at": 0.03,
+			"secs": 0.9,
+			"fade": 0.35,
+			"pitch": 1
+		},
+		"glass1": {
+			"of": "861043",
+			"at": 0.03,
+			"secs": 0.9,
+			"fade": 0.35,
+			"pitch": 0.93
+		},
+		"glass2": {
+			"of": "861043",
+			"at": 0.03,
+			"secs": 0.9,
+			"fade": 0.35,
+			"pitch": 1.08
+		},
+		"d_glass": {
+			"of": "529144",
+			"at": 0,
+			"secs": 1.3,
+			"fade": 0.5
+		},
+		"bag0": {
+			"of": "853498",
+			"at": 0,
+			"secs": 0.75,
+			"fade": 0.35,
+			"pitch": 1
+		},
+		"bag1": {
+			"of": "853498",
+			"at": 0,
+			"secs": 0.75,
+			"fade": 0.35,
+			"pitch": 0.94
+		},
+		"bag2": {
+			"of": "853498",
+			"at": 0,
+			"secs": 0.75,
+			"fade": 0.35,
+			"pitch": 1.07
+		},
+		"d_bag": {
+			"of": "853498",
+			"at": 0,
+			"secs": 0.55,
+			"fade": 0.3,
+			"pitch": 0.97
+		},
+		"step_pavement0": {
+			"of": "272252",
+			"a": 0,
+			"b": 46,
+			"blow": 0,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_pavement1": {
+			"of": "272252",
+			"a": 0,
+			"b": 46,
+			"blow": 1,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_pavement2": {
+			"of": "272252",
+			"a": 0,
+			"b": 46,
+			"blow": 2,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_grass0": {
+			"of": "521587",
+			"a": 0,
+			"b": 4.4,
+			"blow": 0,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_grass1": {
+			"of": "521587",
+			"a": 0,
+			"b": 4.4,
+			"blow": 1,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_grass2": {
+			"of": "521587",
+			"a": 0,
+			"b": 4.4,
+			"blow": 2,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_gravel0": {
+			"of": "556002",
+			"a": 0,
+			"b": 9.5,
+			"blow": 0,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_gravel1": {
+			"of": "556002",
+			"a": 0,
+			"b": 9.5,
+			"blow": 1,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_gravel2": {
+			"of": "556002",
+			"a": 0,
+			"b": 9.5,
+			"blow": 2,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_snow0": {
+			"of": "420547",
+			"a": 0,
+			"b": 11,
+			"blow": 0,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_snow1": {
+			"of": "420547",
+			"a": 0,
+			"b": 11,
+			"blow": 1,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_snow2": {
+			"of": "420547",
+			"a": 0,
+			"b": 11,
+			"blow": 2,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_metal0": {
+			"of": "749711",
+			"a": 4,
+			"b": 18,
+			"blow": 0,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_metal1": {
+			"of": "749711",
+			"a": 4,
+			"b": 18,
+			"blow": 1,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_metal2": {
+			"of": "749711",
+			"a": 4,
+			"b": 18,
+			"blow": 2,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_floor0": {
+			"of": "148465",
+			"a": 0,
+			"b": 22,
+			"blow": 0,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_floor1": {
+			"of": "148465",
+			"a": 0,
+			"b": 22,
+			"blow": 1,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"step_floor2": {
+			"of": "148465",
+			"a": 0,
+			"b": 22,
+			"blow": 2,
+			"secs": 0.36,
+			"fade": 0.16
+		},
+		"car_door": {
+			"of": "778421",
+			"at": 0,
+			"secs": 0.4,
+			"fade": 0.12
+		},
+		"truck_door": {
+			"of": "842580",
+			"at": 0.15,
+			"secs": 0.45,
+			"fade": 0.12
+		},
+		"r_saw": {
+			"of": "345994",
+			"at": 14,
+			"secs": 5,
+			"loop": true
+		},
+		"r_blower": {
+			"of": "131623",
+			"at": 6,
+			"secs": 6,
+			"loop": true
+		},
+		"groan": {
+			"of": "678342",
+			"at": 38,
+			"secs": 7,
+			"loop": true
+		},
+		"r_shovel": {
+			"of": "503672",
+			"blow": 0,
+			"gap": 0.8,
+			"secs": 0.8,
+			"fade": 0.35
+		},
+		"thunder near": {
+			"of": "128307",
+			"at": 0,
+			"secs": 14,
+			"fade": 5
+		},
+		"thunder": {
+			"of": "581124",
+			"at": 0.2,
+			"secs": 7.9,
+			"fade": 2.5
+		},
+		"rain": {
+			"of": "rain",
+			"at": 0,
+			"secs": 3.4,
+			"loop": true,
+			"fade": 0.5
+		},
+		"discharge0.0": {
+			"of": "453646",
+			"at": 20,
+			"secs": 8,
+			"loop": true
+		},
+		"spray": {
+			"of": "438628",
+			"at": 70,
+			"secs": 6,
+			"loop": true
+		},
+		"e_horn": {
+			"of": "131930",
+			"at": 0.75,
+			"secs": 0.9,
+			"loop": true,
+			"fade": 0.12
+		}
+	}
+}

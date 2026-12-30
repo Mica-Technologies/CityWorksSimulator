@@ -49,7 +49,7 @@ func _shapes() -> void:
 		"welcome": {"who": who, "saves": {}, "sites": Party._pack({}), "clock": [10.0, -1.0, 0, []]},
 		"pose": [Vector3.ONE, 0.1, 0.2, false, true, at, "service", 0.0, false, [at, true, 3.0, 0.1, 0.0]],
 		"doing": ["", ""], "clock": [10.0, 600.0, 1, [Vector4(10, 20, 300, 1)]], "folk": [[7, 3, Vector3.ONE, 0.2, false]],
-		"wrecks": [[7, "sedan", 4.7, Color.RED, at]], "train": [0, "freight", 40.0, 1, 77], "site": [3, Party._pack({}), null],
+		"wrecks": [[7, "sedan", 4.7, Color.RED, at]], "train": [0, "freight", 40.0, 1, 77], "cross": [0, 20.0, 1], "site": [3, Party._pack({}), null],
 		"place": ["p1", Party._pack({})], "books": books, "add": ["road", 7, {"money": 10.0, "done_count": 1}], "took": 5,
 		"save": ["road_career.json", "{}"], "task": ["Help", "Elm Street", Vector3.ONE], "desk": ["at", 4, "there"],
 		"facts": Party._pack([]), "scene": Party._pack({"all": []}), "want": ["a"], "way": [[Vector3.ONE, 1.2, true]], "engine": ["to", Vector3.ONE],
@@ -60,6 +60,7 @@ func _shapes() -> void:
 			var nobody: bool = k in ["folk", "wrecks", "way"] and junk is Array and junk.is_empty() or k == "who" and junk is Dictionary or k == "want" and junk is Array
 			ok(nobody or not Wire.sane(k, junk), "%s made of %s is dropped" % [k, junk])
 	ok(Wire.sane("ems", ["off", 7]) and Wire.sane("ems", ["say", 7, "there"]) and not Wire.sane("ems", ["say", 7, "maybe"]) and not Wire.sane("ems", ["call", 7]), "what is said about an ambulance is one of the things there are")
+	ok(Wire.sane("cross", [0, 20.0, -1]) and not Wire.sane("cross", [0, 20.0]) and not Wire.sane("cross", [0, INF, 0]) and not Wire.sane("cross", [0, 20.0, 9]), "a crossing's lights come with the post where the button was pressed, or none")
 	ok(Wire.sane("something new", 1), "a kind it does not know is left to its reader")
 	var pose: Array = good.pose.duplicate()
 	pose[0] = Vector3(NAN, 0, 0)
@@ -73,6 +74,7 @@ func _shapes() -> void:
 	crowd.resize(5000)
 	crowd.fill([7, 3, Vector3.ONE, 0.2, false])
 	ok(Wire.sane("clock", [1.0, -1.0, 0, [], [0.5, 0.0, -3.0, 0.1, 0.0, 0.2]]) and not Wire.sane("clock", [1.0, -1.0, 0, [], [0.5]]) and not Wire.sane("clock", [1.0, -1.0, 0, [], 7]), "snow is told whole or not at all")
+	ok(Wire.sane("clock", [1.0, -1.0, 1, [], [0.5, 0.0, -3.0, 0.1, 0.0, 0.2], false, 0.8, true]) and not Wire.sane("clock", [1.0, -1.0, 1, [], [0.5, 0.0, -3.0, 0.1, 0.0, 0.2], false, 40.0, true]), "fog comes with the weather, and only as thick as it gets")
 	ok(not Wire.sane("clock", [1e30, 600.0, 0, []]) and not Wire.sane("clock", [10.0, 1e30, 0, []]) and not Wire.sane("clock", [1 << 62, 600.0, 0, []]) and not Wire.num(1e30) and not Wire.num(-(1 << 62)), "no time is so late that counting up to it never ends")
 	ok(not Wire.sane("folk", crowd), "a crowd larger than a street")
 	ok(not Wire.sane("desk", ["do", "send", 1, ["no such call", [], 1]]) and Wire.sane("desk", ["do", "send", 1, ["wires", ["Line 1"], 1]]), "a call of a kind there is none of")

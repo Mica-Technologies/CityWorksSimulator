@@ -7,27 +7,18 @@ extends RefCounted
 const NEAR := 13.0
 const FAR := 85.0
 
-const WALKER := [[-0.13, 0.715, -0.13, 0.7151, 0.13, 0.13], [-0.055, 0.42, 0.075, 0.02, 0.125, 0.112], [0.045, 0.0, -0.135, -0.36, 0.108, 0.08], [-0.135, -0.36, -0.285, -0.76, 0.08, 0.058],
-	[-0.285, -0.79, -0.41, -0.775, 0.052, 0.04], [0.09, 0.0, 0.175, -0.38, 0.105, 0.078], [0.175, -0.38, 0.385, -0.70, 0.078, 0.056], [0.385, -0.70, 0.335, -0.815, 0.052, 0.042],
-	[-0.115, 0.455, -0.265, 0.165, 0.066, 0.056], [-0.265, 0.165, -0.43, 0.225, 0.054, 0.045], [0.015, 0.455, 0.235, 0.215, 0.066, 0.056], [0.235, 0.215, 0.345, 0.01, 0.054, 0.045]]
-const HAND := [[-0.12, -0.15, -0.12, -0.52, 0.11, 0.11], [0.05, -0.15, 0.05, -0.72, 0.19, 0.19], [0.21, -0.15, 0.21, -0.52, 0.11, 0.11], [-0.158, -0.10, -0.205, 0.50, 0.072, 0.062],
-	[-0.022, -0.10, -0.040, 0.74, 0.072, 0.063], [0.118, -0.10, 0.135, 0.68, 0.072, 0.062], [0.250, -0.10, 0.300, 0.44, 0.068, 0.056], [-0.10, -0.52, -0.335, -0.20, 0.115, 0.08], [-0.335, -0.20, -0.46, 0.05, 0.08, 0.058]]
-
 ## Colours as they look on a screen; alpha 0 for bare metal.
 const WHITE := Color(0.93, 0.93, 0.91)
 const INK := Color(0.03, 0.03, 0.03)
-const ORANGE := Color(0.95, 0.40, 0.10)
 const BLACK := Color(0.10, 0.10, 0.105)
 const YELLOW := Color(0.90, 0.68, 0.08)
 const GREEN := Color(0.09, 0.22, 0.17)
 const CAST := Color(0.56, 0.57, 0.56, 0.5)
-const RECESS := Color(0.36, 0.37, 0.37, 0.6)      # between raised letters, where the dirt stays
-const WORN := Color(0.74, 0.75, 0.74, 0.5)        # and on top of them, where hands and rain do not let it
+const SHEET := Color(0.66, 0.67, 0.68, 0.4)      # the plate of a sign, at its edge
 const STEEL := Color(0.80, 0.81, 0.81, 0.0)
 const LAMP := Color(0.35, 0.04, 0.04)
 
 static var _made := {}
-static var _letters := {}
 static var _mat: ShaderMaterial
 
 
@@ -35,11 +26,12 @@ static func material() -> ShaderMaterial:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
 		_mat.shader = load("res://shaders/push_button.gdshader")
+		SignBoard.share_near(_mat, "face")
 	return _mat
 
 
 static func mesh(b: Dictionary, right: bool, far := false) -> ArrayMesh:
-	var key := "%s %s %s %s %s" % [b.kind, b.colour, b.touchless, right, far]
+	var key := "%s %s %s %s %s %s" % [b.kind, b.colour, b.touchless, right, far, b.get("sign", "")]
 	if not _made.has(key):
 		var m := Maker.new()
 		m.far = far
@@ -49,12 +41,13 @@ static func mesh(b: Dictionary, right: bool, far := false) -> ArrayMesh:
 
 
 ## Hangs a button on a pole. Returns what is drawn near by, whose lamp can be lit.
-static func hang(root: Node3D, b: Dictionary, right: bool, out: Vector3, r: float) -> MeshInstance3D:
+static func hang(root: Node3D, b: Dictionary, right: bool, out: Vector3, r: float, age := 0.3) -> MeshInstance3D:
 	var near: MeshInstance3D
 	for far: bool in [false, true]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh(b, right, far)
 		mi.material_override = material()
+		mi.set_instance_shader_parameter("age", age)
 		mi.transform = Transform3D(Basis.looking_at(-out, Vector3.UP), Vector3(0, b.up, 0) + out * r)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_begin = NEAR if far else 0.0
@@ -121,7 +114,7 @@ static func _unit(m: Maker, b: Dictionary, right: bool) -> void:
 				# Two small windows beside the lamp, and a hand with waves over it.
 				for s: float in [-1.0, 1.0]:
 					m.flat(_rounded(Vector2(s * 0.020, -0.044), Vector2(0.007, 0.004), 0.001), 0.0506, INK)
-				m.symbol(HAND, Vector2(0.0, -0.0605), 0.010, 0.0506, INK)
+				m.symbol("hand", Vector2(0.0, -0.0605), 0.010, 0.0506, INK)
 				for s: float in [-1.0, 1.0]:
 					for i in 2:
 						m.limb(Vector2(s * (0.011 + i * 0.006), -0.067), Vector2(s * (0.011 + i * 0.006), -0.054), 0.0011, 0.0011, 0.0506, INK)
@@ -133,12 +126,16 @@ static func _unit(m: Maker, b: Dictionary, right: bool) -> void:
 			m.box(Vector3(0, above + y, z / 2.0 - 0.012), Vector3(0.030, 0.012, z / 2.0 + 0.011), CAST)
 
 
+## The sign of a code as the picture has it: {inches, at}. Those with an arrow have one for each side.
+static func face_of(sign_: String, right: bool) -> Dictionary:
+	var of: Dictionary = SignBoard.table().buttons.faces
+	return of[sign_] if of.has(sign_) else of["%s:%s" % [sign_, "R" if right else "L"]]
+
+
 ## Width and height of a sign in metres.
 static func size_of(sign_: String) -> Vector2:
-	match sign_:
-		"plaque": return Vector2(7.5, 12.0) * 0.0254
-		"R10-3e": return Vector2(9.0, 15.0) * 0.0254
-	return Vector2(9.0, 12.0) * 0.0254
+	var q: Array = face_of(sign_, true).inches
+	return Vector2(q[0], q[1]) * 0.0254
 
 
 static func _speaker(m: Maker, c: Vector2, z: float) -> void:
@@ -149,75 +146,21 @@ static func _speaker(m: Maker, c: Vector2, z: float) -> void:
 		m.flat(_circle(q, 0.0028, 8), z + 0.0006, INK)
 
 
+## A plate of thin aluminum with the face on it, on two screws.
 static func _sign(m: Maker, what: String, c: Vector2, z: float, right: bool) -> void:
 	var h := size_of(what) / 2.0
-	if what == "plaque":
-		_plaque(m, c, h, z, right)
-		return
-	m.slab(_rounded(c, h, 0.018), z, z + 0.003, INK, 1.0)
-	z += 0.0034
-	m.flat(_rounded(c, h - Vector2(0.004, 0.004), 0.0145), z, WHITE, 1.0)
-	z += 0.0005
-	var row := func(t: String, cap: float, y: float, x := 0.0, wide := 0.0) -> void:
-		m.text(t, cap, c + Vector2(x, y), z, INK, wide if wide > 0.0 else h.x * 1.82)
-	var on := func(symbol: Array, at_: Vector2, half: float, col: Color) -> void:
-		m.flat(_rounded(c + at_, Vector2(half * 0.78, half), 0.003), z, INK, 1.0)
-		m.symbol(symbol, c + at_, half * 0.92, z + 0.0005, col)
-	if what == "wave":
-		row.call("PUSH OR WAVE", 0.0205, 0.121)
-		row.call("AT BUTTON FOR", 0.0205, 0.090)
-		on.call(WALKER, Vector2(0, 0.006), 0.062, WHITE)
-		m.arrow(c + Vector2(0, -0.104), 0.15, right, z, INK)
-		return
-	if what == "R10-3":
-		row.call("PUSH BUTTON", 0.0235, 0.118)
-		row.call("FOR", 0.0235, 0.082)
-		on.call(WALKER, Vector2(0, -0.004), 0.062, WHITE)
-		m.arrow(c + Vector2(0, -0.108), 0.15, right, z, INK)
-		return
-	# Four panels: what each of the three signs means, and what to do.
-	for y: float in [0.104, -0.010, -0.074]:
-		m.flat(PackedVector2Array([c + Vector2(-h.x + 0.006, y - 0.0009), c + Vector2(h.x - 0.006, y - 0.0009), c + Vector2(h.x - 0.006, y + 0.0009), c + Vector2(-h.x + 0.006, y + 0.0009)]), z, INK, 1.0)
-	on.call(WALKER, Vector2(-0.077, 0.144), 0.033, WHITE)
-	row.call("START CROSSING", 0.0135, 0.156, 0.030, 0.140)
-	row.call("Watch For", 0.0105, 0.136, 0.030, 0.140)
-	row.call("Vehicles", 0.0105, 0.120, 0.030, 0.140)
-	on.call(HAND, Vector2(-0.077, 0.074), 0.024, ORANGE)
-	row.call("FLASHING", 0.0062, 0.0435, -0.077, 0.050)
-	row.call("DON'T START", 0.0135, 0.091, 0.030, 0.140)
-	row.call("Finish Crossing", 0.0095, 0.073, 0.030, 0.140)
-	row.call("If Started", 0.0095, 0.058, 0.030, 0.140)
-	m.flat(_rounded(c + Vector2(-0.077, 0.016), Vector2(0.022, 0.015), 0.003), z, INK, 1.0)
-	m.text("12", 0.019, c + Vector2(-0.077, 0.016), z + 0.0005, ORANGE, 0.036)
-	row.call("TIME REMAINING", 0.0105, 0.026, 0.030, 0.140)
-	row.call("To Finish Crossing", 0.0085, 0.010, 0.030, 0.140)
-	on.call(HAND, Vector2(-0.077, -0.037), 0.022, ORANGE)
-	row.call("STEADY", 0.0062, -0.0665, -0.077, 0.050)
-	row.call("DON'T CROSS", 0.0135, -0.042, 0.030, 0.140)
-	row.call("TO CROSS", 0.0165, -0.094)
-	m.arrow(c + Vector2(0, -0.127), 0.125, right, z, INK)
-	row.call("PUSH BUTTON", 0.0165, -0.164)
-
-
-## The plaque of an old signal: one bare casting with a rim, three panels, and an arrow across the street under them. The
-## letters and symbols stand out of it and are worn bright.
-static func _plaque(m: Maker, c: Vector2, h: Vector2, z: float, right: bool) -> void:
-	m.slab(_rounded(c, h, 0.012), z - 0.006, z + 0.003, CAST)
-	z += 0.0034
-	var up := z + 0.0016
-	for q: Array in [[0.103, 0.042], [0.013, 0.042], [-0.069, 0.034], [-0.127, 0.018]]:
-		m.flat(_rounded(c + Vector2(0, q[0]), Vector2(h.x - 0.006, q[1]), 0.005), z, RECESS)
-	var row := func(t: String, cap: float, y: float) -> void:
-		m.text(t, cap, c + Vector2(0.028, y), up, WORN, 0.118)
-	for q: Array in [[WALKER, 0.103, 0.034], [HAND, 0.013, 0.034], [HAND, -0.069, 0.027]]:
-		m.symbol(q[0], c + Vector2(-0.062, q[1]), q[2], up, WORN)
-	row.call("CROSS", 0.017, 0.117)
-	row.call("WITH CAUTION", 0.0125, 0.090)
-	row.call("DO NOT START", 0.0125, 0.034)
-	row.call("CONTINUE IF", 0.0095, 0.011)
-	row.call("IN CROSSWALK", 0.0095, -0.006)
-	row.call("DO NOT CROSS", 0.0125, -0.069)
-	m.arrow(c + Vector2(0, -0.127), 0.12, right, up, WORN, z)
+	var q: Array = face_of(what, right).at
+	var of: Array = SignBoard.table().buttons.size
+	var o := _rounded(c, h, 0.0381)
+	m.slab(o, z, z + 0.002, SHEET)
+	var uv := PackedVector2Array()
+	for p in o:
+		uv.append(Vector2((q[0] + ((p.x - c.x) / h.x * 0.5 + 0.5) * q[2]) / of[0], (q[1] + (0.5 - (p.y - c.y) / h.y * 0.5) * q[3]) / of[1]))
+	m.face(o, uv, z + 0.0024)
+	for y: float in [-1.0, 1.0]:
+		var at := c + Vector2(0, y * (h.y - 0.0145))
+		m.disc(at, 0.0062, 0.0056, z + 0.002, z + 0.0033, STEEL)
+		m.dome(at, 0.0046, 0.0016, z + 0.0033, STEEL)
 
 
 static func _circle(c: Vector2, r: float, n: int) -> PackedVector2Array:
@@ -255,6 +198,7 @@ class Maker:
 	var _n := PackedVector3Array()
 	var _c := PackedColorArray()
 	var _u := PackedVector2Array()
+	var _w := PackedVector2Array()   # where in the picture of the signs
 
 	func tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, col: Color, uv := Vector2.ZERO) -> void:
 		var x := (c - a).cross(b - a)
@@ -267,6 +211,7 @@ class Maker:
 			_n.append(q[1])
 			_c.append(col)
 			_u.append(uv)
+			_w.append(Vector2.ZERO)
 
 	func flat(o: PackedVector2Array, z: float, col: Color, back := 0.0, lamp := false) -> void:
 		var n := Vector3(0, 0, 1)
@@ -293,6 +238,21 @@ class Maker:
 			var v := [Vector3(a[i].x, a[i].y, z0), Vector3(a[j].x, a[j].y, z0), Vector3(b[j].x, b[j].y, z1), Vector3(b[i].x, b[i].y, z1)]
 			tri(v[0], v[1], v[2], n0, n1, n1, col, uv)
 			tri(v[0], v[2], v[3], n0, n1, n0, col, uv)
+
+	## The face of a sign, out of the picture.
+	func face(o: PackedVector2Array, uv: PackedVector2Array, z: float) -> void:
+		flat(o, z, ButtonArt.WHITE, 1.0)
+		var n := o.size()
+		for i in range(1, n - 1):
+			var p := Vector3(o[0].x, o[0].y, z)
+			var e := (Vector3(o[i + 1].x, o[i + 1].y, z) - p).cross(Vector3(o[i].x, o[i].y, z) - p)
+			if e.length_squared() < 1.0e-18:
+				continue
+			var k := _w.size() - (n - 1 - i) * 3
+			var turned := e.z < 0.0
+			_w[k] = uv[0]
+			_w[k + 1] = uv[i + 1] if turned else uv[i]
+			_w[k + 2] = uv[i] if turned else uv[i + 1]
 
 	func slab(o: PackedVector2Array, z0: float, z1: float, col: Color, back := 0.0) -> void:
 		_sides(o, o, z0, z1, col, false, Vector2(0, back))
@@ -346,10 +306,19 @@ class Maker:
 			o.append(b + Vector2.from_angle(way + lerpf(-PI * 0.5, PI * 0.5, float(i) / (n - 1))) * rb)
 		flat(o, z, col, 1.0)
 
-	func symbol(limbs: Array, c: Vector2, half: float, z: float, col: Color) -> void:
-		var k := half / 0.9
-		for q: Array in limbs:
-			limb(c + Vector2(q[0], q[1]) * k, c + Vector2(q[2], q[3]) * k, q[4] * k, q[5] * k, z, col)
+	## The hand or the walking person, `half` as tall. From farther away every other corner of its curves will do.
+	func symbol(name_: String, c: Vector2, half: float, z: float, col: Color) -> void:
+		var n := Vector3(0, 0, 1)
+		for whole in WalkSymbols.outlines(name_):
+			var o := PackedVector2Array()
+			for i in whole.size():
+				var before := (whole[i] - whole[i - 1]).normalized()
+				var after := (whole[(i + 1) % whole.size()] - whole[i]).normalized()
+				if not far or i % 2 == 0 or before.dot(after) < 0.8:
+					o.append(c + whole[i] * half)
+			var ix := Geometry2D.triangulate_polygon(o)
+			for i in range(0, ix.size(), 3):
+				tri(Vector3(o[ix[i]].x, o[ix[i]].y, z), Vector3(o[ix[i + 1]].x, o[ix[i + 1]].y, z), Vector3(o[ix[i + 2]].x, o[ix[i + 2]].y, z), n, n, n, col, Vector2(0, 1))
 
 	## An arrow to the right or the left; raised from `foot` where that is given.
 	func arrow(c: Vector2, length: float, right: bool, z: float, col: Color, foot := -1.0) -> void:
@@ -363,25 +332,6 @@ class Maker:
 			else:
 				flat(o, z, col, 1.0)
 
-	func text(t: String, cap: float, c: Vector2, z: float, col: Color, wide: float) -> void:
-		var a := ButtonArt._letters_of(t)
-		var w := 0.0
-		for q: Vector3 in a[0]:
-			w = maxf(w, absf(q.x) * 2.0)
-		var k := minf(cap, wide / maxf(w, 0.001))
-		if far:
-			# From here the words are grey bars.
-			var h := Vector2(w * k / 2.0, cap * 0.32)
-			flat(PackedVector2Array([c - h, c + Vector2(h.x, -h.y), c + h, c + Vector2(-h.x, h.y)]), z, col.lerp(ButtonArt.RECESS if col == ButtonArt.WORN else ButtonArt.WHITE, 0.45), 1.0)
-			return
-		var v: PackedVector3Array = a[0]
-		var n := Vector3(0, 0, 1)
-		for i in range(0, v.size(), 3):
-			var p := []
-			for j in 3:
-				p.append(Vector3(c.x + v[i + j].x * k, c.y + v[i + j].y * cap, z))
-			tri(p[0], p[1], p[2], n, n, n, col, Vector2(0, 1))
-
 	func done() -> ArrayMesh:
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
@@ -389,28 +339,8 @@ class Maker:
 		a[Mesh.ARRAY_NORMAL] = _n
 		a[Mesh.ARRAY_COLOR] = _c
 		a[Mesh.ARRAY_TEX_UV] = _u
+		a[Mesh.ARRAY_TEX_UV2] = _w
 		var st := SurfaceTool.new()
 		st.create_from_arrays(a)
 		st.index()
 		return st.commit()
-
-
-## The corners of a line of letters whose capitals are one high, about its middle.
-static func _letters_of(t: String) -> Array:
-	if not _letters.has(t):
-		var tm := TextMesh.new()
-		tm.font = StockKit._letters()      # the letters of the road signs do not come apart into triangles everywhere
-		tm.font_size = 48
-		tm.pixel_size = 1.0 / (0.70 * 48.0)
-		tm.depth = 0.0
-		tm.curve_step = 3.0
-		tm.text = t
-		var a := tm.get_mesh_arrays()
-		var out := PackedVector3Array()
-		if not a.is_empty() and a[Mesh.ARRAY_VERTEX] != null:
-			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
-			for i in ix:
-				out.append(v[i])
-		_letters[t] = [out]
-	return _letters[t]

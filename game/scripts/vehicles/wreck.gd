@@ -26,6 +26,10 @@ var blows: Array = []               # every dent as it was asked for, so that it
 var worst_at := Vector3.ZERO        # the middle of the damage, in its own space
 var care: Object                    # somebody is hauling it: a Casualty, which says how it rolls and drags
 var _slick := PhysicsMaterial.new()
+var wheels := Rolling.new()
+var paint := Color.WHITE
+var lit := Color(0, 0, 0, 0)        # its lamps
+var _told := []                     # what its shaders were told last
 
 
 static func of(c: Traffic.Car) -> Wreck:
@@ -38,7 +42,7 @@ static func of(c: Traffic.Car) -> Wreck:
 	w.view.mesh = Vehicles.mesh(c.kind)
 	w.view.instance_count = 1
 	w.view.set_instance_transform(0, Transform3D.IDENTITY)
-	w.view.set_instance_color(0, c.paint)
+	w.painted(c.paint)
 	w.transform = Transform3D(Basis.looking_at(c.dir, Vector3.UP), c.pos + Vector3(0, 0.03, 0))
 	w.linear_velocity = c.dir * c.v
 	w.came = c.dir
@@ -195,7 +199,8 @@ func bend(d: Dictionary) -> void:
 
 
 ## The bending is worked out on another thread; the car changes shape a frame or two later.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_turn_wheels(delta)
 	if _task >= 0:
 		if WorkerThreadPool.is_task_completed(_task):
 			WorkerThreadPool.wait_for_task_completion(_task)
@@ -214,8 +219,41 @@ func _exit_tree() -> void:
 		_task = -1
 
 
+func painted(c: Color) -> void:
+	paint = c
+	_told = []
+	_show_wheels()
+
+
+## Under way it rolls. Once the driver has lost it, it slides with its brakes on, unless somebody hauls it: then each axle
+## does what its wheels let it.
+func _turn_wheels(delta: float) -> void:
+	var at := global_transform
+	if care != null:
+		var on: Vector2i = care.turning()
+		if care.where == "bed":
+			wheels.roll(kind, -float(care.v) * delta, delta, on.x == 0, on.y == 0)
+		else:
+			wheels.go(kind, at, delta, on.x == 0, on.y == 0)
+		wheels.steer = 0.0
+	else:
+		var slides := heading_for == Vector3.INF
+		wheels.go(kind, at, delta, slides, slides)
+	_show_wheels()
+
+
+func _show_wheels() -> void:
+	var c := wheels.coat(paint, false)
+	var l := wheels.lamps(lit)
+	if _told != [c, l]:
+		_told = [c, l]
+		view.set_instance_color(0, c)
+		view.set_instance_custom_data(0, l)
+
+
 func _lamps() -> void:
-	view.set_instance_custom_data(0, Color(1.0 if GameState.night > 0.2 else 0.0, 1.0 if age < 4.0 else 0.0, 1.0 if damage > 0.0 else 0.0, 1.0 if damage > 0.0 else 0.0))
+	lit = Color(1.0 if GameState.night > 0.2 else 0.0, 1.0 if age < 4.0 else 0.0, 1.0 if damage > 0.0 else 0.0, 1.0 if damage > 0.0 else 0.0)
+	_show_wheels()
 
 
 func at_rest() -> bool:

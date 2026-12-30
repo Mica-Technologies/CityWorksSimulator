@@ -10,6 +10,19 @@ const PAINT := [Color(0.72, 0.72, 0.7), Color(0.78, 0.78, 0.76), Color(0.7, 0.7,
 
 ## While a kit has this, the faces that `quad` adds to it stand moved by so much.
 const SHIFT := "_shift"
+## While it has this, [where the hub is, the radius], what `quad` adds under "wheel:" and a number is part of that wheel. The
+## numbers are those of car_wheel.gdshader. All the wheels of a vehicle are one surface.
+const HUB := "_hub"
+## And this is the room behind its panes, as car_glass.gdshader has it: Vector4(back of the first seats, back of the last,
+## how high the eyes are, half how wide). Glass that is added without it is a mirror.
+const ROOM := "_room"
+## The middle of a round lamp and its size, while `Coachwork.lathe` makes one: car_lamp.gdshader draws rings in it.
+const LENS := "_lens"
+const STEERS := 32.0
+const STYLES := {"sedan": 0, "suv": 1, "pickup": 2, "van": 3, "service": 3, "parking": 4}      # of the wheels' faces
+## What those numbers look like where that shader is not used: [color, how rough, how much of a metal].
+const WHEEL := [[Color(0.035, 0.035, 0.036), 0.92, 0.0], [Color(0.55, 0.56, 0.58), 0.36, 0.7], [Color(0.52, 0.54, 0.55), 0.45, 0.5], [Color(0.028, 0.028, 0.031), 0.7, 0.0], [Color(0.164, 0.173, 0.188), 0.5, 0.0], [Color(0.02, 0.02, 0.02), 0.7, 0.0], [Color(0.02, 0.02, 0.024), 0.7, 0.0], [Color.BLACK, 0.7, 0.0], [Color(0.40, 0.41, 0.42), 0.45, 0.5]]
+const PANE := [Color(0.25, 0.265, 0.273), 0.08, 0.0]
 
 static var _meshes := {}
 static var _mats := {}
@@ -47,22 +60,29 @@ static func mat(key: String) -> Material:
 	elif key.begins_with("tone:"):
 		# A second color of the same paint, for bodies that have two.
 		m.albedo_color = Color.html(key.substr(5))
-		m.roughness = 0.28
+		m.roughness = 0.42
 		m.clearcoat_enabled = true
-		m.clearcoat_roughness = 0.08
+		m.clearcoat = 0.8
+		m.clearcoat_roughness = 0.10
 	match key:
 		"paint":
 			m.vertex_color_use_as_albedo = true
 			m.vertex_color_is_srgb = false
-			m.roughness = 0.28
-			m.metallic = 0.25
+			# The color itself is satin, and the clear coat over it is what shines.
+			m.roughness = 0.46
+			m.metallic = 0.12
 			m.clearcoat_enabled = true
-			m.clearcoat_roughness = 0.08
-		"glass": m.albedo_color = Color(0.022, 0.028, 0.032); m.roughness = 0.04; m.metallic = 0.3
+			m.clearcoat = 0.8
+			m.clearcoat_roughness = 0.10
+		"glass", "wheel":
+			var s := ShaderMaterial.new()
+			s.shader = load("res://shaders/car_glass.gdshader" if key == "glass" else "res://shaders/car_wheel.gdshader")
+			_mats[key] = s
+			return s
 		"rubber": m.albedo_color = Color(0.022, 0.022, 0.023); m.roughness = 0.92
 		"rim": m.albedo_color = Color(0.55, 0.56, 0.58); m.roughness = 0.32; m.metallic = 0.75
 		"steel": m.albedo_color = Color(0.52, 0.54, 0.55); m.roughness = 0.45; m.metallic = 0.5
-		"trim": m.albedo_color = Color(0.028, 0.028, 0.031); m.roughness = 0.62
+		"trim": m.albedo_color = Color(0.028, 0.028, 0.031); m.roughness = 0.68; m.metallic_specular = 0.4
 		"livery":
 			var s := ShaderMaterial.new()
 			s.shader = load("res://shaders/livery.gdshader")
@@ -187,10 +207,13 @@ static func _coarse(kind: String, cell: Vector3) -> ArrayMesh:
 			continue
 		var v: PackedVector3Array = q[1][Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = q[1][Mesh.ARRAY_NORMAL]
+		var code: PackedVector2Array = q[1][Mesh.ARRAY_TEX_UV2] if q[0] == "wheel" else PackedVector2Array()
 		var ix: PackedInt32Array = q[1][Mesh.ARRAY_INDEX] if q[1][Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
 		var m := mat(q[0]) as StandardMaterial3D
 		var c := m.albedo_color.srgb_to_linear() if m else Color(0.72, 0.73, 0.72) if q[0] == "head" else Color(0.26, 0.01, 0.01)
-		var what: float = {"paint": 2.0, "head": 3.0, "tail": 4.0}.get(q[0], m.roughness if m else 0.5)
+		if q[0] == "glass":
+			c = (PANE[0] as Color).srgb_to_linear()
+		var what: float = {"glass": 0.08, "paint": 2.0, "head": 3.0, "tail": 4.0}.get(q[0], m.roughness if m else 0.5)
 		var mine := {}           # cube and side it faces -> its corner here
 		var seen := {}
 		for i in range(0, ix.size(), 3):
@@ -199,6 +222,10 @@ static func _coarse(kind: String, cell: Vector3) -> ArrayMesh:
 			var d := Vector3i((v[ix[i + 2]] / cell).round())
 			if a == b or b == d or a == d:
 				continue
+			if not code.is_empty():
+				var w: Array = wheel_look(code[ix[i]].y)
+				c = (w[0] as Color).srgb_to_linear()
+				what = w[1]
 			var turn: Array = [a, b, d] if a < b and a < d else ([b, d, a] if b < d else [d, a, b])
 			if seen.has(turn):
 				continue
@@ -206,7 +233,7 @@ static func _coarse(kind: String, cell: Vector3) -> ArrayMesh:
 			for k in 3:
 				var cube: Vector3i = [a, b, d][k]
 				var face := n[ix[i + k]]
-				var key := [cube, Vector3i((face * 1.2).round())]
+				var key := [cube, Vector3i((face * 1.2).round())] if code.is_empty() else [cube, Vector3i((face * 1.2).round()), what]
 				if not mine.has(key):
 					mine[key] = at.size()
 					at.append(sum[cube][0] / float(sum[cube][1]))
@@ -257,7 +284,7 @@ static func crumpled(from: Array, at: Vector3, d: Vector3, deep: float, seed_: i
 		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		# Tyres and wheels are pushed, not bent.
 		var made_of: String = q[0]
-		var soft := made_of != "rubber" and made_of != "rim"
+		var soft := made_of not in ["wheel", "rubber", "rim"]
 		for k in v.size():
 			var p := v[k]
 			var far := Vector3(p.x - at.x, (p.y - at.y) * 0.75, p.z - at.z).length()
@@ -287,6 +314,14 @@ static func surfaces(kind: String) -> Array:
 			out.append([_mats.find_key(m.surface_get_material(i)), m.surface_get_arrays(i)])
 		_surfaces[kind] = out
 	return _surfaces[kind]
+
+
+## The same of any mesh made here, whatever is on it.
+static func parted(m: Mesh) -> Array:
+	var out := []
+	for i in m.get_surface_count():
+		out.append([str(_mats.find_key(m.surface_get_material(i))), m.surface_get_arrays(i)])
+	return out
 
 
 static func from_surfaces(list: Array) -> ArrayMesh:
@@ -322,13 +357,40 @@ static func _st(kit: Dictionary, key: String) -> SurfaceTool:
 	if not kit.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if key in ["glass", "wheel", "head", "tail"]:
+			st.set_uv(Vector2.ZERO)      # every corner of these says something with them
+			st.set_uv2(Vector2.ZERO)
 		kit[key] = st
 	return kit[key]
 
 
+## What a part of a wheel looks like by its number, with whatever else is in that: see WHEEL.
+static func wheel_look(code: float) -> Array:
+	return WHEEL[mini(int(fmod(code, STEERS)), 8)]
+
+
+## Sets the wheel that is built next: see HUB. Those before the middle of a vehicle steer.
+static func hub(kit: Dictionary, at: Vector3, r: float) -> void:
+	kit[HUB] = [at, r + (STEERS if at.z < 0.0 else 0.0)]
+
+
 static func quad(kit: Dictionary, key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, smooth := -1) -> void:
-	var st := _st(kit, key)
+	var on_wheel := key.begins_with("wheel:")
+	var st := _st(kit, "wheel" if on_wheel else key)
 	var by: Vector3 = kit.get(SHIFT, Vector3.ZERO)
+	var from := Vector3.ZERO
+	var code := 0.0
+	if on_wheel:
+		from = kit[HUB][0]
+		code = float(key.substr(6)) + float(kit[HUB][1])
+	elif key == "glass":
+		var room: Vector4 = kit.get(ROOM, Vector4.ZERO)
+		st.set_uv(Vector2(room.x, room.y))
+		st.set_uv2(Vector2(room.z, room.w))
+	var lens: Array = kit.get(LENS, []) if key == "head" or key == "tail" else []
+	if key == "head" or key == "tail":
+		st.set_uv2(Vector2(0.0 if lens.is_empty() else 1.0, 0.0))
+		st.set_uv(Vector2.ZERO)
 	# At the tip of a cone or a cap one of the two has no area.
 	for k in 2:
 		var p := b if k == 0 else c
@@ -338,6 +400,11 @@ static func quad(kit: Dictionary, key: String, a: Vector3, b: Vector3, c: Vector
 		for v: Vector3 in [a, p, q]:
 			st.set_smooth_group(smooth)
 			st.set_color(Color.WHITE)
+			if on_wheel:
+				st.set_uv(Vector2(v.y - from.y, v.z - from.z))
+				st.set_uv2(Vector2(v.x - from.x, code))
+			elif not lens.is_empty():
+				st.set_uv(Vector2(v.x - lens[0].x, v.y - lens[0].y) / float(lens[1]))
 			st.add_vertex(v + by)
 
 
@@ -371,28 +438,16 @@ static func drum(kit: Dictionary, key: String, at: Vector3, r: float, w: float, 
 			st.add_vertex(v)
 
 
-static func wheel(kit: Dictionary, at: Vector3, r: float, w: float) -> void:
-	var s := signf(at.x)
+## A car's wheel: a tire, a lip and a face a little hollow, on which the shader draws spokes in one of its styles.
+static func wheel(kit: Dictionary, at: Vector3, r: float, w: float, style := 0) -> void:
+	var out := Vector3(signf(at.x), 0, 0)
+	var h := w / 2.0
+	hub(kit, at, r)
 	Coachwork.tyre(kit, at, r, w)
-	# A dark hollow, the rim round it and five forked spokes across it.
-	drum(kit, "trim", at + Vector3(s * 0.003, 0, 0), r * 0.70, w)
-	var x := at.x + s * (w / 2.0 + 0.010)
-	var on := func(a: float, q: float, out: float) -> Vector3: return Vector3(x + s * out, at.y + sin(a) * q * r, at.z + cos(a) * q * r)
-	for i in 20:
-		var a := TAU * i / 20.0
-		var b := TAU * (i + 1) / 20.0
-		var c := [on.call(a, 0.70, -0.004), on.call(b, 0.70, -0.004), on.call(b, 0.61, 0.003), on.call(a, 0.61, 0.003)]
-		if s > 0.0:
-			c.reverse()
-		quad(kit, "rim", c[0], c[1], c[2], c[3])
-	for i in 10:
-		var a := TAU * (i / 2) / 5.0 + (0.17 if i % 2 else -0.17)
-		var b := TAU * (i / 2) / 5.0 + (0.05 if i % 2 else -0.05)
-		var c := [on.call(b - 0.16, 0.16, 0.006), on.call(b + 0.16, 0.16, 0.006), on.call(a + 0.055, 0.63, 0.0), on.call(a - 0.055, 0.63, 0.0)]
-		if s > 0.0:
-			c.reverse()
-		quad(kit, "rim", c[0], c[1], c[2], c[3])
-	drum(kit, "rim", at + Vector3(s * 0.008, 0, 0), r * 0.17, w, false, -1.0, 10)
+	Coachwork.lathe(kit, "wheel:1", at, out, [[r * 0.70, h - 0.014], [r * 0.665, h + 0.003]], 20)
+	Coachwork.lathe(kit, "wheel:%d" % (8 + style), at, out, [[r * 0.665, h + 0.003], [r * 0.60, h - 0.014], [r * 0.17, h - 0.002], [0.0, h + 0.008]], 20)
+	Coachwork.lathe(kit, "wheel:3", at, -out, [[r * 0.70, h - 0.02], [0.0, h - 0.02]], 8)
+	kit.erase(HUB)
 
 
 ## Straight lines through [z, value] points.
@@ -439,6 +494,7 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 	var w: float = p.w
 	var r: float = p.r
 	var cab: bool = p.get("cab", false)
+	kit[ROOM] = _room(p, kit.get(SHIFT, Vector3.ZERO))
 	for i in rings.size() - 1:
 		var a: Array = rings[i]
 		var b: Array = rings[i + 1]
@@ -465,6 +521,7 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 				key = _tone(p, k, z)
 			quad(kit, key, a[k], b[k], b[k + 1], a[k + 1], g)
 			quad(kit, key, _mirror(a[k + 1]), _mirror(b[k + 1]), _mirror(b[k]), _mirror(a[k]), g)
+	kit.erase(ROOM)
 	# The two ends, their outer corners lamps.
 	for e: int in [0, rings.size() - 1]:
 		var q: Array = rings[e]
@@ -495,6 +552,8 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 				var h := _ring_at(rings, zs, q[0] + q[1])
 				var at: Vector3 = h[3] + Vector3(-0.004, -0.055, 0)
 				block(kit, "paint", Vector3(at.x * s - 0.016, at.y - 0.014, at.z - 0.085), Vector3(at.x * s + 0.016, at.y + 0.012, at.z + 0.085), 0.02, 0.02, 0.004)
+	if not cab and not p.get("masked", false):
+		_lids(kit, p, zs, rings)
 	# The dark underside and the wells behind the wheels.
 	var high := minf(0.66, r * 2.0 + 0.04)
 	var parts: Array = [[-l + 0.14, l - 0.14, high]]
@@ -505,6 +564,40 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 	for s: float in [1.0, -1.0]:
 		block(kit, "trim", Vector3(s * (w - 0.10) - 0.05, p.sill - 0.015, p.axles[0] + r + 0.05), Vector3(s * (w - 0.10) + 0.05, p.sill + 0.05, l if cab else p.axles[1] - r - 0.05))
 	_face(kit, p, rings)
+
+
+## What one sees behind the panes of a body: see ROOM. `seat` is how far behind the top of the windshield its driver sits.
+static func _room(p: Dictionary, by: Vector3) -> Vector4:
+	var eye: float = float(p.screen[1]) + float(p.get("seat", 0.38))
+	var top := 0.0
+	for q: Array in p.roof:
+		top = maxf(top, q[1])
+	var walled: bool = p.get("cab", false) or p.get("solid", false)
+	return Vector4(eye + 0.18 + by.z, eye + 0.18 + by.z + (-1.0 if walled else 0.85), minf(top - 0.35, _curve(p.belt, eye) + 0.47), float(p.w) - 0.11)
+
+
+## The gaps round the hood, and round the lid or the gate at the back.
+static func _lids(kit: Dictionary, p: Dictionary, zs: Array[float], rings: Array) -> void:
+	var l: float = p.l
+	var ends := [[-l + 0.12, float(p.screen[0]) - 0.02]]
+	if float(p.back[1]) < l - 0.3 and not p.get("solid", false):
+		ends.append([float(p.back[1]) + 0.02, l - 0.12])
+	for q: Array in ends:
+		var line := []
+		for z in zs:
+			if z > q[0] and z < q[1]:
+				line.append(_ring_at(rings, zs, z))
+		for i in line.size() - 1:
+			for s: float in [1.0, -1.0]:
+				var a: Vector3 = (line[i][5] as Vector3).lerp(line[i][6], 0.35) + Vector3(0, 0.0025, 0)
+				var b: Vector3 = (line[i + 1][5] as Vector3).lerp(line[i + 1][6], 0.35) + Vector3(0, 0.0025, 0)
+				var slope := ((line[i][6] as Vector3) - (line[i][5] as Vector3)).normalized() * 0.008
+				var c := [a, b, b + slope, a + slope]
+				for j in 4:
+					c[j] = Vector3(c[j].x * s, c[j].y, c[j].z)
+				if s < 0.0:
+					c.reverse()
+				quad(kit, "trim", c[0], c[1], c[2], c[3])
 
 
 ## Which of its two paints a part of the skin has. `tone`: the second one, up to where it reaches from the front, from
@@ -648,7 +741,7 @@ static func shape(kind: String) -> Dictionary:
 		"crew": return Fleet.shape(true)
 		"parking": return Fleet.small()
 		"truck_cab":
-			p = {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.07, "solid": true, "cab": true, "masked": true,
+			p = {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.07, "solid": true, "cab": true, "masked": true, "seat": 0.57,
 				"belt": [[-1.45, 1.07], [-1.35, 1.18], [-0.50, 1.32], [1.45, 1.36]],
 				"roof": [[-0.52, 1.31], [-0.22, 1.70], [0.10, 2.04], [0.42, 2.115], [1.20, 2.11], [1.45, 2.05]],
 				"screen": [-0.52, 0.06], "back": [1.41, 1.45], "glass": [-0.18, 1.22], "posts": [0.12], "seams": [[0.13, 0.0], [1.27, -0.14]]}
@@ -685,7 +778,7 @@ static func _car(kit: Dictionary, kind: String) -> void:
 	var l: float = LENGTH[kind] / 2.0
 	var p := shape(kind)
 	body(kit, p)
-	_wheels(kit, p.w - 0.135, p.r, p.axles)
+	_wheels(kit, p.w - 0.135, p.r, p.axles, 0.225, STYLES[kind])
 	match kind:
 		"suv":
 			for s: float in [-1.0, 1.0]:
@@ -694,10 +787,10 @@ static func _car(kit: Dictionary, kind: String) -> void:
 			block(kit, "trim", Vector3(-0.80, 1.185, 0.98), Vector3(0.80, 1.212, l - 0.09))
 
 
-static func _wheels(kit: Dictionary, x: float, r: float, zs: Array, w := 0.225) -> void:
+static func _wheels(kit: Dictionary, x: float, r: float, zs: Array, w := 0.225, style := 0) -> void:
 	for z: float in zs:
 		for s: float in [-1.0, 1.0]:
-			wheel(kit, Vector3(s * x, r, z), r, w)
+			wheel(kit, Vector3(s * x, r, z), r, w, style)
 
 
 ## The player's service van: tall, white, with shelves of parts, a ladder rack and an amber beacon.
@@ -705,7 +798,7 @@ static func _service(kit: Dictionary) -> void:
 	var l: float = LENGTH.service / 2.0
 	var ax := [-l + 1.0, l - 1.2]
 	body(kit, shape("service"))
-	_wheels(kit, 0.875, 0.36, ax, 0.235)
+	_wheels(kit, 0.875, 0.36, ax, 0.235, STYLES.service)
 	for s: float in [-1.0, 1.0]:
 		block(kit, "stripe", Vector3(s * 1.0 - 0.006, 0.93, -l + 1.55), Vector3(s * 1.0 + 0.006, 1.03, l - 0.10))
 		block(kit, "steel", Vector3(s * 0.78 - 0.02, 2.44, -l + 1.8), Vector3(s * 0.78 + 0.02, 2.62, -l + 1.84))
@@ -735,7 +828,9 @@ static func _tow(kit: Dictionary) -> void:
 	var ax := [-l + 1.15, l - 2.6]
 	block(kit, "trim", Vector3(-0.5, 0.5, -l + 0.4), Vector3(0.5, 0.95, l - 0.6))
 	block(kit, "white", Vector3(-1.1, 0.55, -l), Vector3(1.1, 1.45, -l + 2.1), 0.10, 0.0, 0.03)
+	kit[ROOM] = Vector4(-l + 1.45, -l, 1.92, 0.95)
 	block(kit, "glass", Vector3(-1.06, 1.45, -l + 0.12), Vector3(1.06, 2.25, -l + 2.05), 0.35, 0.0, 0.10)
+	kit.erase(ROOM)
 	block(kit, "white", Vector3(-0.98, 2.2, -l + 0.42), Vector3(0.98, 2.38, -l + 2.05), 0.15, 0.0, 0.08)
 	block(kit, "amber", Vector3(-0.7, 2.38, -l + 1.0), Vector3(0.7, 2.50, -l + 1.25), 0.03, 0.03, 0.03)
 	block(kit, "steel", Vector3(-1.18, 0.96, -l + 2.3), Vector3(1.18, 1.06, l))
@@ -744,4 +839,6 @@ static func _tow(kit: Dictionary) -> void:
 		block(kit, "head", Vector3(s * 0.85 - 0.14, 0.75, -l - 0.02), Vector3(s * 0.85 + 0.14, 0.95, -l + 0.05))
 		block(kit, "tail", Vector3(s * 0.9 - 0.12, 0.70, l - 0.65), Vector3(s * 0.9 + 0.12, 0.84, l - 0.58))
 	block(kit, "engine_red", Vector3(-1.18, 1.06, -l + 2.3), Vector3(1.18, 1.95, -l + 2.36))
-	_wheels(kit, 1.0, 0.46, ax, 0.28)
+	for z: float in ax:
+		for s: float in [-1.0, 1.0]:
+			Coachwork.truck_wheel(kit, Vector3(s, 0.46, z), 0.46, 0.28, z > 0.0)

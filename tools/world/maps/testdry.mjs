@@ -22,7 +22,9 @@ export default {
 		{ id: 'southwest', name: 'Southwest', kind: 'lattice', at: [-850, 700], height: 45 },
 		{ id: 'southeast', name: 'Southeast', kind: 'lattice', at: [850, 700], height: 45 },
 	],
-	power: { underground: ['suburb', 'industrial'], high: { kv: 69 }, overhead: ['Marker Street', 'Third Avenue'], volts: 7200, desert: true },
+	power: { underground: ['suburb', 'industrial'], high: { kv: 69 }, overhead: ['Marker Street', 'Third Avenue'], volts: 7200, desert: true,
+		// A big line down the empty edge of the town.
+		towers: { paths: { edge: [[-945, -985], [-945, 985]] }, lines: [{ path: 'edge', off: 0, span: 240, kinds: ['waist'], turn: 'waist_stop', w: 0.017, twin: 0.42 }] } },
 	hill: (x) => 60 + 30 * smooth(0, 400, x),
 	substations: { apart: 1300, names: ['Kiln Substation', 'Orchard Substation', 'Quarry Substation', 'Ferry Substation'] },
 	water: { hydrants: 'wet', mains: { major: 24, main: 20, minor: 16 }, zones: [{ name: 'Lower', upTo: 70 }, { name: 'Upper' }], reclaimed: ['Harrow Street', 'Level Avenue', 'Seventh Avenue'] },

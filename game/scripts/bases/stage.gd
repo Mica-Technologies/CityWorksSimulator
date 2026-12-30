@@ -27,6 +27,7 @@ func _init(p: Premises.Place) -> void:
 	mat = ShaderMaterial.new()
 	mat.shader = load("res://shaders/stock.gdshader")
 	mat.set_shader_parameter("live", 1.0)
+	SignBoard.share(mat, "signs")
 	body = StaticBody3D.new()
 	body.name = "Stock"
 	body.position = p.at(0, 0, 0)
@@ -70,6 +71,20 @@ func stand(name: String, x: float, z: float, yaw: float, size: Vector3, y := 0.0
 	stamp(name, x, z, yaw, y)
 	block(x, z, yaw, size, y)
 	stood.append([name, Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(x, y, z)), size])
+
+
+## A 20 ft shipping container used as a store, its doors at -Z: its paint by the names in data/containers.json, its number and
+## whose it was. The same shape as those in the city's yards.
+func container(x: float, z: float, yaw: float, paint: String, number: int, owner_ := 0) -> void:
+	var size := Vector3(2.44, 2.6, 6.06)
+	var n := Containers.one(Containers.color(paint, owner_, number, Containers.SHORT | Containers.NAMED))
+	n.name = "Container"
+	n.position = place.at(x, 0, z)
+	n.rotation.y = deg_to_rad(yaw)
+	root.add_child(n)
+	draws += 1
+	block(x, z, yaw, size)
+	stood.append(["container", Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(x, 0, z)), size])
 
 
 func block(x: float, z: float, yaw: float, size: Vector3, y := 0.0) -> void:
@@ -128,9 +143,7 @@ func lamp(x: float, z: float, y: float, yaw: float) -> void:
 	put(x, z, yaw, y)
 	k.box("dark", Vector3(-0.17, -0.10, -0.32), Vector3(0.17, 0.12, -0.10), 0.02)
 	k.box("collar", Vector3(-0.14, -0.105, -0.30), Vector3(0.14, -0.098, -0.14), 0.0)
-	var holder := Node3D.new()
-	holder.add_to_group("street_light")
-	holder.visible = GameState.night > 0.05
+	var holder := World.street_lamps()
 	var l := SpotLight3D.new()
 	l.position = place.at(0, 0, 0) + k.at * Vector3(0, -0.12, -0.35)
 	l.rotation = Vector3(deg_to_rad(-52.0), deg_to_rad(yaw), 0)
@@ -149,6 +162,7 @@ func lamp(x: float, z: float, y: float, yaw: float) -> void:
 
 ## Gives the picture its share while a building goes up beside the player. False: the building is gone.
 func breathe() -> bool:
+	Boot.breathe()
 	if place.builder.patient and Time.get_ticks_usec() - _since > 3500:
 		await root.get_tree().process_frame
 		_since = Time.get_ticks_usec()

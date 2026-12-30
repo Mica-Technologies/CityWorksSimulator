@@ -12,6 +12,7 @@ const SOON := 250.0
 var sites: Array[SignalSite] = []
 var by_node := {}
 var views := {}             # site id -> SiteView
+var corners: Array[SignalSite] = []   # those where streets meet: all but the hybrid beacons, which stand between corners
 var cabs := {}              # site id -> Cabinet3D
 var awake: Array[SignalSite] = []
 var clock := 0.0
@@ -38,7 +39,13 @@ func setup(net: Dictionary, now: float) -> void:
 	for d: Dictionary in net.signals:
 		var s := SignalSite.new(d, now)
 		sites.append(s)
-		by_node[int(d.node)] = s
+		if not Hybrid.is_one(d):
+			corners.append(s)
+			by_node[int(d.node)] = s
+		Boot.breathe()
+	for s in sites:
+		if Hybrid.is_one(s.d) and int(s.d.hybrid.get("near", -1)) >= 0:
+			s.ctl.mate = site(int(s.d.hybrid.near)).ctl
 
 
 ## Ties a level crossing to the signal beside it, if there is one close enough for its queue to reach the track.
@@ -68,9 +75,10 @@ func site(id: int) -> SignalSite:
 	return null
 
 
+## The corner with a signal that is nearest to a place.
 func nearest(p: Vector3) -> SignalSite:
 	var best: SignalSite = null
-	for s in sites:
+	for s in corners:
 		if best == null or s.at.distance_squared_to(p) < best.at.distance_squared_to(p):
 			best = s
 	return best
@@ -126,6 +134,11 @@ func _take_turns(upto: int) -> void:
 			_run(s)
 
 
+## How long ago the last tenth of a second began, for whoever wants the time finer than that.
+func since() -> float:
+	return _acc
+
+
 ## One tenth of a second for everything awake, at once.
 func step() -> void:
 	clock = fposmod(clock + 0.1, 86400.0)
@@ -178,11 +191,12 @@ func finish() -> void:
 	refresh(true)
 	var tasks: Array[int] = []
 	for s in _pending:
+		if tasks.size() >= Boot.hands():
+			Boot.wait([tasks.pop_front()] as Array[int])
 		var luck := RandomNumberGenerator.new()
 		luck.seed = randi()
 		tasks.append(WorkerThreadPool.add_task(First.of("ahead", run_ahead.bind(s, 5000, luck)), true))
-	for t in tasks:
-		WorkerThreadPool.wait_for_task_completion(t)
+	Boot.wait(tasks)
 	for s in _pending:
 		if views.has(s.id):
 			views[s.id].update()
@@ -239,6 +253,7 @@ func refresh(all := false) -> void:
 			var c := Cabinet3D.new(s)
 			add_child(c)
 			cabs[s.id] = c
+			Boot.breathe()
 		elif views.has(s.id) and far > DRAW + 120.0:
 			views[s.id].queue_free()
 			views.erase(s.id)
@@ -247,14 +262,16 @@ func refresh(all := false) -> void:
 				cabs.erase(s.id)
 		if views.has(s.id) and not views[s.id].loose.is_empty():
 			views[s.id].set_down()
-	# All of them at once, each drawn on a thread of its own, and none left half done.
+	# Side by side, each drawn on a thread of its own, and none left half done.
 	while not going_up.is_empty():
 		var before := going_up.size()
-		for i in range(before - 1, -1, -1):
+		for i in range(before - 1, maxi(-1, before - 1 - Boot.hands()), -1):
 			if going_up[i].more():
 				going_up.remove_at(i)
+				Boot.breathe()
 		if going_up.size() == before:
 			OS.delay_usec(200)
+			Boot.breathe()
 
 
 var _anew := {}                          # sites to draw again when this frame is done
@@ -274,7 +291,8 @@ func _rebuild() -> void:
 	for s: SignalSite in l:
 		if not views.has(s.id):
 			continue
-		views[s.id].queue_free()
-		var v := SiteView.new(s)
+		var before: SiteView = views[s.id]
+		before.queue_free()
+		var v := SiteView.new(s, false, before)
 		add_child(v)
 		views[s.id] = v

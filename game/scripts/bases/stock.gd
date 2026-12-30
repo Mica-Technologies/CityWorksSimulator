@@ -139,19 +139,6 @@ static func _jersey(k: StockKit, a: PackedStringArray) -> void:
 
 # ---------------------------------------------------------------- signs
 
-static func _diamond(s: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	var h := s * 0.7071
-	var r := 0.04 * s / 0.76
-	for i in 4:
-		var c := Vector2.from_angle(i * PI / 2.0)
-		var t := c.orthogonal()
-		out.append(c * (h - r) + t * r)
-		out.append(c * h)
-		out.append(c * (h - r) - t * r)
-	return out
-
-
 static func _rect(w: float, h: float, r := 0.03) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for q: Array in [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]:
@@ -161,104 +148,21 @@ static func _rect(w: float, h: float, r := 0.03) -> PackedVector2Array:
 	return out
 
 
-static func _round(r: float, n: int, turn := 0.0) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for i in n:
-		out.append(Vector2.from_angle(TAU * i / n + turn) * r)
-	return out
+const CODES := {"stop": "R1-1", "yield": "R1-2", "warn": "W3-3", "ahead": "W20-1", "crew": "W21-7", "lane": "R3-5", "oneway": "R6-1:L", "nopark": "R7-1", "detour": "M4-9:R", "keep": "R4-7", "ped": "W11-2"}
 
-
-static func _arrow(s: float, turned: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for q: Vector2 in [Vector2(-0.12, -0.8), Vector2(0.12, -0.8), Vector2(0.12, 0.2), Vector2(0.42, 0.2), Vector2(0, 0.85), Vector2(-0.42, 0.2), Vector2(-0.12, 0.2)]:
-		out.append(q.rotated(turned) * s)
-	return out
-
-
-## A sign's plate, its middle at the origin: stop, yield, speed, warn, ahead, crew, lane, oneway, nopark, detour, keep, dead, ped.
+## A sign's plate, its middle at the origin: one of CODES, speed, street or blank.
 static func _sign(k: StockKit, a: PackedStringArray) -> void:
 	var kind := word(a, 1, "stop")
-	var z := -0.003
 	match kind:
-		"stop":
-			k.sheet("sheet_white", "body_alu", _round(0.41, 8, PI / 8), 0.0)
-			k.flat("sheet_red", _round(0.385, 8, PI / 8), z)
-			k.text("sheet_white", "STOP", 0.25, v3(0, 0, z * 1.6), 0.62)
-		"yield":
-			var t := PackedVector2Array([Vector2(-0.45, 0.30), Vector2(-0.41, 0.36), Vector2(0.41, 0.36), Vector2(0.45, 0.30), Vector2(0.03, -0.42), Vector2(-0.03, -0.42)])
-			k.sheet("sheet_red", "body_alu", t, 0.0)
-			var u := PackedVector2Array()
-			for q in t:
-				u.append((q - Vector2(0, 0.10)) * 0.52 + Vector2(0, 0.11))
-			k.flat("sheet_white", u, z)
-			k.text("sheet_red", "YIELD", 0.075, v3(0, 0.18, z * 1.6), 0.30)
-		"speed":
-			k.sheet("sheet_white", "body_alu", _rect(0.61, 0.76), 0.0)
-			k.text("ink", "SPEED", 0.10, v3(0, 0.27, z), 0.5)
-			k.text("ink", "LIMIT", 0.10, v3(0, 0.13, z), 0.5)
-			k.text("ink", word(a, 2, "30"), 0.25, v3(0, -0.14, z), 0.46)
-		"warn", "ahead", "crew":
-			var paint := "sheet_yellow" if kind == "warn" else "sheet_orange"
-			var s := 0.76 if kind == "warn" else 0.91
-			k.sheet("ink", "body_alu", _diamond(s), 0.0)
-			k.flat(paint, _diamond(s - 0.035), z)
-			if kind == "warn":
-				# The three lights of a signal ahead.
-				k.flat("ink", _rect(0.17, 0.42, 0.05), z * 1.6)
-				for i in 3:
-					k.flat(["sheet_red", "sheet_yellow", "sheet_green"][i], _circle(0.056, 0.0, 0.13 - i * 0.13), z * 2.2)
-			else:
-				var words := (["ROAD", "WORK", "AHEAD"] if kind == "ahead" else ["UTILITY", "WORK", "AHEAD"])
-				for i in 3:
-					k.text("ink", words[i], 0.125, v3(0, 0.19 - i * 0.19, z * 1.6), 0.62 if i == 1 else 0.48)
-		"lane":
-			k.sheet("sheet_white", "body_alu", _rect(0.76, 0.91), 0.0)
-			k.flat("ink", _shift(_arrow(0.30, PI / 2.0), Vector2(0.0, 0.18)), z)
-			k.text("ink", "ONLY", 0.19, v3(0, -0.25, z), 0.6)
-		"oneway":
-			k.sheet("ink", "body_alu", _rect(0.91, 0.30), 0.0)
-			var t := PackedVector2Array([Vector2(0.42, 0.075), Vector2(-0.22, 0.075), Vector2(-0.22, 0.125), Vector2(-0.42, 0.0), Vector2(-0.22, -0.125), Vector2(-0.22, -0.075), Vector2(0.42, -0.075)])
-			k.flat("sheet_white", t, z)
-			k.text("ink", "ONE WAY", 0.085, v3(0.06, 0, z * 1.6), 0.52)
-		"nopark":
-			k.sheet("sheet_white", "body_alu", _rect(0.305, 0.455), 0.0)
-			for i in 3:
-				k.text("sheet_red", ["NO", "PARKING", "ANY TIME"][i], [0.075, 0.055, 0.045][i], v3(0, 0.14 - i * 0.095, z), 0.25)
-			k.flat("sheet_red", _shift(_arrow(0.10, PI / 2.0), Vector2(0, -0.15)), z)
-		"detour":
-			k.sheet("sheet_orange", "body_alu", _rect(0.76, 0.61), 0.0)
-			k.text("ink", "DETOUR", 0.13, v3(0, 0.15, z), 0.62)
-			k.flat("ink", _shift(_arrow(0.26, -PI / 2.0), Vector2(0, -0.12)), z)
-		"keep":
-			k.sheet("sheet_white", "body_alu", _rect(0.61, 0.76), 0.0)
-			k.text("ink", "KEEP", 0.10, v3(0, 0.27, z), 0.5)
-			k.text("ink", "RIGHT", 0.10, v3(0, -0.28, z), 0.5)
-			k.flat("ink", _arrow(0.20, -PI * 0.75), z)
-		"ped":
-			k.sheet("ink", "body_alu", _diamond(0.76), 0.0)
-			k.flat("sheet_yellow", _diamond(0.725), z)
-			k.flat("ink", _circle(0.045, 0.02, 0.20), z * 1.6)
-			for q: Array in [[0.01, 0.14, 0.01, -0.02, 0.09], [0.0, -0.02, 0.10, -0.22, 0.05], [0.02, -0.02, -0.09, -0.22, 0.05], [0.0, 0.10, -0.11, 0.0, 0.035], [0.0, 0.10, 0.11, 0.02, 0.035]]:
-				k.flat("ink", _stroke(Vector2(q[0], q[1]), Vector2(q[2], q[3]), q[4]), z * 1.6)
 		"street":
-			k.sheet("sheet_white", "sheet_white", _rect(0.91, 0.23, 0.02), 0.0)
-			k.flat("sheet_green", _rect(0.89, 0.21, 0.015), z)
-			k.text("sheet_white", word(a, 2, "Main St"), 0.115, v3(0, 0, z * 1.6), 0.78)
+			var root := Node3D.new()
+			SignArt.blade(root, word(a, 2, "Main St"))
+			k.board((root.get_child(0) as MeshInstance3D).mesh)
+			root.free()
 		"blank":
 			k.sheet("body_alu", "body_alu", _rect(0.61, 0.76), 0.0)
-
-
-static func _circle(r: float, x: float, y: float) -> PackedVector2Array:
-	return _shift(_round(r, 18), Vector2(x, y))
-
-
-static func _shift(p: PackedVector2Array, by: Vector2) -> PackedVector2Array:
-	return Transform2D(0.0, by) * p
-
-
-static func _stroke(a: Vector2, b: Vector2, w: float) -> PackedVector2Array:
-	var t := (b - a).normalized().orthogonal() * w / 2.0
-	return PackedVector2Array([a + t, b + t, b - t, a - t])
+		_:
+			k.board(SignBoard.sign_mesh("R2-1:" + word(a, 2, "30") if kind == "speed" else CODES[kind]))
 
 
 const SIGNS := ["sign:stop", "sign:warn", "sign:speed:30", "sign:lane", "sign:yield", "sign:keep", "sign:ped", "sign:speed:25", "sign:oneway", "sign:nopark", "sign:detour", "street 0", "street 3", "sign:blank"]
@@ -311,7 +215,7 @@ static func _head(k: StockKit, a: PackedStringArray) -> void:
 	var lens := SurfaceTool.new()
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 	lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": word(a, 2, "black"), "plate": word(a, 3, "border"), "visor": word(a, 4, "tunnel")}, 0, 0.0)
+	Hardware.head(kit, lens, Transform3D.IDENTITY, type, {"body": word(a, 2, "black"), "plate": word(a, 3, "border"), "visor": word(a, 4, "tunnel"), "case": word(a, 6, "faceted"), "empty": true}, 0, 0.0)
 	k.take(kit)
 	if word(a, 5, "") == "lit":
 		return
@@ -357,7 +261,7 @@ static func _head_rack(k: StockKit, a: PackedStringArray) -> void:
 		k.box("ply", v3(-h + 0.03, y, -0.44), v3(h - 0.03, y + 0.018, 0.44), 0.002)
 	k.rod("galv", v3(-h, 2.30, 0), v3(h, 2.30, 0), 0.03, 10)
 	# Hanging: complete faces, by turns to one side and the other.
-	var types := ["head:ball3:black:none:tunnel", "head:ball3:yellow:none:cut", "head:arrow3:black:none:tunnel", "head:ball3:black:none:cut", "head:fyaL:black:none:tunnel"]
+	var types := ["head:ball3:black:none:tunnel", "head:ball3:yellow:none:cut::round", "head:arrow3:black:none:tunnel", "head:ball3:black:none:cut::grooved", "head:fyaL:black:none:tunnel"]
 	var m := int((w - 0.4) / 0.55)
 	for i in m:
 		var x := -h + 0.42 + (w - 0.84) * i / maxf(m - 1, 1.0)
@@ -745,52 +649,6 @@ static func _bunker(k: StockKit, a: PackedStringArray) -> void:
 		run.call(v3(w / 2 + 0.30, 0, -d / 2), v3(w / 2 + 0.30, 0, d / 2), Vector3.BACK)
 
 
-## A shipping container used as a store, its doors at -Z.
-static func _container(k: StockKit, a: PackedStringArray) -> void:
-	var m := word(a, 1, "yard_blue")
-	var l := num(a, 2, 6.06) / 2
-	const W := 1.22
-	const H := 2.59
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			k.box(m, v3(sx * (W - 0.05) - 0.05, 0, sz * (l - 0.08) - 0.08), v3(sx * (W - 0.05) + 0.05, H, sz * (l - 0.08) + 0.08), 0.006)
-			for y: float in [0.0, H - 0.12]:
-				k.box("dark", v3(sx * (W + 0.001) - 0.004, y + 0.03, sz * (l - 0.09) - 0.04), v3(sx * (W + 0.001) + 0.004, y + 0.09, sz * (l - 0.09) + 0.04), 0.0)
-		k.box(m, v3(sx * (W - 0.04) - 0.04, 0.0, -l + 0.1), v3(sx * (W - 0.04) + 0.04, 0.16, l - 0.1), 0.004)
-		k.box(m, v3(sx * (W - 0.03) - 0.03, H - 0.07, -l + 0.1), v3(sx * (W - 0.03) + 0.03, H, l - 0.1), 0.004)
-		# The sides fold in and out.
-		var n := int((l * 2 - 0.3) / 0.28)
-		for i in n:
-			var z := -l + 0.15 + (l * 2 - 0.3) * i / n
-			var s := (l * 2 - 0.3) / n
-			var xo := sx * (W - 0.01)
-			var xi := sx * (W - 0.046)
-			var line := [[xo, 0.0], [xo, 0.25], [xi, 0.5], [xi, 0.75], [xo, 1.0]]
-			for q in 4:
-				var p0 := v3(line[q][0], 0.16, z + s * line[q][1])
-				var p1 := v3(line[q + 1][0], 0.16, z + s * line[q + 1][1])
-				var nn := (p1 - p0).cross(Vector3.UP).normalized()
-				if nn.x * sx < 0.0:
-					nn = -nn
-				k.quad(m, p0, p1, p1 + v3(0, H - 0.23, 0), p0 + v3(0, H - 0.23, 0), nn)
-	k.box(m, v3(-W + 0.05, H - 0.05, -l + 0.05), v3(W - 0.05, H - 0.01, l - 0.05), 0.0)
-	k.box(m, v3(-W + 0.05, 0.05, l - 0.05), v3(W - 0.05, H - 0.05, l - 0.01), 0.0)
-	k.box(m, v3(-W + 0.05, 0.0, -l), v3(W - 0.05, 0.14, -l + 0.1), 0.003)
-	k.box(m, v3(-W + 0.05, H - 0.12, -l), v3(W - 0.05, H, -l + 0.1), 0.003)
-	for sx: float in [-1.0, 1.0]:
-		var x0 := minf(sx * 0.006, sx * (W - 0.10))
-		var x1 := maxf(sx * 0.006, sx * (W - 0.10))
-		k.box(m, v3(x0, 0.15, -l + 0.03), v3(x1, H - 0.13, -l + 0.07), 0.004)
-		for y: float in [0.55, 1.05, 1.60, 2.10]:
-			k.box(m, v3(x0 + 0.05, y, -l + 0.02), v3(x1 - 0.05, y + 0.10, -l + 0.035), 0.006)
-		for f: float in [0.28, 0.75]:
-			var x := lerpf(0.0, sx * (W - 0.10), f)
-			k.rod("galv", v3(x, 0.06, -l - 0.015), v3(x, H - 0.06, -l - 0.015), 0.017, 8)
-			k.box("galv", v3(x - 0.02, 1.08, -l - 0.055), v3(x + sx * 0.30, 1.12, -l - 0.035), 0.004)
-			for y: float in [0.30, 1.30, 2.30]:
-				k.box("galv", v3(x - 0.04, y, -l - 0.03), v3(x + 0.04, y + 0.06, -l + 0.03), 0.003)
-
-
 # ---------------------------------------------------------------- plain things of any shop
 
 ## A steel shelf along x with four decks and nothing on it: width, depth, height.
@@ -928,7 +786,7 @@ static func _ladder(k: StockKit, a: PackedStringArray) -> void:
 	var h := num(a, 1, 3.0)
 	k.at = k.at * Transform3D(Basis(Vector3.RIGHT, -0.13), v3(0, 0, -h * 0.12))
 	for s: float in [-0.21, 0.21]:
-		k.box("yard_orange", v3(s - 0.015, 0.0, -0.035), v3(s + 0.015, h, 0.035), 0.004)
+		k.box("fibre", v3(s - 0.015, 0.0, -0.035), v3(s + 0.015, h, 0.035), 0.004)
 	for i in int(h / 0.305):
 		k.rod("worn", v3(-0.20, 0.25 + i * 0.305, 0), v3(0.20, 0.25 + i * 0.305, 0), 0.015, 7)
 	k.at = Transform3D.IDENTITY
@@ -936,8 +794,8 @@ static func _ladder(k: StockKit, a: PackedStringArray) -> void:
 
 static func _stepladder(k: StockKit, _a: PackedStringArray) -> void:
 	for s: float in [-1.0, 1.0]:
-		k.bar("yard_orange", v3(s * 0.28, 0, -0.42), v3(s * 0.19, 1.80, 0.0), 0.03, 0.07)
-		k.bar("yard_orange", v3(s * 0.26, 0, 0.44), v3(s * 0.19, 1.78, 0.04), 0.03, 0.05)
+		k.bar("fibre", v3(s * 0.28, 0, -0.42), v3(s * 0.19, 1.80, 0.0), 0.03, 0.07)
+		k.bar("fibre", v3(s * 0.26, 0, 0.44), v3(s * 0.19, 1.78, 0.04), 0.03, 0.05)
 	for i in 5:
 		var f := (i + 1) / 6.0
 		k.box("worn", v3(-0.27 + 0.09 * f, 1.8 * f - 0.012, -0.42 * (1 - f) - 0.04), v3(0.27 - 0.09 * f, 1.8 * f + 0.012, -0.42 * (1 - f) + 0.04), 0.003)

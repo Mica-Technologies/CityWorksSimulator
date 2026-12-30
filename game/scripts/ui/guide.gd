@@ -7,7 +7,8 @@ const CREDITS := [
 	["Made by", "mica-alex, with AngelWingsPanda. This game grew out of two: a signal engineer's and a fire alarm technician's."],
 	["The city", "{city} isn't a real place. Its streets, buildings, plates and brands are made up, and any likeness to a real company or product is chance."],
 	["Engine", "Godot Engine, by Juan Linietsky, Ariel Manzur and the Godot contributors. MIT license. Physics by Jolt, by Jorrit Rouwe. MIT license. FSR by Advanced Micro Devices. MIT license."],
-	["Lettering", "Barlow Semi Condensed by Jeremy Tribby. Atkinson Hyperlegible Next by the Braille Institute. B612 Mono by the B612 project, for Airbus. All three under the SIL Open Font License 1.1; the licenses are in the fonts folder of the source."],
+	["Lettering", "Barlow Semi Condensed by Jeremy Tribby. Atkinson Hyperlegible Next by the Braille Institute. B612 Mono by the B612 project, for Airbus. MicaOpenHighway by Mica Technologies, on the road signs. All four under the SIL Open Font License 1.1; the licenses are in the fonts folder of the source."],
+	["Road signs", "Made from the drawings in Standard Highway Signs, 2024, by the Federal Highway Administration. Public domain. The agency has no part in this game."],
 	["License", "Free software under the GNU General Public License, version 3. You may use it, study it, share it and change it. It comes without any warranty."],
 	["Not for real work", "This game shows how these trades think, not how to do the real thing. Real cabinets, lines and panels can kill, and people's lives depend on them. Leave them to people who are trained and authorized. The paramedic's treatments are simplified for play and aren't medical training: in a real emergency, call for help."],
 ]
@@ -86,6 +87,8 @@ Pack the bag at the shop or beside your truck. {forward} pedals, {back} brakes, 
 const SMALL_MAP := ["Finding your way", """The corner of the screen says where you are: the nearest address or the two streets that meet there. So does the map on your tablet.
 When you're on a call and not there yet, a small map in the corner shows the way, with your next turn under it. Miss a turn and it finds another way.
 {minimap} hides it and brings it back. In Settings you can make it larger, or keep north at the top. {map} opens the big map."""]
+const SCHOOL := ["School zones", """The yellow lights over a school's speed limit sign flash on school days, before the first bell and after the last. In both cities that's when children are present, so that's when the lower limit counts.
+It ends at the next speed limit or END SCHOOL ZONE sign. On an early release day the children go home about three hours sooner. On weekends and holidays the lights stay dark."""]
 const TOGETHER := ["Playing together", """Up to eight people on one home network can share the city. Choose Play together in the main menu, or press Esc during a game. The host's computer keeps the company.
 In one trade you share the calls. In different ones each has their own work in the same city, and somebody at the dispatch desk can send a job to your phone and tablet."""]
 
@@ -101,6 +104,8 @@ static func shared(game: Game) -> Array:
 		if game.trade not in Minimap.NONE:
 			out.append(SMALL_MAP)
 		out.append(BICYCLE)
+		if not game.main.school_zones.ways.is_empty():
+			out.append(SCHOOL)
 	if game.upkeep.on():
 		out.append(FOOD)
 	return out + [TOGETHER]
@@ -111,7 +116,7 @@ const PAGES := [
 The guided lessons in the main menu start from the beginning: what's in the cabinet, then one kind of problem at a time.
 All flash isn't one single fault. It's what every serious fault looks like from the street. The monitor's screen says which one it is."""],
 	["Every call", """1. Look before you touch. Note what each approach shows.
-2. Park clear of the signal. Set out cones if you'll be in the road or in the bucket.
+2. Park clear of the signal. Set out cones if you'll be in the road or in the bucket. The closer you are to the curb, the more lanes stay open. If your bucket goes out over a lane, the cones close that one too.
 3. Read the monitor first. It stored what tripped it, and RESET wipes the screen.
 4. Read the controller: status, alarms, the log.
 5. Find the cause, then change the part.
@@ -163,6 +168,32 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - TEST on the card makes the same call. No power light and TEST does nothing: change the card.
 - One phase calling with no engine around: that detector is bad. Change it from the bucket.
 - A call that goes on for two minutes is dropped: that's MAX PRESENCE in the log."""],
+	["School zone beacons", """The yellow lights over a school's speed limit sign flash twice a school day, and drivers slow down only while they do. No wire comes to them: the panel on top charges a battery, and a small controller lights the lamps.
+- A dark beacon: meter the battery first. A good one has over 12.5 volts. If it's low, find out why before you change it. The panel may be dirty, cracked or turned away from the south, or the battery may just be old.
+- A full battery and a dark screen: the controller is dead. A new one comes empty, so it needs the time, the plan and this year's list of days.
+- Lights at the wrong time: read the controller. PAGE goes from one page to the next, and SET puts right what the page shows. Check the clock, the day plan, the list of special days and the switch.
+- Each end of a zone has its own controller. After you change a schedule, check both, or one side of the street slows down and the other doesn't.
+- TEST has the lights flash for 30 seconds at any hour. Watch it at every end you worked on.
+- The panel and the lights are low enough for the ladder. No bucket truck, no cones.
+- Some STOP signs have a light of the same kind, on top or in the border. Its box is up by the panel, so you need the ladder for that too. It has no schedule and flashes day and night. If the post got knocked round, turn it back from the ground.
+- The posts of a crossing with flashing lights are the same again, with a push button and a radio between them. A press at one sets off all of them. If only one post flashes, look at the switch. If all of them flash all the time, a button is stuck. If each side only flashes for its own button, one radio is on the wrong channel. The right channel is on the work order. When you're done, press the button and look at every post.
+- A power outage doesn't touch them."""],
+	["Flashing lights over stop signs", """Some crossings with STOP signs have red or yellow lights flashing overhead. The signs are what counts. The lights only help people see them sooner, so a broken one never changes who has to stop.
+- They blink about once a second. The plug-in flasher in the box on the pole does that. It has two circuits that take turns.
+- A light that stays on: the flasher is stuck. The meter shows a steady 120 volts on the wire to the lights.
+- A light that stays dark: meter the breaker first, then the wire to the lights. Power in and none out means the flasher is dead.
+- One light dark while the others blink: that light is bad. Change it from the bucket.
+- Lights that blink but face the wrong way: go up in the bucket and aim them down the road again.
+- If the whole block is dark, the light is too. Wait for the power company."""],
+	["Crosswalk beacons that rest dark", """A pedestrian hybrid beacon hangs over a crosswalk in the middle of a block: two reds side by side, one yellow under them. It has a cabinet, a controller and a monitor like any signal.
+- The round: dark, flashing yellow, steady yellow, both reds while people have their walk, the reds in turn while the hand flashes, dark again.
+- What drivers do: dark means go. Both reds mean stop and stay. Reds in turn work like a STOP sign: stop, then go if your half of the crosswalk is free.
+- Dark is normal, so nobody reports one that has died. Look at the walk signals: the hand should always be lit.
+- It may keep somebody waiting for a while. It rests between two rounds, and it waits for a gap behind the cars from the signal next door.
+- The monitor watches both reds during the walk. RED FAIL there means that one of them had no voltage: look at that channel's load switch.
+- In flash it only shows yellow, and the walk signals are dark. Nobody gets across safely, so don't leave it like that.
+- PED CLR is the time while the hand flashes. When it's over the cars go, so it has to be long enough for the whole width.
+- After any repair, press the button and watch a whole round."""],
 	["Railroad crossings", """A signal within about 200 feet of a crossing is wired to it. Cars waiting at a red must never back up over the track.
 - TRACK CLEAR: about 40 seconds before the train, the street off the track gets a green to empty it. It can cut a walk short. Nothing else can.
 - TRAIN: then only the street beside the track runs, with no turns toward the crossing. When the gates go up, the street that waited goes first.
@@ -227,7 +258,19 @@ The timing sheet in the door pouch has the approved values."""],
 - Green boxes ahead of the cars let riders wait in front. Nobody turns right on red there. A box off to the side is for a left turn in two stages: over with one green, on with the next."""],
 	["In the bucket", """- Put the truck within 40 feet of the head and set out cones first.
 - Aim at a lens and hold {work} to take a module out. Put the new one in the same way.
+- An LED module can go dark in part: single points, a piece of the rim or whole rows. It still counts as lit for the monitor, which only measures voltage, so nobody finds it but people. Change the module. A point or two missing is harmless.
 - If a head gets knocked around, you can aim it again by hand: hold {work} on its body.
+- Old signals still have bulbs behind ribbed glass. An LED module takes the place of the bulb, the mirror and the lens, in the same door and on the same two wires. Sometimes there's a work order to change a head or a whole signal. The modules for it are on the truck, and what you've changed stays changed.
+- After a change like that, watch every new light come on once and read the monitor.
+- A torn visor, a cracked lens or a housing that hangs loose means a new head. Write down what the old one is before you go to the truck: its lights, the color of the housing, the backplate and the bracket.
+- A yellow reflective border around a backplate lights up in headlights, so drivers find the signal at night and when it's dark in a power failure. The Manual lets it be one to three inches wide. On a work order for borders, wipe each plate first, or the strips peel off. Afterwards shine your light on them from the ground.
+- Every approach needs at least two faces for its main movement, also while you work on it. When a signal gets a whole new set, hang each new head beside the old one, plug it in, take its cover off, and only then take the old one down.
+- Old mast arms get replaced over several visits. The new pole stands on a new foundation behind the old one, so the signal stays in service while the concrete hardens.
+- Before anybody digs, mark the place in white and give the utilities time to mark their lines: red is electric, yellow is gas, orange is telephone.
+- While a mast arm is down, its approach has no signal. Put the rest in flash and have STOP signs out before you take the wires apart.
+- To change a head, put SIGNALS on FLASH and lift its field wires in the cabinet. Then take its wires off, unbolt it and lower it. Hang the new one, join each wire to its own light, aim it and tighten the bolts.
+- The cabinet can't tell when two wires at a head are crossed. The voltage is right and the color is wrong, so go and look from the lane before you leave.
+- A broken walk signal is the same work from the sidewalk, with no bucket.
 - Red modules get reported first, and they matter most."""],
 	["Crashes", """You may see one happen. They happen far more at a signal that's dark or flashing, or one whose yellow is too short.
 - Stay out of the road. The police arrive in a minute or two, and the wrecks get towed after that.
@@ -243,5 +286,7 @@ The timing sheet in the door pouch has the approved values."""],
 - One over or near the center of each through lane where the road is fast or wide.
 - Lenses 12 inches, within 20 degrees to each side of the line of sight, 40 to 180 feet from the stop line.
 - A turn lane with its own phase has its own face, in line with that lane.
-- A flashing yellow arrow is always its own face. It never shares one with a green ball."""],
+- A flashing yellow arrow is always its own face. It never shares one with a green ball.
+- Where cars are fast or the way across is wide, a left turn often has three arrows, red, yellow and green, and goes on the green one only.
+- At some newer signals the walk comes on 3 to 7 seconds before the green (ADV WALK), so people are on their way before cars turn. Red with the walk on is right there, and NO TURN ON RED goes with it."""],
 ]

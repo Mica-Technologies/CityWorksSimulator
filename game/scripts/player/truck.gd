@@ -14,6 +14,7 @@ var steer := 0.0
 var driver: Player = null:
 	set(v):
 		driver = v
+		_show_wheels()
 		if v and cab == null and CabKit.has(kind):
 			cab = CabKit.fit(self)
 		if cab:
@@ -27,6 +28,9 @@ var dials: DashDials = null          # its speedometer and fuel gauge
 var cab: CabKit = null               # its inside, while somebody sits there
 var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
+static var wet := 0.0                 # the street, from 0 to 1: see SkyDome
+var foot := Footing.new()           # what the ground under it does to it
+var skid := Slide.new()             # what it does when the back wheels let go
 var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
 var raised := false
 var left_behind := Callable()          # whether the crew came here by bicycle, without the truck
@@ -34,18 +38,25 @@ var too_high := Vector3.INF            # what somebody last wanted to go up to a
 var traffic: Traffic
 var world: World
 var _view: MultiMesh
+var wheels := Rolling.new()          # of the ones that are part of its body
+var _coat := Color(0.84, 0.84, 0.82)
+var _body_lamps := Color(0, 0, 0, 0)
+var _spin_back := 0.0                # of the wheels that are drawn by themselves: the back ones, which the handbrake holds
 var _boom: Node3D
 var _cones: Node3D
+var mate_maker := Callable()                  # brings what works beside the truck, or sends it away: see Jobs.crane
+var mate_room := Callable()                   # and how much longer that would make their place, from where the truck stands now
+var mate := 0.0                               # how much longer it makes the place they take, ahead of the truck, or behind it below 0
 var zone_maker := Callable()                  # lays out a whole work zone instead of the row of cones, or returns null
 var _face := Vector3.FORWARD         # the way the bucket faces
 var _way := Vector3.INF             # where the bucket is going by itself
+var _looked := Vector3.INF          # where it was when somebody last looked what is under it
 var _engine := AudioStreamPlayer3D.new()
 var _beacon := OmniLight3D.new()
 var _heads: Array[SpotLight3D] = []
 var _y := 0.0
 var _basis_y := 0.0
 var _tilt := Basis.IDENTITY
-var _closed := -1
 var kind := "bucket"                # or "crew", the city's pickup, or "service", the van of a trade that stays on the ground
 var plain := false                  # no seal and no lettering: it is not the city's
 var _bays := [false, false]         # the doors of its lockers, left and right
@@ -60,6 +71,11 @@ var whole := false                  # others are shown it part by part, for its 
 var why_not := Callable()           # says why nobody can drive it now, or nothing
 var fuel := 1.0                     # how full its tank is: see Fueling
 var burns := ""                     # which of Fuel.TANKS it has; empty: worked out from what it is
+var lost := 0.0                     # how much speed the last blow took at a stroke, m/s
+var broken := false                 # it has crashed, and does not move until somebody has looked it over: see PlayerCrash
+var blows := []                     # where it is bent: [place on it, way, how deep, seed]
+var _bent := {}                     # what it looks like -> the body with those dents in it
+var _bend_task := -1
 var dry := false:                   # its engine has stopped for want of fuel, and it rolls to a halt
 	set(v):
 		dry = v
@@ -79,7 +95,7 @@ func _ready() -> void:
 	_view.mesh = Vehicles.mesh("bucket")
 	_view.instance_count = 1
 	_view.set_instance_transform(0, Transform3D.IDENTITY)
-	_view.set_instance_color(0, Color(0.84, 0.84, 0.82))
+	painted(Color(0.84, 0.84, 0.82))
 	mi.multimesh = _view
 	add_child(mi)
 	var cs := CollisionShape3D.new()
@@ -95,7 +111,7 @@ func _ready() -> void:
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.95, 0.87)
 		l.visible = false
 		add_child(l)
@@ -105,7 +121,7 @@ func _ready() -> void:
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
 	_beacon.visible = false
 	add_child(_beacon)
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "truck" if kind == "bucket" else "car")
 	_engine.unit_size = 5.0
 	_engine.max_distance = 60.0
 	add_child(_engine)
@@ -116,11 +132,97 @@ func _ready() -> void:
 	_rear = Usable.make(self, Vector3(0, 1.1, 3.75), Vector3(2.0, 1.2, 0.2), func() -> String: return "Cones and signs" + (" are out" if cones else ""), func() -> void: set_cones(not cones), func() -> String: return "Pick them up" if cones else "Set out the work zone")
 
 
+func painted(c: Color) -> void:
+	_coat = c
+	_show_wheels()
+
+
+## Its paint and its lamps, with how the wheels stand in them.
+func _show_wheels() -> void:
+	if _view:
+		_view.set_instance_color(0, wheels.coat(_coat, driver != null))
+		_view.set_instance_custom_data(0, wheels.lamps(_body_lamps))
+
+
+## How far round the back wheels are, for a vehicle whose wheels are drawn by themselves: as far as it has gone, but for
+## the handbrake. In radians; `by` is this step's.
+func _back_wheels(by: float) -> float:
+	if not skid.hand:
+		_spin_back += by
+	return _spin_back
+
+
 ## What it looks like just now, as Fleet or Vehicles knows it. Others are told this.
 func shown() -> String:
 	if not Fleet.has(kind) or _view == null:
 		return kind
 	return Fleet.tidy(kind + ":" + ",".join(["up" if raised else "", "bare" if cones else "", "left" if _bays[0] else "", "right" if _bays[1] else "", "plain" if plain else ""]))
+
+
+## Bends the body in where it was struck. It is worked out on another thread and shows a moment later. What is made of
+## moving parts, like a bus or a plow, stays as it is.
+func dent(at: Vector3, push: Vector3, hard: float) -> void:
+	if _view == null or whole or _bend_task >= 0:
+		return
+	var p := to_local(at)
+	p.y = clampf(p.y, 0.45, 0.95)
+	var d := (global_basis.inverse() * push) * Vector3(1, 0.2, 1)
+	blows.append([p, d.normalized(), clampf(hard * 0.028, 0.15, 0.45), int(hard * 100.0)])
+	var look := shown()
+	var body: Mesh = _bent.get(look, _view.mesh)
+	var from := Vehicles.parted(body)
+	var blow: Array = blows[-1]
+	var out := []
+	_bend_task = WorkerThreadPool.add_task(func() -> void: out.append(Vehicles.crumpled(from, blow[0], blow[1], blow[2], blow[3])))
+	while not WorkerThreadPool.is_task_completed(_bend_task):
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	WorkerThreadPool.wait_for_task_completion(_bend_task)
+	_bend_task = -1
+	if blows.is_empty():
+		return                          # mended meanwhile
+	var made := ArrayMesh.new()
+	for i in out[0].size():
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out[0][i][1])
+		made.surface_set_material(i, body.surface_get_material(i))
+	_bent[look] = made
+	if shown() == look:
+		_view.mesh = _bent[look]
+
+
+## As good as new.
+func mend() -> void:
+	blows.clear()
+	if _bent.is_empty():
+		return
+	var was: Mesh = _bent.values()[0]
+	var look: String = _bent.keys()[0]
+	_bent.clear()
+	if Fleet.has(kind):
+		_redress()
+	elif _view.mesh == was:
+		_view.mesh = Vehicles.mesh(look)
+
+
+## Tells of a bump. When it was hard enough for a crash, that has its own words and these are left out.
+func say_bump() -> void:
+	GameState.deed.emit("bump", null, speed)
+	if not broken:
+		GameState.toast.emit("You hit something.", "warn")
+
+
+## How much speed what it has just run into takes from it at a stroke: only what goes straight at it counts, and somebody
+## who drives the same way takes less.
+func blow() -> float:
+	var out := 0.0
+	var v := -global_basis.z * speed
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var what := hit.get_collider() as Node
+		var car: Traffic.Car = what.get_meta("car") if what and what.has_meta("car") else null
+		out = maxf(out, -(v - (car.dir * car.v if car else Vector3.ZERO)).dot(hit.get_normal()))
+	return out
 
 
 ## Whether its lamps flash.
@@ -132,7 +234,7 @@ func working() -> bool:
 func _redress() -> void:
 	if not Fleet.has(kind) or _view == null:
 		return
-	_view.mesh = Vehicles.mesh(shown())
+	_view.mesh = _bent.get(shown(), Vehicles.mesh(shown()))
 	var on := working()
 	if on and _strobes == null:
 		_strobes = MeshInstance3D.new()
@@ -210,6 +312,7 @@ func _turn_into(to: String) -> void:
 		return
 	_bays_shut()
 	kind = to
+	Motor.fit(_engine, "truck" if kind == "bucket" else "car")
 	if cab:
 		cab.queue_free()
 		cab = null
@@ -234,10 +337,11 @@ func be_van() -> void:
 	if _view == null or bins.size() < 2:
 		return
 	kind = "service"
+	Motor.fit(_engine, "truck" if kind == "bucket" else "car")
 	eyes = CabKit.eye(kind)
 	_bays_shut()
 	_view.mesh = Vehicles.mesh("service")
-	_view.set_instance_color(0, Color(0.88, 0.88, 0.86))
+	painted(Color(0.88, 0.88, 0.86))
 	_shape.size = Vector3(1.98, 1.9, 5.8)
 	for i in 2:
 		bins[i].position.x = (i * 2 - 1) * 1.03
@@ -258,7 +362,7 @@ func be_van() -> void:
 func be_line_truck() -> Array[Usable]:
 	plain = true
 	_redress()
-	_view.set_instance_color(0, Fleet.colour("plain"))
+	painted(Fleet.colour("plain"))
 	var out: Array[Usable] = []
 	for s: float in [-1.0, 1.0]:
 		out.append(Usable.make(self, Vector3(s * 1.17, 1.25, 2.55), Vector3(0.14, 1.1, 0.95), "Gear locker"))
@@ -275,10 +379,41 @@ func _needs() -> float:
 	return _shape.size.z / 2.0 + 1.0 if _shape else 5.5
 
 
+## How readily its tail steps out, from 0 for a loaded garbage truck to 1.
+func lightness() -> float:
+	return {"police": 1.0, "crew": 1.0, "parking": 0.95, "service": 0.75, "ambulance": 0.6, "bucket": 0.4}.get(kind, 0.15)
+
+
+## From its middle to either end.
+## Its top speed on a street, metres a second.
+func flat_out() -> float:
+	return 25.0
+
+
+## Where its four corners stand.
+func wheels_at() -> Array[Vector3]:
+	var f := global_basis.z * half_long() * 0.6
+	var s := global_basis.x * 0.95
+	var o := global_position
+	return [o - f + s, o - f - s, o + f + s, o + f - s]
+
+
+## What the ground makes of this step, in which the speed was `was` before.
+func _ground_says(delta: float, was: float) -> void:
+	foot.look(delta, world, lightness(), speed)
+	speed = foot.slowed(delta, was, speed, flat_out())
+
+
+func half_long() -> float:
+	return _shape.size.z / 2.0 if _shape else 3.4
+
+
 ## Why it cannot be set down on another spot just now, or nothing: what is out or up, or half way onto it.
 func stays() -> String:
 	if raised:
 		return "The bucket is up. Lower it first."
+	if broken:
+		return "It has to be looked over first."
 	if driver == null and cones:
 		return "The cones are out. Pick them up first."
 	return why_not.call() if driver == null and why_not.is_valid() else ""
@@ -286,7 +421,7 @@ func stays() -> String:
 
 ## Whether it does not move for a reason of its own, whatever the pedal does.
 func held_still() -> bool:
-	return dry
+	return dry or broken
 
 
 ## How far behind and before its middle it needs room when it is set down, with what it pulls.
@@ -306,6 +441,8 @@ func put(at: Vector3, heading: Vector3) -> void:
 	global_position = at
 	_basis_y = atan2(-heading.x, -heading.z)
 	speed = 0.0
+	skid.stop()
+	foot.rest()
 	_settle(1.0)
 
 
@@ -322,6 +459,7 @@ func get_in(p: Player) -> void:
 	_bays_shut()
 	driver = p
 	p.truck = self
+	Motor.door(self, _engine)
 	p.face(0.0, -0.06)
 	p.collision_layer = 0
 	p.collision_mask = 0
@@ -339,6 +477,7 @@ func get_out() -> void:
 	driver = null
 	speed = 0.0
 	p.truck = null
+	Motor.door(self, _engine)
 	p.collision_layer = 4
 	p.collision_mask = 3
 	p.global_position = at
@@ -395,6 +534,11 @@ func _free(at: Vector3) -> bool:
 	return true
 
 
+func _init() -> void:
+	skid.car = self
+	foot.car = self
+
+
 func _physics_process(delta: float) -> void:
 	var gas := 0.0
 	var turn := 0.0
@@ -403,7 +547,7 @@ func _physics_process(delta: float) -> void:
 		gas = Input.get_axis("back", "forward")
 		turn = Input.get_axis("right", "left")
 		brake = Input.is_action_pressed("jump")
-	if dry:
+	if dry or broken:
 		gas = 0.0
 	drive(delta, gas, turn, brake)
 
@@ -411,6 +555,7 @@ func _physics_process(delta: float) -> void:
 func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if driver == null and absf(speed) < 0.01:
 		return
+	var first := speed
 	if brake:
 		speed = move_toward(speed, 0.0, delta * 9.0 * tread)
 	elif gas != 0.0 and signf(gas) != signf(speed) and absf(speed) > 0.4:
@@ -421,10 +566,12 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			speed = move_toward(speed, gas * top, delta * 3.4 * (1.0 - 0.75 * clampf(absf(speed) / top, 0.0, 1.0)))
 		else:
 			speed = move_toward(speed, 0.0, delta * 1.1)
+	_ground_says(delta, first)
 	steer = move_toward(steer, turn * lerpf(0.58, 0.07, clampf(absf(speed) / 24.0, 0.0, 1.0)), delta * (1.1 if turn != 0.0 else 1.9))
-	_basis_y += speed / BASE * tan(steer) * delta
+	var yaw := foot.turned(speed / BASE * tan(steer), speed)
+	_basis_y += yaw * delta + skid.step(delta, gas, turn, yaw)
 	_settle(minf(1.0, delta * 9.0))
-	velocity = -global_basis.z * speed
+	velocity = -global_basis.z * speed + global_basis.x * skid.side
 	velocity.y = 0.0
 	var was := global_position
 	if speed != 0.0:
@@ -433,12 +580,16 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	var went := Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001)
 	if went < absf(speed) * 0.6 and absf(speed) > 1.5:
 		if absf(speed) > 4.0:
-			GameState.toast.emit("You hit something.", "warn")
-			GameState.deed.emit("bump", null, speed)
+			lost = blow()
+			say_bump()
 		speed *= 0.2
-	_engine.pitch_scale = 0.75 + absf(speed) / 17.0
+		skid.stop()
+	wheels.roll(kind, (global_position - was).dot(-global_basis.z), delta, false, skid.hand)
+	wheels.steer = steer
+	Motor.run(_engine, absf(speed) / 27.0)
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3)
-	_view.set_instance_custom_data(0, Color(1.0 if GameState.night > 0.1 else 0.0, 1.0 if brake or speed == 0.0 else 0.0, 1.0 if turn > 0.1 else 0.0, 1.0 if turn < -0.1 else 0.0))
+	_body_lamps = Color(1.0 if GameState.night > 0.1 else 0.0, 1.0 if brake or speed == 0.0 else 0.0, 1.0 if turn > 0.1 else 0.0, 1.0 if turn < -0.1 else 0.0)
+	_show_wheels()
 
 
 ## Sits on the road by its four wheels.
@@ -456,7 +607,8 @@ func _settle(k: float) -> void:
 	var ahead := Vector3(0, (a + b - c - d) / 2.0, 0) + f * 2.0
 	var side := Vector3(0, (a - b + c - d) / 2.0, 0) + s * 2.0
 	var up := side.cross(ahead).normalized()
-	_tilt = Basis.looking_at(ahead.normalized(), up)
+	_tilt = foot.shake(Basis.looking_at(ahead.normalized(), up))
+	_y += foot.up * k
 	global_basis = global_basis.orthonormalized().slerp(_tilt, k) if k < 1.0 else _tilt
 	global_position.y = _y
 
@@ -475,7 +627,7 @@ func _process(_delta: float) -> void:
 
 # ---------------------------------------------------------------- the work zone and the bucket
 
-## Where the street is open: no cone stands in it.
+## Where the street is open: it is part of the work, and no cone stands in it.
 var hole := Vector3.INF
 
 
@@ -487,9 +639,9 @@ func set_cones(on: bool) -> void:
 	elif _cones:
 		_cones.queue_free()
 	_cones = null
-	if _closed >= 0:
-		traffic.closed.erase(_closed)
-		_closed = -1
+	mate = 0.0
+	if mate_maker.is_valid():
+		mate = mate_maker.call(on)
 	if not on:
 		return
 	GameState.deed.emit("cones", null, true)
@@ -497,40 +649,47 @@ func set_cones(on: bool) -> void:
 		_cones = zone_maker.call()
 		if _cones:
 			return
-	_cones = Node3D.new()
-	_cones.top_level = true
-	add_child(_cones)
-	_cones.global_transform = Transform3D(Basis(Vector3.UP, _basis_y), global_position)
-	var kit := {}
-	for i in 9:
-		var z := 5.0 + i * 3.0
-		var x := -1.5 + maxf(0.0, (z - 14.0)) * 0.2
-		if not hole.is_finite() or _cones.to_global(Vector3(x, 0, z)).distance_to(hole) > 2.4:
-			_cone(kit, Vector3(x, 0, z))
-	for z: float in [2.0, -1.5, -5.0]:
-		if not hole.is_finite() or _cones.to_global(Vector3(-1.75, 0, z)).distance_to(hole) > 2.4:
-			_cone(kit, Vector3(-1.75, 0, z))
-	var mi := MeshInstance3D.new()
-	mi.mesh = Hardware.commit(kit)
-	_cones.add_child(mi)
-	# The lane under the truck closes, and traffic moves over for it.
-	var best := 2.4
-	var from := 0.0
-	for q: Array in traffic._near:
-		var l := traffic.lane(q[0])
-		for i in l.pts.size() - 1:
-			var p := Geometry3D.get_closest_point_to_segment(global_position, l.pts[i], l.pts[i + 1])
-			var far := Vector2(p.x - global_position.x, p.z - global_position.z).length()
-			if far < best:
-				best = far
-				_closed = l.id
-				from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - 24.0)
-	if _closed >= 0:
-		traffic.closed[_closed] = from
+	var z := BucketZone.set_out(self, [GameState.player.perch.at] if raised and driver == null and GameState.player and not GameState.player.perch.is_empty() else [])
+	_cones = z
+	var said := z.words()
+	if not said.is_empty() and not GameState.automated:
+		GameState.toast.emit(said[0], said[1])
 
 
-func _cone(kit: Dictionary, p: Vector3) -> void:
-	p.y = _g(_cones.to_global(p), global_position.y + 2.0) - global_position.y
+## The bucket goes out over that place. If somebody still drives there, the cones are set out anew before it hangs over them.
+func _goes_over(at: Vector3) -> void:
+	_looked = at
+	if not _cones is BucketZone or (_cones as BucketZone).keeps_clear(at):
+		return
+	var old := _cones as BucketZone
+	var had := old._high
+	old.clear()
+	var z := BucketZone.set_out(self, [at], had)
+	_cones = z
+	if z._below:
+		too_high = at                # the Jobs page offers a better place
+	if GameState.automated:
+		return
+	var said := z.words()
+	if said.is_empty():
+		said = ["The bucket goes out over the road here, so the cones now keep cars out from under it.", "info"]
+	GameState.toast.emit(said[0], said[1])
+
+
+func cars_below() -> bool:
+	return _cones is BucketZone and (_cones as BucketZone)._below
+
+
+## What cars keep clear of besides the truck. A trade that lays out a zone of its own sees to that itself.
+func cones_out() -> Array:
+	return (_cones as BucketZone).obstacles() if _cones is BucketZone else []
+
+
+func half_wide() -> float:
+	return _shape.size.x / 2.0 if _shape else 1.1
+
+
+func cone(kit: Dictionary, p: Vector3) -> void:
 	Hardware.box(kit, "dull", Transform3D(Basis.IDENTITY, p + Vector3(0, 0.02, 0)), Vector3(0.18, 0.02, 0.18))
 	Hardware.tube(kit, "w_orange", [p + Vector3(0, 0.03, 0), p + Vector3(0, 0.30, 0)], [0.13, 0.085], 14)
 	Hardware.tube(kit, "white", [p + Vector3(0, 0.30, 0), p + Vector3(0, 0.44, 0)], [0.086, 0.062], 14)
@@ -582,6 +741,7 @@ func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
 	_face = look
 	_way = Vector3.INF
 	_pose()
+	_goes_over(at)
 	GameState.deed.emit("raised", site, null)
 
 
@@ -589,10 +749,17 @@ func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
 ## way the thing there faces. The player can take the levers at any time.
 func bring(p: Vector3, out: Vector3) -> void:
 	var to := p + out * 0.95 - Vector3(0, 1.30, 0)
+	# No higher than it goes, or it would be under way forever where the truck stands lower than the pole.
+	to.y = clampf(to.y, global_position.y + LOWEST, global_position.y + HIGHEST)
 	if not raised:
 		raise(global_transform * (Fleet.REST[2] + Vector3(0, 2.2, 0)), global_basis.z, null)
 	_face = -out
 	_way = to
+	_goes_over(to)
+
+
+const LOWEST := 0.7                 # the bucket, over the ground under the truck
+const HIGHEST := 13.5
 
 
 func moving() -> bool:
@@ -632,9 +799,11 @@ func _ride(delta: float) -> void:
 		if moving():
 			_way = Vector3.INF
 		at = foot + arm.normalized() * (ARMS.x + ARMS.y - 0.31) - Vector3(0, 0.5, 0)
-	at.y = clampf(at.y, global_position.y + 0.7, global_position.y + 13.5)
+	at.y = clampf(at.y, global_position.y + LOWEST, global_position.y + HIGHEST)
 	p.perch.at = at
 	_pose()
+	if not moving() and Vector2(at.x - _looked.x, at.z - _looked.z).length() > 1.5:
+		_goes_over(at)
 
 
 ## Sets the boom to where the bucket is: two arms that slide out as far as they have to, and the knuckle between them.

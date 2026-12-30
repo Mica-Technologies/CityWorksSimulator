@@ -522,6 +522,14 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"train":
 			if from == led and int(data[0]) >= 0 and int(data[0]) < game.main.railway.crossings.size() and game.main.railway.trains.size() < 12:
 				game.main.railway.send(int(data[0]), data[1], data[2], int(data[3]), int(data[4]))
+		"cross":
+			var q: Crossings = game.main.crossings
+			if data[0] >= 0 and data[0] < q.list.size() and q.list[data[0]].beacon:
+				if from == led:
+					q.begin(q.list[data[0]], minf(data[1], q.list[data[0]].d.lasts), data[2])
+				elif led == 0 and from in followers:
+					var w := q.list[data[0]]
+					q.press(w, w.ends[data[2]].at if data[2] >= 0 and data[2] < w.ends.size() else Vector3.INF)
 		"site": _see_site(data)
 		"place": _see_place(data)
 		"books": _see_books(from, data)
@@ -546,6 +554,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"desk": game.dispatch.link.heard(from, data)
 		"tow": game.tow_service.heard(from, data)
 		"ems": game.medic.calls.heard(from, data)
+		"crash": game.wreck.heard(from, data)
 		_: works.take(from, kind, data)
 
 
@@ -773,6 +782,7 @@ func _leaders() -> void:
 		# Nothing comes from them: the streets are ours until something does.
 		_let_go()
 	game.main.traffic.led = led != 0
+	game.main.crossings.led = led != 0
 	var peds: Pedestrians = game.peds
 	if led and not peds.list.is_empty():
 		peds.clear()
@@ -809,6 +819,7 @@ func _lines(at: Dictionary) -> Dictionary:
 func _let_go() -> void:
 	if led and is_instance_valid(game):
 		game.main.traffic.led = false
+		game.main.crossings.led = false
 		game.main.traffic.settle_in()
 		game.peds.set_process(true)
 		game.crashes.set_process(true)
@@ -896,7 +907,7 @@ func say(text: String) -> void:
 
 func _clock_now() -> Array:
 	var days: float = game.desk.now if game.started and not game.work.practice else -1.0
-	return [game.signals.clock, days, game.main.sky.weather, GameState.outages, game.winter.wire(), game.main.sky.drizzle]
+	return [game.signals.clock, days, game.main.sky.weather, GameState.outages, game.winter.wire(), game.main.sky.drizzle, game.main.sky.fog, game.main.sky.fog_stays]
 
 
 func _clock(d: Array) -> void:
@@ -905,6 +916,9 @@ func _clock(d: Array) -> void:
 		game.winter.hear(d[4])
 	if d.size() > 5:
 		game.main.sky.drizzle = d[5]
+	if d.size() > 7:
+		game.main.sky.fog = d[6]
+		game.main.sky.fog_stays = d[7]
 	if GameState.outages != d[3]:
 		GameState.outages = d[3]
 		game.storms.dark()
@@ -991,7 +1005,7 @@ func _streets() -> void:
 		for e in game.crashes.events:
 			for w: Variant in e.wrecks:
 				if is_instance_valid(w):
-					r.append([w.get_instance_id(), w.kind, w.length, w.view.get_instance_color(0), w.global_transform])
+					r.append([w.get_instance_id(), w.kind, w.length, w.paint, w.global_transform])
 		for id: int in followers:
 			if not mates.has(id):
 				continue
@@ -1277,6 +1291,24 @@ func _train_to(id: int, t: Dictionary) -> void:
 	_tell(id, "train", [c[0], c[1], (game.main.railway.crossings[c[0]].s - t.s) * t.way / t.v, t.way, c[4]])
 
 
+## The lights of a crossing in the middle of a block have begun to flash here, or a button has been pressed where somebody else
+## runs the streets.
+func crossing(id: int, seconds: float, which: int) -> void:
+	if led:
+		_tell(led, "cross", [id, seconds, which])
+	for to: int in followers:
+		_tell(to, "cross", [id, seconds, which])
+
+
+## Where the others are who are on foot.
+func on_foot() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for m: Mate in mates.values():
+		if is_instance_valid(m) and not m.driving and not m.wheels.riding:
+			out.append(m.global_position)
+	return out
+
+
 ## What cars should keep clear of: the others and their trucks.
 func obstacles(delta := 0.0) -> Array:
 	var out := []
@@ -1287,7 +1319,7 @@ func obstacles(delta := 0.0) -> Array:
 			game.main.traffic.moved(m.id)
 		# Asked while they drive too, or where they stood last would count for the next place.
 		var waits: bool = m.driving and game.main.traffic.in_line(m.id, m.ride.global_position, -m.ride.global_basis.z.normalized() * m.half(), m.speed, delta)
-		var stands: bool = not m.driving or m.speed < 0.3 and not waits
+		var stands: bool = not m.driving or (m.speed < 0.3 or game.main.traffic.pinned(m.id)) and not waits
 		for z: float in Traffic.spread(m.half()):
 			out.append([m.ride.global_transform * Vector3(0, 0, z), 1.25, stands])
 	out.append_array(works.obstacles())
@@ -1343,7 +1375,7 @@ func _holder(f: String) -> Object:
 static func _wrap(v: Variant) -> Variant:
 	if typeof(v) == TYPE_OBJECT and not is_instance_valid(v):
 		return null                  # a job may still hold a car or a model that has gone
-	if v is SignalSite:
+	if v is SignalSite or v is Object and Roadside.of(v) != null:
 		return ["@s", v.id]
 	if v is Premises.Place:
 		return ["@p", v.id]
@@ -1363,7 +1395,9 @@ static func _wrap(v: Variant) -> Variant:
 func _unwrap(v: Variant) -> Variant:
 	if v is Array:
 		if v.size() == 2 and v[0] is String and v[0] == "@s":
-			return _site(v[1]) if v[1] is int else null
+			if not v[1] is int:
+				return null
+			return Roadside.find(v[1]) if v[1] >= Beacon.FIRST else _site(v[1])
 		if v.size() == 2 and v[0] is String and v[0] == "@p":
 			return game.main.premises.find(v[1]) if v[1] is String else null
 		return v.map(_unwrap)

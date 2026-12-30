@@ -170,7 +170,7 @@ func _muster() -> void:
 			var kind: String = "Police" if c == "Police" else n.get_slice(" ", 0)
 			if c == "Police":
 				# Each patrols a part of the city.
-				var s: SignalSite = game.signals.sites[(beat * 23 + 7) % game.signals.sites.size()]
+				var s: SignalSite = game.signals.corners[(beat * 23 + 7) % game.signals.corners.size()]
 				beat += 1
 				board.add_unit(n, kind, c, s.at)
 			elif Incidents.serves(kind):
@@ -214,7 +214,7 @@ func _follow(delta: float) -> void:
 
 ## Whether this city has crews and places for a kind of call: some have no signal beside a railroad crossing.
 func can_be(kind: String) -> bool:
-	return Incidents.fits(kind) and (kind not in ["rail", "crash_train"] or game.signals.sites.any(func(s: SignalSite) -> bool: return not s.rail.is_empty()))
+	return Incidents.fits(kind) and (kind not in ["rail", "crash_train"] or game.signals.sites.any(func(s: SignalSite) -> bool: return not s.rail.is_empty())) and (kind not in ["beacon", "school", "stop_light", "crossing"] or not Roadside.fit_for({"beacon": "fl_dead", "school": "sz_battery", "stop_light": "st_battery", "crossing": "rb_battery"}[kind]).is_empty())
 
 
 ## Kinds of call that may come in now: one group of trades is as likely as another.
@@ -258,8 +258,8 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 			if not j.is_empty():
 				board.add_step(c, {"Safety": 1}, 12.0, {"Safety": j})
 		return c
-	if kind in ["none", "crash_rear", "crash_angle", "crash_train"]:
-		var sites: Array = game.signals.sites
+	if kind in ["none", "crash_rear", "crash_angle", "crash_one", "crash_train"]:
+		var sites: Array = game.signals.corners
 		if kind == "crash_train":
 			sites = sites.filter(func(s: SignalSite) -> bool: return not s.rail.is_empty())
 			if sites.is_empty():
@@ -298,10 +298,15 @@ func _address(p: Premises.Place) -> String:
 func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null) -> Dictionary:
 	if not Maps.offers(trade):
 		return {}
-	var table: Dictionary = Jobs.kinds() if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
+	var table: Dictionary = Jobs.all_kinds() if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
 	of = of.filter(func(k: String) -> bool: return table.has(k))
 	of.shuffle()
 	for kind: String in of:
+		if Roadside.of_kind(kind):
+			var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return (near == Vector3.INF or b.at.distance_to(near) < CLOSE))
+			if some.is_empty():
+				continue
+			return game.jobs.make(kind, some[_rng.randi() % some.size()])
 		if trade == "signal":
 			var l: Array = game.signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and s.fallen.is_empty() and (near == Vector3.INF or s.at.distance_to(near) < CLOSE))
 			if l.is_empty():
@@ -425,7 +430,7 @@ func _city() -> void:
 			var line := job("power", ["wire_down"], s.at)
 			if not line.is_empty():
 				jobs.Line = line
-		var c := _new("crash_angle" if e.how == "angle" else ("crash_rear" if e.how == "rear" else ("crash_pole" if e.how == "pole" else "crash_train")), s.at, s.d.name, false, jobs)
+		var c := _new("crash_angle" if e.how == "angle" else ("crash_rear" if e.how == "rear" else ("crash_pole" if e.how == "pole" else ("crash_one" if e.how == "one" else "crash_train"))), s.at, s.d.name, false, jobs)
 		c.real = e
 	for p: Premises.Place in game.main.premises.places:
 		if p.ready and game.watch.state(p.id) == "asked" and not _near.has("p" + p.id):

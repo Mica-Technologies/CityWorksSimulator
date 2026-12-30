@@ -12,7 +12,7 @@ extends RefCounted
 
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
-	"signal": ["ls_open", "yellow", "pole", "button_stuck"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
+	"signal": ["ls_open", "yellow", "pole", "button_stuck", "fl_solid", "fl_turned", "sz_clock", "sz_aim", "st_unit", "rb_stuck"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead", "light_street"],
 	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"], "parking": ["limit", "hydrant"],
 }
 
@@ -341,7 +341,7 @@ func leave(id: String) -> void:
 	var full: bool = c is ZoneCrew and c.hands.held != ""
 	var minutes: float = c.minutes
 	# The wires somebody has taken off the walk buttons to find the one that is stuck.
-	var loose: Array = c.active.site.unhooked.keys() if c is Jobs else []
+	var loose: Array = c.active.site.unhooked.keys() if c is Jobs and c.active.site is SignalSite else []
 	t.ok(kind != "button_stuck" or name_ == "" or not loose.is_empty(), "%s: it is left with a wire off its button" % kind)
 	var spent := Kit.spent
 	var stood: Transform3D = game.truck.global_transform
@@ -418,7 +418,7 @@ func leave(id: String) -> void:
 			var lean := rad_to_deg(stands.basis.y.angle_to(stood.basis.y))
 			t.ok(lean < 3.0 and absf(stands.origin.y - stood.origin.y) < 0.1, "%s at %s: the truck stands as it stood: %.1f degrees off, %.2f m higher" % [kind, id, lean, stands.origin.y - stood.origin.y])
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
-		t.ok(not c is Jobs or c.active.site.unhooked.keys() == loose, "%s at %s: the same wires are off their buttons: %s" % [kind, id, loose])
+		t.ok(not c is Jobs or not c.active.site is SignalSite or c.active.site.unhooked.keys() == loose, "%s at %s: the same wires are off their buttons: %s" % [kind, id, loose])
 		if bare:
 			now = now.map(func(q: Array) -> Array: return [q[0].get_slice(": ", 0) if q[0].ends_with(" left") else q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
@@ -431,8 +431,17 @@ func leave(id: String) -> void:
 			for line in _changed_in(wrote, c.pack_job(), ""):
 				print("  ~~ %s at %s: %s" % [kind, id, line])
 		for f: FlagZone in game.main.traffic.flags.values():
-			if f.rules[0].flagged and not drove:
-				t.ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return not game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + 1.0 and q.s - q.length < r.out)), "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
+			if not f.rules[0].flagged or drove:
+				continue
+			# The streets of a guest go on at the host's while they are away, and somebody may be on the way through by right. But
+			# never from both ends. What a guest sees lags a little, so only the middle of it counts.
+			var led: bool = game.main.traffic.led
+			var edge := 8.0 if led else 1.0
+			var within: Array = f.rules.map(func(r: FlagZone.Rule) -> bool: return game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + edge and q.s - q.length < r.out - (edge if led else 0.0)))
+			if led:
+				t.ok(not (within[0] and within[1]), "%s at %s: nobody comes the other way in the shared lane when it comes back" % [kind, id])
+			else:
+				t.ok(not within[0] and not within[1], "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
 		t.ok(have == parts, "%s at %s: the same parts: %s, now %s" % [kind, id, parts[1], have[1]])
 	if c is Crew:
 		c.helper.turn(true)

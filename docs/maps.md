@@ -16,7 +16,7 @@ choice. It looks beside the project, beside the program, and in the player's own
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
    It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
    (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
-   `node tools/world/ground_check.mjs game/maps/merrimack` then looks at the built map: no gap under the edge of a sidewalk or a lawn,
+   `node tools/world/ground_check.mjs game/maps/merrimack` (or any other map; GitHub's tests do it for each city) then looks at the built map: no gap under the edge of a sidewalk or a lawn,
    no drop there that would hold a truck, no foundation in the air, parked cars on their wheels, and every way of the traffic on
    the pavement as it is drawn.
 5. Run the `map` part of the engine test. It covers every map it finds.
@@ -80,13 +80,17 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `style` | how the region looks: `newengland` (without it) or `southwest`. See [Styles](#styles) |
 | `crosswalks` | what stands at the crosswalks, below |
 | `middle` | where the signal technician's district is, x and z in meters |
+| `schools` | where children cross to a school at STOP signs, as points: the junction gets crosswalks in the suburbs too. The build asks for it when it is missing |
 | `signStreets` | four street names for the signs in the sign shop |
+| `beacons` | how many crossings with STOP signs have a flasher overhead: `{ count: 13, arms: 3 }`, below. Without it, none |
+| `stopLights` | how many STOP signs have lights of their own: `{ count: 16, above: 9 }`, below. Without it, none |
 | `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
 | `fuel` | the fuel brands' colors, by the first word of a station's name |
 | `signs` of one of the `premises` | the words on its signs, in the order they have in its plan |
 | `radio`, `cell` | where the radio sites and the phone carrier's towers are wanted: three of each at least, for their trades |
 | `units` | who is on the radio, each with the building it works out of: `{ 'Engine 71': 'firehouse' }`, or `''` for police, who patrol. Without it, the first map's (`Maps.UNITS`). A map that has it lists all of them |
 | `yours` | the engine, the medic unit and the signal truck that a player goes out as: `{ Engine: 'Engine 71' }`. Without it, the first of each in `units` |
+| `zones` | school zones without a school that can be gone into: `{ id, name, street, near: [x, z], long }`, with the length of its grounds in meters |
 | `bases` | a building in the place of one the game knows by its id: `{ dpw: 'street_yard' }` |
 | `livery` | colors and words on vehicles and clothes, below |
 | `metro.texts` | the metro operator's stations, where the build's own choice does not suit: see [Metro](#metro) |
@@ -152,6 +156,8 @@ itself; then it is what `PushButtons.SHARES` has. The numbers are shares, and ne
 ```js
 crosswalks: {
 	heads: { bare: 60, hood: 40, crate: 0 },   // before the pedestrian heads: nothing, a short hood, a lattice of slats
+	mounts: { left: 26, right: 26, front: 22, clamp: 26 },   // where those hang on their poles: see HeadMounts
+	tops: 35,                                  // of a hundred signals, those with heads standing on their pedestals
 	old: { dome: 1 },                          // buttons by the age of the signal, old, middle and new
 	middle: { flat: 55, large: 45 },
 	new: { large: 20, drop: 50, slab: 30 },    // `drop` and `slab` speak
@@ -201,6 +207,17 @@ Streets that lie more than about 100 m apart leave ground between them that no l
 `retail`, `office` and `downtown` the style fills it (`inside` in `tools/world/styles/southwest.mjs`): halls, more towers, pools and
 lawns, parking; or fields of containers, tanks and sheds, and the rest paved. Where `port` meets the water, cranes stand along it.
 
+### Shipping containers
+
+`tools/world/containers.mjs` stacks them, for the southwest style and for a yard that any map can ask for: `containers: { near: [x, z] }`
+puts one of 67 containers behind the building near that place where the ground is most level, takes the trees out and gives it a way in.
+Who owns them and their paints are in `game/data/containers.json`, all made up. A real owner's code ends in U, J or Z, and these end
+in Q, so none can be anybody's. `tools/containers_art.mjs` draws the names, numbers and tables (`game/textures/containers.png`).
+
+The map says of each where it stands and, in the four numbers of its color, its paint, owner, check digit, size and number. The game
+makes the shape (`game/scripts/world/container_shape.gd`) and its shader does the rest, so a square full of them is one draw.
+After a change to the paints or owners, build the maps again: the far view has them too.
+
 For Mesa Quieta that is `style: 'southwest'` and `landAt, damp, ridge, sea: SEA` in the default export of `mesaquieta.mjs`. Without
 `sea` the gap in its mountains shows bare plain where the open water should be.
 
@@ -209,7 +226,9 @@ what takes the place of the brick in its plan. The signals and what is in their 
 
 A model called `name~far` in a style's list is drawn in place of `name` in the squares that are not close by, sooner with less surface
 detail in the settings. Give one to what stands about in hundreds and costs the most triangles. The houses of both styles have them,
-and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`). The game makes its own
+and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`).
+A model called `name~near` is drawn only within 45 or 65 m of the eye, and never on Low: `LineCloseup` stands it in the place of the
+plain one. The poles and what hangs on them have one (`tools/world/pole_prefabs.mjs`). The game makes its own
 for parked cars. The trees have them as well. A shape gets `kit.far` when it is made for far off, and leaves out what nobody sees from there.
 
 A plant or any other thing that stands goes nowhere near a street without asking `H.paved(p)`: the build stops when something is left on
@@ -282,6 +301,30 @@ the way the water runs. `how` says by street name, or `'*'` for the others, how 
 about square to the water. The build refuses a street that crosses at a sharp angle and a track that runs into water. `world.json` lists them
 under `waters`: the line and height of the bed, the shape, and `crossings` with the street, the place along it and `how`.
 
+## The banks of a river
+
+A map with a river running down it (`riverX`) can say under `riverfront` what is made of its banks (`tools/world/riverfront.mjs`).
+Without it the banks are plain grass.
+
+| | |
+|---|---|
+| `between` | the two bridges the walks run between, by street name |
+| `mills` | the two bridges between which the east bank has the paved walk with lamps, railing and benches. Elsewhere it is asphalt, and gravel on the west bank |
+| `main` | the main street that some of the ways up from the walk should reach |
+| `walls` | from where to where (`z`) the paved walk stands on a granite wall |
+| `front` | the street in front of the mills, as a function of `z` |
+| `park` | the park with the stair to the water: its `z`, where its `drive` leaves the street, and its parking `lot` |
+| `crossings` | where a way comes to a street far from a signal or corner: a curb ramp on both sides, room for a post beside each, and nothing in the way of the drivers' view. No crosswalk is painted. `world.json` lists them under `riverwalk.crossings` with the street, the place along it and its direction |
+| `overlooks`, `rapids`, `islands` | places with a bench and a view, stones with white water, and islands |
+
+The walks go down and pass under the bridges, whose streets, signals and utilities stay where they are. Everything draws from a
+random sequence of its own, so nothing else on the map moves. Their lamps come after all others in the power grid and belong to
+no street, so no job is ever at one. `world.json` has the walks under `riverwalk`. `node tools/world/river_check.mjs game/maps/<id>`
+follows every one of them: whole, clear of the water, room overhead, nothing standing on it, no track crossed, streets at the ends.
+
+The river has a shader of its own, `river.gdshader`, that knows how deep the water is and which way it runs. Channels, harbors and pools use
+`water.gdshader`.
+
 ## Ports and spurs
 
 `spurs` is a list of `{ path, name, cars }`: tracks that no train uses while anybody looks. One that begins on the railroad comes away from it at its height.
@@ -309,6 +352,32 @@ park up to 20 ft from the crosswalks where blocks are short. Out of town give th
 node where the number changes: the build puts the signs there. `strip: 'angle', os: 5.2` is parking at 45 degrees with the nose to the
 curb; use it on streets of one lane each way. A side street with little traffic (`vol`) gets a STOP sign and not a signal.
 
+## School zones
+
+Every one of the `premises` whose plan is a school gets a zone on its street (`tools/world/schools.mjs`): warnings ahead, a lower
+limit from 200 to 500 ft before the grounds or the junction where children cross, a post with beacons at each end, the word SCHOOL in
+each lane, and a sign that ends it. A `ma` map has SCHOOL SPEED LIMIT 20 WHEN FLASHING and white words, a `ca` map a limit of 25 WHEN CHILDREN ARE
+PRESENT and yellow words, because California has no WHEN FLASHING. A street of 25 mph there gets only its school signs.
+The zone goes straight on through junctions, so the street needs about 250 m of its own to both sides. The build stops when Part 7 of the
+MUTCD is broken, and when nothing is painted where the children cross. `schools` in `world.json` has each zone for the game: the streets of each way in the
+order they are driven, where its beacon stands, the junction where the children cross (`node`) and, where that has STOP signs instead of a
+signal, its crosswalks (`walks`). A map without it has no zones. Hours and holidays are the game's (`SchoolDays`), not the map's.
+
+## Crossings in the middle of a block
+
+`midblock: { signs, rrfb, hybrid, near }` says how many a map gets of each of three levels (`tools/world/midblock.mjs`). `signs` has only its
+crosswalk and signs and is for slow, quiet streets. `rrfb` has rapid flashing beacons with a push button (MUTCD Chapter 4L). `hybrid` is a wide, fast or busy street
+and has a pedestrian hybrid beacon (Chapter 4J, `tools/world/hybrid.mjs`): two masts, a stop line and a sign for each way, and a cabinet. It is one more entry in `signals`, numbered from 6001 and
+with a negative node, since no corner belongs to it. Where a trail has no room for one, it gets rapid flashing beacons, and the build says so. The level comes from the street, not
+from the map. The build picks the places itself: near schools, parks, bus stops, a hospital and stores, far from signals, driveways, hills and
+bends. `near` is a list of `[x, z]` that go first. Where a trail along the river crosses a street there is one in any case, with two lines
+in place of bars and a bicycle on its signs. A place where a sign can't stand or be seen is left out, and the build says which and why.
+The build stops on a broken Standard of 2B, 2C, 3B, 3C, 4I or 4L.
+
+`midblock` in `world.json`, only on maps that have any: `e` and `s` (the street and how far along it), `level`, `trail`, `p`, `d`, `w` (how wide the crosswalk is), `hl` and `hr`
+(from the middle to each curb), `lines` (yield lines), `isle`, `walk` (where people come from and go to), `lasts` (seconds the lamps flash) and `posts`, each with the ways it
+faces, how high its bar (`bar`) and the top of its sign (`top`) are, and its `button`.
+
 ## Ramps
 
 A ramp is an edge of class `ramp` with `oneway: true`, `ramp: 'on'` or `'off'` and any `pts`, from or to a node `{ merge, gate: true }` at the
@@ -328,16 +397,30 @@ is left out if no lot fits. `trade` names the crew that works out of it.
 `substations`, a list of `{ id, name, near }`, says where the power company takes its power. The build finds a lot
 for each and lays the grid from there: feeders along the main streets on poles, or under them in the center, a fuse
 where each street leaves the line, transformers, and a wire to each house. Every window, signal and street light
-knows its transformer. With no list there is one substation. Instead of the list, `{ apart: 1300, names: [...] }` spreads
+knows its transformer. `tools/world/poles.mjs` then dresses each pole for its place: arms, ends, a guy, a transformer or a bank
+of three, chosen from its number, so it is the same on every machine. It works out every wire as the game will hang it, and
+where one would go through a signal, a trunk, a street light or a house, it moves the wire or takes the tree away. The build
+prints what it moved, and between the braces what is left, which should be nothing. With no list there is one substation. Instead of the list, `{ apart: 1300, names: [...] }` spreads
 them over the streets, about that many metres from each other, and the build stops if there are too few names. Around
 1,000 to 1,500 m suits a city and 2,500 m a suburb. Where no lot is free, one is left out, and the build says so.
 
 `power: { high: { kv: 69 } }` brings the power to the substations on a line of its own (`tools/world/highline.mjs`): from the
 edge of the map to the nearest, and from each to the next, along the big streets. Where a street has wooden poles, taller
-ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart. The
+ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart, with a lattice tower here and there where there is
+room, and out of town on frames of two wooden poles. The
 build prints the poles and the longest span. A wooden pole that carries it is never the one that burns or gets hit. One more
 kind of power job, a string of insulators that was shot at, happens on the steel ones (`game/scripts/power/high_line.gd`), so
-a map whose high line has only wooden poles doesn't get it.
+a map whose high line has only wooden poles doesn't get it. In a desert the wooden poles come in two builds that share a line.
+
+`power: { towers: { paths, lines } }` puts big lines out in the open, several side by side (`tools/world/towers.mjs`, where every
+kind of tower is). They feed nobody and nobody works on them. A line follows a path of its own, or a street (`along`, `from`,
+`to`), `off` metres to the side of it, with a tower every `span` metres. `kinds` names what stands between one bend and the next,
+`turn` what holds the wires at a bend, `under` the last two of a line that goes on in the ground, and `track` a sandy track beside
+it. They take their places before houses and plants do, and nothing is built under them. The build stops if a wire hangs lower than
+7 m, less than 4 m over a roof, or less than 2 m over another line. The game draws them as models near by and as thin strips far off (`game/scripts/power/towers.gd`).
+
+`power: { solar: true }` puts a street light with its own panel and battery along the rural roads now and then, across from
+the poles (`tools/world/solar_lights.mjs`). Their numbers come behind those of all other lights.
 
 `power: { underground: ['suburb'], volts: 7200 }` buries the lines of the streets in those districts
 (`tools/world/ugrid.mjs`). `overhead`, a list of street names, keeps the older ones among them on poles. Each such street gets loops of four to seven green cabinets behind the sidewalk, about 60 m
@@ -353,7 +436,9 @@ the dust on its insulator, and a foil balloon in the wires (`game/scripts/power/
 transformer is told as the heat's doing there. Squirrels and limbs still happen.
 
 `water: { hydrants: 'wet' }` is for places where it never freezes: the hydrants stand full of water, with a valve at each
-outlet, and the work on them differs (`game/scripts/water/wet_hydrants.gd`). Left out, they are the dry kind. The meters lie
+outlet, and the work on them differs (`game/scripts/water/wet_hydrants.gd`). The build then also notes where the blue marker
+in the road goes, which a map from before does without. Left out, they are the dry kind. Either way the map only says where
+hydrants stand: the game makes their shapes, and works out their colors (`game/scripts/world/hydrants.gd`). The meters lie
 in shallow boxes behind the curb there, and two more jobs come with it: a valve that sand has seized, and a meter box that a
 truck has crushed (`game/scripts/water/street_boxes.gd`).
 
@@ -454,7 +539,7 @@ the map's own file: any street whose section has a parking strip gets stalls and
 - **Clear curbs.** No stall within 10 ft of a hydrant, 20 ft of a crosswalk, 30 ft of a stop line or 50 ft of the railroad.
   Those stretches by a corner or a hydrant have a yellow curb, which needs no sign. Bus stops do have signs, at both ends.
 - **Streets without room to park** say so downtown, in the mill quarter and in the older parts of town.
-- **Signs.** `LEGEND` says what each one reads. The build draws all faces into `parking.png` with the game's own font, and
+- **Signs.** `LEGEND` says what each one reads. The build draws all faces into `parking.png` in the layouts and the alphabets of [the real signs](signs.md), and
   the plates of a square are one mesh. Whoever stands before a sign has the way ahead for traffic on their left, on either
   side of the street: that is why `L` points ahead.
 
@@ -505,19 +590,35 @@ the federal rules and the house rules run on every map. Without a `pack` it is `
 ## What the MUTCD check rests on
 
 The checks are in `tools/world/mutcd.mjs` (signals), `tools/world/signs.mjs` (signs and markings) and
-`tools/world/parking.mjs` (parking signs and stalls). A `must`
+`tools/world/parking.mjs` (parking signs and stalls), `tools/world/names.mjs` (street names). A `must`
 stops the build; a `should` is listed. The federal text could not be reached when they were checked. They were
 read in two states' adoptions of the 11th Edition, Indiana's (December 2025) and Minnesota's (June 2026); what
-the two have in common is taken for the federal text.
+the two have in common is taken for the federal text. Sections 2A.07, 2A.15 to 2A.17, 2A.19, 2D.45, 2G.03 and 2G.07 have since been
+read in the federal document itself.
 
 Merrimack is in New England, so the parking sections (2B.52 to 2B.55, 3B.18, 3B.27) were also read in the manual as
 Massachusetts has it since March 2026. That was the searchable copy at mutcd.fyi, which has the state's amendments of
 January 2026 worked in. It is unofficial; the state's own document was not read. By that copy the state changes nothing in
 these sections, and the signs, stalls and curbs here meet them as they stand.
 
+**Signs in sight.** `tools/world/sight.mjs` drives up to every sign in its own lane with the eye 1.1 m up, from the stopping
+sight distance down to 15 m. A sign counts as hidden when more than a fifth of its face is covered for longer than a second
+at the street's speed, or for half of the way. Street lights, poles, parking signs and trees give way to signs that are already
+planned: lamps and poles move along the street, a tree is left out. When everything stands, the build looks at each sign once
+more against poles, signals, cabinets, trees, walls, buildings and other signs. A hidden STOP or YIELD stops it, any other is listed;
+that is guidance in the manual (2A.16, 2A.19). Parked cars are counted but decide nothing, since they come and go. The one-way
+signs across a corner, which look at the cross street, are the ones that stay hidden behind walls and houses here and there.
+
+**Turned signs.** Signs at the side of the street are turned 1.5 to 4.5 degrees to their lane, no two alike. The manual wants
+them at right angles to the traffic they serve (2A.17), so more than 10 degrees is listed. It does not advise a turn toward the
+lane: against glare it has signs turned slightly away from the road. The turn is for looks.
+
+`tools/sight_views.json` has three STOP signs that used to be hidden, for `--auto=shots`.
+
 | Rules | How far they are verified |
 | --- | --- |
-| 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2B.53, 2B.54, 2C.04, 2C.34, 2G.03, 2G.07, 3A.04, 3B.02, 3B.18 to 3B.21, 3B.27, 3C.03, 3E.03, 4A.07, 4D.01 (crosswalks between corners), 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.03, 8B.04, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
+| 2A.07, 2A.15 to 2A.17, 2A.19, 2D.45, 2G.03, 2G.07 | In the federal text, chapters 2A, 2D and 2G |
+| 2B.03, 2B.04, 2B.18, 2B.21, 2B.53, 2B.54, 2C.04, 2C.34, 3A.04, 3B.02, 3B.18 to 3B.21, 3B.27, 3C.03, 3E.03, 4A.07, 4D.01 (crosswalks between corners), 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.03, 8B.04, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
 | The clear distances of a stall from a crosswalk and a stop line | Figure 3B-23, which gives them from the Uniform Vehicle Code |
 | 10 ft from a hydrant, 50 ft from a railroad | State law, not the manual. Massachusetts has 10 ft for hydrants (700 CMR 5.502); its railroad distance was not looked up |
 | The color of the accessible parking sign | Green, as in Indiana and Massachusetts and by the general rule for permissive signs. Minnesota has it in blue and marks that as its own |
@@ -529,6 +630,8 @@ Guidance in the 11th Edition, held as a must here. The build stops on these too,
 
 | Section | Rule |
 | --- | --- |
+| 2D.45 | How large the letters of a street name are, and no name of a ramp |
+| 2A.16 | A street name covers no signal head and touches no wire |
 | 4D.09 | The bottom of a face on a post no more than 19 ft up |
 | 4F.17 | Yellow from 3 to 6 s, red clearance no more than 6 s |
 | 4H.11 | Bicycle yellow of at least 3 s |
@@ -539,6 +642,34 @@ Guidance in the 11th Edition, held as a must here. The build stops on these too,
 | 4I.06 | Time to clear a crosswalk at 3.5 ft/s |
 | 4I.06 | A walk of at least 7 s |
 | 9E.09 | A shared-lane mark well clear of the curb, and none at 40 mph or more |
+
+## Left turns
+
+By itself a map gives lefts a green arrow only, or gaps as well, by the street and the age of the signal: the rule is in
+`network.mjs`. `lefts: { protected: 0.5 }` in the map's settings asks for a share instead. `tools/world/lefts.mjs` weighs
+the reasons an engineer would have and fills up to about that share in each district, always the same way, and both ways of
+a street get the same kind. `node tools/world/build.mjs <id> --check --lefts` lists every signal with its reasons. The
+`map` part of the engine tests holds the first map to 45 to 55 in a hundred. How long the queues get is told by
+`res://scenes/queue_bench.tscn`; how to run it is written at the top of its script.
+
+`lefts.arrows` names side streets that get a phase for their lefts, by the name of the signal and the way they are bound:
+`{ 'Second Street at Pond Road': ['eastbound'] }`. It is of the same kind as the other lefts there. It takes 11 seconds or more
+of a cycle from the traffic across from it, so measure with `queue_bench.tscn` before and after. In the first city it paid at
+that one signal, where some waited nine minutes. At Granite Street and Quarry Road, and at Mill City Avenue and East Lincoln
+Road, where the lefts go on an arrow only, all drivers together waited longer with it, and those were left as they were.
+
+Where heads on two masts hang in one line of sight, `tools/world/sights.mjs` moves them a little along their arms, so that
+no driver has one covered by another. The `looks` test sees to it that none is.
+
+## Walks ahead of the green
+
+`tools/world/leads.mjs` gives some of the newer signals a leading pedestrian interval, and it does so by itself in every map:
+those near a school or a hospital first, then most of downtown, then some in the other districts where people walk. Signals
+on span wire, with an old cabinet or with a five-light left never have one. It is 3 to 7 seconds by the length of the
+crosswalk, the same for both ways of a street, and the map says so with `lead` on the phase. The buttons there speak, on posts
+of their own where the ones in place are too close together, and NO TURN ON RED goes up for the cars that would turn right into
+the walk. `checkLead` in `mutcd.mjs` stops the build when one of these is missing. It all comes after everything else that
+stands on the sidewalk, so nothing gets another number for it.
 
 ## Signal hardware by region
 
@@ -561,6 +692,52 @@ in a row, where the meter pedestal stands, and dampers on no arm. Nothing was fo
 
 Made simpler than it is: the relays and the field terminals are at the back of a real one, behind a second door. Here everything is
 reached from the front. An arm may be longer than the 45 ft of that sheet; the state has other sheets for those, which were not read.
+
+## Flashers over STOP signs
+
+`beacons` in a map's settings hangs flashing lights over the busier crossings that have STOP signs and no signal
+(`tools/world/beacons.mjs`). `count` is how many are wanted and `arms` how many of them are on a mast arm; `first: 'arm'` gives the
+arms the first choice of places, and `clear` is the least height over the road in feet, 16 without it. The map may get fewer: a
+place is taken only when the poles stand clear of the pavement, of signs and their sight lines and of what is already there, and
+the wire or arm clears the power lines.
+
+Where all approaches are narrow and meet squarely, four heads hang from one hanger over the middle. Where a street is wide or the
+crossing is offset or skewed, there are pairs along the wire, each near the lane it is for.
+
+`check` in the same file holds each of them to the MUTCD, 11th Edition, 4S.01 and 4S.02, and the build stops on a broken Standard: a face for
+every approach; red only where there is a STOP sign, and red to all where all of them stop; yellow never to two streets that cross; 50 to 60
+flashes a minute, lit for a half to two thirds of each; both reds of one approach together when they are side by side; 12 inch lenses far from the
+stop line; the height over the road of 4D. The state's own version of these sections could not be read for Mesa Quieta.
+
+They have a list of their own in `world.json`, `beacons`, which a map may be without. Traffic does not look at them: the STOP signs decide. In each,
+`hangers[].on` is the point a hanger swings about, and `drop` how far below it its heads are.
+
+## Lights on STOP signs
+
+`stopLights` in a map's settings gives some STOP signs lights of their own (`tools/world/stop_lights.mjs`): `count` is how many, and
+`above` how many of those have a red head over the sign. The others have small LEDs in the border. Each runs on a solar panel and a battery,
+so a power outage does not put it out.
+
+An approach gets one for a reason, and the kinds of reason take turns:
+
+- `fast`: the street that stops has 35 mph or more
+- `hidden`: past a bend or a crest the sign is seen later than decision sight distance, 2.4 times what it takes to stop
+- `crashes`: a made-up history, from the traffic on both streets and the seed
+
+They are at least 520 m apart, one to a junction, never where a flasher hangs overhead or within 260 m of one, nor near a railroad
+crossing. At most one in five is at the end of a dead end. A head goes only over a sign without street names, which would be in
+its place; with LEDs a thin pipe carries the panel up past the names. All of this comes last and without the build's dice, so nothing else on
+the map changes with it.
+
+`check` in the same file holds them to the MUTCD, 11th Edition, and the build stops on a broken Standard. 4S.01 and 4S.05 for a head: red, 8 or 12
+inches, 50 to 60 flashes a minute, lit for a half to two thirds of each, two side by side together and two one over the other in turn, and as
+Guidance 12 to 24 inches from the sign. 2A.12 for LEDs: red or white, a quarter of an inch at most, in the border or as far in
+again, one at each corner and at least one along each side, evenly spaced, all together, never waiting for a car, and dimmed at night.
+So eight at the corners alone are not enough.
+
+`stop_lights` in `world.json` has them for the game: the junction and leg (`node`, `leg`), the reason (`why`), the `kind` (`above` or `edge`), the foot of
+the post and the way the sign looks (`p`, `f`), how high its middle is and how wide it is (`up`, `w`), how high the post is (`high`), where the
+street names begin if it has any (`neck`), and `heads` or `leds`. A map may be without the list. Traffic does not look at it: the STOP signs decide.
 
 ## A larger map
 

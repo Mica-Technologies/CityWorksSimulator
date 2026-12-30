@@ -1,9 +1,12 @@
 // The water and the sewers under the streets: a main in every street outside the country, gate valves near each
 // corner, hydrants, manholes and a tower on high ground that keeps it all under pressure.
 import { zoned, sortZones, joinZones } from './wzones.mjs';
+import { centre } from './network.mjs';
 import { hash2, add, mul, dist, right, clamp, lerp } from './util.mjs';
 
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+/** The poles among what stands in a square: all but those that stand round one, or beside it. */
+const woods = (inst) => Object.keys(inst).filter((k) => k.startsWith('pole_') && !/^pole_(high|steel|frame|tower|stub)/.test(k));
 const SIZE = { main: 16, major: 12, core: 12, minor: 10, industrial: 12, collector: 8, side: 8, local: 6 };
 
 /** `water.trunk` of a map: streets that keep their main out in the country, where others have none, so that a town and what
@@ -19,6 +22,7 @@ function trunks(MAP, net) {
 export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, chunkAt, isBridge, hydrants, manholes, KERB, HALF, log, MAP, spot }) {
 	// A map may ask for other sizes, by class of street: a city laid out in square miles has its big mains under the big streets.
 	const size = { ...SIZE, ...MAP.water?.mains };
+	const blue = MAP.water?.hydrants === 'wet';
 	const pipes = [], valves = [], hyds = [], covers = [], of = new Map(), long = trunks(MAP, net);
 	for (const e of net.edges) {
 		if (e.cls === 'ramp' || e.cls === 'alley' || e.rural && !long.has(e.id) || e.len < 12) continue;
@@ -51,7 +55,11 @@ export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, 
 		const o = side * (width(e, s, side) - 0.55), q = onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), o);
 		put('valve_box', [q[0], q[2]], q[1], [1, 0]);
 		noParking([q[0], q[2]]);
-		hyds.push([r2(p[0]), r2(y), r2(p[1]), r3(f[0]), r3(f[1]), i, ...q.map(r2), r2(s)]);
+		// A blue marker in the road shows it from far off at night: how far away on the way out of the hydrant, and how high. It
+		// lies just off the line between the two directions, on the hydrant's side. It is no traffic control device (MUTCD 1A.02).
+		// The game draws it. Where plows run there are none: a blade would take them along.
+		const m = blue ? onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), side * ((e.oneway ? 0 : Math.max(centre(e, s), 0)) + 0.22)) : null;
+		hyds.push([r2(p[0]), r2(y), r2(p[1]), r3(f[0]), r3(f[1]), i, ...q.map(r2), r2(s), ...(m ? [r2(Math.hypot(m[0] - p[0], m[2] - p[1])), r3(m[1])] : [])]);
 	};
 	for (const h of hydrants) add1(h.e, h.s, h.side, h.p, h.y, h.f);
 	for (const e of net.edges) {
@@ -61,7 +69,7 @@ export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, 
 			const s = lerp(P.lo, P.hi, (k + 0.5) / n) + t, side = hash2(e.id, k, 5) < 0.5 ? 1 : -1, w = width(e, s, side) + 0.75;
 			if (s < P.lo + 3 || s > P.hi - 3 || isBridge(e.path.at(s)) || (e.rail && Math.abs(s - e.rail.s) < 11) || (e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + 1.2)) continue;
 			const p = add(e.path.at(s), mul(right(e.path.dir(s)), side * w)), f = mul(right(e.path.dir(s)), -side), y = roadY(p) + KERB;
-			if (near(hyds, p, 80) || !clear(p, 1.8) || ['light_cobra', 'light_acorn', 'pole_utility', 'pole_single', 'pad_one', 'pad_three', 'vault_grate', 'tree_maple_a', 'tree_maple_b', 'tree_oak', 'bench', 'bin', 'sign_post', 'shelter'].some((name) => { const l = chunkAt(p).inst[name] || []; for (let i = 0; i < l.length; i += 16) if (Math.hypot(l[i + 3] - p[0], l[i + 11] - p[1]) < 1.7) return true; return false; })) continue;
+			if (near(hyds, p, 80) || !clear(p, 1.8) || [...woods(chunkAt(p).inst), 'light_cobra', 'light_acorn', 'pad_one', 'pad_three', 'vault_grate', 'tree_maple_a', 'tree_maple_b', 'tree_oak', 'bench', 'bin', 'sign_post', 'shelter'].some((name) => { const l = chunkAt(p).inst[name] || []; for (let i = 0; i < l.length; i += 16) if (Math.hypot(l[i + 3] - p[0], l[i + 11] - p[1]) < 1.7) return true; return false; })) continue;
 			put('hydrant', p, y, f);
 			add1(e, s, side, p, y, f);
 			break;

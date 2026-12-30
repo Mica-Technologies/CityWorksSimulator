@@ -74,7 +74,7 @@ const listed = (f, start) => {
 const some = (names, what) => { if (!names.length) throw new Error(`tools/test.mjs no longer finds ${what}`); return names; };
 const groups = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
 const jobs = [];
-for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['-s', 'res://scripts/tests/engine_test.gd', '--', p]]);
+for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['res://scenes/engine_test.tscn', '--', '--test', p]]);
 jobs.push(['trash', ['res://scenes/trash_test.tscn', '--', '--test']]);
 jobs.push(['round', ['res://scenes/round_test.tscn', '--', '--test']]);
 jobs.push(['bus', ['res://scenes/bus_test.tscn', '--', '--test']]);
@@ -85,6 +85,8 @@ for (const [n, t] of [['medic', 'medic'], ['others', 'fire,engine,police,tow']])
 jobs.push(['dispatch', ['res://scenes/dispatch_test.tscn', '--', '--test']]);
 jobs.push(['yards', ['res://scenes/yard_test.tscn', '--', '--test']]);
 for (const t of ['power,bus', 'tow,engine,police,sweep,parking', 'sanitation,snow,zone,road', 'medic', 'signal']) jobs.push(['rescue-' + t.split(',')[0], ['res://scenes/rescue_test.tscn', '--', '--test', '--trade=' + t]]);
+jobs.push(['slide', ['--fixed-fps', '60', 'res://scenes/slide_test.tscn', '--', '--test']]);
+jobs.push(['ground', ['res://scenes/ground_test.tscn', '--', '--test']]);
 jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);
 jobs.push(['net-wire', ['res://scenes/net_wire_test.tscn', '--', '--test']]);
 jobs.push(['discord', ['res://scenes/discord_test.tscn', '--', '--test']]);
@@ -121,9 +123,16 @@ jobs.push(['tow-layout', ['--fixed-fps', '30', 'res://scenes/tow_test.tscn', '--
 for (const k of some(listed('tow/tow_trade.gd', 'const KINDS := {'), 'the kinds of tow call')) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
 jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);
 for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'power', 'weft', 'turn', 'red', 'ride', 'ways']) jobs.push(['metro-' + p, ['--fixed-fps', '10', 'res://scenes/metro_city_test.tscn', '--', '--test', `--part=metro_${p}`]]);
-for (const [p, n] of [['downtown', 5], ['blocked', 3], ['corner', 1], ['flash', 1]]) jobs.push(['pass-' + p, ['res://scenes/pass_test.tscn', '--', '--test', `--only=${p}`, `--seeds=${n}`]]);
+for (const [p, n] of [['downtown', 5], ['blocked', 3], ['corner', 1], ['flash', 1], ['lefts', 1]]) jobs.push(['pass-' + p, ['res://scenes/pass_test.tscn', '--', '--test', `--only=${p}`, `--seeds=${n}`]]);
+jobs.push(['cones-laid', ['res://scenes/bucket_test.tscn', '--', '--test', '--part=lay']]);
+jobs.push(['cones-reach', ['res://scenes/bucket_test.tscn', '--', '--test', '--part=reach']]);
+for (const p of [0, 1]) jobs.push(['cones-traffic-' + p, ['res://scenes/bucket_test.tscn', '--', '--test', '--part=drive', '--sites=4', '--minutes=3', `--half=${p}`]]);
+jobs.push(['cones-city', ['--fixed-fps', '30', '--', '--auto=cones']]);
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
 for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'flag', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0], ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
+jobs.push(['hydrants', ['--fixed-fps', '30', '--', '--auto=hydrants']]);
+// The yards of shipping containers, their numbers and what is drawn of them.
+jobs.push(['containers', ['res://scenes/containers_test.tscn', '--', '--test']]);
 jobs.push(['world', ['res://scenes/world_test.tscn', '--', '--test']]);
 jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--test']]);
 jobs.push(['sweep', ['res://scenes/sweep_test.tscn', '--', '--test']]);
@@ -140,26 +149,44 @@ jobs.push(['district-signals', ['res://scenes/swsignal_test.tscn', '--', '--test
 jobs.push(['district-world', ['res://scenes/world_test.tscn', '--', '--test', ...west]]);
 for (let p = 0; p < 3; p++) jobs.push(['district-walk-' + p, ['--fixed-fps', '30', '--', `--auto=west_${p}`, ...west]]);
 jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
+jobs.push(['school', ['res://scenes/school_test.tscn', '--', '--test']]);
+jobs.push(['crossing', ['res://scenes/crossing_test.tscn', '--', '--test']]);
+jobs.push(['hybrid', ['res://scenes/hybrid_test.tscn', '--', '--test']]);
 for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 jobs.push(['sweep_officer', ['--', '--auto=sweep_officer']]);
 jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
+jobs.push(['strollers', ['res://scenes/strollers_test.tscn', '--', '--test']]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
 const DRY = path.join(root, '.tmp', 'dry');
 jobs.push(['dry', ['res://scenes/dry_test.tscn', '--', '--test', '--map=testdry', `--maps=${DRY}`]]);
 jobs.push(['smooth', ['res://scenes/smooth_test.tscn', '--', '--test']]);
+jobs.push(['bike-flow', ['res://scenes/bike_flow_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
 jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
+jobs.push(['police-track', ['res://scenes/police_test.tscn', '--', '--test', '--track=300']]);
 jobs.push(['sounds', ['res://scenes/sounds_test.tscn', '--', '--test']]);
 jobs.push(['sirens', ['res://scenes/siren_test.tscn', '--', '--test']]);
 jobs.push(['skids', ['res://scenes/skid_test.tscn', '--', '--test']]);
+jobs.push(['player-crash', ['res://scenes/player_crash_test.tscn', '--', '--test']]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 // Every kind of signal call, done in the city by its own walk-through and by nothing else.
 for (let p = 0; p < 6; p++) jobs.push(['walk-signal-' + p, ['--fixed-fps', '30', '--', `--auto=walk_${p}`]]);
 jobs.push(['walk-signal-bike', ['--fixed-fps', '30', '--', '--auto=walk_bike']]);
+jobs.push(['walk-signal-swap', ['--fixed-fps', '30', '--', '--auto=walk_swap']]);
+jobs.push(['walk-signal-quiet', ['--fixed-fps', '30', '--', '--auto=walk_quiet']]);
+jobs.push(['walk-signal-masts', ['--fixed-fps', '30', '--', '--auto=walk_masts']]);
+jobs.push(['walk-signal-cranes', ['--fixed-fps', '30', '--', '--auto=walk_cranes']]);
+jobs.push(['walk-signal-borders', ['--fixed-fps', '30', '--', '--auto=walk_borders']]);
+for (const s of ['span', 'arm']) jobs.push(['walk-signal-housings-' + s, ['--fixed-fps', '30', '--', '--auto=walk_housings', '--style=' + s]]);
 jobs.push(['walk-signal-left', ['--fixed-fps', '30', '--', '--auto=walk_left']]);
 jobs.push(['walk-signal-rail', ['--fixed-fps', '30', '--', '--auto=walk_rail']]);
+jobs.push(['walk-signal-flasher', ['--fixed-fps', '30', '--', '--auto=walk_flasher']]);
+jobs.push(['walk-signal-hybrid', ['--fixed-fps', '30', '--', '--auto=walk_hybrid']]);
+jobs.push(['walk-signal-school', ['--fixed-fps', '30', '--', '--auto=walk_school']]);
+jobs.push(['walk-signal-stop', ['--fixed-fps', '30', '--', '--auto=walk_stop']]);
+jobs.push(['walk-signal-crossing', ['--fixed-fps', '30', '--', '--auto=walk_crossing']]);
 jobs.push(['signal-pole-far', ['--fixed-fps', '30', '--', '--auto=pole_far']]);
 for (const p of ['heads', 'buttons']) jobs.push(['walk-' + p, ['--fixed-fps', '30', '--', '--auto=walk_' + p]]);
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.
@@ -169,7 +196,11 @@ for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'ro
 // And every point of a cabinet that the meter has to get at.
 jobs.push(['signal-points', ['--fixed-fps', '30', '--', '--auto=probes']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
+jobs.push(['ready', ['res://scenes/ready_test.tscn', '--', '--test']]);
+jobs.push(['start', ['res://scenes/start_test.tscn', '--', '--test']]);
 jobs.push(['kept', ['res://scenes/kept_test.tscn', '--', '--test']]);
+jobs.push(['flashers', ['res://scenes/flasher_test.tscn', '--', '--test']]);
+jobs.push(['stop-lights', ['res://scenes/stop_lights_test.tscn', '--', '--test']]);
 jobs.push(['looks', ['res://scenes/looks_test.tscn', '--', '--test']]);
 jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--city']]);
 jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
@@ -220,12 +251,15 @@ for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the tr
 for (const [a, b] of [['room_fire', 'pipe'], ['car_fire', 'wires'], ['medical', 'room_fire']]) jobs.push(['engine-' + a, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=engine', `--only=${a}+${b}`]]);
 // The life safety trade and the police detail by the walk-through alone, and what their players see from close by. Without
 // a screen they take no pictures.
-for (const p of ['alarm', 'alarm_b', 'alarm_d', 'look_people', 'look_siren', 'look_flush']) jobs.push(['play-' + p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+for (const p of ['alarm', 'alarm_b', 'alarm_d', 'look_people', 'look_siren', 'look_flush', 'look_crash', 'look_slide']) jobs.push(['play-' + p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 for (const p of groups(some(listed('tests/alarm_test.gd', 'const PLACES := {'), 'the buildings of --auto=alarm_e'), 3)) jobs.push(['play-alarm_e-' + p[0], ['--fixed-fps', '30', '--', '--auto=alarm_e', `--place=${p}`]]);
 for (const k of ['dark', 'crash', 'flagger', 'gates', 'school', 'disabled', 'letout', 'radar']) jobs.push(['play-police-' + k, ['--', '--auto=' + ({ dark: 'police', crash: 'police_b', flagger: 'police_b', gates: 'police_b' }[k] ?? 'police_c'), '--only=' + k]]);
+// A crash round the corner from where the officer begins the day, with the car still standing there.
+jobs.push(['play-police-crash-near', ['--', '--auto=police_b', '--only=crash', '--corner=Granite Street at South Myrtle Street']]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
 // Careers of the first pre-release, each left in the middle of a job.
+jobs.push(['old-saves-lefts', ['res://scenes/lefts_saves_test.tscn', '--', '--test']]);
 jobs.push(['old-saves-first', ['--fixed-fps', '30', '--', '--auto=resume', '--old']]);
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
 if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
@@ -241,7 +275,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing', 'hybrid', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city']) add(n, jobs.find(([j]) => j === n)[1]);
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
 if ('map' in flags) {
@@ -318,6 +352,11 @@ const todo = lots[share - 1].jobs;
 if (todo.some(([n]) => n === 'world-testlook' || n === 'maps') && !done.some((r) => r.name === 'map-testlook')) await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] });
 // Nothing in it lies over open air or runs above the road.
 if (todo.some(([n]) => n === 'world-testlook')) await run('map-ground', [path.join(root, 'tools/world/ground_check.mjs'), path.join(TOWN, 'testlook'), ...(process.env.CI ? [path.join(root, 'game/maps/merrimack')] : [])], { program: process.execPath, before: [] });
+// Nor in the other cities, which are only there when their own parts run.
+for (const id of CITIES) if (process.env.CI && todo.some(([n]) => n === `${id}-ready`)) await run(`${id}-map-ground`, [path.join(root, 'tools/world/ground_check.mjs'), path.join(root, 'game/maps', id)], { program: process.execPath, before: [] });
+// The walks along the river are whole, dry and clear. A city built here before it had them is older than this check; GitHub's never is.
+const city = path.join(root, 'game/maps/merrimack');
+if (todo.some(([n]) => n === 'world-testlook') && (process.env.CI || (fs.existsSync(path.join(city, 'world.json')) && fs.readFileSync(path.join(city, 'world.json'), 'utf8').includes('"riverwalk"')))) await run('map-river', [path.join(root, 'tools/world/river_check.mjs'), city, '--must'], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] })
 	&& await run('map-pack', [path.join(root, 'tools/pack_map.mjs'), 'testflat', '0.0.1', `--from=${path.join(TOWN, 'testflat')}`, `--to=${path.join(root, '.tmp/packs/testflat.citymap')}`], { program: process.execPath, before: [] })
 	// GitHub builds the city from what is there. The one in a working folder may be older, so it is left out here.

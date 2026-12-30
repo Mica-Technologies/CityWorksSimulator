@@ -39,6 +39,8 @@ func _ready() -> void:
 		_siren()
 	elif GameState.args.has("trains"):
 		_trains(int(GameState.args.trains))
+	elif GameState.args.has("track"):
+		_off_the_track(float(GameState.args.track))
 	else:
 		_words()
 		_obey()
@@ -53,6 +55,7 @@ func _ready() -> void:
 		_beside()
 		_siren()
 		_names()
+		_arrived()
 		_speed()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -77,7 +80,7 @@ func dark(s: SignalSite) -> Officer:
 	traffic.hour = 10.0
 	traffic._rng.seed = 7
 	signals.awake.clear()
-	for q in signals.sites:
+	for q in signals.corners:
 		if q.at.distance_to(s.at) < 450.0:
 			signals.awake.append(q)
 	PoliceTrade.darken(s)
@@ -315,6 +318,20 @@ func _radar() -> void:
 
 
 ## In the drawing of a crash two names never lie on each other, on a car or on a skid.
+## Whoever skips the drive to a crash and gets out has arrived, at every signal there is.
+func _arrived() -> void:
+	var most := 0.0
+	var where := ""
+	for s: SignalSite in signals.corners:
+		for a: Dictionary in s.approaches:
+			var far := Vector2(a.stop[0] - a.heading[0] * PoliceTrade.BACK - s.at.x, a.stop[2] - a.heading[1] * PoliceTrade.BACK - s.at.z).length()
+			if far > most:
+				most = far
+				where = s.d.name
+	print("  a crash: the police car stands %.0f m from the middle at most, at %s" % [most, where])
+	check(most > 40.0 and most < PoliceCoach.NEAR_CRASH - 5.0, "one who is taken to a crash has arrived there, also at the widest junction: %.0f m at %s" % [most, where])
+
+
 func _names() -> void:
 	var bad := []
 	var rng := RandomNumberGenerator.new()
@@ -407,7 +424,7 @@ func _siren() -> void:
 	# The same with the siren on another player's computer.
 	var host := PoliceShare.new()
 	host.traffic = traffic
-	host.sites = signals.sites
+	host.sites = signals.corners
 	host.details = PoliceDetails.new()
 	host.me = func() -> int: return 1
 	host.leads = func(id: int) -> bool: return id == 2
@@ -448,7 +465,7 @@ func _together() -> void:
 		var p: PoliceShare = q[0]
 		var n: int = q[1]
 		p.traffic = traffic
-		p.sites = signals.sites
+		p.sites = signals.corners
 		p.me = func() -> int: return n
 		p.leads = func(id: int) -> bool: return n == 1 and id == 2
 		p.details = PoliceDetails.new()
@@ -617,24 +634,7 @@ func _away(r: Railway) -> void:
 func _trains(many: int) -> void:
 	var r := _railway()
 	for x: Dictionary in r.crossings:
-		var edge: int = traffic.rails.keys().filter(func(k: int) -> bool: return is_same(traffic.rails[k], x))[0]
-		var e: Dictionary = net.edges[edge]
-		traffic.officers.clear()
-		traffic.focus = x.at
-		traffic.hour = float(GameState.args.get("hour", "17"))
-		signals.awake.clear()
-		for q in signals.sites:
-			if q.at.distance_to(x.at) < 600.0:
-				signals.awake.append(q)
-		for q in r.crossings:
-			q.hits = 0
-			q.erase("failed")
-		x.failed = true
-		traffic._rng.seed = 7
-		traffic.populate()
-		var s := PoliceTrade._along_edge(e, x.at)
-		var o := HandPost.make(traffic, edge, s, s, Railway.STOP + 1.0)
-		o.start()
+		var o := _dead_gates(r, x)
 		for n in many:
 			for i in 2:
 				o.tell(i, Officer.GO)
@@ -650,6 +650,53 @@ func _trains(many: int) -> void:
 		o.stop()
 		print("  %s: %d trains, struck at each crossing %s, %d cars through" % [x.street, many, r.crossings.map(func(q: Dictionary) -> int: return q.hits), o.passed])
 		check(x.hits == 0, "%s: nobody is struck where the officer stops both ways in time: %d" % [x.street, x.hits])
+
+
+## Where the gates are dead nobody comes to a stand on the track, or a red light at the next junction could hold them there
+## until the train comes, whatever the officer does. --track=<seconds at each>, in a run of its own: a lane that was made
+## before the railroad does not know of it.
+func _off_the_track(seconds: float) -> void:
+	var r := _railway()
+	for x: Dictionary in r.crossings:
+		var o := _dead_gates(r, x)
+		var stood := {}
+		for i in 2:
+			o.tell(i, Officer.GO)
+		for k in int(seconds):
+			_roll(r, o, 1.0)
+			for w in o.ways:
+				for id: int in w.lanes:
+					var l := traffic.lane(id)
+					for c: Traffic.Car in l.cars:
+						if c.v < 0.3 and c.trouble == 0.0 and c.s > l.rail.at - Railway.HALF and c.s - c.length < l.rail.at + Railway.HALF:
+							stood[c.uid] = "%s, its tail %.1f m past the middle, light %s" % [c.kind, c.s - c.length - l.rail.at, l.site.aspect(l.ap) if l.site else "none"]
+		o.stop()
+		print("  %s: %d of %d cars came to a stand on the track" % [x.street, stood.size(), o.passed])
+		check(o.passed > 0 and stood.is_empty(), "%s: with dead gates nobody stands on the track: %s" % [x.street, stood.values()])
+	_away(r)
+
+
+## A crossing whose gates are dead, with traffic round it and an officer who has not said anything yet.
+func _dead_gates(r: Railway, x: Dictionary) -> HandPost:
+	var edge: int = traffic.rails.keys().filter(func(k: int) -> bool: return is_same(traffic.rails[k], x))[0]
+	var e: Dictionary = net.edges[edge]
+	traffic.officers.clear()
+	traffic.focus = x.at
+	traffic.hour = float(GameState.args.get("hour", "17"))
+	signals.awake.clear()
+	for q in signals.corners:
+		if q.at.distance_to(x.at) < 600.0:
+			signals.awake.append(q)
+	for q in r.crossings:
+		q.hits = 0
+		q.erase("failed")
+	x.failed = true
+	traffic._rng.seed = 7
+	traffic.populate()
+	var s := PoliceTrade._along_edge(e, x.at)
+	var o := HandPost.make(traffic, edge, s, s, Railway.STOP + 1.0)
+	o.start()
+	return o
 
 
 func _roll(r: Railway, o: HandPost, seconds: float) -> void:

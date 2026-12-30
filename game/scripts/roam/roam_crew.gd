@@ -7,7 +7,7 @@ extends Crew
 const ID := "roam"
 const FAR := 400.0                  # metres: farther than this from any street there is nothing to go to
 const HOURS := [["Morning", 8.0], ["Noon", 12.0], ["Evening", 18.5], ["Night", 22.5]]
-const SKIES := ["Clear", "Cloudy", "Rain", "Thunderstorm", "Snow"]
+const SKIES := ["Clear", "Cloudy", "Rain", "Thunderstorm", "Fog", "Snow"]
 const GUIDE := [
 	["Getting around", """Walk, take the bicycle or drive the city pickup. They wait side by side wherever you go.
 {map} opens the map. Pick any spot on it and press Go there, and you, the pickup and the bicycle are all there at once. It takes no time off the clock.
@@ -76,7 +76,7 @@ func place(at: Vector3, near: float) -> Dictionary:
 		if p.gap(at) < near * 0.5:
 			return {"name": p.d.name, "at": p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), "go": func() -> void: await game.visit(p, false)}
 	var best: SignalSite = null
-	for s: SignalSite in game.signals.sites:
+	for s: SignalSite in game.signals.corners:
 		var d := Vector2(s.at.x - at.x, s.at.z - at.z).length()
 		if d < near:
 			near = d
@@ -133,11 +133,12 @@ func set_hour(hour: float) -> void:
 
 
 func skies() -> Array:
-	return SKIES if Maps.offers("snow") else SKIES.slice(0, 4)
+	return SKIES if Maps.offers("snow") else SKIES.slice(0, 5)
 
 
 func sky_now() -> String:
-	return "Snow" if game.winter.on else SKIES[game.main.sky.weather]
+	var sky: SkyDome = game.main.sky
+	return "Snow" if game.winter.on else ("Fog" if sky.fog_stays and sky.weather < SkyDome.RAIN else SKIES[sky.weather])
 
 
 ## It stays that way for as long as any weather does.
@@ -147,6 +148,8 @@ func set_sky(what: String) -> void:
 			game.winter.come()
 	else:
 		game.winter.end()
-		game.main.sky.weather = SKIES.find(what)
+		game.main.sky.weather = SkyDome.CLOUDY if what == "Fog" else SKIES.find(what)
+		game.main.sky.fog = 0.9 if what == "Fog" else 0.0
+		game.main.sky.fog_stays = what == "Fog"
 		game.main.sky.drizzle = false
 	game._weather_t = randf_range(1500.0, 5000.0)

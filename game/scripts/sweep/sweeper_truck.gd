@@ -306,7 +306,7 @@ func _shell() -> void:
 	for e: float in [-1.0, 1.0]:
 		_lens(self, b, "beacon", "beacon")
 		get_child(-1).position = Vector3(e * 0.62, DutyCab.ROOF - 0.02, -1.45)
-		_heads.append(_spot(self, Vector3(e * 0.86, 0.92, -4.3), Vector3(-4, 0, 0), 60.0, 32.0, 12.0))
+		_heads.append(Headlamps.lit(_spot(self, Vector3(e * 0.86, 0.92, -4.3), Vector3(-4, 0, 0), 60.0, 32.0, 12.0)))
 	# Work lamps: one on each broom, and one that looks at the street behind.
 	for e: float in [-1.0, 1.0]:
 		_work.append(_spot(self, Vector3(e * 1.0, 1.35, -1.15), Vector3(-58, e * -28, 0), 4.0, 48.0, 3.0))
@@ -463,8 +463,12 @@ func stays() -> String:
 	return "The hopper is up. Bring it down first." if tip or _lean > 0.02 else ""
 
 
+func lightness() -> float:
+	return 0.12
+
+
 func held_still() -> bool:
-	return dry or _lean > 0.02
+	return super() or _lean > 0.02
 
 
 ## What it swept before has nothing to do with where it stands now.

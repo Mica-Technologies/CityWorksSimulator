@@ -47,7 +47,7 @@ static func site(scene: String, all: Array) -> SignalSite:
 	for s: SignalSite in fits:
 		seen[s] = _ahead(s, all)
 	fits.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return seen[a] < seen[b])
-	return fits[randi() % maxi(1, fits.size() / 2)]
+	return fits[randi() % maxi(1, fits.size() / 4)]
 
 
 ## How many other signals are in front of the truck there, half a kilometer out.

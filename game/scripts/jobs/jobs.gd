@@ -13,7 +13,7 @@ const CAUSES := {
 	"controller_off": "The controller's switch had been left off", "supply": "The 24 volt supply had failed", "contactor": "The signal contactor wouldn't close",
 	"monitor": "The monitor itself had failed", "card": "The monitor's program card was not seated", "splice": "A bad splice in a handhole joined two wires",
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
-	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "walk_led": "A walk signal's module had failed", "walk_half": "Half of a walk signal's module had failed", "count_dark": "The countdown in a walk signal had gone dark", "count_wrong": "The countdown in a walk signal counted wrong", "turned": "A signal head had been knocked out of line",
+	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "A bulb or an LED module had failed", "led_part": "Part of an LED module had gone dark", "walk_led": "A walk signal's module had failed", "walk_half": "Half of a walk signal's module had failed", "count_dark": "The countdown in a walk signal had gone dark", "count_wrong": "The countdown in a walk signal counted wrong", "turned": "A signal head had been knocked out of line", "head": "A signal head was damaged", "walk_head": "A walk signal's head was damaged",
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "button_wire": "The wire to a push button had broken", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
 	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "relay_flash": "A flash transfer relay made no contact in flash", "relay_open": "A flash transfer relay had burned contacts",
 	"supply_weak": "The 24 volt supply sagged as it warmed up", "surge": "Lightning had burned out the surge protector",
@@ -22,6 +22,10 @@ const CAUSES := {
 	"fish_dead": "The overhead camera had failed", "radar_aim": "A radar had been knocked out of aim", "radar_dead": "A radar had failed", "puck_flat": "A wireless road sensor had a dead battery", "puck_hub": "The radio hub had failed",
 	"rail_stuck": "The railroad interconnect relay had failed open", "rail_short": "The track clearance green was too short",
 	"bike_min": "The minimum green was too short for bicycles",
+	"relamp": "The bulbs in one signal head were changed for LEDs", "relamp_all": "All the bulbs of a signal were changed for LEDs",
+	"housings": "Worn-out signal heads were changed for a new set",
+	"borders": "The backplates of a signal got a reflective border",
+	"masts": "Old mast arms were replaced",
 }
 ## id: [title, what the caller says, minutes allowed, invoice, level]
 const KINDS := {
@@ -31,6 +35,7 @@ const KINDS := {
 	"card": ["Flash after maintenance", ["It's been flashing ever since the contractor packed up."], 30, 260, 0],
 	"ls_open": ["All flash", ["It's flashing red all ways. People are being polite, for now.", "The light is flashing. It was fine at breakfast."], 45, 420, 0],
 	"led": ["Light out", ["One of the lights is out. The others on that side still work.", "There's a dark signal over my lane."], 50, 380, 0],
+	"led_part": ["Light half dark", ["One of the lights has a big black patch in it. It still comes on, but from down the street you can hardly tell what it is.", "Part of a light is missing. It looks like somebody took a bite out of it."], 50, 380, 0],
 	"button_dead": ["Walk button does nothing", ["I pushed it. I pushed it again. It never gives me the walk sign."], 40, 260, 0],
 	"police_off": ["Signals dark", ["The whole intersection is dark. The street lights and shops are fine."], 25, 240, 1],
 	"ls_short": ["All flash", ["It was green both ways for a second, then it all went to flashing red."], 50, 450, 1],
@@ -42,6 +47,8 @@ const KINDS := {
 	"yellow": ["Yellow too short", ["That yellow is over before you can hit the brake. I got a ticket.", "Two rear-end crashes this month, and everyone says the yellow is quick."], 45, 320, 1],
 	"ped": ["Not enough time to cross", ["My mother can't get across before the hand stops flashing."], 45, 320, 1],
 	"turned": ["Signal facing the wrong way", ["A truck clipped it. Now it faces the side street."], 50, 480, 1],
+	"head": ["Broken signal head", ["One of the signals here is broken. Not the light, the whole thing it sits in.", "Something hit one of the signals. It doesn't look safe."], 85, 940, 1],
+	"walk_head": ["Broken walk signal", ["The walk signal at the corner is broken. The whole box, not just the light.", "Something hit the walk signal. It doesn't look safe."], 65, 680, 0],
 	"det_card": ["Never get a green", ["I sat there for five minutes at eleven at night. It never saw me."], 45, 460, 2],
 	"loop": ["Green for nobody", ["The side street gets a long green every time with no cars on it."], 40, 300, 2],
 	"cam_dirty": ["Green for nobody", ["That side street gets a long green every single time, cars or no cars.", "It's been wasting time on an empty street ever since the snow and salt."], 45, 340, 1],
@@ -74,6 +81,19 @@ const KINDS := {
 	"relay_open": ["All flash", ["It went dark for our street for a second, and now it's flashing all around.", "Flashing red. It tries to start, and it's right back in flash."], 50, 340, 2],
 	"supply_weak": ["In and out of flash", ["It runs, then it flashes, then it runs again. All day long, all by itself.", "Your other tech came by and it was working. He left, and ten minutes later it was flashing."], 60, 880, 2],
 }
+## Planned work: nothing has failed, nobody calls, and the board gives it out as an order. The shop gives the parts, so the pay is for the work.
+const ORDERS := {
+	"relamp": ["Change bulbs to LEDs", ["Work order: one of the heads here still has light bulbs. Change them for LED modules. They're on the truck."], 60, 240, 0],
+	"relamp_all": ["Change a whole signal to LEDs", ["Work order: this signal still has light bulbs. Change every one of them for an LED module. They're on the truck."], 60, 380, 1],
+	"borders": ["Reflective borders", ["Work order: the backplates here are plain black. Put a yellow reflective border on every one of them, so drivers can find the signal at night, even with the power out. The strips are on the truck."], 60, 260, 0],
+	"housings": ["New signal heads", ["Work order: the paint is coming off these signals in flakes, and the whole set gets replaced. Go and write down what hangs over each approach, and order the new heads.",
+		"Work order: the next part of the new set is ready. Change the heads of one approach, and its walk signals. The old ones stay in service until the new ones show the same."], 60, 320, 1],
+	"masts": ["New mast arms", ["Work order: the inspector found rust at the welds of these mast arms, and all of them get replaced. Survey the corners, mark the new foundations and order the arms.",
+		"Work order: the utilities have marked their lines, and the drill rig has been there since early morning. Check every hole before the concrete goes in.",
+		"Work order: the concrete is hard. Meet the crane and its crew, and change the mast arm of one corner."], 100, 420, 2],
+}
+## So many modules make a whole signal: fewer are one head's work, and more an evening of it. Those get done head by head.
+const ALL := [8, 30]
 ## Faults that show only in flash: it has to be seen flashing again before the call is done.
 const IN_FLASH := ["flasher", "relay_flash"]
 ## Causes that look alike from the street. The report offers these beside the true one.
@@ -83,19 +103,22 @@ const ALIKE := [
 	["button_stuck", "loop", "cam_dirty", "cam_dead", "radar_dead", "fish_dead", "puck_hub", "evp_stuck"],
 	["det_card", "cam_aim", "zones", "radar_aim", "puck_flat", "button_dead", "button_wire", "split", "rail_stuck", "stop_time"],
 	["clock", "yellow", "ped", "split", "bike_min", "rail_short"],
-	["led", "walk_led", "walk_half", "turned", "flasher", "relay_flash"],
+	["led", "led_part", "walk_led", "walk_half", "turned", "head", "walk_head", "flasher", "relay_flash"],
 	["walk_half", "count_dark", "count_wrong", "ped"],
 	["evp_dead", "evp_stuck"], ["rail_stuck", "rail_short"],
 ]
+## Where one is the cause, the other would be true as well, so the report never offers both.
+const SAME := ["led", "led_part"]
 ## What an inspection may turn up.
 const FOUND := {
-	"none": "Nothing was wrong", "weak": "A load switch output was low: it is failing", "dim": "An LED module had gone dim",
+	"none": "Nothing was wrong", "weak": "A load switch output was low: it is failing", "dim": "An LED module had gone dim", "few": "Some of the LEDs in a module had gone out",
 	"drift": "The controller's clock had drifted", "det": "A detector card had stopped working",
 }
 const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Signal engineer"]
 const STEPS := [0, 4, 10, 18, 30]
 
-static var _more := {}               # KINDS and those of this map
+static var _all := {}                # KINDS and ORDERS
+static var _more := {}               # and those of this map
 var signals: Signals
 var open: Array[Dictionary] = []
 var active := {}
@@ -156,37 +179,65 @@ func restore() -> bool:
 func fill(near: Vector3, count := 4) -> void:
 	if Party.helps() and not practice:
 		return
+	# A signal that is half done comes first.
+	for s in signals.sites:
+		if not s.renew.is_empty() and Renewal.suits(s) and not _busy(s):
+			open.append(make("housings", s))
+		if not s.masts.is_empty() and MastWork.suits(s) and not _busy(s):
+			open.append(make("masts", s))
 	var tries := 0
 	while open.size() < count and tries < 80:
 		tries += 1
-		var ids := kinds().keys().filter(func(k: String) -> bool: return kinds()[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		var ids := all_kinds().keys().filter(func(k: String) -> bool: return all_kinds()[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
 		if ids.is_empty():
 			return
 		var kind: String = ids[_rng.randi() % ids.size()]
+		if Roadside.of_kind(kind):
+			var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return b.at.distance_squared_to(near) < 2600.0 * 2600.0 and not _busy(b))
+			if not some.is_empty():
+				open.append(make(kind, some[_rng.randi() % some.size()]))
+			continue
 		var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
 		if list.is_empty():
 			continue
+		var few := list.filter(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d)) if _rng.randf() < HybridJobs.OFTEN else []
+		if not few.is_empty():
+			list = few
 		# The worst kept of three.
 		var s: SignalSite = list[_rng.randi() % list.size()]
 		for i in 2 if weigh.is_valid() else 0:
 			var q: SignalSite = list[_rng.randi() % list.size()]
-			if weigh.call(q) > weigh.call(s):
+			# What breaks a head is mostly its age, however well the rest is looked after.
+			if (Housings.years(q.id, q.d) > Housings.years(s.id, s.d) if kind in HeadSwap.KINDS else weigh.call(q) > weigh.call(s)):
 				s = q
 		open.append(make(kind, s))
 	changed.emit()
 
 
-func _busy(s: SignalSite) -> bool:
+func _busy(s: Variant) -> bool:
+	if not s is SignalSite:
+		return Roadside.busy(s, open + [active])
 	return s.cab.m_state == Cabinet.M_FAULT or not s.cab.utility or open.any(func(j: Dictionary) -> bool: return j.site == s) or active.get("site") == s
 
 
 ## The kinds of call there can be on this map: some hardware has faults of its own.
 static func kinds() -> Dictionary:
+	if _all.is_empty():
+		_all = KINDS.merged(ORDERS)
 	if not SignalGear.west():
-		return KINDS
+		return _all
 	if _more.is_empty():
-		_more = KINDS.merged(SignalGear.KINDS)
+		_more = _all.merged(SignalGear.KINDS)
+		# There every backplate came with its border.
+		_more.erase("borders")
+		# And its poles carry more than the arm.
+		_more.erase("masts")
 	return _more
+
+
+## Those, and the ones of all that isn't a signal.
+static func all_kinds() -> Dictionary:
+	return kinds().merged(Roadside.all("KINDS"))
 
 
 static func causes() -> Dictionary:
@@ -194,13 +245,24 @@ static func causes() -> Dictionary:
 
 
 static func suits(kind: String, s: SignalSite) -> bool:
+	if Roadside.of_kind(kind) or Hybrid.is_one(s.d) and not HybridJobs.suits(kind):
+		return false
 	match kind:
 		"bbs": return s.d.cabinet.get("bbs", false)
 		"button_dead", "button_stuck", "button_wire": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
 		"ped": return s.d.crosswalks.any(func(c: Dictionary) -> bool: return c.len > 14.0)
 		"walk_led", "walk_half", "count_dark", "count_wrong": return s.lamps.any(func(q: Dictionary) -> bool: return q.head < 0)
+		"led_part": return LampKind.can_fade(s)
+		"relamp": return LampKind.next_head(s) >= 0
+		"relamp_all":
+			var n := count(modules(s, LampKind.bulbs(s))) if LampKind.next_head(s) >= 0 else 0
+			return n >= ALL[0] and n <= ALL[1]
 		"relay_open": return not s.cab.red_pairs().is_empty()
 		"turned": return s.d.heads.any(func(q: Dictionary) -> bool: return q.mount == "arm")
+		"head", "walk_head": return not HeadSwap.all(kind, s).is_empty()
+		"borders": return Strips.suits(s)
+		"housings": return Renewal.suits(s)
+		"masts": return MastWork.suits(s)
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
 		"clock": return s.d.coordinated
@@ -228,9 +290,67 @@ static func _loop_of(s: SignalSite) -> int:
 	return -1
 
 
-func make(kind: String, s: SignalSite) -> Dictionary:
-	var k: Array = kinds()[kind]
-	return {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
+## `s`: a SignalSite, or for one of the kinds of Roadside a place of that sort.
+func make(kind: String, s: Variant) -> Dictionary:
+	var k: Array = all_kinds()[kind]
+	var j := {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()] + ("" if s is SignalSite else Roadside.of(s).note(s)), "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}.merged(_order(kind, s, int(k[2] * 0.6), k[3]), true)
+	if kind == "housings":
+		var v := Renewal.visit(s)
+		j.title += ", visit %d of %d" % v
+		j.text = k[1][mini(v[0] - 1, 1)]
+	if kind == "masts":
+		var v := MastWork.visit(s)
+		j.title += ", visit %d of %d" % v
+		j.text = k[1][mini(v[0] - 1, 2)]
+	if s is SignalSite and Hybrid.is_one(s.d):
+		HybridJobs.word(j, _rng)
+	if kind in HeadSwap.KINDS:
+		j.info.hurt = HeadSwap.trouble(kind, s, _rng)
+		j.text = j.info.hurt.said
+		j.info.hurt.erase("said")
+	return j
+
+
+## What planned work is worth, and how long it may take: that goes by how many heads there are to go up to.
+static func _order(kind: String, s: Variant, minutes_: int, pay: float) -> Dictionary:
+	if kind not in ORDERS:
+		return {}
+	if kind == "housings":
+		var g := Renewal.next(s)
+		var n: int = 0 if s.renew.is_empty() or g.is_empty() else g[1].size()
+		return {"limit": 40 + 14 * n, "pay": pay + 130.0 * n}
+	if kind == "masts":
+		var n := MastWork.masts(s).size()
+		if s.masts.is_empty():
+			return {"limit": 25 + 5 * n, "pay": pay}
+		return {"limit": 30 + 8 * n, "pay": pay + 90.0 * n} if s.masts.stage == MastWork.ORDERED else {"limit": minutes_ + 40, "pay": pay * 3.0}
+	var heads := {}
+	for i in to_change(kind, s) if kind != "borders" else []:
+		heads[s.lamps[i].head] = true
+	for h: int in Strips.bare(s) if kind == "borders" else []:
+		heads[h] = true
+	var out := {"limit": minutes_ + 3 * (heads.size() - 1), "pay": pay + 45.0 * (heads.size() - 1)}
+	if kind == "relamp":
+		out.head = LampKind.next_head(s)
+	return out
+
+
+## The bulbs that an order is about: those of one head, or all.
+static func to_change(kind: String, s: SignalSite, head := -1) -> Array[int]:
+	return LampKind.bulbs(s, head if head >= 0 else LampKind.next_head(s)) if kind == "relamp" else LampKind.bulbs(s)
+
+
+## The modules that go into these lamps: part -> how many. The hand and the walking person are one.
+static func modules(s: SignalSite, list: Array) -> Dictionary:
+	var out := {}
+	for i: int in list:
+		if s.lamps[i].head >= 0 or s.lamps[i].section == 0:
+			out[s.part_of(i)] = int(out.get(s.part_of(i), 0)) + 1
+	return out
+
+
+static func count(parts: Dictionary) -> int:
+	return parts.values().reduce(func(a: int, b: int) -> int: return a + b, 0)
 
 
 ## Something has really happened at a signal, and there is a call about it. The damage is already done.
@@ -258,7 +378,7 @@ func take(j: Dictionary) -> void:
 	if keeper:
 		keeper.soon()
 	inject(j)
-	Party.touch(j.site)
+	_touch(j.site)
 	changed.emit()
 
 
@@ -268,15 +388,26 @@ func take_up(j: Dictionary) -> void:
 	active = j
 	j.started = true
 	Kit.begin_job()
-	Party.touch(j.site)
+	_touch(j.site)
+
+
+## A signal is told to the others whole. Any other place is in a table of its own sort.
+static func _touch(s: Variant) -> void:
+	if s is SignalSite:
+		Party.touch(s)
 
 
 ## The call in hand as it stands: all there is to know about the signal, and what has been done.
 func pack_job() -> Dictionary:
+	if not active.site is SignalSite:
+		var states := {}
+		for b: Variant in Roadside.of(active.site).group(active.site):
+			states[b.id] = b.state.duplicate(true)
+		return {"job": Unfinished.slim(active), "states": states, "ok": _ok_t}
 	var s: SignalSite = active.site
 	var n := _new_one(s)
-	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, [])}
-	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t}
+	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, Share.CTL_SKIP)}
+	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t, "lefts": s.lefts()}
 
 
 ## The same signal as it was on the day it was built. Only what differs from that is worth writing down.
@@ -301,7 +432,7 @@ func _get_ready() -> void:
 
 # What somebody can have left changed at a signal without a job there: parts, switches, wires and the program.
 const LEFT := {
-	"site": ["fallen", "turned", "stuck_button", "unhooked", "aps", "bad_splice", "evp_bad", "leds", "sensors", "filed", "lamps"],
+	"site": ["fallen", "turned", "stuck_button", "unhooked", "aps", "bad_splice", "evp_bad", "leds", "broken", "fresh", "sensors", "filed", "lamps"],
 	"cab": ["generator", "inlet", "breaker", "sw", "bbs", "bypass", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
 	"ctl": ["prog", "clock_error"],
 }
@@ -334,17 +465,28 @@ func left() -> Dictionary:
 		if loops != n.ctl.detectors.map(func(q: Dictionary) -> Array: return DETECTOR.map(func(k: String) -> Variant: return q.get(k))):
 			d.loops = loops
 		if not d.is_empty():
+			d.lefts = s.lefts()
 			_left[s.id] = d
+	for b: Variant in Roadside.places():
+		_left.erase(b.id)
+		if not b.state.is_empty() and not Roadside.of(b).group(b).any(func(q: Variant) -> bool: return busy.has(q.id)):
+			_left[b.id] = {"state": b.state.duplicate(true)}
 	return _left
 
 
 func put_left(all: Dictionary) -> void:
 	_left = {}
+	for b: Variant in Roadside.places():
+		var was: Variant = all[b.id].get("state") if all.get(b.id) is Dictionary else {}
+		Roadside.put(b, was if b.fits(was) else {})
 	for id: int in all:
 		var s: SignalSite = signals.site(id)
 		if s == null:
 			continue
 		var d: Dictionary = all[id]
+		if d.get("lefts", "") != s.lefts():
+			s.refit(d)
+			d.lefts = s.lefts()
 		_left[id] = d
 		var to := _parts(s)
 		for k: String in to:
@@ -361,14 +503,35 @@ func put_left(all: Dictionary) -> void:
 
 ## The cabinet comes back shut and locked, as everything does that has a door.
 func unpack_job(d: Dictionary) -> bool:
+	if not active.site is SignalSite:
+		var all: Array = Roadside.of(active.site).group(active.site)
+		var states: Variant = d.get("states")
+		if not states is Dictionary or not all.all(func(q: Variant) -> bool: return q.fits(states.get(q.id))):
+			return false
+		Unfinished.lay_over(active, d.job)
+		for q: Variant in all:
+			var state: Dictionary = states[q.id].duplicate(true)
+			state.erase("door")
+			Roadside.put(q, state)
+		_ok_t = float(d.ok)
+		if _did("door_open") > 0 and _did("door_closed") == 0:
+			active.deeds.append(["door_closed", null])
+		return true
 	var s: SignalSite = active.site
 	Unfinished.lay_over(active, d.job)
 	s.visited = true
+	if d.get("lefts", "") != s.lefts():
+		s.refit(d.site)
+		if s.one_wire() and active.info.has("pole"):
+			active.info.pole = maxi(s.pole_now(int(active.info.pole)), 0)
 	var n := _new_one(s)
-	var full := {"site": Share.fields(n, Share.SITE_SKIP), "cab": Share.fields(n.cab, Share.CAB_SKIP), "ctl": Share.fields(n.ctl, [])}.duplicate(true)
+	var full := {"site": Share.fields(n, Share.SITE_SKIP), "cab": Share.fields(n.cab, Share.CAB_SKIP), "ctl": Share.fields(n.ctl, Share.CTL_SKIP)}.duplicate(true)
 	for k: String in full:
 		full[k].merge(d.site[k], true)
 	Share.into_site(s, full)
+	s.crane = []                     # it comes back with the cones
+	for pi: int in corners("marked"):
+		MastWork.marked[[s.id, pi]] = true
 	_ok_t = float(d.ok)
 	if _did("door_open") > 0 and _did("door_closed") == 0:
 		active.deeds.append(["door_closed", null])
@@ -382,6 +545,9 @@ func built() -> bool:
 
 func inject(j: Dictionary) -> void:
 	if j.get("live", false):
+		return
+	if not j.site is SignalSite:
+		Roadside.of(j.site).inject(j, _rng)
 		return
 	var s: SignalSite = j.site
 	var c := s.cab
@@ -397,6 +563,12 @@ func inject(j: Dictionary) -> void:
 				"dim":
 					var n := s.lamps.filter(func(l: Dictionary) -> bool: return l.head >= 0)
 					n[_rng.randi() % n.size()].bad = "dim"
+				"few":
+					var i := LampKind.first_to_go(s)
+					if i < 0:
+						j.info.flaw = ""
+					else:
+						s.lamps[i].bad = "few"
 				"drift": s.ctl.clock_error = [-430.0, -260.0, 260.0, 430.0][_rng.randi() % 4]
 				"det":
 					for i in s.carded():
@@ -411,6 +583,7 @@ func inject(j: Dictionary) -> void:
 		"police_off": c.sw.police_signals = false
 		"controller_off": c.sw.controller = false
 		"card": c.mmu.card = false
+		"ls_open" when Hybrid.is_one(s.d): HybridJobs.one_red(j, _rng)
 		"ls_open": c.ls[ph].bad = {["R", "G"][_rng.randi() % 2]: "open"}
 		"ls_short":
 			# Green stuck on while the other street has its turn.
@@ -458,6 +631,7 @@ func inject(j: Dictionary) -> void:
 			n[_rng.randi() % n.size()].bad = "dead"
 			if rides:
 				j.text = "One of the lights on the bicycle signal by the path is out. The riders are guessing."
+		"led_part": s.lamps[LampKind.first_to_go(s)].bad = "part"
 		"walk_led":
 			# The hand and the walking person are one module, and go together.
 			for i: int in s.ped_lamps[_rng.randi() % s.ped_lamps.size()]:
@@ -466,6 +640,60 @@ func inject(j: Dictionary) -> void:
 		"count_dark", "count_wrong":
 			# The numbers have their place in the module with the hand.
 			s.lamps[s.ped_lamps[_rng.randi() % s.ped_lamps.size()][0]].bad = "nocount" if j.kind == "count_dark" else "count"
+		"relamp", "relamp_all":
+			j.info.lamps = Array(to_change(j.kind, s, int(j.get("head", -1))))
+			j.info.seen = {}
+			# The shop has put what it takes on the truck, beside what is there anyway.
+			j.info.brought = modules(s, j.info.lamps)
+			for type: String in j.info.brought:
+				Kit.stock[type] = int(Kit.stock.get(type, 0)) + int(j.info.brought[type])
+		"housings":
+			j.info.first = s.renew.is_empty()
+			j.info.heads = [] if j.info.first else Array(Renewal.next(s)[1]).duplicate()
+			if not j.info.first:
+				j.info.show = j.info.heads[0]
+				j.info.lamps = []
+				j.info.seen = {}
+				j.info.brought = {}
+				for h: int in j.info.heads:
+					if Renewal.todo(s, h):
+						s.beside[h] = Renewal.blank()
+						var type: String = HeadSwap.PARTS[HeadSwap.right(s, h).type]
+						j.info.brought[type] = int(j.info.brought.get(type, 0)) + 1
+					j.info.lamps.append_array(HeadSwap.lamps(s, h))
+				j.info.crate = true
+				if practice or not weigh.is_valid():
+					load_crate()
+		"masts":
+			j.info.survey = s.masts.is_empty()
+			if j.info.survey:
+				MastWork.marked.clear()
+			elif s.masts.stage == MastWork.ORDERED:
+				for pi: int in MastWork.masts(s):
+					s.raising[pi] = MastWork.HOLE
+			else:
+				var pi := MastWork.next(s)
+				s.raising[pi] = MastWork.OLD
+				j.info.corner = pi
+				j.info.show = MastWork.heads(s, pi)[0]
+				# With the last corner the whole signal starts up again, so every new light has to be seen.
+				j.info.lamps = []
+				for q: int in MastWork.masts(s) if MastWork.up(s).size() + 1 >= MastWork.masts(s).size() else [pi]:
+					j.info.lamps.append_array(MastWork.lamps(s, q))
+				j.info.seen = {}
+		"borders":
+			j.info.plates = Strips.bare(s)
+			j.info.show = j.info.plates[0]
+			for h: int in j.info.plates:
+				s.strips[h] = Strips.TODO
+			j.info.brought = {Strips.PART: j.info.plates.size()}
+			Kit.stock[Strips.PART] = int(Kit.stock.get(Strips.PART, 0)) + j.info.plates.size()
+		"head", "walk_head":
+			j.info.hurt = HeadSwap.sane(j.kind, s, j.info.get("hurt"), _rng)
+			var h: int = j.info.hurt.head
+			j.info.lamps = Array(HeadSwap.lamps(s, h)).duplicate()
+			j.info.seen = {}
+			HeadSwap.damage(s, h, j.info.hurt.what, j.info.hurt.part)
 		"turned":
 			var arms := range(s.d.heads.size()).filter(func(i: int) -> bool: return s.d.heads[i].mount == "arm")
 			s.turned[arms[_rng.randi() % arms.size()]] = 0.75 * (1.0 if _rng.randf() < 0.5 else -1.0)
@@ -576,6 +804,8 @@ static func Controller_need(p: Dictionary, q: int) -> float:
 
 ## Whether the thing that was broken is right again.
 func mended(j: Dictionary) -> bool:
+	if not j.site is SignalSite:
+		return Roadside.of(j.site).group(j.site).all(func(q: Variant) -> bool: return q.fine())
 	var s: SignalSite = j.site
 	var c := s.cab
 	var p := s.ctl.prog
@@ -603,16 +833,132 @@ func mended(j: Dictionary) -> bool:
 			return d.failed and (p.recall[d.phase] or p.soft_recall[d.phase])
 		"cam_dead", "cam_dirty", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub": return not s.blind()
 		"turned": return s.turned.is_empty()
+		"head", "walk_head": return s.broken.is_empty() and s.fresh.keys().all(func(h: int) -> bool: return HeadSwap.wrong(s, h).is_empty())
 		"button_dead", "button_stuck", "button_wire": return s.stuck_button.is_empty()
 		"splice", "ground": return s.bad_splice < 0
 		"pole": return s.fallen.is_empty()
+		"relamp", "relamp_all": return changed_over(j) >= j.info.lamps.size()
+		"housings": return not s.renew.is_empty() if j.info.first else renewed(j) >= j.info.heads.size()
+		"borders": return bordered(j) >= j.info.plates.size()
+		"masts": return not s.masts.is_empty() if j.info.survey else MastWork.corner_done(s, j.info.corner) if j.info.has("corner") else poured(s) >= MastWork.masts(s).size()
 	return true
+
+
+static func poured(s: SignalSite) -> int:
+	return MastWork.masts(s).filter(func(pi: int) -> bool: return MastWork.at(s, pi) == MastWork.FULL or s.masts.get("stage", 0) == MastWork.POURED).size()
+
+
+## The poles where something of the survey has been done, by the name of the deed.
+func corners(what: String) -> Array:
+	var out := []
+	for d: Array in active.deeds:
+		if d[0] == what and not d[1] in out:
+			out.append(d[1])
+	return out
+
+
+## The crane truck comes and goes with the cones. It parks in line with the bucket truck, away from the middle of the
+## intersection where it can, and the cones go round both. How much longer that makes the place, below 0 behind the truck.
+func crane(truck: Truck, on: bool) -> float:
+	var s: Variant = active.get("site")
+	if active.get("kind", "") != "masts" or not active.info.has("corner"):
+		return 0.0
+	var had: bool = not s.crane.is_empty()
+	s.crane = []
+	var out := crane_room(truck) if on else 0.0
+	if out != 0.0:
+		var h := _nose(truck)
+		var at := truck.global_position + h * signf(out) * (truck.half_long() + 1.0 + CraneTruck.LONG / 2.0)
+		at.y = truck.world.ground(at, at.y, at.y + 2.5)
+		s.crane = [at.x, at.y, at.z, atan2(-h.x, -h.z)]
+	if had or not s.crane.is_empty():
+		GameState.remake.emit(s)
+	return out
+
+
+static func _nose(truck: Truck) -> Vector3:
+	return ((-truck.global_basis.z) * Vector3(1, 0, 1)).normalized()
+
+
+## The same from where the truck stands now, with nothing done about it. The crane is not needed once the arm is up.
+func crane_room(truck: Truck) -> float:
+	if active.get("kind", "") != "masts" or not active.info.has("corner"):
+		return 0.0
+	var s: SignalSite = active.site
+	if MastWork.at(s, active.info.corner) >= MastWork.HUNG or not truck.can_reach(MastWork.place(s.d.poles[active.info.corner])):
+		return 0.0
+	var h := _nose(truck)
+	var way := -1.0 if h.dot(s.at - truck.global_position) > 0.0 else 1.0
+	for side: float in [way, -way]:
+		var at := truck.global_position + h * side * (truck.half_long() + 1.0 + CraneTruck.LONG / 2.0)
+		if BucketSpot._fits(truck, at + h * 1.2, h) and BucketSpot._fits(truck, at - h * 1.2, h):
+			return side * (1.0 + CraneTruck.LONG)
+	return way * (1.0 + CraneTruck.LONG)
+
+
+## The heads for this visit go from the yard onto the truck. `sent`: somebody else drives them out, which takes a while.
+func load_crate(sent := false) -> void:
+	if not active.info.get("crate", false):
+		return
+	active.info.crate = false
+	for type: String in active.info.brought:
+		Kit.stock[type] = int(Kit.stock.get(type, 0)) + int(active.info.brought[type])
+	if sent:
+		minutes += 25.0
+
+
+## The approaches whose heads have been written down.
+func listed() -> Array:
+	var out := []
+	for d: Array in active.deeds:
+		if d[0] == "listed" and not d[1] in out:
+			out.append(d[1])
+	return out
+
+
+static func renewed(j: Dictionary) -> int:
+	return j.info.heads.filter(func(h: int) -> bool: return not Renewal.todo(j.site, h)).size()
+
+
+## How many of the plates of an order have their border.
+static func bordered(j: Dictionary) -> int:
+	return j.info.plates.filter(func(h: int) -> bool: return Strips.done(j.site, h)).size()
+
+
+## How many of the bulbs of an order are LEDs now.
+static func changed_over(j: Dictionary) -> int:
+	return j.info.lamps.filter(func(i: int) -> bool: return j.site.leds.has(i) and j.site.lamps[i].bad == "").size()
+
+
+## Whether the monitor has been read since the last module went in.
+func _read_after() -> bool:
+	for i in range(active.deeds.size() - 1, -1, -1):
+		var d: Array = active.deeds[i]
+		if d[0] == "monitor_help" or d[0] == "looked" and d[1] == "monitor":
+			return true
+		if d[0] == "fitted":
+			return false
+	return false
+
+
+## Takes what is left of the modules for an order off the truck again. Those that went in are on the shop's bill, not on the job's.
+func _hand_in() -> void:
+	var over: Dictionary = active.info.get("brought", {})
+	if active.info.get("crate", false):
+		return
+	for type: String in over:
+		var new_: int = active.deeds.filter(func(d: Array) -> bool: return d[0] == "fitted" and d[1][0] == type and d[1][2].new).size()
+		Kit.spent = maxf(0.0, Kit.spent - mini(new_, int(over[type])) * float(Kit.PARTS[type][1]))
+		# Never more than the bins hold, where the order was begun before the game was closed.
+		Kit.stock[type] = mini(maxi(0, int(Kit.stock.get(type, 0)) - maxi(0, int(over[type]) - new_)), Kit.PARTS[type][2])
 
 
 ## What still has to be true before the job can be closed: [text, done].
 func checks() -> Array:
 	if active.is_empty():
 		return []
+	if not active.site is SignalSite:
+		return Roadside.of(active.site).checks(active, _ok_t)
 	var s: SignalSite = active.site
 	var c := s.cab
 	var cab: Cabinet3D = signals.cabs.get(s.id)
@@ -629,7 +975,27 @@ func checks() -> Array:
 		list.append(["All parts in, switches normal, no wires lifted", c.lifted.is_empty() and _parts_in(c) and c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and s.cab.healthy() and not s.lamps.any(func(l: Dictionary) -> bool: return l.bad == "out")])
 		list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open and not c.bbs_open)])
 		return list
-	list.append(["Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
+	var planned: bool = active.kind in ORDERS
+	var said := ""
+	if active.kind == "borders":
+		said = "Borders on, %d of %d" % [bordered(active), active.info.plates.size()]
+	elif active.kind == "housings":
+		said = "Set ordered" if active.info.first else "New heads up, %d of %d" % [renewed(active), active.info.heads.size()]
+		if active.info.first:
+			var all := Renewal.groups(s).size()
+			list.append(["Approaches written down, %d of %d" % [listed().size(), all], listed().size() >= all])
+	elif active.kind == "masts":
+		var all := MastWork.masts(s).size()
+		if active.info.survey:
+			said = "New arms ordered"
+			for q: Array in [["surveyed", "Mast arms checked"], ["marked", "New foundations marked"]]:
+				var n := corners(q[0]).size()
+				list.append(["%s, %d of %d" % [q[1], n, all], n >= all])
+		elif active.info.has("corner"):
+			said = "New mast arm up, wired and aimed"
+		else:
+			said = "Foundations poured, %d of %d" % [poured(s), all]
+	list.append([said if said != "" else "Bulbs changed for LEDs, %d of %d" % [changed_over(active), active.info.lamps.size()] if planned else "Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	if active.kind.begins_with("evp") or active.kind.begins_with("rail"):
 		list.append(["Preemption tested or seen working", active.info.has("tested")])
@@ -638,6 +1004,19 @@ func checks() -> Array:
 	# Only once the fault itself is mended, or the list would name a timing fault before it's found.
 	for left: String in left_wrong(s) if mended(active) else []:
 		list.append([left, false])
+	if Hybrid.is_one(s.d):
+		list.append(["Button pressed and a whole round seen", active.info.has("proved")])
+	if active.kind in HeadSwap.KINDS:
+		# What is still wrong with the new one is there for all to see.
+		for left: String in HeadSwap.wrong(s, active.info.hurt.head):
+			list.append([left, false])
+	if active.info.has("lamps"):
+		var lit: int = active.info.seen.size()
+		list.append(["New lights seen lit, %d of %d" % [lit, active.info.lamps.size()], lit >= active.info.lamps.size(), true])
+		list.append(["Monitor read after the last one went in", _read_after(), true])
+	if active.info.has("plates"):
+		var seen_: int = active.info.plates.filter(func(h: int) -> bool: return Strips.at(s, h) == Strips.SEEN).size()
+		list.append(["Borders seen to shine back, %d of %d" % [seen_, active.info.plates.size()], seen_ >= active.info.plates.size(), true])
 	list.append(["Signal runs normally for 45 seconds", _ok_t >= 45.0])
 	list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open and not c.bbs_open)])
 	return list
@@ -693,7 +1072,7 @@ static func _parts_in(c: Cabinet) -> bool:
 	for i in range(1, 9):
 		if not c.cards[i].in:
 			return false
-	return c.bbs.in and not c.bypass and c.evp.in and c.link.in and c.flasher.in and c.supply.in and c.unit.in and c.contactor.in and c.mmu.in and c.mmu.card
+	return c.bbs.in and not c.bypass and c.evp.in and c.link.in and c.flasher.in and c.supply.in and c.unit.in and c.contactor.in and c.surge.in and c.mmu.in and c.mmu.card
 
 
 func ready_to_close() -> bool:
@@ -731,10 +1110,29 @@ func _process(delta: float) -> void:
 	if active.is_empty():
 		return
 	minutes += delta / 60.0
+	var survey: int = active.site.id if active.kind == "masts" and active.info.survey else -1
+	if survey != MastWork.surveying:
+		MastWork.surveying = survey
+		# Somebody may be at that signal already: it is drawn again, with its places to measure at.
+		if survey >= 0:
+			GameState.remake.emit(active.site)
+	Renewal.writing = active.site.id if active.kind == "housings" and active.info.first else -1
+	if not active.site is SignalSite:
+		_ok_t = Roadside.of(active.site).watch(active, _ok_t, delta)
+		return
 	var s: SignalSite = active.site
 	if active.kind == "inspect":
 		_look()
+	elif active.kind in ORDERS and not active.info.has("lamps"):
+		pass
+	elif active.kind in ORDERS or active.kind in HeadSwap.KINDS:
+		# Seen on a head with its wires crossed, a light has shown nothing yet.
+		for i: int in active.info.lamps:
+			if s.leds.has(i) and s.lamps[i].bad == "" and s.awake and s.lit(i) and (active.kind in ORDERS and (active.kind not in ["housings", "masts"] or s.fresh.has(s.lamps[i].head)) or mended(active)):
+				active.info.seen[i] = true
 	elif mended(active):
+		if Hybrid.is_one(s.d):
+			HybridJobs.watch(active)
 		# Long enough in flash to see both halves of it.
 		if active.kind in IN_FLASH and not active.info.has("flashed"):
 			if s.cab.mode != Cabinet.FLASH or float(active.info.get("flash_from", 0.0)) > s.cab.t:
@@ -751,6 +1149,12 @@ func _process(delta: float) -> void:
 	_ok_t = _ok_t + delta if s.awake and s.cab.healthy() and s.ctl.state == Controller.RUN and not s.ctl.stop_time else 0.0
 
 
+## Something was done at a place that is no signal: it counts for the call that is about it.
+func at_place(b: Variant, what: String, info: Variant) -> void:
+	if not active.is_empty() and not active.site is SignalSite and b in Roadside.of(active.site).group(active.site):
+		active.deeds.append([what, info])
+
+
 func _deed(what: String, site: SignalSite, info: Variant) -> void:
 	if active.is_empty() or (site != null and site != active.site):
 		return
@@ -763,10 +1167,14 @@ func _deed(what: String, site: SignalSite, info: Variant) -> void:
 func choices() -> Array:
 	if active.kind == "inspect":
 		return FOUND.keys()
+	if active.kind in ORDERS:
+		return [active.kind]
 	var right: String = active.kind
+	if not active.site is SignalSite:
+		return Roadside.of(active.site).choices(active, _rng)
 	var out := [right]
 	# Only what this signal has can have failed. Those that look the same come first, then anything else.
-	var rest := causes().keys().filter(func(k: String) -> bool: return k != right and suits(k, active.site))
+	var rest := causes().keys().filter(func(k: String) -> bool: return k != right and k not in ORDERS and not (k in SAME and right in SAME) and suits(k, active.site))
 	var near := rest.filter(func(k: String) -> bool: return ALIKE.any(func(l: Array) -> bool: return right in l and k in l))
 	for from: Array in [near, rest]:
 		while out.size() < 4 and not from.is_empty():
@@ -783,7 +1191,7 @@ static func within(text: String) -> String:
 
 
 static func cause(k: String) -> String:
-	return SignalGear.say(FOUND[k] if FOUND.has(k) else causes()[k])
+	return SignalGear.say(FOUND[k] if FOUND.has(k) else Roadside.all("CAUSES").merged(causes())[k])
 
 
 ## An inspection: what was looked at, and whether the small fault was found and put right.
@@ -828,7 +1236,7 @@ func _settle(s: SignalSite) -> void:
 	for i in range(1, 9):
 		s.cab.cards[i].bad.clear()
 	for q in s.lamps:
-		if q.bad == "dim":
+		if q.bad in ["dim", "few"]:
 			q.bad = ""
 	s.ctl.clock_error = 0.0
 
@@ -853,6 +1261,9 @@ func close(cause: String) -> Dictionary:
 	if _did("track") > 0:
 		safety -= 10
 		notes.append([-10, "On the track with a train coming"])
+	if _did("few_faces") > 0:
+		safety -= 12
+		notes.append([-12, "Took a signal down before the new one was showing"])
 	if _did("bump") > 0:
 		safety -= 5
 		notes.append([-5, "Hit something with the truck"])
@@ -882,12 +1293,40 @@ func close(cause: String) -> Dictionary:
 	if waste > 0:
 		right -= mini(12, waste * 3)
 		notes.append([-mini(12, waste * 3), "%d good part%s replaced for no reason" % [waste, "" if waste == 1 else "s"]])
+	if active.info.has("lamps") or active.info.has("plates"):
+		for c: Array in checks():
+			if c.size() > 2 and not c[1]:
+				right -= 4
+				notes.append([-4, "Not done: %s" % within(str(c[0]))])
+	if active.site is SignalSite:
+		Strips.settle(active.site)
+	if active.kind in ORDERS:
+		_hand_in()
+	if _did("miscount") > 0:
+		right -= 4
+		notes.append([-4, "Ordered arms of the wrong length at first" if active.kind == "masts" else "Ordered the wrong number of heads at first"])
+	if active.kind == "housings":
+		active.site.beside.clear()
+		# The next part comes tomorrow.
+		if weigh.is_valid() and not practice:
+			active.site.renew.wait = true
+	if active.kind == "masts":
+		active.site.crane = []
+		if _did("shallow") > 0:
+			right -= 8
+			notes.append([-8, "Wanted concrete in a hole that wasn't deep enough"])
+		# The utilities take two days to mark their lines, concrete three to harden, and the next corner is for tomorrow.
+		var days: int = 2 if active.info.survey else 1 if active.info.has("corner") else MastWork.CURE
+		MastWork.finish(active.site, active.info.get("corner", -1), days if weigh.is_valid() and not practice else 0)
+		GameState.remake.emit(active.site)
 	var known := 0
-	if cause == active.kind:
+	if active.kind in ORDERS:
 		known = 20
-		notes.append([20, "Found the real cause: %s" % within(cause(active.kind))])
+		notes.append([20, "Work order done: %s" % within(cause(active.kind))])
 	else:
-		notes.append([0, "The real cause was: %s" % within(cause(active.kind))])
+		var real: String = active.kind if active.site is SignalSite else Roadside.of(active.site).truth(active)
+		known = 20 if cause == real else 0
+		notes.append([known, ("Found the real cause: %s" if known > 0 else "The real cause was: %s") % within(cause(real))])
 	var late := maxf(0.0, minutes / active.limit - 1.0)
 	var time := maxi(0, 15 - int(late * 20.0))
 	if time < 15:
@@ -921,7 +1360,11 @@ func _date() -> String:
 
 
 ## Puts everything at a signal back as it should be, when a job is given up.
-func heal(s: SignalSite) -> void:
+func heal(at: Variant) -> void:
+	if not at is SignalSite:
+		Roadside.of(at).heal(at)
+		return
+	var s: SignalSite = at
 	Party.touch(s)
 	var c := s.cab
 	c.sw = {"controller": true, "stop_time": "AUTO", "flash": false, "police_flash": false, "police_signals": true, "police_manual": false}
@@ -941,6 +1384,11 @@ func heal(s: SignalSite) -> void:
 		l.bad = ""
 	s.fallen.clear()
 	s.turned.clear()
+	s.beside.clear()
+	s.crane = []
+	MastWork.settle(s)
+	Strips.settle(s)
+	HeadSwap.settle(s)
 	s.stuck_button.clear()
 	s.unhooked.clear()
 	s.pressed.clear()
@@ -964,6 +1412,8 @@ func heal(s: SignalSite) -> void:
 func give_up() -> void:
 	if active.is_empty():
 		return
+	if active.kind in ORDERS:
+		_hand_in()
 	heal(active.site)
 	if not practice and active.kind != "inspect":
 		money -= 150.0

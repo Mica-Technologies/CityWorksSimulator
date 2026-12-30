@@ -83,9 +83,8 @@ func _shot(name_: String) -> void:
 	t.get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_heads_%s.jpg" % name_, 0.92)
 
 
-static func _middle(s: SignalSite, pj: int) -> Vector3:
-	var pole: Array = s.d.poles[int(s.d.peds[pj].pole)].p
-	return Vector3(pole[0], pole[1] + 2.72, pole[2]) + _way(s, pj) * 0.3
+func _middle(s: SignalSite, pj: int) -> Vector3:
+	return (game.signals.views[s.id] as SiteView).ped_at[pj]
 
 
 static func _way(s: SignalSite, pj: int) -> Vector3:
@@ -102,6 +101,10 @@ func _close(s: SignalSite, style: String) -> void:
 	eye.fov = 30.0
 	eye.look_at_from_position(mid + f * 1.8 - Vector3(0, 0.12, 0), mid)
 	await t.frames(20)
+	# Whoever stands before it on the walk can point at it, wherever on its pole it hangs, and take its module out.
+	var from := mid + f * 1.4 - Vector3(0, 1.05, 0)
+	var hit := v.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, mid, Usable.LAYER | 2))
+	t.ok(hit.get("collider") == v.uses["mod:%d" % hand] and from.distance_to(hit.position) < v.uses["mod:%d" % hand].reach, "%s: it can be worked on from the walk" % style)
 	t.ok(_shown(v, hand) == v._digits[hand], "%s: what is drawn is what is meant from the start" % style)
 	_front(s, pj, style)
 	eye.look_at_from_position(mid + (f * cos(PI / 6.0) + f.cross(Vector3.UP) * 0.5) * 1.8 - Vector3(0, 0.12, 0), mid)
@@ -252,6 +255,8 @@ func _find(kind: String, colour: String) -> Array:
 func _rules() -> void:
 	var n := 0
 	var speak := 0
+	var early := 0            # beside a walk that comes on before the green
+	var early_speak := 0
 	var wrong := []
 	for s in game.signals.sites:
 		for pj in s.d.peds.size():
@@ -266,13 +271,20 @@ func _rules() -> void:
 				wrong.append("%s %d points the wrong way" % [s.d.name, pj])
 			if b != PushButtons.at(s.id, s.d, pj):
 				wrong.append("%s %d changes" % [s.d.name, pj])
+			var lead: bool = s.d.phases[str(int(s.d.peds[pj].phase))].has("lead")
+			early += int(lead)
 			if b.kind in PushButtons.SPEAKS:
 				speak += 1
+				early_speak += int(lead)
 				if PushButtons.crowded(s.d, pj):
 					wrong.append("%s %d speaks beside another" % [s.d.name, pj])
 	t.ok(wrong.is_empty(), "every button is right: %d are not, %s" % [wrong.size(), wrong.slice(0, 4)])
-	print("push buttons: %d, of which %d speak" % [n, speak])
-	t.ok(n > 0 and speak > n / 20 and speak < n * 2 / 5, "the ones that speak are the fewer: %d of %d" % [speak, n])
+	print("push buttons: %d, of which %d speak; %d at an early walk, of which %d speak" % [n, speak, early, early_speak])
+	t.ok(early_speak == early, "at an early walk every button speaks, or who listens for the traffic never hears of it: %d of %d" % [early_speak, early])
+	if game.signals.sites.any(func(s: SignalSite) -> bool: return s.d.style == "west"):
+		return      # out there all of them speak
+	t.ok(n > 0 and speak - early_speak > (n - early) / 20 and speak - early_speak < (n - early) * 2 / 5, "the ones that speak are the fewer elsewhere: %d of %d" % [speak - early_speak, n - early])
+	t.ok(speak < n / 2, "and in the whole city: %d of %d" % [speak, n])
 
 
 func _button(s: SignalSite, pj: int, name_: String) -> void:
@@ -285,7 +297,8 @@ func _button(s: SignalSite, pj: int, name_: String) -> void:
 	await t.frames(20)
 	_pic("buttons_" + name_)
 	t.ok(absf(at.y - (s.d.poles[int(s.d.peds[pj].pole)].p[1] + PushButtons.UP)) < 0.01, "%s: 42 in up" % name_)
-	t.ok((PushButtons.sign_of(s.button(pj)) == "wave") == s.button(pj).touchless, "%s: its sign says how to use it" % name_)
+	var face := ButtonArt.face_of(PushButtons.sign_of(s.button(pj)), PushButtons.rightward(s.d, pj))
+	t.ok(face.at.size() == 4, "%s: its sign is in the picture" % name_)
 	var u: Usable = v.uses["button:%d" % pj]
 	t.ok(u.act.is_valid() and u.global_position.distance_to(at) < 0.06, "%s: there to be pressed" % name_)
 	# Pressed: the lamp is on until the walk, and the walk comes.

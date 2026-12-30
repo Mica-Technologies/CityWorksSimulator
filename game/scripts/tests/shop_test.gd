@@ -22,6 +22,8 @@ func _ready() -> void:
 		Signals._tie(net, i)
 	for d: Dictionary in net.signals:
 		signals.sites.append(SignalSite.new(d, 36000.0))
+		if not Hybrid.is_one(d):
+			signals.corners.append(signals.sites[-1])
 	_bench()
 	_lights()
 	_shelf()
@@ -109,6 +111,153 @@ func _game() -> Game:
 	return g
 
 
+## An order that was begun is still about the same head after a save, also with its last bulb changed.
+func _order_kept(c: Career) -> void:
+	var k := Keeper.new()
+	k.game = c.game
+	var s: SignalSite = null
+	for q: SignalSite in c.game.signals.sites:
+		if Jobs.suits("relamp", q):
+			s = q
+			break
+	var j := c.game.jobs.make("relamp", s)
+	var list := Jobs.to_change("relamp", s, j.head)
+	for n: int in [1, list.size()]:
+		for i: int in n:
+			s.leds[list[i]] = true
+		var back := k.unpack_job(c.game.jobs, JSON.parse_string(JSON.stringify(Keeper.pack_job(j, true))), true)
+		ok(back.get("head") == j.head and back.pay == j.pay and Jobs.to_change("relamp", s, back.head).size() == list.size() - n, "%d of %d are changed, and the order goes on with the rest" % [n, list.size()])
+	s.leds.clear()
+	k.free()
+
+
+## A head that was changed is new the next time as well, and a call about a broken one waits with the same damage.
+func _heads_kept(c: Career) -> void:
+	var k := Keeper.new()
+	k.game = c.game
+	for kind: String in HeadSwap.KINDS:
+		var s: SignalSite = null
+		for q: SignalSite in c.district:
+			if Jobs.suits(kind, q):
+				s = q
+				break
+		ok(s != null, "the shop has a signal for %s" % kind)
+		if s == null:
+			continue
+		var j := c.game.jobs.make(kind, s)
+		var back := k.unpack_job(c.game.jobs, JSON.parse_string(JSON.stringify(Keeper.pack_job(j, true))), true)
+		ok(back.get("info", {}).get("hurt") == j.info.hurt, "%s: the same head is broken the same way: %s, and was %s" % [kind, back.get("info"), j.info.hurt])
+		HeadSwap.put_up(s, [j.info.hurt.head])
+		var was: Dictionary = s.fresh.duplicate(true)
+		var kept: Dictionary = JSON.parse_string(JSON.stringify(c.pack()))
+		s.fresh.clear()
+		c.unpack(kept)
+		ok(was.size() == 1 and s.fresh == was, "%s: the new head comes back from the file: %s" % [kind, s.fresh])
+		kept.erase("heads")
+		c.unpack(kept)
+		ok(s.fresh.is_empty(), "%s: a file without them opens too" % kind)
+	k.free()
+	# So does a border, and the new head that hangs in one.
+	var t: SignalSite = c.district.filter(func(q: SignalSite) -> bool: return Jobs.suits("borders", q)).front()
+	ok(t != null, "the shop has a signal with plain backplates")
+	if t:
+		var h: int = Strips.bare(t)[0]
+		t.strips[h] = Strips.SEEN
+		HeadSwap.put_up(t, [h])
+		var file: Dictionary = JSON.parse_string(JSON.stringify(c.pack()))
+		t.strips.clear()
+		t.fresh.clear()
+		c.unpack(file)
+		ok(t.strips == {h: Strips.SEEN} and t.fresh[h].plate == "border", "a border comes back from the file: %s %s" % [t.strips, t.fresh])
+		file.erase("strips")
+		file.erase("heads")
+		c.unpack(file)
+		ok(t.strips.is_empty() and t.fresh.is_empty(), "and a file without one opens too")
+
+
+## A new set of heads goes on after a save, and its next part is there the day after, at the shop.
+func _set_kept(c: Career) -> void:
+	var s: SignalSite = c.game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("housings", q)).front()
+	Renewal.order(s, "black", "border")
+	var g: Array = Renewal.next(s)[1]
+	HeadSwap.put_up(s, g)
+	s.renew.wait = true
+	ok(not Jobs.suits("housings", s), "nothing more today")
+	var file: Dictionary = JSON.parse_string(JSON.stringify(c.pack()))
+	s.renew = {}
+	s.fresh.clear()
+	c.unpack(file)
+	ok(s.renew == {"body": "black", "plate": "border", "wait": true} and s.fresh.size() == g.size() and HeadSwap.wrong(s, g[0]).is_empty(), "a set that is half up comes back from the file: %s" % s.renew)
+	c.morning()
+	ok(Jobs.suits("housings", s) and c.game.jobs.open.any(func(j: Dictionary) -> bool: return j.kind == "housings" and j.site == s), "and goes on the next morning")
+	# As a career has it, see Game.
+	var weigh: Callable = c.game.jobs.weigh
+	c.game.jobs.weigh = c.wear
+	c.game.jobs.take(c.game.jobs.make("housings", s))
+	var info: Dictionary = c.game.jobs.active.info
+	var type: String = info.brought.keys()[0]
+	var had: int = Kit.stock[type]
+	ok(info.crate, "the heads are still at the yard")
+	c.game.jobs.load_crate()
+	c.game.jobs.load_crate()
+	ok(not info.crate and Kit.stock[type] == had + info.brought[type], "and are loaded once")
+	c.game.jobs.give_up()
+	ok(Kit.stock[type] == had and s.beside.is_empty(), "given up, they go back")
+	c.game.jobs.weigh = weigh
+	file.erase("renew")
+	file.erase("heads")
+	c.unpack(file)
+	ok(s.renew.is_empty() and s.fresh.is_empty(), "a file without a set opens too")
+
+
+## New mast arms stand after a save, and the concrete takes its days.
+func _masts_kept(c: Career) -> void:
+	var s: SignalSite = c.game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("masts", q)).front()
+	s.masts = MastWork.blank("black")
+	s.masts.stage = MastWork.POURED
+	MastWork.finish(s, MastWork.next(s), 3)
+	var file: Dictionary = JSON.parse_string(JSON.stringify(c.pack()))
+	var had := s.masts.duplicate(true)
+	var pi: int = had.up[0]
+	file.masts["999999"] = {"stage": 2}
+	c._remast({})
+	ok(s.masts.is_empty() and float(s.d.poles[pi].back) == 0.0, "another career has the old arms")
+	c.unpack(file)
+	ok(s.masts == had and float(s.d.poles[pi].back) == MastWork.BACK, "a corner that is done comes back from the file: %s" % s.masts)
+	var days := 0
+	while not Jobs.suits("masts", s) and days < 5:
+		c.morning()
+		days += 1
+	ok(days >= 1 and days <= 3 and c.game.jobs.open.any(func(j: Dictionary) -> bool: return j.kind == "masts" and j.site == s), "and the next one is on the list after %d mornings" % days)
+	c._remast({})
+
+
+## A module that has begun to lose its LEDs shows it, more of it every day and after a save as well, until it is changed.
+func _fading(c: Career) -> void:
+	var s: SignalSite = null
+	for q: SignalSite in c.district:
+		if Jobs.suits("led_part", q):
+			s = q
+			break
+	ok(s != null, "the shop has a signal whose LEDs can go")
+	if s == null:
+		return
+	var i := LampKind.first_to_go(s)
+	c.care[s.id] = {"wear": 1.0, "flaw": "few", "fails": c.day() + 6, "lamp": i}
+	c._fade(s)
+	var was: int = LampKind.gone(s, i)[1]
+	ok(s.losing.has(i) and s.dead_lamps().is_empty(), "it shows, and is nobody's call yet")
+	c.care[s.id].fails = c.day() + 1
+	c.unpack(JSON.parse_string(JSON.stringify(c.pack())))
+	ok(LampKind.gone(s, i)[1] > was and LampKind.gone(s, i)[1] < 8, "it grows: %d, and was %d" % [LampKind.gone(s, i)[1], was])
+	var j := c.inspection(s)
+	ok(j.info.flaw == "few", "an inspection can find it")
+	s.leds[i] = true
+	j = c.inspection(s)
+	ok(j.info.flaw == "" and s.losing.is_empty() and int(LampKind.code(s, i)) == LampKind.NEW, "and one that was changed on the way is well again")
+	s.leds.erase(i)
+
+
 ## A bulb changed for an LED is an LED the next time the career is opened.
 func _lights() -> void:
 	var g := _game()
@@ -123,6 +272,11 @@ func _lights() -> void:
 	c.unpack(kept)
 	ok(s.leds.size() == 2 and s.leds.has(2) and s.leds.has(4), "changed lights come back from the file: %s" % s.leds)
 	ok(signals.sites[5].leds.is_empty(), "and those of another career do not stay")
+	_fading(c)
+	_order_kept(c)
+	_heads_kept(c)
+	_set_kept(c)
+	_masts_kept(c)
 	c.unpack({"now": 430.0})
 	ok(s.leds.is_empty() and c.now == 430.0, "an older file without them opens too")
 	c.begin(true)

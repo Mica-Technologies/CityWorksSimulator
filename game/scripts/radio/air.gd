@@ -212,13 +212,16 @@ func _crashes(dt: float) -> void:
 			continue
 		var key: int = e.nr
 		if not _crash.has(key):
-			_crash[key] = {"id": 0, "wait": _rng.randf_range(NOTICED[0], NOTICED[1]), "e": e, "came": false, "flash": false, "fire": 0}
+			_crash[key] = {"id": 0, "wait": 0.1 if e.has("now") else _rng.randf_range(NOTICED[0], NOTICED[1]), "e": e, "came": false, "flash": false, "fire": 0}
 		var c: Dictionary = _crash[key]
 		if c.wait > 0.0:
 			c.wait -= dt
 			if c.wait > 0.0 or manned:
 				continue
 			var middle: bool = e.wrecks.any(func(w: Node3D) -> bool: return is_instance_valid(w) and w.global_position.distance_to(e.site.at) < 14.0)
+			if e.has("now"):
+				_player_crash(c, middle)
+				continue
 			c.id = desk.crash(e.site.d.name, e.how, {"cars": e.wrecks.size(), "middle": middle, "wires": e.pole >= 0})
 			if e.how == "train":
 				c.fire = desk.engine_run(e.site.d.name, "train")
@@ -226,7 +229,7 @@ func _crashes(dt: float) -> void:
 				c.fire = desk.engine_run(e.site.d.name, "wires")
 		if e.came > 0.0 and not c.came:
 			c.came = true
-			desk.on_scene(c.id, "pole" if e.pole >= 0 else ("train" if e.how == "train" else ("many" if e.wrecks.size() > 2 else "two")))
+			desk.on_scene(c.id, "one" if e.how == "one" else "pole" if e.pole >= 0 else ("train" if e.how == "train" else ("many" if e.wrecks.size() > 2 else "two")))
 			if e.flashed:
 				desk.update(c.id, "put_flash")
 			elif not e.closed.is_empty():
@@ -236,6 +239,17 @@ func _crashes(dt: float) -> void:
 			for id: int in [_crash[key].id, _crash[key].fire]:
 				desk.clear(id, not _crash[key].came)
 			_crash.erase(key)
+
+
+## A player has crashed, and three units go at once.
+func _player_crash(c: Dictionary, middle: bool) -> void:
+	var e: Dictionary = c.e
+	var where: String = e.site.d.name
+	c.id = desk.crash(where, e.how, {"cars": e.wrecks.size() + 1, "middle": middle and e.how != "one", "wires": false})
+	if e.units > 1:
+		c.fire = desk.engine_run(where, "assist")
+		if e.how != "one":
+			desk.medic(where)
 
 
 func _storms() -> void:

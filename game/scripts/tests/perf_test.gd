@@ -6,7 +6,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "small_sweeper", "flood", "drains", "room_fire", "crush", "work_zone", "metro_desk", "parking"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "small_sweeper", "flood", "drains", "room_fire", "crush", "work_zone", "metro_desk", "parking", "school_zone", "school_zone_dark"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -71,7 +71,11 @@ func call_() -> void:
 		out.back = await _back()
 	if a.get("only") == "trades":
 		await _trades()
-	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back", "trades"] else []:
+	if a.get("only") == "swing":
+		out.swing = await _swing()
+	if a.get("only") == "flashers":
+		out.flashers = await _flashers()
+	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back", "trades", "swing", "flashers"] else []:
 		t.ok(views.has(s) or has_method("_" + s), "there is a scene called " + s)
 		if not views.has(s) and not has_method("_" + s):
 			continue
@@ -591,6 +595,44 @@ func _work_zone() -> bool:
 	return true
 
 
+## On the sidewalk beside the beacon of a school zone while children come, at dusk so that its lamps glow.
+func _school_zone() -> bool:
+	if game.trade != "signal":
+		await _trade("signal")
+	var z: SchoolZones = game.main.school_zones
+	if z.ways.is_empty():
+		return false
+	var w := z.ways[0]
+	_set_time((SchoolDays.bells(w.zone.id).start - 25) / 60.0)
+	var b := w.post.global_transform
+	var at := b * Vector3(1.5, 0, 22.0)
+	await game._travel("the school", at, false, func() -> Array: return [at, -b.basis.z])
+	_stand(at, b.basis.get_euler().y, 0.04)
+	return true
+
+
+## The same without any of it, as a map without zones would be: what they cost is the difference.
+func _school_zone_dark() -> bool:
+	if not await _school_zone():
+		return false
+	var z: SchoolZones = game.main.school_zones
+	var tr: Traffic = game.main.traffic
+	var hold := [tr.schools, tr.zoned]
+	z.set_process(false)
+	z.on = 0
+	for w in z.ways:
+		w.on = false
+		w.post.wanted = false
+		w.post.show_(0.0)
+	tr.schools = null
+	game.peds.schools = null
+	_after = func() -> void:
+		z.set_process(true)
+		tr.schools = hold[0]
+		game.peds.schools = z
+	return true
+
+
 ## On the sidewalk of a block that is being ticketed, cars along both curbs.
 func _parking() -> bool:
 	await _trade("parking")
@@ -819,6 +861,113 @@ func _visit() -> Array:
 
 ## What the pictures the renderer keeps for itself take, by turning one thing off at a time. Those are most of what a
 ## high preset holds: the frame in several layers, the shadows, the light that is thrown back.
+## What the flashers over STOP signs cost, before the one that has the most to draw: they are taken away and brought back in turn.
+func _flashers() -> Dictionary:
+	var all: Beacons = game.main.beacons
+	_set_time(14.0, SkyDome.CLOUDY)
+	var most: Beacon = all.list[0]
+	for b in all.list:
+		if b.d.hangers.size() * 100 + b.lamps.size() > most.d.hangers.size() * 100 + most.lamps.size():
+			most = b
+	var ap: Dictionary = most.d.approaches[0]
+	var h := Vector3(ap.heading[0], 0, ap.heading[1])
+	_stand(Vector3(ap.stop[0], ap.stop[1], ap.stop[2]) - h * 4.0, atan2(-h.x, -h.z), 0.25)
+	await _loaded()
+	await _wait(WARM)
+	for n: Node in [game, game.main.traffic, game.peds, game.signals, game.main.premises]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	var sums := {true: [], false: []}
+	var r := {"at": most.d.name, "drawn": all.views.size()}
+	for i in 16:
+		var there := i % 2 == 0
+		all.visible = there
+		all.process_mode = Node.PROCESS_MODE_INHERIT if there else Node.PROCESS_MODE_DISABLED
+		await _wait(0.6)
+		var one := [0.0, 0.0, 0.0, 0.0, 0.0]
+		for k in 150:
+			await t.get_tree().process_frame
+			var now := [RenderingServer.viewport_get_measured_render_time_gpu(_vp), RenderingServer.viewport_get_measured_render_time_cpu(_vp), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)]
+			for q in 5:
+				one[q] += now[q] / 150.0
+		if i > 1:
+			sums[there].append(one)
+	for there: bool in sums:
+		for k in 5:
+			var list: Array = sums[there].map(func(q: Array) -> float: return q[k])
+			list.sort()
+			r["%s_%s" % [["gpu_ms", "cpu_ms", "script_ms", "draws", "tris"][k], "with" if there else "without"]] = list[list.size() / 2]
+	all.visible = true
+	all.process_mode = Node.PROCESS_MODE_INHERIT
+	print("FLASHERS ", r)
+	return r
+
+
+## What it costs that signals on wires swing. At the one with the most heads and in a street where all stands still, the
+## signals are put up in turn as they are and as if there were no wind.
+func _swing() -> Dictionary:
+	if game.trade != "signal":
+		await _trade("signal")
+	_set_time(14.0, SkyDome.CLOUDY)
+	var most: SignalSite = null
+	var count := func(s: SignalSite) -> int: return s.d.heads.filter(func(q: Dictionary) -> bool: return q.mount == "span").size()
+	for s in game.signals.sites:
+		if most == null or count.call(s) > count.call(most):
+			most = s
+	await game.arrive(most, false)
+	var ap: Dictionary = most.approaches[0]
+	var h := Vector3(ap.heading[0], 0, ap.heading[1])
+	_stand(Vector3(ap.stop[0], ap.stop[1], ap.stop[2]) - h * 10.0 + h.cross(Vector3.UP) * 8.0, atan2(-h.x, -h.z), 0.2)
+	await _loaded()
+	await _wait(WARM)
+	for n: Node in [game, game.main.traffic, game.peds, game.signals, game.main.premises]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	var near := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.d.style == "span" and game.signals.views.has(s.id))
+	var sums := {true: [], false: []}
+	var r := {"signals": near.size(), "heads": count.call(most)}
+	for i in 16:
+		Wind.on = i % 2 == 0
+		for s: SignalSite in near:
+			game.signals.rebuild(s)
+		await _wait(0.6)
+		var one := [0.0, 0.0, 0.0, 0.0]
+		for k in 150:
+			await t.get_tree().process_frame
+			for q: Array in [[0, RenderingServer.viewport_get_measured_render_time_gpu(_vp)], [1, RenderingServer.viewport_get_measured_render_time_cpu(_vp)], [2, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)], [3, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)]]:
+				one[q[0]] += q[1] / 150.0
+		if i > 1:
+			sums[Wind.on].append(one)
+	for on: bool in sums:
+		for k in 4:
+			var list: Array = sums[on].map(func(q: Array) -> float: return q[k])
+			list.sort()
+			r["%s_%s" % [["gpu_ms", "cpu_ms", "draws", "tris"][k], "swings" if on else "still"]] = list[list.size() / 2]
+	# Putting one up, all of it at once.
+	for on: bool in [true, false]:
+		Wind.on = on
+		var from := Time.get_ticks_usec()
+		for i in 6:
+			SiteView.new(most).free()
+		r["build_ms_%s" % ("swings" if on else "still")] = (Time.get_ticks_usec() - from) / 6000.0
+	Wind.on = true
+	# And drawing it again because a head on a wire was aimed.
+	var hi: int = most.d.heads.find_custom(func(q: Dictionary) -> bool: return q.mount == "span")
+	var v := SiteView.new(most)
+	var us := 0
+	for i in 6:
+		most.turned[hi] = 0.3 if i % 2 == 0 else 0.0
+		var from := Time.get_ticks_usec()
+		var to := SiteView.new(most, false, v)
+		us += Time.get_ticks_usec() - from
+		v.free()
+		v = to
+	v.free()
+	most.turned.erase(hi)
+	r.aim_ms = us / 6000.0
+	print("SWING ", r)
+	return r
+
+
 func _pictures() -> Dictionary:
 	await _corner(20, 21.0)
 	await _loaded()

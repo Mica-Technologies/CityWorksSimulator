@@ -24,12 +24,13 @@ static func sane(kind: String, d: Variant) -> bool:
 		"who": return d is Dictionary and d.size() <= 64 and d.keys().all(func(id: Variant) -> bool: return id is int and d[id] is Dictionary and _keys(d[id], {"name": TYPE_STRING, "trade": TYPE_STRING}))
 		"pose": return _pose(d)
 		"doing": return _list(d, 2, 4) and d[0] is String and d[1] is String and d[0].length() < 300 and d[1].length() < 300
-		"clock": return _list(d, 4, 12) and Fit.num(d[0], 0.0, 86400.0) and Fit.num(d[1], -1.0, 1e8) and Fit.whole(d[2], 0, 3) and _outages(d[3]) and (d.size() < 5 or Winter.fits(d[4])) and (d.size() < 6 or d[5] is bool)
+		"clock": return _list(d, 4, 12) and Fit.num(d[0], 0.0, 86400.0) and Fit.num(d[1], -1.0, 1e8) and Fit.whole(d[2], 0, 3) and _outages(d[3]) and (d.size() < 5 or Winter.fits(d[4])) and (d.size() < 6 or d[5] is bool) and (d.size() < 8 or Fit.num(d[6], 0.0, 1.0) and d[7] is bool)
 		"cars": return d is PackedByteArray and d.size() >= 6 and d.size() <= PACKET and d[3] > 0 and d[2] < d[3]
 		"folk": return _list(d, 0, WALKERS) and d.all(_walker)
 		"riders": return _riders(d)
 		"wrecks": return _list(d, 0, WRECKS) and d.all(_wreck)
 		"train": return _list(d, 5, 8) and num(d[0]) and d[1] in ["freight", "passenger"] and num(d[2]) and absf(d[2]) < 3600.0 and num(d[3]) and absi(int(d[3])) == 1 and Fit.num(d[4], 1, 1e7)
+		"cross": return _list(d, 3, 3) and d[0] is int and Fit.num(d[1], 0.0, 120.0) and Fit.whole(d[2], -1, 3)
 		"site": return _list(d, 3, 4) and d[0] is int and packed(d[1]) and (d[2] == null or _list(d[2], 2, 4) and d[2][0] is bool and d[2][1] is bool)
 		"place": return _list(d, 2, 3) and d[0] is String and packed(d[1])
 		"books": return _books(d)
@@ -44,6 +45,7 @@ static func sane(kind: String, d: Variant) -> bool:
 		"engine": return _list(d, 2, 4) and d[0] is String and (d[0] in ["to", "leave"] and spot(d[1]) or d[0] == "pass" and d.size() > 2 and d[1] is int and num(d[2]))
 		"tow": return _list(d, 2, 3) and d[0] is String and Fit.whole(d[1], 0, 1 << 30) and (d[0] == "off" or d.size() == 3 and (d[0] == "say" and d[2] is String and d[2] in ["coming", "hooked", "done", "no", "wait"] or d[0] in ["call", "truck"] and Fit.car(d[2])))
 		"ems": return _list(d, 2, 3) and d[0] is String and Fit.whole(d[1], 0, 1 << 30) and (d[0] == "off" or d.size() == 3 and (d[0] == "say" and d[2] is String and d[2] in MedicCalls.STATES or d[0] == "call" and Fit.aid(d[2])))
+		"crash": return _list(d, 1, 6) and (d[0] is String and d[0] == "done" or d.size() == 6 and d[0] is String and d[0] == "call" and spot(d[1]) and d[2] is Vector3 and d[2].is_finite() and d[2].length() < 1.5 and d[3] is int and Fit.num(d[4], 0.0, 60.0) and d[5] is bool)
 		"desk": return _list(d, 1, 12) and d[0] is String and _desk(d)
 	return true
 

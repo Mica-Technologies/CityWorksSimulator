@@ -35,7 +35,7 @@ func _shop(s: Stage) -> void:
 	for y: float in [1.72, 2.30, 2.98, 3.56]:
 		s.put(0, 0)
 		s.k.box("galv", Vector3(21.35, y - 0.02, 18.17), Vector3(25.65, y + 0.02, 18.21), 0.002)
-	var types := ["head:ball3:black:none:tunnel", "head:ball3:yellow:none:tunnel", "head:ball3:black:none:tunnel:lit", "", "head:arrow3:black:none:cut", "head:fyaL:black:none:tunnel", "head:ball3:black:none:cut", "head:arrow3:yellow:none:tunnel"]
+	var types := ["head:ball3:black:none:tunnel", "head:ball3:yellow:none:tunnel", "head:ball3:black:none:tunnel:lit", "", "head:arrow3:black:none:cut", "head:fyaL:black:none:tunnel", "head:ball3:black:none:cut::grooved", "head:arrow3:yellow:none:tunnel"]
 	var upper := ["head:ball3:black:border:tunnel", "head:arrow3:black:border:tunnel", "head:ball3:black:border:tunnel", "head:fyaL:black:border:tunnel", "head:ball3:yellow:none:tunnel", "head:ball3:black:border:cut"]
 	for i in 8:
 		if types[i] != "":
@@ -167,7 +167,7 @@ func _yard(s: Stage) -> void:
 	for q: Array in [[8.0, 18.0, 3.6, 0.0], [21.0, 18.0, 5.6, 0.0], [32.9, 25.0, 5.6, -90.0], [26.6, 36.0, 5.75, 180.0]]:
 		s.lamp(q[0], q[1], q[2], q[3])
 	s.fence([Vector2(4.0, 18.3), Vector2(0.5, 18.3), Vector2(0.5, 0.5), Vector2(41.3, 0.5), Vector2(41.3, 36.4)])
-	s.stand("container:yard_blue", 2.4, 9.6, 180.0, Vector3(2.44, 2.6, 6.06))
+	s.container(2.4, 9.6, 180.0, "oxide", 726351, 8)
 	# Cabinets as they come from the maker, on pallets.
 	var list := [["cabinet:1.12:1.42:0.66", 16.2], ["cabinet:1.12:1.72:0.66", 17.9], ["cabinet:0.76:1.22:0.44", 19.4], ["cabinet:1.12:1.42:0.66:hw:green", 20.8]]
 	for q: Array in list:

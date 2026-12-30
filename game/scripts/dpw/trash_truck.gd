@@ -221,7 +221,7 @@ func _sound(name_: String, stream: AudioStream, at: Vector3, unit := 5.0, far :=
 
 
 func _build_sounds() -> void:
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "truck")
 	_engine.unit_size = 6.0
 	_engine.max_distance = 80.0
 	_engine.position = Vector3(0, 1.0, -float(p.l) + 1.2)
@@ -269,7 +269,7 @@ func _build_lights() -> void:
 		l.rotation_degrees.x = -4.0
 		l.spot_range = 60.0
 		l.spot_angle = 32.0
-		l.light_energy = 12.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.95, 0.87)
 		l.visible = false
 		add_child(l)
@@ -933,8 +933,12 @@ func stays() -> String:
 	return "The tailgate is open. Close it first." if packer.gate > 0.05 else ""
 
 
+func lightness() -> float:
+	return 0.06
+
+
 func held_still() -> bool:
-	return dry or packer.air < 60.0
+	return super() or packer.air < 60.0
 
 
 func get_in(pl: Player) -> void:
@@ -942,6 +946,7 @@ func get_in(pl: Player) -> void:
 		_tell("The tipper is still up. " + ("Pull the red button out first, so it can come down." if packer.stop else ("Switch the pump on first, so it can come down." if not packer.pto else "Wait for it to come down.")))
 		return
 	GameState.truck = self
+	Motor.door(self)
 	driver = pl
 	pl.truck = self
 	pl.face(0.0, -0.08)
@@ -968,6 +973,7 @@ func get_out() -> void:
 	driver = null
 	speed = 0.0
 	pl.truck = null
+	Motor.door(self)
 	pl.collision_layer = 4
 	pl.collision_mask = 3
 	pl.global_position = at
@@ -985,6 +991,10 @@ func top_speed() -> float:
 	return most
 
 
+func flat_out() -> float:
+	return top_speed()
+
+
 func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	backing = gas < 0.0 and speed <= 0.05 and driver != null
 	if driver == null and absf(speed) < 0.01:
@@ -995,6 +1005,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	var most := top_speed()
 	if packer.air < 60.0:
 		brake = true
+	var first := speed
 	if brake:
 		if speed > 3.0 and not _warned.get("brake", false):
 			play("air", -6.0, 0.9)
@@ -1012,13 +1023,15 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 				speed = move_toward(speed, gas * top, delta * 2.3 / heavy * (1.0 - 0.80 * clampf(absf(speed) / maxf(top, 6.0), 0.0, 1.0)))
 		else:
 			speed = move_toward(speed, 0.0, delta * 0.9)
+	_ground_says(delta, first)
 	steer = move_toward(steer, turn * lerpf(0.66, 0.06, clampf(absf(speed) / 22.0, 0.0, 1.0)), delta * (0.85 if turn != 0.0 else 1.6))
-	_basis_y += speed / _wheelbase * tan(steer) * delta
+	var yaw := foot.turned(speed / _wheelbase * tan(steer), speed)
+	_basis_y += yaw * delta + skid.step(delta, gas, turn, yaw)
 	# It turns about its back axles, not its middle.
 	var rear := (float(p.axles[1]) + float(p.axles[-1])) / 2.0
-	var slip := speed / _wheelbase * tan(steer) * rear
+	var slip := yaw * rear
 	_settle(minf(1.0, delta * 9.0))
-	velocity = -global_basis.z * speed - global_basis.x * slip
+	velocity = -global_basis.z * speed - global_basis.x * (slip - skid.side)
 	velocity.y = 0.0
 	var was := global_position
 	if speed != 0.0:
@@ -1027,18 +1040,19 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	var went := Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001)
 	if went < velocity.length() * 0.6 and absf(speed) > 1.5:
 		if absf(speed) > 3.0:
-			GameState.toast.emit("You hit something.", "warn")
-			GameState.deed.emit("bump", null, speed)
+			lost = blow()
+			say_bump()
 			hit.emit(absf(speed))
 			play("clang", 0.0, 0.7)
 			_shake = 1.5
 			wear += absf(speed) * 0.01
 		speed *= 0.2
+		skid.stop()
 	packer.speed = absf(speed)
 	spin -= speed * delta / TrashModels.TYRE
+	var behind := _back_wheels(-speed * delta / TrashModels.TYRE)
 	for w in rig.wheels:
-		var e := 1.0
-		w.rotation = Vector3(spin * e, steer if w.get_meta("front") else 0.0, 0)
+		w.rotation = Vector3(spin, steer, 0) if w.get_meta("front") else Vector3(behind, 0, 0)
 	if packer.gate > 0.15 and absf(speed) > 1.2 and packer.kg < 50.0:
 		_once("gate_drive")
 	if packer.overweight() and absf(speed) > 5.0:
@@ -1074,7 +1088,8 @@ func _settle(k: float) -> void:
 	_y = lerpf(o.y, lerpf(front, back, -f0 / (f1 - f0)), k)
 	var ahead := yaw * Vector3(0, 0, f0 - f1) + Vector3(0, front - back, 0)
 	var side := yaw * Vector3(1.9, 0, 0) + Vector3(0, (a - b + c - d) / 2.0, 0)
-	_tilt = Basis.looking_at(ahead.normalized(), side.cross(ahead).normalized())
+	_tilt = foot.shake(Basis.looking_at(ahead.normalized(), side.cross(ahead).normalized()))
+	_y += foot.up * k
 	global_basis = global_basis.orthonormalized().slerp(_tilt, k) if k < 1.0 else _tilt
 	global_position.y = _y
 
@@ -1175,7 +1190,7 @@ func _process(delta: float) -> void:
 		_engine.play()
 	elif not running and _engine.playing:
 		_engine.stop()
-	_engine.pitch_scale = 0.62 + absf(speed) / 22.0 + (packer.rpm - Packer.IDLE) / 1500.0
+	Motor.run(_engine, absf(speed) / 28.0 + (packer.rpm - Packer.IDLE) / 1900.0)
 	_engine.volume_db = -7.0 + minf(5.0, absf(speed) * 0.3) + (packer.rpm - Packer.IDLE) / 180.0
 	var works := packer.pto and not packer.stop and (packer.cycle != "" or not packer.held.is_empty() or packer.tip > 0.0)
 	_run("pump", packer.pto, -20.0 if not works else -9.0, 0.7 + packer.rpm / 2000.0 - 0.12 * clampf(packer.res, 0.0, 1.0))

@@ -184,9 +184,11 @@ func _graphics() -> void:
 	_level("Bounced light", "A sunlit wall lights the ground in front of it with its own color.", "g_bounce", ["Off", "On", "Fine"])
 	_level("Reflections", "Reflections on wet roads and in glass.", "g_reflections", ["Off", "On", "Fine"])
 	_level("Haze", "Beams of light in fog and rain.", "g_haze", ["Off", "On"])
+	_level("Halos in fog", "Signals and street lamps glow through the fog at night.", "g_halos", ["Off", "On"])
 	_level("Glow", "A soft glow around the brightest lights.", "g_bloom", ["Off", "On"])
 	_level("Eyes adjust", "The view takes a moment to adjust to dark and bright, like your eyes do.", "g_eye", ["Off", "On"])
 	_head("The city")
+	_level("Ground depth", "Grass, gravel and sand near you have real bumps and hollows.", "g_ground", ["Off", "On", "Fine"])
 	_level("Surface detail", "Grain, cracks and wear on roads, walls and ground.", "g_detail", ["Low", "Medium", "High"])
 	_level("Grass", "How thick the grass is, and how far away it shows.", "g_grass", ["Off", "Some", "Thick", "Meadow"])
 	_level("Clouds", "How detailed the clouds are.", "g_clouds", ["Low", "Medium", "High", "Ultra"])
@@ -198,11 +200,14 @@ func _graphics() -> void:
 func _game() -> void:
 	_pick("Help", "Shows part names, the keys that work them, and hints. With it off, you work from the drawings, like on the real job.", "help", ["None", "Names and keys", "Names, hints and faults"])
 	_tick("Walk me through every call", "Tells you what to do next and why. {coach} turns it on or off during a call.", "walk")
+	_tick("Sliding", "The handbrake ({handbrake}) makes the back end step out. Steer the other way to catch it. With this off, it only slows you down.", "sliding")
+	_tick("Rough ground", "Off the pavement you go slower, take longer to stop and get shaken about. With this off, a lawn drives like a street.", "rough_ground")
 	_slide("Traffic", "How many cars are on the roads. Fewer cars are easier on the processor.", "traffic_density", 0.3, 1.6, 0.1, "%")
 	_pick("Crashes", "How often drivers make mistakes.", "crashes", ["None", "Rare", "Now and then", "Often"])
 	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. Running low slows you down but never stops you. Realistic wears you out twice as fast as Relaxed, and you notice it more.", "needs", ["Off", "Relaxed", "Realistic"])
 	_pick("Fuel", "Your truck uses fuel, and you fill it up at a station or in your own yard. If it runs out, you can have some brought to you. Realistic uses it twice as fast as Relaxed, and fuel costs the company more.", "fuel", ["Off", "Relaxed", "Realistic"])
 	_pick("Discord status", "If Discord is running, your friends there can see your trade and the job you're on, or just that you're playing. It never shows your name or anything you've typed.", "discord", ["Off", "Just the game", "What I'm doing"])
+	_live(Discord.how)
 
 
 func _controls() -> void:
@@ -286,6 +291,7 @@ func _comfort() -> void:
 	_pick("Menu colors", "Match your computer, or pick your own. The display you see while you work stays dark, so it reads well at night.", "colours", ["Match computer", "Dark", "Light"])
 	_slide("Text and menu size", "Makes all text and menus larger or smaller.", "ui_scale", 0.8, 1.6, 0.05, "%", false, true)
 	_tick("Less flashing", "No lightning, and strobes and beacons glow instead of flashing. Turn this on if you're sensitive to flashing lights.", "reduce_flashing")
+	_tick("Steadier view", "The view doesn't bob when you walk or shake when you hit something.", "steady_view")
 	_tick("Hold the phone and tablet", "The phone, truck tablet and desk computer appear as real objects in your hands and on the desk. Turn this off to have their pages fill the screen, with larger text.", "held_devices")
 	_slide("Message time", "How long messages stay on the screen, and radio captions after the voice.", "toast_time", 0.5, 4.0, 0.25, "x")
 	_tick("Hopper camera in the corner", "While you pack in a garbage truck's cab, shows the hopper on the right of the screen. The low graphics preset leaves it out.", "hopper_cam")
@@ -363,6 +369,17 @@ func _pick(name_: String, note: String, key: String, list: Array, first := 0, th
 		if then.is_valid():
 			then.call())
 	_row(name_, note, o)
+
+
+## A line under a setting that says how it stands with it right now.
+func _live(says: Callable) -> void:
+	var l := UI.label(says.call(), 15, UI.MUTED)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var t := Timer.new()
+	t.autostart = true
+	t.timeout.connect(func() -> void: l.text = says.call())
+	l.add_child(t)
+	_list.add_child(l)
 
 
 ## One of the settings a quality covers: changing it can make the quality another, or the player's own.

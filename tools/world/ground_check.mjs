@@ -10,7 +10,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { readWorld } from './regions.mjs';
 
-const CELL = 4, MATS = ['concrete', 'grass', 'asphalt', 'kerb', 'ground', 'flat'];
+const CELL = 4, MATS = ['concrete', 'grass', 'asphalt', 'kerb', 'ground', 'flat', 'stone'];
 // What is let go, in meters. A walk is 15 cm over the pavement and has a kerb there: more than that has to be closed.
 export const LIMITS = { walk: 0.2, paving: 0.35, lawn: 0.4, foundation: 0.25, foot: 0.7, cabinet: 0.35, wheel: 0.25, 'wheel off a yard': 0.35, car: 0.1, junction: 0.05, lane: 0.12, bicycle: 0.12 };
 

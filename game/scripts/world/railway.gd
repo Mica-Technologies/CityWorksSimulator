@@ -84,6 +84,8 @@ func _spur(q: Dictionary) -> void:
 			var n := MeshInstance3D.new()
 			n.mesh = _mesh(kind, i % 4)
 			n.visibility_range_end = 900.0
+			if kind == "flat":
+				_load(n, int(row[0]) + i)
 			n.transform = Transform3D(Basis.looking_at(a - b, Vector3.UP), (a + b) * 0.5)
 			add_child(n)
 			var body := StaticBody3D.new()
@@ -151,6 +153,8 @@ func send(i: int, kind := "", secs := 44.0, way := 0, made := 0) -> Dictionary:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _mesh(k, _rng.randi() % 4)
 		n.add_child(mi)
+		if k == "flat":
+			_load(n, made + t.cars.size())
 		var b := AnimatableBody3D.new()
 		b.sync_to_physics = false
 		b.collision_layer = 2
@@ -174,10 +178,10 @@ func send(i: int, kind := "", secs := 44.0, way := 0, made := 0) -> Dictionary:
 	head.add_child(beam)
 	t.beam = beam
 	t.horn = _player(head, Sounds.train_horn(), 900.0, 26.0)
-	t.engine = _player(head, Sounds.motor(), 320.0, 9.0)
-	t.engine.pitch_scale = 0.55
+	t.engine = _player(head, Motor.turning("m_truck_idle"), 320.0, 9.0)
+	t.engine.pitch_scale = 0.7
 	t.engine.play()
-	t.roll = _player(t.cars[t.cars.size() / 2][0], Sounds.rain(), 260.0, 9.0)
+	t.roll = _player(t.cars[t.cars.size() / 2][0], Sounds.rolling(), 260.0, 9.0)
 	t.roll.pitch_scale = 0.32
 	t.roll.play()
 	_rng.seed = after
@@ -293,8 +297,9 @@ func _crossing(x: Dictionary, delta: float) -> void:
 		a[0].rotation.z = -deg_to_rad(87.0) * smoothstep(0.0, 1.0, x.up)
 	var beat := fmod(Time.get_ticks_msec() / 1000.0, 1.2) < 0.6
 	for q: Array in [[x.a, x.closed and beat], [x.b, x.closed and not beat], [x.steady, x.closed]]:
-		q[0].emission_energy_multiplier = 7.0 if q[1] else 0.0
-		q[0].albedo_color = Color(1.0, 0.08, 0.04) if q[1] else Color(0.16, 0.012, 0.01)
+		# As bright as a signal, and no whiter: lens.gdshader says why.
+		q[0].emission_energy_multiplier = lerpf(1.0, 0.55, GameState.night) if q[1] else 0.0
+		q[0].albedo_color = Color(0.30, 0.01, 0.008) if q[1] else Color(0.10, 0.008, 0.007)
 	x.idle = not x.closed and x.up == 1.0
 	if x.closed != x.bell.playing:
 		if x.closed:
@@ -360,11 +365,12 @@ func _out_of_the_way(t: Dictionary) -> void:
 
 func _lamp() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.16, 0.012, 0.01)
+	m.albedo_color = Color(0.10, 0.008, 0.007)
 	m.emission_enabled = true
-	m.emission = Color(1.0, 0.05, 0.02)
+	m.emission = Hardware.RED
 	m.emission_energy_multiplier = 0.0
-	m.roughness = 0.2
+	m.roughness = 0.45
+	m.metallic_specular = 0.25
 	return m
 
 
@@ -454,20 +460,19 @@ func _gear(x: Dictionary, d: Dictionary) -> void:
 		mi.mesh = Hardware.commit(kit)
 		mi.visibility_range_end = 700.0
 		n.add_child(mi)
-		_crossbuck(n, Vector3(0, 3.55, 0.09))
+		var buck := Node3D.new()
+		buck.position = Vector3(0, 3.55, 0.09)
+		n.add_child(buck)
+		SignArt.crossbuck(buck)
 		var no := Node3D.new()
 		# On a post of its own past the track, with its bottom 7 ft up: under the lights it would hang too low.
 		no.position = Vector3(0, 2.53, 0.05)
 		_post(x.at + h * 6.6 + right * (half + 1.0) + Vector3(0, 0.13, 0), h).add_child(no)
-		SignArt.plate(no, 0.61, 0.76, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
-		for i in 4:
-			SignArt.text(no, ["DO NOT", "STOP", "ON", "TRACKS"][i], 0.105, Color(0.03, 0.03, 0.03), Vector3(0, 0.25 - i * 0.165, 0.005), 0.5)
+		no.add_child(SignBoard.sign_("R8-8"))
 		var blue := Node3D.new()
 		blue.position = Vector3(0, 1.38, 0.09)
 		n.add_child(blue)
-		SignArt.plate(blue, 0.38, 0.23, Color(0.0, 0.12, 0.42), Color(0.9, 0.9, 0.9))
-		for i in 3:
-			SignArt.text(blue, ["REPORT EMERGENCY", "1-800-555-0144", "X-ING 052 %d%s" % [781 + x.i, "GLKR"[x.i % 4]]][i], 0.034, Color(0.95, 0.95, 0.95), Vector3(0, 0.065 - i * 0.065, 0.005), 0.34)
+		blue.add_child(_emergency("X-ING 052 %d%s" % [781 + x.i, "GLKR"[x.i % 4]]))
 		var body := StaticBody3D.new()
 		body.collision_layer = 2
 		var cs := CollisionShape3D.new()
@@ -508,59 +513,23 @@ func _gear(x: Dictionary, d: Dictionary) -> void:
 	hut.add_child(hb)
 
 
-## The crossbuck: one blade over the other.
-func _crossbuck(n: Node3D, at: Vector3) -> void:
-	for q: Array in [[-PI / 4.0, 0.0, "RAIL      ROAD"], [PI / 4.0, 0.012, "CROSSING"]]:
-		var b := Node3D.new()
-		b.position = at + Vector3(0, 0, q[1])
-		b.rotation.z = q[0]
-		n.add_child(b)
-		SignArt.plate(b, 1.22, 0.23, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03), 0.0, true)
-		SignArt.text(b, q[2], 0.13, Color(0.03, 0.03, 0.03), Vector3(0, 0, 0.005), 1.08)
+## Whom to call when something stands on the track, and which crossing it is (I-13): white on blue.
+static func _emergency(which: String) -> MeshInstance3D:
+	return SignBoard.node("I-13 " + which, func(b: SignBoard) -> void:
+		b.panel(0.381, 0.229, SignBoard.BLUE, SignBoard.WHITE, 0.0065, 0.025)
+		for q: Array in [["REPORT EMERGENCY", 0.028, 0.076], ["OR PROBLEM", 0.028, 0.037], ["1-800-555-0144", 0.034, -0.012], [which, 0.034, -0.068]]:
+			b.words(q[0], q[1], Vector2(0, q[2]), SignBoard.WHITE, SignBoard.BLUE, 0.35, "C"))
 
 
 ## Warnings ahead, where the map's builder planned them: the round one on the street itself, and on a street
 ## close beside the track one that says the track is just round the corner.
 func _signs(d: Dictionary) -> void:
-	var ink := Color(0.03, 0.03, 0.03)
-	var amber := Color(0.98, 0.74, 0.02)
 	for q: Dictionary in d.get("signs", []):
-		var h := Vector3(q.h[0], 0, q.h[1])
-		var n := _post(Vector3(q.p[0], q.p[1], q.p[2]), h)
-		var up := float(q.up)
-		if q.k == "W10-1":
-			_lens(n, SignArt.paint(ink), Vector3(0, up, 0.05), 0.457, 0.006)
-			_lens(n, SignArt.paint(amber), Vector3(0, up, 0.053), 0.443, 0.006)
-			for a: float in [PI / 4.0, -PI / 4.0]:
-				var b := Node3D.new()
-				b.position = Vector3(0, up, 0.058)
-				b.rotation.z = a
-				n.add_child(b)
-				SignArt.plate(b, 0.86, 0.085, ink)
-			for s: float in [-1.0, 1.0]:
-				SignArt.text(n, "R", 0.20, ink, Vector3(s * 0.27, up, 0.064))
-			continue
-		var p := Node3D.new()
-		p.position = Vector3(0, up, 0.05)
-		n.add_child(p)
-		var dia := Node3D.new()
-		dia.rotation.z = PI / 4.0
-		p.add_child(dia)
-		SignArt.plate(dia, 0.914, 0.914, amber, ink)
-		var to := float(q.to)
-		_bar(p, 0.0, 0.0, 0.09, 0.79, ink)
-		_bar(p, to * 0.19, 0.0, 0.36, 0.07, ink)
-		_bar(p, to * 0.20, 0.0, 0.026, 0.41, ink)
-		_bar(p, to * 0.28, 0.0, 0.026, 0.41, ink)
-		for i in 4:
-			_bar(p, to * 0.24, -0.156 + i * 0.104, 0.144, 0.022, ink)
-
-
-func _bar(p: Node3D, x: float, y: float, w: float, h: float, c: Color) -> void:
-	var n := Node3D.new()
-	n.position = Vector3(x, y, 0.006)
-	p.add_child(n)
-	SignArt.plate(n, w, h, c)
+		var n := _post(Vector3(q.p[0], q.p[1], q.p[2]), Vector3(q.h[0], 0, q.h[1]))
+		# The track of W10-2 is on the side where it is.
+		var f := SignBoard.sign_("W10-1" if q.k == "W10-1" else ("W10-2:R" if float(q.to) > 0.0 else "W10-2:L"))
+		f.position = Vector3(0, float(q.up), 0.05)
+		n.add_child(f)
 
 
 func _post(at: Vector3, h: Vector3) -> Node3D:
@@ -577,6 +546,25 @@ func _post(at: Vector3, h: Vector3) -> Node3D:
 
 
 # ---------------------------------------------------------------- what runs on it
+
+## What a flat car carries: a long container or two short ones. The same number loads it the same way on every computer.
+static func _load(on: Node3D, number: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = number * 7919 + 13
+	var short := r.randf() < 0.45
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = ContainerShape.of(ContainerShape.PLAIN)
+	mm.instance_count = 2 if short else 1
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, PI * (r.randi() % 2)), Vector3(0, 1.26, (i * 2 - 1) * 3.067 if short else 0.0)))
+		mm.set_instance_color(i, Containers.some(r, Containers.SHORT if short else 0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 900.0
+	on.add_child(mmi)
+
 
 static func _mesh(kind: String, shade: int) -> ArrayMesh:
 	var key := "%s%d" % [kind, shade if kind in ["boxcar", "hopper", "tank"] else 0]
@@ -677,10 +665,5 @@ static func _mesh(kind: String, shade: int) -> ArrayMesh:
 			rings = 0
 		"flat":
 			Vehicles.block(kit, "col:4a3a2c", Vector3(-1.45, 0.95, -l + 0.2), Vector3(1.45, 1.25, l - 0.2))
-			for q: Array in [[-l + 0.7, "col:7c2f22"], [0.35, "col:2d5f86"]]:
-				Vehicles.block(kit, q[1], Vector3(-1.22, 1.27, q[0]), Vector3(1.22, 3.86, q[0] + l - 1.2))
-				for s: float in [-1.0, 1.0]:
-					for i in 11:
-						Vehicles.block(kit, q[1], Vector3(s * 1.23 - 0.03, 1.3, q[0] + 0.25 + i * 0.7), Vector3(s * 1.23 + 0.03, 3.8, q[0] + 0.45 + i * 0.7))
 	_meshes[key] = Vehicles.commit(kit)
 	return _meshes[key]

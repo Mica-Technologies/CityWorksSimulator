@@ -3,6 +3,7 @@
 // An edge runs from node a to b. Direction 0 is a to b, on the right of the centre line; direction 1
 // is b to a, on its left. Lateral offsets are measured to the right of a->b.
 import { check, buttonAt, buttonOk } from './mutcd.mjs';
+import { clearSights } from './sights.mjs';
 import { packOf } from './rules.mjs';
 import * as bikes from './bikes.mjs';
 import { detection } from './loops.mjs';
@@ -46,6 +47,8 @@ const angle = (d) => Math.atan2(d[1], d[0]);
 const turn = (from, to) => { let a = to - from; while (a <= -Math.PI) a += Math.PI * 2; while (a > Math.PI) a -= Math.PI * 2; return a; };
 
 export function buildNetwork(plan) {
+	// Where children cross to a school there is a crosswalk at each STOP sign in the suburbs too.
+	for (const n of plan.nodes) if ((plan.schools || []).some((q) => dist(q, n.p) < 40)) n.school = true;
 	const { nodes, edges, districtAt } = plan, pack = packOf(plan.pack);
 	for (const e of edges) {
 		e.path = new Path(e.pts);
@@ -238,7 +241,7 @@ export function buildNetwork(plan) {
 		// Crosswalks where there are sidewalks to join: every leg at a signal, stopped legs in town.
 		const walk = l.e.sec.walk > 0 && (n.legs.length > 2 || (n.crossing && l === n.legs[0]));
 		const urban = ['downtown', 'urban', 'mill'].includes(n.district);
-		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || (urban && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
+		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || ((urban || n.school) && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
 		const stops = l.in && (n.ctl === 'signal' || l.stops);
 		end.stop = stops ? (end.xw ? end.xw[1] + (l.e.cls === 'industrial' ? 1.7 : 1.25) : l.cut + 1.25) : 0;
 		if (bikes.box(l.e, end, n, l)) { end.box = true; end.stop += bikes.SETBACK; }
@@ -436,8 +439,68 @@ export function clearance(mph, grade, widthM) {
 	return [clamp(Math.ceil(y * 10 - 0.01) / 10, 3.0, 6.0), clamp(Math.ceil(r * 10 - 0.01) / 10, 1.0, 6.0)];
 }
 
-/** Phases, heads, poles, detectors and the cabinet of one signal. `ground(p)` gives the height. */
-export function designSignal(n, net, ground, R, force = null) {
+/** The crosswalk over leg `i` of a junction, from curb to curb, and where the sidewalk goes on from each end of it: out along this street, and
+ * round the corner to the next. `P3` gives a place its height. */
+export function crossingAt(n, i, P3) {
+	const legs = n.legs, l = legs[i], end = l.e.ends[l.end];
+	const at = (end.xw[0] + end.xw[1]) / 2, s = l.end === 0 ? at : l.e.len - at;
+	const R1 = width(l.e, s, l.end === 0 ? 1 : -1), L1 = width(l.e, s, l.end === 0 ? -1 : 1);
+	const a = add(add(n.p, mul(l.d, at)), mul(right(l.d), R1)), b = add(add(n.p, mul(l.d, at)), mul(right(l.d), -L1));
+	const length = R1 + L1;
+	const mid = (m, sd, at2) => {
+		const s2 = m.end === 0 ? at2 : m.e.len - at2, es = m.end === 0 ? sd : -sd, r = right(m.e.path.dir(s2));
+		return add(m.e.path.at(s2), mul(r, es * (width(m.e, s2, es) + 0.15 + m.e.sec.verge + m.e.sec.walk / 2)));
+	};
+	const goes = (m, sd) => m.e.sec.walk > 0 && !(m.e.oneWalk && (m.end === 0 ? sd : -sd) < 0);
+	const out = (m, sd, from) => { const r = [], far = Math.min(from + 46, m.e.len / 2); for (let q = from; q < far; q += 9) r.push(mid(m, sd, q)); r.push(mid(m, sd, Math.max(far, from + 1))); return r; };
+	const on = [1, -1].map((sd) => {
+		const land = mid(l, sd, at), paths = [];
+		if (goes(l, sd)) paths.push([land, ...out(l, sd, at + 4)]);
+		const ci = sd > 0 ? i : (i + legs.length - 1) % legs.length, c = n.corners[ci], m = legs[sd > 0 ? (i + 1) % legs.length : ci];
+		if (m !== l && c && goes(m, -sd)) {
+			const turn = c.centre ? [add(c.centre, mul(norm(sub(c.centre, c.apex)), -Math.max(0.3, c.r - 0.15 - (l.e.sec.verge + m.e.sec.verge) / 2 - (l.e.sec.walk + m.e.sec.walk) / 4)))] : [];
+			paths.push([land, ...turn, ...out(m, -sd, (m.e.ends[m.end].cut || 2) + 1)]);
+		}
+		return paths.map((q) => q.map((v) => P3(v, 0.15)));
+	});
+	return { on, wide: l.e.sec.walk, a: P3(a, 0.15), b: P3(b, 0.15), w: round(Math.abs(end.xw[1] - end.xw[0])), len: round(length), long: length };
+}
+
+/** Least room, m, between two faces of one approach, between two hangers on a wire, and how far apart two heads may be to share one. */
+const APART = 2.46, HANGERS = 1.15, SHARE = 1.0;
+
+/** Hangs heads that come close to each other on a single wire together, two on one hanger. How many pairs there are, or null if it can't be. */
+function gather(heads, along) {
+	const on = [...heads].sort((a, b) => a.u - b.u), groups = [], mid = (on[0].u + on.at(-1).u) / 2, taken = new Set();
+	const near = on.slice(1).map((b, i) => [b.u - on[i].u, on[i], b]).filter(([d, a, b]) => d <= SHARE && a.leg !== b.leg).sort((p, q) => p[0] - q[0]);
+	for (const [, a, b] of near) if (!taken.has(a) && !taken.has(b)) { groups.push([a, b]); taken.add(a).add(b); }
+	const pairs = groups.length;
+	for (const q of on) if (!taken.has(q)) groups.push([q]);
+	const put = (g, u) => { for (const q of g) q.u = round(u); };
+	for (const g of groups) put(g, g.reduce((t, q) => t + q.u, 0) / g.length);
+	// Each approach keeps its faces apart: whoever is farther from the middle goes farther out.
+	const least = (a, b) => (APART + (a.type === 'doghouse' || b.type === 'doghouse' ? 0.2 : 0)) / Math.sqrt(1 - dot(along, a.h) ** 2) + 0.01;
+	for (let k = 0; k < 6; k++) for (const a of on) for (const b of on) if (a.leg === b.leg && a.u < b.u && b.u - a.u < least(a, b)) {
+		const g = groups.find((q) => q.includes(Math.abs(a.u - mid) > Math.abs(b.u - mid) ? a : b)), out = least(a, b) - (b.u - a.u);
+		put(g, g[0].u + (g.includes(b) ? out : -out));
+	}
+	const at = groups.map((g) => g[0].u).sort((a, b) => a - b);
+	return at.every((u, i) => !i || u - at[i - 1] >= HANGERS) ? pairs : null;
+}
+
+/** The same signal with all its heads on one wire from corner to corner, where the junction is small and no approach is the worse for it. */
+function across(sig, bad, again) {
+	if (sig.approaches.length !== 4 || sig.approaches.some((ap) => ap.lanes.length > 2 || ap.left === 'protected' || ap.mph > 35)) return null;
+	// Every one with no phase for lefts, and a third of the others.
+	if (sig.approaches.some((ap) => ap.leftPhase) && hash2(Math.round(sig.p[0]), Math.round(sig.p[2]), 811) > 0.34) return null;
+	const could = [[0, 2], [1, 3]].map(again).filter((s) => s.style === 'span' && s.pairs >= 2 && s.mutcd.length <= bad.length && s.mutcd.every((b) => b.level !== 'must'));
+	return could.sort((a, b) => b.pairs - a.pairs)[0] || null;
+}
+
+/** Phases, heads, poles, detectors and the cabinet of one signal. `ground(p)` gives the height. `wire`: the two corners of a single wire. */
+export function designSignal(n, net, ground, R, force = null, wire = null) {
+	const dice = R, drawn = [];
+	R = () => { drawn.push(dice()); return drawn.at(-1); };
 	const legs = n.legs;
 	const [i0, j0] = n.majorLegs;
 	const heading = (l) => mul(l.d, -1);
@@ -500,7 +563,11 @@ export function designSignal(n, net, ground, R, force = null) {
 			const opp = legs[l.moves.T];
 			const heavy = opp.e.sec.n > 1 && opp.in;
 			const wide = ls.filter((L) => L.mv === 'L').length > 1 || (e.sec.median && (opp.e.sec.n > 2 || e.sec.n > 2));
-			left = wide ? 'protected' : heavy ? (mph >= 45 || era > 0.8 ? 'protected' : old ? 'doghouse' : 'fya') : e.cls === 'minor' && RANK[e.cls] >= 5 ? (old ? 'doghouse' : 'fya') : 'permissive';
+			const phased = wide || heavy || (e.cls === 'minor' && RANK[e.cls] >= 5) || n.arrow?.includes(bound(h));
+			// A map with a share of its own has settled it before: see lefts.mjs.
+			// An old post at the corner has nowhere to hang three arrows over a lane, and keeps its five lights.
+			if (n.lefts) left = !phased ? 'permissive' : wide || (n.lefts === 'protected' && style !== 'post') ? 'protected' : old ? 'doghouse' : 'fya';
+			else left = wide ? 'protected' : heavy ? (mph >= 45 || era > 0.8 ? 'protected' : old ? 'doghouse' : 'fya') : e.cls === 'minor' && RANK[e.cls] >= 5 ? (old ? 'doghouse' : 'fya') : 'permissive';
 		} else if (leftLane && !hasT) left = 'stem';
 		const lp = ['protected', 'fya', 'doghouse'].includes(left) ? leftOf[ph] : 0;
 		const lanes = ls.map((L) => {
@@ -515,6 +582,9 @@ export function designSignal(n, net, ground, R, force = null) {
 		const v = net.pack.left ? 25 + net.pack.over(25) : 25, yellow = net.pack.left ? clearance(v, 0, 0)[0] : 3.0;
 		const over = e.sec.median ? Math.max(...ls.flatMap((L) => L.next.filter((w) => w.mv === 'L').map((w) => w.pts.reduce((t, p, k) => t + (k ? dist(p, w.pts[k - 1]) : 0), 0)))) : 0;
 		if (lp) phases[lp] = { kind: 'left', leg: i, mph: 25, v85: v, width: 0, yellow, red: over ? Math.max(1.5, clearance(25, 0, over)[1]) : 1.5, minGreen: 5, passage: 2.0, max1: 18, recall: 'none', mode: left };
+		// With no gaps to go in, the plans have to give them a green for all who come: cars an hour at the peak, the busier way.
+		// No fewer than 120: a green of five seconds a cycle leaves somebody behind whenever three come at once.
+		if (lp && left === 'protected' && n.lefts) phases[lp].want = Math.max(120, Math.round(l.e.vol * 0.092 * 0.6 * 0.15));
 		// Loops: long ones at the stop line for every lane, and advance ones on faster approaches.
 		const detectors = [];
 		for (const [k, L] of ls.entries()) {
@@ -534,9 +604,7 @@ export function designSignal(n, net, ground, R, force = null) {
 	legs.forEach((l, i) => {
 		const end = l.e.ends[l.end];
 		if (!end.xw) return;
-		const at = (end.xw[0] + end.xw[1]) / 2, s = l.end === 0 ? at : l.e.len - at;
-		const R1 = width(l.e, s, l.end === 0 ? 1 : -1), L1 = width(l.e, s, l.end === 0 ? -1 : 1);
-		const a = add(add(n.p, mul(l.d, at)), mul(right(l.d), R1)), b = add(add(n.p, mul(l.d, at)), mul(right(l.d), -L1));
+		const way = crossingAt(n, i, P3);
 		// People crossing this leg walk beside the street that crosses it: with the approach that has
 		// this leg on its right, or failing that on its left. Only even phases have a walk.
 		let ph = 0;
@@ -550,25 +618,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		// In the middle of a block people have a phase to themselves, which nothing but the button calls.
 		if (n.crossing) { ph = 4; phases[4] = { kind: 'ped', leg: i, mph: 25, v85: 25, width: 0, yellow: 3, red: 1, minGreen: 7, passage: 0, max1: 10, recall: 'none' }; }
 		if (!ph) return;
-		const length = R1 + L1;
-		// Where the sidewalk goes on from each end: out along this street, and round the corner to the next.
-		const mid = (m, sd, at2) => {
-			const s2 = m.end === 0 ? at2 : m.e.len - at2, es = m.end === 0 ? sd : -sd, r = right(m.e.path.dir(s2));
-			return add(m.e.path.at(s2), mul(r, es * (width(m.e, s2, es) + 0.15 + m.e.sec.verge + m.e.sec.walk / 2)));
-		};
-		const goes = (m, sd) => m.e.sec.walk > 0 && !(m.e.oneWalk && (m.end === 0 ? sd : -sd) < 0);
-		const out = (m, sd, from) => { const r = [], far = Math.min(from + 46, m.e.len / 2); for (let q = from; q < far; q += 9) r.push(mid(m, sd, q)); r.push(mid(m, sd, Math.max(far, from + 1))); return r; };
-		const on = [1, -1].map((sd) => {
-			const land = mid(l, sd, at), paths = [];
-			if (goes(l, sd)) paths.push([land, ...out(l, sd, at + 4)]);
-			const ci = sd > 0 ? i : (i + legs.length - 1) % legs.length, c = n.corners[ci], m = legs[sd > 0 ? (i + 1) % legs.length : ci];
-			if (m !== l && c && goes(m, -sd)) {
-				const turn = c.centre ? [add(c.centre, mul(norm(sub(c.centre, c.apex)), -Math.max(0.3, c.r - 0.15 - (l.e.sec.verge + m.e.sec.verge) / 2 - (l.e.sec.walk + m.e.sec.walk) / 4)))] : [];
-				paths.push([land, ...turn, ...out(m, -sd, (m.e.ends[m.end].cut || 2) + 1)]);
-			}
-			return paths.map((q) => q.map((v) => P3(v, 0.15)));
-		});
-		crosswalks.push({ on, wide: l.e.sec.walk, leg: i, phase: ph, a: P3(a, 0.15), b: P3(b, 0.15), w: round(Math.abs(end.xw[1] - end.xw[0])), len: round(length), walk: 7, fdw: Math.ceil(length / FT / (n.slow ? net.pack.slowWalk : 3.5)) });
+		crosswalks.push({ on: way.on, wide: way.wide, leg: i, phase: ph, a: way.a, b: way.b, w: way.w, len: way.len, walk: 7, fdw: Math.ceil(way.long / FT / (n.slow ? net.pack.slowWalk : 3.5)) });
 	});
 	for (const c of crosswalks) {
 		const p = phases[c.phase];
@@ -578,6 +628,7 @@ export function designSignal(n, net, ground, R, force = null) {
 
 	// -------------------------------------------------------- poles, arms and heads
 	const poles = [], heads = [], spans = [];
+	let pairs = 0;
 	const cornerPoint = (ci, back) => {
 		// The middle of a corner's kerb, set back onto the sidewalk.
 		const c = n.corners[ci];
@@ -595,21 +646,24 @@ export function designSignal(n, net, ground, R, force = null) {
 	const offRoad = (p, by) => legs.every((l) => {
 		const q = sub(p, n.p), a = dot(q, l.d), o = dot(q, right(l.d)), s = l.end === 0 ? a : l.e.len - a;
 		return a < 0 || Math.abs(o) > width(l.e, clamp(s, 0, l.e.len), (o > 0) === (l.end === 0) ? 1 : -1) + by;
-	}) && n.corners.every((c) => {
+	}) && besideCorners(p, by);
+	const besideCorners = (p, by) => n.corners.every((c) => {
 		if (!c || !c.centre) return true;
 		const q = sub(p, c.centre), out = norm(sub(c.apex, c.centre));
 		return dot(q, out) < c.r * 0.7 || len(q) < c.r - by || len(sub(p, c.apex)) > len(sub(c.centre, c.apex));
 	});
-	/** Beside the pavement where a street that bends has come under it. */
-	const aside = (p) => {
+	/** Beside the pavement where a street that bends has come under it: moved off if it is nearer to the curb than `by`. */
+	const aside = (p, by = 0.1) => {
 		for (const l of legs) {
 			let s = 0, bd = 1e9;
 			for (let d = 0; d < Math.min(40, l.e.len); d += 0.25) { const at = l.end === 0 ? d : l.e.len - d, D = dist(l.e.path.at(at), p); if (D < bd) { bd = D; s = at; } }
 			const r = right(l.e.path.dir(s)), o = dot(sub(p, l.e.path.at(s)), r), w = width(l.e, s, o > 0 ? 1 : -1);
-			if (Math.abs(dot(sub(p, l.e.path.at(s)), l.e.path.dir(s))) < 0.3 && Math.abs(o) < w + 0.1) p = add(l.e.path.at(s), mul(r, Math.sign(o) * (w + 0.35)));
+			if (Math.abs(dot(sub(p, l.e.path.at(s)), l.e.path.dir(s))) < 0.3 && Math.abs(o) < w + by) p = add(l.e.path.at(s), mul(r, Math.sign(o) * (w + by + 0.25)));
 		}
 		return p;
 	};
+	/** Whether a pedestrian head on a pole here is 2 ft clear of the curb, as 4D.10 asks of others this low: no mirror of a truck reaches it. */
+	const headClear = (p, thick = false) => { const by = 0.61 + (thick ? 0.57 : 0.48); return besideCorners(p, by) && aside(p, by) === p; };
 	const settle = (p, s2 = null, h = null, least = 0) => {
 		if (!inPath(p)) return p;
 		for (let r = 0.3; r < 4.6; r += 0.3) for (let k = 0; k < 16; k++) {
@@ -698,9 +752,12 @@ export function designSignal(n, net, ground, R, force = null) {
 				pts.push({ ci, p: settle(add(add(n.p, mul(m.d, m.cut + 2)), mul(right(m.d), -w1))) });
 			}
 		});
+		// Or one wire from corner to corner, and the poles that carry it.
+		if (wire) pts.splice(0, pts.length, ...wire.map((k) => pts[k]).filter(Boolean));
 		const start = poles.length;
 		for (const q of pts) { const pole = { p: P3(q.p, 0.15), kind: 'strain', corner: q.ci, arms: [], extras: [], h: 9.1 }; poles.push(pole); if (!used.has(q.ci)) used.set(q.ci, pole); }
-		for (let k = 0; k < pts.length; k++) spans.push({ a: start + k, b: start + (k + 1) % pts.length, y: 7.6 });
+		if (wire) spans.push({ a: start, b: start + 1, y: 7.6 });
+		else for (let k = 0; k < pts.length; k++) spans.push({ a: start + k, b: start + (k + 1) % pts.length, y: 7.6 });
 		for (const ap of approaches) {
 			const h = ap.heading, s2 = [ap.stop[0], ap.stop[2]];
 			// Hang from the wire that crosses in front, the far one of the two.
@@ -708,7 +765,7 @@ export function designSignal(n, net, ground, R, force = null) {
 			spans.forEach((w, wi) => {
 				const a = [poles[w.a].p[0], poles[w.a].p[2]], b = [poles[w.b].p[0], poles[w.b].p[2]];
 				const d = norm(sub(b, a));
-				if (Math.abs(dot(d, h)) > 0.6) return;
+				if (Math.abs(dot(d, h)) > (wire ? 0.9 : 0.6)) return;
 				const t = meet(s2, h, a, d);
 				if (t !== null && t > 12 && (!best || t > best.t)) best = { t, wi, a, d, len: dist(a, b) };
 			});
@@ -721,6 +778,7 @@ export function designSignal(n, net, ground, R, force = null) {
 				heads.push({ ...f, thru: ap.phase, leg: ap.leg, h, mount: 'span', span: best.wi, u: round(u) });
 			}
 		}
+		if (wire) pairs = gather(heads, norm(sub([poles[start + 1].p[0], poles[start + 1].p[2]], [poles[start].p[0], poles[start].p[2]])));
 	} else {
 		for (const ap of approaches) {
 			const h = ap.heading, rgt = right(h), s2 = [ap.stop[0], ap.stop[2]];
@@ -827,10 +885,12 @@ export function designSignal(n, net, ground, R, force = null) {
 		for (const [p, face] of [[a, d], [b, mul(d, -1)]]) {
 			// The nearest pole to this end where the button is in reach and beside the crosswalk, not in line with it (4I.05), or a pedestal of its own.
 			let pole = null, bd = 6.5;
-			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p), [s, o] = buttonAt(q.p, c, { face }); if (D < bd && (!button || (o >= 0.25 && buttonOk(s, o, c)))) { bd = D; pole = q; } }
+			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p), [s, o] = buttonAt(q.p, c, { face }); if (D < bd && headClear([q.p[0], q.p[2]], !['pedestal', 'post'].includes(q.kind)) && (!button || (o >= 0.25 && buttonOk(s, o, c)))) { bd = D; pole = q; } }
 			if (!pole) {
 				// Beside the ramp, on the side away from the junction, so that nobody has to walk round it.
-				const at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
+				let at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
+				const good = (q) => { const [s, o] = buttonAt([q[0], 0, q[1]], c, { face }); return headClear(q) && !inPath(q) && o >= 0.25 && buttonOk(s, o, c); };
+				for (let r = 0.1, from = at; r < 3 && !headClear(at); r += 0.1) for (let k = 0; k < 24; k++) { const q = add(from, [Math.cos(k * Math.PI / 12) * r, Math.sin(k * Math.PI / 12) * r]); if (good(q)) { at = q; break; } }
 				pole = { p: P3(at, 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 				poles.push(pole);
 			}
@@ -870,11 +930,19 @@ export function designSignal(n, net, ground, R, force = null) {
 		cab.bbs = hash2(n.id, 23, 41) < 0.67;
 	}
 	const names = [legs[first].e.name, n.crossing || (legs[rest[0]] || legs[second]).e.name];
-	const bad = check({ ...ride, legs, name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow }, net.pack);
+	const whole = { ...ride, legs, name: `${names[0]} at ${names[1]}`, style, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow };
+	clearSights(whole, () => check(whole, net.pack));
+	const bad = check(whole, net.pack);
 	// Where posts at the corners or a box of wire cannot hold the heads properly, arms can.
 	if (style === 'post' && bad.some((b) => b.rule === '4D.07')) return designSignal(n, net, ground, () => 0.5, 'ornamental');
+	// So can they the three arrows of a wide street, each over its own lane.
+	if (style === 'post' && n.lefts && approaches.some((ap) => ap.left === 'protected')) return designSignal(n, net, ground, () => 0.5, 'ornamental');
 	if (style === 'span' && bad.some((b) => b.level === 'must')) return designSignal(n, net, ground, () => 0.5, 'galvanized');
-	return { id: n.sig, node: n.id, mutcd: bad, ...ride, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, detection: detection(n, style, era, Math.max(...approaches.map((a) => a.mph)), district), coordinated: major && district !== 'rural' };
+	const made = { id: n.sig, node: n.id, mutcd: bad, ...ride, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, detection: detection(n, style, era, Math.max(...approaches.map((a) => a.mph)), district), coordinated: major && district !== 'rural' };
+	if (wire) return { ...made, pairs };
+	const one = style === 'span' && !force ? across(made, bad, (w) => { let i = 0; return designSignal(n, net, ground, () => drawn[i++], 'span', w); }) : null;
+	if (one) delete one.pairs;
+	return one || made;
 }
 
 const round = (v) => Math.round(v * 100) / 100;

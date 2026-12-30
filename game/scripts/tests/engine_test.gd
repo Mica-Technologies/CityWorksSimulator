@@ -1,6 +1,6 @@
-extends SceneTree
+extends Node
 ## Tests of the controller, cabinet and monitor with no scene:
-##   godot --headless --path game -s res://scripts/tests/engine_test.gd
+##   godot --headless --path game res://scenes/engine_test.tscn -- --test rules
 
 var fails := 0
 var checks := 0
@@ -58,9 +58,10 @@ func clash(c: Controller) -> bool:
 	return false
 
 
-func _init() -> void:
+func _ready() -> void:
 	# Parts run on their own, side by side: rules, fuzz0-2, map.
-	var part := "" if OS.get_cmdline_user_args().is_empty() else OS.get_cmdline_user_args()[0]
+	var said := Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return not a.begins_with("--"))
+	var part: String = "" if said.is_empty() else said[0]
 	if part in ["", "rules"]:
 		_rules()
 		_cabinet()
@@ -70,7 +71,7 @@ func _init() -> void:
 	if part in ["", "map"]:
 		_map()
 	print("%s %d checks, %d failed" % [part, checks, fails])
-	quit(1 if fails else 0)
+	get_tree().quit(1 if fails else 0)
 
 
 func _rules() -> void:
@@ -655,9 +656,148 @@ func _every_cycle(s: SignalSite) -> void:
 			check(worst[p] < c.cycle * 2.2, "%s: phase %d waits %.0f s of a %.0f s cycle while it gets back into step" % [s.d.name, p, worst[p], c.cycle])
 
 
+## The signals where the walk comes on before the green: how many there are, that every car waits through it, bicycles and
+## lefts too, that nobody turns on red into it, and that each phase still has its turn in time.
+func _leads(m: Dictionary, w: Dictionary) -> void:
+	var by := {}
+	var n := 0
+	for d: Dictionary in w.signals:
+		var with: Array = d.phases.keys().filter(func(k: String) -> bool: return d.phases[k].has("lead")).map(func(k: String) -> int: return int(k))
+		if with.is_empty():
+			continue
+		n += 1
+		by[d.district] = by.get(d.district, 0) + 1
+		var s := SignalSite.new(d, 43000.0)
+		var c := s.ctl
+		var p := c.prog
+		check(d.era >= 0.5 and with.all(func(q: int) -> bool: return p.adv_walk[q] >= 3.0 and p.adv_walk[q] <= 7.0 and p.adv_walk[q] <= p.walk[q] or not p.ped_use[q]), "%s: a newer signal, and 3 to 7 seconds" % d.name)
+		check(range(d.peds.size()).all(func(i: int) -> bool: return not int(d.peds[i].phase) in with or d.peds[i].button and PushButtons.at(s.id, d, i).kind in PushButtons.SPEAKS), "%s: every button of an early walk speaks" % d.name)
+		check(not d.approaches.any(func(a: Dictionary) -> bool: return a.left == "doghouse"), "%s: no five-light head" % d.name)
+		var early := {}
+		var wrong := []
+		var since := {}
+		for i in 6000:
+			for q in c.detectors:
+				q.on = not c._is_green(q.phase) or i % 90 < 60      # who has red stays where they are
+			if i % 300 == 0:
+				for q: int in Controller.PEDS:
+					if p.ped_use[q]:
+						c.ped_button[q] = 1
+			s.tick()
+			for j in 4:
+				var q: int = Controller.PEDS[j]
+				if not q in with or not p.ped_use[q]:
+					continue
+				var o := Controller.across(q)
+				var walks: bool = c.out[9 + j] == Controller.G
+				if walks and c.out[q] == Controller.R:
+					since[q] = since.get(q, 0) + 1
+					# Nobody who could turn over this crosswalk has a light to go by: the cars beside it, those across, bicycles.
+					var turns: bool = d.approaches.any(func(a: Dictionary) -> bool: return int(a.phase) == o and "L" in a.moves and a.left == "permissive")
+					if turns and c.out[o] == Controller.G and not c.prog.in_use[o - 1] and not c.prog.in_use[q - 1]:
+						wrong.append("lefts from %d" % o)
+					if p.fya[q - 1] and c.out[13 + (q - 1) / 2] & 6 and not c.out[q - 1] & 6:
+						wrong.append("the flashing arrow beside %d" % q)
+					if q in p.bike and p.bike_ch > 0 and c.out[p.bike_ch] == Controller.G and not c._is_green(o):
+						wrong.append("bicycles with %d" % q)
+				elif since.get(q, 0) > 0:
+					early[q] = maxf(early.get(q, 0.0), since[q] / 10.0)
+					since[q] = 0
+		check(wrong.is_empty(), "%s: nobody goes over the early walk: %s" % [d.name, wrong.slice(0, 3)])
+		for q: int in with:
+			if p.ped_use[q]:
+				check(early.has(q) and early[q] >= p.adv_walk[q] - 0.15 and early[q] <= 7.15, "%s: the walk on %d is %.1f s early, for %.0f" % [d.name, q, early.get(q, 0.0), p.adv_walk[q]])
+		var plain := _waits(d, false)
+		var with_it := _waits(d, true)
+		if d.coordinated:
+			# It corrects its clock by 17 seconds in 100, so it takes a cycle / 0.17 at most, a little under six cycles, and no
+			# longer for the early walk. From then on nobody waits longer than a cycle less their own least green.
+			var cycle: float = c.cycle
+			check(with_it.step <= cycle / 0.17 + 15.0 and with_it.step <= plain.step + 1.0, "%s: in step after %.0f s, and after %.0f without the early walk, in a cycle of %.0f" % [d.name, with_it.step, plain.step, cycle])
+			for q: int in with_it.waits:
+				check(with_it.waits[q] <= cycle - p.min_green[q] + 0.5, "%s: phase %d waits %.0f s in a cycle of %.0f with %.0f s of green at the least" % [d.name, q, with_it.waits[q], cycle, p.min_green[q]])
+		else:
+			# Running free, the limit is the old wait and the head starts of its own two streets, half a second for rounding.
+			var more := 0.0
+			for q: int in [2, 4]:
+				more += maxf(p.adv_walk[q], p.adv_walk[Controller.across(q)])
+			for q: int in plain.waits:
+				check(with_it.waits[q] <= plain.waits[q] + more + 0.5, "%s: phase %d waits %.1f s, and %.1f without the early walk of %.0f s in all" % [d.name, q, with_it.waits[q], plain.waits[q], more])
+		check(s.cab.healthy(), "%s: and the monitor finds nothing: %s" % [d.name, s.cab.fault])
+		for i in p.patterns.size():
+			check(p.patterns[i].cycle <= 130.0, "%s: plan %d is no longer than its neighbors': %d s" % [d.name, i + 1, p.patterns[i].cycle])
+	print("%s: the walk comes on before the green at %d of %d signals: %s" % [m.name, n, w.signals.size(), by])
+	if m.id in ["merrimack", "mesaquieta"]:
+		check(n >= w.signals.size() * 0.05 and n <= w.signals.size() * 0.25, "%s: a share of the newer signals has it, %d" % [m.name, n])
+		check(by.get("downtown", 0) >= 3, "%s: downtown first: %s" % [m.name, by])
+
+
+## A busy signal, with the early walk or without: cars at every detector and somebody who wants to cross every half minute.
+## {step: seconds until it is in step with its neighbors, waits: the longest each phase waits for its green after that}
+func _waits(d: Dictionary, early: bool) -> Dictionary:
+	var c := SignalSite.new(d, 43000.0).ctl
+	if not early:
+		c.prog.adv_walk.fill(0.0)
+	for q in c.detectors:
+		q.on = true
+	var last := {}
+	var worst := {}
+	var step := -1
+	var i := 0
+	# Two cycles to be served in once it is in step, and then five that count.
+	while i < 12000 and (step < 0 or i < step + 7000):
+		if i % 300 == 0:
+			for q: int in Controller.PEDS:
+				if c.prog.ped_use[q]:
+					c.ped_button[q] = 1
+		c.tick()
+		if step < 0 and i > 0 and (c.coord == 1 or not d.coordinated):
+			step = i
+		for q in range(1, 9):
+			if c.prog.in_use[q]:
+				if c.out[q] == Controller.G:
+					last[q] = i
+				if step >= 0 and i >= step + 2000:
+					worst[q] = maxf(worst.get(q, 0.0), (i - last.get(q, 0)) / 10.0)
+		i += 1
+	return {"step": step / 10.0 if step >= 0 else INF, "waits": worst}
+
+
+## How the left turns with a phase of their own are signaled. One signal has one kind, and in the first city about half of
+## them, in every larger district, go on a green arrow only.
+func _lefts(m: Dictionary, w: Dictionary) -> void:
+	var all := [0, 0]
+	var by := {}
+	for d: Dictionary in w.signals:
+		var kinds := {}
+		for a: Dictionary in d.approaches:
+			if int(a.leftPhase) > 0:
+				kinds[a.left] = true
+				var heads: Array = d.heads.filter(func(h: Dictionary) -> bool: return int(h.phase) == int(a.leftPhase))
+				var type: String = {"protected": "arrow3", "fya": "fya4", "doghouse": "doghouse"}[a.left]
+				check(not heads.is_empty() and heads.all(func(h: Dictionary) -> bool: return h.type == type), "%s: a %s left has heads of its kind" % [d.name, a.left])
+				check(d.phases[str(int(a.leftPhase))].mode == a.left, "%s: and its phase is timed as one" % d.name)
+		if kinds.is_empty():
+			continue
+		var row: Array = by.get_or_add(d.district, [0, 0])
+		for q: Array in [all, row]:
+			q[0] += int(kinds.has("protected") and kinds.size() == 1)
+			q[1] += 1
+		if m.id == "merrimack":
+			check(kinds.size() == 1, "%s: one kind of left turn, not %s" % [d.name, kinds.keys()])
+	print("%s: lefts on a green arrow only at %d of %d signals: %s" % [m.name, all[0], all[1], by])
+	if m.id != "merrimack":
+		return
+	check(all[0] >= all[1] * 0.45 and all[0] <= all[1] * 0.55, "%s: about half of the signals have lefts on a green arrow only, not %d of %d" % [m.name, all[0], all[1]])
+	for k: String in by:
+		check(by[k][1] < 10 or by[k][0] >= by[k][1] * 0.35 and by[k][0] <= by[k][1] * 0.7, "%s, %s: both kinds, not %d of %d" % [m.name, k, by[k][0], by[k][1]])
+
+
 func _map() -> void:
 	for m: Dictionary in Maps.all(true):
 		var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.dir + "/world.json"))
+		_lefts(m, w)
+		_leads(m, w)
 		var bad := 0
 		var bikes := 0
 		var traps := {}
@@ -699,8 +839,9 @@ func _map() -> void:
 			if not s.cab.healthy():
 				bad += 1
 				print("   ", d.name, ": ", s.cab.fault, " ", s.cab.fault_ch)
-		if not m.get("playable", true) and not w.edges.any(func(e: Dictionary) -> bool: return e.get("bike") is Dictionary and e.bike.k == "path"):
-			print("%s: a test map without a bicycle path, so bicycle signals are not looked for" % m.name)
+		# Bicycle signals stand where a path or a protected lane meets a signal. A city with neither has none.
+		if not w.edges.any(func(e: Dictionary) -> bool: return e.get("bike") is Dictionary and e.bike.k in ["path", "protected"]):
+			check(bikes == 0, "%s: no path or protected lane, and %d bicycle signals" % [m.name, bikes])
 		else:
 			check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
 		check(traps.is_empty(), "%s: no yellow trap (%d: %s)" % [m.name, traps.size(), traps])

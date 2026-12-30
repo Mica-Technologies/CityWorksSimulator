@@ -100,6 +100,8 @@ func sweep_water() -> void:
 	t.ok(c.hydrant.step() == "fitting" or c.hydrant.step() == "hook", "they come although somebody watches: %s" % c.hydrant.step())
 	await wait(11.0)
 	t.ok(c.hydrant.step() == "hook" and c.hydrant._n.has("rig") and c.hydrant._n.has("van") and i.flow == 0.0, "the meter and the backflow preventer are on before any water runs")
+	var on: Transform3D = t.game.main.world.hydrants.place(int(c.active.info.hydrant))
+	await PolicePlay.new(t).view("sw_hydrant", on * Vector3(-1.7, 1.3, -1.5), on * Vector3(0, 0.45, -0.4))
 	c.hydrant._pack_up()
 	c.hydrant.again()
 	t.ok(["inlet", "rig", "hook"].all(func(k: String) -> bool: return is_instance_valid(c.hydrant._n.get(k))), "taken up again, the hose and the hydrant can be used at once")
@@ -657,12 +659,13 @@ func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
 		# What stands at the far end of a street finds its place once the ground there has come.
 		await wait(0.5)
 		p._find()
-	# A post in the way: a step to the side, as anybody would.
+	# A post or a tree in the way: a step to the side, as anybody would, and down onto the ground there.
 	var off := (from - at).cross(Vector3.UP).normalized()
 	for by: float in [0.5, -0.5, 0.9, -0.9]:
 		if p.target != null:
 			break
 		p.global_position = from + off * by
+		p.global_position.y = game.main.world.ground(p.global_position, at.y - 1.0, at.y + 2.0) + 0.05
 		d = at - p.global_position - Vector3(0, p.cam.position.y, 0)
 		p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 		await t.get_tree().physics_frame
@@ -836,6 +839,11 @@ func follow() -> void:
 						game.main.traffic._remove(k)
 					held = 0
 				break
+		for m: Mate in Party.mates.values():
+			# Another player has parked there: they see the sweeper come, and move.
+			var v := y.to_local(m.truck_at.origin)
+			if v.z < 0.0 and v.z > -9.0 - m.half() - y.speed * 1.5 and absf(v.x) < 2.4 and absf(v.y) < 3.0:
+				ahead = true
 		if c.hydrant._left != Vector3.INF and c.hydrant._n.has("van"):
 			# The water crew pulls out first.
 			var v := y.to_local(c.hydrant._n.van.global_position)

@@ -542,7 +542,8 @@ func _light() -> float:
 			# On if it cannot stop with ease and is there before the red. The light may have changed a drawn frame ago.
 			var ends: float = w.lane.site.ctl.prog.yellow[int(w.lane.ap.phase)] - _yellow - _late
 			# Once it has made up its mind to go it does not stop for the length of one drawn frame.
-			_through = w.left <= b.speed * b.speed / 3.8 and (w.left < 0.0 or w.left < b.speed * ends + (4.0 if _through else 0.0))
+			# It makes it up only with a little to spare: to be there just as it turns red is to be too late. It slows down for a turn.
+			_through = w.left <= b.speed * b.speed / 3.8 and (w.left < 0.0 or pilot.secs_to(w.left + (-4.0 if _through else 2.0)) < ends)
 			return INF if _through else line
 		"G", "FY":
 			return line if left and w.left < 40.0 and _oncoming() else INF
@@ -599,6 +600,7 @@ func _crossing() -> bool:
 
 
 var _faced := 0.0
+var _facing := 0.0                   # seconds somebody has been nose to nose with it, or nearly
 var _for := -1                       # the stop it is on its way to
 var _let := 0.0                      # seconds it has stood waiting for a gap to pull out into
 
@@ -627,6 +629,7 @@ func _goes_by(a: Traffic.Car, across: float, far: float) -> bool:
 
 func _ahead() -> float:
 	var met := false
+	var facing := false
 	var b := c.bus
 	var out := INF
 	# Over to one side only when nobody is beside it there.
@@ -667,14 +670,17 @@ func _ahead() -> float:
 				if back < out:
 					out = back
 					_is("round the corner", a)
-		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0 and not _goes_by(a, to.x, far):
+		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and not _goes_by(a, to.x, far):
+			facing = true
 			# Nose to nose while it swings round a corner, or somebody who turns across and is not out of the way yet: it
-			# stops, and lets the other go first.
-			if pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5 < out:
-				out = pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5
-				_is("nose to nose", a)
-			_faced += 1.0 / 60.0 if b.speed == 0.0 else 0.0
-			met = true
+			# stops, and lets the other go first, who may take a while to find a way round. After half a minute that one
+			# has none, and it goes on until it is past.
+			if _faced < 8.0 and _facing < 30.0:
+				if pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5 < out:
+					out = pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5
+					_is("nose to nose", a)
+				_faced += 1.0 / 60.0 if b.speed == 0.0 else 0.0
+				met = true
 		# Somebody on a way across who will be in front in a moment.
 		if not a.link.is_empty() and a.v > 1.0 and far > -2.0 and far < 26.0 and absf(a.dir.dot(-b.global_basis.z)) < 0.8:
 			for t_: float in [0.5, 1.0, 1.6]:
@@ -686,6 +692,7 @@ func _ahead() -> float:
 					if pilot.at + float(b.rig.q.front) - b.rig.nose() + maxf(0.0, f - 4.0) < out:
 						out = pilot.at + float(b.rig.q.front) - b.rig.nose() + maxf(0.0, f - 4.0)
 						_is("coming across", a)
+	_facing = _facing + 1.0 / 60.0 if facing else 0.0
 	if not met:
 		_faced = maxf(0.0, _faced - 1.0 / 60.0)
 	return out

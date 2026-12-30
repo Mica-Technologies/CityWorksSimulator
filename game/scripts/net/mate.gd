@@ -27,6 +27,7 @@ var _new := true
 var _aboard: Array = []             # in a train: see Metro.seat_of
 var _in := Vector2.ZERO             # where in it they are shown: across, and along from its head
 var _kind := ""
+var _wheels := Rolling.new()           # of what they drive
 var _block := AnimatableBody3D.new()
 var _box := CollisionShape3D.new()
 var _playback: AudioStreamGeneratorPlayback
@@ -89,6 +90,11 @@ func half() -> float:
 	return long(_kind)
 
 
+## How long what they drive is to whoever runs into it.
+func solid() -> float:
+	return float(Vehicles.LENGTH.get(_kind.get_slice(":", 0), half() * 2.0))
+
+
 static func long(kind: String) -> float:
 	return 6.1 if kind == "city_bus" else maxf(3.6, float(Vehicles.LENGTH.get(kind.get_slice(":", 0), 0.0)) / 2.0)
 
@@ -117,7 +123,8 @@ func pose(p: Array) -> void:
 		_in = Vector2(_aboard[2], _aboard[1] * MetroTrain.CAR + _aboard[3])
 	if _kind != str(p[6]):
 		_kind = p[6]
-		(_box.shape as BoxShape3D).size.z = half() * 2.0
+		# As long as what is seen, or others run into nothing before a small car and behind it.
+		(_box.shape as BoxShape3D).size.z = solid()
 		ride.multimesh.instance_count = 0
 		# A truck with moving parts of its own comes with their work: see Works.
 		if Fleet.has(_kind):
@@ -129,7 +136,7 @@ func pose(p: Array) -> void:
 		ride.multimesh.mesh = Vehicles.mesh(_kind)
 		ride.multimesh.instance_count = 1
 		ride.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
-		ride.multimesh.set_instance_color(0, Fleet.colour(_kind))
+		ride.multimesh.set_instance_color(0, _wheels.coat(Fleet.colour(_kind), driving))
 		# Its lamps flash while its cones are out or its bucket is up.
 		var at_work := Fleet.flashes(_kind)
 		if _strobes == null and at_work:
@@ -157,6 +164,10 @@ func _process(delta: float) -> void:
 	var was := global_position
 	global_transform = _walk.step(delta)
 	ride.global_transform = _drive.step(delta)
+	if ride.multimesh.instance_count > 0:
+		_wheels.go(_kind, ride.global_transform, delta)
+		ride.multimesh.set_instance_color(0, _wheels.coat(Fleet.colour(_kind), driving))
+		ride.multimesh.set_instance_custom_data(0, _wheels.lamps(Color(0, 0, 0, 0)))
 	speed = lerpf(speed, Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001), 1.0 - exp(-delta * 17.0))
 	# Not from inside their head, when two come to one spot.
 	body.visible = not driving and not wheels.riding and game.player.cam.global_position.distance_to(global_position + Vector3(0, 1.6, 0)) > 0.55

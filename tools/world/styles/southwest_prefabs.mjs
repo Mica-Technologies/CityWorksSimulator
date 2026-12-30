@@ -1,20 +1,20 @@
 // What stands many times over in the Southwest: stucco houses, palms and desert trees, scrub, block walls and the street
 // furniture that differs. Each is modelled about its foot with its front to -Z, like the rest in prefabs.mjs.
 // The roughness of a "flat" surface also says what it is made of where the style draws plaster (flat.gdshader):
-// 2 + r the instance's own color, 4 + r roof tiles, 6 + r blocks in the instance's color.
+// 2 + r the instance's own color, 4 + r roof tiles, 6 + r blocks in the instance's color. `made` in mesh.mjs has the rest.
 import { P, leaves, tree } from '../prefabs.mjs';
-import { faceNormal } from '../mesh.mjs';
+import { faceNormal, made, STEEL, SHINGLES } from '../mesh.mjs';
 import { rng } from '../util.mjs';
 
 const OWN = null, TRIM = [0.80, 0.76, 0.68], GLASS = [0.055, 0.07, 0.085], FRAME = [0.12, 0.105, 0.09], CONC = [0.47, 0.44, 0.39];
-const CHAR = [0.105, 0.10, 0.098], ZINC = [0.60, 0.61, 0.60], GREEN = [0.17, 0.27, 0.21], GRAVEL = [0.40, 0.385, 0.345];   // roofs of the old city and of the desert town
-const TILE = [0.40, 0.165, 0.085], TILE_B = [0.30, 0.17, 0.115], SHINGLE = [0.27, 0.225, 0.18], FOAM = [0.62, 0.59, 0.53];
-const METAL = [0.42, 0.42, 0.41], DARK = [0.075, 0.07, 0.066], BARK = [0.21, 0.165, 0.125], SKIRT = [0.30, 0.22, 0.125];
+const CHAR = made([0.105, 0.10, 0.098], SHINGLES), ZINC = made([0.60, 0.61, 0.60], STEEL), GREEN = [0.17, 0.27, 0.21], GRAVEL = [0.40, 0.385, 0.345];   // roofs of the old city and of the desert town
+const TILE = [0.40, 0.165, 0.085], TILE_B = [0.30, 0.17, 0.115], SHINGLE = made([0.27, 0.225, 0.18], SHINGLES), FOAM = [0.62, 0.59, 0.53];
+const METAL = made([0.42, 0.42, 0.41], STEEL), DARK = [0.075, 0.07, 0.066], BARK = [0.21, 0.165, 0.125], SKIRT = [0.30, 0.22, 0.125];
 
 /** A flat face, turned so that it looks along `out`. */
 function face(kit, pts, col, rough, out) {
 	const n = faceNormal(...pts), q = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts, c = col || [1, 1, 1];
-	kit.get('flat').quad(q[0], q[1], q[2], q[3], Array(4).fill([c[0], c[1]]), [c[2], (col ? 0 : 2) + rough]);
+	kit.get('flat').quad(q[0], q[1], q[2], q[3], Array(4).fill([c[0], c[1]]), [c[2], (col ? c.made || 0 : 2) + rough]);
 }
 /** A low roof with a slope on every side, or gables at the ends of x (`hip` 0). Tiles by its roughness. */
 function roof(kit, x0, x1, y, z0, z1, pitch, { over = 0.5, hip = 1, col = TILE, rough = 4.85 } = {}) {
@@ -318,11 +318,6 @@ export const PREFABS = {
 		k.b(-1.3, 0.43, -0.02, 1.3, 0.48, 0.4, [0.16, 0.29, 0.31], 0.5, ''); for (const x of [-1, 1]) k.b(x - 0.03, 0, 0.1, x + 0.03, 0.43, 0.3, DARK, 0.5);
 	},
 	dumpster: (k) => { k.b(-0.95, 0.12, -0.75, 0.95, 1.2, 0.75, OWN, 0.6); k.b(-0.97, 1.2, -0.78, 0, 1.27, 0.78, DARK, 0.6, ''); k.b(0.01, 1.2, -0.78, 0.97, 1.27, 0.78, DARK, 0.6, ''); for (const s of [-1, 1]) k.b(s * 0.95 - 0.08, 0.72, -0.5, s * 0.95 + 0.08, 0.86, 0.5, DARK, 0.6, ''); },
-	/** A shipping box, 40 ft long along x. */
-	container: (k) => { k.b(-6.1, 0, -1.22, 6.1, 2.59, 1.22, OWN, 0.6);
-		// Its folds: strips that stand a little off the side, each with one edge in the shade.
-		for (let i = 0; i < 20; i++) for (const s of [-1, 1]) { const x = -5.9 + i * 0.6, z = s * 1.25; face(k, [[x, 0.18, z], [x + 0.28, 0.18, z], [x + 0.28, 2.42, z], [x, 2.42, z]], OWN, 0.68, [0, 0, s]); face(k, [[x + 0.28, 0.18, z], [x + 0.36, 0.18, s * 1.221], [x + 0.36, 2.42, s * 1.221], [x + 0.28, 2.42, z]], OWN, 0.68, [1, 0, 0]); }
-		 for (const x of [-0.3, 0.3]) k.b(6.1, 0.1, x - 0.02, 6.14, 2.5, x + 0.02, METAL, 0.4); },
 	/** A gantry over the stacks: rows of boxes pass between its legs. */
 	crane_yard: (k) => {
 		const c = OWN, W = 12, H = 17;
@@ -360,7 +355,6 @@ Object.assign(PREFABS, {
 	'agave~far': (k) => rosette(k, 14, 9, 0.62, true), 'scrub_yucca~far': (k) => rosette(k, 4, 11, 0.75, true), 'scrub_rocks~far': (k) => rocks(k, 9, [[0, 0, 0.75], [1.1, 0.5, 0.45]]),
 	'scrub_grass~far': (k) => drygrass(k, 5, 11, 3.6, 2, 1.5),
 	...Object.fromEntries(Object.entries(PREFABS).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [k + '~far', afar(make)])),
-	'container~far': (k) => k.b(-6.1, 0, -1.24, 6.1, 2.59, 1.24, OWN, 0.66),
 });
 
 /** Footprints of the houses, as HOUSES in prefabs.mjs: half width and half depth in meters, and the shift of the middle; then what is seen of them from far off: height of the walls, rise of the roof, and its color. */

@@ -699,7 +699,8 @@ func _hydrants() -> void:
 	# A drizzle is the same for both.
 	var kept: bool = g.main.sky.drizzle
 	g.main.sky.drizzle = true
-	ok(Party._clock_now().size() == 6 and Party._clock_now()[5] == true, "the clock says whether it drizzles")
+	ok(Party._clock_now().size() == 8 and Party._clock_now()[5] == true, "the clock says whether it drizzles")
+	ok(Party._clock_now()[6] == g.main.sky.fog and Party._clock_now()[7] == g.main.sky.fog_stays, "and how much fog there is")
 	g.main.sky.drizzle = kept
 
 
@@ -835,6 +836,34 @@ func _real() -> void:
 				s.tick()
 			ok(Fit.site(other, bytes_to_var(var_to_bytes(Share.site(s)))), "%s at a signal is taken over" % kind)
 			ok(Fit.job(Party._unwrap(Party._unpack(Party._pack(Party._wrap(j)))), "signal", g), "and the call for it")
+	var ones := g.signals.sites.filter(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d))
+	for kind: String in HybridJobs.KINDS if not ones.is_empty() else []:
+		i += 1
+		var d: Dictionary = ones[i % ones.size()].d
+		var s := SignalSite.new(d, 36000.0)
+		var j: Dictionary = g.jobs.make(kind, s)
+		g.jobs.inject(j)
+		s.ctl.ped_call[Hybrid.PEOPLE] = 1
+		for q in 300:
+			s.tick()
+		ok(Fit.site(SignalSite.new(d, 36000.0), bytes_to_var(var_to_bytes(Share.site(s)))), "%s at a hybrid beacon is taken over" % kind)
+		j.info.walked = true
+		j.info.proved = true
+		ok(Fit.job(Party._unwrap(Party._unpack(Party._pack(Party._wrap(j)))), "signal", g), "and the call for %s there: %s" % [kind, Fit.why])
+	for kind: String in Roadside.all("KINDS", true):
+		var all := Roadside.fit_for(kind)
+		var b: Variant = all[i % all.size()]
+		var j: Dictionary = g.jobs.make(kind, b)
+		g.jobs.inject(j)
+		var some: Array = Roadside.of(b).group(b).filter(func(q: Variant) -> bool: return not q.fine())
+		ok(not some.is_empty() and some.all(func(q: Variant) -> bool: return q.fits(bytes_to_var(var_to_bytes(q.state)))), "%s at %s is taken over" % [kind, b.d.name])
+		var got: Dictionary = Party._unwrap(Party._unpack(Party._pack(Party._wrap(j))))
+		ok(got.site == b and Fit.job(got, "signal", g), "and the call for it")
+		got.site = g.signals.sites[0]
+		ok(not Fit.job(got, "signal", g), "but not at a signal")
+		got.site = Roadside.places().filter(func(q: Variant) -> bool: return Roadside.of(q) != Roadside.of(b)).pop_back()
+		ok(got.site == null or not Fit.job(got, "signal", g), "nor at another sort of place")
+		g.jobs.heal(b)
 	var stood := 0
 	for p in g.main.premises.places:
 		if p.ready:

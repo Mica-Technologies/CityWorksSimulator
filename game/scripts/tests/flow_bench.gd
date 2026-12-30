@@ -27,9 +27,9 @@ func _ready() -> void:
 	var minutes := float(GameState.args.get("minutes", 2.0))
 	# The signal with the most others round it is the middle of the city; the one with the fewest is the edge of it.
 	var by: Array = []
-	for s: SignalSite in signals.sites:
+	for s: SignalSite in signals.corners:
 		var n := 0
-		for o: SignalSite in signals.sites:
+		for o: SignalSite in signals.corners:
 			if o.at.distance_to(s.at) < 500.0:
 				n += 1
 		by.append([n, s.at])

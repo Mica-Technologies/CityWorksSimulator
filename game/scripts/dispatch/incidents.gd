@@ -22,9 +22,9 @@ const IDLE := 60.0                  # and a crew may stand about for its turn
 
 ## The types on the console, in groups.
 const GROUPS := {
-	"Crashes": ["crash_rear", "crash_angle", "crash_pole", "crash_train", "pole_power", "light_down"],
+	"Crashes": ["crash_rear", "crash_angle", "crash_one", "crash_pole", "crash_train", "pole_power", "light_down"],
 	"Fire": ["alarm", "fire", "wires", "car_fire", "lift"],
-	"Signals": ["dark", "flash", "button", "timing", "rail", "dark_feeder"],
+	"Signals": ["dark", "flash", "button", "timing", "rail", "beacon", "school", "stop_light", "crossing", "dark_feeder"],
 	"Power": ["feeder", "voltage", "street_light", "station"],
 	"Water": ["water_main", "hydrant", "tap", "sewer", "flooded", "drain"],
 	"Streets": ["pothole", "sign_down", "worn", "sunk", "blocked", "pickup", "truck_down", "stranded", "parked", "tow_away", "wreck"],
@@ -38,6 +38,7 @@ const GROUPS := {
 const CALLS := {
 	"crash_rear": {"title": "Crash, rear end", "says": ["Somebody just ran into the back of me at the light.", "There's been a fender bender. They're out of their cars, arguing."], "steps": [{"Police": 1}], "minutes": [9.0], "urgent": 2, "level": 0},
 	"crash_angle": {"title": "Crash in an intersection", "says": ["Two cars just hit each other, right in the middle of the intersection!", "One of them ran the red. It's a bad one, there's glass everywhere."], "steps": [{"Police": 1}], "minutes": [12.0], "urgent": 1, "level": 0},
+	"crash_one": {"title": "Crash, one vehicle", "says": ["A truck just ran into something, hard. The driver's moving, but he looks dazed.", "Somebody drove straight into the side of the street here. There's steam coming out of the hood."], "steps": [{"Police": 1}], "minutes": [9.0], "urgent": 2, "level": 0},
 	"crash_pole": {"title": "Car into a signal pole", "says": ["A car took the light pole down. There are wires all over the road!", "He hit the pole and it came down on the hood."], "steps": [{"Police": 1, "Engine": 1, "Signal": 1, "Line": 1}], "minutes": [22.0], "urgent": 1, "level": 1,
 		"jobs": {"Line": ["power", ["wire_down"]], "Signal": ["signal", ["pole"]]}},
 	"crash_train": {"title": "Train and car", "says": ["The train just hit a car at the crossing! Oh my God.", "A car was stuck on the tracks. The train couldn't stop."], "steps": [{"Police": 2, "Engine": 1}], "minutes": [30.0], "urgent": 1, "level": 2},
@@ -60,7 +61,11 @@ const CALLS := {
 		"*": ["I've pushed the walk button ten times. It does nothing.", "The button at the crosswalk is dead. I'm in a wheelchair and I can't get across."],
 		"button_stuck": ["The walk sign comes on over and over, and there's nobody there. Traffic is backing up behind it.", "Your light stops us for a walk sign every single time. Nobody is ever crossing."]}, "steps": [{"Signal": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["button_dead", "button_stuck", "button_wire"]]}},
 	"timing": {"title": "Signal timing or a light out", "steps": [{"Signal": 1}], "minutes": [16.0], "urgent": 3, "level": 0,
-		"jobs": {"Signal": ["signal", ["stop_time", "led", "walk_led", "walk_half", "count_dark", "count_wrong", "flasher", "relay_flash", "clock", "yellow", "ped", "turned", "det_card", "loop", "cam_dirty", "cam_dead", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub", "split", "evp_dead", "evp_stuck", "bike_min", "bbs"]]}},
+		"jobs": {"Signal": ["signal", ["stop_time", "led", "led_part", "walk_led", "walk_half", "count_dark", "count_wrong", "flasher", "relay_flash", "clock", "yellow", "ped", "turned", "head", "walk_head", "det_card", "loop", "cam_dirty", "cam_dead", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub", "split", "evp_dead", "evp_stuck", "bike_min", "bbs"]]}},
+	"beacon": {"title": "Flashing light over stop signs", "steps": [{"Signal": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["fl_solid", "fl_dead", "fl_turned", "fl_lens"]]}},
+	"school": {"title": "School zone beacon", "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["sz_battery", "sz_clock", "sz_dirty", "sz_step", "sz_lamp", "sz_always", "sz_plan", "sz_calendar", "sz_aim", "sz_panel", "sz_unit"]]}},
+	"stop_light": {"title": "Light on a STOP sign", "steps": [{"Signal": 1}], "minutes": [16.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["st_battery", "st_panel", "st_unit", "st_lamp", "st_stuck", "st_twist"]]}},
+	"crossing": {"title": "Lights of a crossing", "steps": [{"Signal": 1}], "minutes": [16.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["rb_battery", "rb_panel", "rb_button", "rb_stuck", "rb_link", "rb_half", "rb_on"]]}},
 	"rail": {"title": "Signal at a railroad crossing", "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 2, "jobs": {"Signal": ["signal", ["rail_stuck", "rail_short"]]}},
 	"dark_feeder": {"title": "Signal and street both dark", "says": ["The traffic light is out, and every shop on the street with it.", "Everything is dark here. The houses, the street lights, the traffic light, all of it."], "steps": [{"Line": 1, "Police": 1}, {"Signal": 1}], "minutes": [22.0, 10.0], "urgent": 2, "level": 1, "jobs": {"Line": ["power", ["recloser", "tree"]], "Signal": ["signal", ["surge"]]}},
 
@@ -111,8 +116,8 @@ const CALLS := {
 }
 ## Work that nobody telephones about: planned, or part of something else. {trade: kinds}
 const NEVER := {
-	"signal": [], "fire": [], "water": ["flow_test", "cross_check", "valve_frozen"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
-	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie", "high_line"],
+	"signal": ["sz_round", "relamp", "relamp_all", "borders", "housings", "masts"], "fire": [], "water": ["flow_test", "cross_check", "valve_frozen"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
+	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_street", "light_move", "tie", "high_line"],
 	"tow": [],
 	"parking": ["meters", "limit", "clean", "marks", "access", "round"],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],

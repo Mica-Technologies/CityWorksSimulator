@@ -142,10 +142,10 @@ const CRC = (() => {
 	return t;
 })();
 
-/** Writes an RGB image, for looking at the plan. */
-export function png(file, w, h, rgb) {
-	const raw = Buffer.alloc((w * 3 + 1) * h);
-	for (let y = 0; y < h; y++) Buffer.from(rgb.buffer, rgb.byteOffset + y * w * 3, w * 3).copy(raw, y * (w * 3 + 1) + 1);
+/** Writes an RGB image, for looking at the plan. `n` 1 is a gray one. */
+export function png(file, w, h, rgb, n = 3) {
+	const raw = Buffer.alloc((w * n + 1) * h);
+	for (let y = 0; y < h; y++) Buffer.from(rgb.buffer, rgb.byteOffset + y * w * n, w * n).copy(raw, y * (w * n + 1) + 1);
 	const chunk = (type, data) => {
 		const b = Buffer.alloc(12 + data.length);
 		b.writeUInt32BE(data.length, 0);
@@ -159,6 +159,6 @@ export function png(file, w, h, rgb) {
 	const head = Buffer.alloc(13);
 	head.writeUInt32BE(w, 0);
 	head.writeUInt32BE(h, 4);
-	head[8] = 8; head[9] = 2;
+	head[8] = 8; head[9] = n === 1 ? 0 : 2;
 	fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw, { level: 6 })), chunk('IEND', Buffer.alloc(0))]));
 }

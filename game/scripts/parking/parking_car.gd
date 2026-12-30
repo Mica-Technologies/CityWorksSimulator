@@ -41,7 +41,7 @@ func _ready() -> void:
 	_view.mesh = Vehicles.mesh(kind)
 	_view.instance_count = 1
 	_view.set_instance_transform(0, Transform3D.IDENTITY)
-	_view.set_instance_color(0, Fleet.colour(kind))
+	painted(Fleet.colour(kind))
 	mi.multimesh = _view
 	add_child(mi)
 	var cs := CollisionShape3D.new()
@@ -56,7 +56,7 @@ func _ready() -> void:
 		l.rotation_degrees.x = -3.0
 		l.spot_range = 55.0
 		l.spot_angle = 32.0
-		l.light_energy = 11.0
+		Headlamps.lit(l)
 		l.light_color = Color(1.0, 0.95, 0.87)
 		l.visible = false
 		add_child(l)
@@ -66,7 +66,7 @@ func _ready() -> void:
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
 	_beacon.visible = false
 	add_child(_beacon)
-	_engine.stream = Sounds.motor()
+	Motor.fit(_engine, "car")
 	_engine.unit_size = 3.0
 	_engine.max_distance = 45.0
 	add_child(_engine)
@@ -98,7 +98,7 @@ func switch_lights() -> void:
 
 
 func hints() -> Array:
-	return [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"]]
+	return [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("handbrake"), "handbrake"], [Keys.title("use"), "get out"]]
 
 
 ## It carries no cones.

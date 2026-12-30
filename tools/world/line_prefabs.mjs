@@ -1,9 +1,10 @@
-// The power company's hardware: poles and what hangs on them, street lights, cabinets and the substation.
+// The power company's hardware: street lights, cabinets, the steel poles of a high line and the substation. The other poles
+// and what hangs on them are in pole_prefabs.mjs.
 // Each is modelled about its foot with its front to -Z, like the rest in prefabs.mjs. The head of a street
 // light is a piece of its own, about the end of its arm, so that the game can change one for another.
-import { Kit } from './mesh.mjs';
+import { Kit, made, STEEL, WOOD_UP, WOOD_LYING } from './mesh.mjs';
 
-const WOOD = [0.235, 0.185, 0.14], GALV = [0.56, 0.58, 0.59], BLACK = [0.022, 0.022, 0.024], CONC = [0.5, 0.49, 0.47];
+const WOOD = made([0.235, 0.185, 0.14], WOOD_UP), ARM = made(WOOD, WOOD_LYING), GALV = made([0.56, 0.58, 0.59], STEEL), BLACK = [0.022, 0.022, 0.024], CONC = [0.5, 0.49, 0.47];
 const GREY = [0.46, 0.48, 0.49], PALE = [0.58, 0.60, 0.61], PORC = [0.30, 0.19, 0.14], GLAZE = [0.52, 0.55, 0.58], GREEN = [0.085, 0.16, 0.105], COPPER = [0.45, 0.24, 0.12], CABLE = [0.03, 0.03, 0.032];
 const YELLOW = [0.75, 0.55, 0.05], RED = [0.55, 0.05, 0.04];
 
@@ -14,45 +15,6 @@ function sheds(k, x, y0, y1, z, r, n, c = GLAZE) {
 	for (let i = 0; i < n; i++) { p.push([x, y0 + i * h, z], [x, y0 + (i + 0.25) * h, z], [x, y0 + (i + 0.8) * h, z]); q.push(r * 0.55, r, r * 0.5); }
 	p.push([x, y1, z]); q.push(r * 0.5);
 	k.tube(p, q, c, 0.25, 8);
-}
-/** A cutout: a porcelain post on a bracket with the fuse tube at an angle in front of it. */
-function cutout(k, x, y, z) {
-	b(k, x - 0.02, y - 0.02, z, x + 0.02, y + 0.02, z + 0.24, GALV);
-	k.tube([[x, y - 0.17, z + 0.05], [x, y + 0.17, z - 0.03]], 0.045, PORC, 0.25, 8);
-	for (const t of [-0.1, 0, 0.1]) k.tube([[x, y + t - 0.012, z + 0.01 - t * 0.24], [x, y + t + 0.012, z + 0.01 - t * 0.24]], 0.066, PORC, 0.25, 8);
-	k.tube([[x, y - 0.19, z - 0.06], [x, y + 0.17, z - 0.15]], 0.014, [0.6, 0.58, 0.5], 0.5, 6);
-	b(k, x - 0.02, y + 0.15, z - 0.17, x + 0.02, y + 0.19, z, COPPER, 0.35);
-	b(k, x - 0.02, y - 0.21, z - 0.08, x + 0.02, y - 0.17, z + 0.07, COPPER, 0.35);
-}
-function pole(k, three) {
-	k.tube([[0, -1, 0], [0, three ? 11.6 : 11.75, 0]], [0.165, 0.11], WOOD, 0.95, 8);
-	if (three) {
-		b(k, -1.2, 10.75, -0.13, 1.2, 10.87, -0.02, WOOD, 0.95);
-		for (const s of [-1, 1]) k.tube([[s * 0.7, 10.76, -0.12], [0, 10.15, -0.12]], 0.018, GALV, 0.5, 4);
-		for (const x of [-1.1, -0.45, 1.1]) { k.tube([[x, 10.87, -0.075], [x, 10.95, -0.075]], 0.012, GALV, 0.4, 5); sheds(k, x, 10.93, 11.04, -0.075, 0.065, 2); }
-	} else { k.tube([[0, 11.5, -0.13], [0, 11.86, -0.13]], 0.012, GALV, 0.4, 5); sheds(k, 0, 11.82, 11.96, -0.13, 0.07, 2); }
-	// The neutral, the house wires and the telephone, each on its own spool.
-	for (const [y, c] of [[9.45, GALV], [8.7, GALV], [7.2, BLACK], [6.8, BLACK]]) b(k, -0.04, y - 0.05, -0.2, 0.04, y + 0.05, -0.12, c, 0.5);
-	// The number plate, and the wire to the ground rod.
-	b(k, -0.07, 1.72, -0.168, 0.07, 1.98, -0.158, [0.72, 0.73, 0.72], 0.4);
-	k.tube([[0.14, 0, 0.05], [0.125, 3, 0.05]], 0.006, COPPER, 0.5, 4, false);
-}
-function can(k, r, h, x, y) {
-	k.tube([[x, y, 0], [x, y + h, 0], [x, y + h + 0.05, 0]], [r, r, r * 0.86], GREY, 0.45, 14);
-	k.tube([[x, y + h * 0.2, 0], [x, y + h * 0.2 + 0.03, 0]], r + 0.012, GREY, 0.45, 14);
-	b(k, 0.08, y + 0.12, -0.05, x - r + 0.03, y + 0.2, 0.05, GALV); b(k, 0.08, y + h - 0.2, -0.05, x - r + 0.03, y + h - 0.12, 0.05, GALV);
-	sheds(k, x, y + h + 0.04, y + h + 0.3, 0, 0.05, 3, GLAZE);
-	for (const z of [-0.09, 0, 0.09]) { k.tube([[x + r - 0.02, y + h - 0.16, z], [x + r + 0.09, y + h - 0.16, z]], 0.022, PORC, 0.3, 6); k.tube([[x + r + 0.08, y + h - 0.16, z], [x + r * 0.9, y - 0.12, z * 1.5 - 0.1], [0.12, 8.76, -0.14]], 0.009, CABLE, 0.7, 4, false); }
-}
-function transformer(k, big) {
-	const r = big ? 0.29 : 0.225, h = big ? 1.1 : 0.9, x = 0.16 + r + 0.06, y = big ? 8.95 : 9.1;
-	can(k, r, h, x, y);
-	cutout(k, -0.34, 10.5, -0.12);
-	b(k, -0.4, 10.46, 0.1, 0.1, 10.52, 0.16, GALV);
-	sheds(k, x + 0.02, y + h * 0.55, y + h * 0.55 + 0.28, -r - 0.07, 0.045, 4, [0.33, 0.35, 0.37]);
-	k.tube([[-0.34, 10.3, -0.12], [-0.1, 10.15, -0.2], [x, y + h + 0.31, 0]], 0.006, COPPER, 0.5, 4, false);
-	k.tube([[-0.34, 10.68, -0.12], [-0.4, 10.9, -0.1], [-0.45, 11.0, -0.07]], 0.006, COPPER, 0.5, 4, false);
-	k.tube([[x, y + h * 0.55 + 0.28, -r - 0.07], [x, y + h + 0.31, 0]], 0.006, COPPER, 0.5, 4, false);
 }
 const lens = (k, f) => { const t = new Kit(); f(t); const s = k.get('lamp'), at = s.count; s.v.push(...t.s.flat.v); for (const i of t.s.flat.i) s.i.push(i + at); };
 /** The photocell: a small cup on top that switches the light. */
@@ -133,24 +95,7 @@ function bigTransformer(k, x, z) {
 }
 
 export const LINE = {
-	pole_utility: (k) => pole(k, true), pole_single: (k) => pole(k, false),
-	line_tx: (k) => transformer(k, false), line_tx_big: (k) => transformer(k, true),
 	line_arm: (k) => { const y = 8.2, r = 2.4; arm(k, y, -0.1, r); k.tube([[0, y + 0.42, -0.12], [0, y + 0.42, -r * 0.4]], 0.01, GALV, 0.45, 4); b(k, -0.05, y - 0.12, -0.16, 0.05, y + 0.12, -0.1, GALV); },
-	line_fuse: (k) => { b(k, -0.05, 10.25, 0.1, 0.62, 10.33, 0.17, GALV); cutout(k, 0.55, 10.3, -0.12); k.tube([[0.55, 10.5, -0.12], [0.3, 10.8, -0.1], [0, 11.1, -0.12]], 0.006, COPPER, 0.5, 4, false); },
-	line_recloser: (k) => {
-		b(k, -0.42, 9.15, -0.72, 0.42, 10.0, -0.16, PALE, 0.45); b(k, -0.46, 10.0, -0.76, 0.46, 10.06, -0.12, PALE, 0.45);
-		for (const x of [-0.28, 0, 0.28]) for (const z of [-0.58, -0.3]) sheds(k, x, 10.06, 10.36, z, 0.05, 3, GLAZE);
-		b(k, -0.09, 9.05, -0.62, 0.09, 9.16, -0.52, YELLOW, 0.5);
-		b(k, -0.24, 2.7, -0.42, 0.24, 3.5, -0.15, PALE, 0.45); k.tube([[0.12, 3.5, -0.2], [0.12, 9.2, -0.2]], 0.025, GALV, 0.45, 6);
-	},
-	line_tie: (k) => {
-		b(k, -1.25, 10.2, -0.5, 1.25, 10.3, -0.4, GALV); b(k, -0.05, 10.18, -0.45, 0.05, 10.32, -0.05, GALV);
-		for (const x of [-1.05, 0.38, 1.05]) { for (const z of [-0.75, -0.2]) sheds(k, x, 10.3, 10.56, z, 0.045, 3, GLAZE); k.tube([[x, 10.6, -0.75], [x, 11.0, -0.4]], 0.014, COPPER, 0.35, 5); }
-		k.tube([[0.2, 10.2, -0.3], [0.2, 1.25, -0.2]], 0.02, GALV, 0.45, 6); b(k, 0.06, 1.1, -0.32, 0.34, 1.3, -0.16, GALV); k.tube([[0.2, 1.2, -0.3], [0.62, 1.2, -0.3]], 0.018, RED, 0.5, 6); b(k, 0.1, 1.02, -0.34, 0.16, 1.1, -0.3, YELLOW, 0.4);
-		b(k, -0.13, 2.05, -0.172, 0.13, 2.3, -0.16, YELLOW, 0.5);
-	},
-	line_riser: (k) => { k.tube([[-0.21, -0.2, 0], [-0.19, 8.9, 0]], 0.055, [0.36, 0.37, 0.38], 0.6, 8); for (const x of [-0.42, -0.2, 0.02]) { k.tube([[-0.19, 8.9, 0], [x, 9.5, -0.16]], 0.018, CABLE, 0.6, 5); sheds(k, x, 9.5, 9.95, -0.16, 0.05, 4, [0.36, 0.15, 0.11]); } },
-	line_cap: (k) => { b(k, -0.8, 9.0, -0.5, 0.8, 9.06, -0.14, GALV); for (const x of [-0.55, -0.05, 0.45]) { b(k, x - 0.08, 9.06, -0.46, x + 0.18, 9.7, -0.2, PALE, 0.45); for (const d of [0, 0.11]) sheds(k, x + d, 9.7, 9.9, -0.33, 0.035, 3, GLAZE); } },
 	pad_one: (k) => { b(k, -0.6, -0.15, -0.55, 0.6, 0.08, 0.55, CONC, 0.95, 'u'); b(k, -0.45, 0.08, -0.4, 0.45, 0.88, 0.4, GREEN, 0.5, 'u'); b(k, -0.47, 0.84, -0.42, 0.47, 0.9, 0.42, GREEN, 0.5); b(k, -0.02, 0.4, -0.43, 0.02, 0.5, -0.4, GALV); b(k, 0.16, 0.5, -0.405, 0.36, 0.7, -0.4, YELLOW, 0.5); },
 	pad_three: (k) => { b(k, -1.1, -0.15, -1.0, 1.1, 0.1, 1.0, CONC, 0.95, 'u'); b(k, -0.9, 0.1, -0.8, 0.9, 1.35, 0.1, GREEN, 0.5, 'u'); b(k, -0.93, 1.31, -0.83, 0.93, 1.38, 0.13, GREEN, 0.5); b(k, -0.8, 0.12, 0.1, 0.8, 1.2, 0.7, GREEN, 0.5); for (let i = 0; i < 11; i++) b(k, -0.75 + i * 0.145, 0.2, 0.7, -0.72 + i * 0.145, 1.1, 0.88, GREEN, 0.5); b(k, -0.012, 0.12, -0.812, 0.012, 1.3, -0.8, BLACK); b(k, -0.09, 0.62, -0.83, -0.03, 0.8, -0.8, GALV); b(k, 0.3, 0.75, -0.806, 0.6, 1.05, -0.8, YELLOW, 0.5); b(k, -0.6, 0.95, -0.806, -0.35, 1.08, -0.8, [0.7, 0.7, 0.68], 0.5); },
 	vault_grate: (k) => { for (const s of [-1, 1]) { const x = s * 0.72; b(k, x - 0.66, -0.05, -0.5, x + 0.66, 0.012, 0.5, [0.1, 0.1, 0.1], 0.7, 'u'); for (let i = 0; i < 20; i++) b(k, x - 0.63 + i * 0.065, 0, -0.47, x - 0.605 + i * 0.065, 0.02, 0.47, [0.25, 0.25, 0.25], 0.5, 'u'); b(k, x - 0.66, 0, -0.5, x + 0.66, 0.022, -0.46, GALV); b(k, x - 0.66, 0, 0.46, x + 0.66, 0.022, 0.5, GALV); } },
@@ -216,8 +161,6 @@ const steel = (from) => (k) => {
 	strings(k, 0.2, RUST, from); peak(k, 20.2); danger(k, 0.39);
 };
 export const HIGH_LINE = {
-	// It stands round the pole that is there already.
-	pole_high: (k) => { k.tube([[0, -1, 0], [0, 19.6, 0]], [0.26, 0.16], WOOD, 0.95, 10); strings(k, 0.17, GALV); peak(k, 19.6); danger(k, 0.265); },
 	pole_steel: steel(0),
 	// Without its lowest string, for the job that changes it.
 	pole_steel_open: steel(1),

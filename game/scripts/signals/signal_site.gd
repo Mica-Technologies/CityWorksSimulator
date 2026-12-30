@@ -14,7 +14,8 @@ var at := Vector3.ZERO
 var ctl := Controller.new()
 var cab: Cabinet
 var approaches: Array = []
-## Lamps: one entry per lamp in the street. {head, section, circuit, bad ("", "dead", "dim")}.
+## Lamps: one entry per lamp in the street. {head, section, circuit, bad ("", "dead", "dim", "few" or "part"
+## of its LEDs out: see LampKind.gone)}.
 var lamps: Array[Dictionary] = []
 var head_lamps: Array = []          # by head: indices into lamps
 var ped_lamps: Array = []           # by pedestrian head: [hand, walk]
@@ -30,6 +31,7 @@ var tsp_seen := {}                  # through phase -> seconds a late bus goes o
 var aps := {}                       # pedestrian head index -> true where a button that speaks has been put in since
 # By phase, when somebody last pressed while its walk was on. As long from the start as it ever gets: this is sent to the others.
 var _again: Array[float] = [-99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0]
+var sent_for := {}                  # through phase -> seconds for which the dispatch center goes on asking for its green
 var evp_bad := {}                   # through phase -> "stuck" or "out"
 var sees := "loop"                  # how it sees traffic: see Sensors
 var sensors: Array[Dictionary] = [] # the devices that do it, where it is not wire in the road
@@ -41,6 +43,15 @@ var visited := false
 var awake := false
 var catch_up := 0
 var leds := {}                      # lamps that were bulbs and have been changed for LEDs
+var broken := {}                    # heads that are broken or being taken down, see HeadSwap: {what, part, stage}
+var fresh := {}                     # and new ones that have been hung since: {type, body, plate, off, wires}
+var renew := {}                     # the set of new heads that was ordered for it, see Renewal: {body, plate, wait}
+var beside := {}                    # new heads that hang next to the old ones: {type, body, plate, stage}
+var masts := {}                     # new mast arms, see MastWork: {stage, finish, wait, up}
+var raising := {}                   # pole index -> how far it is in the visit that is on
+var crane := []                     # where the crane truck stands, and which way it faces: [x, y, z, yaw]
+var strips := {}                    # plain backplates that get a reflective border, see Strips
+var losing := {}                    # a lamp whose LEDs have begun to go, and nobody has been asked about yet -> how many, 1 to 5
 var filed := {}                     # pattern number -> the plan a timing study put on file
 var dusty := true                   # the filter in the door wants changing
 var notes: Array = []               # the log book in the door pouch
@@ -120,6 +131,7 @@ func program() -> void:
 			p.ped_use[q] = true
 			p.walk[q] = float(ph.walk)
 			p.ped_clear[q] = float(ph.fdw)
+		p.adv_walk[q] = float(ph.get("lead", 0.0))
 	for c: Dictionary in d.crosswalks:
 		var q := int(c.phase)
 		p.crossing_ft[q] = maxf(p.crossing_ft[q], c.len / FT)
@@ -145,6 +157,10 @@ func program() -> void:
 			# Drivers turning left here on a plain green are trapped if their light goes yellow for the
 			# left turn that shares their ring while the other direction stays green.
 			p.no_backup[int(a.phase) - 1] = true
+	if Hybrid.is_one(d):
+		p.hybrid = d.hybrid.duplicate()
+		p.crossing_ft[Hybrid.PEOPLE] = maxf(p.crossing_ft[Hybrid.PEOPLE], 1.0)
+		p.ped_recall[Hybrid.PEOPLE] = false
 	var all_red: bool = rng.randf() < 0.25 or d.style == "post"
 	for q in range(1, 9):
 		p.flash_color[q] = 2 if q in [2, 6] and not all_red else 1
@@ -236,11 +252,12 @@ func _plans(_rng: RandomNumberGenerator) -> void:
 		if int(a.phase) == 2:
 			along = at.x * a.heading[0] + at.z * a.heading[1]
 	p.patterns = []
+	var want := wants()
 	for spec: Array in [[100.0, 1.0], [80.0, 0.0], [110.0, -1.0]]:
 		var n := needs(p)
 		var cycle: float = maxf(spec[0], ceilf((n[1] + n[2]) / 10.0) * 10.0)
-		var g0: float = n[1] + (roundf((cycle - n[1] - n[2]) * 0.62) if n[2] > 0.0 else cycle - n[1])
-		var sp := lay_out(p, cycle, g0)
+		var g0 := _main_of(p, cycle)
+		var sp := lay_out(p, cycle, g0, want)
 		var mps := 15.6
 		p.patterns.append({"cycle": cycle, "splits": sp, "offset": roundf(fposmod(along / mps * (spec[1] if spec[1] != 0.0 else 1.0), cycle))})
 	p.day_plan = [[0, 0], [360, 1], [570, 2], [900, 3], [1140, 0]]
@@ -248,6 +265,21 @@ func _plans(_rng: RandomNumberGenerator) -> void:
 	for n: int in filed:
 		if n <= p.patterns.size():
 			p.patterns[n - 1] = filed[n].duplicate(true)
+
+
+## The seconds of a cycle for the main street, where no timing study has said otherwise.
+static func _main_of(p: Dictionary, cycle: float) -> float:
+	var n := needs(p)
+	return n[1] + (roundf((cycle - n[1] - n[2]) * 0.62) if n[2] > 0.0 else cycle - n[1])
+
+
+## Left turns with a green of their own only, by phase: how many want one in an hour, where the map says so.
+func wants() -> Dictionary:
+	var out := {}
+	for k: String in d.phases:
+		if d.phases[k].has("want"):
+			out[int(k)] = float(d.phases[k].want)
+	return out
 
 
 ## What each phase must have, and what that comes to for the main street and for the side: [splits, main, side].
@@ -259,9 +291,14 @@ static func needs(p: Dictionary) -> Array:
 	for q in range(1, 9):
 		if p.in_use[q]:
 			var ped: float = p.walk[q] + p.ped_clear[q] if p.ped_use[q] else 0.0
-			sp[q] = ceilf(maxf(maxf(p.min_green[q], p.bike_min[q]), ped) + p.yellow[q] + p.red[q] + 1.0)
+			sp[q] = ceilf(maxf(maxf(p.min_green[q], p.bike_min[q]) + p.adv_walk[q], ped) + p.yellow[q] + p.red[q] + 1.0)
 			need[Controller.RING[q]][Controller.GROUP[q]] += sp[q]
 	return [sp, maxf(need[0][0], need[1][0]), maxf(need[0][1], need[1][1])]
+
+
+## Cars an hour that a lane turns left on a green arrow, once the first is moving: what drivers here do (queue_bench.gd), not what
+## the books have. At 1750 the arrows were so short that some waited for a third one.
+const LEFTS_PASS := 1100.0
 
 
 ## Splits that fill a cycle, with `main` seconds for the main street. Left turns get what their traffic
@@ -282,7 +319,7 @@ static func lay_out(p: Dictionary, cycle: float, main: float, want := {}) -> Arr
 				continue
 			for q: int in Controller.SEQ[r]:
 				if Controller.GROUP[q] == g and p.in_use[q] and q != thru and want.has(q):
-					var more := clampf(ceilf(want[q] / 1750.0 * cycle / 0.9 + p.yellow[q] + p.red[q] + 1.0) - sp[q], 0.0, maxf(0.0, (total - used) * 0.6))
+					var more := clampf(ceilf(want[q] / LEFTS_PASS * cycle / 0.9 + p.yellow[q] + p.red[q] + 4.0) - sp[q], 0.0, maxf(0.0, (total - used) * 0.6))
 					sp[q] += floorf(more)
 					used += floorf(more)
 			sp[thru] += total - used
@@ -291,7 +328,10 @@ static func lay_out(p: Dictionary, cycle: float, main: float, want := {}) -> Arr
 
 func _wire() -> void:
 	cab.used.fill(0)
-	for q in range(1, 9):
+	for ch: int in Hybrid.CHANNELS if Hybrid.is_one(d) else []:
+		cab.used[ch] = 1
+		cab.flash_prog[ch] = 2 if ch == Hybrid.LEFT else 0
+	for q in range(1, 9) if not Hybrid.is_one(d) else []:
 		if ctl.prog.in_use[q]:
 			cab.used[q] = 1
 			cab.flash_prog[q] = ctl.prog.flash_color[q]
@@ -324,10 +364,153 @@ func _wire() -> void:
 		ped_lamps.append(list)
 
 
+## How its left turns are signaled, as a save remembers it: "1 fya 5 fya", and "" where none has a phase.
+func lefts() -> String:
+	var out := []
+	for a: Dictionary in approaches:
+		if int(a.leftPhase) > 0:
+			out.append("%d %s" % [int(a.leftPhase), a.left])
+	out.sort()
+	if one_wire():
+		out.append("wire")
+	return " ".join(out)
+
+
+## Whether all its heads hang on one wire from corner to corner.
+func one_wire() -> bool:
+	return d.style == "span" and d.spans.size() == 1
+
+
+## The number a pole had while there was a box of wire on four poles, as it is now that there is one wire on two of them: the
+## four came first. -1 for one of those that are gone.
+func pole_now(pi: int) -> int:
+	return pi - 2 if pi >= 4 else -1
+
+
+## Makes the state of this signal from a save fit it, where the save is from before its left turns were changed: from a
+## flashing arrow to a green one only, say. What was wrong or taken out stays so, on the light or the load switch that does
+## the same work now. `st` is {site, cab, ctl}, with only what differed from the signal as it was built.
+func refit(st: Dictionary) -> void:
+	var in_: Dictionary = st.get("site", {})
+	var box: Dictionary = st.get("cab", {})
+	if one_wire():
+		if in_.has("fallen"):
+			var to := {}
+			for pi: int in in_.fallen:
+				if pole_now(pi) >= 0:
+					to[pole_now(pi)] = in_.fallen[pi]
+			in_.fallen = to
+		if in_.has("sensors"):
+			for i in mini(in_.sensors.size(), sensors.size()):
+				in_.sensors[i].pole = sensors[i].pole
+	if in_.has("lamps"):
+		var was: Array = in_.lamps
+		var new_: Array = lamps.map(func(l: Dictionary) -> Dictionary: return {"head": l.head, "section": l.section, "circuit": l.circuit, "bad": ""})
+		var nth := {}
+		for l: Dictionary in was:
+			var c := int(l.circuit)
+			nth[c] = nth.get(c, -1) + 1
+			if l.bad == "":
+				continue
+			var on := range(new_.size()).filter(func(i: int) -> bool: return new_[i].circuit == circuit_now(c) and (new_[i].head < 0) == (int(l.head) < 0))
+			var free := on.filter(func(i: int) -> bool: return new_[i].bad == "")
+			if not free.is_empty():
+				new_[on[nth[c]] if nth[c] < on.size() and new_[on[nth[c]]].bad == "" else free[0]].bad = l.bad
+		if not in_.get("fallen", {}).is_empty():
+			# What hung on a pole that is down is dark with it, and that is not always the same faces now.
+			for i in new_.size():
+				var down: bool = in_.fallen.has(pole_of(i))
+				if down or new_[i].bad == "dead":
+					new_[i].bad = "dead" if down else ""
+		in_.lamps = new_
+		in_.erase("leds")
+	for k: String in ["head_lamps", "ped_lamps", "_good"]:
+		in_.erase(k)
+	for pi: int in in_.get("fallen", {}):
+		if in_.fallen[pi].has("torn"):
+			in_.fallen[pi].torn = in_.fallen[pi].torn.map(circuit_now)
+	for h: int in in_.get("fresh", {}):
+		if HeadSwap.there(self, h):
+			# A new head was made for the lights as they are now, and its wires are where they belong.
+			in_.fresh[h].type = HeadSwap.right(self, h).type
+			in_.fresh[h].wires = []
+	for h: int in in_.get("broken", {}):
+		if HeadSwap.there(self, h):
+			in_.broken[h].part = mini(in_.broken[h].part, HeadSwap.lamps(self, h).size() - 1)
+	if in_.has("turned"):
+		# A wire carries the same heads in the same order.
+		var arms := range(d.heads.size()).filter(func(i: int) -> bool: return d.heads[i].mount == "arm")
+		var to := {}
+		for i: int in in_.turned:
+			if i in arms or d.style == "span":
+				to[i] = in_.turned[i]
+			elif not arms.is_empty():
+				to[arms[-1]] = in_.turned[i]
+		in_.turned = to
+	for k: String in ["load_n", "flash_prog", "bike_ch"]:
+		box.erase(k)
+	for k: String in ["grounded", "open_wire"]:
+		if box.has(k):
+			var to := {}
+			for c: int in box[k]:
+				to[circuit_now(c)] = box[k][c]
+			box[k] = to
+	if box.has("shorts"):
+		box.shorts = box.shorts.map(func(q: Array) -> Array: return q.map(circuit_now))
+	if box.has("lifted"):
+		var to := {}
+		for ch: int in box.lifted:
+			to[channel_now(ch)] = box.lifted[ch]
+		box.lifted = to
+	if box.has("ls"):
+		for ch in range(13, 17):
+			var to := channel_now(ch)
+			if to != ch and ch < box.ls.size() and (not box.ls[ch].in or not box.ls[ch].bad.is_empty()):
+				if box.ls[to].in and box.ls[to].bad.is_empty():
+					box.ls[to] = box.ls[ch]
+				box.ls[ch] = {"in": true, "bad": {}}
+	var p: Dictionary = st.get("ctl", {}).get("prog", {})
+	if p.is_empty() or not p.in_use.any(func(v: bool) -> bool: return v):
+		return
+	# What follows from the lights themselves is as the new timing sheet has it, and so are the plans nobody has changed.
+	var sheet := SignalSite.new(d, 0.0).ctl.prog
+	var before := sheet.duplicate()
+	before.adv_walk = p.adv_walk
+	p.fya = sheet.fya
+	p.no_backup = sheet.no_backup
+	for i in mini(p.patterns.size(), sheet.patterns.size()):
+		var plain := lay_out(before, sheet.patterns[i].cycle, _main_of(before, sheet.patterns[i].cycle))
+		if p.patterns[i].get("splits", []) == plain:
+			p.patterns[i] = sheet.patterns[i]
+
+
+## The channel that does now what this one did before: an arrow's own is in use only where it flashes.
+func channel_now(ch: int) -> int:
+	return ch if ch < 13 or cab.used[ch] else Cabinet.phase_of(ch)
+
+
+func circuit_now(c: int) -> int:
+	if cab.load_n[c] > 0:
+		return c
+	var ch := c / 3
+	var k := c % 3
+	var lp := Cabinet.phase_of(ch) if ch >= 13 else ch
+	if ch in [9, 10, 11, 12] or not ARROW_CH.has(lp):
+		return c
+	if ch >= 13 and k == 2:
+		k = 1            # it was the flashing arrow, which is a yellow one
+	for to: int in [lp * 3 + k, ARROW_CH[lp] * 3 + k, {1: 6, 5: 2, 3: 8, 7: 4}[lp] * 3 + k]:
+		if cab.load_n[to] > 0:
+			return to
+	return c
+
+
 ## The circuit of each section of a head, top to bottom.
 static func circuits(h: Dictionary) -> Array[int]:
 	var p := int(h.phase)
 	var t := int(h.thru)
+	if h.type == Hybrid.TYPE:
+		return [Hybrid.LEFT * 3, Hybrid.RIGHT * 3, Hybrid.LEFT * 3 + 1]
 	if is_bike(h):
 		return [int(h.ch) * 3, int(h.ch) * 3 + 1, int(h.ch) * 3 + 2]
 	match h.type:
@@ -348,19 +531,23 @@ static func sections(type: String) -> Array:
 		"fyaL", "fyaR": return [["R", true], ["Y", true], ["Y", true]]
 		"fya4": return [["R", true], ["Y", true], ["Y", true], ["G", true]]
 		"doghouse": return [["R", false], ["Y", false], ["G", false], ["Y", true], ["G", true]]
+		"beacon": return [["Y", false]]
+		"hybrid": return [["R", false], ["R", false], ["Y", false]]
+		"oneR": return [["R", false]]
+		"oneY": return [["Y", false]]
 	return [["R", false], ["Y", false], ["G", false]]
 
 
 func lit(i: int) -> bool:
 	var l := lamps[i]
-	return cab.lamp[l.circuit] == 1 and l.bad != "dead" and l.bad != "out"
+	return cab.lamp[l.circuit if fresh.is_empty() else HeadSwap.circuit(self, i)] == 1 and l.bad != "dead" and l.bad != "out"
 
 
 ## The number beside the hand of a pedestrian head, or -1 while it is dark. The module counts on the hand's own wire: it
 ## starts with the first flash, and is dark when nothing comes down that wire.
 func count_shown(pj: int) -> int:
 	var l: Dictionary = lamps[ped_lamps[pj][0]]
-	if cab.mode != Cabinet.NORMAL or l.bad in ["dead", "out"] or cab.t - cab.last_lit[l.circuit] > 0.75:
+	if cab.mode != Cabinet.NORMAL or l.bad in ["dead", "out"] or cab.t - cab.last_lit[HeadSwap.circuit(self, ped_lamps[pj][0])] > 0.75:
 		return -1
 	if l.bad == "nocount":
 		return -1
@@ -382,10 +569,14 @@ func pole_down(i: int) -> bool:
 ## What a driver bound for one phase sees: "G", "Y", "R", "FY" (flashing arrow), "FR", "FYB"
 ## (flashing yellow ball) or "" for dark. `left` is for the lane that turns left.
 func aspect(ap: Dictionary, left := false) -> String:
+	if Hybrid.is_one(d):
+		return Hybrid.aspect(self)
 	var ph := int(ap.phase)
 	var lp := int(ap.leftPhase) if left else 0
 	if cab.mode == Cabinet.DARK:
 		return ""
+	if not raising.is_empty() and MastWork.stops(self, ph):
+		return "FR"
 	if cab.mode == Cabinet.FLASH or ctl.state == Controller.FLASHING:
 		var ch: int = lp if lp > 0 and ap.left != "doghouse" else ph
 		var c := cab.flash_prog[ch]
@@ -437,9 +628,10 @@ func _any_lamp_ok(circuit: int) -> bool:
 	if _good_at != cab.t:
 		_good_at = cab.t
 		_good.fill(0)
-		for l in lamps:
+		for i in lamps.size():
+			var l := lamps[i]
 			if l.bad != "dead" and l.bad != "out":
-				_good[l.circuit] = 1
+				_good[l.circuit if fresh.is_empty() else HeadSwap.circuit(self, i)] = 1
 	return _good[circuit] == 1
 
 
@@ -454,6 +646,8 @@ func tick() -> void:
 		evp_seen[q] = maxf(0.0, evp_seen.get(q, 0.0) - 0.1)
 		if cab.evp.in and cab.evp.bad.is_empty() and evp_calls(q):
 			ctl.evp_in = q
+	if not sent_for.is_empty():
+		_sent_for()
 	ctl.tsp_in = 0
 	for q: int in tsp_seen:
 		tsp_seen[q] = maxf(0.0, tsp_seen[q] - 0.1)
@@ -473,11 +667,31 @@ func tick() -> void:
 	cab.tick()
 
 
+## A unit on its way to an emergency has the lights along its route turned for it from the dispatch center, detector or not.
+## The first to ask is served first. In flash, or dark, there is nothing to turn.
+func _sent_for() -> void:
+	for q: int in sent_for.keys():
+		sent_for[q] -= 0.1
+		if sent_for[q] <= 0.0:
+			sent_for.erase(q)
+	if not sent_for.is_empty() and cab.mode == Cabinet.NORMAL:
+		ctl.evp_in = sent_for.keys()[0]
+
+
 ## Whether the detector for a phase says it sees a fire engine. A broken one says so for minutes on end.
 func evp_calls(q: int) -> bool:
 	if evp_bad.has(q):
 		return evp_bad[q] == "stuck" and fmod(cab.t, 150.0) < 144.0
 	return evp_seen.get(q, 0.0) > 0.0
+
+
+## The street that an approach comes along, of a city's `net`. A beacon in the middle of a block has no junction to look at:
+## its street is that of its crossing.
+func street(net: Dictionary, a: Dictionary) -> Dictionary:
+	if not Hybrid.is_one(d):
+		return net.edges[int(net.nodes[int(d.node)].legs[int(a.leg)].e)]
+	var i: int = net.midblock.find_custom(func(q: Dictionary) -> bool: return int(q.id) == int(d.crossing))
+	return net.edges[int(net.midblock[i].e)]
 
 
 func press_button(pi: int) -> void:
@@ -625,11 +839,11 @@ func part_of(i: int) -> String:
 	return "led_%s_%s" % [{"R": "red", "Y": "yellow", "G": "green"}[s[0]], "arrow" if s[1] else "ball"]
 
 
-## The modules that have to be changed: dark, dim, taken out, or with numbers that are dark or wrong.
+## The modules that have to be changed: dark, dim, with LEDs out, taken out, or with numbers that are dark or wrong.
 func dead_lamps() -> Array[int]:
 	var out: Array[int] = []
 	for i in lamps.size():
-		if lamps[i].bad in ["dead", "out", "dim", "nocount", "count"]:
+		if lamps[i].bad in ["dead", "out", "dim", "few", "part", "nocount", "count"]:
 			out.append(i)
 	return out
 

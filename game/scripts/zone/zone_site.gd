@@ -104,6 +104,7 @@ func _stand(kind: String, at: Vector3, face: Vector3, m := {}) -> Node3D:
 			add_child(_settle)
 	n.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), at)
 	n.set_meta("kind", kind)
+	_point(n)
 	if m.is_empty():
 		loose.append(n)
 	else:
@@ -151,7 +152,15 @@ func turn(n: Node3D) -> void:
 	p.y = 0.0
 	if p.length() > 0.2:
 		n.global_basis = Basis.looking_at(p.normalized(), Vector3.UP)
+		_point(n)
 		_stale = true
+
+
+## CROSS HERE has its arrow towards the street, on whichever side that is for those who read it.
+func _point(n: Node3D) -> void:
+	if n.get_meta("kind", "") == "cross":
+		var p := measure(n.global_position)
+		ZoneModels.across(n, n.global_basis.x.dot(at_(p[0], 0.0) - n.global_position) < 0.0)
 
 
 ## A cone that a car has clipped.
@@ -217,14 +226,14 @@ static func turned(n: Node3D, m: Dictionary) -> float:
 func by_hand(kind: String) -> Vector2:
 	match kind:
 		"walk": return Vector2(ZonePlan.GATE_NEAR, maxf(0.15, ZonePlan.OPEN - float(g.wide) / 2.0 + ZonePlan.GATE / 2.0) if ZonePlan.gates(g) == 1 else 0.35)
-		"cross": return Vector2(ZonePlan.CORNER, 0.4)
+		"cross": return Vector2(0.45, 0.2)
 		"cone", "drum": return Vector2(maxf(0.6, float(ZonePlan.gaps(g)[0]) * 0.12), 0.4)
 	return Vector2(ZonePlan.apart(g.mph, g.rural) * (1.0 - ZonePlan.NEAR), 1.0)
 
 
 ## Everything that is out, for the save: [kind, where, whether it lies on its side, the mark it stands for].
 func kept() -> Dictionary:
-	return {"all": _all().map(func(n: Node3D) -> Array:
+	return {"beside": true, "all": _all().map(func(n: Node3D) -> Array:
 		var k := -1
 		for i in marks.size():
 			if marks[i].node == n:
@@ -241,6 +250,10 @@ func keep(d: Dictionary) -> void:
 	for q: Array in d.all:
 		var n := _stand(q[0], q[1].origin, Vector3.FORWARD, {} if int(q[3]) < 0 else marks[int(q[3])])
 		n.global_transform = q[1]
+		# From before the signs kept clear of the curb and the ramp: one that stood on its mark goes to where that is now.
+		if g.app == "walk" and int(q[3]) >= 0 and not d.has("beside"):
+			var m: Dictionary = marks[int(q[3])]
+			n.global_position = Vector3(m.at.x, q[1].origin.y, m.at.z)
 		if q[2]:
 			n.set_meta("down", true)
 	_shut()
@@ -293,7 +306,7 @@ func _shut() -> void:
 	if g.app == "walk":
 		# Those on foot cross at the corner once both barricades stand.
 		if closed():
-			traffic.walks[index] = [at_(0.0, g.walk), at_(g.long, g.walk), float(g.wide) / 2.0]
+			traffic.walks[index] = [at_(0.0, ZonePlan.walk_x(g, 1)), at_(g.long, ZonePlan.walk_x(g, -1)), float(g.wide) / 2.0]
 		else:
 			traffic.walks.erase(index)
 	var is_closed: bool = closed() and g.app != "walk"
@@ -312,6 +325,11 @@ func _shut() -> void:
 					FlagZone.join(traffic, "%s%d" % [KEY, index], flags)
 					if staffed:
 						empty_lane()
+		# Nobody crosses in the middle of the block between the cones.
+		for w in traffic.crosswalks(index):
+			var u := (float(w.d.s) - from) * side
+			if u > ZonePlan.start(g) - 4.0 and u < ZonePlan.finish(g) + 4.0:
+				traffic.walks["%d block %d" % [index, w.id]] = [Vector3(w.d.walk.a[0], w.d.walk.a[1], w.d.walk.a[2]), Vector3(w.d.walk.b[0], w.d.walk.b[1], w.d.walk.b[2]), 0.3, w.d.walk]
 	elif not is_closed and lane >= 0:
 		_open()
 
@@ -352,6 +370,8 @@ func _open() -> void:
 	lane = -1
 	if g.app == "walk":
 		traffic.walks.erase(index)
+	for w in traffic.crosswalks(index):
+		traffic.walks.erase("%d block %d" % [index, w.id])
 	if flags:
 		FlagZone.part(traffic, "%s%d" % [KEY, index])
 		flags = null

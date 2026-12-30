@@ -47,6 +47,7 @@ var life: Crew                      # the trade in hand, which may have more to 
 var _thing: Usable                  # stands for a door or a device while it is under the crosshair
 var _thing_of: Node
 var _stun := 0.0
+var jar := 0.0                      # seconds a crash goes on shaking them: they stay in the seat meanwhile
 var _mop_t := 0.0
 var _through: Array[RID] = []   # what came to stand where the player already was, until they are clear of it
 var _chest := PhysicsPointQueryParameters3D.new()
@@ -138,7 +139,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			return
 		if e.is_action("use"):
 			if truck:
-				truck.get_out()
+				if jar <= 0.0:
+					truck.get_out()
 			elif bike:
 				bike.get_off()
 			else:
@@ -246,8 +248,8 @@ func settled() -> bool:
 
 
 ## Turns the flashlight on or off.
-func light() -> void:
-	_torch.visible = not _torch.visible
+func light(on := not _torch.visible) -> void:
+	_torch.visible = on
 
 
 func step_back() -> void:
@@ -382,6 +384,7 @@ func _climb(want: Vector3, delta: float) -> void:
 func _process(delta: float) -> void:
 	_stun = maxf(0.0, _stun - delta)
 	_mop_t = maxf(0.0, _mop_t - delta)
+	jar = maxf(0.0, jar - delta)
 	_blend = minf(1.0, _blend + delta * 3.2)
 	var k := smoothstep(0.0, 1.0, _blend)
 	_zoom = lerpf(_zoom, 0.42 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and close_up == null and not frozen else 1.0, minf(1.0, delta * 9.0))
@@ -398,7 +401,8 @@ func _process(delta: float) -> void:
 			step_back()
 		if not perch.is_empty():
 			global_position = perch.at    # the bucket moves in every picture
-		_bob += Vector2(velocity.x, velocity.z).length() * delta * 1.75
+		if not GameState.steady_view:
+			_bob += Vector2(velocity.x, velocity.z).length() * delta * 1.75
 		_eye = lerpf(_eye, 0.95 if low else EYE, minf(1.0, delta * 9.0))
 		var rest := global_transform * Transform3D(Basis(Vector3.RIGHT, _pitch), Vector3(sin(_bob) * 0.018, _eye + absf(cos(_bob)) * 0.022 - 0.02, 0))
 		cam.global_transform = _from.interpolate_with(rest, k) if _blend < 1.0 else rest
@@ -414,6 +418,11 @@ func _ride() -> void:
 	# The eyes last: they go along when the player is moved.
 	global_position = truck.global_position
 	var b := truck.global_basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
+	if jar > 0.0 and not GameState.steady_view:
+		# Thrown forward, and then the head swims until it is over.
+		var t := Time.get_ticks_msec() / 1000.0
+		var k := minf(1.0, jar / 2.5)
+		b = b * Basis.from_euler(Vector3(sin(t * 3.1) * 0.05 * k - 0.30 * maxf(0.0, k - 0.88) / 0.12, sin(t * 2.3) * 0.03 * k, sin(t * 2.7) * 0.06 * k))
 	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * truck.eyes)
 
 

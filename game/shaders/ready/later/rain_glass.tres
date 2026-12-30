@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/rain_glass.gdshader" id="1_ps77m"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_ps77m")
+shader_parameter/phase = null
+shader_parameter/amount = null
+shader_parameter/reach = null
+shader_parameter/from = null
+shader_parameter/sweep = null
+shader_parameter/left = null
+shader_parameter/right = null

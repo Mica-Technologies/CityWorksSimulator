@@ -259,7 +259,7 @@ func _nothing() -> void:
 	var l := LoadingScreen.new()
 	add_child(l)
 	l.stop("There is nothing.")
-	ok(l.find_children("*", "Button", true, false).size() == 1 and l._what.text == "There is nothing." and not l._bar.visible, "without a map the player is told, and can quit")
+	ok(l.find_children("*", "Button", true, false).size() == 1 and l.picture.what == "There is nothing." and l.picture.plain, "without a map the player is told, and can quit")
 	l.free()
 
 
@@ -495,7 +495,7 @@ func _there_and_back() -> void:
 	ok(not game.keeper._rebuilt(Keeper.turn(old.merged({"map": "somewhere"}), OTHER)), "and calls on another map are not lost")
 	jobs = game.jobs
 	ok(jobs.money == 4321.0 and jobs.done_count == 12, "the career goes along")
-	ok(jobs.active.is_empty() and jobs.open.all(func(j: Dictionary) -> bool: return j.site in game.signals.sites) and not jobs.open.is_empty(), "with calls of this town")
+	ok(jobs.active.is_empty() and jobs.open.all(func(j: Dictionary) -> bool: return j.site in game.signals.sites or j.site in Roadside.places()) and not jobs.open.is_empty(), "with calls of this town")
 	ok(game.signals.sites.all(func(s: SignalSite) -> bool: return s.leds.is_empty() and s.filed.is_empty()) and float(game.career.care.get(sig.id, {"wear": 0.0}).wear) != 0.4, "and nothing changed here yet")
 	jobs.money = 5000.0
 	var here := _calls()

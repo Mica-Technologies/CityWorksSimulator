@@ -55,9 +55,37 @@ the group `hud_corner`, `hud_low` or `hud_marks`, and `--auto=hour --only=hud` c
 
 **Signals.** Mast arms are the rule. Span wire is for older signals and the outskirts, posts for small
 downtown corners. Lefts are protected, flashing-arrow or doghouse by the road and its age.
+In the first city about half the signals that have a phase for lefts give them a green arrow only: first where cars are
+fast, the way across is wide, a bend or a crest hides who comes, people cross beside the turn or a railroad is close, and
+then by the place itself, a share in every district (`tools/world/lefts.mjs`). One signal has one kind for all its phased
+lefts. A map can name a side street whose lefts find too few gaps (`arrows`), and those get a phase of the same kind as the
+others there. The plans give a left without gaps to go in a green for all who come (`want`), and `SignalSite.refit` fits a
+save from before a signal changed its kind.
 
 **Cabinets.** Four kinds: a large and a small NEMA cabinet, a 332 rack, and the tall rack of the Southwest. One set of parts
 serves all; a table says where each goes. Makers' names are invented.
+
+**School zones.** A post with a solar panel, a battery and one or two amber lights stands at each end of a school's street (`SchoolZones`).
+The post itself knows nothing of schools (`SolarKit`), so other lights that run on their own power can use it.
+`SchoolDays` works out weekends, holidays, early release and the bells from the number of the day alone, so all players have the same
+without a word between them, and both ends flash by the one clock. Traffic slows for what drivers see: a way through a zone is slow while its own
+beacon flashes, and at no other time. Drivers ease off well ahead of it. While children come and go, small groups of them walk and
+cross near the school. They count toward the most people there may be.
+
+**Hybrid beacons.** A pedestrian hybrid beacon is a `SignalSite` like any other, with its own round in the controller and its own watch in the
+monitor (`Hybrid`): dark, flashing yellow, yellow, both reds with the walk, the reds in turn, dark. It is in `Signals.sites` but not in `Signals.corners`, which is
+what everything asks that means a place where streets meet. `HybridDrivers` says how drivers and riders read it, with nothing left to chance: dark
+means drive, at the steady reds they wait, at the reds in turn they stop first and go on when their way is clear. Beside a signal that runs in step with others it waits
+until the cars from there have passed. People on foot press its real button and wait for its real walk; if none comes for a minute or two, they cross in a gap.
+Calls to one are those of `Jobs`, with its cabinet and its parts. `HybridJobs` says which of them it can have, in whose words, and what the walk-through says
+differently. Dark is how it rests, so a dead one is found only by somebody who presses, and no repair counts before a whole round has been seen. In a
+storm those near a lost feeder go dark with the signals, but need no STOP signs and aren't on the list.
+
+**Crossings in the middle of a block.** `Crossings` knows who waits and who is in the road, and for how long the lamps still flash. People and
+players press, and drivers ask it. Out of a hundred drivers 62 stop for somebody at the curb where there are only signs, 30 where the lamps are dark and 90 while they flash;
+all of them stop for who is in the road, if they still can. Nobody on foot steps out before the cars have stopped or there is a gap. On an island they look again. A queue leaves
+the crosswalk free. The flash itself is in the shader of the lamps (`rapid.gdshader`), so a crossing at rest costs nothing, and one that flashes sets a
+number twice. With less flashing asked for in Settings the lamps glow instead. In a company who runs the streets runs these too, and a press goes to them.
 
 **Equipment.** A map picks its set (`equipment`, see [maps.md](maps.md#signal-hardware-by-region)). `SignalGear` puts the words of
 the set in place where they are shown, so jobs, coach and guide are written once. A call that only one set can have is in
@@ -79,12 +107,101 @@ does. Traffic writes what is really there to `seen`, and only `Sensors.filter()`
 **A head start for the walk.** `ADV WALK` on the pedestrian page is a leading pedestrian interval: the walk comes on and the
 cars beside it keep their red for that long (`Controller.lead_t`). None of the green is used up meanwhile, the time a plan has
 to leave for the phase grows with it, and an engine or a train ends it at once. MUTCD, 11th edition, section 4I.06, has at
-least 3 seconds for one. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
+least 3 seconds for one. Where both ways of a street have one they wait for each other (`_paired`), or those who come the other
+way would turn left into the walk. Some newer signals come with it set, by the map (docs/maps.md, "Walks ahead of the green").
+A save keeps the value it was made with. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
 reached the stop line. It holds a green and never calls for one, as NTCIP 1202 has it.
 
-**Pedestrian heads.** `Hardware.ped_head` builds the box and one plain face; `lens.gdshader` draws all that is on the face,
+**How a signal looks.** The tone mapper turns a light paler the brighter it is, so a lamp's colour depends on its energy: at
+about 1 after the exposure red is still red, and at 4 every lamp is white. `Hardware.RED`, `YELLOW`, `GREEN` and `HAND` are
+chosen for that, `lens.gdshader` sets the energy by the daylight, and the lamps of a rail crossing keep to the same. Raise an
+energy only after a look at the color it gives. Housings, poles, visors and plates are rough (0.6 to 1.0) and hardly mirror
+the sky; the lens has a visor before it, which its shader takes into account, and draws the inside of that visor too, so
+that a lamp colors it at no cost. The border of a plate is `retro.gdshader`: a dull yellow that lights up at night only for
+an eye close to the lamp that shines on it. Never give it an emission. Yellow housings and that border take the sun and near
+street lamps through `softened` in `soft_sun.gdshaderinc`, or they bloom. A cabinet is bare metal (`brushed.gdshader`, which
+mirrors the sky softly in upright streaks on every setting) or painted, as `Cabinet3D.skin_of` says.
+`tools/signal_views.json` has the pictures for all of it.
+
+**Lamps.** `LampKind` says what each lamp is: a bulb, or an LED module with its LEDs in rings, in rows, a few strong ones or
+an even face. It follows from the signal's number and age and the map alone, so nothing of it is saved; only a lamp that has
+become an LED since is, in `SignalSite.leds`. The lamps of a signal are mostly alike, with replaced ones among them. The lens
+gets it as one number per lamp (`LampKind.pack`), with how its LEDs have failed. A module with some of its LEDs out has `bad` "few" or
+"part" and still counts as lit, as the monitor measures voltage alone; `LampKind.first_to_go` picks which, so a small start found on an
+inspection and the call it becomes are the same lamp, and `Career._fade` shows it growing before that. `Jobs.ORDERS` are the orders to change bulbs for LEDs; the shop puts the
+modules on the truck and takes the rest back (`_hand_in`). A bulb follows its wire (`Filament`): it heats
+fast, cools faster at first and then slowly, and is redder when it isn't hot. `SiteView` works that out per frame only while a
+bulb near the camera changes; farther off, and on Low, it goes in tenths of a second. The lens has its own `light()`, which is
+the engine's formula plus what the mirror behind a bulb sends back of a low sun. In `shots.gd`, "as", "gone" and "warm" show any
+lamp.
+
+**Road signs.** A road sign is a `SignBoard`: one mesh with one shared material, however much is on it. Its face comes out of
+`textures/signs.png`, made from the drawings of the Federal Highway Administration; names, routes and numbers are set in
+the road's own alphabets, which are in the same picture. No road sign has a `Label3D` or another font: `looks` fails on
+one, and `looks-city` on a sign of any map that has no face. How the picture is made, and how to add a sign: [signs.md](signs.md).
+
+**Signal heads.** `Housings` says what the hardware of a signal looks like, from its number and the map alone, so nothing is
+saved. `years` is its age, within what goes with its lamps (`SignalSite.generation`); `paint` its color, one for all its
+housings; and `casing` how the backs are cast, "round" (a ball behind each section), "grooved" or "faceted", and whether
+its doors or visors have another paint than the body. `state` is one head's own wear: "new", "faded", "chalky", "chipped" or
+"flaking", with about one head in forty changed since. `look` puts it all together for `Hardware.head`, and can be asked for
+the same head as it was "new" or with something broken ("visor", "door", "crack", "tilt"). `Hardware._case` draws the backs, none
+deeper than 155 mm: the pipe that holds a head before its arm (`Hardware.hanger`) stands right behind it. Two heads
+on the same side of a pole that look opposite ways are held apart by `HeadMounts.beside`, and `looks_test` follows the sight
+lines from every lane to every face, so that none is behind another head. A piece of the
+shop asks for one in its seventh word: `head:ball3:black:none:cut::grooved`. Dull and flaking
+paint is in `paint_wear.gdshaderinc`, by the color of the corners, for the three shaders of housings. What is drawn while
+a kit has `Hardware.COAT` is that old. Paint goes from edges, seams and tops first and stays on the faces.
+
+**New mast arms.** `MastWork` keeps what lasts in `SignalSite.masts` and how far a visit is in `raising`, `MastView` draws all
+of it from those two, and `CraneTruck` is part of the signal's view, so other players see it. A new pole stands 1.2 m behind
+the old one on a foundation of its own, and its arm is longer by as much: every head, sign and sensor stays where the plan has
+it, and nothing the map build checked changes. `MastWork.apply` moves the poles in the plan of the signal and can put them back
+to the last digit, for another career. `place` is where the new one goes and `was` where the old one stood: whoever looks a pole
+up by its place should do it when it is needed, and not once at the start. While an arm is down its approach reads as a flashing
+red (`stops`), and STOP signs stand there. A visit that is given up goes back to the old pole. The cones go round the bucket
+truck and the crane together: `Truck.mate` is how much longer that makes them.
+
+**Wind.** Heads on a span wire, their hangers, plates and lenses, the wire and the tether swing in the vertex shader
+(`wind.gdshaderinc`), and no script moves any of them. `SiteView._spans` stamps each corner with where it hangs, the length
+of its pendulum and its place in the swing (`Wind.hung`, `Wind.strung`), and joins it all into one mesh for each wire, so it
+costs no draw. `Wind` sends one global value a frame: the way the wind blows, how hard, and the city's clock within ten
+minutes, in which every swing fits a whole number of times, so all players see the same. The weather sets the strength
+(`FORCE`). `Hardware.mat("yellow~")` is the hanging twin of a material; what does not hang keeps the plain one. Usables,
+`head_at` and the bucket keep the place at rest, and a wire comes to rest while a player is within `Wind.NEAR` of one of its heads
+(`held`). Another node that hangs from its own origin swings after one call of `Wind.swing`. `Wind.tilt` has the sums of the
+shader for tests: change both. Steadier view keeps it at a breeze.
+
+**One wire across.** Most span wire is a box on four poles. A few small junctions have a single wire from corner to corner
+instead, on two (`across` in `network.mjs`): only where every approach has two lanes at most and no lefts on an arrow of their
+own, and only if the MUTCD check finds no more wrong than with the box. Heads of two streets that come near each other then share a
+hanger (`gather`), which the game sees from their place on the wire (`HeadMounts.cluster`). They stand round it without plates,
+`HeadMounts.around` its middle, which `headAt` in `mutcd.mjs` allows for, and swing slower. `SignalSite.refit` fits careers from when
+such a signal had four poles.
+
+**Frames and hung signs.** At a few of the signals on posts the heads of a corner are on one frame at the top, and those for
+people on another below (`HeadMounts.framed`). They stand round the pole as they do round a hanger. Where turns on red are not
+allowed at a signal on wires, the sign also hangs between two heads of that approach (`HeadMounts.sign_at`), at least 17 ft
+up. Both follow from the map as it is and need no field of their own.
+
+**Drawing a signal again.** After a head is aimed or a part is changed, `Signals.rebuild` makes a new `SiteView` that takes over
+the meshes of every pole and wire that would come out the same (`SiteView._again` compares what they are made from). So what
+the drawing of a pole or a wire depends on has to be among the values bound to its plan.
+
+**Pedestrian heads.** `HeadMounts` says what each hangs on: left or right of its pole between two pipes, before it, in a
+clamp along its side, or on top of a pedestal. All the heads of a signal hang alike, by its number; where one would be in
+the way of another head or its pipes it takes the nearest place that is free. On the hardware of the Southwest none hangs to
+the left, where one-way signs stand. `SiteView.ped_at` is where each one is.
+`Hardware.ped_head` builds the box and one plain face; `lens.gdshader` draws all that is on the face,
 the lattice before some of them included. The number has the hand's place in `digits` and comes from
-`SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module.
+`SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module. The hand and the walking
+person come from the outlines in `WalkSymbols`, drawn after figure 4I-1 of the MUTCD, wherever the game shows them: the
+hand on a button that takes a wave is cut from them, and the faces read `textures/symbols.png`. After a change to an outline run
+`godot --headless --path game -s res://scripts/signals/walk_symbols_bake.gd`; the test `looks` fails while the two differ.
+
+**Small parts.** What a kit has under a key with a `+` (bolts, bands, ears, elbows) is drawn near by only, and what it has
+under one with a `-` takes its place farther off. `Hardware.surfaces` puts both into the surface of the plain key, as a
+simpler version of it for the renderer, so neither is a draw of its own.
 
 **Push buttons.** `PushButtons.at` says which button stands at a head, by the age of the signal, and
 `SignalSite.button` is the one place that asks. `ButtonArt` draws them: each kind is one shared mesh with its sign, one
@@ -108,7 +225,7 @@ government's own; PROWAG is the Access Board's text of 2023, and ADA its 2010 st
 | A walk that rests | heard for 7 s, and again after a press | MUTCD 4K.03 |
 | Loudness | up to 5 dBA over the street | MUTCD 4K.03, PROWAG R308.4 |
 | Lamp | from the press until the walk | MUTCD 4I.05 |
-| Sign | R10-3, 9 by 12 in, or R10-3e, 9 by 15 in, which explains a head with a countdown; its arrow the way across | MUTCD 2B.58 |
+| Sign | R10-3a, 9 by 15 in, or R10-3, 9 by 12, at older signals; R10-3e, 9 by 15, at the others, which explains a head with a countdown; finger and arrow the way across | MUTCD 2B.58 |
 
 Where the game departs from them:
 
@@ -118,10 +235,8 @@ Where the game departs from them:
 - **In flash they are silent**, as MUTCD 4K.04 has it. PROWAG R307.8.4 wants the tick to go on and a spoken message instead.
 - **Loudness** follows day and night and does not listen to the street.
 - **No long press.** There is no extra time to cross and no beacon from the far side (MUTCD 4K.05), so there is no R10-32P sign.
-- **A wave** works like a press. Its sign has the layout of an R10-3 with words of its own, as such buttons are sold with,
-  because the federal signs have none for a wave.
-- **The cast plaque** of the oldest signals is older than the signs of today and says things in its own words. A real one has
-  no arrow. This one has, because each button has to show whose it is (MUTCD 4I.05).
+- **A wave** works like a press. Its sign is the usual one, because the federal signs have none for a wave; the hand and the
+  waves are on the button itself.
 - **Not everywhere.** PROWAG asks for one that speaks wherever a signal is new or rebuilt. Here some new ones still have a
   plain button, so that there is something left to put in.
 
@@ -149,6 +264,34 @@ short, or the module. The game's bad one runs out two fifths of the time to cros
 green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
 a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of
 both at once (RED FAIL on a pair), burned on its flash side the pair is dark only in flash, and pulled out it does both.
+
+**Places that are no signals** (`roadside.gd`). A signal technician is also sent to flashers over STOP signs and to school beacons.
+`Jobs`, `Coach`, `Keeper`, `Party`, the map and the dispatcher ask `Roadside`, which passes the question to the jobs of that sort of
+place: `FlasherJobs` or `SchoolJobs`. What such a class has to answer is written at the top of `roadside.gd`. For a new sort, as a flashing
+crossing, write one more and put it in `sorts()`.
+
+**Trouble with a school beacon** (`school_jobs.gd`). What is wrong with a post is in `SolarPost.state`, between what its owner wants
+(`wanted`) and what drivers see (`flashing`), so traffic follows without knowing of faults. Battery, panel, controller, lamps and the
+switch belong to the kit. `clock`, `plan` and `year` belong to `SchoolZones`, which works out from them what a post takes the time and
+the day for. A call is about one end of a zone, but calls about the schedule end only when both have been looked at. `SolarBox` is what
+can be touched, and is there only while somebody is within 45 m.
+
+**Trouble with a light on a STOP sign** (`stop_jobs.gd`). The same kit as a school beacon's: `state` of its post, `SolarBox` to work at,
+with the box at half the size up by the panel (`SolarKit.box_frame`). A post is one mesh until somebody is near or something is wrong
+with it (`SolarPost._come_apart`). The sign itself is part of the city: while its post is knocked round, it is hidden and a copy turns with the
+post. Only a sign with nothing else on its post can be. Traffic looks at none of it.
+
+**Trouble with the lights of a crossing** (`crossing_jobs.gd`, `CrossingEnds`). Each post of a crossing with rapid beacons is a place of its own,
+and one call is about all of them. The state of a post is kept while it isn't drawn. The posts talk by radio: `Crossings.press` with the place where it was
+pressed sets off all posts on that channel (`_set_off`), a stuck button does so again and again, and a post without power, or on another
+channel, stays dark. `Walk.shows` says whether drivers see any of it: if not, only as many stop as for a dark one. Those with a
+hybrid beacon aren't among them.
+
+**Trouble with a flasher over STOP signs** (`flasher_jobs.gd`). A technician can be sent to a `Beacon` as to a signal: `site` of a job in
+`Jobs` is either. `Beacon.state` holds what is not as it was hung and nothing else: the flasher unit, hangers that have been turned,
+lamps that failed (`dead`, `part`, `out`), those changed for LEDs, and the open door. What a lamp is and how its LEDs go is `LampKind`'s, as at a signal.
+On a wire each hanger swings by `Wind.swing`; under an arm none does. Only `Beacons.put` and `change` write it, everybody in the city shares it as the table `signal.flashers`, and it is
+saved with what else a technician left changed. A circuit can be dead or stuck on. Traffic never looks at any of it: the STOP signs decide.
 
 **A tired supply** (`supply.bad.tired`) sags while the signal runs and recovers in flash. The monitor trips under 20 V and lets
 go over 22 V, so it goes in and out of flash with nobody touching it, and only the monitor's stored faults and a patient meter
@@ -191,6 +334,13 @@ signal, against the number who would have with nobody there.
 is stored by the square kilometer (`streets.gd`): ask `Streets.lane` and `Streets.way`, which wait for the file if they must.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.
+
+**What things are made of.** Paint is no metal: painted steel has 0 metal and a roughness of 0.5 to 0.6, bare zinc about half
+metal, chrome and stainless steel nearly all. Shine belongs to glass, water, glazed china and polished metal. Whatever stands in
+the map many times over is one surface in `flat.gdshader`, and the roughness of a corner also says what it is made of: `made` in
+`tools/world/mesh.mjs` gives a color its material (zinc, wood, shingles). Signs, road paint and the bands of cones and drums shine back only at whoever sits
+behind the lamp (`sheeting.gdshaderinc`), and never more than lets one read them, however many lamps are on them; nothing of them glows by
+itself. All headlights come from `Headlamps.lit`. `tools/polish_views.json` has the pictures for it.
 
 **Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
 turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
@@ -306,6 +456,16 @@ the lot made like a way across a junction, so braking, drawing and what other pl
 `traffic.gd` are the way's `hold` (where along it to wait), `enter` (where in the lane it comes back) and `off` (parked, so
 its lights are out). While one is turning in or out, `game.gd` gives the street its outline as something in the way.
 
+**Bicycles and cars that turn.** `Cyclists._where` works out once, for a car's way, a rider's way and a length, the stretch of
+each on which they could touch, with the axles drawn along as `Traffic._place` does it, so the tail of a bus counts. `in_way`
+holds a car while a rider can be there before it is through, and lets it go when their back wheel is past. `_clear` is the same
+the other way round. Riders take a bend at 2.6 m/s² to the side at most (a lean of 15 degrees), slower only where it bends, and
+start at `PUSH`, which fades toward their pace: about 0.76 m/s² on the way up for a plain bicycle and 0.95 for an electric one,
+averages reported from measurements. AASHTO's guide counts on 0.5 to 1.0 when it times a green.
+A player's bicycle has no way to look up, so `_guest_in` goes by the line it is on and when each would get to where they meet.
+A car that is out in the other lane to go by one rider needs the street for the next one as well (`_given`), or it goes in behind.
+`bike_flow_test.tscn` checks it on the smallest and the largest junction of a map, and `--only=bench` measures it.
+
 **The work bicycle.** `work_bike.gd` is power on the pedals against drag, rolling and the slope; the bars turn only as
 far as a rider would lean. It feels for the ground under each wheel and just ahead, so a curb is ridden up and stairs
 are a wall. `bikes.gd` keeps it and puts whoever rides one, here or in another player's game, among the guests of
@@ -347,6 +507,29 @@ mark, and what is set down within 1 m of one (1.6 m for the road crew and the to
 With it off, the work zone crew's things stay where they are put and `ZonePlan.judge` measures them. Either way
 `WorkZone.toward` says which way to move one that is too far off. A closed sidewalk is closed over its whole width (MUTCD
 Part 6, TA-28): `ZonePlan.gates` is how many barricades that takes, and no more than 16 inches may stay open beside them.
+The sign at each corner is measured by its feet. `ZoneWalk.fit` puts it behind the real curb, which `parking.json` has every
+10 m (streets swing out for turn lanes, so the class of a street isn't enough), past the ramp, in the middle of the strip beside
+the walk. Downtown has no strip: there it stands on the walk right behind the curb, and at least 48 inches stay free beside it
+(PROWAG R302.2). It moves along a little for a light or a drive, and a sidewalk with no free place at a corner gets no job.
+
+**Cones round the bucket truck.** `BucketZone` lays them from where the truck stands, for every trade that uses the row. It looks
+at each lane and each way across the junction within reach of the truck (and of an open hole), and tries what costs traffic
+least: nothing but the shoulder, then lanes led past it, then a closed turn lane or a closed lane with another beside it, then
+one lane that both directions share, by turns on a quiet street and with flaggers on others. In a junction, ways
+straight across are led round the truck where there is pavement for it, and only turns that it is in the way of are closed. A
+lane is never led with less than 10 feet between its edges. When no lane is left, nothing is closed and the player is told to park
+closer to the curb. `Traffic.lay_way` bends or shuts a lane or a way across, so cars follow it like any other and nothing is
+worked out while they drive. No cone is put down where an open lane runs or where a bus sweeps round a corner. Each waits until
+nobody has to drive over its place any more. A crosswalk with the truck in it is closed with a barricade at each end.
+
+Nobody drives under the bucket either. `Truck._goes_over` asks `BucketZone.keeps_clear` when the bucket is sent somewhere, or has
+been steered a meter and a half, and lays everything out anew when an open lane runs under it or the boom. It goes by where
+the bucket really is and not by how far the boom could reach, so a job at the curb closes no more than the truck does. A way
+straight on may then take the place of a second one the other way. Two directions can share a lane in a street, but not across
+a junction with its signal running: there a direction has to turn off, and the player is told. Where one would have no way at
+all, the cones stay as they are for the truck alone and the player is told to park elsewhere. What was closed for the bucket
+stays closed until the cones are picked up. Where the game brings the truck, and where the walk-through sends the player,
+`BucketSpot` lays the zone out in thought at one place after another and takes the nearest where no car goes under the bucket.
 
 **One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
 the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around
@@ -526,12 +709,20 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 
 **A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
-function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.
+function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job. One in a flasher over STOP
+signs goes in `flasher_jobs.gd` instead, with its steps, and `walk_flasher` plays it. One at a school beacon goes in `school_jobs.gd`,
+and `walk_school` plays it. `stop_jobs.gd` has those on STOP signs, and `walk_stop` plays them. `crossing_jobs.gd` has those of crossings, and `walk_crossing` plays them.
 
 ## Sources for buried lines, desert faults, wet hydrants, pressure zones and purple pipe
 
 Facts and sizes only; no text or drawing was taken over.
 
+- Hydrant colors: NFPA 291, a recommended practice. The barrel is chrome yellow unless a city has adopted another color. Tops
+  and caps go by the flow with 20 psi left: light blue from 1500 gpm, green from 1000, orange from 500, red below, and violet
+  for water nobody may drink. Merrimack kept its red barrels. `WaterNet.rated` works the flow out as a flow test would, with
+  the next hydrant on the main open, so the paint and a test of the player's own agree.
+- Blue markers in the road beside hydrants, in the city without snow: MUTCD 11th edition, 1A.02, says that what shows firefighters
+  where a hydrant is, is no traffic control device.
 - Wet-barrel hydrants: AWWA C503. Full of water at all times, a valve of its own at each outlet, for places without frost.
   That they break at a flange and have a gate valve of their own in the street is in
   [San Diego's specification 15118](https://www.sandiego.gov/sites/default/files/legacy/mwwd/business/cwpspecs/pdf/15118.pdf).

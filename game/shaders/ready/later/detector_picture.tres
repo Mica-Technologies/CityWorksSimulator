@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/detector_picture.gdshader" id="1_abb5b"]
+
+[resource]
+shader = ExtResource("1_abb5b")
+shader_parameter/kind = null
+shader_parameter/dirt = null
+shader_parameter/half_view = null
+shader_parameter/aspect = null

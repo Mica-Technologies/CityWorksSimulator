@@ -127,7 +127,7 @@ func to_address(door: Vector3) -> bool:
 			if d < near:
 				near = d
 				from = l.cum[i] + l.pts[i].distance_to(p)
-		if from > 20.0:
+		if from > 10.0:
 			ways.append([near, l, from])
 	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	if ways.is_empty():
@@ -148,10 +148,11 @@ func to_address(door: Vector3) -> bool:
 		while n < open.size() and n < 1500:
 			var q: Array = open[n]
 			n += 1
-			for back: float in [6.0, 60.0, 120.0]:
+			# On a long road without a junction it starts out from the middle of it.
+			for back: float in [6.0, 60.0, 120.0] + ([q[1] - 420.0, q[1] - 260.0] if q[1] > 560.0 else []):
 				var there: Vector3 = Traffic.along(q[0].pts, q[0].cum, back)[0]
 				if back < q[0].length - 20.0 and q[1] - back > 70.0 and traffic.foci.gap(there, traffic.focus) < Traffic.DROP - 25.0:
-					starts.append([q[3] * 1000.0 - absf(q[1] - back - 420.0), q, back])
+					starts.append([_worth(q[3], q[1] - back), q, back])
 			if q[1] > 700.0:
 				continue
 			for w: Array in into.get(q[0].id, []):
@@ -174,6 +175,11 @@ func to_address(door: Vector3) -> bool:
 				_next = null
 				return true
 	return false
+
+
+## How good a place to start from is, by the signals on the way that see it and how far it is.
+func _worth(seen: int, metres: float) -> float:
+	return seen * 1000.0 - absf(metres - 420.0)
 
 
 ## Places to join the streets in front of a station: [lane, how far along it], the nearest first.
@@ -364,6 +370,6 @@ func shine(pos: Vector3, dir: Vector3) -> Array:
 				continue
 			if s.evp.has(q):
 				s.evp_seen[q] = 1.5
-			if ahead < 1.0:
+			if ahead < 1.0 and not Hybrid.is_one(s.d):
 				at.append([s, s.aspect(a) in ["G", "GA"]])
 	return at

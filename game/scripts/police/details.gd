@@ -16,7 +16,7 @@ func _ready() -> void:
 
 
 func send(s: SignalSite) -> bool:
-	if s == null or list.has(s.id) or game.main.traffic.officers.has(int(s.d.node)):
+	if s == null or Hybrid.is_one(s.d) or list.has(s.id) or game.main.traffic.officers.has(int(s.d.node)):
 		return false
 	_put(s, true)
 	return true
@@ -31,7 +31,7 @@ func _put(s: SignalSite, own: bool) -> void:
 
 ## The same for whatever signal stands at a place, if it is not running.
 func send_to(at: Vector3) -> bool:
-	for s in game.signals.sites:
+	for s in game.signals.corners:
 		if s.at.distance_squared_to(at) < 900.0 and s.cab.mode != Cabinet.NORMAL:
 			return send(s)
 	return false

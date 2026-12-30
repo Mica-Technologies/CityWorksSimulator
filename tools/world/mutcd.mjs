@@ -12,11 +12,16 @@ const PED = [2.72, 0.24];
 /** Seconds a driver needs: one to react, then 10 ft/s2 to stop; and to clear the width with a 20 ft car. */
 export const kinematic = (mph, widthFt) => { const v = mph * 1.46667; return [1 + v / 20, (widthFt + 20) / v - 1]; };
 
+/** From the middle of a cluster to the fronts of its heads, and that much more beside one with five sections. The game draws it so: HeadMounts.around. */
+export const CLUSTER = 0.36, WIDER = 0.17;
+
 /** Where a head really hangs: [x, z], and the height of its middle above the road. */
 export function headAt(sig, h) {
 	if (h.mount === 'span') {
 		const s = sig.spans[h.span], a = sig.poles[s.a].p, b = sig.poles[s.b].p, L = Math.hypot(b[0] - a[0], b[2] - a[2]);
-		return [a[0] + (b[0] - a[0]) * h.u / L, a[2] + (b[2] - a[2]) * h.u / L, 6.0];
+		// Those that share a hanger stand round it, each toward its own drivers.
+		const by = sig.heads.filter((q) => q !== h && q.mount === 'span' && q.span === h.span && Math.abs(q.u - h.u) < 0.05), out = by.length ? CLUSTER + (by.some((q) => q.type === 'doghouse') ? WIDER : 0) : 0;
+		return [a[0] + (b[0] - a[0]) * h.u / L - h.h[0] * out, a[2] + (b[2] - a[2]) * h.u / L - h.h[1] * out, 6.0];
 	}
 	const p = sig.poles[h.pole].p;
 	if (h.mount === 'post') return [p[0], p[2], h.y];
@@ -34,6 +39,24 @@ export const buttonAt = (p, c, q) => {
 	return [-(x * q.face[0] + z * q.face[1]), Math.abs(x * q.face[1] - z * q.face[0])];
 };
 export const buttonOk = (s, o, c) => s > 0.45 && s < 3.06 && o < c.w / 2 + 1.53;
+
+/** A walk that begins before the green beside it (4I.06): how long, who may turn across it, and who can hear of it. */
+export function checkLead(sig, legs) {
+	const out = [], say = (level, rule, text) => out.push({ level, rule, text: `${sig.name}: ${text}` });
+	for (const [k, p] of Object.entries(sig.phases)) {
+		if (!p.lead) continue;
+		if (p.lead < 3) say('must', '4I.06', `the walk on ${k} comes only ${p.lead} s early${HOUSE}`);
+		if (p.walk && p.lead > p.walk) say('must', '4I.06', `the walk on ${k} is over before the green${HOUSE}`);
+		const pair = sig.phases[{ 2: 6, 6: 2, 4: 8, 8: 4 }[k]];
+		if (pair && pair.lead !== p.lead) say('must', '4I.06', `the cars across from ${k} may turn left into the early walk${HOUSE}`);
+	}
+	for (const ap of sig.approaches) {
+		const over = sig.crosswalks.some((c) => c.leg === legs[ap.leg].moves.R && c.phase === ap.phase);
+		if (sig.phases[ap.phase].lead && over && ap.moves.includes('R') && !ap.ntor) say('must', '2B.60', `${ap.bound}: right on red into the early walk${HOUSE}`);
+	}
+	if (sig.peds.some((q) => !q.button && sig.phases[q.phase].lead)) say('must', '4I.06', `an early walk, and no button that speaks${HOUSE}`);
+	return out;
+}
 
 export function check(sig, pack = packOf()) {
 	const out = [], seen = new Map();

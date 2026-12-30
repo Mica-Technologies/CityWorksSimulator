@@ -378,6 +378,8 @@ func _spoiled(dir: String) -> void:
 	h.cell.net.sites[0].rec.link.dirt = 13.5
 	h.cell.cells.values()[0].rec.breaker = false
 	h.traffic.closed[17] = 42.0
+	h.traffic.lay_way(17, PackedVector3Array([Vector3.ZERO, Vector3(0.5, 0, 9), Vector3(0, 0, 20)]))
+	h.traffic.lay_way("17>19", PackedVector3Array())
 	_settle()
 	_alike("before anything is spoiled")
 	var good := []
@@ -392,7 +394,8 @@ func _spoiled(dir: String) -> void:
 		had[c[0]] = true
 	ok(had.size() == h.works.facts.tables.size(), "of every table: %s" % [h.works.facts.tables.keys().filter(func(k: String) -> bool: return not had.has(k))])
 	for c: Array in [["power.broken", -1, 1], ["power.broken", 1 << 40, 1], ["power.broken", 3, 99], ["power.mended", -5, 0], ["power.mended", -5, null], ["power.heads", -1, 1], ["power.heads", 4, 90], ["power.moved", 4, -2], ["power.moved", -4, 2], ["power.cut", "9999999-1", "0"], ["power.cut", "a-b", "0"], ["power.out", "x", {"secs": [-1], "tx": []}],
-			["power.out", "x", {"secs": [], "tx": [1 << 40]}], ["water.valves", -1, 0.0], ["water.valves", 3, NAN], ["water.breaks", 1 << 30, 5.0], ["water.hydrants", 2, 7.0], ["streets.closed", -2, 5.0], ["streets.closed", 2, INF], ["streets.gone", "x", ["Lights", Vector3.ZERO]], ["radio.sites", "nowhere.tx", {}],
+			["power.out", "x", {"secs": [], "tx": [1 << 40]}], ["water.valves", -1, 0.0], ["water.valves", 3, NAN], ["water.breaks", 1 << 30, 5.0], ["water.hydrants", 2, 7.0], ["streets.closed", -2, 5.0], ["streets.closed", 2, INF], ["streets.laid", -1, true], ["streets.laid", 3, PackedVector3Array()], ["streets.laid", 3, PackedVector3Array([Vector3.ZERO, Vector3(NAN, 0, 0)])],
+			["streets.laid", "a>b", true], ["streets.laid", 3, false], ["streets.gone", "x", ["Lights", Vector3.ZERO]], ["radio.sites", "nowhere.tx", {}],
 			["radio.sites", h.radio.net.sites[0].id + ".tx", {}], ["radio.repeaters", h.radio.net.repeaters.keys()[0], {"on": 1}], ["cell.small", h.cell.cells.keys()[0], [1, 2, 3]], ["nothing", 1, 1]]:
 		ok(not h.works.facts._sound(c), "%s is refused" % [c])
 	var watch := Spite.watch()
@@ -534,6 +537,18 @@ func _signals(dir: String) -> void:
 	old.aps[1] = true
 	var fitted: Dictionary = _wire(Share.site(old))
 	ok(Fit.site(other, fitted) and Share.into_site(other, fitted) and other.aps.has(1), "a button that speaks and was put in later is there for the others, and drawn")
+	# One changes bulbs for LEDs and an LED module has begun to go: the other has the very same lamps.
+	var olds: Array = world.signals.filter(func(d: Dictionary) -> bool: return LampKind.next_head(SignalSite.new(d, 36000.0)) >= 0)
+	var here := SignalSite.new(olds[0], 36000.0)
+	var there := SignalSite.new(olds[0], 36000.0)
+	var bulbs_ := LampKind.bulbs(here, LampKind.next_head(here))
+	for i in bulbs_:
+		here.leds[i] = true
+	here.losing[LampKind.first_to_go(here)] = 3
+	var changed: Dictionary = _wire(Share.site(here))
+	var alike := func() -> bool: return range(here.lamps.size()).all(func(i: int) -> bool: return LampKind.code(here, i) == LampKind.code(there, i))
+	ok(not bulbs_.is_empty() and not alike.call(), "%d bulbs are changed here, and not there yet" % bulbs_.size())
+	ok(Fit.site(there, changed) and Share.into_site(there, changed) and alike.call(), "then both see the same lamps, and the signal is drawn again")
 	ok(whole == 12, "every signal as it really is is let in: %d of 12" % whole)
 	# What is there only at times: a car over a loop, a loop that is broken, a late bus. It comes, and it goes again.
 	var busy := SignalSite.new(world.signals[0], 36000.0)
@@ -715,6 +730,22 @@ func _refuse() -> void:
 	var m: Resource = to._build({"shader": "user://x.gdshader", "params": {}})
 	ok(m is ShaderMaterial and m.shader == null, "a shader is only taken from the game itself")
 	ok(to._find("res://scripts/game.gd") == null and to._find("res://../x.png") == null, "and so is a picture")
+	# A sign has a color of its own at each point. Exactly four bytes for each are taken, and nothing else of that kind.
+	var show := Show.new()
+	var sign: ArrayMesh = SignBoard.sign_mesh("R1-1")
+	var d: Dictionary = show._open(sign)
+	ok(Fit._all(d.surfaces, 64, Fit._surface), "the shape of a sign is taken")
+	var there: Mesh = to._build(d)
+	ok(there.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0] == sign.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0], "and its colors arrive as they were")
+	var paint: Dictionary = show._open(SignBoard.material())
+	ok(paint.shader == "res://shaders/sign.gdshader" and not paint.params.is_empty(), "and so does what it is painted with")
+	for bad: Variant in [PackedByteArray([1, 2, 3]), PackedFloat32Array([0.5]), "ink", d.surfaces[0][1][Mesh.ARRAY_CUSTOM0] + PackedByteArray([0, 0, 0, 0])]:
+		var s: Array = d.surfaces[0].duplicate(true)
+		s[1][Mesh.ARRAY_CUSTOM0] = bad
+		ok(not Fit._surface(s), "a sign with %s bytes that don't fit is refused" % type_string(typeof(bad)))
+	var more: Array = d.surfaces[0].duplicate(true)
+	more[1][Mesh.ARRAY_CUSTOM1] = d.surfaces[0][1][Mesh.ARRAY_CUSTOM0]
+	ok(not Fit._surface(more), "and so is one with a second list")
 	var l := Ledger.new()
 	var t := {}
 	l.table("t", func() -> Dictionary: return t, Ledger.into(t))
@@ -746,6 +777,9 @@ func _spoiled_scenes() -> void:
 	paint.albedo_texture = ImageTexture.create_from_image(Image.create(8, 8, true, Image.FORMAT_RGBA8))
 	box.material_override = paint
 	a.add_child(box)
+	var words := Label3D.new()
+	words.text = "BACK SOON"
+	a.add_child(words)
 	var lamp := OmniLight3D.new()
 	a.add_child(lamp)
 	var many := MultiMeshInstance3D.new()

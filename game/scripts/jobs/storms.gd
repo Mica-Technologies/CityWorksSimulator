@@ -15,6 +15,8 @@ const REACH := 70.0               # how near the truck has to be to carry someth
 const RISK := {"dark": 1.0, "signs": 0.3, "flash": 0.25, "normal": 0.0}
 const WORD := {"dark": "Dark", "signs": "Dark, stop signs out", "flash": "In flash", "normal": "Running"}
 
+var _off := {}                       # signals the grid took down: true while it is down, false while they charge
+var _grid_t := 0.0
 var game: Game
 var active := {}                  # empty when all is quiet
 var _rng := RandomNumberGenerator.new()
@@ -43,12 +45,13 @@ func generators_left() -> int:
 	return GENERATORS - game.signals.sites.filter(func(s: SignalSite) -> bool: return s.cab.generator).size()
 
 
+static func cars_a_day(net: Dictionary, s: SignalSite) -> float:
+	return s.approaches.reduce(func(v: float, a: Dictionary) -> float: return v + s.street(net, a).vol * 0.5, 0.0)
+
+
 ## Cars an hour through a signal now.
 func volume(s: SignalSite) -> float:
-	var net: Dictionary = game.main.world.net
-	var v := 0.0
-	for a: Dictionary in s.approaches:
-		v += net.edges[int(net.nodes[int(s.d.node)].legs[int(a.leg)].e)].vol * 0.5
+	var v := cars_a_day(game.main.world.net, s)
 	var h := game.signals.clock / 3600.0
 	return v * (0.075 if h > 6.5 and h < 19.0 else (0.045 if h > 5.5 and h < 22.0 else 0.012))
 
@@ -82,7 +85,7 @@ func start(near: Vector3) -> bool:
 
 ## Takes the signals round some place off the line.
 func _feeder(near: Vector3, away: float, count: int, secs: float) -> Dictionary:
-	var free := game.signals.sites.filter(func(s: SignalSite) -> bool:
+	var free := game.signals.corners.filter(func(s: SignalSite) -> bool:
 		return s.cab.utility and game.jobs.active.get("site") != s and (s.cab.healthy() or not s.visited) and s.fallen.is_empty() and not game.jobs.open.any(func(j: Dictionary) -> bool: return j.site == s))
 	if free.size() < count:
 		return {}
@@ -94,6 +97,11 @@ func _feeder(near: Vector3, away: float, count: int, secs: float) -> Dictionary:
 		a.r = maxf(a.r, Vector2(s.at.x - mid.at.x, s.at.z - mid.at.z).length() + 90.0)
 		s.cab.utility = false
 		active.sites.append({"site": s, "area": a, "ghost": s.cab.battery.get("left", 0.0), "late": 0.0, "bad": 0.0, "was": state(s)})
+	# A hybrid beacon there goes dark as well. That is how it rests, so it needs no STOP signs and nobody has to see to it.
+	a.rest = game.signals.sites.filter(func(s: SignalSite) -> bool:
+		return Hybrid.is_one(s.d) and s.cab.utility and game.jobs.active.get("site") != s and Vector2(s.at.x - mid.at.x, s.at.z - mid.at.z).length() < a.r)
+	for s: SignalSite in a.rest:
+		s.cab.utility = false
 	active.areas.append(a)
 	_blackout()
 	if game.main.sky._boom <= 0.0:
@@ -135,6 +143,8 @@ func _step(d: float) -> void:
 			r.was = now
 			changed.emit()
 	for a: Dictionary in active.areas:
+		for s: SignalSite in a.get("rest", []):
+			s.cab.run_battery(d)
 		if a.on:
 			continue
 		a.left -= d
@@ -150,12 +160,12 @@ func _step(d: float) -> void:
 	if active.damage > 0.0:
 		active.damage -= d
 		if active.damage <= 0.0:
-			_damage(["turned", "controller_dead", "splice"][_rng.randi() % 3], "")
+			_damage(["turned", "head", "controller_dead", "splice"][_rng.randi() % 4], "")
 
 
 func _restore(a: Dictionary) -> void:
 	a.on = true
-	for s: SignalSite in a.sites:
+	for s: SignalSite in a.sites + a.get("rest", []):
 		s.cab.utility = true
 	_blackout()
 	say("Power is back near %s. The signals start in flash, then run. Pick up your signs once they do." % a.sites[0].d.name, "good")
@@ -206,8 +216,35 @@ func dark() -> void:
 		World.black_out(n)
 
 
+## Signals on a line that a power job took down lose it as well: they run on their batteries, then go dark. The one
+## that the player has a job at is left alone.
+func _follow_grid(secs: float) -> void:
+	var g: PowerGrid = game.main.world.grid
+	if not g or g._cut.is_empty() and _off.is_empty():
+		return
+	for s in game.signals.sites:
+		var c := s.cab
+		if g.cut_off(s.at):
+			if c.utility and game.jobs.active.get("site") != s:
+				c.utility = false
+				_off[s] = true
+		elif _off.get(s, false):
+			c.utility = true
+			_off[s] = false
+		if _off.has(s):
+			c.run_battery(secs)
+			if not _off[s] and (c.battery.is_empty() or not c.bbs_good() or c.battery.left >= c.battery.cap):
+				_off.erase(s)
+
+
 func _process(delta: float) -> void:
-	if not game.started or active.is_empty():
+	if not game.started:
+		return
+	_grid_t += delta
+	if _grid_t >= 1.0:
+		_follow_grid(_grid_t)
+		_grid_t = 0.0
+	if active.is_empty():
 		return
 	_since += delta
 	if _since >= 0.25:
@@ -291,6 +328,9 @@ func clear() -> void:
 	for r: Dictionary in active.get("sites", []):
 		var s: SignalSite = r.site
 		s.cab.utility = true
+	for a: Dictionary in active.get("areas", []):
+		for s: SignalSite in a.get("rest", []):
+			s.cab.utility = true
 	for s in game.signals.sites:
 		s.cab.generator = false
 		s.cab.inlet = "LINE"
