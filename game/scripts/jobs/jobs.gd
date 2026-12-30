@@ -407,7 +407,7 @@ func pack_job() -> Dictionary:
 	var s: SignalSite = active.site
 	var n := _new_one(s)
 	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, Share.CTL_SKIP)}
-	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t, "lefts": s.lefts()}
+	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t, "lefts": s.lefts(), "arms": s.d.has("was")}
 
 
 ## The same signal as it was on the day it was built. Only what differs from that is worth writing down.
@@ -466,6 +466,7 @@ func left() -> Dictionary:
 			d.loops = loops
 		if not d.is_empty():
 			d.lefts = s.lefts()
+			d.arms = s.d.has("was")
 			_left[s.id] = d
 	for b: Variant in Roadside.places():
 		_left.erase(b.id)
@@ -484,6 +485,9 @@ func put_left(all: Dictionary) -> void:
 		if s == null:
 			continue
 		var d: Dictionary = all[id]
+		if s.d.has("was") and not d.get("arms", false):
+			s.rearm(d)
+			d.arms = true
 		if d.get("lefts", "") != s.lefts():
 			s.refit(d)
 			d.lefts = s.lefts()
@@ -520,6 +524,10 @@ func unpack_job(d: Dictionary) -> bool:
 	var s: SignalSite = active.site
 	Unfinished.lay_over(active, d.job)
 	s.visited = true
+	if s.d.has("was") and not d.get("arms", false):
+		s.rearm(d.site)
+		if active.info.has("pole"):
+			active.info.pole = s.arm_now(int(active.info.pole))
 	if d.get("lefts", "") != s.lefts():
 		s.refit(d.site)
 		if s.one_wire() and active.info.has("pole"):
