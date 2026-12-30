@@ -685,6 +685,15 @@ func evp_calls(q: int) -> bool:
 	return evp_seen.get(q, 0.0) > 0.0
 
 
+## The street that an approach comes along, of a city's `net`. A beacon in the middle of a block has no junction to look at:
+## its street is that of its crossing.
+func street(net: Dictionary, a: Dictionary) -> Dictionary:
+	if not Hybrid.is_one(d):
+		return net.edges[int(net.nodes[int(d.node)].legs[int(a.leg)].e)]
+	var i: int = net.midblock.find_custom(func(q: Dictionary) -> bool: return int(q.id) == int(d.crossing))
+	return net.edges[int(net.midblock[i].e)]
+
+
 func press_button(pi: int) -> void:
 	if not stuck_button.has(pi) and not unhooked.has(pi):
 		var p := int(d.peds[pi].phase)

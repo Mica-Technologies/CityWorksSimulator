@@ -45,12 +45,13 @@ func generators_left() -> int:
 	return GENERATORS - game.signals.sites.filter(func(s: SignalSite) -> bool: return s.cab.generator).size()
 
 
+static func cars_a_day(net: Dictionary, s: SignalSite) -> float:
+	return s.approaches.reduce(func(v: float, a: Dictionary) -> float: return v + s.street(net, a).vol * 0.5, 0.0)
+
+
 ## Cars an hour through a signal now.
 func volume(s: SignalSite) -> float:
-	var net: Dictionary = game.main.world.net
-	var v := 0.0
-	for a: Dictionary in s.approaches:
-		v += net.edges[int(net.nodes[int(s.d.node)].legs[int(a.leg)].e)].vol * 0.5
+	var v := cars_a_day(game.main.world.net, s)
 	var h := game.signals.clock / 3600.0
 	return v * (0.075 if h > 6.5 and h < 19.0 else (0.045 if h > 5.5 and h < 22.0 else 0.012))
 

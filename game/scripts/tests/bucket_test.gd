@@ -77,17 +77,19 @@ func _ready() -> void:
 ## [name, place, way] round a signal.
 func _places(s: SignalSite) -> Array:
 	var out := []
-	var node: Array = net.nodes[int(s.d.node)].p
+	var beacon := Hybrid.is_one(s.d)
+	var node: Array = s.d.p if beacon else net.nodes[int(s.d.node)].p
 	for i in s.approaches.size():
 		var a: Dictionary = s.approaches[i]
 		var h := Vector3(a.heading[0], 0, a.heading[1]).normalized()
 		var r := Vector3(-h.z, 0, h.x)
 		var stop := Vector3(a.stop[0], a.stop[1], a.stop[2])
-		var os: Array = a.lanes.map(func(l: Dictionary) -> float: return l.o)
+		var lanes: Array = _beside(s, h) if beacon else a.lanes
+		var os: Array = lanes.map(func(l: Dictionary) -> float: return l.o)
 		var hi: float = os.max()
 		var lo: float = os.min()
-		var ramp: bool = net.edges[traffic.lane(int(a.lanes[0].id)).edge].cls == "ramp"
-		var way := "%s%s, %d lanes" % [a.bound, " off a ramp" if ramp else "", a.lanes.size()]
+		var ramp: bool = net.edges[traffic.lane(int(lanes[0].id)).edge].cls == "ramp"
+		var way := "%s%s, %d lanes" % [a.bound, " off a ramp" if ramp else "", lanes.size()]
 		out.append(["near side, " + way, stop + r * (hi + 1.4) - h * 13.0, h])
 		if i == 0 or ramp:
 			out.append(["in the lane, " + way, stop + r * hi - h * 11.0, h])
@@ -95,7 +97,8 @@ func _places(s: SignalSite) -> Array:
 			out.append(["in the left lane, " + way, stop + r * lo - h * 11.0, h])
 			out.append(["middle, " + way, Vector3(node[0], node[1], node[2]) + r * 0.8, h])
 			out.append(["aslant in the middle, " + way, Vector3(node[0], node[1], node[2]) + r * 3.0 - h * 3.0, (h + r * 0.6).normalized()])
-		for x: Dictionary in a.lanes:
+		# Beyond a beacon the same street goes on.
+		for x: Dictionary in lanes if not beacon else []:
 			var on := traffic.lane(int(x.id)).next.filter(func(w: Dictionary) -> bool: return w.mv == "T")
 			if (i == 0 or i == 1) and not on.is_empty():
 				var l := traffic.lane(on[0].to)
@@ -106,6 +109,23 @@ func _places(s: SignalSite) -> Array:
 					var f := Vector3(q[1].x, 0, q[1].z).normalized()
 					out.append(["far side, " + way, q[0] + Vector3(-f.z, 0, f.x) * 1.4, f])
 					break
+	return out
+
+
+## The lanes past a beacon in the middle of a block that go this way, and how far each is from the middle of the street.
+func _beside(s: SignalSite, h: Vector3) -> Array:
+	var out := []
+	var on: int = net.midblock.filter(func(q: Dictionary) -> bool: return int(q.id) == int(s.d.crossing))[0].e
+	for k in 2:
+		for id: int in traffic._of_edge.get(on * 2 + k, []):
+			var l := traffic.lane(id)
+			var best: Array = []
+			for i in int(l.length):
+				var p: Array = Traffic.along(l.pts, l.cum, float(i))
+				if best.is_empty() or p[0].distance_squared_to(s.at) < best[0].distance_squared_to(s.at):
+					best = p
+			if best[1].dot(h) > 0.5:
+				out.append({"id": id, "o": (best[0] - s.at).dot(Vector3(-h.z, 0, h.x))})
 	return out
 
 
