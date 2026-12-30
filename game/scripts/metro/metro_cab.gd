@@ -82,19 +82,22 @@ static func desk() -> ArrayMesh:
 	var rim := Color(0.24, 0.25, 0.26)
 	var l := 0.16
 	# Two pedestals with room for the knees between, and the top over them.
-	k.box(Vector3(-1.32, FLOOR, z + 0.1), Vector3(-0.84, FLOOR + 0.70, -8.16), body, MetroKit.PAINT, l)
-	k.box(Vector3(-0.84, FLOOR, z + 0.1), Vector3(-0.08, FLOOR + 0.70, -8.48), body * 0.6, MetroKit.PAINT, l * 0.5)
-	k.box(Vector3(-0.08, FLOOR, z + 0.1), Vector3(1.32, FLOOR + 0.70, -8.22), body, MetroKit.PAINT, l)
-	k.box(Vector3(-1.32, FLOOR + 0.70, z + 0.1), Vector3(1.32, FLOOR + 0.74, -8.10), top, MetroKit.PAINT, l * 1.2)
-	k.box(Vector3(-1.32, FLOOR + 0.695, -8.10), Vector3(1.32, FLOOR + 0.745, -8.085), black, MetroKit.PAINT, l)
-	k.box(Vector3(-1.32, FLOOR + 0.74, z + 0.1), Vector3(1.32, FLOOR + 0.83, z + 0.24), body, MetroKit.PAINT, l)
+	k.soft(Vector3(-1.32, FLOOR, z + 0.1), Vector3(-0.84, FLOOR + 0.70, -8.16), body, MetroKit.PAINT, l)
+	k.soft(Vector3(-0.84, FLOOR, z + 0.1), Vector3(-0.08, FLOOR + 0.70, -8.48), body * 0.6, MetroKit.PAINT, l * 0.5)
+	k.soft(Vector3(-0.08, FLOOR, z + 0.1), Vector3(1.32, FLOOR + 0.70, -8.22), body, MetroKit.PAINT, l)
+	k.soft(Vector3(-1.32, FLOOR + 0.70, z + 0.1), Vector3(1.32, FLOOR + 0.74, -8.10), top, MetroKit.PAINT, l * 1.2)
+	# Its edge toward the driver is padded and round.
+	k.at = Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3.RIGHT), Vector3.ZERO)
+	k.run([Vector2(8.14, FLOOR + 0.744), Vector2(8.095, FLOOR + 0.746), Vector2(8.072, FLOOR + 0.736), Vector2(8.062, FLOOR + 0.715), Vector2(8.070, FLOOR + 0.692), Vector2(8.10, FLOOR + 0.683)], -1.32, 1.32, black * 2.2, MetroKit.PAINT, [l * 1.2, l * 1.2, l, l * 0.7, l * 0.3, 0.02], -1.0)
+	k.at = Transform3D.IDENTITY
+	k.soft(Vector3(-1.32, FLOOR + 0.74, z + 0.1), Vector3(1.32, FLOOR + 0.83, z + 0.24), body, MetroKit.PAINT, l)
 	# The panel behind its hood.
 	k.at = panel()
-	k.box(Vector3(-0.41, -0.03, -0.12), Vector3(0.41, 0.345, 0.0), body, MetroKit.PAINT, l)
+	k.soft(Vector3(-0.41, -0.03, -0.12), Vector3(0.41, 0.345, 0.0), body, MetroKit.PAINT, l)
 	k.quad(Vector3(-0.385, 0.012, 0.001), Vector3(0.385, 0.012, 0.001), Vector3(0.385, 0.325, 0.001), Vector3(-0.385, 0.325, 0.001), Color(0.010, 0.012, 0.015), MetroKit.PAINT, 0.05, Vector3.BACK)
 	for q: Array in [[-0.41, -0.385, -0.01, 0.345], [0.385, 0.41, -0.01, 0.345], [-0.41, 0.41, -0.01, 0.012]]:
-		k.box(Vector3(q[0], q[2], 0.0), Vector3(q[1], q[3], 0.012), rim, MetroKit.METAL, l)
-	k.box(Vector3(-0.42, 0.325, -0.12), Vector3(0.42, 0.345, 0.075), black * 1.6, MetroKit.PAINT, l * 0.7)
+		k.soft(Vector3(q[0], q[2], 0.0), Vector3(q[1], q[3], 0.012), rim, MetroKit.METAL, l)
+	k.soft(Vector3(-0.42, 0.325, -0.12), Vector3(0.42, 0.345, 0.075), black * 1.6, MetroKit.PAINT, l * 0.7)
 	# The face of the speedometer.
 	k.disc(Vector3(-0.225, 0.168, 0.002), Vector3.BACK, 0.136, Color(0.035, 0.038, 0.042), MetroKit.PAINT, 0.12, 28)
 	var here := k.at
@@ -105,20 +108,20 @@ static func desk() -> ArrayMesh:
 	# The plates with the switches.
 	for q: Array in [[left(), 0.13, 0.195], [right(), 0.27, 0.215]]:
 		k.at = q[0]
-		k.box(Vector3(-q[1], -0.05, -0.12), Vector3(q[1], q[2], 0.0), Color(0.10, 0.105, 0.11), MetroKit.METAL, l)
+		k.soft(Vector3(-q[1], -0.05, -0.12), Vector3(q[1], q[2], 0.0), Color(0.10, 0.105, 0.11), MetroKit.METAL, l)
 		for x: float in [-1.0, 1.0]:
 			for y: float in [0.015, q[2] - 0.015]:
 				k.disc(Vector3(x * (q[1] - 0.015), y, 0.001), Vector3.BACK, 0.005, rim, MetroKit.METAL, l, 8)
 	for x: float in [-0.195, -0.07, 0.06]:
 		_ring(k, Vector3(x, 0.085, 0.0), 0.032, rim, l)
-	k.box(Vector3(0.155, 0.045, 0.0), Vector3(0.235, 0.125, 0.008), rim, MetroKit.METAL, l)
+	k.soft(Vector3(0.155, 0.045, 0.0), Vector3(0.235, 0.125, 0.008), rim, MetroKit.METAL, l)
 	k.at = Transform3D.IDENTITY
-	k.box(Vector3(-1.13, FLOOR + 0.74, z + 0.12), Vector3(-0.87, FLOOR + 0.90, -8.60), body, MetroKit.PAINT, l)
+	k.soft(Vector3(-1.13, FLOOR + 0.74, z + 0.12), Vector3(-0.87, FLOOR + 0.90, -8.60), body, MetroKit.PAINT, l)
 	k.at = left()
-	k.box(Vector3(-0.045, 0.045, 0.0), Vector3(0.035, 0.125, 0.008), rim, MetroKit.METAL, l)
+	k.soft(Vector3(-0.045, 0.045, 0.0), Vector3(0.035, 0.125, 0.008), rim, MetroKit.METAL, l)
 	# The slot the handle moves in.
 	k.at = handle()
-	k.box(Vector3(-0.075, -0.03, -0.10), Vector3(0.10, 0.225, 0.0), Color(0.10, 0.105, 0.11), MetroKit.METAL, l)
+	k.soft(Vector3(-0.075, -0.03, -0.10), Vector3(0.10, 0.225, 0.0), Color(0.10, 0.105, 0.11), MetroKit.METAL, l)
 	k.quad(Vector3(-0.042, 0.010, 0.001), Vector3(-0.018, 0.010, 0.001), Vector3(-0.018, 0.205, 0.001), Vector3(-0.042, 0.205, 0.001), Color(0.004, 0.004, 0.004), MetroKit.PAINT, 0.0, Vector3.BACK)
 	for i in range(-4, 5):
 		k.quad(Vector3(-0.010, 0.1065 + i * 0.0205, 0.001), Vector3(0.004 if i else 0.012, 0.1065 + i * 0.0205, 0.001), Vector3(0.004 if i else 0.012, 0.1095 + i * 0.0205, 0.001), Vector3(-0.010, 0.1095 + i * 0.0205, 0.001), GREEN if i > 0 else (WHITE if i == 0 else AMBER), MetroKit.PAINT, 0.7, Vector3.BACK)
@@ -126,12 +129,12 @@ static func desk() -> ArrayMesh:
 	k.at = Transform3D.IDENTITY
 	k.bar(Vector3(0.66, FLOOR + 0.80, z + 0.17), Vector3(0.66, FLOOR + 1.06, z + 0.17), 0.022, rim, MetroKit.METAL, l)
 	k.at = screen()
-	k.box(Vector3(-0.255, -0.185, -0.045), Vector3(0.255, 0.185, 0.0), black * 1.5, MetroKit.PAINT, l)
+	k.soft(Vector3(-0.255, -0.185, -0.045), Vector3(0.255, 0.185, 0.0), black * 1.5, MetroKit.PAINT, l)
 	for q: Array in [[-0.255, -0.235, -0.185, 0.185], [0.235, 0.255, -0.185, 0.185], [-0.235, 0.235, 0.165, 0.185], [-0.235, 0.235, -0.185, -0.165]]:
-		k.box(Vector3(q[0], q[2], 0.0), Vector3(q[1], q[3], 0.012), black * 3.0, MetroKit.PAINT, l)
+		k.soft(Vector3(q[0], q[2], 0.0), Vector3(q[1], q[3], 0.012), black * 3.0, MetroKit.PAINT, l)
 	# A radio handset in its cradle, with its cord.
 	k.at = Transform3D(Basis(Vector3.UP, -0.4), Vector3(0.77, FLOOR + 0.74, -8.46))
-	k.box(Vector3(-0.05, 0.0, -0.05), Vector3(0.05, 0.05, 0.05), black * 2.0, MetroKit.PAINT, l)
+	k.soft(Vector3(-0.05, 0.0, -0.05), Vector3(0.05, 0.05, 0.05), black * 2.0, MetroKit.PAINT, l)
 	k.bar(Vector3(0, 0.05, -0.012), Vector3(0, 0.20, -0.012), 0.017, black * 1.4, MetroKit.PAINT, l)
 	for y: float in [0.055, 0.195]:
 		k.bar(Vector3(0, y, -0.015), Vector3(0, y, 0.035), 0.027, black * 1.8, MetroKit.PAINT, l, 12)
@@ -152,18 +155,71 @@ static func desk() -> ArrayMesh:
 	k.disc(Vector3(0.052, 0.237, 0.087), Vector3(0.024, 0.02, 0.04).normalized(), 0.015, rim, MetroKit.METAL, l, 12)
 	# The run sheet on its clip.
 	k.at = paper()
-	k.box(Vector3(-0.095, -0.01, -0.012), Vector3(0.095, 0.245, 0.0), Color(0.20, 0.11, 0.045), MetroKit.PAINT, l)
+	k.soft(Vector3(-0.095, -0.01, -0.012), Vector3(0.095, 0.245, 0.0), Color(0.20, 0.11, 0.045), MetroKit.PAINT, l)
 	k.quad(Vector3(-0.085, 0.0, 0.001), Vector3(0.085, 0.0, 0.001), Vector3(0.085, 0.225, 0.001), Vector3(-0.085, 0.225, 0.001), Color(0.78, 0.78, 0.73), MetroKit.PAINT, 0.35, Vector3.BACK)
-	k.box(Vector3(-0.035, 0.215, 0.0), Vector3(0.035, 0.24, 0.012), rim, MetroKit.METAL, l)
-	# The seat.
+	k.soft(Vector3(-0.035, 0.215, 0.0), Vector3(0.035, 0.24, 0.012), rim, MetroKit.METAL, l)
 	k.at = Transform3D.IDENTITY
-	var cloth := Color(0.045, 0.055, 0.085)
-	k.box(Vector3(-0.72, FLOOR + 0.40, -7.86), Vector3(-0.20, FLOOR + 0.50, -7.36), cloth, MetroKit.PAINT, l)
-	k.box(Vector3(-0.70, FLOOR + 0.52, -7.42), Vector3(-0.22, FLOOR + 1.08, -7.33), cloth, MetroKit.PAINT, l)
-	k.box(Vector3(-0.60, FLOOR + 1.12, -7.40), Vector3(-0.32, FLOOR + 1.30, -7.34), cloth, MetroKit.PAINT, l)
-	k.bar(Vector3(-0.46, FLOOR, -7.6), Vector3(-0.46, FLOOR + 0.4, -7.6), 0.05, Color(0.3, 0.3, 0.3), MetroKit.METAL, l)
+	MetroFit.seat(k, -0.46, -7.60, l)
+	_trim(k, l)
 	_desk = k.mesh()
 	return _desk
+
+
+## What makes a workplace of it: drawers with their locks, a rest for the feet with a pedal, vents under the glass, a cup, a reading
+## lamp, and labels nobody reads any more.
+static func _trim(k: MetroKit, l: float) -> void:
+	k.level = MetroKit.NEAR
+	var steel := MetroFit.STEEL
+	var black := MetroFit.RUBBER
+	var face := Color(0.105, 0.113, 0.120)
+	for q: Array in [[-1.29, -0.87, -8.16, 2], [0.0, 0.62, -8.22, 3], [0.66, 1.29, -8.22, 1]]:
+		var y0 := FLOOR + 0.10
+		var step := (0.565) / float(q[3])
+		for i in q[3]:
+			var lo: float = y0 + i * step
+			k.soft(Vector3(q[0], lo + 0.006, q[2]), Vector3(q[1], lo + step - 0.006, q[2] + 0.014), face, MetroKit.PAINT, l, 0.005, "f")
+			var x := (float(q[0]) + float(q[1])) / 2.0
+			k.soft(Vector3(x - 0.055, lo + step - 0.055, q[2] + 0.012), Vector3(x + 0.055, lo + step - 0.040, q[2] + 0.030), steel * 0.6, MetroKit.METAL, l, 0.005)
+			k.turned(Vector3(float(q[1]) - 0.05, lo + step - 0.045, q[2] + 0.013), Vector3.BACK, [Vector2(0.012, 0.0), Vector2(0.011, 0.005), Vector2(0.0, 0.005)], steel, MetroKit.METAL, l, 10)
+	for q: Array in [[-1.32, -0.84, -8.16], [-0.08, 1.32, -8.22]]:
+		k.box(Vector3(q[0], FLOOR, q[2]), Vector3(q[1], FLOOR + 0.08, q[2] + 0.006), black, MetroKit.PAINT, 0.03)
+	# The rest for the feet and the pedal on it.
+	k.at = Transform3D(Basis(Vector3.RIGHT, 0.42), Vector3(-0.46, FLOOR + 0.03, -8.30))
+	k.soft(Vector3(-0.34, 0.0, -0.17), Vector3(0.34, 0.022, 0.17), steel * 0.55, MetroKit.METAL, l * 0.6, 0.006)
+	for i in 6:
+		k.box(Vector3(-0.31, 0.022, -0.13 + 0.05 * i), Vector3(0.05, 0.028, -0.115 + 0.05 * i), black, MetroKit.PAINT, 0.02)
+	k.soft(Vector3(0.12, 0.022, -0.12), Vector3(0.27, 0.050, 0.12), black * 1.5, MetroKit.PAINT, l * 0.5, 0.008)
+	for i in 5:
+		k.box(Vector3(0.13, 0.050, -0.10 + 0.045 * i), Vector3(0.26, 0.054, -0.085 + 0.045 * i), steel * 0.7, MetroKit.METAL, l * 0.5)
+	k.at = Transform3D.IDENTITY
+	# Vents that keep the windshield clear.
+	var z := FRONT + 0.10
+	for i in 40:
+		var x := -1.24 + i * 0.0636
+		k.quad(Vector3(x, FLOOR + 0.8305, z + 0.035), Vector3(x + 0.048, FLOOR + 0.8305, z + 0.035), Vector3(x + 0.048, FLOOR + 0.8305, z + 0.095), Vector3(x, FLOOR + 0.8305, z + 0.095), black, MetroKit.PAINT, 0.0, Vector3.UP)
+	# A rubber mat on the desk, and a paper cup that has gone cold on it.
+	k.soft(Vector3(0.40, FLOOR + 0.740, -8.36), Vector3(0.70, FLOOR + 0.744, -8.13), black * 1.8, MetroKit.PAINT, l * 0.8, 0.002)
+	k.turned(Vector3(0.50, FLOOR + 0.744, -8.24), Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.028, 0.0), Vector2(0.038, 0.092), Vector2(0.041, 0.094), Vector2(0.041, 0.100), Vector2(0.034, 0.104), Vector2(0.0, 0.104)], MetroFit.PAPER, MetroKit.PAINT, l * 1.3, 18)
+	k.turned(Vector3(0.50, FLOOR + 0.770, -8.24), Vector3.UP, [Vector2(0.0315, 0.0), Vector2(0.0365, 0.042)], Color(0.20, 0.10, 0.045), MetroKit.PAINT, l * 1.2, 18)
+	# The lamp over the run sheet.
+	var foot := Vector3(1.24, FLOOR + 0.74, -8.58)
+	k.turned(foot, Vector3.UP, [Vector2(0.030, 0.0), Vector2(0.028, 0.012), Vector2(0.010, 0.020)], black * 2.0, MetroKit.PAINT, l, 12)
+	k.pipe([foot + Vector3(0, 0.015, 0), foot + Vector3(0, 0.22, 0.0), foot + Vector3(-0.03, 0.30, 0.05), foot + Vector3(-0.08, 0.33, 0.11)], 0.006, steel, MetroKit.METAL, l, 8)
+	k.turned(foot + Vector3(-0.08, 0.335, 0.11), Vector3(-0.25, -1.0, 0.25), [Vector2(0.0, -0.01), Vector2(0.018, -0.005), Vector2(0.036, 0.045), Vector2(0.032, 0.045), Vector2(0.0, 0.020)], black * 2.0, MetroKit.PAINT, l, 14)
+	# Screws in the frame of the panel, a maker's plate and a strip with a name.
+	k.at = panel()
+	for x: float in [-0.3975, 0.3975]:
+		for y: float in [0.03, 0.17, 0.31]:
+			k.disc(Vector3(x, y, 0.0125), Vector3.BACK, 0.0055, steel * 1.2, MetroKit.METAL, l * 1.3, 8)
+	k.text(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.001, 0.0125)), "TRAIN CONTROL", 0.0085, Color(0.7, 0.72, 0.74), 0.3)
+	k.at = screen()
+	k.text(Transform3D(Basis.IDENTITY, Vector3(0.0, -0.175, 0.0125)), "PLATFORM", 0.0095, Color(0.6, 0.62, 0.64), 0.25)
+	k.at = handle()
+	for x: float in [-0.063, 0.088]:
+		for y: float in [-0.018, 0.213]:
+			k.disc(Vector3(x, y, 0.001), Vector3.BACK, 0.005, steel, MetroKit.METAL, l * 1.3, 8)
+	k.at = Transform3D.IDENTITY
+	k.level = MetroKit.ALL
 
 
 static func _ring(k: MetroKit, at: Vector3, r: float, col: Color, l: float) -> void:

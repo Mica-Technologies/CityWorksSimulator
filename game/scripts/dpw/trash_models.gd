@@ -70,16 +70,16 @@ static func _mirrors(s: Solid, w: float, z: float, y: float, lean: float) -> voi
 		var x := k * (w + 0.26)
 		s.tube([Vector3(k * (w - 0.065), y + 0.36, z - 0.13 + lean * 0.85), Vector3(x, y + 0.40, z), Vector3(x, y - 0.42, z), Vector3(k * (w - 0.03), y - 0.38, z - 0.11)], 0.014, "trim", 8)
 		s.box(Vector3(x, y + 0.08, z), Vector3(0.105, 0.215, 0.045), "trim", 0.035)
-		s.box(Vector3(x, y + 0.08, z + 0.046), Vector3(0.088, 0.195, 0.003), "mirror", 0.002)
+		Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(x, y + 0.08, z + 0.0465)), Vector2(0.088, 0.190), 0.12, w)
 		s.box(Vector3(x, y - 0.25, z), Vector3(0.10, 0.085, 0.045), "trim", 0.035)
-		s.box(Vector3(x, y - 0.25, z + 0.046), Vector3(0.083, 0.068, 0.003), "mirror", 0.002)
+		Fittings.mirror(s, Transform3D(Basis.IDENTITY, Vector3(x, y - 0.25, z + 0.0465)), Vector2(0.080, 0.066), 0.35, w)
 
 
-static func _seat(s: Solid, x: float, y: float, z: float) -> void:
+static func _seat(s: Solid, x: float, y: float, z: float, lean := 0.14) -> void:
 	s.box(Vector3(x, y - 0.22, z), Vector3(0.20, 0.14, 0.20), "trim", 0.03)
 	s.box(Vector3(x, y, z), Vector3(0.25, 0.075, 0.25), "seat", 0.06, 3)
-	s.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(x, y + 0.42, z + 0.27)), Vector3(0.24, 0.37, 0.06), "seat", 0.055, 3)
-	s.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(x, y + 0.85, z + 0.335)), Vector3(0.13, 0.08, 0.045), "seat", 0.04, 2)
+	s.box(Transform3D(Basis(Vector3.RIGHT, lean), Vector3(x, y + 0.42, z + 0.21 + lean * 0.42)), Vector3(0.24, 0.37, 0.06), "seat", 0.055, 3)
+	s.box(Transform3D(Basis(Vector3.RIGHT, lean), Vector3(x, y + 0.85, z + 0.216 + lean * 0.85)), Vector3(0.13, 0.08, 0.045), "seat", 0.04, 2)
 	s.box(Vector3(x - 0.02, y + 0.42, z + 0.19), Vector3(0.022, 0.40, 0.006), "#2b2c2f:0.8", 0.0)
 
 
@@ -146,10 +146,10 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 	s.box(Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(0, roof - 0.105, f + lean)), Vector3(w - 0.06, 0.05, 0.04), paint, 0.02)
 	if not low:
 		s.tube([Vector3(0, belt - 0.12, f), Vector3(0, roof - 0.12, f + lean)], 0.022, "trim", 8)
-	for k: float in [-0.52, 0.34]:
-		var foot := Vector3(k, belt - 0.13, f - 0.02)
-		s.tube([foot, foot + Vector3(0.36, 0.22, 0.02)], 0.007, "trim", 6)
-		s.tube([foot + Vector3(0.18, 0.02, 0.0), foot + Vector3(0.56, 0.38, 0.045)], 0.008, "trim", 6)
+	for k: float in [-0.80, 0.04]:
+		var foot := Vector3(k * (w - 0.06), belt - 0.09, f - 0.012)
+		s.tube([foot, foot + Vector3(w * 0.48, 0.025, 0.002)], 0.007, "trim", 6)
+		s.tube([foot + Vector3(w * 0.18, 0.018, 0.006), foot + Vector3(w * 0.84, 0.050, 0.010)], 0.008, "black", 6)
 	if low:
 		# The front: one tall panel with a grille, lamps in a steel bumper.
 		s.box(Vector3(0, 1.17, f + 0.03), Vector3(w - 0.02, 0.50, 0.045), paint, 0.035, 2)
@@ -194,8 +194,9 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 	i.box(Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(sx, belt - 0.11, f + 0.40)), Vector3(0.24, 0.10, 0.05), "dash", 0.03)
 	i.box(Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(sx, belt - 0.079, f + 0.454)), Vector3(0.205, 0.072, 0.004), "screen", 0.0)
 	i.tube([Vector3(sx, fl + 0.05, f + 0.30), Vector3(sx, belt - 0.085, f + 0.595)], 0.035, "trim", 10)
-	_seat(i, sx, fl + 0.40, f + 1.12)
-	_seat(i, -sx, fl + 0.40, f + 1.12)
+	# Behind the short cab's seats is the wall: they stand closer to it, and straighter.
+	for x: float in [sx, -sx]:
+		_seat(i, x, fl + 0.40, f + (1.12 if low else 1.02), 0.14 if low else 0.05)
 	for k: float in [-1.0, 1.0]:
 		i.box(Vector3(k * (w - 0.075), (fl + belt) / 2.0 + 0.02, (f + b) / 2.0), Vector3(0.022, (belt - fl) / 2.0 - 0.01, (b - f) / 2.0 - 0.07), "dash", 0.015)
 		i.box(Vector3(k * (w - 0.12), fl + 0.36, (f + b) / 2.0 + (-0.40 if low else 0.08)), Vector3(0.035, 0.03, 0.24), "seat", 0.02)

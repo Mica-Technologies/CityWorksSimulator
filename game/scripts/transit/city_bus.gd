@@ -172,10 +172,17 @@ func _lights() -> void:
 		_heads.append(l)
 
 
+## A small thing by the driver's seat, not drawn for whoever is outside.
+func _small(s: Solid) -> MeshInstance3D:
+	var mi := s.node(rig, 0.05)
+	mi.visibility_range_end = 15.0
+	return mi
+
+
 func _button(at: Vector3, col: String, name_: Variant, what: String, hint: Variant = "Press", r := 0.020) -> void:
 	var s := Solid.new()
 	s.turned(Vector3.ZERO, Vector3.UP, [Vector2(r * 1.35, 0.0), Vector2(r * 1.35, 0.006), Vector2(r, 0.008), Vector2(r, 0.018), Vector2(r * 0.8, 0.022), Vector2(0.0, 0.022)], col, 16)
-	s.node(rig, 0.05).position = at
+	_small(s).position = at
 	var u := Usable.make(rig, at + Vector3(0, 0.015, 0), Vector3.ONE * r * 3.2, name_, push.bind(what), hint)
 	u.info = {"cab": true}
 
@@ -194,7 +201,7 @@ func _controls() -> void:
 	# The handset to the garage hangs on the dash.
 	var s := Solid.new()
 	s.box(Vector3.ZERO, Vector3(0.022, 0.018, 0.075), "black", 0.015)
-	s.node(rig, 0.05).position = Vector3(-0.22, 1.18, n + 0.40)
+	_small(s).position = Vector3(-0.22, 1.18, n + 0.40)
 	Usable.make(rig, Vector3(-0.22, 1.19, n + 0.40), Vector3(0.10, 0.09, 0.18), "Handset", push.bind("call"), "Call the garage").info = {"cab": true}
 	# In and out by the front door, as everybody else.
 	Usable.make(self, Vector3(BusRig.W + 0.05, 1.35, n + 0.97), Vector3(0.14, 1.9, 1.1), "Front door", func() -> void: get_in(GameState.player), "Get in and drive")
@@ -221,6 +228,7 @@ func _cab() -> void:
 	var n := -half()
 	_rim.mesh = TrashModels.steering()
 	_rim.position = Vector3(-0.74, 1.13, n + 0.84)
+	_rim.visibility_range_end = BusRig.AWAY
 	rig.add_child(_rim)
 	DashDials.put(self, rig, Vector3(-0.74, 1.17, n + 0.47) + Basis(Vector3.RIGHT, -0.55) * Vector3(0, 0, 0.053), 0.55)
 	BusDash.put(self, n)
@@ -239,7 +247,7 @@ func _cab() -> void:
 	s.box(Transform3D(Basis.from_euler(Vector3(-0.18, -0.35, 0)), Vector3(-0.28, 1.40, n + 0.32)), Vector3(0.155, 0.11, 0.010), "screen", 0.006)
 	s.box(Transform3D(Basis.from_euler(Vector3(-0.18, -0.35, 0)), Vector3(-0.283, 1.40, n + 0.312)), Vector3(0.17, 0.125, 0.012), "trim", 0.01)
 	s.rod(Vector3(-0.28, 1.14, n + 0.30), Vector3(-0.28, 1.30, n + 0.30), 0.012, "trim", 8)
-	s.node(rig, 0.05)
+	_small(s)
 	# The two big mirrors are cameras looking back, drawn the wrong way round as a mirror does.
 	for m: Array in [[Vector3(1.42, 1.98, n - 0.122), 0.16, 0.05], [Vector3(-1.50, 1.78, n + 0.378), -0.10, -0.05]]:
 		var v := SubViewport.new()
