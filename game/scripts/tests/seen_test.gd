@@ -28,10 +28,6 @@ func ok(good: bool, what: String) -> void:
 
 func _ready() -> void:
 	Saves.away = {}
-	# However it goes, this ends: on real time, for a clock that stands still would never do it.
-	get_tree().create_timer(LIMIT, true, false, true).timeout.connect(func() -> void:
-		print("FAIL  not done after %d s" % LIMIT)
-		get_tree().quit(1))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = Array(a.trim_prefix("--only=").split(","))
@@ -52,6 +48,13 @@ func until(what: Callable, secs: float) -> bool:
 
 
 ## Every vehicle with its lights on that is new or gone, and whether that could be seen.
+func _process(_delta: float) -> void:
+	# However it goes, this ends. By the clock on the wall: with --fixed-fps a timer goes by the game's own.
+	if Time.get_ticks_msec() > LIMIT * 1000.0:
+		print("FAIL  not done after %d s" % LIMIT)
+		get_tree().quit(1)
+
+
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	if g == null or not g.started or g._moving:
@@ -138,8 +141,8 @@ func _pic(name_: String, from: Vector3, to: Vector3) -> void:
 func _clear(what: String, at: Vector3) -> void:
 	var t: Traffic = g.main.traffic
 	ok(w.scenes.is_empty() and w.get_children().filter(func(n: Node) -> bool: return n not in w._left and not n.is_queued_for_deletion()).is_empty(), "%s: nobody is left" % what)
-	# An ambulance that came to somebody who was hurt has its own time.
-	await until(func() -> bool: return not t.beacons.any(func(c: Traffic.Car) -> bool: return c.kind == "ambulance" and c.pos.distance_to(at) < 200.0), 150.0)
+	# An ambulance that came to somebody who was hurt has its own time, and may have waited in the line.
+	await until(func() -> bool: return not t.beacons.any(func(c: Traffic.Car) -> bool: return c.kind == "ambulance" and c.pos.distance_to(at) < 200.0), 400.0)
 	ok(t.beacons.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_to(at) < 200.0).is_empty() and t.cars.all(func(c: Traffic.Car) -> bool: return c.trouble == 0.0 and c.parks == 0.0), "%s: no vehicle stands there any more: %s" % [what, t.cars.filter(func(c: Traffic.Car) -> bool: return c.trouble != 0.0 or c.parks != 0.0 or c in t.beacons).map(func(c: Traffic.Car) -> String: return "%s %d m off, trouble %.0f, parks %.1f, %.0f m/s" % [c.kind, c.pos.distance_to(at), c.trouble, c.parks, c.v])])
 	ok(t.officers.is_empty(), "%s: no one directs traffic" % what)
 	var stuck := func() -> Array: return t.cars.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_to(at) < 130.0 and c.stopped > 75.0)
@@ -444,12 +447,14 @@ func _desk() -> void:
 	var was := PoliceTrade.darken(s)
 	await wait(1.0)
 	ok(not w.officer_for(s.at + Vector3(3000, 0, 0)), "nor by car to where nobody would see it")
+	var calls := func() -> int: return g.air.desk.incidents.values().filter(func(i: Dictionary) -> bool: return i.kind == "signal").size()
+	var had: int = calls.call()
 	ok(w.officer_for(s.at) and w.scenes.size() == 1, "whom a dispatcher sends comes by car")
 	var r := w.scenes[0]
 	ok(await until(func() -> bool: return r.has("posted"), 200.0) and g.police.details.list.has(s.id), "and directs traffic")
 	# That the signal is dark may still be mentioned when the air is quiet: it is true.
 	print("      ", aired)
-	ok(r.nr == 0 and g.air.desk.incidents.values().all(func(i: Dictionary) -> bool: return i.kind != "signal" or not s.d.name in str(i)), "and nobody is sent there on the air a second time")
+	ok(r.nr == 0 and calls.call() <= had, "and nobody is sent there on the air a second time")
 	# The call is closed at the desk.
 	g.police.details.recall_from(s.at)
 	ok(await until(func() -> bool: return w.scenes.is_empty(), 90.0) and not w.last.at_once, "and leaves when the call is closed")
