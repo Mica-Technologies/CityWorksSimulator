@@ -72,7 +72,7 @@ When it goes wrong:
 - Dead hub card: CARD NOT ANSWERING. No phase calls.
 How to test it: look down the list. One bad line is a sensor. All bad together is the hub.
 How to fix it: the battery is sealed in, so you change the whole sensor. Park the truck between you and the traffic, set out cones, then hold {work} on the old one to core it out and set the new one. The hub is changed from the bucket."""],
-	["Motion units", """What it is: a Buzzard, a small horn on an old span wire signal. It plugs into an ordinary detector card.
+	["Motion units", """What it is: a Buzzard, a small radar shaped like a horn. It hangs on the wire of an old span wire signal, next to the heads. Cameras are never up there: the wire moves too much, so they go on the poles. It plugs into an ordinary detector card.
 How it finds a car: it listens for its own echo to change pitch off something that moves. A car that stands still is invisible, so the card has to catch it as it rolls up and hold the call.
 On the card: the same lights as a loop card. There is no picture, only a list that says clear or CALL.
 When it goes wrong:
