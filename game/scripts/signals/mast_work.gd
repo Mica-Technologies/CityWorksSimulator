@@ -25,15 +25,17 @@ const OLD := 10
 const SIGNED := 11              ## STOP signs stand where its heads were for
 const LOOSE := 12               ## its wires are off
 const NO_ARM := 13
-const BARE := 14                ## the old pole is down
-const STOOD := 15
-const TIGHT := 16
-const HUNG := 17
-const WIRED := 18
+const CUT := 14                 ## the old pole is down, and its foundation is still in the ground
+const BARE := 15                ## that is broken out and filled up
+const STOOD := 16
+const TIGHT := 17
+const HUNG := 18
+const WIRED := 19
 const FT := 0.3048
 const SIZES := [15, 20, 25, 30, 35, 40, 45, 50, 55, 60]     ## feet of arm that the maker has. Each is cut to its measure
 
 static var surveying := -1      ## the signal that is being surveyed now
+static var chipped := {}        ## [signal, pole] -> how much of its old foundation somebody has broken before they let go
 static var marked := {}         ## [signal, pole] whose new place has been marked in that survey
 
 
@@ -143,7 +145,7 @@ static func live(s: SignalSite, pi: int) -> bool:
 
 ## Whether the arm of a pole is on the ground, and all that hangs from it.
 static func armless(s: SignalSite, pi: int) -> bool:
-	return at(s, pi) in [NO_ARM, BARE, STOOD, TIGHT]
+	return at(s, pi) in [NO_ARM, CUT, BARE, STOOD, TIGHT]
 
 
 static func unplug(s: SignalSite, pi: int) -> void:
@@ -181,6 +183,7 @@ static func finish(s: SignalSite, pi: int, days: int) -> void:
 	elif s.masts.stage == ORDERED and not s.raising.is_empty():
 		s.masts.stage = POURED
 	s.masts.wait = days
+	chipped.clear()
 	s.raising.clear()
 	apply(s)
 
@@ -228,6 +231,7 @@ static func settle(s: SignalSite) -> void:
 				s.fresh.erase(h)
 			for i: int in lamps(s, pi):
 				s.lamps[i].bad = ""
+	chipped.clear()
 	s.raising.clear()
 	apply(s)
 
