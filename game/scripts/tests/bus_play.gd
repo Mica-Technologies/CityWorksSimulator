@@ -542,8 +542,8 @@ func _light() -> float:
 			# On if it cannot stop with ease and is there before the red. The light may have changed a drawn frame ago.
 			var ends: float = w.lane.site.ctl.prog.yellow[int(w.lane.ap.phase)] - _yellow - _late
 			# Once it has made up its mind to go it does not stop for the length of one drawn frame.
-			# It makes it up only with a little to spare: to be there just as it turns red is to be too late.
-			_through = w.left <= b.speed * b.speed / 3.8 and (w.left < 0.0 or w.left < b.speed * ends + (4.0 if _through else -2.0))
+			# It makes it up only with a little to spare: to be there just as it turns red is to be too late. It slows down for a turn.
+			_through = w.left <= b.speed * b.speed / 3.8 and (w.left < 0.0 or pilot.secs_to(w.left + (-4.0 if _through else 2.0)) < ends)
 			return INF if _through else line
 		"G", "FY":
 			return line if left and w.left < 40.0 and _oncoming() else INF
