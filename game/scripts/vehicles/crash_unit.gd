@@ -4,12 +4,16 @@ extends FireRuns
 ## do. The dispatch center turns every light on its route for it from the moment it is sent, so it is there soon.
 
 ## Metres it starts out from, where the streets allow: so they come one after another.
-const FROM := {"police": 200.0, "ambulance": 240.0, "engine": 280.0}
+const FROM := {"police": 200.0, "ambulance": 240.0, "engine": 280.0, "ladder": 330.0}
 const UNSEEN := 70.0                 # this far from every player nobody misses a car that stood in its way
 const EVERY := 250                   # milliseconds between two looks at the lights ahead
 
 var place := Vector3.INF             # where it is wanted
 var there := false                   # it stands at the scene
+var cleared := true                  # every light on its way is turned for it. Without that it has only its emitter
+var near := 50.0                     # this close it is there, when it stands
+var patience := 1.0                  # how much longer than usual it waits before the rest of the way is walked
+var bar := false                     # the lights are on, but it drives nowhere: it stands where somebody has put it
 var others := false                  # it drives in somebody else's streets: only its lights and siren are from here
 var asked := 0                       # signals it has had turned for it, for the test
 var _again := 0.0
@@ -28,7 +32,7 @@ static func of(what: String, t: Traffic, s: Signals) -> CrashUnit:
 
 func _dress() -> void:
 	match kind:
-		"engine": super()
+		"engine", "ladder": super()
 		"ambulance":
 			for q: Array in Ambulance.lamps():
 				_lights.append(Ambulance.lamp(_node, q))
@@ -65,12 +69,12 @@ func at_door() -> bool:
 
 ## The nearest to the right distance: every light on the way is with it, whichever way it comes.
 func _worth(_seen: int, metres: float) -> float:
-	return -absf(metres - FROM[kind])
+	return -absf(metres - FROM.get(kind, 200.0))
 
 
 func _process(delta: float) -> void:
 	super(delta)
-	if others:
+	if others or bar:
 		return
 	if engine == null:
 		if there or place == Vector3.INF or _tries > 60:
@@ -82,11 +86,11 @@ func _process(delta: float) -> void:
 			to_address(place)
 	elif not there and engine.v < 2.5:
 		var far := engine.pos.distance_to(place)
-		_crawled += delta if far < 100.0 else 0.0
+		_crawled += delta / patience if far < 100.0 else 0.0
 		# The rest of the way on foot, when the street is full.
 		# Not in the middle of a junction, if it can get out of it.
 		var free := engine.link.is_empty()
-		there = free and far < 50.0 and engine.stopped > 1.0 or _crawled > (5.0 if free else 12.0) and engine.v < 1.0 or far < 160.0 and engine.stopped > 12.0
+		there = free and far < near and engine.stopped > 1.0 or _crawled > (5.0 if free else 12.0) and engine.v < 1.0 or far < 160.0 and engine.stopped > 12.0 * patience
 		if there:
 			engine.trouble = 1.0
 
@@ -111,6 +115,10 @@ func _flash() -> void:
 	_looked = Time.get_ticks_msec()
 	if engine.v < 6.0:
 		_through()
+	if not cleared:
+		if kind != "police":
+			shine(engine.pos, engine.dir)
+		return
 	var id: int = engine.lane if engine.link.is_empty() else int(engine.link.to)
 	for n in 16:
 		if id < 0:
@@ -132,6 +140,7 @@ func _flash() -> void:
 func leave() -> void:
 	if engine != null and engine in traffic.cars and not others:
 		engine.trouble = 0.0
+		engine.parks = 0.0
 		engine.beacon = false
 		traffic.beacons.erase(engine)
 	place = Vector3.INF

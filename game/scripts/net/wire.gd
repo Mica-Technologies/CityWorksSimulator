@@ -46,6 +46,7 @@ static func sane(kind: String, d: Variant) -> bool:
 		"tow": return _list(d, 2, 3) and d[0] is String and Fit.whole(d[1], 0, 1 << 30) and (d[0] == "off" or d.size() == 3 and (d[0] == "say" and d[2] is String and d[2] in ["coming", "hooked", "done", "no", "wait"] or d[0] in ["call", "truck"] and Fit.car(d[2])))
 		"ems": return _list(d, 2, 3) and d[0] is String and Fit.whole(d[1], 0, 1 << 30) and (d[0] == "off" or d.size() == 3 and (d[0] == "say" and d[2] is String and d[2] in MedicCalls.STATES or d[0] == "call" and Fit.aid(d[2])))
 		"crash": return _list(d, 1, 6) and (d[0] is String and d[0] == "done" or d.size() == 6 and d[0] is String and d[0] == "call" and spot(d[1]) and d[2] is Vector3 and d[2].is_finite() and d[2].length() < 1.5 and d[3] is int and Fit.num(d[4], 0.0, 60.0) and d[5] is bool)
+		"air": return Air.sane(d)
 		"desk": return _list(d, 1, 12) and d[0] is String and _desk(d)
 	return true
 
