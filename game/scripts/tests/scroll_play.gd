@@ -29,7 +29,8 @@ func call_() -> void:
 	t.get_window().size = Vector2i(1280, 720)
 	GameState.ui_scale = 1.4
 	GameState.save_settings()
-	var trades: Array = GameState.args.get("trade", ",".join(["signal"] + game.crews.keys() + [RoamCrew.ID])).split(",")
+	# Free roam first: it wants the truck the city begins with, and none that a trade has brought.
+	var trades: Array = GameState.args.get("trade", ",".join([RoamCrew.ID, "signal"] + game.crews.keys())).split(",")
 	if "signal" in trades:
 		await _front()
 	for id: String in trades:
