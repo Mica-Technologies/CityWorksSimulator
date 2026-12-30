@@ -41,8 +41,10 @@ func _ready() -> void:
 		_solar()
 		_filament()
 		_seen()
+		_moved_arms()
 		_mounts()
 		await _wind()
+		_joints()
 		_limb()
 		await _walls()
 		_title()
@@ -479,7 +481,7 @@ func _ages(id: String, list: Array) -> void:
 		var again: Dictionary = d.duplicate(true)
 		check(look == Housings.casing(i, again) and Housings.state(i, d, "head:1") == Housings.state(i, again, "head:1"), "signal %d keeps its heads" % i)
 		var y := Housings.years(i, d)
-		var span: Array = Housings.SPAN_WEST if d.style == "west" else Housings.SPAN[SignalSite.generation(i, d)]
+		var span: Array = Housings.SPAN_WEST if d.style == "west" else Housings.OLD_WEST if PushButtons.desert(d) else Housings.SPAN[SignalSite.generation(i, d)]
 		check(y >= span[0] and y <= span[1], "%s: %d years go with its lamps" % [d.name, y])
 		var grade := Housings.grade(Housings.weather(i, d))
 		of[look.case] += 1
@@ -649,6 +651,70 @@ func _seen() -> void:
 		check(hidden.is_empty(), "%s: %d signal heads are covered by another: %s" % [id, hidden.size(), hidden.slice(0, 8)])
 
 
+## Arms that hang from a pole on the left, or on the other side of one: what is on them faces its drivers and can be got at, no arm
+## goes through another, and a career from before they were moved still fits, whichever of its poles was down.
+func _moved_arms() -> void:
+	for id: String in ["merrimack", "mesaquieta"]:
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		var list: Array = JSON.parse_string(FileAccess.get_file_as_string(from)).signals
+		var some := list.filter(func(d: Dictionary) -> bool: return d.has("was"))
+		var rights := 0
+		for d: Dictionary in some:
+			var s := SignalSite.new(d, 0.0)
+			var v := SiteView.new(s)
+			for hi in d.heads.size():
+				if d.heads[hi].mount == "arm":
+					check(v.head_at[hi].distance_to(_hung(d, d.heads[hi]).origin) < 0.01, "%s: head %d hangs where the checks look for it" % [d.name, hi])
+			var lines := []
+			for pi in d.poles.size():
+				var p: Dictionary = d.poles[pi]
+				var foot := Vector3(p.p[0], p.p[1], p.p[2])
+				check(p.kind != "mast" or not p.arms.is_empty(), "%s: pole %d is a mast with no arm" % [d.name, pi])
+				check(SiteView.lying(p, 1.0).determinant() > 0.9, "%s: pole %d can fall" % [d.name, pi])
+				for a: Dictionary in p.arms:
+					var dir := Vector3(a.dir[0], 0, a.dir[1])
+					# Two streets can have their green together: the heads say which one this arm is for.
+					var hangs: Array = d.heads.filter(func(q: Dictionary) -> bool: return q.mount == "arm" and int(q.pole) == pi and p.arms[int(q.arm)] == a)
+					check(not hangs.is_empty(), "%s: the arm of phase %d has heads" % [d.name, a.phase])
+					if hangs.is_empty():
+						continue
+					var h := Vector3(hangs[0].h[0], 0, hangs[0].h[1])
+					var right := dir.dot(h.cross(Vector3.UP)) > 0.9
+					rights += int(right)
+					lines.append([pi, foot + dir * 0.3, foot + dir * float(a.len)])
+					check(not right or hangs.all(func(q: Dictionary) -> bool: return float(q.u) > 0.6 and float(q.u) < float(a.len)), "%s: the heads are on the arm of phase %d" % [d.name, a.phase])
+					if "evp" in p.extras:
+						check(d.poles[s.evp[int(a.phase)]].arms.any(func(q: Dictionary) -> bool: return int(q.phase) == int(a.phase)) and v.evp_head(int(a.phase)) >= 0, "%s: the bucket finds the preemption detector of phase %d" % [d.name, a.phase])
+					var n := v.poles[pi].find_child("Name%d" % int(a.phase), true, false) as Node3D
+					check((n != null) == (a.get("sign") != null), "%s: the street name for phase %d is there" % [d.name, a.phase])
+					if n:
+						check(n.global_basis.z.dot(h) < -0.99 if n.is_inside_tree() else n.basis.z.dot(h) < -0.99, "%s: those of phase %d can read it" % [d.name, a.phase])
+			for i in lines.size():
+				for j in i:
+					if lines[i][0] != lines[j][0]:
+						var c := Geometry3D.get_closest_points_between_segments(lines[i][1], lines[i][2], lines[j][1], lines[j][2])
+						check(c[0].distance_to(c[1]) > 0.5, "%s: two arms are clear of each other" % d.name)
+			for i in s.sensors.size():
+				var q: Dictionary = s.sensors[i]
+				check(q.arm < 0 or d.poles[q.pole].arms.size() > q.arm and int(d.poles[q.pole].arms[q.arm].phase) == int(q.phase), "%s: device %d is on the arm of its street" % [d.name, i])
+			v.free()
+			# As it was: each number that a pole had then, down, and what sees the cars somewhere else.
+			for pi in d.poles.size() + 1:
+				var now := s.arm_now(pi)
+				if now >= d.poles.size():
+					continue
+				var st := {"site": {"fallen": {pi: {"way": 1.0, "stage": 1}}, "lamps": s.lamps.map(func(l: Dictionary) -> Dictionary: return l.merged({"bad": "dead" if l.section == 0 else ""}, true)),
+					"sensors": s.sensors.map(func(q: Dictionary) -> Dictionary: return q.merged({"pole": 40, "arm": 3, "bad": "dirty"}, true))}}
+				s.rearm(st)
+				check(st.site.fallen.keys() == [now], "%s: pole %d is down as %d" % [d.name, pi, now])
+				check(range(s.lamps.size()).all(func(i: int) -> bool: return (st.site.lamps[i].bad == "dead") == (s.pole_of(i) == now)), "%s: what hangs on it is dark, and nothing else" % d.name)
+				check(range(s.sensors.size()).all(func(i: int) -> bool: return st.site.sensors[i].pole == s.sensors[i].pole and st.site.sensors[i].bad == "dirty"), "%s: what sees the cars is where it is, and as dirty as it was" % d.name)
+		print("%s: %d signals with an arm that has moved, %d arms to the right" % [id, some.size(), rights])
+		check(some.size() > 0 and rights > 0, "%s has some" % id)
+
+
 ## Where a signal head is in the world, as SiteView hangs it.
 func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
 	var fwd := Vector3(q.h[0], 0, q.h[1])
@@ -665,6 +731,340 @@ func _hung(d: Dictionary, q: Dictionary) -> Transform3D:
 	var a: Dictionary = p.arms[int(q.arm)]
 	var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
 	return Transform3D(Basis.looking_at(-fwd, Vector3.UP), foot + Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0) - fwd * 0.30)
+
+
+## What looks at the cars from a signal on span wire: a small radar may hang on the wire. A camera needs to stand still, so it is on one of
+## the poles that carry the wire, and so is the box that listens to the sensors in the road.
+func _eyes(d: Dictionary) -> void:
+	var s := SignalSite.new(d, 0.0)
+	for q: Dictionary in s.sensors:
+		if q.type in ["motion", "radar", "advance"]:
+			check(q.has("wire") and q.at.y - float(d.p[1]) > 5.4, "%s: %s hangs on the wire, high enough" % [d.name, q.name])
+		else:
+			var p: Dictionary = d.poles[q.pole]
+			check(not q.has("wire") and p.kind == "strain" and Vector2(q.at.x - p.p[0], q.at.z - p.p[2]).length() < 2.0, "%s: %s is on a pole that carries the wire" % [d.name, q.name])
+
+
+const PIPE := 0.027            # half as thick as the lines that are looked along: just over the pipes, whose skin is all there is of them
+
+## Everything on a span wire is held: from the wire to each head, sign and detector there is no gap anywhere, nor from there to the
+## tether where there is one, in what is drawn near by and in what is drawn from afar. In a storm the wires, and what holds on to them,
+## go the same way. The same for every flasher over STOP signs. And a head that is taken down leaves nothing on the tether.
+func _joints() -> void:
+	for id: String in ["merrimack", "mesaquieta"]:
+		var from := "res://maps/%s/world.json" % id
+		if not FileAccess.file_exists(from):
+			continue
+		var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(from))
+		var n := {"heads": 0, "clusters": 0, "signs": 0, "detectors": 0, "tethers": 0, "flashers": 0}
+		var most := [0.0, 0.0]          # the widest gap at rest, and the farthest two things that hold each other come apart
+		var bad: Array[String] = []
+		for d: Dictionary in map.signals:
+			if d.style == "span":
+				_joined(d, n, most, bad)
+				_eyes(d)
+			if PushButtons.desert(d) and d.style != "west":
+				_made_over(d)
+		for d: Dictionary in map.get("beacons", []):
+			var b := Beacon.new(d)
+			var v := BeaconView.new(b)
+			v.complete()
+			var still := [] if not d.has("wire") else _tris(v.get_child(v.hangers.size()).mesh, false)
+			for h in v.hangers.size():
+				n.flashers += 1
+				var at := v.hangers[h].position
+				for far: bool in [false, true]:
+					var all := _tris(v.hangers[h].get_child(0).mesh, far)
+					var faces: Array = d.hangers[h].faces
+					var top: float = -float(d.hangers[h].drop) + BeaconView.HALF
+					var name_ := "%s, flasher %d%s" % [d.name, h, " from afar" if far else ""]
+					if d.has("wire"):
+						_held(_column(all, Vector3.ZERO, PIPE), _shifted(still, at), "%s on its wire" % name_, bad)
+					for i in b.lamps.size():
+						if b.lamps[i].hanger == h:
+							var plug: Vector3 = -b.lamps[i].way * (BeaconView.OUT - 0.075) if faces.size() > 1 else Vector3.ZERO
+							var gap := _gap(_column(all, plug, PIPE), top - 0.004, top + 0.05)
+							most[0] = maxf(most[0], gap)
+							if gap > 0.003:
+								bad.append("%s: head %d is %.3f m below its pipe" % [name_, i, gap])
+					var gap := _gap(_column(all, Vector3.ZERO, PIPE), top + (0.05 if faces.size() > 1 else 0.0), 0.0 if d.has("wire") else -0.105)
+					most[0] = maxf(most[0], gap)
+					if gap > 0.003:
+						bad.append("%s: %.3f m between its heads and the wire" % [name_, gap])
+			v.free()
+		print("%s: what hangs is joined: %s; widest gap %.4f m, and %.3f m in a storm" % [id, n, most[0], most[1]])
+		check(bad.is_empty(), "%s: %d things hang in the air: %s" % [id, bad.size(), bad.slice(0, 8)])
+		check(id != "mesaquieta" or n.clusters >= 6, "%s: a few old signals hang on one wire: %s" % [id, n])
+		check(n.flashers > 0 and (id != "merrimack" or n.heads > 200 and n.clusters > 5 and n.signs > 0 and n.detectors > 5 and n.tethers > 30), "%s: there is something to look at: %s" % [id, n])
+
+
+## One of the few old signals of the Southwest: its heads share hangers or frames, its cabinet and its buttons are those of the region, and a
+## career from when it had mast arms opens with nothing left of what was wrong with those.
+func _made_over(d: Dictionary) -> void:
+	var s := SignalSite.new(d, 0.0)
+	check(d.cabinet.kind == "rack_west" and d.cabinet.has("service") and s.lefts() != "", "%s has the cabinet of the others, and a save knows what it is" % d.name)
+	check(d.heads.any(func(q: Dictionary) -> bool: return HeadMounts.cluster(d, q).size() > 1), "%s: some of its heads are clustered" % d.name)
+	check(range(d.peds.size()).all(func(i: int) -> bool: return PushButtons.at(s.id, d, i).up == PushButtons.UP_WEST), "%s: its buttons are as high as the others" % d.name)
+	var st := {"site": {"fallen": {9: {"way": 1.0, "stage": 1}}, "turned": {11: 0.4}, "strips": {10: 2}, "sensors": [{"pole": 9, "bad": "aim"}], "stuck_button": {1: "dead"}}, "cab": {"breaker": false, "cards": [{"in": true, "bad": {}}]}, "loops": [[2]], "ctl": {"detectors": [{}], "clock_error": 5}}
+	s.refit(st)
+	check(st.site == {"stuck_button": {1: "dead"}} and st.cab == {"breaker": false} and not st.has("loops") and st.ctl == {"clock_error": 5}, "%s: what was wrong with its arms is gone, and all else is as it was left: %s" % [d.name, st])
+
+
+func _joined(d: Dictionary, n: Dictionary, most: Array, bad: Array[String]) -> void:
+	var s := SignalSite.new(d, 0.0)
+	var v := SiteView.new(s)
+	var tied := HeadMounts.tied(s.id)
+	for wi in d.spans.size():
+		var w := HeadMounts.wire(d, wi)
+		var mesh: ArrayMesh = v._kept["wire%d" % wi][1]
+		var strung := {}
+		for far: bool in [false, true]:
+			var by := _by_pivot(mesh, far)
+			var things := []                    # [what, where on the wire, its triangles, the columns that have to be whole: [where, from, to]]
+			for hi in d.heads.size():
+				var q: Dictionary = d.heads[hi]
+				if q.mount != "span" or int(q.span) != wi:
+					continue
+				var group := HeadMounts.cluster(d, q)
+				var on := HeadMounts.on_wire(w, q.u)
+				var whole := []
+				var foot := INF
+				for hj: int in group:
+					var f := _hung(d, d.heads[hj])
+					var up: float = Hardware.layout(d.heads[hj].type)[0].y + Hardware.SECTION / 2.0
+					foot = minf(foot, f.origin.y - up)
+					whole.append([f * Vector3(0, 0, 0.075), f.origin.y + up - 0.004, f.origin.y + up + 0.05])
+					if tied or group.size() > 1:
+						whole.append([f * Vector3(0, 0, 0.075), f.origin.y - up - 0.05, f.origin.y - up + 0.004])
+				var axis: Vector3 = whole[0][0] if group.size() == 1 else on
+				var tie := HeadMounts.tether(w, q.u) + float(d.p[1])
+				whole.append([axis, whole[0][1] + 0.1, on.y - 0.04])
+				if tied:
+					whole.append([axis, tie - 0.03, foot - (0.004 if group.size() == 1 else 0.05)])
+				things.append(["head %d" % hi, on, by.get(_key_of(on), []), whole])
+				if not far:
+					n.heads += 1
+					n.clusters += int(group.size() > 1 and group[0] == hi)
+			for i in s.sensors.size():
+				if s.sensors[i].has("wire") and s.sensors[i].wire[0] == wi:
+					var on := HeadMounts.on_wire(w, s.sensors[i].wire[1])
+					var tie := HeadMounts.tether(w, s.sensors[i].wire[1]) + float(d.p[1])
+					things.append(["detector %d" % i, on, by.get(_key_of(on), []), [[on, tie - 0.03 if tied else s.sensors[i].at.y, on.y]]])
+					n.detectors += int(not far)
+			for ap: Dictionary in d.approaches:
+				var spot := HeadMounts.sign_at(d, ap)
+				if spot.is_empty() or spot[0] != wi:
+					continue
+				var node := v.find_child("Sign%d" % int(ap.leg), true, false) as Node3D
+				var tris := _tris(node.get_child(0).mesh, far).map(func(t: PackedVector3Array) -> PackedVector3Array: return node.transform * t)
+				var on := HeadMounts.on_wire(w, spot[1])
+				var back := node.transform * Vector3(0, 0, -PIPE)
+				things.append(["sign %d" % int(ap.leg), on, tris, [[back, HeadMounts.tether(w, spot[1]) + float(d.p[1]) - 0.03, on.y - 0.9]] if tied else [], node])
+				n.signs += int(not far)
+			for t: Array in things:
+				var name_ := "%s, %s%s" % [d.name, t[0], " from afar" if far else ""]
+				if t[2].is_empty():
+					bad.append(name_ + " is not there")
+					continue
+				for c: Array in t[3]:
+					var gap := _gap(_column(t[2], c[0], PIPE), c[1], c[2])
+					most[0] = maxf(most[0], gap)
+					if gap > 0.003:
+						bad.append("%s: a gap of %.3f m between %.2f and %.2f" % [name_, gap, c[1] - d.p[1], c[2] - d.p[1]])
+				# What it holds on to: the wire, and the tether below.
+				var line := _column(by[""], t[1], PIPE)
+				for low: bool in ([false, true] if tied else [false]):
+					var it := line.filter(func(q: Vector2) -> bool: return (q.x < d.p[1] + 5.6) == low)
+					_held(_column(t[2], t[1], PIPE), it, "%s on the %s" % [name_, "tether" if low else "wire"], bad)
+					if it.is_empty() or far:
+						continue
+					var p := Vector3(t[1].x, it[0].x, t[1].z)
+					var hang: Array = _stamp_of(mesh, t[1]) if t.size() < 5 else _stamp_on(t[4])
+					for k in 24:
+						var time := k * 25.7
+						var way := Vector2.from_angle(k * 0.7)
+						var a := Wind.moved(p, t[1], hang[0], hang[1], 1.0, time, way)
+						var off := a.distance_to(_line_at(mesh, strung, p, w, time, way))
+						most[1] = maxf(most[1], off)
+						if off > 0.02:
+							bad.append("%s comes %.2f m off the %s in a storm" % [name_, off, "tether" if low else "wire"])
+							break
+			if tied and not far:
+				n.tethers += 1
+	# Some of its heads are down, and one hangs crooked: nothing is left of the first below, and the other keeps its hold above.
+	var hi: int = d.heads.find_custom(func(q: Dictionary) -> bool: return q.mount == "span")
+	var q: Dictionary = d.heads[hi]
+	var group := HeadMounts.cluster(d, q)
+	var on := HeadMounts.on_wire(HeadMounts.wire(d, int(q.span)), q.u)
+	for hj: int in group:
+		HeadSwap.damage(s, hj, "tilt", 0)
+	for down: bool in [false, true]:
+		if down:
+			for hj: int in group:
+				HeadSwap.unwire(s, hj)
+				HeadSwap.lower(s, hj)
+		var other := SiteView.new(s, false, v)
+		var left: Array = _by_pivot(other._kept["wire%d" % int(q.span)][1], false).get(_key_of(on), [])
+		var least := INF
+		for t: PackedVector3Array in left:
+			least = minf(least, minf(t[0].y, minf(t[1].y, t[2].y)))
+		if down and least < d.p[1] + 6.4:
+			bad.append("%s: something of a head that is down hangs %.2f m up" % [d.name, least - d.p[1]])
+		if not down:
+			var f := _hung(d, q)
+			var up: float = Hardware.layout(q.type)[0].y + Hardware.SECTION / 2.0
+			if _gap(_column(left, f * Vector3(0, 0, 0.075), PIPE), f.origin.y + up + 0.002, f.origin.y + up + 0.1) > 0.003:
+				bad.append("%s: a crooked head has come off its pipe" % d.name)
+			if tied and group.size() == 1 and least > HeadMounts.tether(HeadMounts.wire(d, int(q.span)), q.u) + d.p[1]:
+				bad.append("%s: a crooked head has lost its strap" % d.name)
+		other.free()
+	v.free()
+
+
+## The triangles of a mesh, as it is near by or as it is drawn from afar.
+func _tris(m: ArrayMesh, far: bool) -> Array:
+	return _by_pivot(m, far).values().reduce(func(t: Array, l: Array) -> Array: return t + l, [])
+
+
+## The same by what they hang from. Under "" is what is strung: each of its corners hangs from another place.
+func _by_pivot(m: ArrayMesh, far: bool) -> Dictionary:
+	var out := {"": []}
+	for i in m.get_surface_count():
+		var a := m.surface_get_arrays(i)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var c: Variant = a[Mesh.ARRAY_CUSTOM1]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var simple: Array = RenderingServer.mesh_get_surface(m.get_rid(), i).get("lods", [])
+		if far and not simple.is_empty():
+			var raw: PackedByteArray = simple[0].index_data
+			idx = PackedInt32Array()
+			var wide := 2 if v.size() <= 65536 else 4
+			for k in raw.size() / wide:
+				idx.append(raw.decode_u16(k * 2) if wide == 2 else raw.decode_u32(k * 4))
+		for k in range(0, idx.size(), 3):
+			var key := ""
+			if c != null:
+				var p := Vector3(c[idx[k] * 4], c[idx[k] * 4 + 1], c[idx[k] * 4 + 2])
+				var q := Vector3(c[idx[k + 1] * 4], c[idx[k + 1] * 4 + 1], c[idx[k + 1] * 4 + 2])
+				var r := Vector3(c[idx[k + 2] * 4], c[idx[k + 2] * 4 + 1], c[idx[k + 2] * 4 + 2])
+				key = _key_of(p) if p == q and q == r else ""
+			if not out.has(key):
+				out[key] = []
+			out[key].append(PackedVector3Array([v[idx[k]], v[idx[k + 1]], v[idx[k + 2]]]))
+	return out
+
+
+func _key_of(p: Vector3) -> String:
+	return "%.2f %.2f" % [p.x, p.z]
+
+
+## What part of an upright line, `r` thick, these go through: [from, to] of each.
+func _column(all: Array, at: Vector3, r: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for t: PackedVector3Array in all:
+		if minf(t[0].x, minf(t[1].x, t[2].x)) > at.x + r or maxf(t[0].x, maxf(t[1].x, t[2].x)) < at.x - r or minf(t[0].z, minf(t[1].z, t[2].z)) > at.z + r or maxf(t[0].z, maxf(t[1].z, t[2].z)) < at.z - r:
+			continue
+		var cut := PackedVector3Array(t)
+		for p: Plane in [Plane(Vector3.RIGHT, at.x + r), Plane(Vector3.LEFT, r - at.x), Plane(Vector3.BACK, at.z + r), Plane(Vector3.FORWARD, r - at.z)]:
+			if not cut.is_empty():
+				cut = Geometry3D.clip_polygon(cut, p)
+		if cut.is_empty():
+			continue
+		var y := Vector2(INF, -INF)
+		for p in cut:
+			y = Vector2(minf(y.x, p.y), maxf(y.y, p.y))
+		out.append(y)
+	return out
+
+
+## The same at a place, with the heights from there.
+func _shifted(all: Array, at: Vector3) -> Array[Vector2]:
+	var out := _column(all, at, PIPE)
+	for i in out.size():
+		out[i] -= Vector2(at.y, at.y)
+	return out
+
+
+## The widest piece between two heights that none of them covers.
+func _gap(column: Array[Vector2], from: float, to: float) -> float:
+	column.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var up := from
+	var gap := 0.0
+	for q in column:
+		if q.x > up:
+			gap = maxf(gap, minf(q.x, to) - up)
+		up = maxf(up, q.y)
+		if up >= to:
+			return gap
+	return maxf(gap, to - up)
+
+
+## Whether a clamp has hold of a line: what is drawn of the one goes from under the other to over it.
+func _held(clamp_: Array[Vector2], line: Array[Vector2], what: String, bad: Array[String]) -> void:
+	if line.is_empty() or clamp_.is_empty():
+		bad.append(what + ": there is nothing there")
+		return
+	var at := Vector2(INF, -INF)
+	for q in line:
+		at = Vector2(minf(at.x, q.x), maxf(at.y, q.y))
+	# Of a block that the line runs through only its top and its foot are there to be seen.
+	var over := clamp_.any(func(q: Vector2) -> bool: return q.y > at.x - 0.002 and q.x < at.y + 0.07)
+	var under := clamp_.any(func(q: Vector2) -> bool: return q.x < at.y + 0.002 and q.y > at.x - 0.07)
+	if not (over and under):
+		bad.append(what + ": it does not touch it")
+
+
+## How what hangs from a place swings: [its length, as CUSTOM2].
+func _stamp_of(m: ArrayMesh, on: Vector3) -> Array:
+	for i in m.get_surface_count():
+		var a := m.surface_get_arrays(i)
+		var c: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM1]
+		var how: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM2]
+		for k in range(0, c.size(), 4):
+			if _key_of(Vector3(c[k], 0, c[k + 2])) == _key_of(on) and (how[k + 1] > 0.0 or how[k] == 0.0) and c[k + 3] > 0.0:
+				return [c[k + 3], Vector4(how[k], how[k + 1], how[k + 2], how[k + 3])]
+	return [0.0, Vector4.ZERO]
+
+
+func _stamp_on(sign_: Node3D) -> Array:
+	var h: Vector4 = (sign_.get_child(0) as MeshInstance3D).get_instance_shader_parameter(&"hang")
+	return [h.x, Vector4(h.w, h.z, h.y, h.y)]
+
+
+## Where a place on the wire or the tether is in the wind, between the two rings of corners that are nearest along it.
+func _line_at(m: ArrayMesh, rings: Dictionary, p: Vector3, w: Dictionary, time: float, way: Vector2) -> Vector3:
+	var along: Vector3 = (w.b - w.a) / w.long
+	if rings.is_empty():
+		for i in m.get_surface_count():
+			var a := m.surface_get_arrays(i)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var c: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM1]
+			var how: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM2]
+			for k in v.size():
+				var u: float = (v[k] - w.a).dot(along)
+				var pivot := Vector3(c[k * 4], c[k * 4 + 1], c[k * 4 + 2])
+				if absf((pivot - w.a).dot(along) - u) < 0.002 and (how[k * 4 + 1] == 0.0 or absf(v[k].y - pivot.y) > 1.5 and c[k * 4 + 3] == SiteView.DROP and v[k].y < w.a.y - 3.2):
+					var key := [how[k * 4 + 1] > 0.0 or v[k].y < w.a.y - 3.2, roundi(u * 100.0)]
+					if not rings.has(key):
+						rings[key] = [u, pivot, c[k * 4 + 3], Vector4(how[k * 4], how[k * 4 + 1], how[k * 4 + 2], how[k * 4 + 3])]
+	var u: float = (p - w.a).dot(along)
+	var low: bool = p.y < w.a.y - 3.2
+	var before := []
+	var after := []
+	for key: Array in rings:
+		var r: Array = rings[key]
+		if key[0] != low:
+			continue
+		if r[0] <= u and (before.is_empty() or r[0] > before[0]):
+			before = r
+		if r[0] >= u and (after.is_empty() or r[0] < after[0]):
+			after = r
+	if before.is_empty() or after.is_empty():
+		return Vector3.INF
+	var moved := func(r: Array) -> Vector3:
+		var at: Vector3 = p + along * (r[0] - u)
+		return Wind.moved(at, r[1], r[2], r[3], 1.0, time, way) - at
+	return p + (moved.call(before) as Vector3).lerp(moved.call(after), 0.0 if after[0] - before[0] < 0.001 else (u - before[0]) / (after[0] - before[0]))
 
 
 ## Signals on one wire from corner to corner: some heads share a hanger, each reaches the hub over it, and a career from when
@@ -1353,11 +1753,13 @@ func _wind() -> void:
 		var v: SiteView = made[1]
 		var hi: int = d.heads.find_custom(func(q: Dictionary) -> bool: return q.mount == "span")
 		var held := func() -> int: return get_tree().get_nodes_in_group(Wind.GROUP).filter(func(m: Node) -> bool: return v.is_ancestor_of(m) and m.get_meta(&"held", 0.0) > 0.99).size()
+		# With the signs on its wire, two meshes each.
+		var signs: int = 2 * d.approaches.filter(func(ap: Dictionary) -> bool: return HeadMounts.sign_at(d, ap).slice(0, 1) == [int(d.heads[hi].span)]).size()
 		for near: bool in [false, true, false]:
 			Wind.people.assign([v.head_at[hi] - Vector3(0, 1.4, 0.9)] if near else [v.head_at[hi] - Vector3(0, 6.0, 0)])
 			for i in 40:
 				sky.wind._hold(0.06)
-			check(held.call() == (2 if near else 0), "%s: what is worked on hangs still, and the rest swings: %d" % [d.name, held.call()])
+			check(held.call() == (2 + signs if near else 0), "%s: what is worked on hangs still, and the rest swings: %d" % [d.name, held.call()])
 		# It is drawn again when a head has been aimed, and only that wire. The rest is taken over, and all is as if made anew.
 		v.site.turned[hi] = 0.4
 		var again := SiteView.new(v.site, false, v)

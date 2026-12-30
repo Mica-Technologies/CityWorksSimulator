@@ -261,7 +261,7 @@ func _take_up() -> void:
 	if j.is_empty() and work is Jobs:
 		# An inspection is never on the list: what was saved of it is all there is.
 		var q: Variant = Party._unwrap(d.own.job)
-		if q.get("site") == null:
+		if q.get("site") == null or not _still(q.kind, q.site):
 			return
 		j = q.duplicate(true)
 		_resumed = str(j.title)
@@ -446,6 +446,11 @@ static func pack_job(j: Dictionary, signals := false) -> Dictionary:
 	return {"kind": j.kind, "all": JSON.from_native(w)} if Share.plain(w) else {}
 
 
+## Whether an order can go on at all: new mast arms can't where two of the old ones have come to hang from one pole since.
+static func _still(kind: String, site: Variant) -> bool:
+	return kind != "masts" or site is SignalSite and MastWork.can_ever(site)
+
+
 ## An order that was begun is still the same one with its last bulb gone: `held`.
 func unpack_job(work: Node, q: Variant, held := false) -> Dictionary:
 	if not q is Dictionary or not q.has("kind"):
@@ -458,7 +463,7 @@ func unpack_job(work: Node, q: Variant, held := false) -> Dictionary:
 			return {}
 		for s in game.signals.sites:
 			if s.id == int(q.get("site", -1)):
-				if not Jobs.suits(q.kind, s) and not (held and q.kind in Jobs.ORDERS):
+				if not Jobs.suits(q.kind, s) and not (held and q.kind in Jobs.ORDERS and _still(q.kind, s)):
 					return {}
 				var j := {"kind": q.kind, "site": s, "title": str(q.title), "text": str(q.text), "limit": int(q.limit), "pay": float(q.pay), "deeds": [], "started": false, "info": {}}
 				if q.has("head"):

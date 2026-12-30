@@ -4,6 +4,8 @@ extends Node
 ## still wrong and on something that is there, and once that is put right the call can be closed.
 ##   godot --headless --path game res://scenes/lefts_saves_test.tscn -- --test
 ## `--from=<folder>` opens other ones. They were made with the game and the map of before the change (0a6651e1) by
+## `--eyes` opens those from the fifth pre-release (071906e9) instead, where other things saw the cars of some signals: the ones in
+## `saves/eyes/<map>`, or in the folder it names.
 ##   ... -- --test --make=<folder> --signals=<id>,<id> [--kinds=led,yellow] [--maps=<folder of the older map>]
 
 const HERE := "res://scripts/tests/saves/lefts"
@@ -35,6 +37,12 @@ func _ready() -> void:
 	GameState.trade = "signal"
 	if GameState.args.has("make"):
 		await _make(own)
+	elif GameState.args.has("eyes"):
+		var from: String = GameState.args.eyes if DirAccess.dir_exists_absolute(str(GameState.args.eyes)) else "res://scripts/tests/saves/eyes".path_join(GameState.map_id)
+		for f in DirAccess.get_files_at(from):
+			if f.ends_with(".json"):
+				await _open_eyes(from.path_join(f), own)
+		ok(n > 0, "there are saves to open")
 	else:
 		var from: String = GameState.args.get("from", HERE)
 		for f in DirAccess.get_files_at(from):
@@ -169,6 +177,52 @@ func _open(file: String, own: String) -> void:
 	_works(who, s)
 	# Saved and opened again, nothing is fitted a second time.
 	ok(jobs.pack_job().lefts == s.lefts(), "%s: the next save knows how the lefts are" % who)
+
+
+## Card 1 was dead there, a loop open, one timing changed and the last camera or motion unit turned aside. At a signal where other
+## things see the cars now, that is gone and all else has stayed. A call about any of it is given up, and every other one goes on.
+func _open_eyes(file: String, own: String) -> void:
+	var who := file.get_file().get_basename()
+	var was: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file))
+	ok(was.get("city", "") == game.keeper.city(), "%s: from this city" % who)
+	var jobs := game.jobs
+	for s in game.signals.sites:
+		if s.visited:
+			jobs.heal(s)
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(file), own.path_join("career.json"))
+	await _begin("continue")
+	for i in 600:
+		if game.keeper._half.is_empty():
+			break
+		await get_tree().process_frame
+	var held := game.signals.site(int(was.held.site))
+	var about: bool = held.resensed() and was.held.kind in ["loop", "det_card", "cam_dead", "cam_aim"] or held.made_over() and was.held.kind == "led"
+	ok(jobs.active.is_empty() == about, "%s: the call in hand %s" % [who, "is given up" if about else "goes on"])
+	if about:
+		ok(held.dead_lamps().is_empty() and (not Jobs.suits(was.held.kind, held) or jobs.open.any(func(j: Dictionary) -> bool: return j.site == held and j.kind == was.held.kind)), "%s: and is on the list again, if it can be done there" % who)
+	if not jobs.active.is_empty():
+		ok(jobs.active.site == held and jobs.active.kind == was.held.kind and (not jobs.mended(jobs.active) or not held.dead_lamps().is_empty()), "%s: it is the same one, and what was wrong still is" % who)
+	var seen := [held] if not about else []
+	for id: Variant in Keeper._native(was.signals) if was.has("signals") else {}:
+		if game.signals.site(int(id)) not in seen and (not about or int(id) != held.id):
+			seen.append(game.signals.site(int(id)))
+	ok(not seen.is_empty(), "%s: some signal was left altered" % who)
+	for s: SignalSite in seen:
+		var new_ := SignalSite.new(s.d, 0.0)
+		var name_ := "%s, signal %d by %s" % [who, s.id, s.sees]
+		ok(s.ctl.prog.min_green[2] == 23.0, "%s: its program is as it was left" % name_)
+		ok(s.sees == new_.sees and s.sensors.size() == new_.sensors.size() and range(s.sensors.size()).all(func(i: int) -> bool: return s.sensors[i].type == new_.sensors[i].type and s.sensors[i].at.is_equal_approx(new_.sensors[i].at) and s.sensors[i].get("wire", []) == new_.sensors[i].get("wire", [])), "%s: what sees its cars is where it hangs now" % name_)
+		ok(s.ctl.detectors.size() == new_.ctl.detectors.size() and range(s.ctl.detectors.size()).all(func(i: int) -> bool: return s.ctl.detectors[i].sensor == new_.ctl.detectors[i].sensor), "%s: and every detector has its own" % name_)
+		ok(s.cab.cards.size() == new_.cab.cards.size(), "%s: with a card for each" % name_)
+		if s.resensed():
+			ok(s.cab.cards == new_.cab.cards and not s.blind() and not s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.get("open_loop", false)), "%s: nothing is wrong with what is new" % name_)
+		else:
+			ok(s.cab.cards[1].bad.has("dead") and s.ctl.detectors[0].get("open_loop", false) and (s.sensors.is_empty() or s.sensors[-1].bad == "aim"), "%s: what was wrong still is" % name_)
+		_sound(name_, s)
+		if s != held or was.held.kind != "yellow":
+			_works(name_, s)
+	if not jobs.active.is_empty():
+		ok(jobs.pack_job().lefts == held.lefts(), "%s: the next save knows what is there" % who)
 
 
 ## Everything that is wrong at a signal is on something it has. Gives back how many things on its arrows are.

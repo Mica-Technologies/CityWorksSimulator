@@ -233,6 +233,7 @@ func _pole(pi: int) -> void:
 	var lenses := 0
 	var h: float = p.get("h", 3.2)
 	var r := 0.16
+	var slim := Vector3.ZERO         # a pole that gets thinner: at its foot, at its top, and how high that is
 	var held := HeadMounts.on(site.id, d, pi, site.sensors.any(func(q: Dictionary) -> bool: return q.pole == pi))
 	match p.kind:
 		"mast":
@@ -253,6 +254,7 @@ func _pole(pi: int) -> void:
 				r = clampf(0.13 + longest * 0.0035, 0.15, 0.19)
 				if p.get("lum", false):
 					plan.append(Hardware.pole.bind(_key, 10.7, r, 0.10))
+					slim = Vector3(r, 0.10, 10.7)
 					plan.append(Hardware.tube.bind(_key, [Vector3(0, 10.3, 0), dir * 1.5 + Vector3(0, 10.95, 0), dir * 3.4 + Vector3(0, 11.15, 0)], [0.055, 0.045, 0.032], 8))
 					var f := Transform3D(Basis.looking_at(dir, Vector3.UP), dir * 3.7 + Vector3(0, 11.14, 0))
 					plan.append(Hardware.box.bind("galv", f, Vector3(0.13, 0.045, 0.32)))
@@ -262,6 +264,7 @@ func _pole(pi: int) -> void:
 					plan.append(Hardware.pole.bind(_key, h, r, r * 0.8))
 			elif p.get("lum", false):
 				plan.append(Hardware.pole.bind(_key, 9.6, r, 0.09))
+				slim = Vector3(r, 0.09, 9.6)
 				var dir := _inward(p)
 				plan.append(Hardware.tube.bind(_key, [Vector3(0, 9.3, 0), dir * 1.2 + Vector3(0, 9.9, 0), dir * 2.8 + Vector3(0, 10.1, 0)], [0.045, 0.04, 0.03], 8))
 				var f := Transform3D(Basis.looking_at(dir, Vector3.UP), dir * 3.1 + Vector3(0, 10.09, 0))
@@ -273,8 +276,10 @@ func _pole(pi: int) -> void:
 		"strain":
 			if _rng.randf() < 0.35:
 				plan.append(Hardware.tube.bind("wood", [Vector3(0, -0.5, 0), Vector3(0, 10.6, 0)], [0.17, 0.115], 14))
+				slim = Vector3(0.17, 0.115, 10.6)
 			else:
 				plan.append(Hardware.pole.bind("galv", 9.1, 0.17, 0.11))
+				slim = Vector3(0.17, 0.11, 9.1)
 		"bike":
 			# A pipe set in the walk beside the path.
 			r = 0.045
@@ -296,8 +301,8 @@ func _pole(pi: int) -> void:
 		if not armless:
 			_arm(root, plan, p, p.arms[ai], r)
 	for i in site.sensors.size():
-		if site.sensors[i].pole == pi and not armless:
-			_sensor(root, plan, i, r)
+		if site.sensors[i].pole == pi and not armless and not site.sensors[i].has("wire"):
+			_sensor(root, plan, i, r if slim == Vector3.ZERO else lerpf(slim.x, slim.y, clampf((site.sensors[i].at.y - root.position.y) / slim.z, 0.0, 1.0)))
 	# Bolts and bands are bare steel where the pole has some already. Elsewhere they are painted with the rest.
 	var steel: String = "galv" if _key in ["galv", "alu"] or (p.kind in ["mast", "strain"] and d.style != "ornamental") else _look.arms
 	var hang := {"arms": _look.arms, "tee": _look.tee, "steel": steel, "banded": p.kind in ["mast", "strain"], "age": _look.age, "wear": _look.wear}
@@ -583,6 +588,11 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 			fwd = Vector3(ap.heading[0], 0, ap.heading[1])
 	if fwd == Vector3.ZERO:
 		return
+	# Two streets that come from opposite ways can have one phase: the heads on the arm say whose it is.
+	for q: Dictionary in d.heads:
+		if q.mount == "arm" and is_same(d.poles[int(q.pole)].arms[int(q.arm)], a):
+			fwd = Vector3(q.h[0], 0, q.h[1])
+			break
 	var top := func(u: float) -> Transform3D:
 		var y: float = Hardware.swept_y(u, a.len, a.y) if d.style == "ornamental" else a.y
 		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), dir * u + Vector3(0, y + 0.07, 0))
@@ -603,6 +613,7 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 		q.merge({"u": -q.w / 2.0 - 0.2, "y": 5.35, "post": 1})
 	if q:
 		var s := Node3D.new()
+		s.name = "Name%d" % int(a.phase)
 		var before := 0.17
 		if d.style == "west" and not q.has("post"):
 			SignArt.lit_plate(s, q)
@@ -626,20 +637,15 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 
 func _spans() -> void:
 	var d := site.d
-	# Many have a light tether below the heads, from pole to pole, which keeps them from swinging much.
-	var tied := hash("%d tether" % site.id) % 100 < 55
+	var tied := HeadMounts.tied(site.id)
 	for wi in d.spans.size():
-		var w: Dictionary = d.spans[wi]
-		var pa: Dictionary = d.poles[int(w.a)]
-		var pb: Dictionary = d.poles[int(w.b)]
-		var a := Vector3(pa.p[0], site.at.y + 8.7, pa.p[2])
-		var b := Vector3(pb.p[0], site.at.y + 8.7, pb.p[2])
-		var length := a.distance_to(b)
-		# A long one across the junction is drawn tighter, or its middle would be too low.
-		var sag := minf(0.05 * length, 1.4) if d.spans.size() == 1 else 0.05 * length
-		var wire := func(u: float) -> Vector3:
-			var f := u / length
-			return a.lerp(b, f) - Vector3(0, 4.0 * sag * f * (1.0 - f), 0)
+		var w := HeadMounts.wire(d, wi)
+		var a: Vector3 = w.a
+		var b: Vector3 = w.b
+		var length: float = w.long
+		var wire := func(u: float) -> Vector3: return HeadMounts.on_wire(w, u)
+		# From a place on the wire straight down to the tether.
+		var down := func(on: Vector3, u: float) -> Vector3: return Vector3(on.x, site.at.y + HeadMounts.tether(w, u), on.z)
 		var beat := Wind.phase("%d wire %d" % [site.id, wi])
 		# 1 in the middle of the wire and 0 at its poles.
 		var give := func(u: float) -> float: return 4.0 * u / length * (1.0 - u / length)
@@ -676,19 +682,29 @@ func _spans() -> void:
 			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 			var frames := []
 			var tall := []
+			var loose := []                    # those that are not held below
+			var foot := Vector3.INF            # where the strap to the tether begins
 			for hj: int in group:
 				await _breath()
 				var o: Dictionary = d.heads[hj]
 				var fwd := Vector3(o.h[0], 0, o.h[1])
-				var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
+				var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + HeadMounts.HEADS, on.z))
 				frame.origin -= fwd * HeadMounts.around(d, o)
 				frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hj, 0.0)) + HeadSwap.off(site, hj) + _rng.randf_range(-0.05, 0.05))
 				var look := _look.duplicate()
 				look.steel = "galv"
 				look.plate = plate(site.id, d, o)
 				_as_it_is(look, hj)
+				var type := HeadSwap.type_at(site, hj)
+				var top := Hardware.layout(type)[0].y + Hardware.SECTION / 2.0
+				# One that was hit still hangs from its pipe, and is out of its place below.
+				look.held = Vector3(0, top, 0.075)
+				var crooked: bool = look.get("damage", "") == "tilt"
+				if HeadSwap.gone(site, hj) or crooked:
+					loose.append(frames.size())
 				if not HeadSwap.gone(site, hj):
-					plan.append(Hardware.head.bind(lens, frame, HeadSwap.type_at(site, hj), look, site.head_lamps[hj][0], 0.0))
+					foot = (Hardware.slipped(frame, look.held) if crooked else frame) * Vector3(0, 0.02 - Hardware.low(type), 0.075)
+					plan.append(Hardware.head.bind(lens, frame, type, look, site.head_lamps[hj][0], 0.0))
 				if Renewal.at(site, hj) > Renewal.TODO:
 					# On the side where the other one of the hanger is not.
 					var other := Vector3.ZERO
@@ -697,7 +713,7 @@ func _spans() -> void:
 							other -= Vector3(d.heads[hk].h[0], 0, d.heads[hk].h[1])
 					_beside(plan, lens, frame, hj, look, frame.basis.x * (-1.0 if frame.basis.x.dot(other) > 0.3 else 1.0))
 				frames.append(frame)
-				tall.append(Hardware.layout(o.type)[0].y + Hardware.SECTION / 2.0)
+				tall.append(top)
 				head_at[hj] = frame.origin
 				heads.append(frame.origin)
 				_head_use(self, hj, frame, fwd)
@@ -705,11 +721,18 @@ func _spans() -> void:
 				lens = null
 			var side: Vector3 = (frames[0] as Transform3D).basis.z if group.size() == 1 else Vector3.ZERO
 			if group.size() == 1:
-				plan.append(Hardware.tube.bind(_look.body, [frames[0] * Vector3(0, tall[0], 0.075), on + side * 0.075], [0.022, 0.022], 8))
+				plan.append(Hardware.tube.bind(_look.body, [frames[0] * Vector3(0, tall[0] - Hardware.INTO, 0.075), on + side * 0.075], [0.022, 0.022], 8))
 			else:
-				plan.append(Hardware.cluster.bind(frames, tall, on, _look))
+				plan.append(Hardware.cluster.bind(frames, tall, on, _look, 0.034, loose))
+				foot = Vector3(on.x, site.at.y + HeadMounts.HEADS - tall.max() - Hardware.UNDER + 0.03, on.z) if loose.size() < group.size() else Vector3.INF
 			var level: Basis = (frames[0] as Transform3D).basis
 			plan.append(Hardware.box.bind("galv", Transform3D(level, on + side * 0.04), Vector3(0.05, 0.05, 0.06)))
+			for x: float in [-0.03, 0.03]:
+				plan.append(Hardware.box.bind("galv+", Transform3D(level, on + side * 0.04 + level * Vector3(x, 0.062, 0)), Vector3(0.008, 0.014, 0.008)))
+			if tied and foot != Vector3.INF:
+				var tie: Vector3 = down.call(on, float(q.u))
+				plan.append(Hardware.strap.bind("black" if _look.body == "black" else "galv", foot, tie + side * 0.075 - Vector3(0, 0.055, 0), level.z))
+				plan.append(Hardware.tether_clamp.bind(tie, level, side * 0.075))
 			# Some of the cable hangs in a loop beside the hanger, and goes in from there.
 			var ring: Array = []
 			var thin_: Array = []
@@ -725,20 +748,27 @@ func _spans() -> void:
 			# Tied together they swing together, and least by the poles. A cluster is heavy, and slower.
 			var slow := 1.0 if group.size() == 1 else 1.8
 			var how := Vector4(bounce, Wind.TIED * bounce, beat, beat) if tied else Vector4(bounce, 1.0 if group.size() == 1 else 0.8, Wind.phase("%d swing %d" % [site.id, hi]), beat)
-			parts.append([plan, lens, [on, DROP if tied else (on.y - site.at.y - 6.0) * slow, how]])
+			parts.append([plan, lens, [on, DROP if tied else (on.y - site.at.y - HeadMounts.HEADS) * slow, how]])
+		for i in site.sensors.size():
+			var eye: Dictionary = site.sensors[i]
+			if not eye.has("wire") or eye.wire[0] != wi:
+				continue
+			var u: float = eye.wire[1]
+			var on: Vector3 = wire.call(u)
+			var g: float = give.call(u)
+			parts.append([_wire_eye(i, on, down.call(on, u) if tied else Vector3.INF), null, [on, DROP if tied else 1.6, Vector4(g, Wind.TIED * g if tied else 1.0, beat if tied else Wind.phase("%d eye %d" % [site.id, i]), beat)]])
+			heads.append(eye.at)
 		for ap: Dictionary in d.approaches:
 			var spot := HeadMounts.sign_at(d, ap)
 			if not spot.is_empty() and spot[0] == wi:
-				_wire_sign(wire.call(spot[1]), Vector3(ap.heading[0], 0, ap.heading[1]), int(ap.leg), tied)
+				var on: Vector3 = wire.call(spot[1])
+				_wire_sign(on, Vector3(ap.heading[0], 0, ap.heading[1]), int(ap.leg), down.call(on, spot[1]) if tied else Vector3.INF, give.call(spot[1]), beat, heads)
 		if tied and not heads.is_empty():
 			var line: Array[Callable] = []
-			var t0 := Vector3(a.x, site.at.y + 5.25, a.z)
-			var t1 := Vector3(b.x, site.at.y + 5.25, b.z)
 			var low: Array = []
 			var thin: Array = []
 			for i in 13:
-				var f := i / 12.0
-				low.append(t0.lerp(t1, f) - Vector3(0, 0.48 * f * (1.0 - f), 0))
+				low.append(down.call(a.lerp(b, i / 12.0), length * i / 12.0))
 				thin.append(0.004)
 			line.append(Hardware.tube.bind("cable", low, thin, 5))
 			var below := func(v: Vector3) -> Array:
@@ -776,8 +806,46 @@ func _spans() -> void:
 			Wind.watch(_show_lenses(root, _kept[part][2]), heads)
 
 
-## NO TURN ON RED on a bracket under the wire, for whoever drives toward `fwd`.
-func _wire_sign(on: Vector3, fwd: Vector3, leg: int, tied: bool) -> void:
+## What watches the traffic from the wire at `on`: on a long light strap, which goes on down to the tether at `tie` if there is one.
+func _wire_eye(i: int, on: Vector3, tie: Vector3) -> Array[Callable]:
+	var plan: Array[Callable] = []
+	var q: Dictionary = site.sensors[i]
+	var way: Vector3 = q.out
+	var f := Transform3D(Basis.looking_at(way.rotated(Vector3.UP, 0.62 if q.bad == "aim" else 0.0), Vector3.UP), q.at)
+	var level := Basis.looking_at(way, Vector3.UP)
+	f.basis = f.basis * Basis(Vector3.RIGHT, 0.22 if q.bad == "aim" else -0.16)
+	var held := Vector3(on.x, q.at.y, on.z)
+	if q.type != "motion":
+		# A radar turns on a pipe that comes down from the wire as those of the heads do, and a strap goes on from its foot.
+		var foot: Vector3 = held - Vector3(0, Sensors.PANEL[q.type] + 0.05, 0)
+		plan.append(Hardware.tube.bind("galv", [foot, on + Vector3(0, 0.05, 0)], [0.022, 0.022], 8))
+		plan.append(Hardware.box.bind("galv", Transform3D(level, on), Vector3(0.05, 0.05, 0.05)))
+		if tie != Vector3.INF:
+			plan.append(Hardware.box.bind("galv", Transform3D(level, foot + Vector3(0, 0.02, 0)), Vector3(0.027, 0.018, 0.027)))
+			plan.append(Hardware.strap.bind("galv", foot + Vector3(0, 0.02, 0), tie - Vector3(0, 0.055, 0), way))
+			plan.append(Hardware.tether_clamp.bind(tie, level, Vector3.ZERO))
+		plan.append(Sensors.draw.bind(q, int(site.d.detection.make), f, held, "galv"))
+		sensor_at[i] = {"at": q.at, "out": way}
+		_sensor_use(self, i, q.at)
+		return plan
+	var end := tie - Vector3(0, 0.055, 0) if tie != Vector3.INF else held - Vector3(0, 0.25, 0)
+	plan.append(Hardware.strap.bind("galv", on + Vector3(0, 0.05, 0), end, way))
+	plan.append(Hardware.box.bind("galv", Transform3D(level, on), Vector3(0.032, 0.030, 0.022)))
+	if tie != Vector3.INF:
+		plan.append(Hardware.tether_clamp.bind(tie, level, Vector3.ZERO))
+	plan.append(Hardware.box.bind("galv", Transform3D(level, held), Vector3(0.030, 0.040, 0.014)))
+	plan.append(Sensors.draw.bind(q, int(site.d.detection.make), f, held, "galv"))
+	# Its cable comes down from the wire in a loop, and goes in at the back.
+	var out := level.x * 0.16
+	plan.append(Hardware.tube.bind("cable", [on + level.x * 0.02 - Vector3(0, 0.02, 0), on + out - Vector3(0, 0.10, 0), on.lerp(held, 0.6) + out * 0.9, held + out - Vector3(0, 0.12, 0), held + level.x * 0.08 - Vector3(0, 0.17, 0), f * Vector3(0.02, -0.04, 0.10)], [0.007, 0.007, 0.007, 0.007, 0.007, 0.007], 5))
+	sensor_at[i] = {"at": q.at, "out": way}
+	_sensor_use(self, i, q.at)
+	return plan
+
+
+## NO TURN ON RED on a bracket under the wire, for whoever drives toward `fwd`. `tie`: where the tether is below it, if there is one,
+## `give` and `beat`: how much of the bounce of the wire it takes, and when. `heads`: what somebody works on up there.
+func _wire_sign(on: Vector3, fwd: Vector3, leg: int, tie: Vector3, give: float, beat: float, heads: PackedVector3Array) -> void:
 	var n := Node3D.new()
 	n.name = "Sign%d" % leg
 	var kit := {}
@@ -786,6 +854,9 @@ func _wire_sign(on: Vector3, fwd: Vector3, leg: int, tied: bool) -> void:
 	for x: float in [-0.15, 0.15]:
 		Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(x, -low / 2.0 - 0.04, -0.012)), Vector3(0.012, low / 2.0 - 0.06, 0.003))
 	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, -0.10, -0.012)), Vector3(0.165, 0.012, 0.004))
+	if tie != Vector3.INF:
+		Hardware.strap(kit, "galv", Vector3(0, -low + 0.20, -0.012), Vector3(0, tie.y - on.y - 0.055, -0.012), Vector3.BACK)
+		Hardware.tether_clamp(kit, Vector3(0, tie.y - on.y, 0), Basis.IDENTITY, Vector3(0, 0, -0.012))
 	var mi := MeshInstance3D.new()
 	mi.mesh = Hardware.commit(kit)
 	mi.visibility_range_end = 260.0
@@ -797,7 +868,7 @@ func _wire_sign(on: Vector3, fwd: Vector3, leg: int, tied: bool) -> void:
 	add_child(n)
 	if Wind.on:
 		face.material_override = SignBoard.hanging()
-		Wind.swing(n, 0.8, site.id * 8 + leg, PackedVector3Array(), Wind.TIED if tied else 0.8)
+		Wind.swing_on_wire(n, DROP if tie != Vector3.INF else 0.8, beat, heads, Wind.TIED * give if tie != Vector3.INF else 0.8, give)
 
 
 const DROP := 2.0                        # of heads that are tied together, for how long they take to swing

@@ -19,6 +19,7 @@ import * as midblock from './midblock.mjs';
 import * as lights from './stop_lights.mjs';
 import { prefabs } from './prefabs.mjs';
 import { styleOf } from './styles.mjs';
+import * as reach from './arms.mjs';
 
 let bad = 0, n = 0;
 const FT = 0.3048;
@@ -551,6 +552,42 @@ rim('LEDs that chase each other', 'must', '2A.12', (q) => { q.leds.circuits = 2;
 rim('LEDs that wait for a car', 'must', '2A.12', (q) => { q.leds.actuated = true; });
 rim('LEDs as bright at night as by day', 'must', '2A.12', (q) => { q.leds.dims = false; });
 rim('LEDs that flash 40 times a minute', 'must', '2A.12', (q) => { q.rate = 40; });
+
+// Arms that come all the way from the right, where a pole on the left stands beside the lane.
+{
+	/** The same street with its far right corner 16 m away, and a pole at the far left that carries the arm of the street across. */
+	const ramp = (change = () => {}) => {
+		const s = signal(), far = 16;
+		s.style = 'galvanized'; s.cabinet = { p: [-14, 0, 14] };
+		s.poles[0] = { kind: 'mast', p: [far, 0, -7], arms: [{ dir: [-1, 0], y: 6, len: far - 0.4 + 0.6, phase: 2, street: 'Trial Avenue' }], extras: ['evp'], h: 7.4 };
+		s.heads.forEach((h) => { h.u += far - 7; h.h = [0, -1]; });
+		s.poles.splice(3, 2);
+		s.poles.push({ kind: 'mast', p: [-1.8, 0, -7], arms: [{ dir: [0, 1], y: 6, len: 9, phase: 6, street: 'Test Street' }], extras: [], h: 7.4 });
+		s.heads.push(...[5.9, 8.4].map((u) => ({ leg: 1, type: 'ball3', phase: 6, mount: 'arm', pole: 3, arm: 0, u, h: [1, 0] })));
+		for (const p of s.poles) p.extras ||= [];
+		change(s);
+		return s;
+	};
+	const rule = { level: 'must', rule: 'long arm' }, holds = (what, ok) => expect(what, ok ? [] : [{ ...rule, text: 'no' }]);
+	expect('16 m of arm where 5 would do', reach.long(ramp()), 'must', 'long arm');
+	const s = ramp(), before = s.heads.map((q) => headAt(s, q)), done = reach.shorten(s), a = s.poles[s.heads[0].pole].arms[s.heads[0].arm];
+	holds('it is changed once', done.length === 1 && a.len < 6 && !reach.long(s).length && !check(s).some((f) => f.level === 'must'));
+	holds('its heads hang where they did, and run to the right', a.dir[0] === 1 && s.heads.every((q, i) => Math.hypot(...headAt(s, q).map((v, k) => v - before[i][k])) < 0.02));
+	holds('the pole it left is gone, and the others are found', s.poles.length === 3 && s.peds.every((q) => s.poles[q.pole].kind === 'pedestal') && s.poles[s.heads[0].pole].arms.length === 2 && s.poles[s.heads[0].pole].extras.includes('evp'));
+	const kept = (what, change) => expect(what, reach.long(ramp(change)));
+	kept('no room for a third arm', (q) => q.poles[3].arms.push({ dir: [0, -1], y: 6, len: 5, phase: 8, street: 'Test Street' }));
+	kept('a pole too near for faces so high', (q) => { q.poles[3].p[2] = 1; });
+	kept('an arm of the other street in the way', (q) => q.poles.push({ kind: 'mast', p: [0.5, 0, -16], arms: [{ dir: [0, 1], y: 6, len: 12, phase: 4, street: 'Test Street' }, { dir: [0, -1], y: 6, len: 5, phase: 8, street: 'Test Street' }], extras: [], h: 7.4 }));
+	kept('an arm as it should be', (q) => { q.poles[0].p[0] -= 8; q.poles[0].arms[0].len -= 8; q.heads.slice(0, 2).forEach((h) => { h.u -= 8; }); });
+	const post = ramp((q) => q.heads.push({ leg: 0, type: 'ball3', phase: 2, mount: 'post', pole: 0, y: 3.7, extra: true, h: [0, -1] }));
+	reach.shorten(post);
+	holds('a low head keeps its place on a post', post.poles[0].kind === 'post' && !post.poles[0].arms.length && post.poles[0].h === undefined);
+	const own = [{ d: [0, 1], cut: 6.3, end: 0, e: { ...street_('Test Street', 1, 30), ends: [{ stop: 11.3, xw: [7, 10], lanes: [{ mv: 'TR' }] }] } }, { d: [1, 0], end: 0, cut: 6.3, e: { ...street_('Trial Avenue', 1, 30), ends: [{ stop: 11.3, lanes: [{ mv: 'TR' }] }] } }], t = ramp((q) => { q.legs = own; q.phases[6] = q.phases[2]; q.approaches.push({ ...q.approaches[0], leg: 1, bound: 'eastbound', heading: [1, 0], stop: [-20, 0, 0], phase: 6, lanes: [{ o: 1.7, mv: 'LTR' }] }); });
+	reach.shorten(t);
+	names.overhead(t, own);
+	const sign = t.poles[t.heads[0].pole].arms[t.heads[0].arm].sign;
+	expect('the name on an arm that runs to the right', sign ? names.check([t], [], { over: () => 0 }).filter((f) => f.level === 'must') : [{ ...rule, text: 'no name' }]);
+}
 
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);
