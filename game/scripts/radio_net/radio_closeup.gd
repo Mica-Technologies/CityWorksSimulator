@@ -713,8 +713,10 @@ static func tank() -> ArrayMesh:
 		for k in 7:
 			var a := PI / 2.0 * k / 6.0
 			line.append(Vector2(0.50 * cos(a), 1.10 + 0.40 * sin(a)))
-		s.turned(Vector3(0, 0.82, 0), Vector3.BACK, line, white, 32)
+		s.level = FineSolid.FAR
+		s.turned(Vector3(0, 0.82, 0), Vector3.BACK, [Vector2(0.0, -1.50), Vector2(0.36, -1.38), Vector2(0.50, -1.10), Vector2(0.50, 1.10), Vector2(0.36, 1.38), Vector2(0.0, 1.50)], white, 12)
 		s.level = FineSolid.NEAR
+		s.turned(Vector3(0, 0.82, 0), Vector3.BACK, line, white, 32)
 		for z: float in [-1.10, 0.0, 1.10]:
 			s.turned(Vector3(0, 0.82, z), Vector3.BACK, [Vector2(0.4995, -0.007), Vector2(0.5030, -0.003), Vector2(0.5030, 0.003), Vector2(0.4995, 0.007)], white, 32)
 		s.level = FineSolid.ALL
