@@ -890,6 +890,8 @@ func said(f: FirstSteps, id: String) -> void:
 
 ## What the player reads names the key as it is set, never the one it was once.
 func _words() -> void:
+	ok(Kit.KEYS.size() == 3 and range(3).map(Kit.key_name) == ["No. 2 cabinet key", "police panel key", "P-17 padlock key"], "keys in the middle of a sentence: %s" % [range(3).map(Kit.key_name)])
+	ok(Graphics.named("high") == 2 and Graphics.named("Low") == 0 and Graphics.named("3") == 3 and Graphics.named("best") < 0 and Graphics.named("4") < 0, "a quality goes by its name or its number, and nothing else")
 	var bad := RegEx.create_from_string("\\b(Press|press|Hold|hold) (E|F|Q|H|G|L|Tab|Space)\\b|W and S |A and D |Space (brakes|stops|holds)|[Ll]eft mouse button|Right mouse|Right click")
 	var n := 0
 	for dir: String in DirAccess.get_directories_at("res://scripts"):

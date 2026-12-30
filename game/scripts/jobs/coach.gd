@@ -408,7 +408,7 @@ func _street(ph: int) -> String:
 
 func _open() -> void:
 	var cab := _cab()
-	_add("open", cab.open, ["use", "cab:door"], "Open the cabinet.", "It takes the %s. If you're holding a different key, press {next_key} to switch." % Kit.KEYS[cab._l.key].to_lower())
+	_add("open", cab.open, ["use", "cab:door"], "Open the cabinet.", "It takes the %s. If you're holding a different key, press {next_key} to switch." % Kit.key_name(cab._l.key))
 	if lesson == "cabinet" and _job.kind == "police_flash":
 		_tour()
 
