@@ -8,6 +8,7 @@ extends Node3D
 const LONG := 4.0
 const MANY := 12
 const FAR := 150.0
+const WALL := 2.25                  # from the middle of the outer track to the wall of the tunnel
 
 const IRON := Color(0.075, 0.072, 0.070)
 const RUST := Color(0.19, 0.125, 0.085)
@@ -78,6 +79,9 @@ func _lay(t: MetroNet.Track, c: int) -> Node3D:
 		if not sets.has(kind):
 			sets[kind] = []
 		sets[kind].append([Transform3D(Basis(x / LONG, Vector3.UP, out), from), Color(l[0] + 0.001, l[1] + 0.001, 0, 0)])
+	var lamps := _lights(t, c)
+	if not lamps.is_empty():
+		sets.tunnel_lamp = lamps
 	for kind: String in sets:
 		var m := MultiMesh.new()
 		m.transform_format = MultiMesh.TRANSFORM_3D
@@ -98,8 +102,62 @@ func _lay(t: MetroNet.Track, c: int) -> Node3D:
 	return root
 
 
+## The fixtures round the lamps that the map has on the outer wall every 20 metres, counted along the middle of the line.
+func _lights(t: MetroNet.Track, c: int) -> Array:
+	var out := []
+	var other: MetroNet.Track = net.tracks[t.line + str(1 - t.k)]
+	var n := t.pts.size() - 1
+	var step := (float(net.lines[t.line].length) + (300.0 if t.k == 0 or net.main != t.line else 225.0)) / n
+	var stops := net.stations.values().filter(func(s: MetroNet.Station) -> bool: return s.line == t.line)
+	for j in range(ceili(c * MANY * step / 20.0), ceili(mini((c + 1) * MANY, n) * step / 20.0)):
+		var a := j * 20.0 / step
+		var i := mini(floori(a), n - 1)
+		var u := lerpf(t.s[i], t.s[i + 1], a - i)
+		if not t.roofed(u + 2.0) or stops.any(func(s: MetroNet.Station) -> bool: return u > s.at[t.k][0] - 0.02 and u < s.at[t.k][1] - 0.02):
+			continue
+		# They hang square to the middle of the line, where the tracks part from it as well.
+		var d := t.dir(u)
+		d.y = 0.0
+		d = d.normalized()
+		if i < other.pts.size() - 1:
+			var e := other.pts[i + 1] - other.pts[i]
+			e.y = 0.0
+			d = (d + e.normalized()).normalized()
+		var side := Vector3(-d.z, 0, d.x) * (1.0 if t.k == 0 else -1.0)
+		out.append([Transform3D(Basis(Vector3.UP.cross(side), Vector3.UP, side), t.pts[i].lerp(t.pts[i + 1], a - i) + side * WALL + Vector3(0, 3.06, 0)), Color(1, 1, 0, 0)])
+	return out
+
+
+## A lamp in a cage: X along the wall, Z into it. The map's own lamp, a bar 1 m long and 12 cm deep, is inside the glass.
+static func _lamp(k: MetroKit) -> void:
+	k.soft(Vector3(-0.58, -0.105, -0.022), Vector3(0.58, 0.115, 0.0), IRON * 2.4, MetroKit.METAL, 0.26, 0.006, "b")
+	k.soft(Vector3(-0.512, -0.072, -0.133), Vector3(0.512, 0.072, -0.01), Color(1.0, 0.95, 0.84), MetroKit.LAMP, 0.95, 0.030, "b")
+	for m: float in [-1.0, 1.0]:
+		k.soft(Vector3(minf(m * 0.500, m * 0.575), -0.086, -0.146), Vector3(maxf(m * 0.500, m * 0.575), 0.086, -0.01), IRON * 2.0, MetroKit.PAINT, 0.30, 0.018, "b")
+	# A hood over it, that keeps the light out of the operator's eyes.
+	k.box(Vector3(-0.58, 0.088, -0.185), Vector3(0.58, 0.098, 0.0), IRON * 2.0, MetroKit.METAL, 0.36, "b")
+	k.level = MetroKit.NEAR
+	for i in 7:
+		var x := -0.42 + 0.14 * i
+		k.pipe([Vector3(x, -0.100, -0.015), Vector3(x, -0.092, -0.125), Vector3(x, -0.060, -0.158), Vector3(x, 0.060, -0.158), Vector3(x, 0.090, -0.130)], 0.0042, IRON * 1.5, MetroKit.METAL, 0.30, 5)
+	for y: float in [-0.045, 0.045]:
+		k.bar(Vector3(-0.51, y, -0.160), Vector3(0.51, y, -0.160), 0.0042, IRON * 1.5, MetroKit.METAL, 0.30, 5)
+	for m: float in [-1.0, 1.0]:
+		k.turned(Vector3(m * 0.545, -0.092, -0.022), Vector3.FORWARD, [Vector2(0.009, 0.0), Vector2(0.009, 0.008), Vector2(0.0, 0.009)], RUST, MetroKit.METAL, 0.3, 6)
+	# The wires come out of the pipe along the wall (see below), by way of a box.
+	k.soft(Vector3(0.62, 0.085, -0.075), Vector3(0.76, 0.225, 0.0), IRON * 2.6, MetroKit.METAL, 0.24, 0.008, "b")
+	k.bar(Vector3(0.57, 0.02, -0.045), Vector3(0.69, 0.02, -0.045), 0.012, IRON * 2.4, MetroKit.METAL, 0.28, 6)
+	k.bar(Vector3(0.69, 0.02, -0.045), Vector3(0.69, 0.10, -0.045), 0.012, IRON * 2.4, MetroKit.METAL, 0.28, 6)
+	k.level = MetroKit.ALL
+
+
 static func _shape(kind: String) -> ArrayMesh:
 	if _shapes.has(kind):
+		return _shapes[kind]
+	if kind == "tunnel_lamp":
+		var one := MetroKit.new()
+		_lamp(one)
+		_shapes[kind] = one.mesh()
 		return _shapes[kind]
 	# The light here is a share of what falls on the stretch (the shader's INSTANCE_CUSTOM).
 	var k := MetroKit.new()
@@ -147,8 +205,11 @@ static func _shape(kind: String) -> ArrayMesh:
 					k.bar(Vector3(a, q[0] + sag.call(a), w - 0.115), Vector3(b, q[0] + sag.call(b), w - 0.115), q[1], q[2], MetroKit.PAINT, 0.8, r[2])
 		k.level = MetroKit.ALL
 		k.bar(Vector3(0, 0.95, w - 0.12), Vector3(LONG, 0.95, w - 0.12), 0.062, Color(0.30, 0.035, 0.025), MetroKit.PAINT, 0.85, 8)
+		# The pipe with the wires of the lamps.
+		k.bar(Vector3(0, 3.215, w - 0.045), Vector3(LONG, 3.215, w - 0.045), 0.016, IRON * 2.6, MetroKit.METAL, 0.8, 5)
 		k.level = MetroKit.NEAR
 		for x: float in [1.0, 3.0]:
+			k.box(Vector3(x - 0.015, 3.185, w - 0.070), Vector3(x + 0.015, 3.245, w), RUST * 1.2, MetroKit.METAL, 0.8, "b")
 			k.box(Vector3(x - 0.022, 2.04, w - 0.05), Vector3(x + 0.022, 2.68, w), RUST * 1.2, MetroKit.METAL, 0.8, "b")
 			for y: float in [2.075, 2.275, 2.475]:
 				k.box(Vector3(x - 0.022, y, w - 0.19), Vector3(x + 0.022, y + 0.016, w), RUST * 1.2, MetroKit.METAL, 0.9, "b")
