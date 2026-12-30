@@ -17,8 +17,8 @@ export const BARE = 7, SAVES = 3.5, NOSE = 9;
 /** As near as a head hangs to its pole and how far all of them may move along for that, and the end of the arm past the last. They may go
  *  farther where most of the arm is saved, if every lane that goes on still has one of them right over it. */
 const FIRST = 0.9, ASIDE = 1.0, FARTHER = 2.8, OVER = 1.0, END = 0.6;
-/** How far from the stop line a pole with heads this high may stand. */
-const NEAR = 13.4, FAR = 54;
+/** How far from the stop line a pole with heads this high may stand, and how much farther than the old one. */
+const NEAR = 13.4, FAR = 54, BEYOND = 10;
 const flat = (p) => [p[0], p[2]], round = (v) => Math.round(v * 100) / 100, round4 = (v) => Math.round(v * 10000) / 10000;
 
 /** Least distance between two lines in the plan, and from a place to a line. */
@@ -78,7 +78,7 @@ export function shorter(sig, { pack = packOf(), spots = () => [] } = {}) {
 		const could = [], thru = ap.lanes.filter((l) => l.mv.includes('T'));
 		const look = (q, d, more) => {
 			const x = sub(flat(q.p), stop), on = dot(x, h), us = at.map((o) => (o - dot(x, r)) * d), least = Math.max(0, FIRST - Math.min(...us));
-			if (on < NEAR || on > FAR) return;
+			if (on < NEAR || on > Math.min(FAR, dot(sub(flat(p.p), stop), h) + BEYOND)) return;
 			// A little farther out may be clear of the heads of the other arm there.
 			for (const by of least ? [least, least + 0.4, least + 0.8] : [0]) {
 				const len = round(Math.max(3, Math.max(...us) + by + END));
