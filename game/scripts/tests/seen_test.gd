@@ -334,6 +334,8 @@ func _taken() -> void:
 		var sent := _clock - from
 		g.truck.get_in(g.player)
 		var m := way.from
+		# Only the one who was sent: others are out on calls of their own.
+		var who: String = g.air.desk.incidents[g.air._numbers[w.posts[s.id].nr]].units[0] if out else ""
 		var there := [INF, INF]        # seconds until the officer is there, and how far the player still was
 		while m < way.to:
 			await get_tree().physics_frame
@@ -364,9 +366,9 @@ func _taken() -> void:
 		ok(g.police.details.list.has(s.id), "%s: and stays while the player works" % q[1])
 		var f := g.air.facts()
 		ok(s.d.name not in f.dark and s.d.name not in f.flash, "%s: and nobody else is asked to go there" % q[1])
-		ok(_units_said("10-23 (on scene)").size() == 1, "%s: which the radio says once: %s" % [q[1], aired])
+		ok(_units_said(who, "10-23 (on scene)").size() == 1, "%s: which the radio says once: %s" % [q[1], aired])
 		ok(aired.any(func(l: String) -> bool: return l.begins_with("Dispatch: Unit ") and s.d.name.get_slice(" at ", 0) in l), "%s: and where they were sent" % q[1])
-		ok(_units_said("city works is here").size() + _units_said("signal crew is here").size() == 1, "%s: and that the crew has come, once: %s" % [q[1], aired])
+		ok(_units_said(who, "city works is here").size() + _units_said(who, "signal crew is here").size() == 1, "%s: and that the crew has come, once: %s" % [q[1], aired])
 		aired.clear()
 		_mend(s)
 		from = _clock
@@ -379,19 +381,18 @@ func _taken() -> void:
 		ok(await until(func() -> bool: return not w.posts.has(s.id), 120.0) and not w.last.get("at_once", true), "%s: walk back and drive off, %.0f s after it" % [q[1], _clock - ran[0]])
 		g.jobs.active = {}
 		await wait(15.0)
-		ok(_units_said("10-8 (in service)").size() == 1, "%s: and say so once: %s" % [q[1], aired])
+		ok(_units_said(who, "10-8 (in service)").size() == 1, "%s: and say so once: %s" % [q[1], aired])
 	w.by_chance = false
 
 
-## What officers said with this in it. The desk may ask for it again, and then it is the same words twice, without who it
+## What this unit said with that in it. The desk may ask for it again, and then it is the same words twice, without who it
 ## is. An answer to how it goes ("still 10-23") is no second report.
-func _units_said(what: String) -> Array:
+func _units_said(who: String, what: String) -> Array:
 	var out := []
 	for l in aired:
-		var unit := l.get_slice(":", 0)
-		var said := l.substr(unit.length() + 2).trim_prefix(unit + ", ").to_lower()
-		if unit.begins_with("Unit ") and what in said and "still" not in said and [unit, said] not in out:
-			out.append([unit, said])
+		var said := l.trim_prefix(who + ": ").trim_prefix(who + ", ").to_lower()
+		if l.begins_with(who + ": ") and what in said and "still" not in said and said not in out:
+			out.append(said)
 	return out
 
 
