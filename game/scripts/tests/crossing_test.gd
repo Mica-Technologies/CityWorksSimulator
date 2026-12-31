@@ -322,6 +322,7 @@ func _truck() -> void:
 				traffic.obstacles = peds.in_road() + (t._cones as BucketZone).obstacles()
 				traffic._step()
 				crossings._process(1.0 / 15.0)
+				(t._cones as BucketZone)._process(1.0 / 15.0)        # the truck is off, and its flaggers would never turn a paddle
 				in_road = maxi(in_road, peds.list.filter(func(p: Pedestrians.Walker) -> bool: return p.post == w and p.stage == 2).size())
 				ran = maxi(ran, traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.v > 3.0 and c.pos.distance_squared_to(w.at) < 400.0).size())
 			check(in_road == 0, "%s: nobody crosses there" % what)
