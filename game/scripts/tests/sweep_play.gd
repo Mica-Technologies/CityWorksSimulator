@@ -809,6 +809,7 @@ func follow() -> void:
 	var l := c.route.length(j)
 	fast(true)
 	var held := 0
+	var stood := 0                   # steps in a row with something in the way
 	var bumps := 0
 	for i in 60 * 200:
 		var q := c.route.nearest(j, y.global_position)
@@ -834,9 +835,12 @@ func follow() -> void:
 				ahead = true
 				held += 1
 				if held > 60 * 4:
-					# One that another player's computer drives is not ours to take away.
+					# One that another player's computer drives is not ours to take away, so they are asked to.
 					if car.link.get("node", 0) != -1:
 						game.main.traffic._remove(k)
+					else:
+						print("      asks for a %s to be taken away: %s, %.1f m/s, %s" % [car.kind, y.to_local(car.pos).snappedf(0.1), car.v, car.link])
+						Party.say("car in the way")
 					held = 0
 				break
 		for m: Mate in Party.mates.values():
@@ -849,6 +853,13 @@ func follow() -> void:
 			var v := y.to_local(c.hydrant._n.van.global_position)
 			if v.z < 0.0 and v.z > -14.0:
 				ahead = true
+		stood = stood + 1 if ahead and y.speed < 0.1 else 0
+		if stood > 60 * 60:
+			var near: Array = game.main.traffic.cars.filter(func(q_: Traffic.Car) -> bool: return q_.pos.distance_to(y.global_position) < 20.0)
+			t.ok(false, "%s: nothing stands in the way for a minute: %s, others at %s" % [kind,
+				near.map(func(q_: Traffic.Car) -> String: return "%s at %s, %.1f m/s, %s" % [q_.kind, y.to_local(q_.pos).snappedf(0.1), q_.v, q_.link]),
+				Party.mates.values().map(func(m: Mate) -> Vector3: return y.to_local(m.truck_at.origin).snappedf(0.1))])
+			break
 		Input.action_release("left")
 		Input.action_release("right")
 		if turn > 0.02:
@@ -877,6 +888,12 @@ func follow() -> void:
 						print("        the sweeper at %.1f m/s, a car of %.1f m at %.1f m/s, at %s, %s, %s" % [y.speed, car.length, car.v, y.to_local(car.pos).snappedf(0.1), (y.global_basis.inverse() * car.dir).snappedf(0.1), "in a junction" if not car.link.is_empty() else "in a lane"])
 		if GameState.args.has("trace") and i % 120 == 0:
 			print("        %.0f of %.0f m, %.1f m off, %.1f m/s, wheel %.2f, held %s" % [q[0], l, q[1], y.speed, turn, ahead])
+			if ahead:
+				for car: Traffic.Car in game.main.traffic.cars:
+					if car.pos.distance_to(y.global_position) < 30.0:
+						print("          %s of %.1f m, %.1f m/s, at %s, facing %s, link %s" % [car.kind, car.length, car.v, y.to_local(car.pos).snappedf(0.1), (y.global_basis.inverse() * car.dir).snappedf(0.1), car.link])
+				for m: Mate in Party.mates.values():
+					print("          the other's truck at %s, driving %s, they are at %s" % [y.to_local(m.truck_at.origin).snappedf(0.1), m.driving, y.to_local(m.place()).snappedf(0.1)])
 		if i == 60 * 9 and not seen.has(kind + "driving"):
 			fast(false)
 			await once("driving")

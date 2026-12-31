@@ -15,7 +15,7 @@ const CAUSES := {
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
 	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "A bulb or an LED module had failed", "led_part": "Part of an LED module had gone dark", "walk_led": "A walk signal's module had failed", "walk_half": "Half of a walk signal's module had failed", "count_dark": "The countdown in a walk signal had gone dark", "count_wrong": "The countdown in a walk signal counted wrong", "turned": "A signal head had been knocked out of line", "head": "A signal head was damaged", "walk_head": "A walk signal's head was damaged",
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "button_wire": "The wire to a push button had broken", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
-	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "relay_flash": "A flash transfer relay made no contact in flash", "relay_open": "A flash transfer relay had burned contacts",
+	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The flashing hand was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "relay_flash": "A flash transfer relay made no contact in flash", "relay_open": "A flash transfer relay had burned contacts",
 	"supply_weak": "The 24 volt supply sagged as it warmed up", "surge": "Lightning had burned out the surge protector",
 	"evp_dead": "The preemption card had failed", "evp_stuck": "A preemption detector was calling with no engine there",
 	"cam_dead": "A detection camera had failed", "cam_dirty": "A detection camera's glass was dirty", "cam_aim": "A detection camera had been knocked out of aim", "zones": "The camera's zones were not on the lanes",
@@ -24,6 +24,10 @@ const CAUSES := {
 	"bike_min": "The minimum green was too short for bicycles",
 	"relamp": "The bulbs in one signal head were changed for LEDs", "relamp_all": "All the bulbs of a signal were changed for LEDs",
 	"housings": "Worn-out signal heads were changed for a new set",
+	"card_dirty": "The contacts of the monitor's program card were dirty", "card_wrong": "The monitor had another signal's program card in it", "door_flash": "The SIGNALS switch inside the cabinet had been left on FLASH",
+	"police_manual": "The police panel had been left on MANUAL", "breaker": "The SIGNAL breaker had tripped, with no short behind it", "transfer": "The transfer switch had been left on GEN",
+	"power_dip": "The power had dipped, and the signal had started again by itself", "walk_short": "The walk sign was too short", "ped_recall": "The walk had been left on RECALL",
+	"free_run": "The controller had been left on FREE", "max_recall": "The side street had been left on MAX RECALL", "omit": "The left turn had been left on OMIT", "passage": "The passage time was too short",
 	"borders": "The backplates of a signal got a reflective border",
 	"masts": "Old mast arms were replaced",
 }
@@ -33,6 +37,19 @@ const KINDS := {
 	"police_flash": ["Left in flash after a crash", ["We cleared a crash there this morning. It has been flashing ever since.", "It's flashing red and yellow, but I can't see anything wrong."], 25, 220, 0],
 	"controller_off": ["All flash", ["Flashing red, all four ways.", "The lights are flashing. It started after somebody was working at the box."], 30, 260, 0],
 	"card": ["Flash after maintenance", ["It's been flashing ever since the contractor packed up."], 30, 260, 0],
+	"card_dirty": ["Flash after maintenance", ["It's been flashing since yesterday. A truck was at the box in the morning.", "Flashing red, all four ways. It rained in on them while they had that box open."], 30, 260, 0],
+	"card_wrong": ["Flash after maintenance", ["They put something new in the box, and it has been flashing ever since.", "It turns green for a blink, and then it's back to flashing red. Every time."], 40, 340, 1],
+	"door_flash": ["Left in flash", ["It's just flashing. I can't see anything wrong with it.", "It's been flashing since this morning. There was a city truck by the box, and now there isn't."], 25, 220, 0],
+	"police_manual": ["Signal stuck", ["The officer who was waving us through left an hour ago. The light hasn't changed since.", "It's red for us, and it stays red. Nobody can get out of this street."], 30, 240, 0],
+	"breaker": ["Signals dark", ["The light is out. It went off with a bang of thunder last night, and nobody has come.", "The traffic light is dead, but the coffee shop on the corner is open and lit up."], 30, 280, 0],
+	"power_dip": ["Was flashing, now runs", ["It was flashing red when I drove by an hour ago. It looks fine now, but somebody should check.", "Our lights flickered, and the traffic light went to flashing. Then it came back. Is it safe?"], 25, 180, 0],
+	"walk_short": ["Walk sign too short", ["The walk sign is on for about two steps. Then it's the hand.", "By the time I've looked both ways, the walk sign is gone."], 45, 300, 0],
+	"ped_recall": ["Walk comes on every time", ["The walk sign comes up every cycle, and there's nobody there.", "Somebody is always getting a walk sign here. I've yet to see who."], 40, 260, 0],
+	"transfer": ["Signals dark", ["You had a generator on this one during the outage. The generator is gone, and so are the lights.", "Everybody else got their power back on Sunday. The traffic light didn't."], 30, 280, 1],
+	"free_run": ["Wrong pattern", ["I used to get every green on this street. Now I stop at this one every time.", "This light does what it wants. The ones before and after it still work together."], 40, 260, 1],
+	"max_recall": ["Green for nobody", ["The side street gets a long green every single time. There's never a car on it.", "They counted cars here last week. Ever since, we all wait for an empty street."], 40, 280, 1],
+	"omit": ["No left arrow", ["The left arrow never comes on anymore. We used to get one.", "I waited through four lights to turn left. The arrow just doesn't come."], 40, 300, 1],
+	"passage": ["Green ends too soon", ["Two cars get through and it's yellow again, with six of us still in line.", "The light on our street gives up on us. One slow truck, and that was our green."], 45, 320, 1],
 	"ls_open": ["All flash", ["It's flashing red all ways. People are being polite, for now.", "The light is flashing. It was fine at breakfast."], 45, 420, 0],
 	"led": ["Light out", ["One of the lights is out. The others on that side still work.", "There's a dark signal over my lane."], 50, 380, 0],
 	"led_part": ["Light half dark", ["One of the lights has a big black patch in it. It still comes on, but from down the street you can hardly tell what it is.", "Part of a light is missing. It looks like somebody took a bite out of it."], 50, 380, 0],
@@ -98,11 +115,12 @@ const ALL := [8, 30]
 const IN_FLASH := ["flasher", "relay_flash"]
 ## Causes that look alike from the street. The report offers these beside the true one.
 const ALIKE := [
-	["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "supply_weak", "relay_open", "monitor", "contactor", "splice"],
-	["police_off", "ground", "surge", "contactor"],
+	["police_flash", "door_flash", "power_dip", "controller_off", "card", "card_dirty", "ls_open", "ls_short", "controller_dead", "supply", "supply_weak", "relay_open", "monitor", "contactor", "splice"],
+	["police_off", "ground", "surge", "contactor", "breaker", "transfer"], ["card_wrong", "ls_short", "splice", "card", "card_dirty"], ["power_dip", "supply_weak", "monitor", "surge"],
+	["stop_time", "police_manual", "omit", "controller_off"], ["ped_recall", "button_stuck", "max_recall"], ["omit", "det_card", "split", "turned"], ["max_recall", "loop", "cam_dirty", "cam_dead", "radar_dead", "evp_stuck", "button_stuck"],
 	["button_stuck", "loop", "cam_dirty", "cam_dead", "radar_dead", "fish_dead", "puck_hub", "evp_stuck"],
 	["det_card", "cam_aim", "zones", "radar_aim", "puck_flat", "button_dead", "button_wire", "split", "rail_stuck", "stop_time"],
-	["clock", "yellow", "ped", "split", "bike_min", "rail_short"],
+	["clock", "yellow", "ped", "split", "bike_min", "rail_short"], ["clock", "free_run", "split", "passage"], ["passage", "split", "max_recall", "det_card", "yellow"], ["ped", "walk_short", "bike_min", "count_wrong"],
 	["led", "led_part", "walk_led", "walk_half", "turned", "head", "walk_head", "flasher", "relay_flash"],
 	["walk_half", "count_dark", "count_wrong", "ped"],
 	["evp_dead", "evp_stuck"], ["rail_stuck", "rail_short"],
@@ -114,6 +132,10 @@ const FOUND := {
 	"none": "Nothing was wrong", "weak": "A load switch output was low: it is failing", "dim": "An LED module had gone dim", "few": "Some of the LEDs in a module had gone out",
 	"drift": "The controller's clock had drifted", "det": "A detector card had stopped working",
 }
+## Calls that come less often than the others: 1 is as any. A program card works loose now and then, and no more than that.
+const COMMON := {"card": 0.3, "card_dirty": 0.3, "card_wrong": 0.3, "stop_time": 0.6, "police_manual": 0.6, "police_flash": 0.6, "door_flash": 0.6, "police_off": 0.7, "controller_off": 0.7, "breaker": 0.7,
+	"transfer": 0.5, "power_dip": 0.7}
+
 const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Signal engineer"]
 const STEPS := [0, 4, 10, 18, 30]
 
@@ -132,6 +154,7 @@ var weigh := Callable()             # how worn a signal is, for where the next c
 var shop := Callable()              # what the career keeps, to save with the rest
 var keeper: Keeper
 var _rng := RandomNumberGenerator.new()
+var mix := JobMix.new("signal")     # which kinds have come lately
 var kept := {}                      # the career as it was saved
 var _ok_t := 0.0
 var _news := {}                     # see _new_one
@@ -185,33 +208,49 @@ func fill(near: Vector3, count := 4) -> void:
 			open.append(make("housings", s))
 		if not s.masts.is_empty() and MastWork.suits(s) and not _busy(s):
 			open.append(make("masts", s))
-	var tries := 0
-	while open.size() < count and tries < 80:
-		tries += 1
-		var ids := all_kinds().keys().filter(func(k: String) -> bool: return all_kinds()[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+	var all := all_kinds()
+	var none := {}                  # kinds with no place for them near here
+	while open.size() < count:
+		var ids := all.keys().filter(func(k: String) -> bool: return all[k][4] <= level() and not none.has(k) and k != active.get("kind", mix.latest()) and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
 		if ids.is_empty():
-			return
-		var kind: String = ids[_rng.randi() % ids.size()]
-		if Roadside.of_kind(kind):
-			var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return b.at.distance_squared_to(near) < 2600.0 * 2600.0 and not _busy(b))
-			if not some.is_empty():
-				open.append(make(kind, some[_rng.randi() % some.size()]))
+			break
+		var kind := mix.pick(ids, _rng, common)
+		var s: Variant = _where_to(kind, near)
+		if s == null:
+			none[kind] = true
 			continue
-		var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
-		if list.is_empty():
-			continue
-		var few := list.filter(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d)) if _rng.randf() < HybridJobs.OFTEN else []
-		if not few.is_empty():
-			list = few
-		# The worst kept of three.
-		var s: SignalSite = list[_rng.randi() % list.size()]
-		for i in 2 if weigh.is_valid() else 0:
-			var q: SignalSite = list[_rng.randi() % list.size()]
-			# What breaks a head is mostly its age, however well the rest is looked after.
-			if (Housings.years(q.id, q.d) > Housings.years(s.id, s.d) if kind in HeadSwap.KINDS else weigh.call(q) > weigh.call(s)):
-				s = q
 		open.append(make(kind, s))
+		mix.note(kind)
 	changed.emit()
+
+
+## How common a kind of call is beside the others.
+static func common(kind: String) -> float:
+	return COMMON.get(kind, 1.0)
+
+
+## A place near here for a call of this kind, where nobody has been lately if there is one. Null when there is none.
+func _where_to(kind: String, near: Vector3) -> Variant:
+	var number := func(q: Variant) -> int: return q.id
+	if Roadside.of_kind(kind):
+		var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return b.at.distance_squared_to(near) < 2600.0 * 2600.0 and not _busy(b))
+		some = mix.elsewhere(some, number)
+		return null if some.is_empty() else some[_rng.randi() % some.size()]
+	var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
+	if list.is_empty():
+		return null
+	list = mix.elsewhere(list, number)
+	var few := list.filter(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d)) if _rng.randf() < HybridJobs.OFTEN else []
+	if not few.is_empty():
+		list = few
+	# The worst kept of three.
+	var s: SignalSite = list[_rng.randi() % list.size()]
+	for i in 2 if weigh.is_valid() else 0:
+		var q: SignalSite = list[_rng.randi() % list.size()]
+		# What breaks a head is mostly its age, however well the rest is looked after.
+		if (Housings.years(q.id, q.d) > Housings.years(s.id, s.d) if kind in HeadSwap.KINDS else weigh.call(q) > weigh.call(s)):
+			s = q
+	return s
 
 
 func _busy(s: Variant) -> bool:
@@ -265,7 +304,13 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"masts": return MastWork.suits(s)
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
-		"clock": return s.d.coordinated
+		"clock", "free_run": return s.d.coordinated
+		"card_wrong": return not s.cab.pair_of_greens().is_empty()
+		"transfer": return s.cab.battery.is_empty()
+		"walk_short": return Controller.PEDS.any(func(q: int) -> bool: return s.ctl.prog.ped_use[q])
+		"ped_recall": return _with_button(s) > 0
+		"max_recall", "passage": return _side(s) > 0
+		"omit": return s.ctl.prog.in_use[1] or s.ctl.prog.in_use[5]
 		"bike_min": return s.ctl.prog.bike_need.max() > 0.0
 		"evp_dead", "evp_stuck": return not s.evp.is_empty()
 		"rail_stuck", "rail_short": return s.d.has("rail")
@@ -279,6 +324,23 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"puck_flat", "puck_hub": return s.sees == "puck"
 		"det_card": return not s.ctl.detectors.is_empty() and s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.phase in [4, 8, 3, 7])
 	return true
+
+
+## A walk that comes only for its button, on the side street where there is one. 0 where every walk comes by itself.
+static func _with_button(s: SignalSite) -> int:
+	for q: int in [4, 8, 2, 6]:
+		if s.ctl.prog.ped_use[q] and not s.ctl.prog.ped_recall[q] and s.d.peds.any(func(w: Dictionary) -> bool: return int(w.phase) == q and w.get("button", false)):
+			return q
+	return 0
+
+
+## The side street that gets a green only when somebody is there. 0 where there is none.
+static func _side(s: SignalSite) -> int:
+	var p := s.ctl.prog
+	for q: int in [4, 8]:
+		if p.in_use[q] and not (p.recall[q] or p.max_recall[q]) and p.passage[q] >= 2.0:
+			return q
+	return 0
 
 
 ## The loop that breaks next. One that is broken already stays so until the road is cut, and the controller passes it over.
@@ -373,6 +435,8 @@ func take(j: Dictionary) -> void:
 	open.erase(j)
 	as_taken = Keeper.pack_job(j, true)
 	active = j
+	mix.done(j.kind)
+	mix.went(j.site.id)
 	j.started = true
 	minutes = 0.0
 	_ok_t = 0.0
@@ -435,7 +499,7 @@ func _get_ready() -> void:
 # What somebody can have left changed at a signal without a job there: parts, switches, wires and the program.
 const LEFT := {
 	"site": ["fallen", "turned", "stuck_button", "unhooked", "aps", "bad_splice", "evp_bad", "leds", "broken", "fresh", "sensors", "filed", "lamps"],
-	"cab": ["generator", "inlet", "breaker", "sw", "bbs", "bypass", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
+	"cab": ["generator", "inlet", "breaker", "sw", "bbs", "bypass", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "card_bad", "permit", "open_wire", "lifted", "shorts", "grounded"],
 	"ctl": ["prog", "clock_error"],
 }
 const DETECTOR := ["phase", "delay", "extend", "mode", "flat", "open_loop", "failed"]
@@ -597,8 +661,40 @@ func inject(j: Dictionary) -> void:
 		"stop_time": c.sw.stop_time = "STOP"
 		"police_flash": c.sw.police_flash = true
 		"police_off": c.sw.police_signals = false
-		"controller_off": c.sw.controller = false
+		"controller_off":
+			c.sw.controller = false
+			# Off for long enough, it has lost the time as well: that shows only once it runs again.
+			if s.d.coordinated and _rng.randf() < 0.35:
+				j.info.clock = true
+				s.ctl.clock_error = [-25200.0, 18000.0, 25200.0, -18000.0][_rng.randi() % 4]
 		"card": c.mmu.card = false
+		"card_dirty": c.card_bad = "dirty"
+		"card_wrong": j.info.pair = c.wrong_card()
+		"door_flash": c.sw.flash = true
+		"police_manual": c.sw.police_manual = true
+		"breaker": c.breaker.signal = false
+		"transfer": c.inlet = "GEN"
+		"power_dip":
+			s.ctl.log.append([fposmod(s.ctl.clock - 2400.0, 86400.0), "POWER UP"])
+			c.m_log.append([fposmod(s.ctl.clock - 2412.0, 86400.0), "LOW LINE", []])
+		"free_run": p.mode = "FREE"
+		"walk_short":
+			for q: int in Controller.PEDS:
+				if p.ped_use[q]:
+					p.walk[q] = 4.0
+		"ped_recall":
+			j.info.phase = _with_button(s)
+			p.ped_recall[j.info.phase] = true
+		"max_recall":
+			j.info.phase = _side(s)
+			p.max_recall[j.info.phase] = true
+		"passage":
+			j.info.phase = _side(s)
+			j.info.was = p.passage[j.info.phase]
+			p.passage[j.info.phase] = 0.5
+		"omit":
+			j.info.phase = 1 if p.in_use[1] else 5
+			p.omit[j.info.phase] = true
 		"ls_open" when Hybrid.is_one(s.d): HybridJobs.one_red(j, _rng)
 		"ls_open": c.ls[ph].bad = {["R", "G"][_rng.randi() % 2]: "open"}
 		"ls_short":
@@ -626,7 +722,8 @@ func inject(j: Dictionary) -> void:
 			# It has been at this all day.
 			for ago: float in [2900.0, 1700.0, 640.0]:
 				c.m_log.append([fposmod(s.ctl.clock - ago, 86400.0), "24V-1", []])
-		"supply": c.supply.bad = {"dead": true}
+		# Dead, or not quite: too little is as bad as nothing.
+		"supply": c.supply.bad = {"dead": true} if _rng.randf() < 0.6 else {"low": [13.8, 15.2, 16.6][_rng.randi() % 3]}
 		"contactor": c.contactor.bad = {"open": true}
 		"monitor": c.mmu.bad = {"dead": true}
 		"bbs": c.bbs.bad = {"dead": true}
@@ -718,10 +815,19 @@ func inject(j: Dictionary) -> void:
 			s.stuck_button[b[_rng.randi() % b.size()]] = j.kind.trim_prefix("button_")
 		"clock": s.ctl.clock_error = [-25200.0, 18000.0, 25200.0, -18000.0][_rng.randi() % 4]
 		"yellow":
+			# Both of them, or only one: the other is right then, and has to stay as it is.
+			var which := _rng.randi() % 3
 			for q: int in ([2, 6] if ph in [2, 6] else [4, 8]):
 				if p.in_use[q]:
-					p.yellow[q] = 3.0
-					p.red[q] = 1.0
+					if which != 1:
+						p.yellow[q] = 3.0
+					if which != 2:
+						p.red[q] = minf(1.0, p.red[q])
+			if s.ctl.audit().is_empty():
+				for q: int in ([2, 6] if ph in [2, 6] else [4, 8]):
+					if p.in_use[q]:
+						p.yellow[q] = 3.0
+						p.red[q] = 1.0
 		"bike_min":
 			for q in range(1, 9):
 				if p.bike_need[q] > 0.0:
@@ -785,6 +891,10 @@ func inject(j: Dictionary) -> void:
 			var pi: int = m[_rng.randi() % m.size()]
 			s.knock_down(pi, _rng.randf() * TAU)
 			j.info.pole = pi
+	if LOG_BOOK.has(j.kind):
+		var line: String = SignalGear.say(LOG_BOOK[j.kind][_rng.randi() % LOG_BOOK[j.kind].size()])
+		if s.notes.is_empty() or not str(s.notes[-1]).ends_with(line):
+			s.notes.append("Yesterday. " + line)
 	# What it has been doing since: run on until it shows.
 	if s.awake:
 		# That time is behind it: its clock ends up where it was.
@@ -793,6 +903,18 @@ func inject(j: Dictionary) -> void:
 			s.tick()
 		s.cab.events.clear()
 	GameState.remake.emit(s)
+
+
+## What whoever was here last wrote in the log book, where that is how the trouble began. It names the work, and not the mistake.
+const LOG_BOOK := {
+	"card": ["Yearly monitor test. Monitor back in.", "Monitor cleaned and tested."], "card_dirty": ["Water on the shelf after the storm. Wiped down.", "Yearly monitor test. Monitor back in."],
+	"card_wrong": ["Two monitors tested at the shop, this one's and another. Back in.", "Yearly monitor test. Cards out and in."],
+	"controller_off": ["Controller's fan cleaned.", "New data cable to the controller."], "door_flash": ["Field terminals tightened, in flash.", "Load switch changed on trial, in flash. Old one back in."],
+	"stop_time": ["Channel outputs metered.", "Checked phases one by one."], "transfer": ["Power out on the street. Ran on the generator.", "Generator picked up."],
+	"free_run": ["Coordination checked, one signal at a time.", "Detection tested at night."], "max_recall": ["Side street detection out. Kept it going for now.", "Traffic count, side street."],
+	"omit": ["Left lane closed for the water crew.", "Lane work, left turn closed."], "passage": ["Side street timing tried out.", "Phase times typed in again after a controller change."],
+	"ped_recall": ["Walk buttons out for the sidewalk work.", "New curb ramp. Buttons back on."], "walk_short": ["Phase times typed in again after a controller change."],
+}
 
 
 ## Runs a signal on to where another street has just got its green and these channels are all at red. A relay that goes
@@ -838,9 +960,19 @@ func mended(j: Dictionary) -> bool:
 		"police_flash": return not c.sw.police_flash
 		"police_off": return c.sw.police_signals
 		"controller_off": return c.sw.controller
-		"card": return c.mmu.card
+		"card", "card_dirty", "card_wrong": return c.mmu.card
+		"door_flash": return not c.sw.flash
+		"police_manual": return not c.sw.police_manual
+		"breaker": return c.breaker.signal
+		"transfer": return c.inlet == "LINE"
+		"power_dip": return j.info.has("monitor") and j.info.has("log")
+		"free_run": return p.mode == "TOD"
+		"ped_recall": return not p.ped_recall[j.info.phase]
+		"max_recall": return not p.max_recall[j.info.phase]
+		"passage": return absf(p.passage[j.info.phase] - float(j.info.get("was", 2.5))) < 1.0
+		"omit": return not p.omit[1] and not p.omit[5]
 		"clock": return absf(s.ctl.clock_error) < 90.0
-		"yellow", "ped", "rail_short", "bike_min": return s.ctl.audit().is_empty()
+		"yellow", "ped", "walk_short", "rail_short", "bike_min": return s.ctl.audit().is_empty()
 		"evp_stuck": return s.evp_bad.is_empty()
 		"split":
 			for q: int in [1, 5]:
@@ -1016,12 +1148,16 @@ func checks() -> Array:
 			said = "New mast arm up, wired and aimed"
 		else:
 			said = "Foundations poured, %d of %d" % [poured(s), all]
+	if active.kind == "power_dip":
+		said = "Monitor and event log read"
 	list.append([said if said != "" else "Bulbs changed for LEDs, %d of %d" % [changed_over(active), active.info.lamps.size()] if planned else "Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	if active.kind.begins_with("evp") or active.kind.begins_with("rail"):
 		list.append(["Preemption tested or seen working", active.info.has("tested")])
 	if active.kind in IN_FLASH:
 		list.append(["Flash tried again, and all of it flashes", active.info.has("flashed")])
+	if active.info.has("clock") and mended(active):
+		list.append(["Controller's clock right", absf(s.ctl.clock_error) < 90.0])
 	# Only once the fault itself is mended, or the list would name a timing fault before it's found.
 	for left: String in left_wrong(s) if mended(active) else []:
 		list.append([left, false])
@@ -1080,7 +1216,7 @@ static func _parts_good(c: Cabinet) -> bool:
 		for q: Dictionary in list:
 			if not q.is_empty() and not q.bad.is_empty():
 				return false
-	return true
+	return c.card_bad == ""
 
 
 static func _parts_in(c: Cabinet) -> bool:
@@ -1122,6 +1258,15 @@ func _look() -> void:
 		seen.clock = true
 
 
+## Whether what happened has been looked up: what the monitor stored, and what the controller wrote down.
+func _look_back() -> void:
+	if _did("monitor_help") > 0:
+		active.info.monitor = true
+	var cab: Cabinet3D = signals.cabs.get(active.site.id)
+	if cab and cab.open and cab.panel.path == cab.panel.places().log and active.site.cab.controller_on():
+		active.info.log = true
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_look_t += delta
@@ -1149,6 +1294,8 @@ func _process(delta: float) -> void:
 	var s: SignalSite = active.site
 	if active.kind == "inspect":
 		_look()
+	elif active.kind == "power_dip" and not mended(active):
+		_look_back()
 	elif active.kind in ORDERS and not active.info.has("lamps"):
 		pass
 	elif active.kind in ORDERS or active.kind in HeadSwap.KINDS:
@@ -1401,6 +1548,8 @@ func heal(at: Variant) -> void:
 			q.in = true
 			q.bad = {}
 	c.mmu.card = true
+	c.program_card()
+	c.inlet = "LINE" if not c.generator else c.inlet
 	c.bypass = false
 	c.shorts.clear()
 	c.grounded.clear()

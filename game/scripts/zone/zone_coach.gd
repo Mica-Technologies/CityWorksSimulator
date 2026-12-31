@@ -169,7 +169,7 @@ func _inspect() -> void:
 	for q: Dictionary in z.things():
 		var n: Node3D = q.node
 		if q.down:
-			_add("stand", false, ["use"], "Stand this one back up.", "A cone on its side closes nothing.", "", n.global_position + Vector3(0, 0.2, 0))
+			_add("stand", false, ["use"], "Stand this one back up.", "A cone on its side closes nothing." if q.kind in ["cone", "drum"] else "Nobody can read a sign that lies on its back.", "", n.global_position + Vector3(0, 0.2, 0))
 			return
 		if _turned(q):
 			return
@@ -331,6 +331,10 @@ const GUIDE := [
 	["In what order", """1. Signs first, starting with the one drivers meet first.
 2. Then cones, from the start of the taper toward the work.
 3. Take it in the other way around: cones first, from the far end back. Signs last."""],
+	["Looking one over", """Drive or walk through it the way drivers do, from the first sign to the last.
+- After a windy night: what fell over, and what spun around.
+- After a crash: the hole in the taper. Stand up what's lying there and put out what's gone.
+- When somebody has moved the signs: the order, and the distance between them. Read them out loud. They should tell a story."""],
 	["Sign spacing", """Between signs, and from the last sign to the taper or the flagger:
 - City street, 40 mph and under: 100 feet.
 - City street, 45 mph and over: 350 feet.

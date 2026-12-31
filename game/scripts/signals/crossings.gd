@@ -98,7 +98,7 @@ var peds: Pedestrians
 var feet: Array[Vector3] = []            # players who are on foot
 var tell := Callable()                   # told (id, seconds) when one begins to flash here, or a player here has pressed where somebody else runs the streets: for the others
 var led := false                         # somebody else's computer runs them
-var bank: PhraseBank                     # where what the posts say is recorded
+var bank: PhraseBank                     # who says what the posts say
 var ends := CrossingEnds.new()
 var _net: Dictionary
 var _near: Array[Walk] = []
@@ -276,11 +276,14 @@ func _speak(w: Walk) -> void:
 	if w.posts.is_empty() or not w.shows() or bank == null or not bank.phrases.has("crossing"):
 		return
 	var words: String = bank.phrases.crossing.lights
-	if not bank.has(bank.phrases.crossing.voice, words):
-		return
+	var voice: String = bank.phrases.crossing.voice
 	var a: AudioStreamPlayer3D = _voices.get(w.id)
 	if a == null:
-		var twice := bank.line(bank.phrases.crossing.voice, [words, words])
+		bank.prepare(voice, [words])
+		var once := bank.line(voice, [words])
+		if once.is_empty():
+			return
+		var twice := [once[0], once[0]]
 		var all := AudioStreamPlaylist.new()
 		all.loop = false
 		all.shuffle = false

@@ -167,6 +167,8 @@ func _muster() -> void:
 	var beat := 0
 	for c: String in Air.CHANNELS:
 		for n: String in game.air.desk.units(c):
+			if n in Incidents.crews():
+				continue
 			var kind: String = "Police" if c == "Police" else n.get_slice(" ", 0)
 			if c == "Police":
 				# Each patrols a part of the city.
@@ -178,7 +180,7 @@ func _muster() -> void:
 	for n: String in Incidents.crews():
 		var kind := n.get_slice(" ", 0)
 		if Incidents.serves(kind):
-			board.add_unit(n, kind, "", at.call(Maps.home_of(n)))
+			board.add_unit(n, kind, game.air.desk.channel_of(n), at.call(Maps.home_of(n)))
 
 
 # ---------------------------------------------------------------- calls come in
@@ -221,7 +223,7 @@ func can_be(kind: String) -> bool:
 func _pick() -> String:
 	if not game.storms.active.is_empty() and _rng.randf() < 0.5:
 		var l: Array = ["wires", "feeder", "dark", "dark_feeder", "flooded", "drain"].filter(can_be)
-		return l[_rng.randi() % l.size()]
+		return _drawn(l)
 	if _rng.randf() < 0.07:
 		return "none"
 	var wet: bool = game.main.sky.weather >= SkyDome.RAIN or game.main.sky.wetness > 0.6
@@ -230,8 +232,20 @@ func _pick() -> String:
 		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return can_be(k) and (wet or k not in ["flooded", "drain"]) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
 		if not can.is_empty():
 			groups[g] = can
-	var l: Array = groups.values()[_rng.randi() % groups.size()]
-	return l[_rng.randi() % l.size()]
+	# As many kinds as a group has, they share what the group comes in at.
+	var all := {}
+	for g: String in groups:
+		for k: String in groups[g]:
+			all[k] = 1.0 / groups[g].size()
+	return _drawn(all.keys(), func(k: String) -> float: return all[k])
+
+
+## Not one that is on the board now, where there is another.
+func _drawn(l: Array, how := Callable()) -> String:
+	var free := l.filter(func(k: String) -> bool: return not calls.any(func(c: Dictionary) -> bool: return c.kind == k))
+	var kind := mix.pick(free if not free.is_empty() else l, _rng, how)
+	mix.note(kind)
+	return kind
 
 
 ## A new call, or a second one about something already known.
@@ -301,6 +315,12 @@ func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null
 	var table: Dictionary = Jobs.all_kinds() if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
 	of = of.filter(func(k: String) -> bool: return table.has(k))
 	Dice.shuffle(of)
+	# What the crews of a trade are sent to: first what they have not had lately.
+	var work := game.jobs.mix if trade == "signal" else (game.crews[trade].mix as JobMix)
+	var odds := work.odds(of, Jobs.common if trade == "signal" else game.crews[trade].common)
+	for k: String in odds:
+		odds[k] = _rng.randf() * odds[k]
+	of.sort_custom(func(a: String, b: String) -> bool: return odds[a] > odds[b])
 	for kind: String in of:
 		if Roadside.of_kind(kind):
 			var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return (near == Vector3.INF or b.at.distance_to(near) < CLOSE))
@@ -505,7 +525,7 @@ func _write(channel_: String, who: String, text: String) -> void:
 	game.air.desk.said.emit(channel_, who, text)
 
 
-## What goes on the air for some units on a channel. Only what has been recorded is spoken; the rest is written.
+## What goes on the air for some units on a channel.
 func _speak(c: Dictionary, ch: String, l: Array, type: String) -> void:
 	var d := game.air.desk
 	var names: Array = l.map(func(u: Unit) -> String: return u.name)
@@ -517,20 +537,24 @@ func _speak(c: Dictionary, ch: String, l: Array, type: String) -> void:
 		return
 	for u: Unit in l:
 		key = _phrase(c, u, type)
-		var ok := key != "" and d.say({"talkgroup": ch, "unit": u.name, "kind": key, "place": c.place, "reply": true, "priority": Dispatcher.URGENT, "alert": ch == "Fire"})
-		if not ok and ch == "Fire":
-			ok = d.say({"talkgroup": ch, "unit": u.name, "kind": "run", "place": c.place, "reply": true, "priority": Dispatcher.URGENT})
+		var ok := key != "" and d.say({"talkgroup": ch, "unit": u.name, "kind": key, "place": c.place, "reply": true, "priority": Dispatcher.URGENT, "alert": ch == "Fire" and u.kind != "Safety"})
+		if not ok:
+			ok = d.say({"talkgroup": ch, "unit": u.name, "kind": "work", "what": c.title if type == "assist" else Incidents.title(type), "place": c.place, "reply": true, "priority": Dispatcher.URGENT})
 		if not ok:
 			_write(ch, "Dispatch", "%s, respond to %s, %s." % [u.name, (c.title if type == "assist" else Incidents.title(type)).to_lower(), c.place.trim_suffix(".")])
 
 
-## The recorded phrase that fits a unit's part of a call, or "" when none says it truly.
+## The words that fit a unit's part of a call, or "" when it is told plainly what there is to do.
 func _phrase(c: Dictionary, u: Unit, type: String) -> String:
 	match u.channel:
 		"Police":
-			return type if type.begins_with("crash") else ""
+			return type if type.begins_with("crash") else {"dark": "officer_dark", "dark_feeder": "officer_dark", "flash": "officer_flash"}.get(type, "")
 		"Fire":
+			if u.kind == "Safety":
+				return ""
 			return {"alarm": "alarm", "fire": "fire", "wires": "wires", "crash_pole": "wires", "pole_power": "wires", "crash_train": "train"}.get(type, "assist" if type.begins_with("crash") else "run")
+	if u.kind not in ["Line", "Signal"]:
+		return ""
 	if u.kind == "Line":
 		return "feeder" if type in ["wires", "feeder", "dark_feeder", "crash_pole", "pole_power"] else ""
 	return {"crash_pole": "pole", "dark": "dark", "dark_feeder": "dark", "flash": "flash"}.get(type, Dispatcher.SIGNAL_CALLS.get(c.jobs.get("Signal", {}).get("kind", ""), "service"))
@@ -571,7 +595,7 @@ func _news(what: String, c: Dictionary, u: Unit) -> void:
 				# Where a player can see it they come by car.
 				if not game.seen.officer_for(c.at):
 					game.police.details.send_to(c.at)
-			if u.channel != "":
+			if u.channel != "" and u.player == 0:
 				_on_scene(c, u)
 			else:
 				_write("City works", u.name, "%s, on scene." % u.name)
@@ -583,7 +607,7 @@ func _news(what: String, c: Dictionary, u: Unit) -> void:
 		"refused": text = "%s can't take the job at %s." % [from, where]
 	if text == "":
 		return
-	if u == null or u.channel == "" or what != "short":
+	if u == null or u.channel == "" or not game.air.desk.speak(u.name, text):
 		_write(u.channel if u and u.channel != "" else "City works", from, text)
 	if not GameState.automated:
 		GameState.toast.emit(text, "info" if what == "next" else "warn")
@@ -604,7 +628,7 @@ func _on_scene(c: Dictionary, u: Unit) -> void:
 		key = {"crash_angle": "scene_two", "crash_rear": "scene_two", "crash_pole": "scene_pole", "crash_train": "scene_train"}.get(c.kind, "scene")
 	elif u.channel == "Fire":
 		key = {"fire": "fire", "alarm": "smoke" if c.facts.has("smoke") else "nothing"}.get(c.kind, "scene")
-	game.air.desk.say({"talkgroup": u.channel, "from": u.name, "kind": key})
+	game.air.desk.say({"talkgroup": u.channel, "from": u.name, "kind": key, "place": c.place})
 
 
 ## A call is over: it is marked, and it goes in the books.
@@ -614,7 +638,11 @@ func _closed(c: Dictionary, why: String) -> void:
 		chosen = {}
 	var last := board.unit(str(c.get("last", "")))
 	if last and last.channel != "":
-		game.air.desk.say({"talkgroup": last.channel, "from": last.name, "kind": "clear"})
+		var job: Dictionary = c.jobs.get(last.kind, {})
+		if job.has("kind"):
+			game.air.desk.crew_done(Incidents.trade_of(last.kind), job.kind, c.place, last.name, false)
+		else:
+			game.air.desk.say({"talkgroup": last.channel, "from": last.name, "kind": "clear", "place": c.place})
 	var stars: int = c.stars
 	shift.calls += 1
 	shift.stars += stars

@@ -4,3 +4,9 @@
 *.exe binary
 *.pck binary
 *.wav binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.ort binary
+*.bin binary
+*.gz binary

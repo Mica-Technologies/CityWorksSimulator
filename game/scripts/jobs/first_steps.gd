@@ -65,7 +65,7 @@ func _enter() -> void:
 		"take": ["Take a call", "They're under Jobs. The ones at the top are the most urgent, and any of them is fine for a start.", "Walk up to the computer and press {use}" if desk else "{tablet} opens the %s" % to],
 		"keys": ["Take the truck keys", "They hang on the board by the door to the office.", "Point at them and press {use}"],
 		"truck": ["Get in the %s" % car, "", "Point at the driver's door and press {use}"],
-		"drive": ["Drive to the call", "The card on the left says how far it is and which way. {map} opens the map.", "{drive}  drive, brake     {steer}  steer     {use}  get out"],
+		"drive": ["Drive to the call", "The card on the left says how far it is and which way. {map} opens the map. You can also skip the drive from the tablet. That's free this time, but later it costs the company money.", "{drive}  drive, brake     {steer}  steer     {use}  get out"],
 		"help": ["Want a hand with the work itself?", "The walk-through takes you through any call, one step at a time. You can turn it on and off whenever you like.", "{coach}  walk me through it"],
 	}[_list[_at]]
 	step = {"id": _list[_at], "do": q[0], "why": q[1], "how": q[2]}

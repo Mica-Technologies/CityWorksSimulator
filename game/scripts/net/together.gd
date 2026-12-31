@@ -232,9 +232,10 @@ func page() -> void:
 			what += ". %s, %s" % [d[0], d[1]]
 		c.add_child(w._words(what, 17, UI.MUTED))
 		if id != Party.me() and Party.mates.has(id) and game.started:
-			row.add_child(w._button("Go there", func() -> void:
+			var way := game.skips.way("Go there", Party.mates[id].place(), func() -> void:
 				w.close()
-				game.join_mate(id)))
+				game.join_mate(id))
+			row.add_child(w._button(way.text, way.act))
 		if Party.host and id != 1:
 			row.add_child(w._button("Remove", func() -> void: Party.turn_out(id)))
 	DispatchPages.board(v, game)

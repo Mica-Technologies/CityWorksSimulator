@@ -666,6 +666,14 @@ clock; a player gets the job on their own list and is done when their report is 
 sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
 waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
 
+**What is said on the radio.** `air.gd` watches the game and tells `dispatcher.gd` what has happened, and `radio_talk.gd` picks the
+words from [`phrases.json`](../game/sounds/dispatch/phrases.json) and [`talk.json`](../game/sounds/dispatch/talk.json). Every key has
+several ways to be said, and each has its turn before one comes again. Police use 10-codes the most; the others say 10-4 and little
+else. Write a code as it is spoken and add its meaning to `RadioCodes.MEANS`: the caption then says it. Everybody has a voice and a
+manner of their own (`voices`, `manner`). A new kind of job needs a sentence in `done` in `talk.json`, or the `*` of its trade
+stands for it. Small talk (`quiet`) may be about anything nobody could look for in the street, and must not sound like a call. With
+others in the game only facts are sent, and every game makes its own words.
+
 ### The vehicle model standard
 
 The street sweeper (`sweep_body.gd` on the cab in `duty_cab.gd`) is what the other trucks are to be brought up to. What makes
@@ -724,8 +732,18 @@ paramedics and bus drivers stop or direct cars themselves, so far from the host 
 report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scenery()` for other players, its kinds of job in
 `incidents.gd` for the dispatcher, a line in `Fuel.TANKS` for its truck, and a run in `play_test.gd`.
 
-**A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
-`mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
+**Which call comes in.** `job_mix.gd` picks the kind of the next one for every trade. What came lately is much less likely, and
+so is what is done with the same hands: `JobMix.SAME` has those families by trade, so put a new kind beside its relatives there.
+One that is in no list stands for itself. How common a kind is beside the others is `common()` of the trade, and `Jobs.COMMON`
+for signals. What came lately is in the save as `lately`. `draw_test.gd` plays sixty calls of each trade at each level.
+
+**Another form of a kind of call.** The same call shouldn't be solved by the same moves every time. A trade that uses `Forms`
+(`trades/forms.gd`) has a table `FORMS`: kind, then form, with its own title, caller's words and what it adds to the time and
+the pay. `Forms.deal` picks one that didn't come last, `j.form` holds it, and the plain form has no such key, so that old saves
+open as before. The road crew, paving, sanitation, snow, work zones, the police, parking and the bus have forms. In a test, `Forms.ask("pothole:old")` asks for one.
+
+**A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, its look-alikes in `ALIKE`, a case in `suits`, `inject` and
+`mended`, and a line in `LOG_BOOK` where somebody's work began it. In `incidents.gd`: the dispatcher's call it belongs to. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job. One in a flasher over STOP
 signs goes in `flasher_jobs.gd` instead, with its steps, and `walk_flasher` plays it. One at a school beacon goes in `school_jobs.gd`,
 and `walk_school` plays it. `stop_jobs.gd` has those on STOP signs, and `walk_stop` plays them. `crossing_jobs.gd` has those of crossings, and `walk_crossing` plays them.

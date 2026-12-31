@@ -2,6 +2,7 @@ class_name RoadSign
 extends Node3D
 ## A stop sign that a car has knocked down: the broken post and the sign on the verge, the stub in the ground, and the
 ## new one that goes up in its place: the post stood in the hole, driven to its mark, the face hung on it and bolted.
+## Or one whose post is sound (`form`): the face is "gone", has "turned" on its last bolt, or is painted over ("tagged").
 ## The city's own sign at that corner is hidden meanwhile.
 
 signal changed(what: String)
@@ -21,18 +22,24 @@ var bolts := 0
 var out := Vector3.BACK              # the way its face should look
 var turned := 0.0                    # how far off it was hung, degrees
 var gone := false                    # the wreck is off the verge
+var form := ""
+var loose: Usable                    # a face that has turned on the post
 var _hidden := {}                    # MultiMesh: [index, what it was]
 var _gone := false
 static var _made := {}
 
 
-static func make(parent: Node3D, world_: World, at: Vector3, out_: Vector3) -> RoadSign:
+static func make(parent: Node3D, world_: World, at: Vector3, out_: Vector3, form_ := "") -> RoadSign:
 	var r := RoadSign.new()
+	r.form = form_
 	r.world = world_
 	r.out = Vector3(out_.x, 0, out_.z).normalized()
 	parent.add_child(r)
 	r.global_transform = Transform3D(Basis.looking_at(r.out, Vector3.UP), at)
-	r._break()
+	if form_ == "":
+		r._break()
+	else:
+		r._spoil()
 	return r
 
 
@@ -82,6 +89,47 @@ func _break() -> void:
 		stub = null
 		TrashFx.burst(self, global_position + Vector3(0, 0.1, 0), "dust", 8, 0.7, Vector3(0.1, 0.05, 0.1), 1.0)
 		changed.emit("stub")
+
+
+## The post stands as it was driven years ago. What is wrong is on it.
+func _spoil() -> void:
+	gone = form != "tagged"
+	stand_post()
+	deep = DEEP
+	_seat()
+	match form:
+		"turned":
+			_stand_face(out.rotated(Vector3.UP, 1.75))
+			plate.rotate_object_local(Vector3.FORWARD, 0.30)
+			loose = Usable.make(plate, Vector3(0, 0, -0.03), Vector3(0.8, 0.8, 0.14), "Stop sign, hanging by one loose bolt", Callable(), "")
+			loose.reach = 3.2
+			loose.second_hint = "Turn it back to face the drivers"
+			loose.hold = 1.2
+			loose.second = turn_back
+		"tagged":
+			var f := face(0.4)
+			var s := Solid.new()
+			# A scrawl from one side to the other: no words.
+			for k in 3:
+				var way: Array[Vector3] = []
+				for i in 9:
+					way.append(Vector3(0.31 - i * 0.078, 0.17 * (1 if i % 2 == 0 else -1) + (k - 1) * 0.055, -0.006 - k * 0.002))
+				s.tube(way, 0.021, "#101418:0.4" if k != 1 else "#2b57c4:0.35", 5)
+			s.node(f, 0.0)
+			add_child(f)
+			f.global_transform = Transform3D(Basis.looking_at(out, Vector3.UP), global_position + Vector3(0, TOP - 0.39, 0) + out * 0.012)
+			fallen = Usable.make(f, Vector3(0, 0, -0.02), Vector3(0.8, 0.8, 0.12), "Stop sign, painted over", Callable(), "Unbolt it and take it down")
+			fallen.reach = 3.2
+
+
+## A sign that only the wind has moved is swung round again, and wants its two bolts.
+func turn_back() -> void:
+	if loose == null:
+		return
+	loose = null
+	plate.queue_free()
+	plate = null
+	hang(global_position + out * 2.0)
 
 
 ## Hides the city's own sign here, whenever its square is loaded.
@@ -177,9 +225,7 @@ func hang(from: Vector3) -> void:
 	if turned < 25.0:
 		d = out
 		turned = 0.0
-	plate = face()
-	add_child(plate)
-	plate.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), global_position + Vector3(0, TOP - 0.39, 0) + d * 0.012)
+	_stand_face(d)
 	for e: float in [-1.0, 1.0]:
 		var at := Vector3(0, 0.28 * e, -0.012)
 		var s := Solid.new()
@@ -203,7 +249,15 @@ func hang(from: Vector3) -> void:
 	changed.emit("face")
 
 
+func _stand_face(d: Vector3) -> void:
+	plate = face()
+	add_child(plate)
+	plate.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), global_position + Vector3(0, TOP - 0.39, 0) + d * 0.012)
+
+
 func bolt() -> Usable:
+	if loose:
+		return null
 	if plate:
 		for c in plate.get_children():
 			if c is Usable and not c.is_queued_for_deletion():
@@ -216,23 +270,28 @@ func kept() -> Dictionary:
 	var d := {"stub": stub != null, "gone": gone, "bolts": bolts, "turned": turned}
 	if post:
 		d.deep = deep
-	if plate:
+	if plate and loose == null:
 		d.way = -plate.global_basis.z
 	return d
 
 
 func keep(d: Dictionary) -> void:
-	if not d.stub:
+	if not d.stub and stub:
 		stub.second.call()
 	if d.gone:
 		gone = true
-		fallen.get_parent().queue_free()
-		fallen = null
-	if d.has("deep"):
+		if fallen:
+			fallen.get_parent().queue_free()
+			fallen = null
+	if d.has("deep") and form == "":
 		stand_post()
 		deep = d.deep
 		_seat()
 	if d.has("way"):
+		if loose:
+			turn_back()
+			plate.queue_free()
+			plate = null
 		hang(global_position + (d.way as Vector3) * 2.0)
 		turned = d.turned
 		for i in int(d.bolts):

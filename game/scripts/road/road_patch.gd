@@ -27,15 +27,22 @@ var _stale := false
 var _mat: ShaderMaterial
 
 
-static func make(parent: Node3D, at: Transform3D, seed_: int, big := 1.0) -> RoadPatch:
+## `way`: "deep" is narrow and takes more layers, "wide" is a shallow place where the top has come off, and "old" is one
+## that was filled before, with the pieces of that still in it.
+static func make(parent: Node3D, at: Transform3D, seed_: int, big := 1.0, way := "") -> RoadPatch:
 	var r := RoadPatch.new()
-	r._dig(seed_, big)
+	r._dig(seed_, big * {"deep": 0.88, "wide": 1.28}.get(way, 1.0), {"deep": 1.5, "wide": 0.66}.get(way, 1.0))
+	if way == "old":
+		# More than 1 is not loose stone but clumps of the old patch, which no blower moves.
+		for o in N * N:
+			if r.dirt[o] > 0.0:
+				r.dirt[o] += 1.6
 	parent.add_child(r)
 	r.global_transform = at
 	return r
 
 
-func _dig(seed_: int, big: float) -> void:
+func _dig(seed_: int, big: float, down := 1.0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	for a: PackedFloat32Array in [deep]:
@@ -49,7 +56,7 @@ func _dig(seed_: int, big: float) -> void:
 	var rx := rng.randf_range(0.30, 0.40) * big
 	var rz := rng.randf_range(0.24, 0.32) * big
 	rim = maxf(rx, rz)
-	var most := rng.randf_range(0.055, 0.075)
+	var most := rng.randf_range(0.055, 0.075) * down
 	var p := [rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU]
 	for i in N:
 		for k in N:
@@ -106,8 +113,8 @@ func _draw() -> void:
 		for k in N:
 			var o := i * N + k
 			var h := height(o)
-			var new_ := clampf(fill[o] / 0.006, 0.0, 1.0)
-			_image.set_pixel(k, i, Color(h, new_, tight[o] if new_ > 0.5 else maxf(tack[o], dirt[o] * 0.35), maxf(mask[o], new_ if h > 0.002 or mask[o] > 0.2 else 0.0)))
+			var new_ := maxf(clampf(fill[o] / 0.006, 0.0, 1.0), 0.6 * clampf(dirt[o] - 1.0, 0.0, 1.0))
+			_image.set_pixel(k, i, Color(h, new_, tight[o] if new_ > 0.5 else maxf(tack[o], minf(dirt[o], 1.0) * 0.35), maxf(mask[o], new_ if h > 0.002 or mask[o] > 0.2 else 0.0)))
 	_tex.update(_image)
 
 
@@ -132,7 +139,24 @@ func near(at: Vector3, more := 0.5) -> bool:
 
 
 func blow(at: Vector3, delta: float) -> void:
-	_around(at, 0.34, func(o: int, k: float) -> void: dirt[o] = maxf(0.0, dirt[o] - delta * 1.5 * minf(1.0, k * 2.0)))
+	_around(at, 0.34, func(o: int, k: float) -> void:
+		if dirt[o] <= 1.0:
+			dirt[o] = maxf(0.0, dirt[o] - delta * 1.5 * minf(1.0, k * 2.0)))
+
+
+## Whether pieces of an old patch still lie in it.
+func clumps() -> bool:
+	for v in dirt:
+		if v > 1.0:
+			return true
+	return false
+
+
+## A shovelful of the old patch comes out.
+func dig(at: Vector3) -> void:
+	_around(at, 0.36, func(o: int, k: float) -> void:
+		if k > 0.12:
+			dirt[o] = minf(dirt[o], 0.8))
 
 
 func spray(at: Vector3, delta: float) -> void:

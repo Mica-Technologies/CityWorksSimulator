@@ -14,6 +14,7 @@ var strollers := Strollers.new()
 var crashes := Crashes.new()
 var devices := Devices.new()
 var bikes := Bikes.new()
+var skips := Skips.new()
 var coach := Coach.new()
 var album := BeforeAfter.new()
 var projects := Projects.new()
@@ -193,6 +194,7 @@ func _ready() -> void:
 	tow_service.setup(self)
 	add_child(bikes)
 	bikes.setup(self)
+	skips.setup(self)
 	Boot.breathe()
 	air.game = self
 	add_child(air)
@@ -386,7 +388,7 @@ func _crew_lesson(c: Crew, id: String) -> void:
 		c.give_up()
 		await go_to_base()
 	Kit.reset()
-	c.take(c.make(c.lessons()[id][2]))
+	c.take(Forms.plain(c, c.lessons()[id][2]))
 	await get_tree().process_frame
 	c.helper.lesson = id
 	c.helper.turn(true)
@@ -416,6 +418,7 @@ func _begin_crew(c: Crew, how: String) -> void:
 		await keeper.go_back()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
+	skips.begin(how)
 	bikes.bring_home()
 	keeper.bike_back()
 	Party.began()
@@ -461,6 +464,8 @@ func begin(how: String, at: SignalSite = null) -> void:
 		jobs.money = 2500.0
 		jobs.done_count = 0
 		jobs.stars_sum = 0
+	if how != "continue":
+		jobs.mix.clear()
 	var home := signals.corners.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized", "west"] and s.cab.used[2])
 	if home.is_empty():
 		home = signals.corners
@@ -489,6 +494,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	trade = "signal"
+	skips.begin(how)
 	bikes.bring_home()
 	keeper.bike_back()
 	Party.began()

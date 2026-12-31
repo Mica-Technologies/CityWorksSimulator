@@ -94,7 +94,7 @@ func _host() -> void:
 
 func _start(trade: String) -> void:
 	var a := PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", _log(), "--", "--auto=together", "--port=%d" % port, "--folder=" + folder, "--trade=" + trade, "--only=" + kind])
-	for k: String in ["same", "host", "late", "leave", "stall", "fps", "steps", "map", "maps", "seed", "every"]:
+	for k: String in ["same", "steps", "trace", "host", "late", "leave", "stall", "fps", "steps", "map", "maps", "seed", "every"]:
 		if GameState.args.has(k):
 			a.append("--%s=%s" % [k, GameState.args[k]])
 	if Dice.fixed:
@@ -141,6 +141,9 @@ func _look_on() -> void:
 		if not game._moving and _in_their_way():
 			# Whoever has parked where the other has to go by moves on, as a friend would: to behind them.
 			await game.join_mate(Party.mates.keys()[0])
+		if "car in the way" in heard:
+			heard.erase("car in the way")
+			_clear_ahead(Party.mates.values()[0])
 		if "lamps on" in heard or "lamps off" in heard:
 			var on := "lamps on" in heard
 			heard.erase("lamps on" if on else "lamps off")
@@ -180,6 +183,16 @@ func _in_their_way() -> bool:
 	var m: Mate = Party.mates.values()[0]
 	var to := m.truck_at.affine_inverse() * game.truck.global_position
 	return m.driving and game.player.truck == null and to.z < 0.0 and to.z > -30.0 and absf(to.x) < 2.6 and absf(to.y) < 3.0
+
+
+## A car that this computer drives stands before the other's truck. There it would be taken away after a while.
+func _clear_ahead(m: Mate) -> void:
+	var cars: Array[Traffic.Car] = game.main.traffic.cars
+	for k in range(cars.size() - 1, -1, -1):
+		var v: Vector3 = m.truck_at.affine_inverse() * cars[k].pos
+		if v.z < -2.0 and v.z > -16.0 and absf(v.x) < 3.5:
+			print("  together: takes a %s out of the other's way, %.1f m/s: %s" % [cars[k].kind, cars[k].v, cars[k].uid])
+			game.main.traffic._remove(k)
 
 
 ## The walk-through makes a call of its own. Here it goes on the list of whoever keeps it, and is taken off that.

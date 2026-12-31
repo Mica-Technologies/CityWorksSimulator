@@ -478,6 +478,11 @@ func _tables() -> void:
 		var q: Array = ZoneCrew.KINDS[k]
 		check(q.size() == 6 and q[1].size() > 1 and int(q[2]) > 5 and int(q[4]) < 5, "%s is filled in" % k)
 		check(ZoneCrew.APPS.has(k) and ZoneCrew.APPS[k].all(func(a: String) -> bool: return ZoneCrew.LONG.has(a) and ZoneCrew.STREETS.has(a)), "%s has its closures" % k)
+	for k: String in ZoneCrew.FORMS:
+		for f: String in ZoneCrew.FORMS[k]:
+			check(ZoneCrew.KINDS.has(k) and ZoneCrew.FORMS[k][f].size() == 4 and ZoneCrew.FORMS[k][f][1].size() > 1, "%s, %s is filled in" % [k, f])
+	for k: String in ZoneCrew.SIRENS:
+		check(ZoneCrew.SIRENS[k] < ZoneCrew.DUTY[k.get_slice(":", 0)] - 40.0, "%s: there is time for a siren" % k)
 	for l: String in ZoneCoach.LESSONS:
 		check(ZoneCrew.KINDS.has(ZoneCoach.LESSONS[l][2]), "lesson %s is a job there is" % l)
 	for k: String in ZoneTruck.BEDS:

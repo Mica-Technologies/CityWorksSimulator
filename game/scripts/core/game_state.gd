@@ -137,6 +137,7 @@ func _ready() -> void:
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	DisplayServer.set_system_theme_change_callback(apply)
 	automated = args.has("shot") or args.has("gear") or args.has("smoke") or args.has("test") or args.has("auto") or args.has("marks")
+	Speech.wanted = not automated
 	if not automated:
 		_bring_saves()
 		load_settings()
@@ -281,6 +282,7 @@ func apply_street() -> void:
 
 
 func _exit_tree() -> void:
+	Speech.stop()
 	Saves.finish()
 
 

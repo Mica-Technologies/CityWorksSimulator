@@ -10,6 +10,7 @@ const HILL := 0.035                  # steeper than this is a hill
 var field: SnowField
 var net: Dictionary
 var streets: Array = []              # {e, name, pri, why, miles}, in the order of the sheet
+var hard := false                    # the snow is packed: a lane is not plowed until it is scraped
 var jobs: Array = []                 # {e, side, k, pri, lane, name}: one lane of one street
 var _runs := {}                      # lane -> how it runs
 var _long := {}                      # lane -> how long it is
@@ -215,7 +216,7 @@ func left(j: Dictionary, what: String) -> bool:
 
 ## How much of a lane is done, from 0 to 1.
 func share(j: Dictionary, what: String) -> float:
-	return field.lane_state(j.e, j.side, j.k)[{"plow": "plowed", "brine": "brined"}.get(what, "treated")]
+	return field.lane_state(j.e, j.side, j.k)[{"plow": "scraped" if hard else "plowed", "brine": "brined"}.get(what, "treated")]
 
 
 ## The next lane to do: by priority, then the one that begins nearest ahead of the truck.
@@ -305,7 +306,7 @@ func length(j: Dictionary) -> float:
 
 ## How far the sheet has come, for one priority or for all: {plowed, treated, bare, brined}, by length.
 func progress(pri := 0) -> Dictionary:
-	var out := {"plowed": 0.0, "treated": 0.0, "bare": 0.0, "brined": 0.0, "dose": 0.0}
+	var out := {"plowed": 0.0, "treated": 0.0, "bare": 0.0, "brined": 0.0, "dose": 0.0, "scraped": 0.0}
 	var sum := 0.0
 	for j: Dictionary in jobs:
 		if pri > 0 and j.pri != pri:

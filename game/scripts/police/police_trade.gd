@@ -14,6 +14,24 @@ const KINDS := {
 	"letout": ["Event letting out", ["The matinee just ended and the whole lot is coming out on one street.", "Everybody leaves the game at once. Keep that street moving without locking up the other one."], 12, 280, 2, "Event letting out"],
 	"gates": ["Crossing gates out", ["The gates and lights at the railroad crossing are dead, and trains are still running. Stop traffic by hand for each one.", "Signal maintainers are on the way to the crossing. Until then it's you and a raised hand."], 14, 340, 2, "Crossing gates out"],
 }
+## The other forms of some of them: see Forms.
+const FORMS := {
+	"disabled": {
+		"starts": ["Car stalled in a lane", ["A car stalled in front of us. The driver keeps turning the key.", "There's a car sitting in the lane with its hood up."], -2, -10],
+		"flat": ["Flat tire in a lane", ["Somebody has a flat and is trying to change it with cars going by. That can't be safe.", "I've got a flat and a spare, but nobody is slowing down for me."], 0, 0],
+		"unwell": ["Driver who doesn't feel well", ["A man stopped in the middle of the lane. He doesn't look well.", "I pulled over as far as I could. I feel dizzy, and I shouldn't drive."], 2, 40],
+		"empty": ["Car left in a lane", ["There's a car in the lane with nobody in it. It's been there since I went to lunch.", "Somebody just walked away from their car. It's blocking the whole lane."], -1, 0],
+	},
+}
+## What is said there, the first time and after that: [who, first, then].
+const HEARD := {
+	"": ["Driver", "It just died on me. I put my flashers on and got out on the curb side.", "Thanks for stopping."],
+	"starts": ["Driver", "It died when I stopped, and then it wouldn't start. That was a while ago. Should I try it again?", "It's running! I'll take it straight to a shop."],
+	"flat": ["Driver", "It's only a flat, and I have a spare. I just didn't want to kneel next to that traffic by myself.", "Almost done. Thanks for watching my back."],
+	"unwell": ["Driver", "I got dizzy, and my chest feels tight. I didn't want to hurt anybody, so I stopped.", "I'll sit right here. Thank you for staying with me."],
+	"empty": ["Note on the dash", "Nobody inside. The engine is cold, and there's a note on the dash: Out of gas, back soon.", "Nobody inside, and nobody coming."],
+}
+const FIX := 40.0                    # seconds it takes to change a tire, once somebody keeps the traffic off
 const CAUSES := {
 	"ran_red": "A driver went through a red light",
 	"dark": "The signal was out and neither driver gave way",
@@ -67,6 +85,7 @@ var _asked := []                     # the train asked for of whoever runs the s
 var _kids_asked := []
 var _waves := {}                     # crosswalk -> how often people were waved over there
 var _rail_hits := 0
+var _had := {}                       # kind -> the form it had last
 
 
 func _init() -> void:
@@ -128,6 +147,14 @@ func kinds() -> Dictionary:
 	return KINDS
 
 
+func forms() -> Dictionary:
+	return FORMS
+
+
+func form() -> String:
+	return Forms.of(active, FORMS)
+
+
 func alike(_kind: String) -> Array:
 	return []
 
@@ -181,6 +208,7 @@ func _near_home(at: Vector3) -> bool:
 
 func _find_place(j: Dictionary) -> void:
 	j.seed = _rng.randi() % 100000
+	Forms.deal(j, FORMS, _rng, _had)
 	if j.kind in AT_SIGNAL:
 		var list := game.signals.corners.filter(func(s: SignalSite) -> bool: return s.approaches.size() == 4 and s.rail.is_empty() and s.d.district != "rural" and _near_home(s.at) and s.cab.mode == Cabinet.NORMAL and not details.list.has(s.id) and (j.kind != "school" or _crossing(s) >= 0) and game.jobs.active.get("site") != s)
 		var v := func(s: SignalSite) -> float: return game.storms.volume(s)
@@ -649,16 +677,44 @@ func _break_down() -> void:
 	_put_ = [best, s, ["sedan", "suv", "van"][int(active.seed) % 3], Crashes.COLORS.values()[int(active.seed) % Crashes.COLORS.size()]]
 	_broken = PoliceShare.put_car(t, _put_)
 	var side := _broken.dir.cross(Vector3.UP)
+	if form() == "empty":
+		var u := _use("talk", _broken.pos + Vector3(0, 0.9, 0), Vector3(2.0, 1.4, 3.0), "The car", _ask, "Look inside")
+		u.global_basis = Basis.looking_at(_broken.dir, Vector3.UP)
+		return
+	if form() == "unwell":
+		active.info.hurt = 0
+		if active.info.ambulance >= AMBULANCE:
+			return
 	var who := game.peds.stander(_drop(_broken.pos + side * 3.4), -side)
 	things.driver = who
 	add_child(who)
-	_use("talk", who.position + Vector3(0, 1.0, 0), Vector3(0.7, 1.9, 0.7), "The driver", func() -> void:
-		if active.info.talked.is_empty():
-			active.info.talked[0] = 2
-			active.info.said.append(["Driver", "It just died on me. I put my flashers on and got out on the curb side."])
-			GameState.toast.emit("\"It just died on me. I put my flashers on and got out on the curb side.\"", "info")
-		else:
-			GameState.toast.emit("\"Thanks for stopping.\"", "info"), "Talk")
+	_use("talk", who.position + Vector3(0, 1.0, 0), Vector3(0.7, 1.9, 0.7), "The driver", _ask, func() -> String: return "Have them try it again" if form() == "starts" and not active.info.talked.is_empty() else "Talk")
+
+
+## A word with whoever is with the car that has quit, or a look into it.
+func _ask() -> void:
+	var q: Array = HEARD[form()]
+	var i: Dictionary = active.info
+	var first: bool = i.talked.is_empty()
+	GameState.toast.emit(q[1 if first else 2] if form() == "empty" else "\"%s\"" % q[1 if first else 2], "info")
+	if first:
+		i.talked[0] = 2
+		i.said.append([q[0], q[1]])
+		if form() == "flat":
+			i.fix = 0.0
+	elif form() == "starts":
+		_drive_off("It started. The lane is free. Pick up your gear.")
+
+
+## They drive away by themselves: nobody has to come for the car.
+func _drive_off(text: String) -> void:
+	active.info.hauled = true
+	if _broken:
+		_broken.trouble = 0.0
+	_broken = null
+	_put_ = []
+	_clear_the_cars()
+	GameState.toast.emit(text, "good")
 
 
 # ---------------------------------------------------------------- gear
@@ -1542,8 +1598,13 @@ func _unasked() -> bool:
 
 ## A tow truck for what cannot drive away. The same: it comes by itself when nobody else takes it.
 func request_tow(at: Vector3) -> void:
-	if active.is_empty() or active.info.tow >= 0.0:
+	if active.is_empty() or active.info.tow >= 0.0 or active.info.hauled:
 		return
+	if not _unasked() and form() in ["starts", "flat"]:
+		GameState.toast.emit("\"Tidewrack Towing. %s\"" % ("Have them try it once more before we come all the way out." if form() == "starts" else "If they have a spare, they don't need us. Just keep the traffic off them."), "warn")
+		return
+	if form() == "unwell" and active.info.ambulance < 0.0 and not _unasked():
+		blame(6, "Called for the tow truck before the ambulance")
 	if _unasked():
 		GameState.toast.emit("\"Tidewrack Towing. We can come right over. Is everybody all right there? Check on them first, then call us back.\"", "warn")
 		return
@@ -1569,6 +1630,14 @@ func _timers(delta: float) -> void:
 			GameState.toast.emit("The ambulance crew has the driver. They'll be fine.", "good")
 			if not event.is_empty() and i.hurt >= 0 and event.people.size() > i.hurt and is_instance_valid(event.people[i.hurt]):
 				event.people[i.hurt].visible = false
+			for k: String in ["driver", "talk"]:
+				if active.kind == "disabled" and things.has(k):
+					things[k].queue_free()
+					things.erase(k)
+	if i.has("fix") and not i.hauled and i.protected and covers() and car.lights == "scene":
+		i.fix = float(i.fix) + delta
+		if i.fix >= FIX:
+			_drive_off("The spare is on, and they're on their way. Pick up your gear.")
 	if i.tow < 0.0 and not event.is_empty() and event.lifted:
 		# Another player's truck has come for them before anybody here asked.
 		i.tow = 0.0
@@ -1650,7 +1719,11 @@ func _checks() -> Array:
 		"flagger": out = [["Turns taken with the one lane: %d of %d" % [mini(i.turns, TURNS), TURNS], i.over]]
 		"gates": out = [["Trains through safely: %d of %d" % [mini(i.trains, TRAINS), TRAINS], i.over]]
 		"radar": out = [["Speeds logged: %d of %d" % [mini(i.speeds.size(), SPEEDS), SPEEDS], i.speeds.size() >= SPEEDS]]
-		"disabled": out = [["Car behind it with the lights on", i.protected], ["Flares or cones out behind: %d of %d" % [mini(_most_out(), FLARES), FLARES], _most_out() >= FLARES], ["Talked to the driver", not i.talked.is_empty()], ["Towed away", i.hauled]]
+		"disabled":
+			out = [["Car behind it with the lights on", i.protected], ["Flares or cones out behind: %d of %d" % [mini(_most_out(), FLARES), FLARES], _most_out() >= FLARES], ["Talked to the driver" if form() != "empty" else "Looked inside", not i.talked.is_empty()]]
+			if form() == "unwell" and not i.talked.is_empty():
+				out.append(["Ambulance for the driver", i.ambulance >= AMBULANCE])
+			out.append([{"starts": "Running again and out of the lane", "flat": "Tire changed: %d%%" % int(100.0 if i.hauled else float(i.get("fix", 0.0)) / FIX * 100.0)}.get(form(), "Towed away"), i.hauled])
 		"crash":
 			out = [["Scene covered by your car", i.protected], ["Flares or cones out: %d of %d" % [mini(_most_out(), FLARES), FLARES], _most_out() >= FLARES],
 				["Both drivers checked and heard", i.talked.size() > 1 and i.talked.values().min() > 1]]
@@ -1732,7 +1805,7 @@ func _missed(notes: Array) -> int:
 		if _most_out() < FLARES:
 			off.append([4, "The scene was never marked off with flares or cones"])
 		if active.info.talked.is_empty():
-			off.append([6, "Nobody was asked if they were all right"])
+			off.append([6, "Nobody was asked if they were all right" if form() != "empty" else "Nobody looked inside the car"])
 	match active.kind:
 		"crash":
 			if not active.info.talked.is_empty() and (active.info.talked.size() < 2 or active.info.talked.values().min() < 2):
@@ -1820,7 +1893,11 @@ func actions(_j: Dictionary) -> Array:
 		out.append(["Ask for an ambulance", func() -> void:
 			request_ambulance(scene_at(), "neck pain after a crash")
 			pages.again(), true])
-	if active.kind in ["crash", "disabled"] and _staged and i.tow < 0.0:
+	if form() == "unwell" and not i.talked.is_empty() and i.ambulance < 0.0:
+		out.append(["Ask for an ambulance", func() -> void:
+			request_ambulance(scene_at(), "chest")
+			pages.again(), true])
+	if active.kind in ["crash", "disabled"] and _staged and i.tow < 0.0 and not i.hauled:
 		out.append(["Ask for a tow truck", func() -> void:
 			request_tow(scene_at())
 			pages.again()])
@@ -1836,6 +1913,8 @@ func people() -> Array:
 		["Dispatch, ambulance desk", "For anybody who is hurt", func() -> void:
 		if active.get("kind", "") == "crash" and active.info.hurt >= 0 and active.info.talked.has(active.info.hurt):
 			request_ambulance(scene_at(), "neck pain after a crash")
+		elif not active.is_empty() and form() == "unwell" and not active.info.talked.is_empty():
+			request_ambulance(scene_at(), "chest")
 		else:
 			GameState.toast.emit("\"Is somebody hurt? Check on them first and call us back.\"", "info")]]
 
@@ -1879,7 +1958,12 @@ Put every switch back before you go. The rest of the cabinet belongs to the sign
 7. Ask for a tow truck. When the cars are gone, pick up your gear.
 8. The report works out from each skid how fast that car was going at the very least. A wet road makes the same speed leave a longer skid.
 9. Say what happened on the report. The skids, the lights and what people saw should fit together."""],
-	["A car broken down", """Block the lane with your car and put flares behind it, as at a crash. Make sure the driver is all right and off the road, then ask for a tow truck from the Jobs page or your phone. Stay until the car is gone, and pick up your gear."""],
+	["A car broken down", """Block the lane with your car and put flares behind it, as at a crash. Make sure the driver is all right and off the road, then ask for a tow truck from the Jobs page or your phone. Stay until the car is gone, and pick up your gear.
+It isn't always a tow:
+- A car that stalled may start again after a few minutes. Have them try it.
+- With a flat and a good spare they only need somebody to keep the traffic off them.
+- If the driver doesn't feel well, the ambulance comes first and the car can wait.
+- If nobody is there, look inside before you do anything else."""],
 	["The school crossing", """1. Walk out to the middle in a gap, before the kids step off the curb.
 2. Stop the cars. Give them a few seconds, and make sure every one of them stands still.
 3. Wave the kids across.

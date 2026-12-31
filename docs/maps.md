@@ -62,9 +62,6 @@ yourself. On your own computer the test looks at the small town only, and on Git
 A career whose map is not installed opens on another map with its money, grade and parts. What it left on the missing one stays
 in the save until that map is back.
 
-The recorded street names of such a map are in its pack, not in the game: `node tools/voice/build.mjs` puts them in
-`game/sounds/maps`, and `tools/pack_map.mjs` takes them from there. A map that is not recorded yet says `voice: ''`.
-
 ## What the game reads of a map
 
 These settings go into `map.json`, and the game reads them through `Maps` (`core/maps.gd`). After a change to them alone,
@@ -81,7 +78,6 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `equipment` | the signal hardware: `southwest`, or left out for the first map's. The build needs it too, so build the map again after a change. See [Signal hardware by region](#signal-hardware-by-region) |
 | `older` | the few intersections of a `southwest` map that kept old signals, each `[name, 'wire']` for one wire from corner to corner or `[name, 'post']` for frames on posts, with `'radar'` as a third where radar on the wire has taken the place of the loops. The build stops where the manual doesn't allow it |
 | `apart` | `true` for a map that is a download of its own and does not come with the game: see [below](#a-map-that-is-a-download-of-its-own) |
-| `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
 | `climate` | the coolest and the warmest of a clear day, in °F |
 | `style` | how the region looks: `newengland` (without it) or `southwest`. See [Styles](#styles) |
 | `crosswalks` | what stands at the crosswalks, below |
@@ -102,11 +98,11 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `metro.texts` | the metro operator's stations, where the build's own choice does not suit: see [Metro](#metro) |
 
 The first word of a unit's name says what it is: `Unit` is a police car, then `Engine`, `Ladder`, `Signal`, `Line`, `Water`,
-`Road`, `Paving`, `Sanitation`, `Sweeper`, `Radio`, `Cell`, `Tow`, `Safety` (life safety) and `Medic`. Every map needs two police cars, two
+`Road`, `Paving`, `Sanitation`, `Sweeper`, `Radio`, `Cell`, `Tow`, `Safety` (life safety) and `Medic`. The units of the buses, the metro, the plows and the work zones are the same on every map: they are
+in `extra` in `game/sounds/dispatch/phrases.json`. Every map needs two police cars, two
 engines, and one each of `Ladder`, `Signal` and `Line`, because calls name them, and one for each trade it offers. The player's engine and medic unit
 work out of a building with the plan `fire_station`; the number on it is the one its name ends with.
-A unit that the recordings do not know is heard once the map has a bank of its own: `node tools/voice/build.mjs --count <id>`
-says how many clips that is.
+A unit that `phrases.json` does not name takes turns with the voices of the others of its kind.
 
 `livery` may have any of these. What it leaves out stays as on the first map.
 

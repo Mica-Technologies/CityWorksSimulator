@@ -160,7 +160,6 @@ func _packs() -> void:
 	Maps.playing = OTHER
 	ok("Choose another map first" in MapPacks.install(pack, going), "nobody takes the city from under the player")
 	Maps.playing = Maps.FIRST
-	_own_voice(to)
 	# What is no map, or not all of one.
 	var whole := FileAccess.get_file_as_bytes(pack)
 	var w := FileAccess.open(dir.path_join("cut.citymap"), FileAccess.WRITE)
@@ -186,25 +185,6 @@ func _packs() -> void:
 	MapPacks.also_known = []
 	MapPacks._remove(Maps.home)
 	Maps.home = "user://maps"
-
-
-## The street names that come with a map of its own are heard, and without them the desk still talks. `to` is a map's folder.
-func _own_voice(to: String) -> void:
-	var was := [Maps._open, Maps._of]
-	Maps._open = Maps.read(to)
-	Maps._of = Maps.playing
-	var bank := PhraseBank.new()
-	ok(bank.open(OTHER) and not bank.places and bank.has("police", "There are wires on the ground. Use caution."), "a map with no recordings leaves only its places out")
-	# Those of the first map stand in for them.
-	for q: Array in [[".bank", "voice.bin"], [".json", "voice.json"]]:
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(PhraseBank.DIR.path_join(Maps.FIRST) + q[0]), to.path_join(q[1]))
-	bank = PhraseBank.new()
-	var place: String = "" if not bank.open(OTHER) else bank._clips.police.keys().filter(func(t: String) -> bool: return bank._clips.police[t][0] == OTHER)[0]
-	ok(bank.places and bank.stream("police", place) != null, "those that come with a map are opened from its folder: %s" % place)
-	for f: String in ["voice.bin", "voice.json"]:
-		DirAccess.remove_absolute(to.path_join(f))
-	Maps._open = was[0]
-	Maps._of = was[1]
 
 
 ## What an installation has left behind.
@@ -283,7 +263,7 @@ func _colors() -> void:
 
 ## What goes along with a career to any map. Something new that is saved has to be here, or in Keeper.HERE or
 ## Keeper.HERE_SHOP if it is about a place: a street, a building, a light, a car on the lot.
-const TRAVELS := ["map", "maps", "money", "done", "stars", "stock", "bag", "hands", "shop"]
+const TRAVELS := ["map", "maps", "money", "done", "stars", "stock", "bag", "hands", "shop", "lately"]
 const TRAVELS_SHOP := ["now", "standing", "orders", "on_call", "today", "week", "last", "record", "night", "turned_in", "shelf",
 	"towed", "released", "helped", "zones", "flagged", "holes", "painted", "signs", "trips", "carried", "directed", "scenes", "shift", "shift_day",
 	"miles", "salted", "hopper", "tank", "load", "air", "driving", "trucks", "carts", "tons", "rounds", "yards", "vacuum", "compact", "written", "fair"]
@@ -348,7 +328,7 @@ func _names(text: String, what: String) -> Array:
 ## Made up, as the game before this one wrote it.
 func _made_up() -> Dictionary:
 	return {"v": 2, "money": 812.0, "done": 6, "stars": 25, "map": Maps.FIRST, "city": "merrimack 1 2 3", "stock": {"relay": 5, "filter": 2}, "bag": [], "hands": [],
-		"calls": [{"kind": "led", "site": 3}], "where": {"truck": [10.0, 60.0, 20.0, 0.5], "cones": false}, "signals": {"7": "changed"}, "held": {"kind": "card", "site": 4},
+		"calls": [{"kind": "led", "site": 3}], "where": {"truck": [10.0, 60.0, 20.0, 0.5], "cones": false}, "signals": {"7": "changed"}, "lately": {"pools": {}, "been": [7], "latest": "led"}, "held": {"kind": "card", "site": 4},
 		"half": {"own": {}, "stock": {"relay": 4, "filter": 2}}, "shop": {"now": 900.0, "standing": 71.0, "care": {"7": {"wear": 0.5, "flaw": "", "fails": 1}}, "leds": {"7": [0, 1]}, "shelf": {"a": 1}, "tank": 300.0}}
 
 
@@ -358,6 +338,7 @@ func _turning() -> void:
 	d = Keeper.turn(d, OTHER)
 	ok(d.map == OTHER and not ["city", "calls", "where", "signals", "held", "half"].any(func(k: String) -> bool: return d.has(k)) and not d.shop.has("care") and not d.shop.has("leds"), "on another map it has no calls yet, and nothing is changed there")
 	ok(d.money == 812.0 and d.stock.relay == 5 and d.shop.now == 900.0 and d.shop.shelf == {"a": 1} and d.shop.tank == 300.0, "but the money, the day, the parts and what is in the truck come along")
+	ok(d.lately.latest == "led" and not d.lately.has("been"), "and which calls came lately, but not where")
 	ok(Fit.career("career.json", JSON.stringify(d)), "the host takes such a save")
 	var odd := d.duplicate(true)
 	odd.maps = {"x": 5}

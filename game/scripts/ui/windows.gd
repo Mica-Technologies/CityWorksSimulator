@@ -440,7 +440,9 @@ func _shop(v: VBoxContainer) -> void:
 	if game.shop_day.on() and not c.night and not (game.shop_day.at_shop() and game.shop_day.truck_in()):
 		# The day ends where it began, with the truck in its bay.
 		out.free()
-		out = _button("Go back to the shop", game.shop_day.come_back, c.shift_over())
+		var p := game.shop_day.place()
+		var way := game.skips.way("Go back to the shop", p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), game.shop_day.come_back, true)
+		out = _button(way.text, way.act, c.shift_over())
 	out.disabled = why != ""
 	out.tooltip_text = why
 	out.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -557,6 +559,7 @@ func _day_done(r: Dictionary) -> void:
 		])
 	game.upkeep.day_done(r, v)
 	game.fueling.day_done(v)
+	game.skips.day_done(v)
 	game.wreck.day_done(r, v)
 	if r.on_call:
 		v.add_child(_words("You're on call tonight. Keep the phone by the bed.", 17, UI.AMBER))
@@ -611,9 +614,10 @@ func _storm(v: VBoxContainer) -> void:
 		w.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(w)
 		if _far(s) > 90.0:
-			var go := _button("Go", func() -> void:
+			var way := game.skips.way("Go", s.at, func() -> void:
 				close()
-				game.arrive(s, true), now == "dark")
+				game.arrive(s, true))
+			var go := _button(way.text, way.act, now == "dark")
 			go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(go)
 	var foot := HBoxContainer.new()
@@ -688,15 +692,17 @@ func _calls(v: VBoxContainer) -> void:
 		b.add_child(_words("%s, %s from here" % [j.site.d.name, Hud.distance(_far(j.site))], 17, UI.MUTED))
 		b.add_child(_words("\"%s\"" % j.text, 19))
 		b.add_child(BikePage.line(self, j))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 8)
+		var way := {}
 		row.add_child(_button("Show on the map", func() -> void:
 			_tab = "Map"
 			show_("tablet")))
 		if _far(j.site) > 150.0:
-			row.add_child(_button(game.bikes.skip(), func() -> void:
+			way = game.skips.way(game.bikes.skip(), j.site.at, func() -> void:
 				close()
-				game.arrive(j.site, true)))
+				game.arrive(j.site, true))
+			row.add_child(_button(way.text, way.act))
 		elif game.truck.too_high.distance_to(j.site.at) < 90.0 and (not game.truck.can_reach(game.truck.too_high) or game.truck.cars_below()) and not game.bikes.by_bike():
 			row.add_child(_button("Move the truck there" if game.truck.kind != "crew" else "Have the bucket truck brought", func() -> void:
 				close()
@@ -711,6 +717,7 @@ func _calls(v: VBoxContainer) -> void:
 			jobs.give_up()
 			show_("tablet")))
 		b.add_child(row)
+		_why(b, way)
 		b.add_child(UI.label("Before you leave", 20, UI.TEXT, true))
 		for c: Array in jobs.checks():
 			b.add_child(UI.check(c[0], c[1]))
@@ -805,6 +812,12 @@ func _calls(v: VBoxContainer) -> void:
 		b.add_child(grid)
 
 
+## Why skipping a drive costs what it does, under the button for it.
+func _why(b: VBoxContainer, way: Dictionary) -> void:
+	if way.get("why", "") != "":
+		b.add_child(_words(way.why, 17, UI.MUTED))
+
+
 func _far(s: Variant) -> float:
 	var p := game.player.global_position
 	return Vector2(s.at.x - p.x, s.at.z - p.z).length()
@@ -869,7 +882,7 @@ func _result(r: Dictionary) -> void:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
 	if SignalGear.tell(r.kind, r.site) != "":
 		v.add_child(_words("What gave it away: " + SignalGear.tell(r.kind, r.site), 17))
-	v.add_child(UI.label("Invoice $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
+	v.add_child(UI.label("Invoice $%s    Parts $%s%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), Skips.on_report(r), int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % Jobs.LEVELS[r.level], 19, UI.GREEN))
 	if r.lesson != "":
@@ -931,17 +944,24 @@ func _map_page(v: VBoxContainer) -> void:
 	v.add_child(row)
 	var what := _words("You're the round marker, the truck is the square one. Drag to move, scroll to zoom, click a signal.", 17, UI.MUTED)
 	row.add_child(what)
-	var go := _button("Drive there now", func() -> void:
-		var to: Variant = _map.chosen
-		close()
-		game.arrive(to, true))
-	go.visible = s != null
+	var way := {}
+	var go := _button("Drive there now", func() -> void: way.act.call())
+	# What it costs goes by what is chosen.
+	var aim := func(to: Variant) -> void:
+		way.merge(game.skips.way("Drive there now", to.at, func() -> void:
+			close()
+			game.arrive(to, true)), true)
+		go.text = way.text
+		go.visible = true
+	go.visible = false
+	if s:
+		aim.call(s)
 	row.add_child(go)
 	row.add_child(_button(game.rescue.title(), func() -> void:
 		close()
 		game.rescue.go()))
 	_map.picked.connect(func(q: Variant) -> void:
-		go.visible = true
+		aim.call(q)
 		if not q is SignalSite:
 			what.text = "%s, %s away. %s" % [q.d.name, Hud.distance(_far(q)), Roadside.of(q).about(q)]
 			return

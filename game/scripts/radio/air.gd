@@ -4,8 +4,11 @@ extends Node
 ## hear it on the radio they carry, with the words written out.
 
 const CHANNELS := ["Police", "Fire", "City works"]
-const COLOURS := {"Police": Color(0.45, 0.70, 1.0), "Fire": Color(1.0, 0.47, 0.40), "City works": Color(1.0, 0.78, 0.30)}
+const COLOURS := {"Police": Color(0.45, 0.70, 1.0), "Fire": Color(1.0, 0.47, 0.40), "City works": Color(1.0, 0.78, 0.30), "Metro control": Color(0.45, 0.88, 0.70)}
+## The trades whose finished work is told on the air.
+const TRADES := ["signal", "storm", "power", "water", "road", "paving", "sanitation", "sweep", "snow", "parking", "tow", "radio", "cell", "zone", "bus", "metro", "engine", "medic", "fire", "police"]
 const NOTICED := [7.0, 16.0]        # seconds until somebody has telephoned about a crash
+const THERE := [50.0, 130.0]        # seconds an engine that only came past is still on its call
 
 var game: Game
 var desk := Dispatcher.new()
@@ -20,6 +23,8 @@ var _areas := []                    # [feeder, number]
 var _storm := false
 var _calls := {}                    # the works calls that have been read out
 var _run := 0
+var _later := []                    # [the call of an engine that has gone by, seconds until it is done there]
+var _hauled := {}                   # the crashes whose last car is on a tow truck, and said to be
 var _numbers := {}                  # number of a call, the same for everybody -> its number on this desk
 var _made := Dice.city.randi() % 1000000 * 1000
 var _passed := 0
@@ -37,6 +42,7 @@ func _ready() -> void:
 	add_child(desk)
 	add_child(radio)
 	desk.setup(str(Maps.here().get("voice", GameState.map_id)), facts)
+	desk.runs = func(place: String) -> bool: return game.signals.sites.any(func(s: SignalSite) -> bool: return s.d.name == place and s.cab.mode == Cabinet.NORMAL)
 	radio.listen(desk)
 	radio.heard.connect(_caption)
 	radio.finished.connect(_fade)
@@ -60,8 +66,18 @@ func _ready() -> void:
 		if w.has_signal("changed"):
 			w.connect("changed", _new_calls)
 	game.jobs.finished.connect(func(r: Dictionary) -> void:
-		if r.get("fixed", true) and not game.jobs.practice:
-			desk.signal_done(r.site.d.name))
+		if not game.jobs.practice:
+			_job_done("signal", r.kind, r.site.d.name, r))
+	game.storms.finished.connect(func(r: Dictionary) -> void:
+		if not game.jobs.practice:
+			_job_done("storm", "*", "", r))
+	for c: Crew in game.crews.values():
+		if c.id == "dispatch":
+			continue                 # who sits at the desk hears of it from the crews
+		c.finished.connect(func(r: Dictionary) -> void:
+			if r.has("kind") and not c.practice:
+				_job_done(c.id, r.kind, r.place.d.name if r.has("place") else str(r.get("spot", "")), r))
+		c.changed.connect(_crew_calls.bind(c))
 	var layer := CanvasLayer.new()
 	layer.layer = 18
 	add_child(layer)
@@ -90,7 +106,11 @@ func facts() -> Dictionary:
 	var f := {"hour": game.signals.clock / 3600.0, "raining": game.main.sky.weather in [SkyDome.RAIN, SkyDome.STORM], "dark": [], "flash": [], "train": "", "waiting": game.jobs.open.size() if game.crew == null else 0}
 	if game.jobs.practice:
 		f.erase("waiting")
+	if game.crew and not game.crew.practice:
+		f.open = {game.crew.channel: game.crew.open.size() + int(not game.crew.active.is_empty())}
 	for s: SignalSite in game.signals.sites:
+		if game.seen and game.seen.posts.has(s.id):
+			continue                     # an officer has been sent, so nobody else is asked to go
 		if s.cab.mode == Cabinet.DARK:
 			f.dark.append(s.d.name)
 		elif s.awake and s.cab.mode == Cabinet.FLASH:
@@ -172,7 +192,58 @@ func tell(what: String, args := [], nr := 0) -> int:
 	if Party.on and Party.led == 0:
 		for id: int in Party.followers:
 			Party._tell(id, "air", [what, nr, args])
+	elif Party.on and what == "done":
+		Party._tell(Party.led, "air", [what, nr, args])     # who runs the streets tells it to the others
 	return nr
+
+
+## One who follows has finished a job. Nothing else of theirs is taken.
+func told_by(from: int, d: Array) -> void:
+	if d[0] != "done":
+		return
+	heard(d)
+	for id: int in Party.followers:
+		if id != from:
+			Party._tell(id, "air", d)
+
+
+# ---------------------------------------------------------------- the work of players
+
+## The unit a player of a trade goes out as, or "" when it is not on the radio here.
+func unit_of(trade: String) -> String:
+	if desk.talk.firsts.has(trade):
+		return desk.talk.firsts[trade]
+	var kind: String = {"police": "Unit", "storm": "Signal"}.get(trade, Incidents.unit_of(trade))
+	if Maps.YOURS.has(kind):
+		return Maps.yours(kind)
+	for u: String in Maps.units():
+		if u.get_slice(" ", 0) == kind:
+			return u
+	return ""
+
+
+## A player has closed a job: the desk says so, here and to the others in the company.
+func _job_done(trade: String, kind: String, card: String, r: Dictionary) -> void:
+	var unit := unit_of(trade)
+	if unit != "" and not manned and game.started:
+		tell("done", [trade, kind, RadioTalk.spot(trade, kind, card).left(110), unit, clampi(int(r.get("stars", 3)), 1, 5), bool(r.get("fixed", true))])
+
+
+## The call that has come in for the player's crew is read out. An engine company is sent by the desk when it takes one.
+func _crew_calls(c: Crew) -> void:
+	if not c.mine() or not c.on() or c.channel != "City works" or manned:
+		return
+	var now := {c.id: true}
+	for j: Dictionary in c.open + ([c.active] if not c.active.is_empty() else []):
+		var card: String = c.spot(j).name
+		var key := "%s %s" % [j.kind, card]
+		now[key] = true
+		# What was there when the day began is on the tablet.
+		if _calls.has(c.id) and not _calls.has(key) and not is_same(j, c.active):
+			var where := RadioTalk.spot(c.id, j.kind, card)
+			if where != "":
+				desk.work_call(unit_of(c.id), str(j.title), where)
+	_calls = now
 
 
 func _say(what: String, nr: int, args: Array) -> void:
@@ -180,7 +251,9 @@ func _say(what: String, nr: int, args: Array) -> void:
 		"crash": _numbers[nr] = desk.crash(args[0], args[1], {"cars": args[2], "middle": args[3], "wires": args[4], "unit": args[5]})
 		"run": _numbers[nr] = desk.engine_run(args[0], args[1], args[2])
 		"signal": _numbers[nr] = desk.signal_watch(args[0], args[1], args[2], args[3])
-		"medic": desk.medic(args[0])
+		"medic": _numbers[nr] = desk.medic(args[0], args[1] if args.size() > 1 else "")
+		"done": desk.job_done(args[0], args[1], args[2], args[3], args[4], args[5])
+		"hauled": desk.hauled(args[0], args[1])
 		"scene": desk.on_scene(_numbers.get(nr, 0), args[0])
 		"news": desk.update(_numbers.get(nr, 0), args[0])
 		"clear":
@@ -204,9 +277,11 @@ static func sane(d: Variant) -> bool:
 		"crash": return like.call([TYPE_STRING, TYPE_STRING, TYPE_INT, TYPE_BOOL, TYPE_BOOL, TYPE_STRING]) and a[1] in ["one", "angle", "rear", "pole", "train"]
 		"run": return like.call([TYPE_STRING, TYPE_STRING, TYPE_STRING]) and a[1] in ["run", "assist", "wires", "train"]
 		"signal": return like.call([TYPE_STRING, TYPE_STRING, TYPE_STRING, TYPE_BOOL]) and a[1] in ["dark", "flash"]
-		"medic": return like.call([TYPE_STRING])
-		"scene": return like.call([TYPE_STRING]) and a[0] in ["", "one", "two", "many", "pole", "train"]
-		"news": return like.call([TYPE_STRING]) and a[0] in ["put_flash", "lane"]
+		"medic": return like.call([TYPE_STRING]) or like.call([TYPE_STRING, TYPE_STRING])
+		"done": return like.call([TYPE_STRING, TYPE_STRING, TYPE_STRING, TYPE_STRING, TYPE_INT, TYPE_BOOL]) and a[0] in TRADES and a[4] >= 1 and a[4] <= 5
+		"hauled": return like.call([TYPE_STRING, TYPE_STRING])
+		"scene": return like.call([TYPE_STRING]) and a[0] in ["", "one", "two", "many", "pole", "train", "hurt"]
+		"news": return like.call([TYPE_STRING]) and a[0] in ["put_flash", "lane", "crew"]
 		"clear": return like.call([TYPE_BOOL])
 	return false
 
@@ -247,7 +322,8 @@ func _new_calls() -> void:
 func _process(delta: float) -> void:
 	radio.on = GameState.radio > 0 and game.started and game.ready_ and not GameState.automated
 	radio.volume_db = GameState.radio_db
-	radio.talkgroups = CHANNELS if GameState.radio == 2 else [own()]
+	radio.talkgroups = desk.channels if GameState.radio == 2 else [own()]
+	desk.ears = radio.talkgroups if radio.on else []
 	desk.chatter = game.started and not manned
 	_box.visible = not game.windows.over_all() and not get_tree().paused
 	_t -= delta
@@ -256,8 +332,14 @@ func _process(delta: float) -> void:
 	_t = 0.25
 	radio.quality = clampf(reach.call(game.player.global_position, own()), 0.0, 1.0) if reach.is_valid() else 1.0
 	_crashes(0.25)
+	desk.mine = [unit_of(game.trade)]
 	_storms()
 	_engine()
+	for q: Array in _later.duplicate():
+		q[1] -= 0.25
+		if q[1] <= 0.0:
+			_later.erase(q)
+			tell("clear", [false], q[0])
 	for id: String in _alarm.keys():
 		if game.watch.state(id) in ["known", ""]:
 			desk.clear(_alarm[id])
@@ -271,7 +353,7 @@ func _crashes(dt: float) -> void:
 			continue
 		var key: int = e.nr
 		if not _crash.has(key):
-			_crash[key] = {"id": 0, "wait": 0.1 if e.has("now") else _rng.randf_range(NOTICED[0], NOTICED[1]), "e": e, "came": false, "medic": false, "fire": 0}
+			_crash[key] = {"id": 0, "wait": 0.1 if e.has("now") else _rng.randf_range(NOTICED[0], NOTICED[1]), "e": e, "came": false, "medic": false, "ems": 0, "helped": false, "fire": 0}
 		var c: Dictionary = _crash[key]
 		if c.wait > 0.0:
 			c.wait -= dt
@@ -298,15 +380,38 @@ func _crashes(dt: float) -> void:
 		var ems: EmsRuns = game.medic.ems
 		if not c.medic and ems.engine != null and ems._called.distance_to(game.crashes.middle(e)) < 60.0:
 			c.medic = true
-			tell("medic", [e.site.d.name])
+			c.ems = tell("medic", [e.site.d.name, desk._free("Fire", "Medic")])
+		if c.ems != 0:
+			var here: bool = ems.engine != null and ems._called.distance_to(game.crashes.middle(e)) < 60.0 and ems.at_door()
+			if here and not c.helped:
+				c.helped = true
+				tell("scene", ["hurt"], c.ems)
+			elif c.helped and not here:
+				tell("clear", [false], c.ems)
+				c.ems = 0
+		_haul(e)
 	for key: int in _crash.keys():
 		if _crash[key].e not in now:
 			var was: Dictionary = _crash[key]
 			if was.id != 0:
 				tell("clear", [not was.came], was.id)
+			_haul(was.e)
+			_hauled.erase(key)
+			if was.ems != 0:
+				tell("clear", [not was.helped], was.ems)
 			if was.fire != 0 and was.e.has("now"):
 				tell("clear", [not was.came], was.fire)
 			_crash.erase(key)
+
+
+## The tow truck that came by itself has the last car of a crash.
+func _haul(e: Dictionary) -> void:
+	var run: Dictionary = game.tow_service._runs.get(e.nr, {})
+	if not _hauled.has(e.nr) and e.wrecks.is_empty() and run.get("done", false) and not run.cargo.is_empty():
+		_hauled[e.nr] = true
+		var unit := desk._free("City works", "Tow")
+		if unit != "":
+			tell("hauled", [e.site.d.name, unit])
 
 
 ## A player has crashed, and three units go at once.
@@ -317,7 +422,7 @@ func _player_crash(c: Dictionary, middle: bool) -> void:
 	c.id = tell("crash", [where, e.how, e.wrecks.size() + 1, middle and e.how != "one", false, desk._free("Police")])
 	if e.units > 1:
 		c.fire = tell("run", [where, "assist", desk._free("Fire", "Engine")])
-		tell("medic", [where])
+		c.ems = tell("medic", [where, desk._free("Fire", "Medic")])
 
 
 func _storms() -> void:
@@ -352,7 +457,7 @@ func _engine() -> void:
 	var f := game.fire
 	if f.engine == null or f._door != Vector3.INF:
 		if _run > 0:
-			tell("clear", [true], _run)
+			_later.append([_run, _rng.randf_range(THERE[0], THERE[1])])
 			_run = 0
 		return
 	if _run == 0 and f.goal != null:

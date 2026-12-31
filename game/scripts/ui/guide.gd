@@ -8,6 +8,7 @@ const CREDITS := [
 	["The city", "{city} isn't a real place. Its streets, buildings, plates and brands are made up, and any likeness to a real company or product is chance."],
 	["Engine", "Godot Engine, by Juan Linietsky, Ariel Manzur and the Godot contributors. MIT license. Physics by Jolt, by Jorrit Rouwe. MIT license. FSR by Advanced Micro Devices. MIT license."],
 	["Lettering", "Barlow Semi Condensed by Jeremy Tribby. Atkinson Hyperlegible Next by the Braille Institute. B612 Mono by the B612 project, for Airbus. MicaOpenHighway by Mica Technologies, on the road signs. All four under the SIL Open Font License 1.1; the licenses are in the fonts folder of the source."],
+	["Radio voices", "Made by the game while you listen, with Kitten TTS 2 Nano by KittenML and the dictionary of misaki by the hexgrad project, both under the Apache License 2.0, the CMU Pronouncing Dictionary by Carnegie Mellon University, and ONNX Runtime by Microsoft, MIT license."],
 	["Road signs", "Made from the drawings in Standard Highway Signs, 2024, by the Federal Highway Administration. Public domain. The agency has no part in this game."],
 	["License", "Free software under the GNU General Public License, version 3. You may use it, study it, share it and change it. It comes without any warranty."],
 	["Not for real work", "This game shows how these trades think, not how to do the real thing. Real cabinets, lines and panels can kill, and people's lives depend on them. Leave them to people who are trained and authorized. The paramedic's treatments are simplified for play and aren't medical training: in a real emergency, call for help."],
@@ -132,12 +133,15 @@ All flash isn't one single fault. It's what every serious fault looks like from 
 - Monitor says CVM: the controller is dead, off or not ready. Check its switch, its breaker, its screen. The meter on the line at the foot of the monitor reads near 0 volts while the controller is healthy.
 - Monitor says 24V: the cabinet supply has failed. Meter its terminals.
 - It goes in and out of flash by itself: press HELP on the monitor for the last faults. A supply that sags when it's warm reads fine at first, so keep the meter on it for a minute.
-- Monitor says PROGRAM CARD: the card is missing or loose.
+- Monitor says PROGRAM CARD: it can't read the card. That can be a loose card or dirty contacts.
+- CONFLICT on two greens that belong together, such as 2 and 6: look at the number on the program card. It may be another signal's.
+- It flashed and runs again: HELP on the monitor and the controller's event log say what happened. LOW LINE and POWER UP at the same time is only a power dip.
 - Monitor screen blank: it has no power, or it's dead."""],
 	["Dark", """- Is anything else on the street dark? If not, the problem is yours.
 - Meter MAIN, then each breaker. AC in and nothing out means it's open.
 - Police panel SIGNALS switch on OFF makes the heads dark with the controller running.
 - A breaker that trips again is feeding a short. Lift the field wires channel by channel until it holds. The last one you lifted is the bad one. Then open the handholes on that circuit.
+- Nothing on the incoming line, but the UTILITY lamp on the generator box is lit: the transfer switch was left on GEN.
 - Quicker: with the breaker open, the meter on a field terminal reads ohms to ground. OL is good. Near 0 is the bad wire."""],
 	["Timing a street", """A driver who leaves on one green should hit the next one green. Three numbers in every signal's plan make that happen.
 - Cycle: how long until everyone has had a turn. All signals on the street need the same one, or they drift apart.
@@ -220,7 +224,7 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 - Two circuits rubbed together in a wet handhole look just like a bad load switch from the monitor."""],
 	["Changing timing", """On the shelf controller (blue panel): MAIN, 2 for timing, then a page. Move with the arrows, type digits, ENTER saves the value.
 - 2-1 phase times: MIN GRN, PASSAGE, MAX, YELLOW, RED CLR.
-- 2-2 pedestrian times: WALK, PED CLR. 2-3 recalls and options.
+- 2-2 pedestrian times: WALK, PED CLR. 2-3 recalls and options. 3-1 MODE, which belongs on TOD. 8-1 the event log.
 - 3 coordination. 5 the clock and day plan. 6 detectors. 9-3 loads the program from the data key.
 - YES and NO change with any digit key.
 - Times are typed in tenths where the page shows a decimal: for 4.1, type 41.
@@ -231,7 +235,7 @@ The timing sheet in the door pouch has the approved values."""],
 	["The rack controller", """Rack cabinets, and some converted shelf cabinets, hold a 2070: eight lines of text and two keypads.
 - MENU goes to the main menu. ESC clears what you've typed, then goes back a level.
 - Pages are longer than the screen. An arrow in the right-hand column means there's more: keep moving down, or press NEXT.
-- MENU 1-1 phase times, 1-3 pedestrian times, 1-2 recalls and options. 4-1 the clock. 5-1 detectors. 8-3 loads the program from the data key.
+- MENU 1-1 phase times, 1-3 pedestrian times, 1-2 recalls and options. 2-1 MODE, which belongs on TOD. 7-3 the event log. 4-1 the clock. 5-1 detectors. 8-3 loads the program from the data key.
 - YES and NO set a mark. Digits and ENT enter a number, in tenths where the page shows a decimal.
 - A is live status, B phase times, C coordination, D detectors, E the monitor, F the alarms.
 - It can't replace a shelf controller, or the other way around. Take the right one from the truck."""],

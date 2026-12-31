@@ -12,7 +12,7 @@ extends Node
 ## The trades that are gone through, and what of each when nothing more is asked for. A new trade belongs in here: see
 ## "Adding a trade" in docs/testing.md. Those with a truck of their own come last: nobody goes back to
 ## the van from one, and the ambulance is made of it.
-const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "sweep": ["route", "flood"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "parking": ["meters", "hydrant"], "police": ["dark", "disabled"], "tow": ["rollover", "crash"], "bus": ["short", "detour"]}
+const TRADES := {"radio": [], "cell": [], "paving": ["pothole", "crack", "pothole:leak", "crack:wide"], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority", "priority:cold", "hydrant:lost", "drain"], "sweep": ["route", "flood"], "engine": ["car_fire", "wires"], "sanitation": ["trash", "trash:moveout"], "road": ["pothole", "crosswalk", "pothole:old", "signdown:tagged", "debris"], "zone": ["inspect", "flag", "inspect:hit"], "parking": ["meters", "hydrant", "bus:van"], "police": ["dark", "disabled", "disabled:flat", "disabled:empty"], "tow": ["rollover", "crash"], "bus": ["short", "detour", "inspect:clean"]}
 ## Those that put nothing in the street and have no tables, and those that are still to come.
 const WITHOUT := ["fire", "dispatch"]
 const TO_COME := []
@@ -511,7 +511,8 @@ func _trade(trade: String, which: Array) -> void:
 	elif which.is_empty():
 		which = c.kinds().keys().filter(func(k: String) -> bool: return k not in c.planned()).slice(0, 2)
 	for kind: String in which:
-		var j := c.make(kind)
+		var j := c.make(Forms.ask(kind))
+		Forms.only = "*"
 		if not j.has("spot"):
 			ok(false, "%s: %s has a place" % [trade, kind])
 			continue
@@ -1122,6 +1123,23 @@ func _seen() -> void:
 	ok(_refused().is_empty(), "their game takes all of it: %s" % [_refused()])
 	ok(await until(func() -> bool: return w.scenes.is_empty(), 200.0), "and it leaves")
 	ok(await until(func() -> bool: return guest.got.get("air", [""])[0] == "clear"), "which they hear as well")
+	# The other has a job at a dark signal, and the host's city sends the officer.
+	var theirs: SignalSite = near[0]
+	was = PoliceTrade.darken(theirs)
+	await get_tree().create_timer(1.0).timeout
+	guest.got.erase("air")
+	guest.say("trade", "signal")
+	guest.say("doing", [Jobs.kinds().surge[0], theirs.d.name])
+	w.by_chance = true
+	ok(await until(func() -> bool: return w.posts.has(theirs.id), 10.0) and w._ours.get(theirs.id, "") == "dark", "an officer goes to the signal that the other has a job at")
+	ok(await until(func() -> bool: return guest.got.get("air", [""])[0] == "signal" and guest.got.air[2][0] == theirs.d.name, 10.0), "and they hear it")
+	ok(await until(func() -> bool: return guest.facts.get("police.details", {}).has(theirs.id), 150.0), "and see who directs traffic")
+	guest.say("trade", "police")
+	ok(await until(func() -> bool: return Party.who[id].trade == "police" and w._barred(theirs), 10.0), "for a police officer it is their own")
+	ok(await until(func() -> bool: return w.posts.is_empty() and w.scenes.is_empty(), 90.0), "and whoever was there leaves it to them")
+	w.by_chance = false
+	PoliceTrade.lighten(theirs, was)
+	guest.say("doing", ["", ""])
 	# In the streets that somebody else runs, nobody is sent from here.
 	Party.led = 1
 	ok(not w.run() and not w.officer_to(s), "whoever runs the streets sends them, and nobody else")
@@ -1308,6 +1326,13 @@ func _books() -> void:
 	var who_ := Party.who
 	var practice: bool = g.work.practice
 	var open: Array = g.work.open.duplicate()
+	g.work.practice = false
+	for id: int in Party.mates:
+		g.player.global_position = Party.mates[id].place() + Vector3(900, 0, 0)
+		g.windows.show_("together")
+		var way := g.skips.way("Go there", Party.mates[id].place(), func() -> void: pass)
+		ok(way.cost > 0.0 and g.windows._root.find_children("*", "Button", true, false).any(func(q: Button) -> bool: return not q.is_queued_for_deletion() and q.text == way.text), "going to another player says what it costs: %s" % way.text)
+	g.windows.close()
 	Party.host = false
 	Party.who = {1: {"name": "Host", "trade": g.trade, "since": 5}, 999: {"name": "Alma", "trade": g.trade, "since": 1}, 998: {"name": "Bo", "trade": g.trade, "since": 3}}
 	g.work.practice = false
@@ -1333,6 +1358,16 @@ func _books() -> void:
 	Party.who.erase(998)
 	Party._say_books()
 	ok(g.work.money == 155.0 and Party._books.is_empty() and Party.earned.mark != mark and Party.earned.taken[mark] == {"money": 45.0}, "when it is me who keeps them, all of it is in what I have")
+	# A drive that a helper skips is paid by the company: it goes into the books as pay does.
+	Party.who[997] = {"name": "Cleo", "trade": g.trade, "since": 1}
+	Party._see_books(997, b.merged({"money": 500.0}, true))
+	var skip := g.skips.way("Go", g.player.global_position + Vector3(1200, 0, 0), func() -> void: pass)
+	skip.act.call()
+	Party._say_books()
+	ok(skip.cost > 0.0 and Party.earned.owed() == {"money": -skip.cost} and is_equal_approx(g.work.money, 500.0 - skip.cost), "a drive that a helper skips is told to whoever keeps the books: %s" % [Party.earned.owed()])
+	Party._see_books(997, b.merged({"money": 480.0}, true))
+	ok(is_equal_approx(g.work.money, 480.0 - skip.cost), "and new books do not give it back")
+	g.skips.today().merge({"n": 0, "cost": 0.0}, true)
 	g.work.open.assign(open)
 	g.work.practice = practice
 	Party.who = who_

@@ -136,6 +136,9 @@ static func turn(d: Dictionary, id: String) -> Dictionary:
 	for k: String in HERE:
 		if back.has(k):
 			d[k] = back[k]
+	# Which kinds of call came lately goes along. The places were in the other city, and their numbers mean others here.
+	if d.get("lately") is Dictionary:
+		d.lately.erase("been")
 	# Parts were used or bought in the meantime. The job that was left half done has to know.
 	var half_: Variant = back.get("half")
 	if half_ is Dictionary and half_.get("stock") is Dictionary:
@@ -148,7 +151,7 @@ static func turn(d: Dictionary, id: String) -> Dictionary:
 func common(work: Node) -> Dictionary:
 	var busy: bool = not work.active.is_empty()
 	var out := {"stock": _without_order(work, BikeBag.kept(busy)), "bag": _things(BikeBag.items, busy), "hands": _things(Kit.carried, busy), "map": GameState.map_id, "city": city(),
-		"calls": work.open.map(pack_job.bind(work is Jobs)).filter(func(j: Dictionary) -> bool: return not j.is_empty()), "where": where()}
+		"calls": work.open.map(pack_job.bind(work is Jobs)).filter(func(j: Dictionary) -> bool: return not j.is_empty()), "where": where(), "lately": work.mix.pack()}
 	if not elsewhere.is_empty():
 		out.maps = elsewhere
 	if work is Jobs:
@@ -205,6 +208,7 @@ static func _done(work: Node) -> Array:
 
 ## Puts it back. An older save has no list of calls: then there are new ones, as there always were.
 func bring_back(work: Node, d: Dictionary) -> void:
+	work.mix.bring_back(d.get("lately"))
 	for k: String in d.get("stock", {}):
 		if Kit.stock.has(k):
 			Kit.stock[k] = int(d.stock[k])
@@ -319,6 +323,8 @@ func take_over() -> void:
 	var work: Node = game.work
 	var file_ := file_of(game.crew)
 	var d := turn(Party.kept_open(file_) if Party.host else Saves.open(file_), GameState.map_id)
+	if d.get("lately") is Dictionary:
+		work.mix.bring_back(d.lately)
 	if d.get("city", "") == city():
 		back_on_list(unpack_job(work, d.get("held", {}), true))
 

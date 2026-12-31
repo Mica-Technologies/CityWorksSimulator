@@ -160,5 +160,5 @@ export default {
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
 	agency: { state: 'State Highway Department', city: 'City of Mesa Quieta', power: 'Lariat Power' },
 	city: 'Mesa Quieta', trades: ['signal', 'power', 'water', 'road', 'zone', 'police'],
-	voice: '', climate: { low: 66, high: 101 },
+	climate: { low: 66, high: 101 },
 };

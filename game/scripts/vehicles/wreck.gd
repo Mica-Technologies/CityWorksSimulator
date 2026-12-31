@@ -56,7 +56,8 @@ func _init() -> void:
 	collision_mask = 3
 	continuous_cd = true
 	contact_monitor = true
-	max_contacts_reported = 8
+	# Room for all there can be: with less, those are told of that a thread found first, which is never the same twice.
+	max_contacts_reported = 32
 	angular_damp = 0.6
 	_slick.friction = 0.05
 	_slick.bounce = 0.08
@@ -104,7 +105,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		for i in state.get_contact_count():
 			if absf(state.get_contact_local_normal(i).y) < 0.7:
 				var p := state.get_contact_impulse(i).length() + 0.01
-				if p > most:
+				# Of two that are as hard, the same one each time, in whatever order they come.
+				if p > most or p == most and best >= 0 and state.get_contact_local_position(i) < state.get_contact_local_position(best):
 					most = p
 					best = i
 		if best >= 0:

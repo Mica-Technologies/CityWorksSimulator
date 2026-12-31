@@ -56,7 +56,7 @@ func until(yes: Callable, seconds := 20.0) -> bool:
 func start(kind: String) -> void:
 	await game.visit(c.base(), true)
 	c.open.clear()
-	c.take(c.make(kind))
+	c.take(Forms.plain(c, kind))
 	c.active.info.erase("breaks")
 	c.active.info.erase("hot")
 

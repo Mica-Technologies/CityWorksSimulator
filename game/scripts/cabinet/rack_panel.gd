@@ -34,7 +34,7 @@ func menus() -> Dictionary:
 
 
 func places() -> Dictionary:
-	return {"timing": "11", "peds": "13", "options": "12", "clock": "41", "load": "83", "status": "71", "detectors": "51", "monitor": "61", "check": "82", "preempt": "31", "coord": "21"}
+	return {"timing": "11", "peds": "13", "options": "12", "clock": "41", "load": "83", "status": "71", "detectors": "51", "monitor": "61", "check": "82", "preempt": "31", "coord": "21", "log": "73"}
 
 
 func takes(k: String) -> bool:

@@ -16,8 +16,10 @@ const FULL := {"cone": 6, "ahead": 2, "right": 1, "drum": 3, "walk": 1, "shoulde
 const LONG := {"shovel": [-0.52, 0.92], "blower": [-0.40, 0.18], "tack": [-0.48, 0.26], "sealer": [-0.52, 0.34], "gun": [-0.36, 0.30], "wire": [-0.62, 0.50], "driver": [-0.30, 0.60], "template": [-0.60, 0.55], "post": [-0.35, 0.45], "face": [-0.50, 0.55], "scrap": [-0.60, 0.60], "cone": [-0.78, 0.55], "ahead": [-0.50, 0.50], "right": [-0.50, 0.50]}
 ## Big things are carried low at the right side, the long way along, as [turned by, place]: right, down from the eye and
 ## ahead. The middle of the view stays free for the place they go to.
-const LOW := {"cone": [0.0, Vector3(0.56, -1.20, 0.42)], "walk": [1.42, Vector3(0.62, -1.38, 0.30)], "drum": [0.0, Vector3(0.66, -1.50, 0.42)], "face": [1.1, Vector3(0.52, -0.95, 0.45)], "scrap": [0.5, Vector3(0.60, -1.0, 0.45)], "template": [0.0, Vector3(0.62, -0.98, 0.45)]}
+const LOW := {"cone": [0.0, Vector3(0.56, -1.20, 0.42)], "walk": [1.42, Vector3(0.62, -1.38, 0.30)], "drum": [0.0, Vector3(0.66, -1.50, 0.42)], "face": [1.1, Vector3(0.52, -0.95, 0.45)], "scrap": [0.5, Vector3(0.60, -1.0, 0.45)], "scrap_face": [1.1, Vector3(0.52, -0.95, 0.45)], "scrap_tire": [0.3, Vector3(0.52, -0.95, 0.45)], "scrap_ladder": [0.12, Vector3(0.62, -0.85, 0.35)], "scrap_board": [0.12, Vector3(0.58, -0.85, 0.35)], "template": [0.0, Vector3(0.62, -0.98, 0.45)]}
 const SHARE := {"striper": [0.62, 0.46], "saw": [0.55, 0.175], "plate": [0.50, 0.22]}
+## What goes to the scrap rack and never comes back: {what is held: its name}.
+const SCRAP := {"scrap": "Broken sign", "scrap_face": "Old sign", "scrap_tire": "Piece of a truck tire", "scrap_ladder": "Ladder", "scrap_board": "Board with nails"}
 const NOISE := {"striper": "spray", "saw": "saw", "plate": "plate", "blower": "blower", "tack": "spray", "gun": "spray", "sealer": "pour"}
 
 var player: Player
@@ -131,8 +133,8 @@ static func thing(parent: Node3D, k: String, n := 1, full := false) -> void:
 				s.tube([Vector3(0.12 * i, 0, 0.5), Vector3(0.12 * i, 0, -0.5)], 0.055, "#ef6a0c:0.5", 12)
 				s.rod(Vector3(0.12 * i, 0.04, 0.55), Vector3(0.12 * i, 0.04, -0.55), 0.012, "steel", 6)
 				s.node(parent, 0.3)
-		"face":
-			var f := RoadSign.face()
+		"face", "scrap_face":
+			var f := RoadSign.face(0.03 if k == "face" else 0.5)
 			f.set_meta("thing", true)
 			f.rotation.x = -0.7
 			parent.add_child(f)
@@ -146,6 +148,13 @@ static func thing(parent: Node3D, k: String, n := 1, full := false) -> void:
 			mi.mesh = RoadModels.tool("post")
 			mi.rotation.x = PI / 2.0 - 0.12
 			parent.add_child(mi)
+		"scrap_board":
+			for i in n:
+				var mi := MeshInstance3D.new()
+				mi.mesh = RoadModels.tool(k)
+				mi.position = Vector3(0.10 * (i % 2), 0.045 * (i / 2), 0.03 * i)
+				mi.set_instance_shader_parameter("dirt", 0.35)
+				parent.add_child(mi)
 		"":
 			pass
 		_:
@@ -196,13 +205,14 @@ func lay_down() -> void:
 	var n := Node3D.new()
 	home.add_child(n)
 	n.global_transform = Transform3D(Basis(Vector3.UP, player.global_rotation.y), at + Vector3(0, 0.0 if PUSHED.has(held) else 0.06, 0))
-	thing(n, held)
+	thing(n, held, count)
 	n.set_meta("what", held)
 	var k := held
-	var name_: String = RoadTruck.RACK[k][3] if RoadTruck.RACK.has(k) else "Broken sign"
+	var many := count
+	var name_: String = RoadTruck.RACK[k][3] if RoadTruck.RACK.has(k) else SCRAP.get(k, "Broken sign")
 	Usable.make(n, Vector3(0, 0.35 if PUSHED.has(k) else 0.08, 0.2), Vector3(0.7, 0.9 if PUSHED.has(k) else 0.35, 1.3), "%s, on the ground" % name_, func() -> void:
 		if held == "":
-			take(k)
+			take(k, many)
 			lying.erase(n)
 			n.queue_free()
 		else:

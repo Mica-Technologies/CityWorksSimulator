@@ -30,7 +30,10 @@ func call_() -> void:
 		var lost := []
 		for lesson: String in l:
 			c._rng.seed = 7
-			var j := c.make(l[lesson][2])
+			# As the game does it. What a lesson says is about the plain form.
+			var forms := range(6).map(func(_i: int) -> String: return Forms.plain(c, l[lesson][2]).get("form", ""))
+			t.ok(forms.all(func(f: String) -> bool: return f == ""), "%s: always the plain form" % lesson)
+			var j := Forms.plain(c, l[lesson][2])
 			# A dispatcher sits at a desk.
 			if c.spot(j).name == "" and id != "dispatch":
 				lost.append(lesson)

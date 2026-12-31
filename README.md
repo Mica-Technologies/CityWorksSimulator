@@ -287,6 +287,10 @@ Semi Condensed, Atkinson Hyperlegible Next, B612 Mono and, on the road signs, Mi
 Open Font License: the texts are in `game/fonts`. The road signs are made from the drawings in Standard Highway Signs,
 2024, by the Federal Highway Administration, which are in the public domain.
 
+The voices on the radio are made by [Kitten TTS 2 Nano](https://github.com/KittenML/KittenTTS) with the dictionaries of
+[misaki](https://github.com/hexgrad/misaki) (both Apache License 2.0) and the CMU Pronouncing Dictionary, on
+[ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT): the texts are in `game/speech/licenses`.
+
 Some sounds are recordings in the public domain (CC0). [game/data/recordings.json](game/data/recordings.json) and the
 Credits page in the game name everybody who made them.
 

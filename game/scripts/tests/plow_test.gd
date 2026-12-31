@@ -286,6 +286,12 @@ func _tables() -> void:
 		var q: Array = SnowCrew.KINDS[k]
 		check(q.size() == 6 and q[1].size() >= 2 and q[2] > 5 and q[3] > 100 and q[4] < c.levels.size(), "%s is described" % k)
 		check(SnowCrew.WINTERS.has(k), "%s has its weather" % k)
+		for f: String in SnowCrew.FORMS.get(k, {}):
+			var v: Array = SnowCrew.FORMS[k][f]
+			var j := {"kind": k, "form": f}
+			check(v.size() == 4 and v[1].size() >= 2, "%s, %s is described" % [k, f])
+			check(c.which(SnowCrew.WINTERS, j) != k or c.which(SnowCrew.DIGS, j) != k, "%s, %s is another job, and not only other words" % [k, f])
+	check(SnowCrew.DIGS.keys() == SnowCoach.PILES.keys(), "every place to dig is walked through")
 	for l: String in SnowCoach.LESSONS:
 		check(SnowCrew.KINDS.has(SnowCoach.LESSONS[l][2]), "lesson %s is a job there is" % l)
 	var used := {}

@@ -2,7 +2,7 @@ class_name TrashPlay
 extends RefCounted
 ## The sanitation trade, played through in the city by its own walk-through: `trash` is a round with a rear loader and
 ## the station, `trash_arm` one with the side loader, `trash_front` the dumpsters, `trash_bulky` the sofas,
-## `trash_fire` hot ashes, `trash_fix` every repair, and `trash_day` the yard, the trucks, saving, the working day and
+## `trash_fire` hot ashes, `trash_forms` the other forms of the first calls, `trash_fix` every repair, and `trash_day` the yard, the trucks, saving, the working day and
 ## the pages. `trash_places` is a look at the stops of any map. `trash_crush` packs a household load and big furniture at the yard, for the pictures. Only what the walk-through says is done. --steps prints every step.
 
 const SPEED := 8.0
@@ -38,6 +38,14 @@ func trash() -> void:
 	await wait(1.0)
 	await view("sa_yard", c.base().at(50.5, 5.0, 25.0), c.base().at(35.0, 1.2, 9.0), 62.0)
 	await job("trash")
+
+
+## The other forms of what a new hand gets.
+func trash_forms() -> void:
+	for k: String in Sanitation.FORMS:
+		for f: String in Sanitation.FORMS[k]:
+			if not GameState.args.has("only") or GameState.args.only == k + ":" + f:
+				await job(k + ":" + f)
 
 
 func trash_arm() -> void:
@@ -177,12 +185,15 @@ func at_truck(v: Vector3) -> Vector3:
 
 
 func job(kind: String) -> void:
+	kind = Forms.ask(kind)
+	Kit.reset()
 	var from := Time.get_ticks_msec()
 	if GameState.args.has("seed"):
 		c._rng.seed = int(GameState.args.seed)
 	var j := c.make(kind)
 	t.ok(c.spot(j).name != "", "%s: there is a place for it" % kind)
 	print("  %s: %s, planned in %d ms" % [kind, c.spot(j).name, Time.get_ticks_msec() - from])
+	t.ok(Forms.of(j, c.forms()) == Forms.only and Fit.job(j, "sanitation", game), "%s, form \"%s\": it is that form, and may be sent" % [kind, Forms.only])
 	c.take(j)
 	t.ok(c.suited(), "%s: a truck that can do it" % kind)
 	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % kind)

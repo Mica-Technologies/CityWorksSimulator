@@ -2,6 +2,30 @@
 
 What changed for players, newest first.
 
+## Seventh pre-release, on the way to 0.1.0
+
+The radio has new voices that can say anything, and calls no longer come around so quickly in the same form.
+
+### New
+
+- **Voices made while you play:** the radio, the bus and the talking walk signals speak with new American voices. They say every street
+  and building by its name, and nothing had to be recorded for it
+- **10-codes:** the police talk in codes, with a few on the other channels. The caption says what the less common ones mean
+- **Finished work on the air:** when a job is done, you hear about it, whether it was yours, another player's or the city's
+- **An officer at your signal calls:** take a call about a dark or flashing signal, and the police are sent right then. The officer
+  directs traffic by the time you drive up, stays while you work, and leaves once the signal runs again
+- **Thirteen new kinds of signal trouble:** a dirty program card, a card from another signal, a panel left on manual, a breaker that
+  tripped in a storm, a walk sign that is over too soon and more. The log book in the door often tells who was there last
+- **More work for the other trades:** things that fell on the road, buried bus stops and storm drains, and road, paving,
+  garbage, plow, work zone, police, parking and bus calls that come in more than one form
+
+### Better
+
+- **Calls repeat less:** in every trade, what you had lately is much less likely to come next
+- **More to hear on the radio:** many more ways to say things, crews with their own manner, and a metro control channel
+- **Skipping the drive costs something:** the button says how much. The first skip of a day is cheap, and with every
+  call you use it on it costs about twice as much. In the morning it starts over. It stays free in practice and in lessons
+
 ## Sixth pre-release, on the way to 0.1.0
 
 The radio isn't just talk anymore: when it sends somebody to a place near you, they show up. You can ride an elevator down to

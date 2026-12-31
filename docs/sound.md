@@ -1,6 +1,7 @@
 # Sound
 
-Most sounds are made in code when they are first needed. The radio's voices are recordings (`tools/voice`), and so are
+Most sounds are made in code when they are first needed. The radio's voices are made while the game
+runs ([how](../native/speech/README.md)). Recordings are
 engines, footsteps, saws, water, thunder and what crashes and breaks (see "Recordings" below). All of them
 are leveled in one place, so none has to be turned up or down where it is played.
 

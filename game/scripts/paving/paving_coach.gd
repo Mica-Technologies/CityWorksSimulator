@@ -30,6 +30,7 @@ func how() -> String:
 			"second": return "Point at it, {work}"
 			"switch": return "{work}"
 			"off": return "{down}"
+			"jobs": return "{tablet}, Jobs"
 			"go", "roll": return "Hold {forward}" if step.act[0] == "go" else "{drive} to drive, {steer} to change sides"
 	return super()
 
@@ -62,6 +63,10 @@ func _make() -> void:
 			for k in 5:
 				_add("blow%d" % k, i.cracks[k].blown, ["hold"], "Blow the crack out.", "Sealer only sticks to clean, dry stone.", "", i.cracks[k].at + Vector3(0, 0.1, 0))
 			_add("hot", n == 5 or float(i.kettle) >= 370.0, ["wait", "Watch the kettle"], "Wait until it's at 380°F.", "", "", kettle)
+			for k in 5:
+				if i.cracks[k].get("wide", false):
+					_fetch("hot_mix", i.cracks[k].sealed, "This one is over an inch wide. Sealer would just run down into it.")
+					_add("mix%d" % k, i.cracks[k].sealed, ["hold"], "Fill the wide one with hot mix.", "", "", i.cracks[k].at + Vector3(0, 0.1, 0))
 			for k in 5:
 				_add("fill%d" % k, i.cracks[k].sealed, ["hold"], "Fill the crack.", "The wand feeds the hot sealer from the kettle." if k == 0 else "", "", i.cracks[k].at + Vector3(0, 0.1, 0))
 			_add("off", not i.lit, ["hands"], "Shut the burner off.", "", "", kettle)
@@ -100,11 +105,19 @@ func _hole(i: Dictionary) -> void:
 	var at: Vector3 = i.at + Vector3(0, 0.12, 0)
 	var next := t._hole_next()
 	_cones()
-	_add("cut", s.has("cut"), ["hold"], PavingTrade.HOLES[crew.active.kind].cut + ".", "A patch with thin, ragged edges breaks up from the edges in.", "", at)
-	_add("clean", s.has("clean"), ["hold"], PavingTrade.HOLES[crew.active.kind].clean + ".", "", "", at)
+	var h := t.hole()
+	_add("cut", s.has("cut"), ["hold"], h.cut + ".", "A patch with thin, ragged edges breaks up from the edges in.", "", at)
+	if h.has("base"):
+		_add("dig", s.has("dig"), ["hold"], "Dig out the mud.", "That's why it keeps coming back. A patch on mud goes down with it.", "", at)
+		_add("stone", s.has("stone"), ["hold"], "Tamp in crushed stone.", "It drains, and it carries the patch.", "", at)
+	_add("clean", s.has("clean"), ["hold"], h.clean + ".", "", "", at)
+	if h.has("leak"):
+		_add("call", s.has("call"), ["jobs"], "Call the water department.", "It's filling up again from below, so a pipe is leaking. Nothing you put in there would hold.")
+		_add("steel", s.has("steel"), ["hold"], "Lay the steel plate over it.", "It keeps wheels out of the hole until the pipe is fixed.", "", at)
+		return
 	_fetch("tack_can", s.has("tack"))
 	_add("tack", s.has("tack"), ["hold"], "Brush tack on the bottom and the sides.", "", "", at)
-	for k in int(PavingTrade.HOLES[crew.active.kind].lifts):
+	for k in int(h.lifts):
 		var past: bool = int(i.lift) > k + 1 or s.has("tight") or int(i.lift) == k + 1 and not s.has("filled")
 		_fetch("hot_mix", past or int(i.lift) > k)
 		_add("fill%d" % k, past or int(i.lift) > k, ["hold"], "Shovel in the hot mix.", "You can't get more than three inches tight at once." if k == 0 else "", "", at)

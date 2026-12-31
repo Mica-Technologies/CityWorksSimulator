@@ -168,7 +168,7 @@ const MAYBE := {"detectors": ["seen", "flat", "open_loop"]}
 const MANY := 600                    # in one of those
 ## What whole numbers may be, by the name of what they are in: they are looked up by, so ours would break on others.
 const RANGE := {
-	"phase": [0, 8], "next": [0, 8], "prev": [0, 8], "preempt": [0, 8], "evp_in": [0, 8], "stage": [0, 5], "pre": [0, 8], "_pre_was": [0, 8], "rail_phase": [0, 8], "rail_omit": [0, 8], "bike": [0, 8], "coordinated": [0, 8],
+	"phase": [0, 8], "next": [0, 8], "prev": [0, 8], "preempt": [0, 8], "evp_in": [0, 8], "tsp": [0, 8], "tsp_in": [0, 8], "stage": [0, 5], "pre": [0, 8], "_pre_was": [0, 8], "rail_phase": [0, 8], "rail_omit": [0, 8], "bike": [0, 8], "coordinated": [0, 8],
 	"iv": [0, 4], "ended": [0, 6], "group": [0, 1], "pending": [-1, 1], "coord": [0, 3], "rail_st": [0, 2], "state": [0, 4], "ped": [0, 2], "mode": [0, 2], "m_state": [0, 3], "bike_show": [0, 7],
 	"pattern": [0, 255], "manual_pattern": [0, 255], "day_plan": [0, 1440], "bike_ch": [0, 16], "flash_color": [0, 2], "fault_ch": [0, 16], "shorts": [0, 50], "voice_evac_index": [0, 50], "lead": [1, 2],
 	"fallen": [0, 200], "turned": [0, 200], "stuck_button": [0, 200], "unhooked": [0, 200], "pressed": [0, 200], "aps": [0, 200], "evp_seen": [0, 8], "sent_for": [0, 8], "tsp_seen": [0, 8], "evp_bad": [0, 8], "leds": [0, 1000], "broken": [-200, 200], "fresh": [-200, 200], "part": [0, 4], "wires": [-1, 4], "losing": [0, 1000], "strips": [0, 200], "beside": [-200, 200], "raising": [0, 200], "filed": [0, 255], "open_wire": [0, 50], "lifted": [0, 16], "grounded": [0, 50],
@@ -311,6 +311,8 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 		return trade == "signal" and (Jobs.kinds().has(j.kind) and j.get("site") is SignalSite or Roadside.of(j.get("site")) != null and Roadside.of(j.site).suits(j.kind, j.site)) and _in_city(j, trade, g)
 	if not (_fire(j) if trade == "fire" else c.kinds().has(j.kind)):
 		return false
+	if not Forms.fits(j, c.forms()):
+		return _no("Fit.job: %s has no form %s" % [_brief(j.kind), _brief(j.form)])
 	if not _in_city(j, trade, g):
 		return false
 	var where: Variant = j.get("where")

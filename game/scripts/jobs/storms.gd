@@ -10,6 +10,7 @@ signal finished(result: Dictionary)
 
 const SIGNS := 8
 const GENERATORS := 1
+const PAY := 1200.0                # about what a night of it brings
 const REACH := 70.0               # how near the truck has to be to carry something from it
 ## What share of drivers is in danger at a signal in each state.
 const RISK := {"dark": 1.0, "signs": 0.3, "flash": 0.25, "normal": 0.0}

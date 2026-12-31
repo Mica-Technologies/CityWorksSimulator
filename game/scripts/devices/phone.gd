@@ -361,6 +361,8 @@ func _jobs(v: VBoxContainer) -> void:
 	_button(b, "Show on the map", func() -> void: show_app("Map"))
 	for q: Array in a.get("actions", []):
 		_button(b, q[0], q[1], q.size() > 2 and q[2])
+	if a.get("why", "") != "":
+		_say(b, a.why, 16, UI.MUTED)
 	b.add_child(UI.label("Before you leave", 20, UI.TEXT, true))
 	for c: Array in a.get("checks", []):
 		var row := UI.check(c[0], c[1], 16)

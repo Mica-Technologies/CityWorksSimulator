@@ -8,8 +8,8 @@ const KINDS := {
 	"first": ["First run out", ["Your first solo. Bring a train out of the yard and take it as far as {first}.", "We need one more train for the rush. Take it out; someone will relieve you at {first}."], 24, 260, 0, "An ordinary run"],
 	"relief": ["Take over a train", ["The operator on the {to}bound finishes at {meet}. Take the train down to {yard}.", "Relief needed at {meet}. It's a straight run to the end of the line."], 20, 240, 0, "An ordinary run"],
 	"trip": ["Full run {from}", ["Take a train out of the yard and run the whole {line} up to {out}."], 38, 420, 0, "An ordinary run"],
-	"door": ["Relief run, door trouble", ["The operator says a door has been slow all morning. Keep an eye on it.", "Take over {to}bound at {meet}. There's a note about a door."], 24, 380, 1, "A door jammed in its track"],
-	"held": ["Relief run, signal trouble", ["Take over {to}bound at {meet}. Signals have been acting up past {past}."], 24, 380, 1, "A track circuit showing a train that isn't there"],
+	"door": ["Relief run, door trouble", ["The operator says a door has been slow all morning. Keep an eye on it.", "Take over {to}bound at {meet}. There's a note about a door."], 24, 380, 0, "A door jammed in its track"],
+	"held": ["Relief run, signal trouble", ["Take over {to}bound at {meet}. Signals have been acting up past {past}."], 24, 380, 0, "A track circuit showing a train that isn't there"],
 	"round": ["Round trip", ["Out of the yard, up to {out}, turn around and come back. A full round of the {line}."], 66, 760, 1, "An ordinary run"],
 	"weft": ["Relief on the {other}", ["We're short on the {other}. Pick up the {other_to}bound at {other_meet} and take it to {other_end}."], 24, 340, 1, "An ordinary run"],
 	"alarm": ["Relief run, rider needs help", ["Take over {to}bound at {meet}. It's packed and it's warm in there."], 24, 420, 2, "A rider who felt sick"],
@@ -150,6 +150,10 @@ func turn_up(driven: bool) -> bool:
 	await metro.put(MetroNet.v3(depot().spawn), atan2(-f.x, -f.z))
 	_furnish()
 	return true
+
+
+func home_at() -> Vector3:
+	return super() if metro.net == null or depot().is_empty() else MetroNet.v3((metro.net.stations[depot().station] as MetroNet.Station).ways[0].p)
 
 
 ## The way on foot from the crew room to a train: out by the door, along the walkway and up beside its first door. The next

@@ -118,7 +118,7 @@ func _paving() -> void:
 		ok(Kit.a(q[0]) == q[1], "%s, not %s" % [q[1], Kit.a(q[0])])
 	await _paving_zones()
 	# One block of sealer, melted in the kettle, fills every crack.
-	c.take(c.make("crack"))
+	c.take(Forms.plain(c, "crack"))
 	await c.go_to(c.active)
 	await wait(0.5)
 	game.truck.set_cones(true)
@@ -241,7 +241,8 @@ func _astray() -> void:
 ## any more once the cars are gone costs marks, but the report can still be written.
 func _early_tow(k: String) -> void:
 	var c := game.police
-	var j := c.make(k)
+	var j := c.make(Forms.ask(k))
+	Forms.only = "*"
 	ok(j.has("spot"), "%s has a place" % k)
 	if not j.has("spot"):
 		return
@@ -447,7 +448,7 @@ func _levers() -> void:
 ## Driving off with a cart still on the truck: its stop is not taken down, or a second cart would stand there later.
 func _carts() -> void:
 	var c := game.sanitation
-	c.take(c.make("trash"))
+	c.take(Forms.plain(c, "trash"))
 	var r := c.route
 	ok(r != null and r.stops.size() > 3, "a round of stops")
 	var s: Dictionary = r.stops[0]
@@ -567,7 +568,7 @@ func _zone() -> void:
 			if j.has("edge"):
 				streets[j.edge] = true
 		ok(streets.size() > 2, "%s: places on %d streets" % [k, streets.size()])
-	for k: String in GameState.args.get("only", "walk,shoulder,shoulder,onelane,shift,lane,inspect,inspect,inspect,takedown,mobile,flag,flag_busy").split(","):
+	for k: String in GameState.args.get("only", "walk,shoulder,shoulder,onelane,shift,lane,inspect,inspect,inspect,inspect:wind,inspect:hit,inspect:moved,takedown,mobile,flag,flag_busy,flag:ambulance,flag:uneven").split(","):
 		if k == "walk":
 			_walkers()
 		await _zone_job(k, true)
@@ -665,7 +666,11 @@ func _go(at: Vector3, look: Vector3) -> void:
 ## A whole job, one step of the walk-through after another.
 func _zone_job(k: String, swap := false) -> void:
 	var c := game.zone
-	var j := c.make(k)
+	var all := k
+	var j := c.make(Forms.ask(k))
+	k = Forms.ask(k)
+	Forms.only = "*"
+	ok(all == k or j.form == all.get_slice(":", 1) and Fit.job(j, "zone", game), "%s: it is that form, and may be sent" % all)
 	c.take(j)
 	await get_tree().process_frame
 	c.helper.on = true

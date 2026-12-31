@@ -33,10 +33,12 @@ func zone() -> void:
 	y.fold()
 	for k: String in ["onelane", "lane", "shift", "walk", "inspect", "takedown", "mobile"]:
 		await _one(k)
+	for f: String in ZoneCrew.FORMS.inspect:
+		await _one("inspect:" + f)
 
 
 func zone_b() -> void:
-	for k: String in ["flag", "flag_busy"]:
+	for k: String in ["flag", "flag_busy", "flag:ambulance", "flag:uneven"]:
 		await _one(k)
 
 
@@ -86,6 +88,7 @@ func once(what: String) -> void:
 
 func job(k: String) -> void:
 	kind = k
+	k = Forms.ask(k)
 	if GameState.args.has("seed"):
 		c._rng.seed = int(GameState.args.seed)
 	var j := c.make(k)

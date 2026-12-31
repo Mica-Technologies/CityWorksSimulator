@@ -563,6 +563,8 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"air":
 			if from == led:
 				game.air.heard(data)
+			elif led == 0 and from in followers:
+				game.air.told_by(from, data)
 		_: works.take(from, kind, data)
 
 

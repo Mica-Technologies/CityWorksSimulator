@@ -40,7 +40,7 @@ const dice = (name) => {
 const again = (name, n) => `The same again: node tools/test.mjs${flags.map ? ` --map=${flags.map}` : ''} --part=${name} --dice=${n}`;
 // How long a step is must not depend on the computer either. The real time is for two games that talk to each other, for sound that is
 // recorded and measured, which comes at the pace of the sound card, and for the part that tries many frame rates itself.
-const LIVE = /^((together|district-together|discord).*|sounds|sirens|radio|smooth)$/;
+const LIVE = /^((together|district-together|share-city|discord).*|sounds|sirens|radio|smooth)$/;
 const thrown = (name, args, n) => {
 	const all = [...args], i = all.indexOf('--');
 	if (i < 0) return all;
@@ -112,6 +112,7 @@ jobs.push(['bus', ['res://scenes/bus_test.tscn', '--', '--test']]);
 jobs.push(['needs', ['res://scenes/needs_test.tscn', '--', '--test']]);
 jobs.push(['fuel', ['res://scenes/fuel_test.tscn', '--', '--test']]);
 jobs.push(['fuel-city', ['res://scenes/fuel_test.tscn', '--', '--test', '--city']]);
+jobs.push(['skips', ['res://scenes/skips_test.tscn', '--', '--test']]);
 for (const [n, t] of [['medic', 'medic'], ['others', 'fire,engine,police,tow']]) jobs.push(['fuel-arrive-' + n, ['res://scenes/fuel_test.tscn', '--', '--test', '--arrive', `--trade=${t}`]]);
 jobs.push(['dispatch', ['res://scenes/dispatch_test.tscn', '--', '--test']]);
 jobs.push(['yards', ['res://scenes/yard_test.tscn', '--', '--test']]);
@@ -163,7 +164,7 @@ jobs.push(['cones-reach', ['res://scenes/bucket_test.tscn', '--', '--test', '--p
 for (const p of [0, 1]) jobs.push(['cones-traffic-' + p, ['res://scenes/bucket_test.tscn', '--', '--test', '--part=drive', '--sites=4', '--minutes=3', `--half=${p}`]]);
 jobs.push(['cones-city', ['--fixed-fps', '30', '--', '--auto=cones']]);
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
-for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'flag', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0], ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
+for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'inspect:wind,inspect:hit,inspect:moved,inspect:wind,inspect:hit,inspect:moved', 'flag', 'flag:ambulance', 'flag:uneven', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0].replace(':', '-'), ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
 jobs.push(['hydrants', ['--fixed-fps', '30', '--', '--auto=hydrants']]);
 // The yards of shipping containers, their numbers and what is drawn of them.
 jobs.push(['containers', ['res://scenes/containers_test.tscn', '--', '--test']]);
@@ -174,6 +175,8 @@ jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 // A small town of its own beside the city, built below: see tools/world/maps/testflat.mjs.
 const TOWN = path.join(root, '.tmp', 'maps');
 jobs.push(['world-testlook', ['res://scenes/world_test.tscn', '--', '--test', '--map=testlook', `--maps=${TOWN}`]]);
+// Which jobs come in over a career, in every trade, and how soon the same again.
+jobs.push(['draw', ['res://scenes/draw_test.tscn', '--', '--test']]);
 // Careers that released versions saved: see tests/saves.
 jobs.push(['old-saves', ['res://scenes/old_saves_test.tscn', '--', '--test']]);
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
@@ -186,7 +189,7 @@ jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
 jobs.push(['school', ['res://scenes/school_test.tscn', '--', '--test']]);
 jobs.push(['crossing', ['res://scenes/crossing_test.tscn', '--', '--test']]);
 jobs.push(['hybrid', ['res://scenes/hybrid_test.tscn', '--', '--test']]);
-for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+for (const p of ['tickets', 'tickets_b', 'tickets_forms', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 jobs.push(['sweep_officer', ['--', '--auto=sweep_officer']]);
 jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
 jobs.push(['strollers', ['res://scenes/strollers_test.tscn', '--', '--test']]);
@@ -201,11 +204,12 @@ jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--rack
 jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
 jobs.push(['police-track', ['res://scenes/police_test.tscn', '--', '--test', '--track=300']]);
 jobs.push(['sounds', ['res://scenes/sounds_test.tscn', '--', '--test']]);
+jobs.push(['speech', ['res://scenes/speech_test.tscn', '--', '--test']]);
 jobs.push(['sirens', ['res://scenes/siren_test.tscn', '--', '--test']]);
 jobs.push(['skids', ['res://scenes/skid_test.tscn', '--', '--test']]);
 jobs.push(['player-crash', ['res://scenes/player_crash_test.tscn', '--', '--test']]);
 // Who comes when the radio sends somebody to a place near the player.
-for (const p of ['signal,before,job', 'flash,run,boxed', 'crash,words,desk', 'wires', 'ladder']) jobs.push(['seen-calls-' + p.split(',')[0], ['--fixed-fps', '30', 'res://scenes/seen_test.tscn', '--', '--test', `--only=${p}`]]);
+for (const p of ['signal,before,job', 'taken', 'close,feeder', 'cones,return', 'flash,run,boxed', 'crash,words,desk', 'wires', 'ladder']) jobs.push(['seen-calls-' + p.split(',')[0], ['--fixed-fps', '30', 'res://scenes/seen_test.tscn', '--', '--test', `--only=${p}`]]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 // Every kind of signal call, done in the city by its own walk-through and by nothing else.
@@ -227,10 +231,12 @@ jobs.push(['walk-signal-crossing', ['--fixed-fps', '30', '--', '--auto=walk_cros
 jobs.push(['walk-signal-wire', ['--fixed-fps', '30', '--', '--auto=walk_old']]);
 jobs.push(['signal-pole-far', ['--fixed-fps', '30', '--', '--auto=pole_far']]);
 for (const p of ['heads', 'buttons']) jobs.push(['walk-' + p, ['--fixed-fps', '30', '--', '--auto=walk_' + p]]);
+// The garbage truck's first calls in their other forms.
+for (const f of ['trash:party', 'trash:cleanout', 'trash:moveout', 'haul:latch', 'jam:stop', 'jam:low']) jobs.push(['trash-' + f.replace(':', '-'), ['--fixed-fps', '30', '--', '--auto=trash_forms', '--only=' + f]]);
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.
-for (const [n, p] of [['small', 'paving'], ['overlay', 'paving_b'], ['mill', 'paving_c']]) jobs.push(['walk-paving-' + n, ['--fixed-fps', '30', '--', `--auto=${p}`]]);
+for (const [n, p] of [['small', 'paving'], ['overlay', 'paving_b'], ['mill', 'paving_c'], ['forms', 'paving_forms']]) jobs.push(['walk-paving-' + n, ['--fixed-fps', '30', '--', `--auto=${p}`]]);
 // The road crew and the plow, each kind of job from the yard to the report.
-for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'road_day', 'plow', 'plow_b', 'plow_storm', 'plow_day']) jobs.push(['walk-' + p.replace('_', '-'), ['--fixed-fps', '60', '--', `--auto=${p}`]]);
+for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'road_forms', 'road_debris', 'road_day', 'plow', 'plow_b', 'plow_storm', 'plow_forms', 'plow_digs', 'plow_day']) jobs.push(['walk-' + p.replace('_', '-'), ['--fixed-fps', '60', '--', `--auto=${p}`]]);
 // And every point of a cabinet that the meter has to get at.
 jobs.push(['signal-points', ['--fixed-fps', '30', '--', '--auto=probes']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
@@ -282,7 +288,7 @@ const text = fs.readFileSync(path.join(root, 'game', 'scripts', 'tests', 'resume
 for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the trades of --auto=resume')) {
 	// A whole bus trip meets too much traffic to go twice alike.
 	// Three kinds of job at a time: nine in a row took a slow computer more than ten minutes.
-	const kinds = [...(text.match(new RegExp(`"${t}": \\[([^\\]]*)\\]`))?.[1] ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1]);
+	const kinds = [...(text.match(new RegExp(`"${t}": \\[([^\\]]*)\\]`))?.[1] ?? '').matchAll(/"([\w:]+)"/g)].map((m) => m[1]);
 	for (let i = 0; resumes(t) && i < Math.max(1, kinds.length); i += 3) {
 		const few = kinds.length > 4 ? [`--only=${kinds.slice(i, i + 3).join('+')}`] : [];
 		jobs.push([`resume-${t}${few.length ? '-' + (i / 3 + 1) : ''}`, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...few, ...(t === 'bus' ? ['--stops=3'] : [])]]);
@@ -300,6 +306,7 @@ for (const p of ['alarm', 'alarm_b', 'alarm_d', 'look_people', 'look_siren', 'lo
 for (const p of groups(some(listed('tests/alarm_test.gd', 'const PLACES := {'), 'the buildings of --auto=alarm_e'), 3)) jobs.push(['play-alarm_e-' + p[0], ['--fixed-fps', '30', '--', '--auto=alarm_e', `--place=${p}`]]);
 for (const k of ['dark', 'crash', 'flagger', 'gates', 'school', 'disabled', 'letout', 'radar']) jobs.push(['play-police-' + k, ['--', '--auto=' + ({ dark: 'police', crash: 'police_b', flagger: 'police_b', gates: 'police_b' }[k] ?? 'police_c'), '--only=' + k]]);
 // A crash round the corner from where the officer begins the day, with the car still standing there.
+jobs.push(['play-police-disabled-more', ['--fixed-fps', '30', '--', '--auto=police_d']]);
 jobs.push(['play-police-crash-near', ['--', '--auto=police_b', '--only=crash', '--corner=Granite Street at South Myrtle Street']]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
@@ -321,7 +328,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing', 'hybrid', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing', 'hybrid', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city', 'seen-calls-taken', 'seen-calls-close']) add(n, jobs.find(([j]) => j === n)[1]);
 	if (/^\tolder: \[/m.test(plain)) { add('walk-old', ['--fixed-fps', '30', '--', '--auto=walk_old']); add('old-saves-eyes', ['res://scenes/lefts_saves_test.tscn', '--', '--test', '--eyes']); }
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }
@@ -404,8 +411,6 @@ if (share === 1 && !wanted && !flags.map) await run('wzones', [path.join(root, '
 if (share === 1 && !wanted && !flags.map) await run('kerbs', [path.join(root, 'tools/world/kerbs_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted && !flags.map) await run('clearway', [path.join(root, 'tools/world/clearway_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted && !flags.map) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
-// For every map that is built here, or the one that was asked for.
-if (share === 1 && !wanted) for (const id of fs.readdirSync(path.join(root, 'game/maps')).filter((d) => (!flags.map || d === flags.map) && fs.existsSync(path.join(root, 'game/maps', d, 'world.json')))) await run(id === 'merrimack' ? 'voices' : 'voices-' + id, [path.join(root, 'tools/voice/build.mjs'), '--check', id], { program: process.execPath, before: [] });
 // No mast arm comes a long way from the right where a pole on the left would do. A city built here before that rule fails until it is built again.
 if (share === 1 && !wanted) { const built = fs.readdirSync(path.join(root, 'game/maps')).filter((d) => (!flags.map || d === flags.map) && fs.existsSync(path.join(root, 'game/maps', d, 'world.json')) && fs.existsSync(path.join(root, 'tools/world/maps', `${d}.mjs`))); if (built.length) await run('map-arms', [path.join(root, 'tools/world/arms.mjs'), ...built.map((d) => path.join(root, 'game/maps', d))], { program: process.execPath, before: [] }); }
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.

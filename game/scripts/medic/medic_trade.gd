@@ -408,6 +408,11 @@ func close_by(j: Dictionary) -> float:
 	return 20.0 if j.has("place") else 45.0
 
 
+## On the way to the hospital the partner drives.
+func is_driven() -> bool:
+	return not active.is_empty() and active.info.get("stage", "") == "aboard"
+
+
 func go_to(j: Dictionary) -> void:
 	if j.kind == "rig":
 		await game.go_to_base(true)

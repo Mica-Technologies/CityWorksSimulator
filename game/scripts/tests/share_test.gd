@@ -449,7 +449,7 @@ func _faults_shared(dir: String) -> void:
 	signals.setup(world, 36000.0)
 	var jobs := Jobs.new()
 	jobs.setup(signals)
-	for kind: String in ["flasher", "walk_led", "walk_half", "count_wrong", "ground", "relay_flash", "relay_open", "supply_weak", "button_wire", "button_stuck"]:
+	for kind: String in ["flasher", "walk_led", "walk_half", "count_wrong", "ground", "relay_flash", "relay_open", "supply_weak", "button_wire", "button_stuck", "card_dirty", "card_wrong", "transfer", "breaker", "omit"]:
 		var a: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))[3]
 		var b := SignalSite.new(a.d, 36000.0)
 		var j := jobs.make(kind, a)
@@ -466,6 +466,11 @@ func _faults_shared(dir: String) -> void:
 		ok(apart == 0, "%s looks the same to both: %d ticks differ" % [kind, apart])
 		ok(a.dead_lamps() == b.dead_lamps() and not (jobs.mended(j) and a.dead_lamps().is_empty()), "%s is still broken" % kind)
 		# The other one changes the part.
+		if b.cab.card_bad != "":
+			b.cab.program_card()
+			b.cab.reset()
+		b.cab.inlet = "LINE"
+		b.ctl.prog.omit.fill(false)
 		b.cab.flasher.bad = {}
 		b.cab.supply.bad = {}
 		for q: Dictionary in b.cab.ftr:

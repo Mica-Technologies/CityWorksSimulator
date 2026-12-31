@@ -57,13 +57,14 @@ var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _call_t := 60.0
 var _told := 0
-var _last := ""
+var mix := JobMix.new()             # which kinds have come lately
 var _carried_on := false            # the day goes on with the calls there were
 
 
 func setup(g: Game) -> void:
 	game = g
 	Dice.shake(_rng, "trade " + id)
+	mix = JobMix.new(id)
 	if pages == null:
 		pages = CrewPages.new()
 	pages.crew = self
@@ -89,6 +90,11 @@ func kinds() -> Dictionary:
 	return {}
 
 
+## The forms those kinds can take beside the usual one: see Forms.
+func forms() -> Dictionary:
+	return {}
+
+
 ## Kinds of work in the kinds table that a call never brings (they are planned, or come another way).
 func planned() -> Array:
 	return []
@@ -97,6 +103,11 @@ func planned() -> Array:
 ## Whether calls of this kind come in now, as the weather is.
 func suits(_kind: String) -> bool:
 	return true
+
+
+## How common a kind is beside the others: 1 as any, 0.5 half as common. What came lately is less likely all the same: see JobMix.
+func common(_kind: String) -> float:
+	return 1.0
 
 
 ## What the list of calls says first: why there is less to do today, say.
@@ -152,6 +163,11 @@ func outfit() -> void:
 ## Goes to where its day starts, when that is not a building with a lot. False: it has a shop like the others.
 func turn_up(_driven: bool) -> bool:
 	return false
+
+
+## Where `turn_up` goes.
+func home_at() -> Vector3:
+	return game.player.global_position
 
 
 ## Where its vehicle stands at the shop: [place, the way it faces]. Empty: anywhere on the lot.
@@ -367,6 +383,16 @@ func far(j: Dictionary) -> float:
 	return Vector2(at.x - game.player.global_position.x, at.z - game.player.global_position.z).length()
 
 
+## Where `go_to` sets them down, or near enough: what that costs goes by how far it is.
+func way_to(j: Dictionary) -> Vector3:
+	return spot(j).at
+
+
+## Somebody else is at the wheel, so there is no drive to skip.
+func is_driven() -> bool:
+	return false
+
+
 ## Gets there without the drive.
 func go_to(j: Dictionary) -> void:
 	await game.reach(spot(j).name, spot(j).at, true)
@@ -380,6 +406,7 @@ func begin(how: String) -> void:
 	night = false
 	turned_in = false
 	_carried_on = false
+	mix.clear()
 	if how == "continue":
 		restore()
 	elif how == "new":
@@ -446,15 +473,20 @@ func restore() -> bool:
 func fill(_near := Vector3.ZERO, count := 3) -> void:
 	if Party.helps() and not practice:
 		return
-	var tries := 0
-	while open.size() < count and tries < 60:
-		tries += 1
-		var ids := kinds().keys().filter(func(k: String) -> bool: return k not in planned() and suits(k) and int(kinds()[k][4]) <= level() and k != _last and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+	var none := {}                  # how often a kind has found no place
+	while open.size() < count:
+		var ids := kinds().keys().filter(func(k: String) -> bool: return k not in planned() and suits(k) and int(kinds()[k][4]) <= level() and int(none.get(k, 0)) < 4 and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		# Only a trade that can do nothing else has the same again.
+		if ids.size() > 1 or not open.is_empty():
+			ids.erase(active.get("kind", mix.latest()))
 		if ids.is_empty():
 			break
-		var j := make(ids[_rng.randi() % ids.size()])
+		var j := make(mix.pick(ids, _rng, common))
 		if spot(j).name != "":
 			open.append(j)
+			mix.note(j.kind)
+		else:
+			none[j.kind] = int(none.get(j.kind, 0)) + 1
 	changed.emit()
 
 
@@ -471,6 +503,7 @@ func take(j: Dictionary) -> void:
 	open.erase(j)
 	as_taken = Keeper.pack_job(j)
 	active = j
+	mix.done(j.kind)
 	turned_in = false
 	minutes = 0.0
 	Kit.begin_job()
@@ -575,7 +608,6 @@ func _book(said: String, total: int, stars: int, notes: Array, bill := 0.0) -> D
 		record.push_front("%s, week %d. %s, %s." % [weekday(), day() / 7 + 1, active.title, r.spot])
 		record.resize(mini(record.size(), 30))
 	r.level = level()
-	_last = active.kind
 	_clear_the_scene()
 	active = {}
 	save()

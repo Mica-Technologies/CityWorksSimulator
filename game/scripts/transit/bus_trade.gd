@@ -9,11 +9,19 @@ const KINDS := {
 	"inspect": ["Look over the spare bus", ["The spare has to be ready by the afternoon. Walk around it and write up what you find.", "Nobody has looked at this one since last week. Give it a proper walk-around."], 12, 160, 0, "Walk-around"],
 	"short": ["First trip out", ["A short trip on the {short}, with a small bus. A good one to start on.", "The {short} needs a driver for a few stops. Take it easy and stay close to the curb."], 24, 240, 0, "A short trip"],
 	"run": ["Take a trip", ["You have the next trip out. The run sheet is on the desk.", "This trip has no driver yet. Look the bus over and take it out."], 34, 320, 1, "A regular trip"],
-	"late": ["Catch up a late trip", ["This trip is four minutes behind and people are waiting. The signals will help you a little.", "The driver before you got held up. Take over and get it back on time, without rushing."], 30, 360, 1, "A late trip"],
+	"late": ["Catch up a late trip", ["This trip is four minutes behind and people are waiting. The signals will help you a little.", "The driver before you got held up. Take over and get it back on time, without rushing."], 30, 360, 0, "A late trip"],
 	"detour": ["A street on the route is closed", ["Road work has closed part of the route. The detour is on your run sheet.", "They are digging up the street. Follow the detour and skip the stops on it."], 34, 380, 2, "A detour"],
 	"breakdown": ["The bus that keeps coming back", ["The shop couldn't find anything wrong with it. If it acts up again, stop and call.", "The last driver said this one felt odd. Keep an eye on the dash."], 36, 400, 2, "A breakdown on the road"],
 	"full": ["A whole trip, end to end", ["All the way across town, every stop.", "End to end on this one. Keep to the timepoints."], 44, 460, 3, "A whole trip"],
 }
+## The other forms of a walk-around: see Forms. How much is wrong with the bus goes by it.
+const FORMS := {
+	"inspect": {
+		"clean": ["Look over a bus from the shop", ["This one just came back from the shop. They say it's perfect. Check it anyway.", "It had its yearly inspection last night. Walk around it before it goes out."], -1, 0],
+		"worn": ["Look over an old bus", ["This one stood on the back row all winter. Look hard, and write up everything.", "We need every bus we have today, even that one. Find out what's wrong with it."], 3, 40],
+	},
+}
+const WRONG := {"": 2, "clean": 0, "worn": 4}
 const PRETRIP := ["inspect", "short", "run", "full"]     # the others had their walk-around this morning
 const HOMEWARD := ["short", "run", "full"]              # their driver takes the bus back to the garage
 const LENGTH := {"short": 5, "run": 8, "late": 7, "detour": 8, "breakdown": 7}
@@ -29,6 +37,7 @@ const TROUBLE := {
 }
 
 var net: TransitNet
+var _had := {}                       # kind -> the form it had last
 var bus: CityBus
 var watch: BusWatch
 var lookout: BusLookout
@@ -207,12 +216,17 @@ func _fill_yard() -> void:
 
 # ---------------------------------------------------------------- finding work
 
+func forms() -> Dictionary:
+	return FORMS
+
+
 func _find_place(j: Dictionary) -> void:
 	if net == null or base() == null:
 		return
 	j.at = base().at(31.0, 0.0, 66.0)
 	j.spot = base().d.name
 	if j.kind == "inspect":
+		Forms.deal(j, FORMS, _rng, _had)
 		return
 	j.seed = _rng.randi() % 1000000
 	for i in 24:
@@ -350,6 +364,10 @@ func spot(j: Dictionary) -> Dictionary:
 	return super(j)
 
 
+func way_to(j: Dictionary) -> Vector3:
+	return super(j) if phase() in ["out", "run"] or base() == null else base().at(base().d.size[0] / 2.0, 0.0, base().d.size[1] / 2.0)
+
+
 func go_to(j: Dictionary) -> void:
 	match phase():
 		"out", "run":
@@ -423,9 +441,9 @@ func _set_the_scene() -> void:
 	bus.sys.mend()
 	if active.kind in PRETRIP:
 		var all := BusSystems.DEFECTS.keys()
-		var n := 2 if active.kind == "inspect" else (1 if _rng.randf() < 0.75 else 0)
+		var n: int = WRONG[Forms.of(active, FORMS)] if active.kind == "inspect" else (1 if _rng.randf() < 0.75 else 0)
 		for i in n:
-			var k: String = all[_rng.randi() % all.size()]
+			var k: String = all.pop_at(_rng.randi() % all.size())
 			bus.sys.defects[k] = true
 		active.info.had = bus.sys.defects.keys()
 	if active.kind == "inspect":
@@ -701,7 +719,7 @@ func hand_in() -> void:
 	elif not had.is_empty():
 		GameState.toast.emit("Good catch. The shop has fixed it.", "good")
 	else:
-		GameState.toast.emit("A clean card. The bus is yours.", "good")
+		GameState.toast.emit("A clean card. The bus is yours." if active.kind != "inspect" else "A clean card. The bus is ready to go out.", "good")
 	if active.kind != "inspect":
 		_send_out()
 

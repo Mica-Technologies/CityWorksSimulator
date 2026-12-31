@@ -306,7 +306,7 @@ func pace() -> float:
 	var f := lerpf(0.68, 1.0, inverse_lerp(IDLE, FAST, clampf(rpm, IDLE, FAST)))
 	if faults.has("slow"):
 		f *= 0.57
-	if faults.has("hose"):
+	if faults.has("hose") or faults.has("low"):
 		f *= clampf(oil, 0.15, 1.0)
 	return f
 
@@ -336,7 +336,7 @@ func tick(delta: float) -> void:
 			want = lerpf(650.0, relief(), clampf(res, 0.0, 1.0))
 		if stalled > 0.0:
 			want = relief()
-	psi = lerpf(psi, want * (1.0 if not faults.has("hose") else clampf(oil, 0.1, 1.0) * 0.6), minf(1.0, delta * 5.0))
+	psi = lerpf(psi, want * (1.0 if not (faults.has("hose") or faults.has("low")) else clampf(oil, 0.1, 1.0) * 0.6), minf(1.0, delta * 5.0))
 	hot_oil = move_toward(hot_oil, 92.0 if faults.has("slow") and busy else (68.0 if busy else 48.0), delta * (0.9 if busy else 0.3))
 	_hiss = maxf(0.0, _hiss - delta)
 	if psi > relief() * 0.96 and busy and _hiss <= 0.0:

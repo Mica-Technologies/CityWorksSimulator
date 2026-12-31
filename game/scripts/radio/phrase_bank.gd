@@ -1,40 +1,20 @@
 class_name PhraseBank
 extends RefCounted
-## The recorded phrases of the dispatcher: which there are, how long each is, and its sound. Every clip is
-## an Ogg file whose first 4 kB are the same as every other's, so a bank keeps those once, at its front.
-## Made by tools/voice/build.mjs.
+## What can be said on the air, and by whom: the phrases of sounds/dispatch/phrases.json, with the units of this map. The sound
+## comes from Speech, which can say anything, so nothing has to be recorded.
+##
+## Making a line takes a moment. Whoever is about to say one calls `prepare`, and plays it when it is `ready`.
 
 const DIR := "res://sounds/dispatch"
-const GAP := 0.08                   # seconds more of silence after a full stop, when something follows it
 
 var phrases: Dictionary = {}
-var places := false                 # there are recordings of this map's streets
-var _files := {}                    # bank -> the open file
-var _heads := {}                    # bank -> what every clip in it begins with
-var _clips := {}                    # voice -> text -> [bank, from, size, seconds]
 
 
-## Opens the phrases that every map shares, and the street names of this one. A map without any has "" for a voice: then
-## the dispatcher leaves the places out.
-func open(voice: String) -> bool:
+func open(_map := "") -> bool:
 	phrases = read()
 	if phrases.is_empty():
 		push_warning("The dispatcher has no phrases.")
-		return false
-	if not _bank("general"):
-		return false
-	places = voice != "" and _bank(voice)
-	return true
-
-
-## Where the recordings of a map are: with those of the game, or with the map when it is a download of its own. While
-## developing, those of such a map are in sounds/maps, which no build takes along.
-static func _where(id: String) -> PackedStringArray:
-	for at: String in [DIR.path_join(id) + ".bank", str(Maps.here().get("dir", "")).path_join("voice.bin"), "res://sounds/maps".path_join(id) + ".bank"]:
-		var list := at.get_basename() + ".json"
-		if FileAccess.file_exists(at) and FileAccess.file_exists(list):
-			return [at, list]
-	return []
+	return not phrases.is_empty()
 
 
 ## What can be said, with the units of the map that is played.
@@ -47,7 +27,7 @@ static func read() -> Dictionary:
 
 
 ## The units of a map in the place of the first one's. A unit the phrases know keeps its voice, the others take turns with
-## theirs. tools/voice/build.mjs does the same.
+## theirs.
 static func man(p: Dictionary, units: Dictionary) -> void:
 	var of := {}                    # Engine: ["Engine 1", "Engine 2"]
 	for u: String in units:
@@ -71,76 +51,39 @@ static func man(p: Dictionary, units: Dictionary) -> void:
 	p.lists.line_unit = of.Line
 
 
-func _bank(id: String) -> bool:
-	var at := _where(id)
-	if at.is_empty():
-		push_warning("No voice recordings: " + id)
-		return false
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(at[1]))
-	var f := FileAccess.open(at[0], FileAccess.READ)
-	_files[id] = f
-	_heads[id] = f.get_buffer(int(d.head))
-	for voice: String in d.clips:
-		var mine: Dictionary = _clips.get_or_add(voice, {})
-		var more: Dictionary = d.clips[voice]
-		for text: String in more:
-			var c: Array = more[text]
-			mine[text] = [id, int(c[0]), int(c[1]), float(c[2])]
-	return true
+func has(_voice: String, text: String) -> bool:
+	return text != ""
 
 
-func has(voice: String, text: String) -> bool:
-	return _clips.has(voice) and _clips[voice].has(text)
+## Who that is: {voice, pace, pitch}, see Speech.
+func who(voice: String) -> Dictionary:
+	return phrases.get("voices", {}).get(voice, {})
 
 
-func seconds(voice: String, text: String) -> float:
-	return float(_clips[voice][text][3]) if has(voice, text) else 0.0
+## Said in one breath, as a line is, and not part by part.
+static func whole(parts: Array) -> String:
+	return " ".join(parts)
 
 
-func stream(voice: String, text: String) -> AudioStream:
-	if not has(voice, text):
-		return null
-	var c: Array = _clips[voice][text]
-	var f: FileAccess = _files[c[0]]
-	f.seek(int(c[1]))
-	return AudioStreamOggVorbis.load_from_buffer((_heads[c[0]] as PackedByteArray) + f.get_buffer(int(c[2])))
+func prepare(voice: String, parts: Array) -> void:
+	Speech.prepare(whole(parts), who(voice))
 
 
-## What is said one after the other, with a breath between two sentences.
+## Whether it can be played, or never will be.
+func ready(voice: String, parts: Array) -> bool:
+	return not Speech.on() or Speech.has_line(whole(parts), who(voice))
+
+
+## The sound of a line, or [] when there is none.
 func line(voice: String, parts: Array) -> Array[AudioStream]:
+	var w := Speech.get_line(whole(parts), who(voice))
 	var out: Array[AudioStream] = []
-	for i in parts.size():
-		out.append(stream(voice, parts[i]))
-		if _breath(parts, i):
-			out.append(_silence())
+	if w != null:
+		out.append(w)
 	return out
 
 
-## How long `line` takes, in seconds.
+## How long it takes, in seconds: exactly once it is ready, and about as long before.
 func lasts(voice: String, parts: Array) -> float:
-	var secs := 0.0
-	for i in parts.size():
-		secs += seconds(voice, parts[i]) + (GAP if _breath(parts, i) else 0.0)
-	return secs
-
-
-static func _breath(parts: Array, i: int) -> bool:
-	return i < parts.size() - 1 and not str(parts[i]).ends_with(",")
-
-
-static var _hush: AudioStreamWAV
-
-static func _silence() -> AudioStreamWAV:
-	if _hush == null:
-		_hush = AudioStreamWAV.new()
-		_hush.format = AudioStreamWAV.FORMAT_16_BITS
-		_hush.mix_rate = 22050
-		var d := PackedByteArray()
-		d.resize(int(GAP * 22050) * 2)
-		_hush.data = d
-	return _hush
-
-
-## Every text a voice has.
-func texts(voice: String) -> Array:
-	return _clips.get(voice, {}).keys()
+	var w := Speech.get_line(whole(parts), who(voice))
+	return w.get_length() if w != null else Speech.guess(whole(parts), who(voice))
