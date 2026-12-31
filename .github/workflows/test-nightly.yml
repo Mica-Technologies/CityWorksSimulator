@@ -1,0 +1,22 @@
+# Every night the tests roll other dice than usual, on the branch the work goes to. The dice they always roll keep a pull request
+# or a release from failing by chance; these look for what those never come across.
+#
+# A failure here holds nothing up, but it is as real as any other. The table of the run says which part it was, and the command
+# that has the same day again. See docs/testing.md.
+name: Nightly Tests (New Dice)
+
+on:
+  schedule:
+    - cron: '23 7 * * *'      # the middle of the night in North America, and not on the hour, when GitHub is busiest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    uses: ./.github/workflows/test-build-pr.yml
+    with:
+      ref: next
+      dice: new

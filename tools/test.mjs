@@ -53,7 +53,7 @@ const plain = (text) => text.split('\n').filter((l) => l.trim() && !/leaked|at e
 const trace = (text) => ({ said: crypto.createHash('sha1').update(plain(text)).digest('hex').slice(0, 8), dice: text.match(/^DICE end: (.*)$/m)?.[1] ?? 'none' });
 const done = [];         // what ran: its name, whether it passed, its seconds, and the lines that say what went wrong
 // A part is run once. One that fails now and then has a fault, in the game or in the test, and trying again would hide it.
-const run = (name, args, { minutes = 12, program = godot, before = ['--headless', '--path', path.join(root, 'game')], slow = null, as = name } = {}) => new Promise((end) => {
+const run = (name, args, { minutes = 20, program = godot, before = ['--headless', '--path', path.join(root, 'game')], slow = null, as = name } = {}) => new Promise((end) => {
 	const own = program === godot, n = own ? dice(name) : 0, all = [...before, ...(own ? thrown(name, args, n) : args)];
 	const t = Date.now(), p = slow ? spawn(slow[0], [...slow.slice(1), program, ...all]) : spawn(program, all);
 	let text = '';
@@ -278,10 +278,17 @@ const packs = (text) => {
 };
 const resumes = (t) => scripts.some(([f, text]) => (new RegExp(`^\\tid = "${t}"$`, 'm').test(text) || (t === 'signal' && path.basename(f) === 'jobs.gd')) && packs(text));
 const later = [];
+const text = fs.readFileSync(path.join(root, 'game', 'scripts', 'tests', 'resume_play.gd'), 'utf8').split('const KINDS := {')[1].split('\n}')[0];
 for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the trades of --auto=resume')) {
 	// A whole bus trip meets too much traffic to go twice alike.
-	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...(t === 'bus' ? ['--stops=3'] : [])]]);
-	else later.push(t);
+	// Three kinds of job at a time: nine in a row took a slow computer more than ten minutes.
+	const kinds = [...(text.match(new RegExp(`"${t}": \\[([^\\]]*)\\]`))?.[1] ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1]);
+	for (let i = 0; resumes(t) && i < Math.max(1, kinds.length); i += 3) {
+		const few = kinds.length > 4 ? [`--only=${kinds.slice(i, i + 3).join('+')}`] : [];
+		jobs.push([`resume-${t}${few.length ? '-' + (i / 3 + 1) : ''}`, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...few, ...(t === 'bus' ? ['--stops=3'] : [])]]);
+		if (!few.length) break;
+	}
+	if (!resumes(t)) later.push(t);
 	// Two jobs in one day, the second taken where the first one ended.
 	jobs.push(['again-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=' + t, ...(t === 'bus' ? ['--stops=3'] : [])]]);
 }
@@ -341,7 +348,11 @@ const FIRST = ['mutcd', 'map-testlook', 'styles', 'import', 'scripts'];
 const left = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }) : []).filter((f) => /results-\d+\.json$/.test(f)).flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
 if ('compare' in flags) {
 	const [one, two] = flags.compare.split(',').map((d) => new Map(left(d).filter((r) => r.dice).map((r) => [r.name, r])));
-	const both = [...one.keys()].filter((n) => two?.has(n)), other = both.filter((n) => ['ok', 'said', 'dice'].some((k) => one.get(n)[k] !== two.get(n)[k]));
+	const both = [...one.keys()].filter((n) => two?.has(n)), other = both.filter((n) => {
+		const a = one.get(n), b = two.get(n);
+		// Where all the dice and the frames end alike it was the same day, and what it says differs by how fast the computer was.
+		return a.ok !== b.ok || a.dice !== b.dice || a.dice === 'none' && a.said !== b.said;
+	});
 	const tell = (r) => `${r.ok ? 'ok' : 'FAIL'} ${r.said} ${r.dice}`;
 	for (const n of other) console.log(`${n}: ${tell(one.get(n))} | ${tell(two.get(n))}`);
 	console.log(`${both.length - other.length} of ${both.length} parts went alike`);

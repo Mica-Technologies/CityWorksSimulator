@@ -14,6 +14,15 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      ref:
+        description: The branch to test. Without one, what the caller is on.
+        type: string
+        default: ''
+      dice:
+        description: new for other dice than usual. Without it every test rolls what it always rolls.
+        type: string
+        default: ''
 
 # The run's own id for a call from the release workflow, so that a release never cancels a PR's run.
 concurrency:
@@ -35,6 +44,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -60,6 +71,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -73,7 +86,7 @@ jobs:
         uses: ./.github/actions/build-map
 
       - name: Run this share of the tests
-        run: node tools/test.mjs godot --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: node tools/test.mjs godot --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ inputs.dice == 'new' && '--dice=new' || '' }}
 
       - name: Hand over the logs
         if: ${{ !cancelled() }}
@@ -99,6 +112,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -117,7 +132,7 @@ jobs:
           map: ${{ matrix.map }}
 
       - name: Run this share of the tests
-        run: node tools/test.mjs godot --map=${{ matrix.map }} --shard=${{ matrix.shard }}/3
+        run: node tools/test.mjs godot --map=${{ matrix.map }} --shard=${{ matrix.shard }}/3 ${{ inputs.dice == 'new' && '--dice=new' || '' }}
 
       - name: Hand over the logs
         if: ${{ !cancelled() }}
@@ -137,6 +152,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -171,6 +188,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v7

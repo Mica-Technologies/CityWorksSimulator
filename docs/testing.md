@@ -48,7 +48,9 @@ there is as real as any other: mend what is wrong, in the game or in the test, a
   clock. They get dice, but do not go alike to the last car.
 - `--repeat=4 --part=world` says whether a part goes alike: `SAME`; `WORDS` when it said the same but its dice ended elsewhere,
   which will show one day; `OTHER` when it said something else; `DIFFERS` when it passed once and failed once.
-  `--compare=<folder>,<folder>` lays two whole runs side by side, by the `results-*.json` in each.
+  `--compare=<folder>,<folder>` lays two whole runs side by side, by the `results-*.json` in each. There a part went
+  alike when its frames and all its dice ended the same; what it says may differ by the times in it.
+- Every night `test-nightly.yml` rolls new dice on `next`. A failure there holds nothing up; its table has the command for the same day.
 - To find where two runs part, start both by hand with `--dice=<n> --dice-trace=1`. That prints how each generator stands in
   every frame; the first line that differs names the one to look at.
 - For a scene or an `--auto=` run by hand, put `--dice=<n>` after the `--`, and `--fixed-fps 60` before it.
