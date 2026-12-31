@@ -599,6 +599,10 @@ func spot(j: Dictionary) -> Dictionary:
 	return super(j)
 
 
+func way_to(j: Dictionary) -> Vector3:
+	return dock()[0] if is_same(j, active) and short() != "" else super(j)
+
+
 func go_to(j: Dictionary) -> void:
 	if is_same(j, active) and short() != "":
 		await to_yard()
@@ -638,9 +642,10 @@ func arrive() -> void:
 func actions(_j: Dictionary) -> Array:
 	if active.is_empty() or active.kind == "hydrant" or truck_in_place():
 		return []
-	return [["Back to the salt shed", func() -> void:
+	var back := game.skips.way("Back to the salt shed", dock()[0], func() -> void:
 		game.windows.close()
-		to_yard(), false]]
+		to_yard())
+	return [[back.text, back.act, false]]
 
 
 # ---------------------------------------------------------------- while it goes on

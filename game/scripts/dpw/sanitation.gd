@@ -352,6 +352,11 @@ func _on_the_way() -> bool:
 	return station != null and (truck.packer.full() > 0.96 or station.gross > 0.0 and station.on_floor >= 1.0)
 
 
+## With the load on fire there is nowhere to be taken to.
+func way_to(j: Dictionary) -> Vector3:
+	return game.player.global_position if suited() and phase() == "fire" else super(j)
+
+
 func go_to(j: Dictionary) -> void:
 	if not suited():
 		await game.visit(base(), true)

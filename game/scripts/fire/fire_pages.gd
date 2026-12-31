@@ -86,12 +86,14 @@ func _active(b: VBoxContainer) -> void:
 	b.add_child(w._words("%s, %s" % [j.place.d.name, j.place.d.address] + (", %s from here" % Hud.distance(far(j.place)) if far(j.place) > 30.0 else ""), 17, UI.MUTED))
 	b.add_child(w._words("\"%s\"" % j.text, 19))
 	b.add_child(BikePage.line(w, j))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	var way := {}
 	if far(j.place) > 60.0:
-		row.add_child(w._button(game.bikes.skip(), func() -> void:
+		way = game.skips.way(game.bikes.skip(), t.way_to(j), func() -> void:
 			w.close()
-			game.visit(j.place, true)))
+			game.visit(j.place, true))
+		row.add_child(w._button(way.text, way.act))
 	row.add_child(w._button("Call the station", go.bind("Phone"), false, "sound"))
 	row.add_child(w._button("Stop the walk-through" if game.fire_coach.on else "Walk me through it", func() -> void:
 		game.fire_coach.turn(not game.fire_coach.on)
@@ -103,6 +105,7 @@ func _active(b: VBoxContainer) -> void:
 		t.give_up()
 		again()))
 	b.add_child(row)
+	w._why(b, way)
 	b.add_child(UI.label("Before you leave", 20, UI.TEXT, true))
 	for c: Array in t.checks():
 		b.add_child(UI.check(c[0], c[1]))
@@ -163,7 +166,7 @@ func _file() -> void:
 	var tell: String = FireCoach.TELLS.get(r.kind, EgressWork.TELLS.get(r.kind, ""))
 	if tell != "":
 		v.add_child(w._words("What gave it away: " + tell, 17))
-	v.add_child(UI.label("Invoice $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
+	v.add_child(UI.label("Invoice $%s    Parts $%s%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), Skips.on_report(r), int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % FireTrade.LEVELS[r.level], 19, UI.GREEN))
 	if lesson != "":
@@ -249,9 +252,7 @@ func _map(v: VBoxContainer) -> void:
 	v.add_child(row)
 	row.add_child(w._words("%s, %s. You're the round marker, the van is the square one. Drag to move, scroll to zoom." % [p.d.name, p.d.address], 17, UI.MUTED))
 	if far(p) > 60.0:
-		row.add_child(w._button("Drive there now", func() -> void:
-			w.close()
-			game.visit(p, true)))
+		_way(row, "Drive there now", at, func() -> void: game.visit(p, true), p == game.alarm.base())
 
 
 func _office(v: VBoxContainer) -> void:

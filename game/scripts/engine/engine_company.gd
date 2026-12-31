@@ -450,9 +450,10 @@ func actions(j: Dictionary) -> Array:
 	if j.kind == "wires" and not j.info.has("called"):
 		out.append(["Call the power company", call_power, true])
 	if ready_to_close() and base() and base().gap(game.player.global_position) > 60.0 and _stuck() == "":
-		out.append(["Drive back to the station", func() -> void:
+		var back := game.skips.way("Drive back to the station", base().at(base().d.size[0] / 2.0, 0.0, base().d.size[1] / 2.0), func() -> void:
 			game.windows.close()
-			game.visit(base(), true), true])
+			game.visit(base(), true), true)
+		out.append([back.text, back.act, true])
 	return out
 
 

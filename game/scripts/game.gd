@@ -14,6 +14,7 @@ var strollers := Strollers.new()
 var crashes := Crashes.new()
 var devices := Devices.new()
 var bikes := Bikes.new()
+var skips := Skips.new()
 var coach := Coach.new()
 var album := BeforeAfter.new()
 var projects := Projects.new()
@@ -193,6 +194,7 @@ func _ready() -> void:
 	tow_service.setup(self)
 	add_child(bikes)
 	bikes.setup(self)
+	skips.setup(self)
 	Boot.breathe()
 	air.game = self
 	add_child(air)
@@ -416,6 +418,7 @@ func _begin_crew(c: Crew, how: String) -> void:
 		await keeper.go_back()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
+	skips.begin(how)
 	bikes.bring_home()
 	keeper.bike_back()
 	Party.began()
@@ -489,6 +492,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	trade = "signal"
+	skips.begin(how)
 	bikes.bring_home()
 	keeper.bike_back()
 	Party.began()

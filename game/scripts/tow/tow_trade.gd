@@ -246,11 +246,13 @@ func actions(j: Dictionary) -> Array:
 	if is_same(j, active) and (hopeless() != null or ready_() and not cases.is_empty() and is_instance_valid(first()) and boxed_in(first())):
 		out.append(["Call the yard for a hand", lend_a_hand, true])
 	if loaded() and not at_yard(truck.global_position):
-		out.append(["Take it to the yard", to_yard, true])
+		var in_ := _yard_way("Take it to the yard")
+		out.append([in_.text, in_.act, true])
 	if j.kind == "pole" and not j.info.get("clear", false):
 		out.append(["Call the signal shop", call_signals, true])
 	if wrong_truck() and not at_yard(truck.global_position):
-		out.append(["Go back for the flatbed", to_yard, true])
+		var back := _yard_way("Go back for the flatbed")
+		out.append([back.text, back.act, true])
 	if at_yard(truck.global_position) and truck.cargo.is_empty() and (truck.sort == "wrecker" or j.kind != "crash2"):
 		out.append(["Take the %s instead" % ("wrecker" if truck.sort == "flatbed" else "flatbed"), swap])
 	return out
@@ -278,6 +280,10 @@ func swap() -> void:
 	truck._show.vest.visible = not hands.vest
 	GameState.toast.emit("You have the %s now." % truck.sort, "good")
 	pages.again()
+
+
+func _yard_way(text: String) -> Dictionary:
+	return game.skips.way(text, base().at(base().d.size[0] / 2.0, 0.0, base().d.size[1] / 2.0), to_yard)
 
 
 func to_yard() -> void:

@@ -2,6 +2,13 @@
 
 What changed for players, newest first.
 
+## Seventh pre-release, on the way to 0.1.0
+
+### Better
+
+- **Skipping the drive costs something:** the button says how much. The first skip of a day is cheap, each one after it costs about
+  twice as much, and in the morning it starts over. It stays free in practice and in lessons
+
 ## Sixth pre-release, on the way to 0.1.0
 
 The radio isn't just talk anymore: when it sends somebody to a place near you, they show up. You can ride an elevator down to

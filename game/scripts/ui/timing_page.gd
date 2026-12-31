@@ -126,9 +126,10 @@ func _steps() -> Control:
 		row.add_child(win._button("Wait for the %s" % Corridor.PERIODS[o.period][0].to_lower(), func() -> void: pro.wait_for_period()))
 	for q: Array in [["Go to %s" % near._cross(o.busy), o.busy, not o.counted.has(o.busy)], ["Go to %s" % near._cross(o.mute), o.mute, o.counted.has(o.busy) and not o.sent.is_empty() and not pro.current_in(o.mute)], ["Go to the start", 0, pro.all_in() and o.plans != o.was and not pro.driven()]]:
 		if q[2] and not pro.here(q[1]):
-			row.add_child(win._button(q[0], func() -> void:
+			var way := game.skips.way(q[0], near.sites[q[1]].at, func() -> void:
 				win.close()
-				game.arrive(near.sites[q[1]], true)))
+				game.arrive(near.sites[q[1]], true))
+			row.add_child(win._button(way.text, way.act))
 			break
 	return v
 

@@ -350,6 +350,10 @@ func spot(j: Dictionary) -> Dictionary:
 	return super(j)
 
 
+func way_to(j: Dictionary) -> Vector3:
+	return super(j) if phase() in ["out", "run"] or base() == null else base().at(base().d.size[0] / 2.0, 0.0, base().d.size[1] / 2.0)
+
+
 func go_to(j: Dictionary) -> void:
 	match phase():
 		"out", "run":

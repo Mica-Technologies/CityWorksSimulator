@@ -577,6 +577,14 @@ func spot(j: Dictionary) -> Dictionary:
 	return super(j)
 
 
+func way_to(j: Dictionary) -> Vector3:
+	if is_same(j, active) and route != null:
+		match str(todo()[0]):
+			"tip", "water", "yard": return dock()[0]
+			"hydrant": return hydrant.stand()[0]
+	return super(j)
+
+
 func go_to(j: Dictionary) -> void:
 	if not is_same(j, active) or route == null:
 		await super(j)
@@ -669,9 +677,10 @@ func actions(_j: Dictionary) -> Array:
 			game.windows.close()
 			call_off(), true])
 	if not in_yard():
-		out.append(["Back to the yard", func() -> void:
+		var back := game.skips.way("Back to the yard", dock()[0], func() -> void:
 			game.windows.close()
-			to_yard(), false])
+			to_yard())
+		out.append([back.text, back.act, false])
 	return out
 
 
