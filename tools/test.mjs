@@ -49,7 +49,7 @@ const thrown = (name, args, n) => {
 };
 // Whether two runs went alike: what a part says, without the numbers of a line that tells how fast the computer was, and where all its dice ended,
 // which nobody sees and which shows a difference long before anything fails.
-const plain = (text) => text.split('\n').filter((l) => l.trim() && !/leaked|at exit|^DICE|^WARNING|^\s+at: |^Godot Engine/.test(l)).map((l) => (/\d ?(ms|us|µs|microseconds|milliseconds|KB a second)\b/.test(l) ? l.replace(/longest step.*/, '').replace(/[\d.]+/g, '#') : l.replace(/fps \d+/, 'fps #'))).join('\n');
+const plain = (text) => text.split('\n').filter((l) => l.trim() && !/leaked|at exit|^DICE|^WARNING|^\s+at: |^Godot Engine/.test(l)).map((l) => (/(\d ?|\b)(ms|us|µs|microseconds|milliseconds|KB a second)\b/.test(l) ? l.replace(/longest step.*/, '').replace(/[\d.]+/g, '#') : l.replace(/fps \d+/, 'fps #'))).join('\n');
 const trace = (text) => ({ said: crypto.createHash('sha1').update(plain(text)).digest('hex').slice(0, 8), dice: text.match(/^DICE end: (.*)$/m)?.[1] ?? 'none' });
 const done = [];         // what ran: its name, whether it passed, its seconds, and the lines that say what went wrong
 // A part is run once. One that fails now and then has a fault, in the game or in the test, and trying again would hide it.
