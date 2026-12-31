@@ -201,12 +201,12 @@ func _signal() -> void:
 	await wait(20.0)
 	print("      ", aired)
 	var unit := ""
-	for l in aired:
-		if "En route" in l or "responding" in l:
-			unit = l.get_slice(":", 0)
-	ok(aired.any(func(l: String) -> bool: return "signal is dark, " in l and s.d.name.get_slice(" at ", 0) in l), "the radio said where")
-	ok(unit != "" and aired.any(func(l: String) -> bool: return l == "%s: %s, on scene." % [unit, unit]), "%s said that they were there" % unit)
-	ok(aired.any(func(l: String) -> bool: return l.begins_with(unit + ":") and "Back in service" in l) and not aired.any(func(l: String) -> bool: return "crash" in l), "and that they were done")
+	var sent := aired.filter(func(l: String) -> bool: return ("signal is dark" in l or "signal is out" in l) and l.begins_with("Dispatch: Unit ") and s.d.name.get_slice(" at ", 0) in l)
+	if not sent.is_empty():
+		unit = sent[0].get_slice(": ", 1).get_slice(",", 0)
+	ok(unit != "", "the radio said where")
+	ok(unit != "" and aired.any(func(l: String) -> bool: return l.begins_with(unit + ":") and "10-23 (on scene)" in l), "%s said that they were there" % unit)
+	ok(aired.any(func(l: String) -> bool: return l.begins_with(unit + ":") and "10-8 (in service)" in l) and not aired.any(func(l: String) -> bool: return "crash" in l), "and that they were done")
 	await _clear("signal", s.at)
 
 
@@ -235,7 +235,7 @@ func _before() -> void:
 	var r := w.scenes[0]
 	ok(r.get("posted", false) and r.units[0].engine.trouble > 0.0 and absf(r.units[0].engine.lat - r.spot.parks) < 0.1, "in the middle, with the car at the curb")
 	await wait(10.0)
-	ok(aired.is_empty() or not aired.any(func(l: String) -> bool: return "respond" in l), "nothing new is said of it")
+	ok(aired.is_empty() or not aired.any(func(l: String) -> bool: return "direct traffic" in l or "traffic control" in l or "work the intersection" in l), "nothing new is said of it")
 	PoliceTrade.lighten(s, was)
 	await until(func() -> bool: return w.scenes.is_empty(), 120.0)
 	await _clear("before", s.at)
@@ -299,7 +299,7 @@ func _run() -> void:
 	ok(over and not w.last.at_once, "they get back in and drive off after %.0f s" % r.all)
 	await wait(20.0)
 	print("      ", aired)
-	ok(aired.any(func(l: String) -> bool: return "lights and siren" in l) and aired.any(func(l: String) -> bool: return "on scene." in l and "Engine" in l) and aired.any(func(l: String) -> bool: return "All clear" in l or "all clear" in l), "the radio said so")
+	ok(aired.any(func(l: String) -> bool: return "lights and siren" in l.to_lower()) and aired.any(func(l: String) -> bool: return l.begins_with("Engine") and "on scene" in l) and aired.any(func(l: String) -> bool: return l.begins_with("Engine") and ["clear", "in service", "vailable", "that's that"].any(func(w: String) -> bool: return w in l)), "the radio said so")
 	await _clear("run", r.at)
 
 

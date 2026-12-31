@@ -98,7 +98,8 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `metro.texts` | the metro operator's stations, where the build's own choice does not suit: see [Metro](#metro) |
 
 The first word of a unit's name says what it is: `Unit` is a police car, then `Engine`, `Ladder`, `Signal`, `Line`, `Water`,
-`Road`, `Paving`, `Sanitation`, `Sweeper`, `Radio`, `Cell`, `Tow`, `Safety` (life safety) and `Medic`. Every map needs two police cars, two
+`Road`, `Paving`, `Sanitation`, `Sweeper`, `Radio`, `Cell`, `Tow`, `Safety` (life safety) and `Medic`. The units of the buses, the metro, the plows and the work zones are the same on every map: they are
+in `extra` in `game/sounds/dispatch/phrases.json`. Every map needs two police cars, two
 engines, and one each of `Ladder`, `Signal` and `Line`, because calls name them, and one for each trade it offers. The player's engine and medic unit
 work out of a building with the plan `fire_station`; the number on it is the one its name ends with.
 A unit that `phrases.json` does not name takes turns with the voices of the others of its kind.

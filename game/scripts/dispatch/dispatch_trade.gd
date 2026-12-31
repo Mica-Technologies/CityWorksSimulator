@@ -167,6 +167,8 @@ func _muster() -> void:
 	var beat := 0
 	for c: String in Air.CHANNELS:
 		for n: String in game.air.desk.units(c):
+			if n in Incidents.crews():
+				continue
 			var kind: String = "Police" if c == "Police" else n.get_slice(" ", 0)
 			if c == "Police":
 				# Each patrols a part of the city.
@@ -178,7 +180,7 @@ func _muster() -> void:
 	for n: String in Incidents.crews():
 		var kind := n.get_slice(" ", 0)
 		if Incidents.serves(kind):
-			board.add_unit(n, kind, "", at.call(Maps.home_of(n)))
+			board.add_unit(n, kind, game.air.desk.channel_of(n), at.call(Maps.home_of(n)))
 
 
 # ---------------------------------------------------------------- calls come in
@@ -505,7 +507,7 @@ func _write(channel_: String, who: String, text: String) -> void:
 	game.air.desk.said.emit(channel_, who, text)
 
 
-## What goes on the air for some units on a channel. Only what has been recorded is spoken; the rest is written.
+## What goes on the air for some units on a channel.
 func _speak(c: Dictionary, ch: String, l: Array, type: String) -> void:
 	var d := game.air.desk
 	var names: Array = l.map(func(u: Unit) -> String: return u.name)
@@ -517,20 +519,24 @@ func _speak(c: Dictionary, ch: String, l: Array, type: String) -> void:
 		return
 	for u: Unit in l:
 		key = _phrase(c, u, type)
-		var ok := key != "" and d.say({"talkgroup": ch, "unit": u.name, "kind": key, "place": c.place, "reply": true, "priority": Dispatcher.URGENT, "alert": ch == "Fire"})
-		if not ok and ch == "Fire":
-			ok = d.say({"talkgroup": ch, "unit": u.name, "kind": "run", "place": c.place, "reply": true, "priority": Dispatcher.URGENT})
+		var ok := key != "" and d.say({"talkgroup": ch, "unit": u.name, "kind": key, "place": c.place, "reply": true, "priority": Dispatcher.URGENT, "alert": ch == "Fire" and u.kind != "Safety"})
+		if not ok:
+			ok = d.say({"talkgroup": ch, "unit": u.name, "kind": "work", "what": c.title if type == "assist" else Incidents.title(type), "place": c.place, "reply": true, "priority": Dispatcher.URGENT})
 		if not ok:
 			_write(ch, "Dispatch", "%s, respond to %s, %s." % [u.name, (c.title if type == "assist" else Incidents.title(type)).to_lower(), c.place.trim_suffix(".")])
 
 
-## The recorded phrase that fits a unit's part of a call, or "" when none says it truly.
+## The words that fit a unit's part of a call, or "" when it is told plainly what there is to do.
 func _phrase(c: Dictionary, u: Unit, type: String) -> String:
 	match u.channel:
 		"Police":
-			return type if type.begins_with("crash") else ""
+			return type if type.begins_with("crash") else {"dark": "officer_dark", "dark_feeder": "officer_dark", "flash": "officer_flash"}.get(type, "")
 		"Fire":
+			if u.kind == "Safety":
+				return ""
 			return {"alarm": "alarm", "fire": "fire", "wires": "wires", "crash_pole": "wires", "pole_power": "wires", "crash_train": "train"}.get(type, "assist" if type.begins_with("crash") else "run")
+	if u.kind not in ["Line", "Signal"]:
+		return ""
 	if u.kind == "Line":
 		return "feeder" if type in ["wires", "feeder", "dark_feeder", "crash_pole", "pole_power"] else ""
 	return {"crash_pole": "pole", "dark": "dark", "dark_feeder": "dark", "flash": "flash"}.get(type, Dispatcher.SIGNAL_CALLS.get(c.jobs.get("Signal", {}).get("kind", ""), "service"))
@@ -571,7 +577,7 @@ func _news(what: String, c: Dictionary, u: Unit) -> void:
 				# Where a player can see it they come by car.
 				if not game.seen.officer_for(c.at):
 					game.police.details.send_to(c.at)
-			if u.channel != "":
+			if u.channel != "" and u.player == 0:
 				_on_scene(c, u)
 			else:
 				_write("City works", u.name, "%s, on scene." % u.name)
@@ -583,7 +589,7 @@ func _news(what: String, c: Dictionary, u: Unit) -> void:
 		"refused": text = "%s can't take the job at %s." % [from, where]
 	if text == "":
 		return
-	if u == null or u.channel == "" or what != "short":
+	if u == null or u.channel == "" or not game.air.desk.speak(u.name, text):
 		_write(u.channel if u and u.channel != "" else "City works", from, text)
 	if not GameState.automated:
 		GameState.toast.emit(text, "info" if what == "next" else "warn")
@@ -604,7 +610,7 @@ func _on_scene(c: Dictionary, u: Unit) -> void:
 		key = {"crash_angle": "scene_two", "crash_rear": "scene_two", "crash_pole": "scene_pole", "crash_train": "scene_train"}.get(c.kind, "scene")
 	elif u.channel == "Fire":
 		key = {"fire": "fire", "alarm": "smoke" if c.facts.has("smoke") else "nothing"}.get(c.kind, "scene")
-	game.air.desk.say({"talkgroup": u.channel, "from": u.name, "kind": key})
+	game.air.desk.say({"talkgroup": u.channel, "from": u.name, "kind": key, "place": c.place})
 
 
 ## A call is over: it is marked, and it goes in the books.
@@ -614,7 +620,11 @@ func _closed(c: Dictionary, why: String) -> void:
 		chosen = {}
 	var last := board.unit(str(c.get("last", "")))
 	if last and last.channel != "":
-		game.air.desk.say({"talkgroup": last.channel, "from": last.name, "kind": "clear"})
+		var job: Dictionary = c.jobs.get(last.kind, {})
+		if job.has("kind"):
+			game.air.desk.crew_done(Incidents.trade_of(last.kind), job.kind, c.place, last.name, false)
+		else:
+			game.air.desk.say({"talkgroup": last.channel, "from": last.name, "kind": "clear", "place": c.place})
 	var stars: int = c.stars
 	shift.calls += 1
 	shift.stars += stars

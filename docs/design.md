@@ -666,6 +666,14 @@ clock; a player gets the job on their own list and is done when their report is 
 sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
 waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
 
+**What is said on the radio.** `air.gd` watches the game and tells `dispatcher.gd` what has happened, and `radio_talk.gd` picks the
+words from [`phrases.json`](../game/sounds/dispatch/phrases.json) and [`talk.json`](../game/sounds/dispatch/talk.json). Every key has
+several ways to be said, and each has its turn before one comes again. Police use 10-codes the most; the others say 10-4 and little
+else. Write a code as it is spoken and add its meaning to `RadioCodes.MEANS`: the caption then says it. Everybody has a voice and a
+manner of their own (`voices`, `manner`). A new kind of job needs a sentence in `done` in `talk.json`, or the `*` of its trade
+stands for it. Small talk (`quiet`) may be about anything nobody could look for in the street, and must not sound like a call. With
+others in the game only facts are sent, and every game makes its own words.
+
 ### The vehicle model standard
 
 The street sweeper (`sweep_body.gd` on the cab in `duty_cab.gd`) is what the other trucks are to be brought up to. What makes

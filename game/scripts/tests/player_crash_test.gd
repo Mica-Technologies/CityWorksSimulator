@@ -141,7 +141,7 @@ func _wall_at_thirty() -> void:
 		want += u.asked
 	ok(lit.size() > 0 or want == 0, "the signals on their way are asked for: %d of them, %d calls" % [lit.size(), want])
 	ok(lit.all(func(s: SignalSite) -> bool: return s.ctl.evp_in > 0 or s.cab.mode != Cabinet.NORMAL), "and every one of them has the call")
-	ok(g.air.log.any(func(l: Dictionary) -> bool: return "vehicle crash" in l.text), "the call is on the air")
+	ok(g.air.log.any(func(l: Dictionary) -> bool: return "10-50 (crash)" in l.text), "the call is on the air")
 	await _until(func() -> bool: return g.player.jar <= 0.0, 5.0)
 	ok(g.player.jar <= 0.0 and not g.player.frozen and w.now.t < 4.0, "the player can move after %.1f s" % w.now.t)
 	g.truck.get_out()

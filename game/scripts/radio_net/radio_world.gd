@@ -58,6 +58,8 @@ func _crews() -> void:
 	for c: String in list:
 		var use: String = {"Police": "police", "Fire": "fire"}.get(c, "works")
 		for u: String in list[c].units:
+			if u in Incidents.crews():
+				continue             # they are heard, but have no radio that could need work
 			n += 1
 			units[u] = 7100400 + n
 			net.enroll(7100400 + n, u.to_upper(), use, CHANNEL.get(c, 0))
