@@ -97,7 +97,7 @@ func _ready() -> void:
 		a.max_distance = 45.0
 		add_child(a)
 	contact_monitor = true
-	max_contacts_reported = 2
+	max_contacts_reported = 32       # all there can be: see wreck.gd
 	body_entered.connect(func(_b: Node) -> void:
 		if linear_velocity.length() > 1.0 and not freeze:
 			_hit.stream = TrashSounds.drop("plastic")

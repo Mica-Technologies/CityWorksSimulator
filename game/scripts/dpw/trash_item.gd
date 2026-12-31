@@ -101,7 +101,7 @@ func _ready() -> void:
 	_hit.max_distance = 35.0
 	add_child(_hit)
 	contact_monitor = true
-	max_contacts_reported = 2
+	max_contacts_reported = 32       # all there can be: see wreck.gd
 	body_entered.connect(_knock)
 
 

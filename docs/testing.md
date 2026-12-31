@@ -283,6 +283,10 @@ traffic another way. What goes on for as long as a sound is heard asks `Dice.hea
 its time is up asks `Dice.spent`, and what waits for some seconds asks `Dice.msec()` instead of `Time.get_ticks_msec()`.
 In play these are what they replace.
 
+**What a body has touched.** The physics looks at contacts on several threads, and tells of as many as `max_contacts_reported` says,
+in the order they were found. With too little room for all of them, which ones are left out is another matter each time. So give
+room for all there can be, and let nothing depend on their order.
+
 **Work for other threads.** Hand it to the pool as `Dice.task(First.of("kind", work))` when several tasks
 of a kind can start together. The first time a line runs that works with values of no written type, the engine notes how
 to work it out, and in 4.8 it does so in an order that another thread at the same line can trip over: the game stops
