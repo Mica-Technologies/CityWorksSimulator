@@ -38,8 +38,8 @@ const SAME := {
 	"paving": [["pothole", "trench", "manhole"], ["overlay", "mill_fill"], ["screed_fuse", "screed_igniter"]],
 	"sanitation": [["trash", "recycling", "dumpsters", "bulky"], ["jam", "latch", "slow", "hose", "stow", "air"]],
 	"bus": [["run", "short", "full"]],
-	"road": [["pothole", "potholes"], ["crosswalk", "stencil", "centre", "lanes"], ["cracks", "loopcut"]],
-	"snow": [["priority", "storm"], ["hill", "brine"]],
+	"road": [["pothole", "potholes"], ["crosswalk", "stencil", "centre", "lanes"], ["cracks", "loopcut"], ["debris", "signdown"]],
+	"snow": [["priority", "storm"], ["hill", "brine"], ["hydrant", "stop", "drain"]],
 	"sweep": [["route", "leaves", "alley", "bikes"], ["curve", "thaw", "spill"], ["drains", "inlets", "flood"], ["service", "pretrip"]],
 	"tow": [["battery", "starter", "fuel", "flat", "lockout"], ["illegal", "bike", "blocking"], ["crash", "crash2", "pole"], ["stuck", "rollover"]],
 	"radio": [

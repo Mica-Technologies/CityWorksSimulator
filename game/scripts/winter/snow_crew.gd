@@ -587,6 +587,22 @@ func _show_heap(k: int) -> void:
 		n.visible = false
 		things["dig%d" % k].queue_free()
 		things.erase("dig%d" % k)
+		_open(n.global_position)
+
+
+## Where a pile by the curb is gone, the bank is dug through as well.
+func _open(at: Vector3) -> void:
+	var f := game.winter.field
+	var q := SnowField.beside(f.net.edges[int(active.edge)], Vector2(at.x, at.z))
+	var t := f.street(int(active.edge))
+	if absf(absf(q[1]) - t.wide) > 1.3:
+		return
+	var side := 1 if float(q[1]) > 0.0 else 0
+	var i := t.cell(q[0])
+	if t.bank[side][i] > 0.0:
+		t.bank[side][i] = 0.0
+		t.loose[i * t.m + (t.m - 1 if side == 1 else 0)] = 0.0
+		t.touch(i)
 
 
 func _grab(what: String) -> void:
