@@ -179,6 +179,7 @@ func _plans() -> void:
 	c._rng.seed = 7
 	var none := {}
 	var round_ := 0.0
+	check(BusTrade.WRONG.keys() == [""] + BusTrade.FORMS.inspect.keys() and BusTrade.WRONG.values().max() <= BusSystems.DEFECTS.size(), "every form of a walk-around says how much is wrong")
 	for kind: String in BusTrade.KINDS:
 		if kind == "inspect":
 			continue
