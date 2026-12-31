@@ -1,0 +1,13 @@
+[configuration]
+
+entry_symbol = "city_speech_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+
+windows.x86_64 = "bin/cityspeech.windows.x64.dll"
+windows.arm64 = "bin/cityspeech.windows.arm64.dll"
+linux.x86_64 = "bin/cityspeech.linux.x64.so"
+linux.arm64 = "bin/cityspeech.linux.arm64.so"
+macos = "bin/cityspeech.macos.dylib"

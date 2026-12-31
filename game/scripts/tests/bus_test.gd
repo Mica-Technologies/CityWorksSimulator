@@ -1134,15 +1134,21 @@ func _signs() -> void:
 	b.driver.free()
 	b.driver = null
 	b.queue_free()
-	# What is called out has a recording wherever the map has one for the street.
+	# What is called out is said in full, after the chime.
 	var v := BusVoice.new()
-	check(v.parts("Elm St at Bridge St").is_empty() and v.call_out("Elm St at Bridge St") == "Next stop: Elm St at Bridge St.", "without recordings the words are still there")
+	check(v.parts("Elm St at Bridge St").is_empty() and v.call_out("Elm St at Bridge St") == "Next stop: Elm St at Bridge St.", "without speech the words are still there")
 	v.bank = PhraseBank.new()
-	if v.bank.open(map_id):
+	if v.bank.open():
 		var dumb := net.stops.filter(func(x: Dictionary) -> bool: return v.parts(x.name).is_empty()).map(func(x: Dictionary) -> String: return x.name)
 		check(dumb.is_empty(), "every stop can be said: %s" % [dumb])
-		var said := v.parts(net.stops[0].name, true)
-		check(said.size() == 3 and said[0] == "Next stop," and said[2].begins_with("This is the last stop") and said.all(func(t: String) -> bool: return v.bank.stream("works", t) != null), "and the last one with its goodbye: %s" % [said])
+		var said := v.parts("Elm St at Bridge St", true)
+		check(said.size() == 3 and said[0] == "Next stop," and said[1] == "Elm Street at Bridge Street." and said[2].begins_with("This is the last stop"), "and the last one with its goodbye: %s" % [said])
+		v.call_out("Elm St at Bridge St")
+		var chime := v.stream
+		v._process(0.1)
+		check(v.stream == chime, "the chime comes first")
+		v._process(10.0)
+		check(v._after.is_empty(), "and a bus without speech does not wait for it")
 	v.free()
 	# Each turn of a detour has its sign.
 	for r: Dictionary in net.routes:

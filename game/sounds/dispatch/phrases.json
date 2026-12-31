@@ -1,15 +1,15 @@
 {
 	"about": "Every phrase of the dispatcher. tools/voice/build.mjs records them and scripts/radio/dispatcher.gd says them. {word} stands for each value of its list. A comma at the end keeps the voice up, for something that follows; a full stop lets it down.",
 	"voices": {
-		"police": { "model": "kristin", "pitch": 1.0, "pace": 0.94 },
-		"fire": { "model": "norman", "pitch": 1.0, "pace": 0.94 },
-		"works": { "model": "ljspeech", "pitch": 1.0, "pace": 0.92 },
-		"john": { "model": "john", "pitch": 1.0, "pace": 0.92 },
-		"john_low": { "model": "john", "pitch": 0.91, "pace": 0.93 },
-		"john_high": { "model": "john", "pitch": 1.07, "pace": 0.92 },
-		"norman_high": { "model": "norman", "pitch": 1.09, "pace": 0.9 },
-		"lj_low": { "model": "ljspeech", "pitch": 0.93, "pace": 0.92 },
-		"kristin_low": { "model": "kristin", "pitch": 0.92, "pace": 0.92 }
+		"police": { "voice": "martha", "pitch": 1.0, "pace": 0.94 },
+		"fire": { "voice": "otis", "pitch": 1.0, "pace": 0.94 },
+		"works": { "voice": "eleanor", "pitch": 1.0, "pace": 0.92 },
+		"john": { "voice": "danny", "pitch": 1.0, "pace": 0.92 },
+		"john_low": { "voice": "danny", "pitch": 0.91, "pace": 0.93 },
+		"john_high": { "voice": "danny", "pitch": 1.07, "pace": 0.92 },
+		"norman_high": { "voice": "otis", "pitch": 1.09, "pace": 0.9 },
+		"lj_low": { "voice": "eleanor", "pitch": 0.93, "pace": 0.92 },
+		"kristin_low": { "voice": "martha", "pitch": 0.92, "pace": 0.92 }
 	},
 	"channels": {
 		"Police": {

@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path game res://scenes/sounds_test.tscn -- --test
 ##   ... -- --test --set      works out the gains again, after a sound or a tier has changed, and writes them down
 ## A sound without a tier fails, and so does one that is off it by 3 dB, one that is cut off at the top, a loop that clicks
-## or bursts, and a piercing note. The recordings are measured as the radio's bus lets them out. For sirens see siren_test.gd.
+## or bursts, and a piercing note. The voices are measured as the radio's bus lets them out. For sirens see siren_test.gd.
 
 const EVEN := ["motor", "m_truck_idle", "m_truck", "m_bus_idle", "hum", "tires", "rolling", "metro_whine", "discharge0.0"]
 const PIERCING := 2600.0                                      # Hz: a clear note above it hurts
@@ -220,18 +220,24 @@ func _above(x: PackedFloat32Array, hz: float) -> float:
 func _radio() -> void:
 	RadioSound.make_bus()
 	var bank := PhraseBank.new()
-	ok(bank.open("merrimack"), "the recordings are there")
+	ok(bank.open(), "the phrases are there")
+	Speech.wanted = true
 	var all := {}
+	const SAID := ["Unit 12, respond to a two-car crash, Elm Street at Bridge Street.", "There are wires on the ground. Use caution.", "10-4, on our way. Time 14:05."]
 	for v: String in bank.phrases.voices:
-		var t: Array = bank.texts(v)
-		# Six lines from all over: two short ones can be mostly pauses.
-		all["recordings, " + v] = range(6).map(func(i: int) -> AudioStream: return bank.stream(v, t[t.size() * (i * 2 + 1) / 12]))
+		for t: String in SAID:
+			bank.prepare(v, [t])
+		var until := Time.get_ticks_msec() + 20000
+		while not bank.ready(v, [SAID[-1]]) and Time.get_ticks_msec() < until:
+			await get_tree().process_frame
+		all["voice, " + v] = SAID.map(func(t: String) -> AudioStream: return (bank.line(v, [t]) + [null])[0]).filter(func(s: AudioStream) -> bool: return s != null)
+		ok(all["voice, " + v].size() == SAID.size(), "%s can be heard: %s" % [v, Speech.trouble])
 	for k: String in ["chirp", "alert", "tail"]:
 		all[k] = [RadioSound.tone(k)]
 	for k: String in all:
 		var x := await _heard(RadioSound.BUS, all[k])
-		var is_ := Loudness.spoken(x) if k.begins_with("rec") else Loudness.loud(x)
-		var due: float = Loudness.table().tiers.speech if k.begins_with("rec") else Loudness.due("radio_" + k)
+		var is_ := Loudness.spoken(x) if k.begins_with("voice") else Loudness.loud(x)
+		var due: float = Loudness.table().tiers.speech if k.begins_with("voice") else Loudness.due("radio_" + k)
 		print("  radio, %s: %.1f dB, due %.0f" % [k, is_, due])
 		ok(absf(is_ - due) <= 3.0, "radio, %s: %.1f dB, and its tier %.0f" % [k, is_, due])
 

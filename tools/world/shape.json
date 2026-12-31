@@ -199,7 +199,6 @@
 			"map.json.trades[]: string",
 			"map.json.units.*: string",
 			"map.json.units: table",
-			"map.json.voice: string",
 			"map.json.yours.*: string",
 			"map.json.yours: table",
 			"map.json: table",
@@ -3308,5 +3307,5 @@
 			"world.json: table"
 		]
 	},
-	"why": "A metro station without 'lifts' has its stairs and no elevator, as all of them had. A signal without 'was' never had its arms rearranged, and a bus stop without 'seat' has its shelter and bench but no slab or place kept for a wheelchair. The game was tested on the maps of the fifth pre-release."
+	"why": "the voice of a map is no longer read: any name can be said without recordings"
 }

@@ -25,9 +25,9 @@ if (!fs.existsSync(path.join(root, 'game', '.godot'))) for (let i = 0; i < 2; i+
 const r = spawnSync(godot, ['--headless', '--path', path.join(root, 'game'), '--export-release', preset, made], { encoding: 'utf8', maxBuffer: 1 << 28 });
 if (r.status || !fs.existsSync(made)) { console.error(r.stdout, r.stderr); process.exit(1); }
 const size = fs.statSync(made).size;
-// The dispatcher's recordings are no resources of Godot's: without the filter in the preset they are left out, and
+// The dispatcher's phrases and the voice are no resources of Godot's: without the filter in the preset they are left out, and
 // nobody hears of it until the radio stays silent.
-const missing = (file) => { const has = fs.readFileSync(file); return fs.readdirSync(path.join(root, 'game/sounds/dispatch')).filter((f) => !has.includes(`sounds/dispatch/${f}`)); };
+const missing = (file) => { const has = fs.readFileSync(file); return ['sounds/dispatch/phrases.json', 'speech/speech.ort', 'speech/voices.bin', 'speech/words.gz'].filter((f) => !has.includes(f)); };
 let dir = out;
 if (target.startsWith('macos')) {
 	const u = spawnSync('unzip', ['-q', made, '-d', out], { encoding: 'utf8' });
@@ -37,6 +37,8 @@ if (target.startsWith('macos')) {
 }
 const without = missing(target.startsWith('macos') ? path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.pck'))) : made);
 if (without.length) { console.error(`Left out of the build: ${without.join(', ')}. See include_filter in game/export_presets.cfg.`); process.exit(1); }
+const system = target.replace('macos-universal', 'macos').replace('-', '.'), speaks = fs.readdirSync(target.startsWith('macos') ? path.join(dir, '..', 'Frameworks') : out).some((f) => f.startsWith(`cityspeech.${system}`));
+if (!speaks) { console.error(`The speech library is not in the build: cityspeech.${system}. See game/speech/cityspeech.gdextension.`); process.exit(1); }
 for (const f of ['README.md', 'LICENSE']) fs.copyFileSync(path.join(root, f), path.join(out, f));
 spawnSync(godot, ['--headless', '--path', path.join(root, 'game'), '-s', path.join(root, 'tools', 'package', 'notices.gd'), '--', path.join(out, 'THIRD-PARTY.txt')]);
 if (!fs.existsSync(path.join(out, 'THIRD-PARTY.txt'))) { console.error('The licences were not written.'); process.exit(1); }

@@ -4,7 +4,7 @@ name: Speech library
 on:
   workflow_dispatch:
   push:
-    paths: ['native/speech/**', '.github/workflows/build-speech.yml']
+    paths: ['native/speech/**', '!native/speech/*.md', '.github/workflows/build-speech.yml']
 permissions:
   contents: read
 concurrency:

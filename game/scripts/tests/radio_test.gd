@@ -119,14 +119,7 @@ func _vocabulary() -> void:
 						check(d.bank.has(d.talk.voice_of(c, u), t), "recorded: %s, %s" % [u, t])
 		for s: String in lists.place:
 			check(d.talk.at(c, s).size() == 1, "%s says %s in one breath" % [c, s])
-	# Every recording opens, and is as long as the list says.
-	var clips := 0
-	for voice: String in p.voices:
-		for t: String in d.bank.texts(voice):
-			var s := d.bank.stream(voice, t)
-			clips += 1
-			check(s != null and absf(s.get_length() - d.bank.seconds(voice, t)) < 0.03, "opens: %s, %s" % [voice, t])
-	print("%d phrases, %d recordings" % [count, clips])
+	print("%d phrases" % count)
 	check(RadioTalk.time(871.0) == "14:30." and RadioTalk.time(1439.0) == "00:00.", "the nearest time that is recorded")
 	d.free()
 
@@ -410,7 +403,7 @@ func _radio() -> void:
 	d.tick(0.1)
 	var t := Dice.msec()
 	await r.finished
-	check(absf((Dice.msec() - t) / 1000.0 - d.bank.seconds("fire", "All companies, no calls are waiting.") - Dispatcher.KEY_UP - Dispatcher.TAIL) < 0.5, "as long as it should be")
+	check(absf((Dice.msec() - t) / 1000.0 - d.bank.lasts("fire", ["All companies, no calls are waiting."]) - Dispatcher.KEY_UP - Dispatcher.TAIL) < 0.5, "as long as it should be")
 	AudioServer.remove_bus_effect(AudioServer.get_bus_index(RadioSound.BUS), AudioServer.get_bus_effect_count(AudioServer.get_bus_index(RadioSound.BUS)) - 1)
 	r.queue_free()
 	d.queue_free()

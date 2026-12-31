@@ -38,7 +38,6 @@ export default {
 	seed: 7, half: HALF, makePlan, districtAt, hill: () => 60,
 	trades: ['signal', 'fire', 'power', 'water', 'road', 'tow', 'zone', 'dispatch', 'engine', 'police'],
 	// No recorded street names: the dispatcher's own words are all there is.
-	voice: '',
 	middle: [400, 0], climate: { low: 75, high: 108 },
 	// A school zone without its school.
 	zones: [{ id: 'zone', name: 'Tarrowby Primary', street: 'Third Avenue', near: [-600, -400], long: 60 }],

@@ -66,6 +66,5 @@ And these have no test that can answer for them:
    sound more natural and say every name right.
 3. **A larger map.** It waits for the memory to come down.
 
-**Recordings.** Every line the dispatcher and the bus can say is recorded, with street, building and stop names, and the `voices` test
-fails when one is missing. So whoever adds a line, a street or a building lists the new lines, and they are recorded together with
-`node tools/voice/build.mjs` ([how](../tools/voice/README.md)) before the work goes to `main`.
+**Voices.** Any text can be said on the radio and on the bus: [how](../native/speech/README.md). The `speech` test fails when a street,
+a building or a word of a new line is in no dictionary, and says where to write down how it sounds.

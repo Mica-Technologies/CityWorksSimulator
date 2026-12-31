@@ -1,0 +1,7 @@
+The voice of the radio
+
+The speech model and its ten voices are Kitten TTS 2 Nano by KittenML, under the Apache License 2.0. They were
+converted to another file format, and the voices to half precision.
+The dictionary is made from the American word lists of misaki, by the hexgrad project, under the Apache License 2.0,
+and from the CMU Pronouncing Dictionary, under its own licence. Both were put into one list and one set of signs.
+ONNX Runtime by Microsoft runs the model, under the MIT License. Its parts have licences of their own.
