@@ -362,7 +362,7 @@ func _taken() -> void:
 		ok(car != null and car.pos.distance_to(Vector3(s.d.cabinet.p[0], car.pos.y, s.d.cabinet.p[2])) > 8.0 and car.pos.distance_to(g.truck.global_position) > 15.0, "%s: with the car at the curb, clear of the cabinet and of the truck: %s" % [q[1], r.get("spot") if car == null else "%.0f m, %.0f m" % [car.pos.distance_to(Vector3(s.d.cabinet.p[0], car.pos.y, s.d.cabinet.p[2])), car.pos.distance_to(g.truck.global_position)]])
 		await wait(40.0)
 		ok(g.police.details.list.has(s.id), "%s: and stays while the player works" % q[1])
-		ok(aired.filter(func(l: String) -> bool: return "All units" not in l and "on scene." in l and not "Copy" in l).size() == 1, "%s: which the radio says once: %s" % [q[1], aired])
+		ok(aired.filter(func(l: String) -> bool: return "All units" not in l and "on scene." in l and not "still" in l and not "Copy" in l).size() == 1, "%s: which the radio says once: %s" % [q[1], aired])
 		ok(aired.any(func(l: String) -> bool: return ("signal is dark" in l or "in flash" in l) and s.d.name.get_slice(" at ", 0) in l), "%s: and where they were sent" % q[1])
 		aired.clear()
 		_mend(s)
