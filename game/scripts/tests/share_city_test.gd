@@ -12,7 +12,7 @@ extends Node
 ## The trades that are gone through, and what of each when nothing more is asked for. A new trade belongs in here: see
 ## "Adding a trade" in docs/testing.md. Those with a truck of their own come last: nobody goes back to
 ## the van from one, and the ambulance is made of it.
-const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority", "priority:cold", "hydrant:lost", "drain"], "sweep": ["route", "flood"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk", "pothole:old", "signdown:tagged", "debris"], "zone": ["inspect", "flag", "inspect:hit"], "parking": ["meters", "hydrant"], "police": ["dark", "disabled"], "tow": ["rollover", "crash"], "bus": ["short", "detour"]}
+const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority", "priority:cold", "hydrant:lost", "drain"], "sweep": ["route", "flood"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk", "pothole:old", "signdown:tagged", "debris"], "zone": ["inspect", "flag", "inspect:hit"], "parking": ["meters", "hydrant"], "police": ["dark", "disabled", "disabled:flat", "disabled:empty"], "tow": ["rollover", "crash"], "bus": ["short", "detour"]}
 ## Those that put nothing in the street and have no tables, and those that are still to come.
 const WITHOUT := ["fire", "dispatch"]
 const TO_COME := []

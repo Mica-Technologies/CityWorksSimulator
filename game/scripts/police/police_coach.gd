@@ -307,7 +307,17 @@ func _scene() -> void:
 			_back()
 			return
 	if c.active.kind == "disabled":
-		_add("talk_0", not i.talked.is_empty(), ["use"], "Talk to the driver.", "Make sure they are all right and off the road.", "", c.things.get("talk"))
+		var f := c.form()
+		_add("talk_0", not i.talked.is_empty(), ["use"], "Talk to the driver." if f != "empty" else "Look inside the car.", "Make sure they are all right and off the road." if f != "empty" else "Somebody could be lying down in there.", "", c.things.get("talk"))
+		if f == "starts":
+			_add("talk_1", i.hauled, ["use"], "Have them try the key again.", "An engine that stalled often starts again after a few minutes.", "", c.things.get("talk"))
+			return
+		if f == "flat":
+			_add("fixing", i.hauled, ["wait", "Wait"], "Stay while they change the tire.", "Your car and your lights keep the traffic off them.")
+			return
+		if f == "unwell":
+			_add("ambulance", i.ambulance >= 0.0, ["press", "{tablet}  or your phone"], "Ask for an ambulance.", "Dizzy, with a tight chest: that can be the heart. Don't wait to see if it passes.")
+			_add("treated", i.ambulance >= PoliceTrade.AMBULANCE, ["wait", "Wait"], "Wait for the ambulance crew.", "Stay with them until it comes.")
 		_add("tow", i.tow >= 0.0, ["press", "{tablet}  or your phone"], "Ask for a tow truck.")
 		_add("towing", i.hauled, ["wait", "Wait"], "Wait for the tow truck.")
 		return

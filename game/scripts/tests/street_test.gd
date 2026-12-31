@@ -241,7 +241,8 @@ func _astray() -> void:
 ## any more once the cars are gone costs marks, but the report can still be written.
 func _early_tow(k: String) -> void:
 	var c := game.police
-	var j := c.make(k)
+	var j := c.make(Forms.ask(k))
+	Forms.only = "*"
 	ok(j.has("spot"), "%s has a place" % k)
 	if not j.has("spot"):
 		return
