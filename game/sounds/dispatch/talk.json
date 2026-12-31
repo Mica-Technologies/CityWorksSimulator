@@ -64,7 +64,7 @@
 			"*": ["The road work there is done."]
 		},
 		"paving": {
-			"pothole": ["The hole is patched and rolled."], "crack": ["The cracks are sealed."], "trench": ["The trench is patched for good."], "manhole": ["The manhole is level with the street now."], "screed_fuse": ["The paver's screed heats again."], "screed_igniter": ["The paver's screed heats again."],
+			"pothole": ["The hole in the street is taken care of."], "crack": ["The cracks are sealed."], "trench": ["The trench is patched for good."], "manhole": ["The manhole is level with the street now."], "screed_fuse": ["The paver's screed heats again."], "screed_igniter": ["The paver's screed heats again."],
 			"overlay": ["That lane has new pavement."], "mill_fill": ["That lane is milled and paved."],
 			"*": ["The paving there is done."]
 		},

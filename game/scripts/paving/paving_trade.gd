@@ -9,6 +9,26 @@ const HOLES := {
 	"pothole": {"size": Vector2(1.1, 1.3), "deep": 0.11, "lifts": 1, "clean": "Blow it out until it's dry", "cut": "Saw the edges square"},
 	"trench": {"size": Vector2(1.7, 2.4), "deep": 0.17, "lifts": 2, "clean": "Dig out the cold patch and tamp the gravel", "cut": "Saw a foot back into solid pavement"},
 }
+## The other forms of the small jobs: see Forms.
+const FORMS := {
+	"pothole": {
+		"soft": ["Pothole that keeps coming back", ["They've filled this one three times since spring, and it's back again.", "It sinks when you step next to it. There's nothing solid under there."], 6, 60],
+		"leak": ["Pothole full of water", ["There's a hole full of water in the street, and it hasn't rained all week.", "I watched somebody fill that hole last month. Now there's water running out of it."], -8, -20],
+	},
+	"trench": {
+		"deep": ["Deep trench patch", ["The gas company dug a deep one here, and the patch has dropped three inches.", "There's a dip across the whole lane where they dug. It gets deeper every week."], 12, 160],
+	},
+	"crack": {
+		"wide": ["Cracks, some of them wide", ["Some of these are wide enough to put your thumb in. Sealer alone won't hold in those.", "Seal the block, but look at the wide ones first. They need mix, not sealer."], 6, 50],
+	},
+}
+## How the hole of a form is different from the plain one.
+const OTHER := {
+	"soft": {"size": Vector2(1.4, 1.6), "deep": 0.14, "base": true, "cut": "Saw it square, back to where it's firm"},
+	"leak": {"leak": true, "clean": "Pump the water out"},
+	"deep": {"deep": 0.24, "lifts": 3},
+}
+const WIDE := [1, 3]                 # which cracks are the wide ones
 const RISERS := {"riser_10": 1.0, "riser_15": 1.5, "riser_20": 2.0}
 
 var lay: Lay
@@ -23,6 +43,7 @@ const ROOM := [60.0, 60.0]                    # before a small job and after it,
 const AWAY := 24.0                            # how far past the strip the machines and the trucks turn off
 var _ways := []                               # the cones that stand, for the cars
 var _leaving := []
+var _had := {}                                # kind -> the form it had last
 var _lines := []                              # where each crack runs
 
 
@@ -52,8 +73,8 @@ func _init() -> void:
 		["The paver", "Heat the screed before you start, or it drags and tears the mat. Then keep moving, slowly and steadily. Speed tears the mat, and a stop leaves a bump."],
 		["Rolling", "Right behind the screed, the mat has about 80 percent of the weight it would have with no air in it. Rolling brings it to between 92 and 97. Every pass over 220°F counts double. Below 175°F all it does is break stones. Keep the drums wet, or they pick up the mat."],
 		["The gauge", "Test in at least three places, well apart. Under 92 percent, water gets in. Over 97 there's no room left for the binder on a hot day, and tires leave ruts."],
-		["Potholes", "Throw-and-roll lasts a month. Cut square edges into solid pavement, dry it, tack the sides, fill in lifts of three inches or less, compact, and seal the joint."],
-		["Cracks", "Blow the crack out until it's dry and clean. The sealer has to be at 380 to 400°F. Any colder and it sits on top and peels off in the first year."],
+		["Potholes", "Throw-and-roll lasts a month. Cut square edges into solid pavement, dry it, tack the sides, fill in lifts of three inches or less, compact, and seal the joint. If the bottom is mud, dig it out and tamp in stone first, or the patch goes down with it. If clear water keeps coming back, it's a leak: call the water department and lay a steel plate over the hole."],
+		["Cracks", "Blow the crack out until it's dry and clean. The sealer has to be at 380 to 400°F. Any colder and it sits on top and peels off in the first year. In a crack wider than an inch the sealer just runs away. Fill those with hot mix."],
 		["Manholes", "After an overlay a manhole sits low, and every wheel drops into it. Lay a straightedge across and measure. The riser has to match to within a quarter inch."],
 		["The screed burners", "No heat with gas in the tank means it's electrical. Follow the 12 volts: the battery, the fuse, the igniter. Voltage before the fuse but none after it means the fuse. Voltage at the igniter but no spark means the igniter."],
 	]
@@ -79,6 +100,19 @@ func kinds() -> Dictionary:
 	}
 
 
+func forms() -> Dictionary:
+	return FORMS
+
+
+func form() -> String:
+	return Forms.of(active, FORMS)
+
+
+## The hole that is being worked on: its size, and what has to be done to it.
+func hole() -> Dictionary:
+	return (HOLES[active.kind] as Dictionary).merged(OTHER.get(form(), {}), true)
+
+
 func alike(kind: String) -> Array:
 	return ["screed_fuse", "screed_igniter"] if kind.begins_with("screed") else []
 
@@ -98,6 +132,7 @@ func people() -> Array:
 # ---------------------------------------------------------------- where
 
 func _find_place(j: Dictionary) -> void:
+	Forms.deal(j, FORMS, _rng, _had)
 	if j.kind.begins_with("screed"):
 		var b := base()
 		if b:
@@ -541,7 +576,7 @@ func _feed(delta: float) -> void:
 
 func _hole() -> void:
 	var i: Dictionary = active.info
-	var h: Dictionary = HOLES[active.kind]
+	var h := hole()
 	var off: Vector3 = i.dir.cross(Vector3.UP) * (0.4 if active.kind == "pothole" else 0.0)
 	i.at = _drop(i.at + off)
 	i.lift = 0
@@ -581,10 +616,12 @@ func _pit(size: Vector2, deep: float, ragged: bool, bottom: Color) -> void:
 func _hole_next() -> String:
 	var i: Dictionary = active.info
 	var s: Dictionary = i.step
-	for k: String in ["cut", "clean", "tack"]:
+	for k: String in ["cut"] + (["dig", "stone"] if hole().has("base") else []) + (["clean", "tack"] if not hole().has("leak") else ["clean", "call", "steel"]):
 		if not s.has(k):
 			return k
-	if int(i.lift) < int(HOLES[active.kind].lifts) or not s.has("filled"):
+	if hole().has("leak"):
+		return ""
+	if int(i.lift) < int(hole().lifts) or not s.has("filled"):
 		if not s.has("filled"):
 			return "fill"
 	if not s.has("tight"):
@@ -595,20 +632,28 @@ func _hole_next() -> String:
 func _hole_label() -> String:
 	var i: Dictionary = active.info
 	match _hole_next():
-		"cut": return "Pothole" if active.kind == "pothole" else "Cold patch, sunk two inches"
+		"cut": return ("Pothole" if not hole().has("leak") else "Pothole, full of clear water") if active.kind == "pothole" else "Cold patch, sunk %s inches" % ("two" if form() == "" else "three")
+		"dig": return "Square edges, and mud at the bottom"
+		"stone": return "Dug out to firm ground"
+		"call": return "Water coming up from below"
+		"steel": return "Water coming up from below. The water department knows"
 		"clean": return "Square edges" + (", and water in it" if active.kind == "pothole" else "")
 		"tack": return "Clean and dry"
-		"fill": return "Tacked" if int(i.lift) == 0 else "First lift, tight"
+		"fill": return "Tacked" if int(i.lift) == 0 else "Lift %d, tight" % int(i.lift)
 		"tamp": return "Hot mix, %d°F" % roundi(i.heat) if Kit.tool == "meter" else "Loose hot mix"
 		"seal": return "Tight, flush with the street"
-	return "New patch"
+	return "New patch" if not hole().has("leak") else "Steel plate"
 
 
 func _hole_hint() -> String:
-	var h: Dictionary = HOLES[active.kind]
+	var h := hole()
 	match _hole_next():
 		"cut": return h.cut
 		"clean": return h.clean
+		"dig": return "Dig out the mud"
+		"stone": return "Tamp in crushed stone"
+		"call": return "You can't patch over that. Call the water department"
+		"steel": return "Lay the steel plate over it"
 		"tack": return "Brush tack on the bottom and the sides" if Kit.has("tack_can") else "Needs a can of tack coat from the truck"
 		"fill": return ("Shovel in hot mix" if int(h.lifts) == 1 else "Shovel in lift %d of %d" % [int(active.info.lift) + 1, h.lifts]) if Kit.has("hot_mix") else "Needs hot mix from the truck"
 		"tamp": return "Go over it with the plate"
@@ -619,16 +664,21 @@ func _hole_hint() -> String:
 func _hole_work() -> void:
 	var i: Dictionary = active.info
 	var s: Dictionary = i.step
-	var h: Dictionary = HOLES[active.kind]
+	var h := hole()
 	if not game.truck.cones:
 		blame(8, "You worked in the street with no signs or cones out")
 	match _hole_next():
 		"cut":
 			s.cut = true
 			_show_hole()
-		"clean":
-			s.clean = true
+		"clean", "dig", "stone", "steel":
+			s[_hole_next()] = true
+			if hole().has("leak") and s.has("clean") and not s.has("steel"):
+				GameState.toast.emit("It fills right up again, from below. That's a leak in the main.", "warn")
 			_show_hole()
+		"call":
+			GameState.toast.emit("Asphalt won't stick with water under it. Call the water department from the Jobs page.", "warn")
+			return
 		"tack":
 			if Kit.draw("tack_can").is_empty():
 				return
@@ -665,7 +715,7 @@ func _hole_work() -> void:
 
 func _show_mix() -> void:
 	var i: Dictionary = active.info
-	var h: Dictionary = HOLES[active.kind]
+	var h := hole()
 	var m := MeshInstance3D.new()
 	var b := BoxMesh.new()
 	b.size = Vector3(h.size.x, 0.09, h.size.y)
@@ -686,7 +736,7 @@ func _press_mix() -> void:
 
 func _show_joint() -> void:
 	var i: Dictionary = active.info
-	var h: Dictionary = HOLES[active.kind]
+	var h := hole()
 	var e := MeshInstance3D.new()
 	var st := {}
 	for q: Array in [[Vector3(h.size.x / 2.0, 0, 0), Vector3(0.05, 0.004, h.size.y / 2.0 + 0.05)], [Vector3(0, 0, h.size.y / 2.0), Vector3(h.size.x / 2.0 + 0.05, 0.004, 0.05)]]:
@@ -699,15 +749,23 @@ func _show_joint() -> void:
 
 ## The bottom of the hole as far as it has got.
 func _show_hole() -> void:
-	var h: Dictionary = HOLES[active.kind]
+	var h := hole()
 	var s: Dictionary = active.info.step
 	var lift := int(active.info.lift)
+	if s.has("steel"):
+		_steel(h.size)
 	if lift > 0 and lift < int(h.lifts) or lift > 1:
-		_pit(h.size, h.deep * 0.5, false, Color(0.03, 0.029, 0.028))
+		_pit(h.size, h.deep * (1.0 - float(mini(lift, int(h.lifts) - 1)) / float(h.lifts)), false, Color(0.03, 0.029, 0.028))
 	elif s.has("tack"):
 		_pit(h.size, h.deep, false, Color(0.018, 0.014, 0.012))
 	elif s.has("clean"):
 		_pit(h.size, h.deep, false, Color(0.2, 0.17, 0.14))
+		if h.has("leak"):
+			(things.pit.material_override as ShaderMaterial).set_shader_parameter("water", 0.03)
+	elif s.has("stone"):
+		_pit(h.size, h.deep, false, Color(0.34, 0.32, 0.30))
+	elif s.has("dig"):
+		_pit(h.size, h.deep * 1.8, false, Color(0.16, 0.12, 0.08))
 	elif s.has("cut"):
 		_pit(h.size, h.deep, false, Color(0.13, 0.11, 0.09))
 		if active.kind == "pothole":
@@ -717,6 +775,33 @@ func _show_hole() -> void:
 		_press_mix()
 	if s.has("seal"):
 		_show_joint()
+
+
+## The plate that keeps wheels out of the hole until the pipe is fixed.
+func _steel(size: Vector2) -> void:
+	var box := BoxMesh.new()
+	box.size = Vector3(size.x + 0.6, 0.025, size.y + 0.6)
+	var rusty := StandardMaterial3D.new()
+	rusty.albedo_color = Color(0.17, 0.125, 0.095)
+	rusty.albedo_texture = Mats.grain()
+	rusty.uv1_triplanar = true
+	rusty.uv1_scale = Vector3(1.4, 1.4, 1.4)
+	rusty.roughness = 0.75
+	var m := MeshInstance3D.new()
+	m.mesh = box
+	m.material_override = rusty
+	_stand("steel", m, active.info.at + Vector3(0, 0.04, 0))
+	_lie_on(m, active.info.dir)
+
+
+func actions(j: Dictionary) -> Array:
+	var out := super(j)
+	if at_job and is_same(j, active) and active.kind == "pothole" and _hole_next() == "call":
+		out.append(["Call the water department", func() -> void:
+			active.info.step.call = true
+			GameState.toast.emit("\"We'll send a crew to find the leak. Can you put a plate over it until then?\"", "good")
+			pages.again(), true])
+	return out
 
 
 # --- cracks
@@ -740,10 +825,10 @@ func _cracks(l: Traffic.Lane) -> void:
 			var p: Vector3 = a[0] + r * x + d * (wild * x + _rng.randf_range(-0.07, 0.07) + sin(n * 0.6 + k) * 0.12)
 			p.y = game.main.world.ground(p, p.y, p.y + 1.0)
 			pts.append(p)
-		i.cracks.append({"at": pts[8], "blown": false, "sealed": false})
+		i.cracks.append({"at": pts[8], "blown": false, "sealed": false, "wide": form() == "wide" and k in WIDE})
 		things["pts%d" % k] = null
 		_lines.append(pts)
-		_ribbon(k, pts, 0.018, Color(0.008, 0.008, 0.008), 0.95, 0.014)
+		_ribbon(k, pts, 0.018 if not i.cracks[k].wide else 0.05, Color(0.008, 0.008, 0.008), 0.95, 0.014)
 		var n := k
 		var u := _use("crack%d" % k, pts[8] + Vector3(0, 0.1, 0), Vector3(3.2, 0.3, 0.9), func() -> String: return "Crack, sealed" if i.cracks[n].sealed else ("Crack, clean and dry" if i.cracks[n].blown else "Crack, full of sand and seeds"), Callable(), "", func() -> void: _crack_work(n, pts), func() -> String: return "" if i.cracks[n].sealed else ("Blow it out with the hot lance" if not i.cracks[n].blown else ("Fill it with the wand" if i.get("melted", false) else "There's no sealer in the kettle yet")), 1.3)
 		u.rotation.y = atan2(-d.x, -d.z)
@@ -816,6 +901,14 @@ func _crack_work(k: int, pts: Array) -> void:
 		_show_crack(k)
 		_noise(c.at, "rattle")
 		return
+	if c.get("wide", false):
+		if Kit.draw("hot_mix").is_empty():
+			GameState.toast.emit("Sealer would just run down into this one. It takes hot mix from the truck.", "warn")
+			return
+		c.sealed = true
+		_show_crack(k)
+		_noise(c.at, "rattle")
+		return
 	if float(i.kettle) < 370.0:
 		GameState.toast.emit("At %d°F it just drags in strings. It needs 380." % roundi(i.kettle), "warn")
 		deed("cold_seal")
@@ -829,7 +922,9 @@ func _crack_work(k: int, pts: Array) -> void:
 
 func _show_crack(k: int) -> void:
 	var c: Dictionary = active.info.cracks[k]
-	if c.sealed:
+	if c.get("wide", false):
+		_ribbon(k, _lines[k], 0.085 if c.sealed else 0.06, Color(0.03, 0.029, 0.028) if c.sealed else Color(0.004, 0.004, 0.004), 0.85, 0.018)
+	elif c.sealed:
 		_ribbon(k, _lines[k], 0.055, Color(0.012, 0.012, 0.013), 0.18, 0.018)
 	elif c.blown:
 		_ribbon(k, _lines[k], 0.026, Color(0.004, 0.004, 0.004), 1.0, 0.014)
@@ -1193,7 +1288,10 @@ func checks() -> Array:
 			if active.kind == "mill_fill":
 				l.push_front(["Milled", done("mill")])
 			return l
-		"pothole", "trench": return [["Cut back to solid pavement", s.has("cut")], ["Clean, dry and tacked", s.has("tack")], ["Filled and tight", s.has("tight")], ["Joint sealed", s.has("seal")]]
+		"pothole", "trench":
+			if hole().has("leak"):
+				return [["Cut back to solid pavement", s.has("cut")], ["Water department called", s.has("call")], ["Steel plate over the hole", s.has("steel")]]
+			return ([["Mud out, new stone in", s.has("stone")]] if hole().has("base") else []) + [["Cut back to solid pavement", s.has("cut")], ["Clean, dry and tacked", s.has("tack")], ["Filled and tight", s.has("tight")], ["Joint sealed", s.has("seal")]]
 		"crack":
 			var n: int = (i.get("cracks", []) as Array).filter(func(c: Dictionary) -> bool: return c.sealed).size()
 			return [["Cracks sealed, %d of 5" % n, n == 5], ["Burner off", at_job and not i.lit]]
