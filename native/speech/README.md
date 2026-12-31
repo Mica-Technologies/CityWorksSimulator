@@ -28,6 +28,9 @@ iris, grace, edith, otis, vincent, max and danny.
 its source with only the operations this one model uses (`operators.config`) and linked into the same file. So it is 2 to 5 MB, and
 needs nothing installed.
 
+On macOS and Linux the library also looks after the memory of the model. A long line takes about 150 MB while it is made, and that
+goes back to the system right after it. With the systems' own `malloc` some 250 MB stayed taken. What remains is about 80 MB.
+
 The files in `game/speech/bin` are kept in the repository. When anything in this folder changes, the workflow
 [Speech library](../../.github/workflows/build-speech.yml) builds them for all systems: download what it made and commit it. The two
 for macOS go into one file first:
