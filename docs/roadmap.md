@@ -62,7 +62,9 @@ And these have no test that can answer for them:
 ## Next
 
 1. **See the runs above pass in a window**, and try playing together on two real computers.
-2. **A larger map.** It waits for the memory to come down.
+2. **A livelier radio.** Dispatch and the talk in the background use 10-codes, repeat themselves less, and have voices that
+   sound more natural and say every name right.
+3. **A larger map.** It waits for the memory to come down.
 
 **Recordings.** Every line the dispatcher and the bus can say is recorded, with street, building and stop names, and the `voices` test
 fails when one is missing. So whoever adds a line, a street or a building lists the new lines, and they are recorded together with
