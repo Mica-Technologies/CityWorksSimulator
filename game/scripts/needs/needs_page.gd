@@ -60,9 +60,17 @@ static func you(up: Upkeep, v: VBoxContainer, again: Callable, done: Callable, p
 			for m: StreetMap in ph.screen.root.find_children("*", "StreetMap", true, false):
 				m.centre(s.at(s.d.size[0] / 2.0, 0.0, s.d.size[1] / 2.0), 0.3))
 		if far > 60.0 and not up.game.truck.raised:
-			_button(v, "Skip the drive", func() -> void:
-				done.call()
-				up.game.visit(s, true))
+			skip(up.game, v, s, done)
+
+
+## To a building without the drive.
+static func skip(game: Game, v: VBoxContainer, p: Premises.Place, done: Callable, home := false) -> void:
+	var q := game.skips.way(game.bikes.skip(), p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), func() -> void:
+		done.call()
+		game.visit(p, true), home)
+	_button(v, q.text, q.act)
+	if q.why != "":
+		_say(v, q.why, UI.MUTED)
 
 
 static func _item(up: Upkeep, v: VBoxContainer, it: Dictionary, here: bool, near: bool, again: Callable, done: Callable) -> void:

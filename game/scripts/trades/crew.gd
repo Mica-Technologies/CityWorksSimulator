@@ -154,6 +154,11 @@ func turn_up(_driven: bool) -> bool:
 	return false
 
 
+## Where `turn_up` goes.
+func home_at() -> Vector3:
+	return game.player.global_position
+
+
 ## Where its vehicle stands at the shop: [place, the way it faces]. Empty: anywhere on the lot.
 func berth() -> Array:
 	return []
@@ -365,6 +370,16 @@ func spot(j: Dictionary) -> Dictionary:
 func far(j: Dictionary) -> float:
 	var at: Vector3 = spot(j).at
 	return Vector2(at.x - game.player.global_position.x, at.z - game.player.global_position.z).length()
+
+
+## Where `go_to` sets them down, or near enough: what that costs goes by how far it is.
+func way_to(j: Dictionary) -> Vector3:
+	return spot(j).at
+
+
+## Somebody else is at the wheel, so there is no drive to skip.
+func is_driven() -> bool:
+	return false
 
 
 ## Gets there without the drive.

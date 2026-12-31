@@ -50,9 +50,7 @@ static func _place(f: Fueling, v: VBoxContainer, p: Premises.Place, head: String
 		for m: StreetMap in ph.screen.root.find_children("*", "StreetMap", true, false):
 			m.centre(p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), 0.3))
 	if far > 60.0 and not f.game.truck.raised and not f.waiting:
-		NeedsPage._button(v, "Skip the drive", func() -> void:
-			done.call()
-			f.game.visit(p, true))
+		NeedsPage.skip(f.game, v, p, done, p == f.home())
 
 
 ## For the bar along the top of the tablet.

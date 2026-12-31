@@ -98,10 +98,12 @@ func _active(b: VBoxContainer) -> void:
 	b.add_child(BikePage.line(w, j))
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
+	var way := {}
 	if crew.far(j) > 60.0:
-		row.add_child(w._button(game.bikes.skip(), func() -> void:
+		way = game.skips.way(game.bikes.skip(), crew.way_to(j), func() -> void:
 			w.close()
-			crew.go_to(j)))
+			crew.go_to(j))
+		row.add_child(w._button(way.text, way.act))
 	for a: Array in crew.actions(j):
 		row.add_child(w._button(a[0], a[1], a.size() > 2 and a[2]))
 	row.add_child(w._button("Stop the walk-through" if crew.helper.on else "Walk me through it", func() -> void:
@@ -114,6 +116,7 @@ func _active(b: VBoxContainer) -> void:
 		crew.give_up()
 		again()))
 	b.add_child(row)
+	w._why(b, way)
 	b.add_child(UI.label("Before you leave", 20, UI.TEXT, true))
 	for c: Array in crew.checks():
 		b.add_child(UI.check(c[0], c[1]))
@@ -161,7 +164,7 @@ func file(said: String) -> void:
 		v.add_child(w._words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
 	if crew.helper.tells.has(r.kind):
 		v.add_child(w._words("What gave it away: " + str(crew.helper.tells[r.kind]), 17))
-	v.add_child(UI.label("Pay $%s    Parts $%s%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), "    Bill $%s" % Hud.money(r.bill) if r.bill > 0.0 else "", int(r.minutes)], 18))
+	v.add_child(UI.label("Pay $%s    Parts $%s%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), ("    Bill $%s" % Hud.money(r.bill) if r.bill > 0.0 else "") + Skips.on_report(r), int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % crew.levels[r.level], 19, UI.GREEN))
 	if lesson != "":
@@ -192,17 +195,20 @@ func _map(v: VBoxContainer) -> void:
 		w.close()
 		game.rescue.go()))
 	if not crew.active.is_empty() and crew.far(crew.active) > 60.0:
-		row.add_child(w._button("Drive there now", func() -> void:
-			w.close()
-			crew.go_to(crew.active)))
+		_way(row, "Drive there now", crew.way_to(crew.active), func() -> void: crew.go_to(crew.active))
 	elif crew.base() and crew.base().gap(a) > 60.0:
-		row.add_child(w._button("Back to the shop", func() -> void:
-			w.close()
-			game.visit(crew.base(), true)))
+		var p := crew.base()
+		_way(row, "Back to the shop", p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), func() -> void: game.visit(p, true), true)
 	elif crew.base() == null and crew.active.is_empty():
-		row.add_child(w._button("Back to the yard", func() -> void:
-			w.close()
-			game.go_to_base(true)))
+		_way(row, "Back to the yard", crew.home_at(), func() -> void: game.go_to_base(true), true)
+
+
+## A button under the map that leaves out the drive.
+func _way(row: Control, text: String, at: Vector3, go_: Callable, home := false) -> void:
+	var q := game.skips.way(text, at, func() -> void:
+		w.close()
+		go_.call(), home)
+	row.add_child(w._button(q.text, q.act))
 
 
 func _office(v: VBoxContainer) -> void:

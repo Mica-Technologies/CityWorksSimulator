@@ -152,6 +152,10 @@ func turn_up(driven: bool) -> bool:
 	return true
 
 
+func home_at() -> Vector3:
+	return super() if metro.net == null or depot().is_empty() else MetroNet.v3((metro.net.stations[depot().station] as MetroNet.Station).ways[0].p)
+
+
 ## The way on foot from the crew room to a train: out by the door, along the walkway and up beside its first door. The next
 ## place on it that has not been reached yet.
 func to_train() -> Vector3:

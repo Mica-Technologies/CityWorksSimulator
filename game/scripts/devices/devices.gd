@@ -198,13 +198,15 @@ func _active() -> Dictionary:
 		return {}
 	var at := game.spot(j)
 	var acts := []
+	var way := {}
 	if _far(at.at) > 60.0:
-		acts.append([game.bikes.skip(), func() -> void:
+		way = game.skips.way(game.bikes.skip(), game.crew.way_to(j) if game.crew else at.at, func() -> void:
 			put_away()
 			if game.crew:
 				game.crew.go_to(j)
 			else:
-				game.arrive(j.site, true)])
+				game.arrive(j.site, true))
+		acts.append([way.text, way.act])
 	if game.bikes.by_bike() and game.bikes.says(j).begins_with("Needs"):
 		acts.append(["Go back for the %s" % (game.crew.vehicle if game.crew else "truck"), func() -> void:
 			put_away()
@@ -219,6 +221,6 @@ func _active() -> Dictionary:
 		game.work.give_up()
 		phone.show_app("Jobs")])
 	var causes: Array = game.windows.causes()
-	return {"title": j.title, "place": at.name, "at": at.at, "site": j.get("site"), "text": j.text, "bike": game.bikes.says(j), "checks": game.work.checks(), "actions": acts,
+	return {"title": j.title, "place": at.name, "at": at.at, "site": j.get("site"), "text": j.text, "bike": game.bikes.says(j), "checks": game.work.checks(), "actions": acts, "why": way.get("why", ""),
 		"causes": causes.map(func(k: String) -> Array: return [k, game.crew.cause(k) if game.crew else Jobs.cause(k)]),
 		"ready": game.work.ready_to_close(), "file": game.windows.file_from_phone}

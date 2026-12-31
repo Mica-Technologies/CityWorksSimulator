@@ -1308,6 +1308,13 @@ func _books() -> void:
 	var who_ := Party.who
 	var practice: bool = g.work.practice
 	var open: Array = g.work.open.duplicate()
+	g.work.practice = false
+	for id: int in Party.mates:
+		g.player.global_position = Party.mates[id].place() + Vector3(900, 0, 0)
+		g.windows.show_("together")
+		var way := g.skips.way("Go there", Party.mates[id].place(), func() -> void: pass)
+		ok(way.cost > 0.0 and g.windows._root.find_children("*", "Button", true, false).any(func(q: Button) -> bool: return not q.is_queued_for_deletion() and q.text == way.text), "going to another player says what it costs: %s" % way.text)
+	g.windows.close()
 	Party.host = false
 	Party.who = {1: {"name": "Host", "trade": g.trade, "since": 5}, 999: {"name": "Alma", "trade": g.trade, "since": 1}, 998: {"name": "Bo", "trade": g.trade, "since": 3}}
 	g.work.practice = false
@@ -1333,6 +1340,16 @@ func _books() -> void:
 	Party.who.erase(998)
 	Party._say_books()
 	ok(g.work.money == 155.0 and Party._books.is_empty() and Party.earned.mark != mark and Party.earned.taken[mark] == {"money": 45.0}, "when it is me who keeps them, all of it is in what I have")
+	# A drive that a helper skips is paid by the company: it goes into the books as pay does.
+	Party.who[997] = {"name": "Cleo", "trade": g.trade, "since": 1}
+	Party._see_books(997, b.merged({"money": 500.0}, true))
+	var skip := g.skips.way("Go", g.player.global_position + Vector3(1200, 0, 0), func() -> void: pass)
+	skip.act.call()
+	Party._say_books()
+	ok(skip.cost > 0.0 and Party.earned.owed() == {"money": -skip.cost} and is_equal_approx(g.work.money, 500.0 - skip.cost), "a drive that a helper skips is told to whoever keeps the books: %s" % [Party.earned.owed()])
+	Party._see_books(997, b.merged({"money": 480.0}, true))
+	ok(is_equal_approx(g.work.money, 480.0 - skip.cost), "and new books do not give it back")
+	g.skips.today().merge({"n": 0, "cost": 0.0}, true)
 	g.work.open.assign(open)
 	g.work.practice = practice
 	Party.who = who_
