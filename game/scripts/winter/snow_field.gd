@@ -712,7 +712,7 @@ func slides(e: int, d: float) -> Array:
 ## The part of a lane that is plowed, treated, and bare to the road: each from 0 to 1.
 func lane_state(e: int, side: int, k: int) -> Dictionary:
 	var t := street(e)
-	var out := {"plowed": 0.0, "treated": 0.0, "bare": 0.0, "brined": 0.0, "passed": 0.0, "dose": 0.0, "grit": 0.0}
+	var out := {"plowed": 0.0, "treated": 0.0, "bare": 0.0, "brined": 0.0, "passed": 0.0, "dose": 0.0, "grit": 0.0, "scraped": 0.0}
 	for j in t.m:
 		var r: Array = t.strips[j]
 		if r[2] != "lane" or r[3] != side or r[4] != k:
@@ -722,6 +722,7 @@ func lane_state(e: int, side: int, k: int) -> Dictionary:
 			# Snow that cars have pressed flat is not a street that has been plowed.
 			out.plowed += 1.0 if t.loose[c] < CLEAN and (t.passes[c] > 0 or t.pack[c] < 0.08) else 0.0
 			out.passed += 1.0 if t.passes[c] > 0 else 0.0
+			out.scraped += 1.0 if t.loose[c] < CLEAN and t.pack[c] < 0.18 else 0.0
 			out.treated += 1.0 if t.dose[c] >= 60.0 or t.grit[c] > 0.2 else 0.0
 			out.brined += 1.0 if t.brine[c] > 0.2 else 0.0
 			out.bare += 1.0 if t.loose[c] < CLEAN and t.pack[c] < 0.08 and t.ice[c] < 0.12 else 0.0

@@ -40,6 +40,53 @@ func plow_storm() -> void:
 	await job("storm")
 
 
+## The other forms of a through street: the cold, the slush and the packed snow each want other levers.
+func plow_forms() -> void:
+	for f: String in SnowCrew.FORMS.priority:
+		await job("priority:" + f)
+	# A blade that floats only rides over packed snow, and salt in that cold is wasted.
+	c.take(c.make(Forms.ask("priority:hard")))
+	var e: int = c.route.jobs[0].e
+	var s := c.route.field.street(e)
+	for i in s.n:
+		c.route.field.plow(s, i, -20.0, 20.0, 1, 0.92, 0.35)
+	t.ok(c.route.jobs.any(func(j: Dictionary) -> bool: return c.route.left(j, "plow")), "hard: one pass with the blade alone is not enough")
+	c.give_up()
+	c.take(c.make(Forms.ask("priority:cold")))
+	for j: Dictionary in c.route.jobs:
+		var q := c.route.field.street(j.e)
+		for i in q.dose.size():
+			q.dose[i] = 300.0
+			q.passes[i] = 1
+	var m := c.salt_mark()
+	t.ok(m[0] < 0.5 and "sand" in m[1], "cold: salt is marked down: %s" % [m])
+	c.give_up()
+
+
+## What is done with the shovel.
+func plow_digs() -> void:
+	for k: String in ["hydrant:lost", "stop", "drain"]:
+		await job(k)
+	var j := c.make(Forms.ask("hydrant:lost"))
+	c.take(j)
+	await c.go_to(j)
+	for i in 60:
+		if c.at_job:
+			break
+		await wait(0.5)
+	t.ok(c.things.has("flag") and c.things.has("dig3"), "four piles, and a flag on one")
+	c._dig(2)
+	t.ok(int(c.active.info.bites[2]) == 7, "nobody digs with their hands")
+	c._grab("shovel")
+	for i in 7:
+		c._dig(2)
+	t.ok(not c.things.has("dig2") and not c.dug(), "a pile that is gone, and it was not the one")
+	var notes := []
+	t.ok(c._craft(notes) == 32 and notes.size() == 1, "which costs a little: %s" % [notes])
+	c._grab("shovel")
+	c.give_up()
+
+
 func fast(on: bool) -> void:
 	Engine.time_scale = SPEED if on else 1.0
 	Engine.physics_ticks_per_second = int(60 * SPEED) if on else 60
@@ -88,17 +135,19 @@ func once(what: String) -> void:
 
 func job(k: String) -> void:
 	kind = k
+	k = Forms.ask(k)
 	if GameState.args.has("seed"):
 		c._rng.seed = int(GameState.args.seed)
 	var from := Time.get_ticks_msec()
 	var j := c.make(k)
 	t.ok(c.spot(j).name != "", "%s: there is a place for it" % k)
-	print("  %s: %s, planned in %d ms" % [k, c.spot(j).name, Time.get_ticks_msec() - from])
+	print("  %s: %s, planned in %d ms" % [kind, c.spot(j).name, Time.get_ticks_msec() - from])
 	if c.spot(j).name == "":
 		return
 	c.take(j)
-	t.ok(game.winter.on, "%s: it is winter" % k)
-	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % k)
+	t.ok(Forms.of(j, c.forms()) == Forms.only and Fit.job(j, "snow", game), "%s: it is that form, and may be sent" % kind)
+	t.ok(game.winter.on, "%s: it is winter" % kind)
+	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % kind)
 	c.helper.turn(true)
 	await t.frames(4)
 	var last := ""
@@ -114,28 +163,29 @@ func job(k: String) -> void:
 		same = same + 1 if key == last else 0
 		last = key
 		if same > 30:
-			t.ok(false, "%s: stuck at %s: %s (%s, %s)" % [k, st.id, st.do, c.card_line(c.active), c.checks()])
-			await pic("sn_stuck_%s" % k)
+			t.ok(false, "%s: stuck at %s: %s (%s, %s)" % [kind, st.id, st.do, c.card_line(c.active), c.checks()])
+			await pic("sn_stuck_%s" % kind)
 			break
 		if st.id == "dig0" and not seen.has(kind + "heaps"):
 			seen[kind + "heaps"] = true
-			for n_: String in ["heap0", "heap1"]:
+			for i in c.digs().size():
+				var n_ := "heap%d" % i
 				var up: float = c.things[n_].global_position.y - c.active.at.y
-				t.ok(absf(up) < 1.0, "%s: %s lies on the ground by the hydrant, %.2f m from its foot" % [k, n_, up])
+				t.ok(absf(up) < 1.0, "%s: %s lies on the ground by the hydrant, %.2f m from its foot" % [kind, n_, up])
 		await obey(st)
 	await wait(0.4)
-	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [k, c.checks()])
+	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [kind, c.checks()])
 	if not c.ready_to_close():
 		c.give_up()
 		return
-	await pic("sn_%s_done" % k)
+	await pic("sn_%s_done" % kind)
 	if c.route and not c.route.jobs.is_empty():
 		var q := c.route.along(c.route.jobs[0], c.route.length(c.route.jobs[0]) / 2.0)
 		await view("sn_%s_street" % k, q[0] + Vector3(0, 6.0, 0) - q[1] * 14.0, q[0] + q[1] * 10.0, 62.0)
 	var r := c.close("")
-	print("  %s: %d of 100, %d stars, %.1f minutes %s" % [k, r.total, r.stars, r.minutes, r.notes])
-	t.ok(r.total >= 80, "%s: by the walk-through it is good work (%d)" % [k, r.total])
-	t.ok(c.active.is_empty() and not game.winter.on, "%s: it is filed, and winter is over" % k)
+	print("  %s: %d of 100, %d stars, %.1f minutes %s" % [kind, r.total, r.stars, r.minutes, r.notes])
+	t.ok(r.total >= 80, "%s: by the walk-through it is good work (%d)" % [kind, r.total])
+	t.ok(c.active.is_empty() and not game.winter.on, "%s: it is filed, and winter is over" % kind)
 
 
 func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
@@ -192,7 +242,7 @@ func obey(st: Dictionary) -> void:
 			await wait(4.0)
 		"wait": await wait(1.0)
 		"get_shovel", "put_shovel": await press(at, y.to_global(Vector3(2.7, 0, 0.75)), id)
-		"dig0", "dig1": await press(at, at + (y.global_position - at).normalized() * Vector3(2.0, 0, 2.0), id, true)
+		"dig0", "dig1", "dig2", "dig3": await press(at, at + (y.global_position - at).normalized() * Vector3(2.0, 0, 2.0), id, true)
 		"follow": await follow()
 		_:
 			t.ok(false, "%s: nobody knows how to do %s" % [kind, id])

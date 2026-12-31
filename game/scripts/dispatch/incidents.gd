@@ -121,7 +121,7 @@ const NEVER := {
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_street", "light_move", "tie", "high_line"],
 	"tow": [],
 	"parking": ["meters", "limit", "clean", "marks", "access", "round"],
-	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
+	"snow": ["priority", "hydrant", "stop", "drain", "brine", "hill", "storm"],
 	"sweep": ["route", "leaves", "curve", "spill", "bikes", "plaza", "alley", "inlets", "thaw", "service", "pretrip"],
 	"metro": ["first", "relief", "trip", "door", "held", "round", "weft", "alarm", "slow", "brake", "power"],
 	"medic": ["rig", "crash", "standby"],
