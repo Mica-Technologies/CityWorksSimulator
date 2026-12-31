@@ -109,6 +109,8 @@ func facts() -> Dictionary:
 	if game.crew and not game.crew.practice:
 		f.open = {game.crew.channel: game.crew.open.size() + int(not game.crew.active.is_empty())}
 	for s: SignalSite in game.signals.sites:
+		if game.seen and game.seen.posts.has(s.id):
+			continue                     # an officer has been sent, so nobody else is asked to go
 		if s.cab.mode == Cabinet.DARK:
 			f.dark.append(s.d.name)
 		elif s.awake and s.cab.mode == Cabinet.FLASH:

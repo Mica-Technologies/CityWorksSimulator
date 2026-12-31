@@ -362,6 +362,8 @@ func _taken() -> void:
 		ok(car != null and car.pos.distance_to(Vector3(s.d.cabinet.p[0], car.pos.y, s.d.cabinet.p[2])) > 8.0 and car.pos.distance_to(g.truck.global_position) > 15.0, "%s: with the car at the curb, clear of the cabinet and of the truck: %s" % [q[1], r.get("spot") if car == null else "%.0f m, %.0f m" % [car.pos.distance_to(Vector3(s.d.cabinet.p[0], car.pos.y, s.d.cabinet.p[2])), car.pos.distance_to(g.truck.global_position)]])
 		await wait(40.0)
 		ok(g.police.details.list.has(s.id), "%s: and stays while the player works" % q[1])
+		var f := g.air.facts()
+		ok(s.d.name not in f.dark and s.d.name not in f.flash, "%s: and nobody else is asked to go there" % q[1])
 		ok(_units_said("10-23 (on scene)").size() == 1, "%s: which the radio says once: %s" % [q[1], aired])
 		ok(aired.any(func(l: String) -> bool: return l.begins_with("Dispatch: Unit ") and s.d.name.get_slice(" at ", 0) in l), "%s: and where they were sent" % q[1])
 		ok(_units_said("city works is here").size() + _units_said("signal crew is here").size() == 1, "%s: and that the crew has come, once: %s" % [q[1], aired])
@@ -381,13 +383,15 @@ func _taken() -> void:
 	w.by_chance = false
 
 
-## What officers said with this in it. The desk may ask for it again, and then it is the same words twice. An answer to
-## how it goes ("still 10-23") is no second report.
+## What officers said with this in it. The desk may ask for it again, and then it is the same words twice, without who it
+## is. An answer to how it goes ("still 10-23") is no second report.
 func _units_said(what: String) -> Array:
 	var out := []
 	for l in aired:
-		if l.begins_with("Unit ") and what in l and "still" not in l and l not in out:
-			out.append(l)
+		var unit := l.get_slice(":", 0)
+		var said := l.substr(unit.length() + 2).trim_prefix(unit + ", ").to_lower()
+		if unit.begins_with("Unit ") and what in said and "still" not in said and [unit, said] not in out:
+			out.append([unit, said])
 	return out
 
 
