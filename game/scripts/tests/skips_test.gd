@@ -404,7 +404,7 @@ func _trade(c: Crew) -> void:
 		_off(900.0)
 	var root := await _tablet("Jobs")
 	await _press(root, "Skip the drive", c.id)
-	if c is SnowCrew and c.active.kind != "hydrant" or c is SweepCrew:
+	if c is SnowCrew and not (c as SnowCrew).by_hand() or c is SweepCrew:
 		# The truck too: at the shed there is nothing to go back for.
 		_off(900.0)
 		game.truck.put(game.player.global_position, Vector3.FORWARD)
