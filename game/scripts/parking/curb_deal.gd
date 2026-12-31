@@ -22,6 +22,7 @@ var hidden: Array = []               # posts whose signs cannot be read
 var marks := {}                      # id -> [when, where the valves stood]: an earlier round of somebody else's
 var key := Vector2i.ZERO
 var now := 0.0
+var sure := false                    # the car of a call is really in the way
 var stays: Variant = null            # where cars are left on a curb that a sweeper has on its sheet, along the street
 
 
@@ -390,7 +391,7 @@ func _culprit(kind: String, b: Dictionary) -> Dictionary:
 		"hydrant": spots = b.hydrants.filter(func(h: float) -> bool: return _clear(b, h))
 		"driveway": spots = b.drives.filter(func(q: Array) -> bool: return _way_in(b, q)).map(func(q: Array) -> float: return (q[0] + q[1]) / 2.0)
 	var s: float = spots[dice.randi() % spots.size()]
-	if kind != "bus" and dice.randf() < 0.2:
+	if kind != "bus" and not sure and dice.randf() < 0.2:
 		for i in b.stalls.size():
 			if absf(_mid(b, i) - s) > 12.0:
 				continue

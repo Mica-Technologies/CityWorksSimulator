@@ -19,6 +19,13 @@ const KINDS := {
 	"access": ["Accessible spaces", ["People without placards keep taking the accessible spaces here. Have a look.", "I need that space for my wheelchair van, and there's always somebody in it who shouldn't be."], 20, 240, 2, "Accessible spaces checked"],
 	"round": ["Downtown round", ["Walk the whole block and look at everything: meters, curbs, corners, hydrants.", "A full round, please. If it's parked wrong, I want a ticket on it."], 28, 330, 3, "Downtown round"],
 }
+## The other forms of the first of them: see Forms.
+const FORMS := {
+	"hydrant": {"driver": ["Car waiting at a hydrant", ["Somebody is sitting in a car at the hydrant with the engine running. They've been there for ten minutes.", "There's a car at the hydrant with its flashers on. I think there's somebody in it."], -2, -20]},
+	"driveway": {"stolen": ["Strange car across a driveway", ["There's a car across my driveway, and nobody on the block knows whose it is. It was there when I got up.", "Somebody dumped a car in front of my garage last night. The window is broken."], -2, 10]},
+	"bus": {"van": ["Van unloading in a bus stop", ["There's a delivery van in the bus stop, with its doors open. The bus can't get in.", "The delivery guy says he'll only be a minute. That was two buses ago."], 0, 10]},
+	"meters": {"broken": ["Walk the meters, some broken", ["Somebody says the meters on this block eat their money. Check who's paid, and check the meters too.", "We're getting complaints about dead meters here. Find out which ones, and be fair about it."], 2, 20]},
+}
 const PRACTICE := {"hydrant": 600.0, "driveway": 600.0, "bus": 600.0, "double": 600.0, "access": 620.0, "meters": 620.0, "limit": 660.0, "marks": 620.0, "clean": 600.0, "round": 620.0}
 const COLORS := ["silver", "white", "gray", "black", "black", "black", "charcoal", "charcoal", "gray", "silver", "silver", "red", "red", "blue", "blue", "green", "tan", "brown"]
 const LENS := 24.0                   # metres from which a sign can be read in a picture
@@ -39,6 +46,7 @@ var _beat := {}                      # what was last shown of the block
 var _tows := {}                      # id of a car -> the call for a tow truck
 var _key := ""                       # under which name the block is shown
 var _signs: Array[Usable] = []       # the signs of the block, to read
+var _had := {}                       # kind -> the form it had last
 var _off := ""                       # why nobody sweeps, as the officer last heard it
 
 
@@ -83,6 +91,14 @@ func _wire() -> void:
 
 func kinds() -> Dictionary:
 	return KINDS
+
+
+func forms() -> Dictionary:
+	return FORMS
+
+
+func form() -> String:
+	return Forms.of(active, FORMS)
 
 
 func alike(_kind: String) -> Array:
@@ -169,6 +185,7 @@ func wait(m: float) -> void:
 func _find_place(j: Dictionary) -> void:
 	if rules == null or rules.curbs.is_empty():
 		return
+	Forms.deal(j, FORMS, _rng, _had)
 	if j.kind == "clean" and off(game) != "":
 		return
 	var t := time()
@@ -225,12 +242,14 @@ func _set_the_scene() -> void:
 		deal.stays = load(SWEEP).left_on_route(game, k)
 		if deal.stays != null and not deal.worth_it(k):
 			deal.stays = null
+	deal.sure = form() != ""
 	var of := deal.deal(active.kind, k, t, level() > 0 and _rng.randf() < 0.3)
 	var i: Dictionary = active.info
 	i.cars = deal.cars
 	i.bags = deal.hidden
 	i.marks = deal.marks
 	i.of = of.get("id", "")
+	_story(of, t)
 	i.sweep = t + HEAD
 	if active.kind == "clean":
 		# Until the hour on the sign, nobody has to go.
@@ -241,6 +260,19 @@ func _set_the_scene() -> void:
 	_off = off(game)
 	i.off = _off
 	_show()
+
+
+## What is behind the car of a call, or behind the meters of a block.
+func _story(of: Dictionary, t: float) -> void:
+	match form():
+		"driver": of.sits = true
+		"van": of.merge({"sits": true, "busy": true, "load": true, "kind": "van"}, true)
+		"stolen": of.stolen = true
+		"broken":
+			var l: Array = active.info.cars.filter(func(c: Dictionary) -> bool: return c.has("meter") and rules.wrongs(c, t).is_empty())
+			for c: Dictionary in l.slice(0, maxi(1, mini(3, l.size() - 1))):
+				c.merge({"paid": 0.0, "meter": 0.0, "dead": t - _rng.randf_range(60.0, 300.0)}, true)
+				c.erase("phone")
 
 
 func _clear_the_scene() -> void:
@@ -307,7 +339,26 @@ static func looks(c: Dictionary) -> String:
 
 ## Everything wrong with a car now.
 func wrongs(c: Dictionary) -> Array:
-	return rules.wrongs(c, time(), active.info.bags, off(game) == "")
+	# Whose car was stolen has parked it nowhere, and nobody can pay at a dead meter.
+	if c.get("stolen", false):
+		return []
+	var out := rules.wrongs(c, time(), active.info.bags, off(game) == "")
+	if c.has("dead"):
+		out.erase("meter")
+	return out
+
+
+## A driver who sits in it, or who is asked to hurry, drives off.
+func _drives_off(c: Dictionary) -> void:
+	var i: Dictionary = active.info
+	for row: Array in _beat.get("cars", []):
+		if row[CurbStreet.ID] == c.id:
+			street.pull_out(row)
+	c.to = time()
+	if not i.tickets.has(c.id):
+		i.moved = true
+		i.wrong.erase(c.id)
+	_show()
 
 
 ## Shows the block as it is now, here and to the others.
@@ -385,6 +436,10 @@ func record_of(c: Dictionary) -> String:
 	var said := []
 	if i.tickets.has(c.id):
 		said.append("Has a ticket")
+	if c.get("stolen", false):
+		said.append("Reported stolen two days ago. Leave it alone and tell the police")
+	if c.has("dead"):
+		said.append("The meter here has been out of order since %s" % clock(c.dead))
 	if c.has("paid"):
 		if float(c.paid) <= 0.0:
 			said.append("No payment today")
@@ -434,6 +489,8 @@ func glass_(c: Dictionary) -> void:
 	var i: Dictionary = active.info
 	if i.print.get("id", "") == c.id:
 		_leave(c)
+	elif c.get("sits", false) and i.looked.has(c.id):
+		_ask(c)
 	elif i.tickets.has(c.id):
 		i.tickets.erase(c.id)
 		written -= 1
@@ -443,14 +500,31 @@ func glass_(c: Dictionary) -> void:
 	else:
 		i.looked[c.id] = true
 		_note(c)
+		if c.get("sits", false) or c.get("stolen", false):
+			GameState.toast.emit("The window is broken, and wires hang out under the steering wheel." if c.get("stolen", false) else ("The driver is in the back, stacking boxes." if c.get("busy", false) else "There's somebody at the wheel, on the phone."), "info")
+			changed.emit()
+			return
 		GameState.toast.emit({"ok": "A blue placard hangs from the mirror. It's good until next spring.", "old": "A placard hangs from the mirror, but it ran out last year."}.get(c.get("card", ""), "Goods are stacked behind the seats, and the driver is carrying boxes inside." if c.get("load", false) else "No placard, and nobody inside."), "info")
 		changed.emit()
+
+
+## Asks whoever is with the car to move it. Most do, and that is quicker than a ticket.
+func _ask(c: Dictionary) -> void:
+	active.info.asked = true
+	if c.get("busy", false):
+		GameState.toast.emit("\"Two more minutes. I have a whole pallet to get in there.\"", "warn")
+	else:
+		GameState.toast.emit("\"Oh, I didn't even see the hydrant. Sorry, I'm going.\"", "good")
+		_drives_off(c)
+	changed.emit()
 
 
 func _glass_says(c: Dictionary) -> String:
 	if active.is_empty():
 		return ""
 	var i: Dictionary = active.info
+	if c.get("sits", false) and i.looked.has(c.id) and i.print.get("id", "") != c.id:
+		return "Ask them to move"
 	return "Put the ticket under the wiper" if i.print.get("id", "") == c.id else ("Take the ticket back" if i.tickets.has(c.id) else "Look inside")
 
 
@@ -518,6 +592,9 @@ func _leave(c: Dictionary) -> void:
 	i.print = {}
 	written += 1
 	GameState.toast.emit("%s, $%d, on the %s." % [CurbRules.WRONGS[what][0], CurbRules.WRONGS[what][2], looks(c)], "good")
+	if c.get("sits", false):
+		GameState.toast.emit("\"All right, all right. I'm moving it.\"", "info")
+		_drives_off(c)
 	_show()
 	changed.emit()
 
@@ -545,6 +622,10 @@ func proven(c: Dictionary, what: String) -> bool:
 ## Why a car was in the right, for the report.
 func _excuse(c: Dictionary, what: String) -> String:
 	var post := _post_of(c)
+	if c.get("stolen", false):
+		return "it was stolen, and its owner didn't park it there"
+	if what == "meter" and c.has("dead"):
+		return "the meter was broken"
 	if what in CurbRules.SIGNED and post in active.info.bags:
 		return "nobody could read the sign"
 	match what:
@@ -560,7 +641,7 @@ func _excuse(c: Dictionary, what: String) -> String:
 
 ## Whether a car with its ticket on may be towed.
 func can_tow(c: Dictionary) -> bool:
-	return active.info.tickets.has(c.id) and active.info.tickets[c.id].kind in CurbRules.TOWED and not active.info.towed.has(c.id)
+	return not c.get("sits", false) and active.info.tickets.has(c.id) and active.info.tickets[c.id].kind in CurbRules.TOWED and not active.info.towed.has(c.id)
 
 
 func tow_(c: Dictionary) -> void:
@@ -706,11 +787,29 @@ func actions(_j: Dictionary) -> Array:
 		out.append(["Wait until %s" % clock(opens()), func() -> void:
 			wait(opens() - time() + 0.5)
 			pages.again()])
-	if active.kind in CurbDeal.CALLS and active.info.read.has(active.info.of) and not active.info.tickets.has(active.info.of):
+	if active.kind in CurbDeal.CALLS and car(active.info.of).get("stolen", false):
+		if active.info.read.has(active.info.of) and not active.info.get("police", false):
+			out.append(["Tell the police where it is", func() -> void:
+				active.info.police = true
+				GameState.toast.emit("\"That's the one we're looking for. Leave it as it is, an officer is on the way.\"", "good")
+				pages.again(), true])
+		return out
+	if not dead().is_empty():
+		out.append(["Report the broken meter" if dead().size() == 1 else "Report %d broken meters" % dead().size(), func() -> void:
+			active.info.meters = active.info.get("meters", []) + dead().map(func(c: Dictionary) -> String: return c.id)
+			GameState.toast.emit("Reported. The meter shop will send somebody.", "good")
+			pages.again(), true])
+	if active.kind in CurbDeal.CALLS and active.info.read.has(active.info.of) and not active.info.get("moved", false) and not active.info.tickets.has(active.info.of):
 		out.append(["Tell dispatch it's parked legally" if not active.info.clear else "Take that back", func() -> void:
 			active.info.clear = not active.info.clear
 			pages.again()])
 	return out
+
+
+## The cars whose meters turned out to be broken, and are not reported yet.
+func dead() -> Array:
+	var i: Dictionary = active.info
+	return present().filter(func(c: Dictionary) -> bool: return c.has("dead") and i.read.has(c.id) and c.id not in i.get("meters", []))
 
 
 func people() -> Array:
@@ -726,6 +825,12 @@ func checks() -> Array:
 	if active.kind in CurbDeal.CALLS:
 		var c := car(i.of)
 		out.append(["The car they called about looked up", i.read.has(i.of)])
+		if c.get("stolen", false):
+			out.append(["The police told where it is", i.get("police", false)])
+			return out
+		if i.get("moved", false):
+			out.append(["Moved by its driver", true])
+			return out
 		out.append(["A ticket on it, or word to dispatch that it's fine", i.tickets.has(i.of) or i.clear])
 		if i.tickets.has(i.of) and i.tickets[i.of].kind in CurbRules.TOWED:
 			out.append(["A tow truck has taken it", i.towed.get(i.of, "") == "gone" or not CurbRules.here(c, time())])
@@ -738,6 +843,8 @@ func checks() -> Array:
 		return out
 	var seen := there.filter(func(c: Dictionary) -> bool: return i.read.has(c.id)).size()
 	out.append(["Plates read: %d of %d" % [seen, there.size()], seen == there.size() and (active.kind != "marks" or i.round == 2)])
+	if i.cars.any(func(c: Dictionary) -> bool: return c.has("dead")):
+		out.append(["Broken meters reported: %d" % i.get("meters", []).size(), dead().is_empty() and not i.get("meters", []).is_empty()])
 	if active.kind == "clean":
 		out.append(["Done before the sweeper: %d ticket%s" % [i.tickets.size(), "" if i.tickets.size() == 1 else "s"], i.tickets.size() > 0, true])
 	else:
@@ -770,6 +877,10 @@ func _craft(notes: Array) -> int:
 	if not missed.is_empty():
 		var c := car(missed[0])
 		notes.append([-roundi(30.0 * missed.size() / due), "Missed %d: the %s was %s" % [missed.size(), looks(c), CurbRules.WRONGS[i.wrong[missed[0]][0]][1]]])
+	elif i.get("moved", false):
+		notes.append([0, "They moved it, and it didn't take a ticket"])
+	elif i.get("police", false):
+		notes.append([0, "Found a stolen car"])
 	elif due == 0:
 		notes.append([0, "Nobody had earned a ticket, and nobody got one"])
 	if not i.bags.is_empty():
