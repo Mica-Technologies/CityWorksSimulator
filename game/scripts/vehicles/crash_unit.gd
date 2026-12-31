@@ -110,9 +110,9 @@ func _through() -> void:
 
 
 func _flash() -> void:
-	if others or there or Time.get_ticks_msec() - _looked < EVERY:
+	if others or there or Dice.msec() - _looked < EVERY:
 		return
-	_looked = Time.get_ticks_msec()
+	_looked = Dice.msec()
 	if engine.v < 6.0:
 		_through()
 	if not cleared:

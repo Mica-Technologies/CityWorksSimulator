@@ -51,8 +51,8 @@ func _ready() -> void:
 	skel.reset_bone_poses()
 	skel.scale = Vector3.ONE * look.tall
 	add_child(skel)
-	_t = randf() * 100.0
-	_phase = randf() * TAU
+	_t = Dice.looks.randf() * 100.0
+	_phase = Dice.looks.randf() * TAU
 	if GameState.automated and GameState.args.has("gear"):
 		_mesh = _build(look, _at)
 		_show()
@@ -104,7 +104,7 @@ func _ask() -> void:
 	if start:
 		if _thread >= 0:
 			WorkerThreadPool.wait_for_task_completion(_thread)      # it has nothing left to do
-		_thread = WorkerThreadPool.add_task(_make_all)
+		_thread = Dice.task(_make_all)
 
 
 static func _make_all() -> void:

@@ -30,7 +30,7 @@ var crossings: Crossings
 var hour := 10.0
 var list: Array[Walker] = []
 var _t := 0.0
-var _rng := RandomNumberGenerator.new()
+var _rng := Dice.of("pedestrians")
 var raining := false
 
 

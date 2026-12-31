@@ -97,7 +97,7 @@ static func thing(parent: Node3D, k: String, n := 1) -> void:
 func hit(what: String, db := -6.0) -> void:
 	_hit.stream = RoadSounds.shot(what)
 	_hit.volume_db = db
-	_hit.pitch_scale = randf_range(0.94, 1.06)
+	_hit.pitch_scale = Dice.looks.randf_range(0.94, 1.06)
 	_hit.play()
 
 

@@ -168,8 +168,8 @@ func _people() -> void:
 	for i in range(0, 40, 4):
 		add_child(all[i])
 	var left := all.filter(func(h: Variant) -> bool: return is_instance_valid(h))
-	var by := Time.get_ticks_msec() + 30000
-	while not left.all(func(h: Human) -> bool: return h.ready_) and Time.get_ticks_msec() < by:
+	var by := Dice.msec() + 30000
+	while not left.all(func(h: Human) -> bool: return h.ready_) and Dice.msec() < by:
 		await get_tree().process_frame
 	check(left.size() == 35 and left.all(func(h: Human) -> bool: return h.ready_), "everybody who is there has been made")
 	check(Human.alone, "and by one thread at a time")
@@ -203,8 +203,8 @@ func _lighter() -> void:
 		if was[2] / 3 < Plain.FEW:
 			small += 1
 			continue
-		var by := Time.get_ticks_msec() + 30000
-		while not m.has_meta("lods") and Time.get_ticks_msec() < by:
+		var by := Dice.msec() + 30000
+		while not m.has_meta("lods") and Dice.msec() < by:
 			await get_tree().process_frame
 		check(m.has_meta("lods"), "%s: simpler versions came" % model)
 		check(was[0] == m.get_surface_count() and was[1].is_equal_approx(m.get_aabb()) and was[2] == m.get_faces().size(), "%s: near by it is what it was: %s" % [model, was.slice(0, 3)])

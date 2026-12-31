@@ -354,7 +354,7 @@ func _shared() -> void:
 		for seed_ in [1, 2, 3, 4]:
 			var t := _city()
 			t._rng.seed = seed_
-			seed(seed_)
+			Dice.again(seed_)
 			var z := _site(t, "yield" if how == "turns" else "flag")
 			if z.flags == null:
 				check(false, "%s: the lane is shared" % how)

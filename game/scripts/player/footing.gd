@@ -151,4 +151,4 @@ func _sound(much: float) -> void:
 		car.add_child(_rumble)
 	_rumble.volume_db = lerpf(-18.0, -8.0, clampf(much, 0.0, 1.0))
 	if not _rumble.playing:
-		_rumble.play(randf())
+		_rumble.play(Dice.heard.randf())

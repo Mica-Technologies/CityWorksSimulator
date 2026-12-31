@@ -12,7 +12,7 @@
 # A dry run does all of the building, starting, packaging and installing, publishes nothing and runs no
 # tests, so it can be used while a test is failing. The installers are at the foot of the run's page.
 #
-# Order: test, build every platform, start each build on a machine of its own kind, and only then tag
+# Order: test, unless the very same files have passed the tests before, build every platform, start each build on a machine of its own kind, and only then tag
 # and publish. A build that fails anywhere leaves no tag and no release behind. The one exception is the Mac
 # package: without it the rest is published, and the notes say that the Mac files are still to come.
 name: Build Release/Pre-Release
@@ -35,6 +35,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   version:
@@ -45,6 +46,7 @@ jobs:
       version: ${{ steps.pick.outputs.version }}
       tag: ${{ steps.pick.outputs.tag }}
       maps: ${{ steps.maps.outputs.ids }}
+      tested: ${{ steps.tested.outputs.run }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -87,10 +89,23 @@ jobs:
         id: maps
         run: echo "ids=$(jq -c 'map(.id)' game/data/maps.json)" | tee -a "$GITHUB_OUTPUT"
 
+      # The very same files need no second run. A pull request's runs do not count: they test what it would be once merged.
+      - name: See whether these files have passed the tests already
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test-build-pr.yml/runs?status=success&event=workflow_dispatch&per_page=50" \
+            --jq "[.workflow_runs[] | select(.head_commit.tree_id == \"$tree\")][0].html_url // empty")" || run=""
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "${run:+These files passed the tests in $run}" | tee -a "$GITHUB_STEP_SUMMARY"
+
   test:
     name: Test
     needs: version
-    if: ${{ inputs.kind != 'dry-run' }}
+    if: ${{ inputs.kind != 'dry-run' && needs.version.outputs.tested == '' }}
     uses: ./.github/workflows/test-build-pr.yml
 
   # Each map that comes with the game is built once, unless the tests did it already. The builds below take it from the cache.
@@ -99,7 +114,7 @@ jobs:
     needs: [version, test]
     if: >-
       ${{ !cancelled() && needs.version.result == 'success' &&
-      (needs.test.result == 'success' || (inputs.kind == 'dry-run' && needs.test.result == 'skipped')) }}
+      (needs.test.result == 'success' || (needs.test.result == 'skipped' && (inputs.kind == 'dry-run' || needs.version.outputs.tested != ''))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -125,10 +140,10 @@ jobs:
   build:
     name: Build (${{ matrix.target }})
     needs: [version, test, map]
-    # Only a dry run may go on without the tests, and only because it left them out.
+    # Only a dry run may go on without the tests, or one whose very same files have passed them.
     if: >-
       ${{ !cancelled() && needs.version.result == 'success' && needs.map.result == 'success' &&
-      (needs.test.result == 'success' || (inputs.kind == 'dry-run' && needs.test.result == 'skipped')) }}
+      (needs.test.result == 'success' || (needs.test.result == 'skipped' && (inputs.kind == 'dry-run' || needs.version.outputs.tested != ''))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -357,7 +372,8 @@ jobs:
     needs: [version, test, maps, package, package-mac]
     if: >-
       ${{ !cancelled() && inputs.kind != 'dry-run' && needs.version.result == 'success' &&
-      needs.test.result == 'success' && needs.package.result == 'success' &&
+      (needs.test.result == 'success' || (needs.test.result == 'skipped' && needs.version.outputs.tested != '')) &&
+      needs.package.result == 'success' &&
       (needs.maps.result == 'success' || (needs.maps.result == 'skipped' && needs.version.outputs.maps == '[]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45

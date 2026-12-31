@@ -157,8 +157,8 @@ func _hammer(u: Usable, q: Dictionary, k: float, go: bool, delta: float) -> void
 	stand(at, to, go, delta)
 	if go and not GameState.steady_view:
 		var c := player.cam
-		c.global_position += Vector3(0, randf_range(-0.0016, 0.0016), 0)
-		c.rotate_object_local(Vector3.RIGHT, randf_range(-0.0016, 0.0016))
+		c.global_position += Vector3(0, Dice.looks.randf_range(-0.0016, 0.0016), 0)
+		c.rotate_object_local(Vector3.RIGHT, Dice.looks.randf_range(-0.0016, 0.0016))
 
 
 ## The jackhammer on its chisel at a place, leaning toward whoever holds it in the direction `to`.
@@ -169,7 +169,7 @@ func stand(at: Vector3, to: Vector3, go: bool, delta: float) -> void:
 	global_transform = due if _new else Transform3D(due.basis, global_position.lerp(at, 1.0 - exp(-delta * 9.0)))
 	_new = false
 	var much := 0.35 if GameState.steady_view and player else 1.0
-	_body.position = Vector3(randf_range(-0.0015, 0.0015), 0.010 * absf(sin(_t * 95.0)), randf_range(-0.0015, 0.0015)) * much if go else Vector3.ZERO
+	_body.position = Vector3(Dice.looks.randf_range(-0.0015, 0.0015), 0.010 * absf(sin(_t * 95.0)), Dice.looks.randf_range(-0.0015, 0.0015)) * much if go else Vector3.ZERO
 
 
 func _wrench(u: Usable, q: Dictionary, k: float, go: bool, delta: float) -> void:
@@ -196,12 +196,12 @@ func _wrench(u: Usable, q: Dictionary, k: float, go: bool, delta: float) -> void
 		_nut = -1
 	elif part > [0.14, 0.50, 9.0][_shots]:
 		_noise.stream = RoadSounds.shot("impact%d" % ((n + _shots) % 3))
-		_noise.pitch_scale = randf_range(0.97, 1.04)
+		_noise.pitch_scale = Dice.looks.randf_range(0.97, 1.04)
 		_noise.volume_db = 0.0
 		_noise.play()
 		_shots += 1
 	var hits := go and _noise.playing
-	_body.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(0, 1)) * 0.0022 if hits else Vector3.ZERO
+	_body.position = Vector3(Dice.heard.randf_range(-1, 1), Dice.heard.randf_range(-1, 1), Dice.heard.randf_range(0, 1)) * 0.0022 if hits else Vector3.ZERO
 
 
 ## The wrench on a nut that looks along `way`, its grip toward `eye`.
@@ -319,7 +319,7 @@ func follow(d: Array, body: Human, delta: float) -> void:
 		fasten(chest + out, way, body.global_position + Vector3(0, 1.4, 0), delta)
 		if d[3] and not _noise.playing and _t > 0.35:
 			_t = 0.0
-			_noise.stream = RoadSounds.shot("impact%d" % (randi() % 3))
+			_noise.stream = RoadSounds.shot("impact%d" % (Dice.heard.randi() % 3))
 			_noise.play()
 	visible = body.visible
 	run(d[3], delta)

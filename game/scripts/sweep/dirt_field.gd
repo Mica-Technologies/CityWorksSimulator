@@ -369,7 +369,7 @@ func sweep(c: Curb, i: int, x0: float, x1: float, gutter: float, rest: float, sp
 			c.damp = true
 	c.touch(i)
 	c.last = i
-	c.when = Time.get_ticks_msec()
+	c.when = Dice.msec()
 	return got
 
 
@@ -425,7 +425,7 @@ func put_block(c: Curb, b: int, work: int, d: PackedByteArray) -> void:
 			c.damp = true
 	if work != c.work[b]:
 		c.last = mini(b * BLOCK, c.n - 1)
-		c.when = Time.get_ticks_msec()
+		c.when = Dice.msec()
 	c.work[b] = work
 	c.dirty = true
 

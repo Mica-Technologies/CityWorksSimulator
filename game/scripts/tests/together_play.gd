@@ -97,6 +97,8 @@ func _start(trade: String) -> void:
 	for k: String in ["same", "host", "late", "leave", "stall", "fps", "steps", "map", "maps", "seed", "every"]:
 		if GameState.args.has(k):
 			a.append("--%s=%s" % [k, GameState.args[k]])
+	if Dice.fixed:
+		a.append_array(["--dice=%d" % (Dice.number + 1), "--dice-live"])
 	pid = OS.create_process(OS.get_executable_path(), a)
 
 
@@ -108,7 +110,7 @@ var _ahead := {}                     # the call of an officer who goes ahead of 
 
 func _go_ahead() -> void:
 	var o := game.enforcement
-	var deal := CurbDeal.make(game.main.world, RandomNumberGenerator.new())
+	var deal := CurbDeal.make(game.main.world, Dice.of("curb deal"))
 	var fit := SweepDays.on_route(game).filter(func(k: Vector2i) -> bool:
 		deal.stays = SweepDays.left_on_route(game, k)
 		return deal.rules.curbs.has(k) and deal.suits("clean", k, o.time()) and deal.worth_it(k))

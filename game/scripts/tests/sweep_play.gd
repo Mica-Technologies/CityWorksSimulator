@@ -305,7 +305,7 @@ func sweep_officer() -> void:
 	# A route with somebody left on it, on a street that is long enough for an officer's call.
 	var call := {}
 	var k := Vector2i(-1, -1)
-	var deal := CurbDeal.make(game.main.world, RandomNumberGenerator.new())
+	var deal := CurbDeal.make(game.main.world, Dice.of("curb deal"))
 	for i in 40:
 		c.take(c.make("route"))
 		call = c.active.duplicate(true)
@@ -368,7 +368,7 @@ func sweep_officer() -> void:
 	deal.deal("clean", k, game.enforcement.time())
 	t.ok(deal.cars.size() > 0 and deal.cars.size() <= deal.stays.size() and deal.cars.any(func(q: Dictionary) -> bool: return "clean" in deal.rules.wrongs(q, game.enforcement.time())), "they find the ones who stayed, with a ticket to write: %d of %d" % [deal.cars.size(), deal.stays.size()])
 	# The other way round: the officer is there first, and the route goes around their cars.
-	var full := CurbDeal.make(game.main.world, RandomNumberGenerator.new())
+	var full := CurbDeal.make(game.main.world, Dice.of("curb deal"))
 	full.deal("clean", k, game.enforcement.time())
 	var rows := full.cars.map(func(q: Dictionary) -> Array:
 		var at := CurbRules.stands(game.main.world.net.edges[k.x], q)
@@ -562,7 +562,7 @@ func job(k: String) -> void:
 	kind = k
 	if GameState.args.has("seed"):
 		c._rng.seed = int(GameState.args.seed)
-	var from := Time.get_ticks_msec()
+	var from := Dice.msec()
 	var j := c.make(k)
 	# --street=Lowell looks for one on a street of that name.
 	for n in 200:
@@ -572,9 +572,9 @@ func job(k: String) -> void:
 	t.ok(c.spot(j).name != "", "%s: there is a place for it" % k)
 	if c.spot(j).name == "":
 		return
-	var planned := Time.get_ticks_msec() - from
+	var planned := Dice.msec() - from
 	c.take(j)
-	print("  %s: %s, planned in %d ms, laid in %d ms, %d cars left" % [k, c.spot(j).name, planned, Time.get_ticks_msec() - from - planned, c.route.jobs.reduce(func(a: int, q: Dictionary) -> int: return a + c.route.curb(q).stays.size(), 0)])
+	print("  %s: %s, planned in %d ms, laid in %d ms, %d cars left" % [k, c.spot(j).name, planned, Dice.msec() - from - planned, c.route.jobs.reduce(func(a: int, q: Dictionary) -> int: return a + c.route.curb(q).stays.size(), 0)])
 	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % k)
 	c.helper.turn(true)
 	await t.frames(4)

@@ -26,7 +26,7 @@ var _ways := {}                      # "2" -> its RightOfWay, while their street
 var where := func(id: int) -> Variant: return Party.mates[id].truck_at if Party.mates.has(id) and is_instance_valid(Party.mates[id]) else null
 var tallies := {}                    # "2" -> what came of it: see _tally
 var _t := 0.0
-var _rng := RandomNumberGenerator.new()
+var _rng := Dice.of("police")
 
 
 func _ready() -> void:

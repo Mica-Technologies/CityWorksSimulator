@@ -27,9 +27,9 @@ func at_() -> Premises.Place:
 ## and a wait by that clock ended before the waterflow switch had tripped or the station had telephoned.
 func fast(seconds: float) -> void:
 	Engine.time_scale = 6.0
-	var end := Time.get_ticks_msec() + int(seconds * 1000.0) + 5000
+	var end := Dice.msec() + int(seconds * 1000.0) + 5000
 	var gone := 0.0
-	while gone < seconds and Time.get_ticks_msec() < end:
+	while gone < seconds and Dice.msec() < end:
 		await t.get_tree().process_frame
 		gone += t.get_process_delta_time()
 	Engine.time_scale = 1.0
@@ -574,9 +574,9 @@ func false_alarm() -> void:
 	await fast(30.0)
 	t.ok(game.watch.state("office") == "coming" and game.fire.engine != null, "Engine 4 is on its way: %s" % game.watch.state("office"))
 	var from := game.fire.engine.pos if game.fire.engine else Vector3.ZERO
-	var end := Time.get_ticks_msec() + 120000
+	var end := Dice.msec() + 120000
 	Engine.time_scale = 4.0
-	while game.watch.state("office") == "coming" and Time.get_ticks_msec() < end:
+	while game.watch.state("office") == "coming" and Dice.msec() < end:
 		await t.get_tree().process_frame
 	Engine.time_scale = 1.0
 	t.ok(game.watch.state("office") == "there" and game.fire.at_door(), "and stops in front of the building")
@@ -604,8 +604,8 @@ func false_alarm() -> void:
 		cam.current = true
 		for n in 2:
 			await fast(4.0)
-			var late := Time.get_ticks_msec() + 20000
-			while n == 1 and party._who[1][1] < party._long - 1.5 and Time.get_ticks_msec() < late:
+			var late := Dice.msec() + 20000
+			while n == 1 and party._who[1][1] < party._long - 1.5 and Dice.msec() < late:
 				await fast(1.0)
 			var h: Human = party._who[0][0]
 			var ahead := -h.global_basis.z
@@ -800,9 +800,9 @@ func alarm_prof() -> void:
 			game.alarm._try(FireFaults.smokes(pl)[0])
 			await fast(6.0)
 		print("ringing: %s, in alarm: %s" % [ringing, pl.system.in_alarm])
-		var from := Time.get_ticks_msec()
+		var from := Dice.msec()
 		var f0 := Engine.get_process_frames()
-		while Time.get_ticks_msec() - from < 3000:
+		while Dice.msec() - from < 3000:
 			await t.get_tree().process_frame
 		print("  %.1f fps, process %.1f ms, physics %.1f ms" % [(Engine.get_process_frames() - f0) / 3.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
 		var w := game.alarm.wiring()

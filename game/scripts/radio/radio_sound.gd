@@ -33,7 +33,7 @@ static var _made := {}
 
 func _ready() -> void:
 	make_bus()
-	_rng.randomize()
+	Dice.shake(_rng, "radio sound")
 	_voice = _flat()
 	_hiss = _flat()
 	_voice_3d = _placed()

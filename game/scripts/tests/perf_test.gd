@@ -79,7 +79,7 @@ func call_() -> void:
 		t.ok(views.has(s) or has_method("_" + s), "there is a scene called " + s)
 		if not views.has(s) and not has_method("_" + s):
 			continue
-		seed(7)
+		Dice.again(7)
 		game.main.traffic._rng.seed = 99
 		game.peds._rng.seed = 99
 		game._weather_t = 1.0e9
@@ -160,7 +160,7 @@ func _trade(id: String) -> void:
 		p.life = null
 	await game.begin("practice") if id == "signal" else await game._begin_crew(game.crews[id], "practice")
 	# The same street for its job every time.
-	seed(7)
+	Dice.again(7)
 	if game.crews.has(id):
 		game.crews[id]._rng.seed = 99
 

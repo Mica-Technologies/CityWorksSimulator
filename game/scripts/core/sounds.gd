@@ -247,22 +247,22 @@ static func _shot(key: String, seconds: float, f: Callable) -> AudioStreamWAV:
 ## The small noises of a cabinet: click, clunk, beep, door, rattle, relay, unplug, wrench, zap.
 static func small(what: String) -> AudioStreamWAV:
 	match what:
-		"click": return _shot("s_click", 0.05, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-t * 190.0) * 0.6 + sin(TAU * 1900.0 * t) * exp(-t * 120.0) * 0.3)
-		"clunk": return _shot("s_clunk", 0.22, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-t * 90.0) * 0.5 + sin(TAU * 170.0 * t) * exp(-t * 26.0) * 0.7)
-		"relay": return _shot("s_relay", 0.16, func(t: float) -> float: return (randf() * 2.0 - 1.0) * (exp(-t * 130.0) + (exp(-(t - 0.045) * 150.0) if t > 0.045 else 0.0)) * 0.6 + sin(TAU * 420.0 * t) * exp(-t * 50.0) * 0.4)
+		"click": return _shot("s_click", 0.05, func(t: float) -> float: return (Dice.looks.randf() * 2.0 - 1.0) * exp(-t * 190.0) * 0.6 + sin(TAU * 1900.0 * t) * exp(-t * 120.0) * 0.3)
+		"clunk": return _shot("s_clunk", 0.22, func(t: float) -> float: return (Dice.looks.randf() * 2.0 - 1.0) * exp(-t * 90.0) * 0.5 + sin(TAU * 170.0 * t) * exp(-t * 26.0) * 0.7)
+		"relay": return _shot("s_relay", 0.16, func(t: float) -> float: return (Dice.looks.randf() * 2.0 - 1.0) * (exp(-t * 130.0) + (exp(-(t - 0.045) * 150.0) if t > 0.045 else 0.0)) * 0.6 + sin(TAU * 420.0 * t) * exp(-t * 50.0) * 0.4)
 		"beep": return _shot("s_beep", 0.07, func(t: float) -> float: return sin(TAU * 1200.0 * t) * minf(1.0, minf(t, 0.07 - t) / 0.012) * 0.06)
-		"door": return _shot("s_door", 0.7, func(t: float) -> float: return (randf() * 2.0 - 1.0) * (exp(-t * 60.0) * 0.5 + (exp(-(t - 0.5) * 45.0) * 0.7 if t > 0.5 else 0.0)) + sin(TAU * 95.0 * t) * (exp(-(t - 0.5) * 14.0) * 0.6 if t > 0.5 else 0.0))
-		"rattle": return _shot("s_rattle", 0.3, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-fmod(t, 0.075) * 130.0) * 0.45)
+		"door": return _shot("s_door", 0.7, func(t: float) -> float: return (Dice.looks.randf() * 2.0 - 1.0) * (exp(-t * 60.0) * 0.5 + (exp(-(t - 0.5) * 45.0) * 0.7 if t > 0.5 else 0.0)) + sin(TAU * 95.0 * t) * (exp(-(t - 0.5) * 14.0) * 0.6 if t > 0.5 else 0.0))
+		"rattle": return _shot("s_rattle", 0.3, func(t: float) -> float: return (Dice.looks.randf() * 2.0 - 1.0) * exp(-fmod(t, 0.075) * 130.0) * 0.45)
 		"unplug": return _shot("s_unplug", 0.12, func(t: float) -> float:
 			var u := t if t < 0.045 else t - 0.045
-			return ((randf() * 2.0 - 1.0) * exp(-u * 380.0) * 0.20 + sin(TAU * 640.0 * u) * exp(-u * 130.0) * 0.14) * (0.6 if t < 0.045 else 1.0))
+			return ((Dice.looks.randf() * 2.0 - 1.0) * exp(-u * 380.0) * 0.20 + sin(TAU * 640.0 * u) * exp(-u * 130.0) * 0.14) * (0.6 if t < 0.045 else 1.0))
 		"wrench": return _shot("s_wrench", 0.42, func(t: float) -> float:
 			var u := fmod(t, 0.07)
-			return ((randf() * 2.0 - 1.0) * exp(-u * 330.0) * 0.12 + sin(TAU * 1100.0 * u) * exp(-u * 150.0) * 0.07) * minf(1.0, (0.42 - t) / 0.1))
-		"zap": return _shot("s_zap", 0.35, func(t: float) -> float: return (randf() * 2.0 - 1.0) * signf(sin(TAU * 120.0 * t)) * exp(-t * 9.0) * 0.8)
+			return ((Dice.looks.randf() * 2.0 - 1.0) * exp(-u * 330.0) * 0.12 + sin(TAU * 1100.0 * u) * exp(-u * 150.0) * 0.07) * minf(1.0, (0.42 - t) / 0.1))
+		"zap": return _shot("s_zap", 0.35, func(t: float) -> float: return (Dice.looks.randf() * 2.0 - 1.0) * signf(sin(TAU * 120.0 * t)) * exp(-t * 9.0) * 0.8)
 		"crash": return Recordings._of("s_crash")
 		"car_door", "truck_door": return Recordings._of(what)
-		"fall": return _shot("s_fall", 1.2, func(t: float) -> float: return sin(TAU * 62.0 * t) * exp(-t * 9.0) * 0.8 + (sin(TAU * 247.0 * t) + sin(TAU * 391.0 * t) * 0.7 + sin(TAU * 683.0 * t) * 0.4) * exp(-t * 4.5) * 0.28 + (randf() * 2.0 - 1.0) * exp(-t * 28.0) * 0.7)
+		"fall": return _shot("s_fall", 1.2, func(t: float) -> float: return sin(TAU * 62.0 * t) * exp(-t * 9.0) * 0.8 + (sin(TAU * 247.0 * t) + sin(TAU * 391.0 * t) * 0.7 + sin(TAU * 683.0 * t) * 0.4) * exp(-t * 4.5) * 0.28 + (Dice.looks.randf() * 2.0 - 1.0) * exp(-t * 28.0) * 0.7)
 		"skid": return Recordings._of("s_skid")
 		"ring": return _shot("s_ring", 2.6, func(t: float) -> float: return (sin(TAU * 2310.0 * t) * 0.6 + sin(TAU * 2352.0 * t) * 0.4) * minf(1.0, t / 0.15) * exp(-t * 1.5) * 0.5)
 		"chime", "chimes": return _shot("s_" + what, 1.5, func(t: float) -> float:
@@ -337,7 +337,7 @@ static func bike_bell() -> AudioStreamWAV:
 ## The clicking of a back wheel that turns with the pedals still. Loops: sixteen clicks a second.
 static func freewheel() -> AudioStreamWAV:
 	if not _cache.has("freewheel"):
-		_shot("freewheel", 0.5, func(t: float) -> float: return ((randf() * 2.0 - 1.0) * 0.5 + sin(TAU * 3300.0 * t) * 0.4) * exp(-fmod(t, 0.0625) * 420.0) * 0.5)
+		_shot("freewheel", 0.5, func(t: float) -> float: return ((Dice.looks.randf() * 2.0 - 1.0) * 0.5 + sin(TAU * 3300.0 * t) * 0.4) * exp(-fmod(t, 0.0625) * 420.0) * 0.5)
 		_cache.freewheel.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	return _cache.freewheel
 

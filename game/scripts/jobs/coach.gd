@@ -1162,9 +1162,17 @@ func _new_lights() -> void:
 			var ph := _phase_of(s, i)
 			if ph == 0 or _job.info.seen.has(i):
 				continue
-			if not (s.ctl.prog.recall[ph] or s.ctl.prog.max_recall[ph]):
+			var red_or_yellow := int(s.lamps[i].circuit) % 3 != 2
+			if red_or_yellow and _recalled(s, ph) and _across(s, ph) > 0:
+				# It has its green already and rests in it. It only leaves that for somebody who crosses.
+				var q := _across(s, ph)
+				if not _recalled(s, q):
+					_open()
+				_enter("rec%d" % q, "options", "MIN RECALL %d" % q, "", _recalled(s, q), "Put phase %d on MIN RECALL." % q, "Phase %d stays green until somebody wants to cross, and nobody has come along. With the other street on recall it has to turn yellow and red every cycle, and you see the new light without waiting for a car." % ph)
+				continue
+			if not _recalled(s, ph):
 				_open()
-			_enter("rec%d" % ph, "options", "MIN RECALL %d" % ph, "", s.ctl.prog.recall[ph] or s.ctl.prog.max_recall[ph], "Put phase %d on MIN RECALL." % ph, "Nobody has come along to call for it. On recall it gets its turn every cycle, and you see the new light without waiting for a car.")
+			_enter("rec%d" % ph, "options", "MIN RECALL %d" % ph, "", _recalled(s, ph), "Put phase %d on MIN RECALL." % ph, "Nobody has come along to call for it. On recall it gets its turn every cycle, and you see the new light without waiting for a car.")
 	_add("lit", seen[0][1], ["wait", "view:near"], "Watch until every new light has come on once.", "A wire that isn't seated shows up now, and not on the way home. An arrow may have to wait for a car.")
 
 
@@ -1173,6 +1181,18 @@ static func _phase_of(s: SignalSite, i: int) -> int:
 	var ch := int(s.lamps[i].circuit) / 3
 	var ph := ch if ch < 9 else (ch - 13) * 2 + 2 if ch in range(13, 17) else 0
 	return ph if s.lamps[i].head >= 0 and ph > 0 and s.ctl.prog.in_use[ph] else 0
+
+
+static func _recalled(s: SignalSite, ph: int) -> bool:
+	return s.ctl.prog.recall[ph] or s.ctl.prog.max_recall[ph]
+
+
+## A phase of the other street, one for traffic straight ahead if there is one, or 0.
+static func _across(s: SignalSite, ph: int) -> int:
+	for q: int in [4, 8, 2, 6, 3, 7, 1, 5]:
+		if Controller.GROUP[q] != Controller.GROUP[ph] and s.ctl.prog.in_use[q] and not s.ctl.prog.omit[q]:
+			return q
+	return 0
 
 
 ## Recall that was only for the work comes off again, unless the timing sheet has it or a broken loop needs it.
@@ -1614,7 +1634,8 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 	if _job.kind == "puck_flat":
 		_recall_off(s, [int(s.ctl.detectors[_job.info.det].phase)], "The new sensor calls for its green when somebody is there. On recall it would get one with nobody waiting.")
 	elif _job.info.has("lamps"):
-		_recall_off(s, _job.info.lamps.map(func(i: int) -> int: return _phase_of(s, i)), "You've seen its lights. From here on it should only get a green when somebody is there.")
+		var of: Array = _job.info.lamps.map(func(i: int) -> int: return _phase_of(s, i))
+		_recall_off(s, of + of.filter(func(ph: int) -> bool: return ph > 0).map(func(ph: int) -> int: return _across(s, ph)), "You've seen its lights. From here on it should only get a green when somebody is there.")
 	_add("sw", c.sw.stop_time == "AUTO", ["use", "cab:sw:STOP TIME"], "Switch STOP TIME to AUTO.")
 	if _job.kind not in Jobs.IN_FLASH or _job.info.has("flashed"):
 		_add("sw", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on AUTO.")

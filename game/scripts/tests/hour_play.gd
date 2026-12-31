@@ -96,14 +96,14 @@ func _music() -> void:
 		var name_: String = TitleView.SCENES.keys()[i - 1]
 		var c: Dictionary = TitleView.SCENES[name_]
 		var was := m.player
-		var from := Time.get_ticks_msec()
+		var from := Dice.msec()
 		GameState.title_scene = i
 		GameState.save_settings()
 		if name_ != "day":
 			ok(m.player != was and was.playing and m.player.playing and m.player.stream.resource_path.get_file() == c.music + ".ogg", "%s: its music comes while the other goes" % name_)
-		while game._shade and Time.get_ticks_msec() - from < 40000:
+		while game._shade and Dice.msec() - from < 40000:
 			await t.frames(1)
-		var took := Time.get_ticks_msec() - from
+		var took := Dice.msec() - from
 		await _secs(0.3)
 		ok(game._shade == null and w.open_ == "title", "%s: the picture is there, and the menu still" % name_)
 		ok(absf(game.main.sky.hour - c.hour) < 0.1 and game._show.d.district in c["in"], "%s: %.2f o'clock, %s" % [name_, game.main.sky.hour, game._show.d.district])
@@ -125,8 +125,8 @@ func _music() -> void:
 	await t.frames(4)
 	GameState.title_scene = 1
 	GameState.save_settings()
-	var since := Time.get_ticks_msec()
-	while game._shade and Time.get_ticks_msec() - since < 40000:
+	var since := Dice.msec()
+	while game._shade and Dice.msec() - since < 40000:
 		await t.frames(1)
 	ok(game._shade == null and game._scene == "morning" and absf(game.main.sky.hour - 6.75) < 0.1 and game._show.d.district in TitleView.SCENES.morning["in"], "picked twice, the last one is shown: %s, %.2f" % [game._scene, game.main.sky.hour])
 	GameState.title_scene = 0

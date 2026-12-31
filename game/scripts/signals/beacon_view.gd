@@ -46,7 +46,7 @@ func _init(of: Beacon) -> void:
 		drop.append(h.drop)
 	head_at.resize(b.lamps.size())
 	_aim()
-	_task = WorkerThreadPool.add_task(First.of("beacon", _draw.bind(_made)))
+	_task = Dice.task(First.of("beacon", _draw.bind(_made)))
 
 
 func _notification(what: int) -> void:

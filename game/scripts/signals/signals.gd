@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 		var from := Time.get_ticks_usec()
 		while s.catch_up > 0:
 			run_ahead(s, 5)
-			if Time.get_ticks_usec() - from >= ahead:
+			if Dice.spent(from, ahead):
 				break
 		if s.catch_up <= 0:
 			_pending.erase(s)
@@ -178,7 +178,7 @@ func run_ahead(s: SignalSite, ticks: int, luck: RandomNumberGenerator = null) ->
 		# Cars that nobody sees: a call now and then on each detector.
 		if i % 7 == 0:
 			for q in s.ctl.detectors:
-				q.on = (luck.randf() if luck else randf()) < 0.25
+				q.on = (luck.randf() if luck else Dice.city.randf()) < 0.25
 				q.erase("seen")
 		s.tick()
 		s.catch_up -= 1
@@ -194,7 +194,7 @@ func finish() -> void:
 		if tasks.size() >= Boot.hands():
 			Boot.wait([tasks.pop_front()] as Array[int])
 		var luck := RandomNumberGenerator.new()
-		luck.seed = randi()
+		luck.seed = Dice.city.randi()
 		tasks.append(WorkerThreadPool.add_task(First.of("ahead", run_ahead.bind(s, 5000, luck)), true))
 	Boot.wait(tasks)
 	for s in _pending:

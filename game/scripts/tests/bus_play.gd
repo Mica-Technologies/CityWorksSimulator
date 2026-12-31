@@ -255,9 +255,9 @@ func _tell() -> void:
 		_slow()
 	var told := {}
 	c.watch.wrong.connect(func(_n: int, text: String) -> void:
-		if told.has(text) and Time.get_ticks_msec() - told[text] < 3000:
+		if told.has(text) and Dice.msec() - told[text] < 3000:
 			return
-		told[text] = Time.get_ticks_msec()
+		told[text] = Dice.msec()
 		print("      ! ", text, " ", here.call(), ", wheels at ", [Vector2(1.1, b.rig.q.front), Vector2(-1.1, b.rig.q.front), Vector2(1.1, b.rig.q.rear), Vector2(-1.1, b.rig.q.rear)].map(func(v: Vector2) -> String: return "%.2f" % (b._g(b.to_global(Vector3(v.x, 0, v.y)), b.global_position.y + 1.4) - b.global_position.y)), ", heading ", -b.global_basis.z))
 	b.jolted.connect(func(what: String, how: float) -> void:
 		print("      ! jolt, ", what, " %.1f " % how, here.call(), ", %.1f m to go for %s" % [pilot.stop_at - pilot.at - float(b.rig.q.front) + b.rig.nose(), _brakes_for()] if pilot else ""))

@@ -183,7 +183,7 @@ static func hose(a: Vector3, low: Vector3, b: Vector3) -> ArrayMesh:
 
 ## Fuel running through a hose, and the pump's motor: goes round and round.
 static func flowing() -> AudioStreamWAV:
-	var w := Sounds._shot("s_fuel", 1.0, func(t: float) -> float: return (randf() * 2.0 - 1.0) * 0.10 + sin(TAU * 60.0 * t) * 0.14 + sin(TAU * 118.0 * t) * 0.10 + sin(TAU * 311.0 * t + 2.0 * sin(TAU * 7.0 * t)) * 0.03)
+	var w := Sounds._shot("s_fuel", 1.0, func(t: float) -> float: return (Dice.looks.randf() * 2.0 - 1.0) * 0.10 + sin(TAU * 60.0 * t) * 0.14 + sin(TAU * 118.0 * t) * 0.10 + sin(TAU * 311.0 * t + 2.0 * sin(TAU * 7.0 * t)) * 0.03)
 	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	w.loop_end = w.data.size() / 2
 	return w
@@ -193,4 +193,4 @@ static func flowing() -> AudioStreamWAV:
 static func dying() -> AudioStreamWAV:
 	return Sounds._shot("s_die", 1.5, func(t: float) -> float:
 		var on := 1.0 if t < 0.35 or t > 0.5 and t < 0.75 or t > 0.95 and t < 1.1 else 0.25
-		return (sin(TAU * (46.0 - 16.0 * t) * t) * 0.7 + sin(TAU * (92.0 - 30.0 * t) * t) * 0.3 + (randf() * 2.0 - 1.0) * 0.12) * on * exp(-t * 1.6))
+		return (sin(TAU * (46.0 - 16.0 * t) * t) * 0.7 + sin(TAU * (92.0 - 30.0 * t) * t) * 0.3 + (Dice.looks.randf() * 2.0 - 1.0) * 0.12) * on * exp(-t * 1.6))

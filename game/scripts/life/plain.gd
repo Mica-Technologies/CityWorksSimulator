@@ -133,7 +133,7 @@ static func lighten(m: ArrayMesh, arrays: Array) -> void:
 	if start:
 		if _task >= 0:
 			WorkerThreadPool.wait_for_task_completion(_task)      # it has nothing left to do
-		_task = WorkerThreadPool.add_task(_lighten_all)
+		_task = Dice.task(_lighten_all)
 
 
 ## Whether some of them are still on their way: for a count of what is drawn.

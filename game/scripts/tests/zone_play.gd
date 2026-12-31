@@ -99,8 +99,8 @@ func job(k: String) -> void:
 	print("  %s: %s, %s" % [k, j.app, j.spot])
 	var last := ""
 	var same := 0
-	var end := Time.get_ticks_msec() + 240000
-	while Time.get_ticks_msec() < end:
+	var end := Dice.msec() + 240000
+	while Dice.msec() < end:
 		c.helper.refresh()
 		var st: Dictionary = c.helper.step
 		if st.is_empty():

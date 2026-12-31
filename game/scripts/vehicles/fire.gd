@@ -31,7 +31,7 @@ var _rng := RandomNumberGenerator.new()
 func setup(t: Traffic, s: Signals) -> void:
 	traffic = t
 	signals = s
-	_rng.randomize()
+	Dice.shake(_rng, "fire engines")
 	_node = Node3D.new()
 	_node.visible = false
 	add_child(_node)
@@ -349,7 +349,7 @@ func _process(delta: float) -> void:
 
 
 func _blink() -> void:
-	var t := Time.get_ticks_msec() / 1000.0
+	var t := Dice.msec() / 1000.0
 	for q: Array in _lights:
 		var on: bool = fmod(t * 1.8 + q[1] * 0.5, 1.0) < 0.5 and (GameState.reduce_flashing or fmod(t * 8.0, 1.0) < 0.6)
 		q[0].emission_energy_multiplier = 8.0 if on else 0.05

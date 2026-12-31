@@ -60,7 +60,7 @@ static func ready(three: Array, lines_left: bool, switch: bool, more: Array[Call
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)
 	Solid.material()
-	_task = WorkerThreadPool.add_task(func() -> void:
+	_task = Dice.task(func() -> void:
 		for big: bool in three:
 			pad(big, lines_left)
 		if switch:

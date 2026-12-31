@@ -199,9 +199,9 @@ func obey(st: Dictionary, kind: String) -> void:
 						await t.pic("ra_bench")
 					t.ok(press("Write"), "%s: it can be written" % kind)
 					await t.frames(2)
-			var end := Time.get_ticks_msec() + 9000
+			var end := Dice.msec() + 9000
 			Engine.time_scale = 6.0
-			while is_instance_valid(b) and b.busy != "" and Time.get_ticks_msec() < end:
+			while is_instance_valid(b) and b.busy != "" and Dice.msec() < end:
 				await t.get_tree().process_frame
 			Engine.time_scale = 1.0
 			await t.frames(2)

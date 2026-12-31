@@ -40,7 +40,7 @@ func _ready() -> void:
 		if a.begins_with("--at="):
 			only = a.trim_prefix("--at=")
 	# The same cars on every run.
-	seed(seed_)
+	Dice.again(seed_)
 	# Asked for a map that is not there, the game gives another.
 	var info := Maps.find(id)
 	if info.get("id", "") != id:
@@ -68,7 +68,7 @@ func _ready() -> void:
 
 func _at(s: SignalSite, minutes: float) -> void:
 	traffic.clear()
-	traffic._rng.seed = randi()
+	traffic._rng.seed = Dice.city.randi()
 	signals.focus = s.at
 	signals.refresh()
 	signals.finish()

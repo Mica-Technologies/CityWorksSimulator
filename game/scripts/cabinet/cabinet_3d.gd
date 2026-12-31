@@ -1610,7 +1610,7 @@ func _process(delta: float) -> void:
 		if absf(now - to) > 0.001:
 			t[0].rotation = Vector3(0, lerp_angle(now, to, minf(1.0, delta * 22.0) if _close else 1.0), 0)
 	if _out_t <= 0.0:
-		_out_t = randf_range(0.2, 0.3)     # not all of them in one frame
+		_out_t = Dice.looks.randf_range(0.2, 0.3)     # not all of them in one frame
 		var cam := get_viewport().get_camera_3d()
 		_close = cam == null or cam.global_position.distance_squared_to(global_position) < 400.0
 		for q: Array in _lamps:
@@ -1663,7 +1663,7 @@ func _refresh(all := false) -> void:
 	for ch in range(1, 17):
 		for c in 3:
 			var x := 1.0 if mon and v[ch * 3 + c] > 60.0 else 0.0
-			if mon and b.m_state == Cabinet.M_FAULT and ch in b.fault_ch and int(Time.get_ticks_msec() / 250) % 2 == 0:
+			if mon and b.m_state == Cabinet.M_FAULT and ch in b.fault_ch and int(Dice.msec() / 250) % 2 == 0:
 				x = 0.35 if x == 0.0 else 0.3
 			_on[LED.icons + (ch - 1) * 3 + c] = x
 	_on[LED.ctl] = 1.0 if ctl_on else 0.0
@@ -1696,7 +1696,7 @@ func _refresh(all := false) -> void:
 		if ctl_on and not b.unit.bad.has("screen"):
 			var rows := panel.lines()
 			var cur := panel.cursor_at()
-			var blink := int(Time.get_ticks_msec() / 350) % 3 != 0
+			var blink := int(Dice.msec() / 350) % 3 != 0
 			if cur.z > 0 and blink:
 				# The field under the cursor is shown reversed, as a real unit's is.
 				var under := PackedStringArray()

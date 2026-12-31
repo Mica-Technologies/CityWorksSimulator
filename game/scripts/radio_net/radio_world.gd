@@ -207,7 +207,7 @@ func _plain_to(k: String, v: Variant) -> void:
 ## dispatcher's: a site that has lost its link sends none of them, since the dispatcher is not at that site.
 ## Voices ask many times a second, so an answer holds for half a second within a few metres.
 func reach(at: Vector3, channel: String) -> float:
-	var now := Time.get_ticks_msec()
+	var now := Dice.msec()
 	if now - _reach_t > 500:
 		_reach.clear()
 		_reach_t = now
@@ -453,8 +453,8 @@ func _use(n: Node3D, name_: String, hint: String, act: Callable) -> Usable:
 ## Where the van stands at a site, and which way it looks.
 func parking(id: String) -> Array:
 	var a: SiteArt = sites[id]
-	var t := Time.get_ticks_msec()
-	while not ground_work(id) and Time.get_ticks_msec() - t < 15000:
+	var t := Dice.msec()
+	while not ground_work(id) and Dice.msec() - t < 15000:
 		await get_tree().process_frame
 	await get_tree().physics_frame
 	await get_tree().physics_frame

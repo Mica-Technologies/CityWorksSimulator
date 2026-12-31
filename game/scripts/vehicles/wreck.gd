@@ -210,7 +210,7 @@ func _process(delta: float) -> void:
 		var t: Array = _todo.pop_front()
 		if _form.is_empty():
 			_form = Vehicles.surfaces(kind)
-		_task = WorkerThreadPool.add_task(First.of("wreck", func() -> void: _form = Vehicles.crumpled(_form, t[0], t[1], t[2], t[3])))
+		_task = Dice.task(First.of("wreck", func() -> void: _form = Vehicles.crumpled(_form, t[0], t[1], t[2], t[3])))
 
 
 func _exit_tree() -> void:

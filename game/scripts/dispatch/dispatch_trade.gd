@@ -300,7 +300,7 @@ func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null
 		return {}
 	var table: Dictionary = Jobs.all_kinds() if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
 	of = of.filter(func(k: String) -> bool: return table.has(k))
-	of.shuffle()
+	Dice.shuffle(of)
 	for kind: String in of:
 		if Roadside.of_kind(kind):
 			var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return (near == Vector3.INF or b.at.distance_to(near) < CLOSE))

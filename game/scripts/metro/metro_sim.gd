@@ -568,7 +568,7 @@ func wire(t: MetroTrain, keyed: bool) -> Array:
 	var from: MetroNet.Track = t.path.legs[0][0]
 	var start: float = t.trip.get("start", INF)
 	return [t.line, t.way, from.id if from.kind == "yard" else "", from.k, t.path.legs[-1][0].k, w[0].id, w[1], t.v, t.a,
-			t.state, start if start < 1e9 else -1.0, int(t.trip.get("i", 0)), int(t.open[0]) + 2 * int(t.open[1]), t.load, keyed, t.stuck, t.cut, t.notch, Time.get_ticks_msec() / 500]
+			t.state, start if start < 1e9 else -1.0, int(t.trip.get("i", 0)), int(t.open[0]) + 2 * int(t.open[1]), t.load, keyed, t.stuck, t.cut, t.notch, Dice.msec() / 500]
 
 
 ## What of that is worth telling by itself: where it is only twice a second, and not at all while it stands. The half seconds

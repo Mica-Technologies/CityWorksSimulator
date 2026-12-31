@@ -25,8 +25,8 @@ func _ready() -> void:
 
 func _until(what: Callable, secs: float) -> bool:
 	var by := w._clock + secs if w else 0.0
-	var end := Time.get_ticks_msec() + int(secs * 4000.0)
-	while not what.call() and (w == null or w._clock < by) and Time.get_ticks_msec() < end:
+	var end := Dice.msec() + int(secs * 4000.0)
+	while not what.call() and (w == null or w._clock < by) and Dice.msec() < end:
 		await get_tree().physics_frame
 	return what.call()
 
@@ -72,8 +72,8 @@ func _again() -> void:
 func _go() -> void:
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	var end := Time.get_ticks_msec() + 180000
-	while not (is_instance_valid(Party.game) and Party.game.ready_) and Time.get_ticks_msec() < end:
+	var end := Dice.msec() + 180000
+	while not (is_instance_valid(Party.game) and Party.game.ready_) and Dice.msec() < end:
 		await get_tree().physics_frame
 	g = Party.game
 	GameState.trade = "signal"

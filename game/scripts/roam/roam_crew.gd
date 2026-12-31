@@ -152,4 +152,4 @@ func set_sky(what: String) -> void:
 		game.main.sky.fog = 0.9 if what == "Fog" else 0.0
 		game.main.sky.fog_stays = what == "Fog"
 		game.main.sky.drizzle = false
-	game._weather_t = randf_range(1500.0, 5000.0)
+	game._weather_t = Dice.city.randf_range(1500.0, 5000.0)

@@ -27,8 +27,8 @@ func level(bus: String, secs := 0.45) -> float:
 	var i := AudioServer.get_bus_index(bus)
 	await get_tree().create_timer(0.25).timeout
 	var most := -200.0
-	var by := Time.get_ticks_msec() + int(secs * 1000.0)
-	while Time.get_ticks_msec() < by:
+	var by := Dice.msec() + int(secs * 1000.0)
+	while Dice.msec() < by:
 		await get_tree().process_frame
 		most = maxf(most, maxf(AudioServer.get_bus_peak_volume_left_db(i, 0), AudioServer.get_bus_peak_volume_right_db(i, 0)))
 	return most

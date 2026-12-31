@@ -187,7 +187,7 @@ func _find_place(j: Dictionary) -> void:
 	var home_: Vector3 = base().at(27.0, 0.0, 30.0) if base() else Vector3.ZERO
 	var from := home_ if _wanted_at == Vector3.INF else _wanted_at
 	var apps: Array = APPS[j.kind].duplicate()
-	apps.shuffle()
+	Dice.shuffle(apps)
 	for app: String in apps:
 		for reach: float in [3200.0, 9000.0] if _wanted_at == Vector3.INF else [250.0]:
 			var list := []

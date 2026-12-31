@@ -52,7 +52,7 @@ func wake(on: bool) -> void:
 func phone(at: Vector3) -> Dictionary:
 	if not ready_:
 		return {"bars": 4, "dbm": -70.0, "site": "", "sector": ""}
-	var now := Time.get_ticks_msec()
+	var now := Dice.msec()
 	if _said.is_empty() or now - _asked > 500 or _said.at.distance_to(at) > 3.0:
 		_asked = now
 		_said = (net as CellNet).phone(at)

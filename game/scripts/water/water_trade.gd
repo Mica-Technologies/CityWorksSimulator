@@ -237,8 +237,14 @@ func _set_the_scene() -> void:
 			for v: int in i.shut:
 				net.turn(v, 0.0)
 		"valve_part":
-			for k in i.shut.size():
-				net.turn(i.shut[k], 0.13 if k == 0 else 0.0)
+			for v: int in i.shut:
+				net.turn(v, 0.0)
+			# Nearly shut is one that water comes in by. With only the other one open, a main at a dead end would be dry.
+			for v: int in i.shut:
+				net.turn(v, 0.13)
+				if net.fed(p):
+					break
+				net.turn(v, 0.0)
 		"rusty": net.dirt[p] = 1.0
 		"hydrant_hit": net.broken[i.hyd[0]] = 1200.0
 		"hydrant_seat": net.hyd_open[i.hyd[0]] = 0.12

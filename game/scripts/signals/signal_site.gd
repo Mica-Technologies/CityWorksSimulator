@@ -788,7 +788,7 @@ func button_volts(pj: int) -> float:
 
 ## The meter's face for either of them.
 static func dc(volts: float) -> String:
-	return "%.1f V DC" % maxf(0.0, volts + randf_range(-0.2, 0.2) if volts > 0.0 else 0.0)
+	return "%.1f V DC" % maxf(0.0, volts + Dice.looks.randf_range(-0.2, 0.2) if volts > 0.0 else 0.0)
 
 
 ## The small lamp on a button: from the press until the walk. The oldest buttons have none. It stays dark on a dead one and

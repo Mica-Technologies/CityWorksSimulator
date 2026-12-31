@@ -126,8 +126,8 @@ func ok(c: bool, what: String) -> void:
 
 
 func until(what: Callable, secs := 40.0) -> bool:
-	var end := Time.get_ticks_msec() + int(secs * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var end := Dice.msec() + int(secs * 1000.0)
+	while Dice.msec() < end:
 		if what.call():
 			return true
 		await get_tree().process_frame
@@ -1526,12 +1526,12 @@ func _flood() -> void:
 	ok(await until(func() -> bool: return p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED), "somebody comes again")
 	guest.say("hello", {"version": Party._version(), "map": Party._map_mark(), "name": "Mallory", "trade": ""})
 	ok(await until(func() -> bool: return guest.got.has("welcome")), "and is let in")
-	var since := Time.get_ticks_msec()
-	while not guest.got.has("no") and Time.get_ticks_msec() < since + 40000 and p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+	var since := Dice.msec()
+	while not guest.got.has("no") and Dice.msec() < since + 40000 and p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		for i in 60:
 			guest.say("chat", "Hello")
 		await get_tree().create_timer(0.1).timeout
 	ok(str(guest.got.get("no", "")).contains("sending too much"), "one who sends without end is told so: %s" % guest.got.get("no"))
-	print("  put out after %.0f s" % ((Time.get_ticks_msec() - since) / 1000.0))
+	print("  put out after %.0f s" % ((Dice.msec() - since) / 1000.0))
 	ok(await until(func() -> bool: return Party.who.size() == 1, 10.0), "and is gone")
 	ok(Party.on and Party.host, "and the company is still open")

@@ -166,7 +166,7 @@ func setup(map: Dictionary, map_builder: MapBuilder, p: Player, seed_value := 0)
 	player = p
 	_map = map
 	title = map.get("name", "")
-	_seed = seed_value if seed_value != 0 else int(Time.get_unix_time_from_system())
+	_seed = seed_value if seed_value != 0 else Dice.start("building") & 0x7fffffff
 	sim = FireSim.new(_seed)
 	sim.add_rooms(builder.rooms())
 	for portal in builder.portals:
@@ -234,6 +234,12 @@ func _bake_navigation() -> void:
 	var map_rid := nav_map
 	NavigationServer3D.map_set_cell_size(map_rid, nm.cell_size)
 	NavigationServer3D.map_set_cell_height(map_rid, nm.cell_height)
+	if Dice.fixed:
+		# How many frames another thread takes for it is up to the computer.
+		NavigationServer3D.map_set_use_async_iterations(map_rid, false)
+		NavigationServer3D.bake_from_source_geometry_data(nm, src)
+		_baked.call_deferred(nm)
+		return
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _baked.bind(nm))
 
 
@@ -246,6 +252,8 @@ func _baked(nm: NavigationMesh) -> void:
 	region.set_navigation_map(nav_map)
 	add_child(region)
 	_nav_region = region.get_rid()
+	if Dice.fixed:
+		NavigationServer3D.region_set_use_async_iterations(_nav_region, false)
 
 
 ## Fills the building for the chosen time of day when Sim starts (and again when the time of
@@ -739,7 +747,7 @@ func set_power(on: bool, cause := "") -> void:
 ## Mean seconds between power cuts the weather causes (a line down), and how long they last.
 const STORM_CUTS := [0.0, 0.0, 5400.0, 600.0]
 const STORM_REPAIR := [180.0, 600.0]
-var _weather_rng := RandomNumberGenerator.new()
+var _weather_rng := Dice.of("fire weather")
 var _line_back := -1.0
 
 

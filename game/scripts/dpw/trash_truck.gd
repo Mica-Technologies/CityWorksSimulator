@@ -452,7 +452,7 @@ func toss(i: TrashItem) -> void:
 		i.physics_material_override.bounce = 0.0
 	i.angular_damp = 4.0
 	var at := Vector3(x, float(p.floor) + 0.62 + minf(z.y, z.x) * 0.30, float(rig.q.sill.x) - 0.62) if p.type == "rear" else hopper_mid() + Vector3(0, 0.5, 0)
-	i.global_transform = global_transform * Transform3D(b * Basis.from_euler(Vector3(randf_range(-0.15, 0.15), randf_range(-0.2, 0.2), 0)), at)
+	i.global_transform = global_transform * Transform3D(b * Basis.from_euler(Vector3(Dice.city.randf_range(-0.15, 0.15), Dice.city.randf_range(-0.2, 0.2), 0)), at)
 	i.linear_velocity = velocity + global_basis * (Vector3(0, 0.3, -1.3) if p.type == "rear" else Vector3.DOWN)
 
 
@@ -460,7 +460,7 @@ func toss(i: TrashItem) -> void:
 func load_(i: TrashItem, along := NAN) -> void:
 	if p.type == "rear":
 		var x := clampf(to_local(i.global_position).x, -0.8, 0.8)
-		_take_in(i, x, along if not is_nan(along) else randf_range(0.0, 0.55))
+		_take_in(i, x, along if not is_nan(along) else Dice.city.randf_range(0.0, 0.55))
 	else:
 		_take_in(i, NAN, along)
 
@@ -481,7 +481,7 @@ func _take_in(i: TrashItem, x := NAN, along := NAN) -> Dictionary:
 	if from:
 		from.remove_child(i)
 	i.queue_free()
-	play("thud", lerpf(-14.0, 0.0, clampf(i.kg / 50.0, 0.0, 1.0)), randf_range(0.9, 1.1))
+	play("thud", lerpf(-14.0, 0.0, clampf(i.kg / 50.0, 0.0, 1.0)), Dice.looks.randf_range(0.9, 1.1))
 	return d
 
 
@@ -600,7 +600,7 @@ func _one_out() -> void:
 	var t: Array = e[0]
 	var from: Node3D = _from if is_instance_valid(_from) else null
 	var small: bool = from is TrashCart
-	var i := TrashItem.make(t[0], randi() % 100, t[1])
+	var i := TrashItem.make(t[0], Dice.city.randi() % 100, t[1])
 	if from:
 		i.stop = from.get("stop")
 	_loose().add_child(i)
@@ -618,7 +618,7 @@ func _one_out() -> void:
 		var ext := Vector2(i.size.z, i.size.x) if turned else Vector2(i.size.x, i.size.z)
 		size = minf(1.0, minf(room.x * 2.0 / ext.x, room.y * 2.0 / ext.y))
 		var free := room - ext * size * 0.5
-		i.global_transform = from.global_transform * Transform3D(Basis(Vector3.UP, PI / 2.0 if turned else 0.0), Vector3(randf_range(-free.x, free.x), i.size.y * size * 0.5 + 0.12, randf_range(-free.y, free.y)))
+		i.global_transform = from.global_transform * Transform3D(Basis(Vector3.UP, PI / 2.0 if turned else 0.0), Vector3(Dice.city.randf_range(-free.x, free.x), i.size.y * size * 0.5 + 0.12, Dice.city.randf_range(-free.y, free.y)))
 	else:
 		i.global_position = to_global(hopper_mid() + Vector3(0, 1.0, 0))
 	if seen:
@@ -629,7 +629,7 @@ func _one_out() -> void:
 		return
 	i.body.scale = Vector3.ONE * size
 	i.linear_velocity = velocity + Vector3.DOWN
-	var d := _take_in(i, clampf(to_local(i.global_position).x, -0.8, 0.8), randf_range(0.0, 0.55) if p.type == "rear" else NAN)
+	var d := _take_in(i, clampf(to_local(i.global_position).x, -0.8, 0.8), Dice.city.randf_range(0.0, 0.55) if p.type == "rear" else NAN)
 	var lie: TrashPile = rig.crush.pile
 	if from and from.global_basis.y.y < -0.05:
 		lie.slide(d.lies, from, float(TrashCart.KINDS[from.get("kind")].h) if small else 0.14 + float(TrashDumpster.YARDS[from.get("yards")][2]))
@@ -719,10 +719,10 @@ func _spot(i: Dictionary) -> Vector3:
 func _noise(how: String, at: Vector3, db := 0.0) -> void:
 	_smash = (_smash + 1) % 4
 	var a: AudioStreamPlayer3D = _box["smash%d" % _smash]
-	a.stream = TrashSounds.smash(how, randi() % 3)
+	a.stream = TrashSounds.smash(how, Dice.looks.randi() % 3)
 	a.position = at
 	a.volume_db = db
-	a.pitch_scale = randf_range(0.86, 1.12)
+	a.pitch_scale = Dice.looks.randf_range(0.86, 1.12)
 	a.play()
 
 
@@ -846,7 +846,7 @@ func _leak(at: Vector3, col: Color, r: float) -> void:
 	_leaks.append(d)
 	d.size = Vector3(r * 2.4, 1.4, r * 2.8)
 	d.position = Vector3(at.x, at.y - 0.3, at.z + 0.1)
-	d.rotation.y = randf() * TAU
+	d.rotation.y = Dice.looks.randf() * TAU
 	d.modulate = Color(col.darkened(0.45), 0.0)
 	d.create_tween().tween_property(d, "modulate:a", 0.8, 0.8)
 
@@ -870,11 +870,11 @@ func _dump(kg: float) -> void:
 		var was := _pile.global_transform
 		_pile.global_transform = Transform3D(Basis(Vector3.UP, global_rotation.y), at)
 		TrashSlab.keep(_pile, was, m3)
-		if randf() < 0.5:
+		if Dice.looks.randf() < 0.5:
 			TrashFx.burst(self, Vector3(0, 1.3, z), "litter", 14, 1.2, Vector3(0.9, 0.7, 0.2), 1.4)
-		if randf() < 0.25:
+		if Dice.looks.randf() < 0.25:
 			TrashFx.burst(self, Vector3(0, 0.9, z), "dust", 6, 0.8, Vector3(0.9, 0.4, 0.3), 2.4)
-			_noise(["bag", "card", "wood", "metal"][randi() % 4], Vector3(0, 1.0, z), -5.0)
+			_noise(["bag", "card", "wood", "metal"][Dice.looks.randi() % 4], Vector3(0, 1.0, z), -5.0)
 	_slab.push(kg, _pile)
 	_pile.set_meta("kg", _pile_kg)
 	_pile.set_meta("heat", packer.heat)
@@ -1177,7 +1177,7 @@ func _process(delta: float) -> void:
 	rig.light("back", 4.0 if backing else 0.0)
 	rig.light("work", 5.0 if dark and packer.pto else 0.0)
 	(get_node("Work") as Node3D).visible = dark and packer.pto
-	var flash := beacon_on and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.18
+	var flash := beacon_on and fmod(Dice.msec() / 1000.0, 0.8) < 0.18
 	_beacon.visible = beacon_on
 	_beacon.light_energy = 7.0 if flash else 0.0
 	rig.light("beacon", 8.0 if flash else 0.0)
@@ -1210,7 +1210,7 @@ func _process(delta: float) -> void:
 	_squat = lerpf(_squat, clampf(packer.res, 0.0, 1.2) if works and packer.cycle != "" else 0.0, minf(1.0, delta * 3.0))
 	if running or _shake > 0.0 or _squat > 0.001:
 		var shiver := _shake + (0.35 * maxf(0.0, _squat - 0.4))
-		rig.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004 * shiver + Vector3(0, (0.0012 * sin(Time.get_ticks_msec() * 0.045) if running else 0.0) - 0.014 * _squat, 0)
+		rig.position = Vector3(Dice.looks.randf_range(-1, 1), Dice.looks.randf_range(-1, 1), 0) * 0.004 * shiver + Vector3(0, (0.0012 * sin(Dice.msec() * 0.045) if running else 0.0) - 0.014 * _squat, 0)
 		rig.rotation.x = 0.0045 * _squat * (-1.0 if p.type == "rear" else 1.0)
 	rig.crush.follow()
 	if driver:
@@ -1227,7 +1227,7 @@ func _burn(delta: float) -> void:
 	_flame.emitting = h > 0.55
 	_flame.amount_ratio = clampf((h - 0.5) * 2.0, 0.1, 1.0)
 	_fire_light.visible = h > 0.5
-	_fire_light.light_energy = (h - 0.4) * 7.0 * randf_range(0.75, 1.1)
+	_fire_light.light_energy = (h - 0.4) * 7.0 * Dice.looks.randf_range(0.75, 1.1)
 	if h > 0.3 and _box.fire.stream == null:
 		_box.fire.stream = TrashSounds.fire()
 	_run("fire", h > 0.3, lerpf(-16.0, 2.0, h))
@@ -1342,7 +1342,7 @@ func _sit(delta: float) -> void:
 	# The eyes last: they go along when the player is moved.
 	pl.global_position = global_position
 	var b := global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
-	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(seat()) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
+	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(seat()) + global_basis.y * 0.003 * sin(Dice.msec() * 0.05))
 	rig.rim.rotation = Vector3(-0.75, 0, 0)
 	rig.rim.rotate_object_local(Vector3.BACK, smooth.steer * 6.5)
 	var on := absf(pl._yaw) < 1.6

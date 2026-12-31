@@ -249,7 +249,8 @@ func _list() -> void:
 	if _found == null or not is_instance_valid(_found):
 		return
 	# The list is drawn again every other second: the keyboard stays on the company it was on.
-	var on := _found.get_viewport().gui_get_focus_owner()
+	# An answer may still come when the page has just been put away.
+	var on := _found.get_viewport().gui_get_focus_owner() if _found.is_inside_tree() else null
 	var at := str(on.get_meta("at", "")) if on and _found.is_ancestor_of(on) else ""
 	for c in _found.get_children():
 		_found.remove_child(c)

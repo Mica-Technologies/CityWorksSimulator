@@ -63,7 +63,7 @@ var _carried_on := false            # the day goes on with the calls there were
 
 func setup(g: Game) -> void:
 	game = g
-	_rng.randomize()
+	Dice.shake(_rng, "trade " + id)
 	if pages == null:
 		pages = CrewPages.new()
 	pages.crew = self

@@ -62,11 +62,11 @@ func _job(kind: String) -> void:
 	w.helper.turn(true)
 	g.truck.set_cones(false)
 	var c: WaterCoach = w.helper
-	var end := Time.get_ticks_msec() + 100000
+	var end := Dice.msec() + 100000
 	var last := ""
 	var same := 0
 	var n := 0
-	while Time.get_ticks_msec() < end:
+	while Dice.msec() < end:
 		await t.frames(3)
 		c.refresh()
 		if c.step.is_empty():
@@ -77,7 +77,7 @@ func _job(kind: String) -> void:
 			last = c.step.id
 			same = 0
 			# A big main has big valves, and they take their time: only standing still is a failure.
-			end = Time.get_ticks_msec() + 100000
+			end = Dice.msec() + 100000
 			n += 1
 			if GameState.args.has("steps"):
 				print("  %s: %s" % [last, c.step.do])
@@ -150,11 +150,11 @@ func _do(c: WaterCoach) -> void:
 	if s.act[0] in ["turn", "hold"]:
 		Input.action_press("work")
 		var id: String = s.id
-		var stop := Time.get_ticks_msec() + 14000
-		var began := Time.get_ticks_msec()
+		var stop := Dice.msec() + 14000
+		var began := Dice.msec()
 		var u: Usable = g.player.target
 		var lost := 0.0
-		while Time.get_ticks_msec() < stop and c.step.get("id", "") == id and not w._held_at_end:
+		while Dice.msec() < stop and c.step.get("id", "") == id and not w._held_at_end:
 			await t.get_tree().process_frame
 			# A car has stopped on the lid meanwhile, and it stays for as long as somebody stands in front of it. Holding on
 			# would only make the line behind it longer: the next try steps aside.
@@ -162,7 +162,7 @@ func _do(c: WaterCoach) -> void:
 			if s.act[0] == "turn" and lost > 0.6:
 				break
 			# A test holds no keys for the player, so the end of the hold is called here.
-			if is_instance_valid(u) and u.hold < 100.0 and Time.get_ticks_msec() - began > u.hold * 300.0:
+			if is_instance_valid(u) and u.hold < 100.0 and Dice.msec() - began > u.hold * 300.0:
 				u.second.call()
 				break
 		Input.action_release("work")

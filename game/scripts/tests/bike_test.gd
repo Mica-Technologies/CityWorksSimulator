@@ -396,8 +396,8 @@ func _racks() -> void:
 			continue
 		world.focus = q.gate()
 		places.focus = q.gate()
-		var t := Time.get_ticks_msec()
-		while not (q.ready and world.settled()) and Time.get_ticks_msec() - t < 40000:
+		var t := Dice.msec()
+		while not (q.ready and world.settled()) and Dice.msec() - t < 40000:
 			await get_tree().process_frame
 		for i in 5:
 			await get_tree().physics_frame

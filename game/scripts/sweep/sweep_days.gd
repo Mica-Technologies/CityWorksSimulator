@@ -141,7 +141,7 @@ static func now(g: Game) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for k: Vector2i in _curbs(g):
 		var c: DirtField.Curb = _curbs(g)[k]
-		if c.when > 0 and Time.get_ticks_msec() - c.when < LATELY:
+		if c.when > 0 and Dice.msec() - c.when < LATELY:
 			out.append({"e": k.x, "side": k.y, "s": c.mid(c.last), "mine": c.mine})
 	return out
 

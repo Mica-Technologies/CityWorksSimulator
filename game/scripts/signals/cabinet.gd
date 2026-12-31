@@ -219,7 +219,7 @@ func healthy() -> bool:
 ## What a meter shows on a test point, volts. `name` is "line", "main", "filtered", "bus", "24v",
 ## "cvm", or "out:<ch>:<colour>", "field:<ch>:<colour>", "in:<ch>:<colour>".
 func read(name: String) -> float:
-	var n := randf_range(-0.4, 0.4)
+	var n := Dice.looks.randf_range(-0.4, 0.4)
 	match name:
 		"line": return maxf(0.0, line_v() + n * 2.0) if line_v() > 0.0 else absf(n) * 0.4
 		"main": return maxf(0.0, main_v() + n * 2.0) if main_v() > 0 else absf(n) * 0.4

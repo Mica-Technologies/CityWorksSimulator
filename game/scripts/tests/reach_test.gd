@@ -21,8 +21,8 @@ func _ready() -> void:
 	Saves.away = {}
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
-	var end := Time.get_ticks_msec() + 80000
-	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+	var end := Dice.msec() + 80000
+	while Dice.msec() < end and (game == null or not game.ready_):
 		await get_tree().process_frame
 		for c in main.get_children():
 			if c is Game:
@@ -44,17 +44,17 @@ func _engine() -> void:
 		if j.is_empty():
 			continue
 		await game.visit(p, true)
-		var t0 := Time.get_ticks_msec()
+		var t0 := Dice.msec()
 		var empty := false
 		while not p.ready or not p.fire.nav_ready():
 			if p.ready:
 				var r: NavigationRegion3D = p.fire.get_node_or_null("Navigation")
 				empty = empty or r != null and (r.navigation_mesh == null or r.navigation_mesh.get_polygon_count() == 0)
 			await get_tree().process_frame
-			if Time.get_ticks_msec() - t0 > 90000:
+			if Dice.msec() - t0 > 90000:
 				break
 		ok(not empty, "%s: its floor plan comes to the walking map whole" % p.id)
-		ok(p.ready and p.fire.nav_ready(), "%s: people can walk in it (after %.1f s)" % [p.id, (Time.get_ticks_msec() - t0) / 1000.0])
+		ok(p.ready and p.fire.nav_ready(), "%s: people can walk in it (after %.1f s)" % [p.id, (Dice.msec() - t0) / 1000.0])
 		if not p.ready or not p.fire.nav_ready():
 			continue
 		w._park(p)

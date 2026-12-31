@@ -154,9 +154,9 @@ static func held(look: String) -> Node3D:
 static func sound(drink: bool) -> AudioStreamWAV:
 	if drink:
 		return Sounds._shot("s_gulp", 0.34, func(t: float) -> float: return sin(TAU * (190.0 + 260.0 * t) * t) * exp(-pow((t - 0.09) / 0.045, 2.0)) * 0.6 + sin(TAU * (150.0 + 200.0 * t) * t) * exp(-pow((t - 0.24) / 0.04, 2.0)) * 0.4)
-	return Sounds._shot("s_bite", 0.36, func(t: float) -> float: return (randf() * 2.0 - 1.0) * (exp(-t * 45.0) + 0.6 * exp(-absf(t - 0.14) * 60.0) + 0.4 * exp(-absf(t - 0.26) * 60.0)) * 0.35)
+	return Sounds._shot("s_bite", 0.36, func(t: float) -> float: return (Dice.looks.randf() * 2.0 - 1.0) * (exp(-t * 45.0) + 0.6 * exp(-absf(t - 0.14) * 60.0) + 0.4 * exp(-absf(t - 0.26) * 60.0)) * 0.35)
 
 
 ## A bottle filling: the note rises as it does.
 static func pour() -> AudioStreamWAV:
-	return Sounds._shot("s_pour", 1.4, func(t: float) -> float: return ((randf() * 2.0 - 1.0) * 0.16 + sin(TAU * (240.0 + 210.0 * t) * t + 3.0 * sin(TAU * 17.0 * t)) * 0.12) * minf(1.0, minf(t / 0.08, (1.4 - t) / 0.15)))
+	return Sounds._shot("s_pour", 1.4, func(t: float) -> float: return ((Dice.looks.randf() * 2.0 - 1.0) * 0.16 + sin(TAU * (240.0 + 210.0 * t) * t + 3.0 * sin(TAU * 17.0 * t)) * 0.12) * minf(1.0, minf(t / 0.08, (1.4 - t) / 0.15)))

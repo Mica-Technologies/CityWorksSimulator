@@ -5,7 +5,7 @@ extends RefCounted
 
 var bank := PhraseBank.new()
 var missing: Array[String] = []     # texts asked for that have no recording
-var rng := RandomNumberGenerator.new()
+var rng := Dice.of("radio talk")
 
 const NAMED := ["unit", "company", "engine", "signal_unit", "line_unit"]    # a unit goes in any of these
 

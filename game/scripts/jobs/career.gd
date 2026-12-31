@@ -35,7 +35,7 @@ var _slow := 0.0
 
 func setup(g: Game) -> void:
 	game = g
-	_rng.randomize()
+	Dice.shake(_rng, "career")
 	game.jobs.finished.connect(_done)
 
 

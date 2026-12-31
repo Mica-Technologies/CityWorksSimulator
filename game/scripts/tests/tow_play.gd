@@ -120,7 +120,7 @@ func once(what: String) -> void:
 
 func job(k: String) -> void:
 	kind = k
-	var seed_ := int(GameState.args.get("seed", randi() % 1000))
+	var seed_ := int(GameState.args.get("seed", Dice.city.randi() % 1000))
 	c._rng.seed = seed_
 	print("  %s: --seed=%d" % [k, seed_])
 	var j := c.make(k)

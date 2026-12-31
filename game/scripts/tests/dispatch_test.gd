@@ -52,7 +52,7 @@ func _tables() -> void:
 			for j: String in d.jobs[u][1]:
 				ok(trades[d.jobs[u][0]].has(j), "%s: %s has a job called %s" % [k, d.jobs[u][0], j])
 	# A signal that is dark in flash or comes and goes is told as that, and not as any other signal in flash.
-	var rng := RandomNumberGenerator.new()
+	var rng := Dice.of("test")
 	for k: String in ["walk_led", "flasher", "relay_flash", "relay_open", "supply_weak"]:
 		var type := Incidents.call_for("signal", k)
 		var line := Incidents.words(type, {"kind": k, "text": Jobs.KINDS[k][1][0]}, rng) if type != "" else ""
@@ -288,8 +288,8 @@ func _city() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	var game: Game = null
-	var end := Time.get_ticks_msec() + 80000
-	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+	var end := Dice.msec() + 80000
+	while Dice.msec() < end and (game == null or not game.ready_):
 		await get_tree().process_frame
 		for c in main.get_children():
 			if c is Game:

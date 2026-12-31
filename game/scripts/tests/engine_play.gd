@@ -57,8 +57,8 @@ func _emitter() -> void:
 	e.truck.set_siren("wail")
 	var seen := false
 	var green := false
-	var stop := Time.get_ticks_msec() + 60000
-	while Time.get_ticks_msec() < stop and not green:
+	var stop := Dice.msec() + 60000
+	while Dice.msec() < stop and not green:
 		await t.get_tree().create_timer(0.25).timeout
 		seen = seen or near.evp_seen.get(int(a.phase), 0.0) > 0.0
 		green = seen and near.aspect(a) in ["G", "GA"]
@@ -85,12 +85,12 @@ func _job(kind: String) -> void:
 	e.take(j)
 	e.helper.turn(true)
 	var c: EngineCoach = e.helper
-	var end := Time.get_ticks_msec() + MOST
+	var end := Dice.msec() + MOST
 	var last := ""
 	var same := 0
 	var since := 0
 	var n := 0
-	while Time.get_ticks_msec() < end:
+	while Dice.msec() < end:
 		await t.frames(3)
 		c.refresh()
 		if c.step.is_empty():
@@ -100,7 +100,7 @@ func _job(kind: String) -> void:
 		if c.step.id != last:
 			last = c.step.id
 			same = 0
-			since = Time.get_ticks_msec()
+			since = Dice.msec()
 			n += 1
 			if GameState.args.has("steps"):
 				print("  %s: %s" % [last, c.step.do])
@@ -108,7 +108,7 @@ func _job(kind: String) -> void:
 		if not (last == "ready" and e.place() and not (e.place().ready and e.place().fire.nav_ready())):
 			same += 1
 		# Tries and seconds: on a fast machine many frames pass before the game has had time for anything.
-		if same > (400 if c.step.act[0] in ["spray", "wait"] else 24) and Time.get_ticks_msec() - since > 12000:
+		if same > (400 if c.step.act[0] in ["spray", "wait"] else 24) and Dice.msec() - since > 12000:
 			break
 		await _do(c, same)
 		if same == 1 and last in ["sheet", "coat", "drive", "panel", "spray", "throttle", "find0", "fan_set", "overhaul", "hood", "clue", "dead", "care", "desk", "couple"]:

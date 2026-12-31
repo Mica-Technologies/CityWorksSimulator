@@ -143,7 +143,7 @@ func _brimful() -> void:
 		var tall := ""
 		var other := int(GameState.args.get("seed", 3))      # the same loads every time; in this one a bag once lay above the edge
 		for n in int(GameState.args.get("loads", 12)):
-			seed((n + other * 12) * 7 + 1)
+			Dice.again((n + other * 12) * 7 + 1)
 			# A dumpster of furniture now and then, and what is in them on a round.
 			var odd: bool = k.type == "front" and n % 4 == 1
 			var list: Array = (["bag", "bag_white", "carton", "bag", "bag_leaf", "bag", "bag_white", "flats", "bag", "wood"] if k.type == "front" and not odd else loads[k.type]).map(func(w: String) -> Array: return [w, 12.0])
@@ -321,7 +321,7 @@ func _tips() -> void:
 		for n in 24:
 			var r := RandomNumberGenerator.new()
 			r.seed = (n + other) * 13 + 5
-			seed((n + other) * 7 + 1)
+			Dice.again((n + other) * 7 + 1)
 			if n % 3 == 0 or k.hopper_full() > 1.0 or (k.type == "front" and k.no_room(2.5)):
 				for i in k.hopper:
 					if is_instance_valid(i.node):

@@ -498,7 +498,7 @@ static func _chime() -> AudioStreamWAV:
 
 
 static func _air() -> AudioStreamWAV:
-	return Sounds._shot("metro_air", 0.9, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-t * 4.0) * 0.4)
+	return Sounds._shot("metro_air", 0.9, func(t: float) -> float: return (Dice.looks.randf() * 2.0 - 1.0) * exp(-t * 4.0) * 0.4)
 
 
 func hiss() -> void:

@@ -49,7 +49,7 @@ func _process(delta: float) -> void:
 			for i in officer.says.size():
 				if best < 0 or officer.since[i] < officer.since[best]:
 					best = i
-			var i := best if best >= 0 and officer.since[best] < 3.0 else randi() % officer.says.size()
+			var i := best if best >= 0 and officer.since[best] < 3.0 else Dice.looks.randi() % officer.says.size()
 			var h: Array = officer.site.approaches[i].heading
 			look = -Vector3(h[0], 0, h[1])
 			word = officer.says[i]
@@ -68,4 +68,4 @@ func _process(delta: float) -> void:
 	else:
 		# Beckoning, forearm over and over.
 		who._to(Human.ARM_R, 1.05, 0.0, 0.5, k)
-		who._to(Human.FORE_R, 1.2 + 0.8 * sin(Time.get_ticks_msec() * 0.006), 0.0, 0.0, k)
+		who._to(Human.FORE_R, 1.2 + 0.8 * sin(Dice.msec() * 0.006), 0.0, 0.0, k)

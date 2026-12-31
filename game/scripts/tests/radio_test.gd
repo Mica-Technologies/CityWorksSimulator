@@ -383,10 +383,10 @@ func _radio() -> void:
 			check(r.playing.is_empty() == (q == 0.0), "it plays unless it is deaf (%s, %.1f)" % [place, q])
 			# How much of the time its speech is lost. The draw is the same every time.
 			r._rng.seed = 5
-			var by := Time.get_ticks_msec() + 4000
+			var by := Dice.msec() + 4000
 			var frames := 0
 			var gone := 0
-			while Time.get_ticks_msec() < by:
+			while Dice.msec() < by:
 				await get_tree().process_frame
 				if not r.playing.is_empty():
 					frames += 1
@@ -408,9 +408,9 @@ func _radio() -> void:
 	r.quality = 1.0
 	d._bare("Fire", "quiet", Dispatcher.ROUTINE)
 	d.tick(0.1)
-	var t := Time.get_ticks_msec()
+	var t := Dice.msec()
 	await r.finished
-	check(absf((Time.get_ticks_msec() - t) / 1000.0 - d.bank.seconds("fire", "All companies, no calls are waiting.") - Dispatcher.KEY_UP - Dispatcher.TAIL) < 0.5, "as long as it should be")
+	check(absf((Dice.msec() - t) / 1000.0 - d.bank.seconds("fire", "All companies, no calls are waiting.") - Dispatcher.KEY_UP - Dispatcher.TAIL) < 0.5, "as long as it should be")
 	AudioServer.remove_bus_effect(AudioServer.get_bus_index(RadioSound.BUS), AudioServer.get_bus_effect_count(AudioServer.get_bus_index(RadioSound.BUS)) - 1)
 	r.queue_free()
 	d.queue_free()

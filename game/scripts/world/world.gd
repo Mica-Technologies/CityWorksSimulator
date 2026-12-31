@@ -244,7 +244,7 @@ func _process(delta: float) -> void:
 		_lamp_shadows()
 		_parked()
 	if GameState.night > 0.05:
-		var t := fposmod(Time.get_ticks_msec() / 1000.0, 3600.0)
+		var t := fposmod(Dice.msec() / 1000.0, 3600.0)
 		RenderingServer.global_shader_parameter_set("grid_time", t)
 		for l: OmniLight3D in get_tree().get_nodes_in_group("cycling_light"):
 			var h: Array = PowerGrid.HEADS[grid.head(l.get_meta("light"))]
@@ -567,7 +567,7 @@ func refresh() -> void:
 			_far[w[1]] = true
 		else:
 			_far[w[1]] = true
-		_tasks.append(WorkerThreadPool.add_task(First.of("near" if w[2] else "far", _load.bind(w[1], w[2], not w[2] and w[0] - 300.0 > (r + 1.5) * chunk)), w[0] < chunk))
+		_tasks.append(Dice.task(First.of("near" if w[2] else "far", _load.bind(w[1], w[2], not w[2] and w[0] - 300.0 > (r + 1.5) * chunk)), w[0] < chunk))
 
 
 var _changing := {}    # block -> what is shown of it while it is made anew
@@ -628,7 +628,7 @@ func _refresh_plain() -> void:
 				if _busy < 12 and not _plain.has(k) and not _near.has(k) and _far_index.has(k) and _from(k, o.at) < PLAIN:
 					_busy += 1
 					_plain[k] = true
-					_tasks.append(WorkerThreadPool.add_task(First.of("plain", _load_plain.bind(k))))
+					_tasks.append(Dice.task(First.of("plain", _load_plain.bind(k))))
 	for k: Vector2i in _plain.keys():
 		# Once the whole square is here there is no need of this one.
 		if _plain[k] is Node3D and (_near.get(k) is Node3D or _gap(k) > PLAIN_KEEP):
@@ -707,7 +707,7 @@ func _rise() -> void:
 		return
 	var from := Time.get_ticks_usec()
 	var most := RISE if Engine.get_process_frames() - _awaited > 2 else 30000
-	while not _rising.is_empty() and Time.get_ticks_usec() - from < most:
+	while not _rising.is_empty() and not Dice.spent(from, most):
 		var q: Array = _rising[0]
 		if not q[2].is_empty():
 			q[1].add_child(q[2].pop_back())

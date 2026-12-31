@@ -153,7 +153,7 @@ func _run(id: String, k: String, leave: int) -> void:
 	_out()
 	game.started = false
 	# What falls and rolls falls the same way in both.
-	seed(7)
+	Dice.again(7)
 	await game.begin("new")
 	game.work.practice = true
 	game.work._rng.seed = int(GameState.args.get("seed", 7))

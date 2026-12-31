@@ -34,7 +34,7 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(g: Game) -> void:
 	game = g
-	_rng.randomize()
+	Dice.shake(_rng, "seen calls")
 	game.crashes.sender = car_to
 	game.crashes.leaves = _takes_over
 	var before := game.crashes.kept

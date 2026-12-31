@@ -134,8 +134,8 @@ func _back() -> void:
 
 func _starts() -> void:
 	await press("Free roam")
-	var from := Time.get_ticks_msec()
-	while not game.started and Time.get_ticks_msec() - from < 90000:
+	var from := Dice.msec()
+	while not game.started and Dice.msec() - from < 90000:
 		await t.get_tree().process_frame
 	await t.frames(10)
 	ok(game.started and game.roaming and game.crew == c, "free roam starts from the front page")
@@ -275,8 +275,8 @@ func _jumps() -> void:
 	var map := game.hud.map
 	await pick(there.at)
 	await press("Show the way")
-	var from := Time.get_ticks_msec()
-	while map.way == null and Time.get_ticks_msec() - from < 10000:
+	var from := Dice.msec()
+	while map.way == null and Dice.msec() - from < 10000:
 		await t.get_tree().process_frame
 	await t.frames(30)
 	ok(w.open_ == "" and p.global_position.distance_to(there.at) > 700.0, "they stay where they are")

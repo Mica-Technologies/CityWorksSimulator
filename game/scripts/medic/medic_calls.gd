@@ -10,7 +10,7 @@ const STATES := ["coming", "there", "done", "no"]
 
 var trade: MedicTrade
 var calls := {}                      # number -> a call this player has made: {nr, at, nature, place, scene, to, state, t}
-var _nr := randi() % 1000000 * 1000  # what somebody still has from another evening is not taken for one of these
+var _nr := Dice.city.randi() % 1000000 * 1000  # what somebody still has from another evening is not taken for one of these
 
 
 ## Hands the call to another player, if one is a medic. {} when none is.

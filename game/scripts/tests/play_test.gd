@@ -746,7 +746,7 @@ func _walk_hybrid() -> void:
 		await _follow("ped", "hybrid")
 		# A lost feeder takes those near it as well, and its return brings them back.
 		var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return Hybrid.is_one(q.d))[0]
-		seed(3)
+		Dice.again(3)
 		ok(game.storms.start(s.at), "a storm")
 		for a: Dictionary in game.storms.active.areas:
 			game.storms._restore(a)
@@ -2609,7 +2609,7 @@ func _crash_auto() -> void:
 	var q: SignalSite = game.signals.corners.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)[0]
 	await game.arrive(q, true)
 	var waits := []
-	var t0 := Time.get_ticks_msec()
+	var t0 := Dice.msec()
 	var sim := 0.0
 	var ran := func(secs: float) -> void:
 		for i in int(secs * 15.0):
@@ -2617,7 +2617,7 @@ func _crash_auto() -> void:
 			game.main.traffic._step()
 			if i % 3 < 2:
 				game.signals.step()
-	while waits.size() < 4 and Time.get_ticks_msec() - t0 < 40000:
+	while waits.size() < 4 and Dice.msec() - t0 < 40000:
 		ran.call(0.5)
 		c._process(0.5)
 		sim += 0.5
@@ -2650,8 +2650,8 @@ func _crash_auto() -> void:
 	# Look away, and let the time pass.
 	var at: Vector3 = e.wrecks[0].global_position
 	p.cam.look_at(p.cam.global_position * 2.0 - at)
-	t0 = Time.get_ticks_msec()
-	while not c.events.is_empty() and Time.get_ticks_msec() - t0 < 25000:
+	t0 = Dice.msec()
+	while not c.events.is_empty() and Dice.msec() - t0 < 25000:
 		ran.call(0.5)
 		c._process(0.5)
 		p.cam.look_at(p.cam.global_position * 2.0 - at)
@@ -2673,8 +2673,8 @@ func _pp() -> void:
 	var from: int = int(GameState.args.get("from", "0"))
 	for q: SignalSite in list.slice(from, from + 9):
 		await game.arrive(q, true)
-		var t0 := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t0 < 2500 and game.crashes.events.is_empty():
+		var t0 := Dice.msec()
+		while Dice.msec() - t0 < 2500 and game.crashes.events.is_empty():
 			game.crashes.happen(q, "pole")
 			for i in 2:
 				game.main.traffic._step()
@@ -2684,8 +2684,8 @@ func _pp() -> void:
 			continue
 		n += 1
 		var e: Dictionary = game.crashes.events[0]
-		t0 = Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t0 < 5000 and e.pole < 0:
+		t0 = Dice.msec()
+		while Dice.msec() - t0 < 5000 and e.pole < 0:
 			await get_tree().process_frame
 		hit += 1 if e.pole >= 0 else 0
 		print("-- ", q.d.name, " hit ", e.pole)
@@ -2713,8 +2713,8 @@ func _crash(sorts: Array) -> void:
 			if tries > 6:
 				break
 			await game.arrive(q, true)
-			var t0 := Time.get_ticks_msec()
-			while Time.get_ticks_msec() - t0 < 6000 and c.events.is_empty():
+			var t0 := Dice.msec()
+			while Dice.msec() - t0 < 6000 and c.events.is_empty():
 				if c._pair.is_empty():
 					c.happen(q, how)
 				for i in 3:
@@ -2739,17 +2739,17 @@ func _crash(sorts: Array) -> void:
 		cam.look_at_from_position(from, w.global_position + Vector3(0, 0.6, 0))
 		cam.fov = 70.0
 		cam.current = true
-		var t1 := Time.get_ticks_msec()
+		var t1 := Dice.msec()
 		var worst := 0.0
 		var shots := [0.25, 1.0, 2.2, 12.0]
-		while Time.get_ticks_msec() - t1 < 13000:
+		while Dice.msec() - t1 < 13000:
 			await get_tree().process_frame
 			if get_process_delta_time() > maxf(worst, 0.05):
 				print("  a frame of %.0f ms, %.2f s in" % [get_process_delta_time() * 1000.0, e.t])
 			worst = maxf(worst, get_process_delta_time())
 			if e.wrecks[0].global_position.distance_to(cam.global_position) > 5.0:
 				cam.look_at(e.wrecks[0].global_position + Vector3(0, 0.6, 0))
-			if not shots.is_empty() and (Time.get_ticks_msec() - t1) / 1000.0 > shots[0]:
+			if not shots.is_empty() and (Dice.msec() - t1) / 1000.0 > shots[0]:
 				RenderingServer.force_draw()
 				get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s_%d.jpg" % [how, 5 - shots.size()], 0.9)
 				shots.pop_front()

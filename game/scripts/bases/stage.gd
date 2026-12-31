@@ -163,7 +163,7 @@ func lamp(x: float, z: float, y: float, yaw: float) -> void:
 ## Gives the picture its share while a building goes up beside the player. False: the building is gone.
 func breathe() -> bool:
 	Boot.breathe()
-	if place.builder.patient and Time.get_ticks_usec() - _since > 3500:
+	if place.builder.patient and Dice.spent(_since, 3500):
 		await root.get_tree().process_frame
 		_since = Time.get_ticks_usec()
 	return is_instance_valid(root) and not root.is_queued_for_deletion()
@@ -220,7 +220,7 @@ func _light(name: String, made: StockKit) -> ArrayMesh:
 	if not _lit.has(name):
 		var got := []
 		var from := made.arrays()
-		var task := WorkerThreadPool.add_task(func() -> void: got.append(Plain.lighter([[from, null, ""]])))
+		var task := Dice.task(func() -> void: got.append(Plain.lighter([[from, null, ""]])))
 		while place.builder.patient and not WorkerThreadPool.is_task_completed(task) and is_instance_valid(root):
 			await (Engine.get_main_loop() as SceneTree).process_frame
 		WorkerThreadPool.wait_for_task_completion(task)

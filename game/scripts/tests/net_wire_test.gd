@@ -510,6 +510,7 @@ func _goodbye() -> void:
 	multiplayer.connected_to_server.disconnect(Party._in)
 	multiplayer.multiplayer_peer = c
 	var pump := func(secs: float, until: Callable) -> bool:
+		# The messages take real time to get there and back.
 		var end := Time.get_ticks_msec() + int(secs * 1000.0)
 		while Time.get_ticks_msec() < end:
 			h.poll()

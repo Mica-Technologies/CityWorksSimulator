@@ -20,8 +20,8 @@ func _ready() -> void:
 	GameState.trade = "water"
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
-	var end := Time.get_ticks_msec() + 80000
-	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+	var end := Dice.msec() + 80000
+	while Dice.msec() < end and (game == null or not game.ready_):
 		await get_tree().process_frame
 		for c in main.get_children():
 			if c is Game:
@@ -422,9 +422,9 @@ func _while_loading(g: PowerGrid) -> void:
 				g.hidden_things()
 				made[n] += 1)
 	# Until each has made enough squares amid enough changes, however long that takes here.
-	var end := Time.get_ticks_msec() + 60000
+	var end := Dice.msec() + 60000
 	var turns := 0
-	while Time.get_ticks_msec() < end and (turns < 2000 or mini(made[0], made[1]) < 100):
+	while Dice.msec() < end and (turns < 2000 or mini(made[0], made[1]) < 100):
 		turns += 1
 		g._lock.lock()
 		g.fault[i] = turns % 6

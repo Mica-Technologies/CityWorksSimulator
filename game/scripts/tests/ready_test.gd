@@ -15,7 +15,7 @@ var where := {}                     # key: the first node that has it
 
 
 func _ready() -> void:
-	seed(int(GameState.args.get("seed", "1")))
+	Dice.again(int(GameState.args.get("seed", "1")))
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	var game: Game = null

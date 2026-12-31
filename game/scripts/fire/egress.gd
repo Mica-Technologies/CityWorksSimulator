@@ -253,7 +253,7 @@ func _draw(u: Unit) -> void:
 		# Steady green on charge, dark without 120 volts or with a dead charger. One that tests itself
 		# blinks red for what it has found.
 		var bad := u.smart and fed and not works(u)
-		var beat := GameState.reduce_flashing or fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.5
+		var beat := GameState.reduce_flashing or fmod(Dice.msec() / 1000.0, 1.0) < 0.5
 		var m := (_red if beat else _off) if bad else (_green if fed and u.board and u.test_t < 0.0 else _off)
 		if u.lamp.material_override != m:
 			u.lamp.material_override = m

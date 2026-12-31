@@ -78,7 +78,7 @@ func let_go(push := Vector3.ZERO) -> TrashItem:
 	i.collision_layer = Usable.LAYER
 	i.collision_mask = 1 | 2 | 4 | Usable.LAYER
 	i.linear_velocity = push
-	i.angular_velocity = Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2)) * minf(1.0, push.length() / 4.0)
+	i.angular_velocity = Vector3(Dice.city.randf_range(-2, 2), Dice.city.randf_range(-2, 2), Dice.city.randf_range(-2, 2)) * minf(1.0, push.length() / 4.0)
 	lifted += i.kg
 	if push.length() > 1.0:
 		threw.emit(i)
@@ -255,6 +255,6 @@ func _empty_here() -> void:
 		var t := TrashItem.make(things[i][0], cart.number + i, things[i][1])
 		t.stop = cart.stop
 		cart.get_parent().add_child(t)
-		t.global_position = cart.mouth() - player.global_basis.z * (0.25 + 0.15 * i) + Vector3(randf_range(-0.1, 0.1), 0.05 * i, 0)
+		t.global_position = cart.mouth() - player.global_basis.z * (0.25 + 0.15 * i) + Vector3(Dice.city.randf_range(-0.1, 0.1), 0.05 * i, 0)
 		t.linear_velocity = -player.global_basis.z * 1.2
 	poured.emit(cart, things)

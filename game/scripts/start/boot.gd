@@ -11,6 +11,7 @@ const READ := 0.3                    # how much of the bar the reading gets
 const HANDS := 3
 const SHADERS := "res://shaders/ready"      # every shader of the front page: tests/ready_test.gd keeps the list
 const SKIN := "person_skin.tres"
+const CHANCE := "res://scripts/core/dice.gd"
 const LAST := 300                    # ms: those that are in hand when the last of the line has its turn
 const EVERY := 40                    # ms from one picture to the next
 
@@ -44,10 +45,15 @@ var _city: Viewport                  # not drawn before its shaders are there
 var _gate := Semaphore.new()
 var _free: Array[int] = []           # the threads that are kept from work
 var _held_back := 0
+var _chance: GDScript                # only with --dice
 
 
 func _init() -> void:
 	var said := Array(OS.get_cmdline_user_args())
+	# Before anything rolls.
+	if said.any(func(a: String) -> bool: return a.begins_with("--dice")):
+		_chance = load(CHANCE)
+		_chance.begin()
 	marks = said.has("--marks")
 	var bare := DisplayServer.get_name() == "headless"
 	# Tests and picture runs go the straight way. The check of a finished build goes this one, as it is what players get.
@@ -173,6 +179,8 @@ func _stand() -> void:
 
 ## The engine waits for its threads when the game ends.
 func _exit_tree() -> void:
+	if _chance:
+		_chance.end()
 	for i in _held_back:
 		_gate.post()
 	_held_back = 0
@@ -346,6 +354,8 @@ func draw() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _chance:
+		_chance.tick()
 	if on:
 		_shaders()
 		_drawn = Time.get_ticks_msec()
@@ -365,7 +375,7 @@ func over() -> void:
 		_forget()
 	picture = null
 	_rest = null
-	set_process(false)
+	set_process(_chance != null)
 	if marks:
 		print("WAIT longest without a picture %d ms, during: %s" % [longest, during])
 

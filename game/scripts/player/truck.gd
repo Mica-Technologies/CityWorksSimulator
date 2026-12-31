@@ -179,7 +179,7 @@ func dent(at: Vector3, push: Vector3, hard: float) -> void:
 	var from := Vehicles.parted(body)
 	var blow: Array = blows[-1]
 	var out := []
-	_bend_task = WorkerThreadPool.add_task(func() -> void: out.append(Vehicles.crumpled(from, blow[0], blow[1], blow[2], blow[3])))
+	_bend_task = Dice.task(func() -> void: out.append(Vehicles.crumpled(from, blow[0], blow[1], blow[2], blow[3])))
 	while not WorkerThreadPool.is_task_completed(_bend_task):
 		await get_tree().process_frame
 		if not is_inside_tree():
@@ -628,7 +628,7 @@ func _process(_delta: float) -> void:
 		Fleet.calm(GameState.reduce_flashing)
 	if raised:
 		_ride(_delta)
-	_beacon.light_energy = 2.0 if GameState.reduce_flashing else 6.0 if fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.25 else 0.0
+	_beacon.light_energy = 2.0 if GameState.reduce_flashing else 6.0 if fmod(Dice.msec() / 1000.0, 0.9) < 0.25 else 0.0
 
 
 # ---------------------------------------------------------------- the work zone and the bucket

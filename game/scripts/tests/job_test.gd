@@ -27,7 +27,7 @@ func _ready() -> void:
 	jobs.setup(signals)
 	# The same cars and the same faults every time. Another --seed gives others.
 	var dice := int(GameState.args.get("seed", 7 + part))
-	seed(dice)
+	Dice.again(dice)
 	jobs._rng.seed = dice
 	var kinds := Jobs.KINDS.keys()
 	for ki in kinds.size():
@@ -245,7 +245,7 @@ func _relay_out(signals: Signals) -> void:
 
 ## A relay that burns always shows itself on both its channels, also when one of them has green while the other is at red.
 func _relay_burns(jobs: Jobs, signals: Signals) -> void:
-	seed(11)
+	Dice.again(11)
 	var one := []
 	var n := 0
 	for s: SignalSite in signals.sites:
@@ -472,7 +472,7 @@ func _run(s: SignalSite, ticks: int) -> void:
 func _drive(s: SignalSite, i: int) -> void:
 	if i % 9 == 0:
 		for q in s.ctl.detectors:
-			q.on = randf() < 0.3
+			q.on = Dice.city.randf() < 0.3
 
 
 func _switches(s: SignalSite) -> bool:

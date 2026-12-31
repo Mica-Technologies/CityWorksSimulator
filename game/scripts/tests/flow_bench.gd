@@ -40,7 +40,7 @@ func _ready() -> void:
 
 
 func _drive(what: String, at: Vector3, speed: float, people: int, minutes: float) -> void:
-	seed(5)
+	Dice.again(5)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	traffic._rng.seed = 99

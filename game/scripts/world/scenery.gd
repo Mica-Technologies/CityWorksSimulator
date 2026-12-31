@@ -31,10 +31,10 @@ static func dry() -> bool:
 
 ## How thick the next fog gets, or 0 for none. A desert hardly ever has any.
 static func fog() -> float:
-	return randf_range(0.45, 1.0) if randf() < look().fog else 0.0
+	return Dice.city.randf_range(0.45, 1.0) if Dice.city.randf() < look().fog else 0.0
 
 
 ## The weather that comes next.
 static func roll() -> int:
 	var l: Array = look().weather
-	return l[randi() % l.size()]
+	return l[Dice.city.randi() % l.size()]

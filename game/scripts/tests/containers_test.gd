@@ -98,8 +98,8 @@ func _city() -> void:
 	check(many > 30, "there are %d on the map" % many)
 	world.focus = from
 	world.refresh()
-	var until := Time.get_ticks_msec() + 60000
-	while not world.in_place(from, 25.0) and Time.get_ticks_msec() < until:
+	var until := Dice.msec() + 60000
+	while not world.in_place(from, 25.0) and Dice.msec() < until:
 		world._process(0.05)
 		await get_tree().process_frame
 	check(world.in_place(from, 25.0), "the squares round them are there")

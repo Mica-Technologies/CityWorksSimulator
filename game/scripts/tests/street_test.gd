@@ -21,8 +21,8 @@ func _ready() -> void:
 	GameState.trade = trade
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
-	var end := Time.get_ticks_msec() + 80000
-	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+	var end := Dice.msec() + 80000
+	while Dice.msec() < end and (game == null or not game.ready_):
 		await get_tree().process_frame
 		for c in main.get_children():
 			if c is Game:
@@ -32,7 +32,7 @@ func _ready() -> void:
 		await game.begin("practice")
 		game.player.frozen = false
 		var seed_ := int(GameState.args.get("seed", 1))
-		seed(seed_)
+		Dice.again(seed_)
 		game.main.traffic._rng.seed = seed_
 		FlagZone.dice = seed_
 		if game.crews.has(trade):

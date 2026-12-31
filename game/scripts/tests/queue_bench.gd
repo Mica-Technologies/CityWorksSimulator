@@ -42,7 +42,7 @@ func _ready() -> void:
 
 func _measure(at: Vector3, sites: Array, minutes: float) -> void:
 	var first := int(GameState.args.get("seed", 5))
-	seed(first)
+	Dice.again(first)
 	traffic._rng.seed = 94 + first
 	traffic.riders._rng.seed = 94 + first
 	traffic.clear()

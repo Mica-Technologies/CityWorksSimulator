@@ -62,8 +62,8 @@ func job(k: String) -> void:
 	await t.frames(4)
 	var last := ""
 	var same := 0
-	var end := Time.get_ticks_msec() + 400000
-	while Time.get_ticks_msec() < end:
+	var end := Dice.msec() + 400000
+	while Dice.msec() < end:
 		c.helper.refresh()
 		var st: Dictionary = c.helper.step
 		if st.is_empty():

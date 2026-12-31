@@ -780,8 +780,9 @@ func _calls(v: VBoxContainer) -> void:
 		b.add_child(_words("A signal that seems to be running fine. Now and then one really is.", 17, UI.MUTED))
 		var ins := _button("Inspect a signal", func() -> void:
 			var near := game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("det_card", q) and q.d.coordinated and _far(q) < 1500.0)
-			var j := game.career.inspection(near[randi() % near.size()] if not near.is_empty() else game.signals.nearest(game.player.global_position))
-			j.info.flaw = (["", "weak", "dim", "drift", "det"] + (["few"] if Jobs.suits("led_part", j.site) else [])).pick_random()
+			var j := game.career.inspection(near[Dice.city.randi() % near.size()] if not near.is_empty() else game.signals.nearest(game.player.global_position))
+			var flaws := ["", "weak", "dim", "drift", "det"] + (["few"] if Jobs.suits("led_part", j.site) else [])
+			j.info.flaw = flaws[Dice.city.randi() % flaws.size()]
 			j.text = "Routine inspection."
 			jobs.take(j)
 			show_("tablet"))

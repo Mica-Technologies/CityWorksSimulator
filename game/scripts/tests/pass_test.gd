@@ -68,6 +68,7 @@ func _ready() -> void:
 		_laid()
 		_not_yet()
 		_stays_in_it()
+		_all_told()
 	if only == "lifted":
 		_lifted()
 	if only == "mouth":
@@ -85,6 +86,7 @@ func _ready() -> void:
 		_laid()
 		_not_yet()
 		_stays_in_it()
+		_all_told()
 		_lifted()
 		_by_a_bay()
 		_grows()
@@ -114,7 +116,7 @@ func _dice(n: int) -> void:
 
 
 func start(at: Vector3, seed_: int, hour := 17.0) -> void:
-	seed(seed_)
+	Dice.again(seed_)
 	traffic.focus = at
 	traffic.hour = hour
 	traffic._rng.seed = seed_
@@ -995,6 +997,50 @@ func _stays_in_it() -> void:
 	check(bad.is_empty() and n > 20, "nobody changes lanes while the others wait for them: %d of %d: %s" % [bad.size(), n, bad.slice(0, 4)])
 
 
+## Whoever goes round something by the left holds up everybody who comes near them on the way, also those in the lane beside a turn
+## lane, which swings in to the middle of the street where that turn lane begins.
+func _all_told() -> void:
+	var n := 0
+	var bad := []
+	for i in net.lanes.size():
+		var l := traffic.lane(i)
+		if net.lanes[i].turn or l.right >= 0 or l.length < 90.0 or int(net.edges[l.edge].n) > 1 or net.edges[l.edge].get("oneway", false):
+			continue
+		var them := []
+		for k in 2:
+			for id: int in traffic._of_edge.get(l.edge * 2 + k, []):
+				if float(net.lanes[id].dir) != float(net.lanes[i].dir):
+					them.append(id)
+		if them.size() < 2:
+			continue
+		for s: float in [4.0, 16.0, 30.0]:
+			traffic.focus = l.pts[0]
+			traffic.hour = 3.0
+			traffic.clear()
+			var c := traffic.add_car(i, s, 0, 2.0)
+			c.length = 8.4
+			if not traffic.take(c, l, -2.4, 12.0) or traffic.passes.is_empty():
+				continue
+			n += 1
+			var p: Traffic.Pass = traffic.passes[0]
+			for id: int in them:
+				if p.over.any(func(q: Array) -> bool: return q[0] == id):
+					continue
+				var o := traffic.lane(id)
+				var at := s
+				# It may go on to two meters before the end of what it was given.
+				while at < minf(p.b - 2.0, l.length):
+					var here: Array = Traffic.along(l.pts, l.cum, at)
+					var there: Vector3 = Traffic.along(o.pts, o.cum, FlagZone.along(o, here[0]))[0]
+					if (there - here[0]).dot(Vector3(-here[1].z, 0, here[1].x)) > -2.4 - 1.15 - 1.0:
+						bad.append("lane %d from %.0f m: lane %d is not told, and near at %.0f m" % [i, s, id, at])
+						break
+					at += 2.0
+	traffic.clear()
+	print("  round something by the left: %d times, %d with somebody who was not told" % [n, bad.size()])
+	check(bad.is_empty() and n > 20, "everybody who comes is told: %d of %d not: %s" % [bad.size(), n, bad.slice(0, 4)])
+
+
 func lane_opens(l: Traffic.Lane) -> float:
 	return traffic.lane(l.left).starts
 
@@ -1181,7 +1227,7 @@ func _by_a_bay() -> void:
 	var joined := 0
 	for i in net.edges.size():
 		var e: Dictionary = net.edges[i]
-		if n >= 24 or int(e.n) != 1 or e.get("oneway", false) or float(e.len) < 100.0:
+		if n >= 24 and joined >= 24 or int(e.n) != 1 or e.get("oneway", false) or float(e.len) < 100.0:
 			continue
 		for way in 2:
 			var bay: Traffic.Lane = null
@@ -1197,30 +1243,35 @@ func _by_a_bay() -> void:
 			var l := traffic.lane(mine[0])
 			# Where the turn lane opens, by this lane.
 			var opens: float = l.length - bay.starts
+			# Where the turn lane is so long that whoever goes first is back before it begins.
+			if opens > 55.0 and l.length > 80.0 and joined < 24:
+				traffic.focus = l.pts[0]
+				traffic.hour = 3.0
+				traffic.clear()
+				# One who only needs the turn lane's strip has it. Whoever joins and goes farther over needs the lane beside it too,
+				# and does not get it while somebody is right there.
+				var a := traffic.add_car(l.id, 14.0, 0, 0.0)
+				var b := traffic.add_car(l.id, 7.0, 0, 0.0)
+				a.length = 4.7
+				b.length = 4.7
+				var first := traffic.take(a, l, -2.0, 4.0)
+				var had: Array = traffic.passes[0].over.map(func(q: Array) -> int: return q[0]) if traffic.passes.size() == 1 else []
+				if first and had == [bay.id]:
+					var d := traffic.add_car(o.id, FlagZone.along(o, a.pos), 0, 5.0)
+					if traffic.take(a, l, -4.5, 4.0):
+						short.append("lane %d: farther over with somebody there" % l.id)
+					traffic._remove(traffic.cars.find(d))
+					if not traffic.take(b, l, -4.5, 8.0) or not traffic.passes[0].over.any(func(q: Array) -> bool: return q[0] == o.id):
+						short.append("lane %d: the lane beside it is not held" % l.id)
+					joined += 1
 			# Long enough for whoever comes to start well before the place where they have to wait.
-			if opens < 24.0 or opens > 45.0 or l.length < opens + 75.0:
+			if n >= 24 or opens < 24.0 or opens > 45.0 or l.length < opens + 75.0:
 				continue
 			n += 1
 			traffic.focus = l.pts[0]
 			traffic.hour = 3.0
 			traffic.clear()
 			watch.again()
-			# One who only needs the turn lane's strip has it. Whoever joins and goes farther over needs the lane beside it too,
-			# and does not get it while somebody is right there.
-			var a := traffic.add_car(l.id, 14.0, 0, 0.0)
-			var b := traffic.add_car(l.id, 7.0, 0, 0.0)
-			a.length = 4.7
-			b.length = 4.7
-			var first := traffic.take(a, l, -2.0, 4.0)
-			var had: Array = traffic.passes[0].over.map(func(q: Array) -> int: return q[0]) if traffic.passes.size() == 1 else []
-			if first and had == [bay.id]:
-				var d := traffic.add_car(o.id, FlagZone.along(o, a.pos), 0, 5.0)
-				if traffic.take(a, l, -4.5, 4.0):
-					short.append("lane %d: farther over with somebody there" % l.id)
-				traffic._remove(traffic.cars.find(d))
-				if not traffic.take(b, l, -4.5, 8.0) or not traffic.passes[0].over.any(func(q: Array) -> bool: return q[0] == o.id):
-					short.append("lane %d: the lane beside it is not held" % l.id)
-				joined += 1
 			traffic.clear()
 			var there := []
 			for z in 12:

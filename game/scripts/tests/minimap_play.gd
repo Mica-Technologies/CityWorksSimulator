@@ -26,8 +26,8 @@ func ok(yes: bool, what: String) -> void:
 
 ## Until it has found the way, or ten seconds.
 func found() -> bool:
-	var from := Time.get_ticks_msec()
-	while (m.way == null or m._busy) and Time.get_ticks_msec() - from < 10000:
+	var from := Dice.msec()
+	while (m.way == null or m._busy) and Dice.msec() - from < 10000:
 		await t.get_tree().process_frame
 	await soon()
 	return m.way != null
@@ -67,6 +67,7 @@ func call_() -> void:
 	_words()
 	_ways()
 	_corners()
+	_addresses()
 	for id: String in TRADES:
 		if id != "signal" and not game.crews.has(id):
 			print("  this map has no ", id)
@@ -179,6 +180,32 @@ func _corners() -> void:
 		var mid: Array = TrashRoute.on(e, e.len / 2.0)
 		said = at.say(mid[0])
 		ok(e.name in said or said.begins_with("Near "), "and a block of %s: %s" % [e.name, said])
+
+
+## Nor has any house of the city another address there than here. It may stand in a bend, as near to one piece of its street as to the next.
+func _addresses() -> void:
+	var root := game.main.world as World
+	var net: Dictionary = root.net
+	TrashRoute._index(net, root.info.get("id", root.info.dir))
+	var n := 0
+	var two: Array[String] = []
+	for file in DirAccess.get_files_at(root.info.dir.path_join("chunks")):
+		var key := Vector2i(int(file.get_slice("_", 0)), int(file.get_slice("_", 1)))
+		if TrashRoute._houses.has(key) or root.info.get("trash", {}).get("alleys", false):
+			continue
+		for h: Array in TrashRoute.houses(root, key):
+			n += 1
+			var at := Vector2(h[0].x, h[0].z)
+			if h[2] > 0.01 and h[2] < float(net.edges[h[1]].len) - 0.01:
+				continue             # beside its own piece, and not past the end of it
+			var off := absf(TrashRoute.beside(net.edges[h[1]], at)[1])
+			# The pieces that meet at either end of its own are the only ones that can be just as near.
+			for e: int in TrashRoute._nodes[int(net.edges[h[1]].a)] + TrashRoute._nodes[int(net.edges[h[1]].b)]:
+				if e < h[1] and not net.edges[e].cls in ["alley", "ramp"] and absf(TrashRoute.beside(net.edges[e], at)[1]) <= off:
+					two.append(TrashRoute.address(net.edges[h[1]].name, h[1], h[2], h[3]))
+		TrashRoute._houses.erase(key)
+		TrashRoute._things.erase(key)
+	ok(two.is_empty(), "each of %d houses has one address: %s" % [n, two.slice(0, 5)])
 
 
 ## A house nearby has the address that the garbage rounds know it by.
@@ -297,8 +324,8 @@ func _room() -> void:
 
 ## What it takes on the main thread.
 func _cost() -> void:
-	var from := Time.get_ticks_msec()
-	while m._mesh.is_empty() and Time.get_ticks_msec() - from < 10000:
+	var from := Dice.msec()
+	while m._mesh.is_empty() and Dice.msec() - from < 10000:
 		await t.get_tree().process_frame
 	ok(not m._mesh.is_empty() and m._mesh[1].size() > 100, "the streets are drawn")
 	if m._mesh.is_empty() or m.way == null:

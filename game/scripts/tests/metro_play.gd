@@ -73,7 +73,7 @@ func job(kind: String, short := false) -> void:
 			same = 0
 			if GameState.args.has("steps"):
 				var tr := w.train()
-				print("  %.0f s, frame %d, %s %s: %s%s" % [Time.get_ticks_msec() / 1000.0, Engine.get_process_frames(), Hud.clock(m.sim.time), last, c.step.do, "" if tr == null else "  [x %.1f v %.1f %s]" % [tr.x, tr.v, tr.state]])
+				print("  %.0f s, frame %d, %s %s: %s%s" % [Dice.msec() / 1000.0, Engine.get_process_frames(), Hud.clock(m.sim.time), last, c.step.do, "" if tr == null else "  [x %.1f v %.1f %s]" % [tr.x, tr.v, tr.state]])
 		same += 1
 		same_ = same
 		if short and w.train() and w.train().state == "run" and not w.train().ai and w.train().v > 8.0 and _dull(w.train()):

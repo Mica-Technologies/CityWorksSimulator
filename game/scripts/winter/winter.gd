@@ -69,7 +69,7 @@ func may() -> bool:
 
 ## A snowy spell of the forecast. It began a while ago, and it ends with the next change in the weather.
 func come(d := {}) -> void:
-	begin(d if not d.is_empty() else {"deep": randf_range(1.0, 2.5), "hours": 2.0, "fall": randf_range(0.2, 0.7), "temp": randf_range(23.0, 30.0)})
+	begin(d if not d.is_empty() else {"deep": Dice.city.randf_range(1.0, 2.5), "hours": 2.0, "fall": Dice.city.randf_range(0.2, 0.7), "temp": Dice.city.randf_range(23.0, 30.0)})
 	from_sky = true
 
 
@@ -253,7 +253,7 @@ func _near(here: Vector3) -> void:
 	var best := Vector2i.ZERO
 	var least := FAR
 	var found := false
-	var now := Time.get_ticks_msec()
+	var now := Dice.msec()
 	var r := ceili(FAR / SnowField.GRID)
 	var k := SnowField.square(p)
 	for x in range(-r, r + 1):

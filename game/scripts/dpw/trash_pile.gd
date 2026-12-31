@@ -726,8 +726,11 @@ func _fit(q: Body, x: float, z: float) -> bool:
 	for ahead: float in ([0.6, 0.09] if plate else [0.09]):
 		var least := out
 		var best := Vector3.ZERO
-		for t in 6:
-			var axis: Vector3 = [Vector3.UP, Vector3.RIGHT, Vector3.BACK][t >> 1] * (1.0 if t & 1 else -1.0)
+		# One that leans already may get no narrower about any axis of the truck, but it does about one of its own.
+		for t in (12 if ahead > 0.5 else 6):
+			if t == 6 and best != Vector3.ZERO:
+				break
+			var axis: Vector3 = ([Vector3.UP, Vector3.RIGHT, Vector3.BACK][t >> 1] if t < 6 else q.b[(t - 6) >> 1].normalized()) * (1.0 if t & 1 else -1.0)
 			var o := _too_wide(q, Basis(axis, ahead) * q.b, x, z)
 			if o < least - 0.0001:
 				least = o

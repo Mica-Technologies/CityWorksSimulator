@@ -83,7 +83,7 @@ func _near(here: Vector3) -> bool:
 	var best := Vector3i.ZERO
 	var least := FAR
 	var found := false
-	var now := Time.get_ticks_msec()
+	var now := Dice.msec()
 	for c: DirtField.Curb in field.curbs.values():
 		var d: Dictionary = field.edge(c.e)
 		if p.distance_to(Vector2(d.pts[0], d.pts[1])) > float(d.len) + FAR:

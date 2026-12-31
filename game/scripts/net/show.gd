@@ -198,7 +198,7 @@ func _state(n: Node3D) -> Array:
 ## Where each of a crowd is. It may have to come back from the graphics card, so not every time.
 func _crowd(m: MultiMesh) -> PackedFloat32Array:
 	var id := m.get_instance_id()
-	var now := Time.get_ticks_msec()
+	var now := Dice.msec()
 	if not _crowds.has(id) or now - int(_crowds[id][0]) > 2000 or _crowds[id][2] != m.instance_count:
 		_crowds[id] = [now, m.buffer, m.instance_count]
 	return _crowds[id][1]
