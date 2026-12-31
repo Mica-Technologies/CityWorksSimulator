@@ -16,6 +16,8 @@ static func plan(kind: String, from: Dictionary) -> Dictionary:
 		# One tied to a railroad always has batteries, so it has a cabinet for them.
 		if d.cabinet.has("bbs"):
 			d.cabinet.bbs = true
+	elif kind == "transfer":
+		d.cabinet.bbs = false
 	elif kind == "bike_min":
 		# A path beside the street of phase 2, with a face of its own.
 		var a: Dictionary = d.approaches.filter(func(q: Dictionary) -> bool: return int(q.phase) == 2)[0]

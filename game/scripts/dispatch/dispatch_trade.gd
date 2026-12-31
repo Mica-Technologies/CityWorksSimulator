@@ -223,7 +223,7 @@ func can_be(kind: String) -> bool:
 func _pick() -> String:
 	if not game.storms.active.is_empty() and _rng.randf() < 0.5:
 		var l: Array = ["wires", "feeder", "dark", "dark_feeder", "flooded", "drain"].filter(can_be)
-		return l[_rng.randi() % l.size()]
+		return _drawn(l)
 	if _rng.randf() < 0.07:
 		return "none"
 	var wet: bool = game.main.sky.weather >= SkyDome.RAIN or game.main.sky.wetness > 0.6
@@ -232,8 +232,20 @@ func _pick() -> String:
 		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return can_be(k) and (wet or k not in ["flooded", "drain"]) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
 		if not can.is_empty():
 			groups[g] = can
-	var l: Array = groups.values()[_rng.randi() % groups.size()]
-	return l[_rng.randi() % l.size()]
+	# As many kinds as a group has, they share what the group comes in at.
+	var all := {}
+	for g: String in groups:
+		for k: String in groups[g]:
+			all[k] = 1.0 / groups[g].size()
+	return _drawn(all.keys(), func(k: String) -> float: return all[k])
+
+
+## Not one that is on the board now, where there is another.
+func _drawn(l: Array, how := Callable()) -> String:
+	var free := l.filter(func(k: String) -> bool: return not calls.any(func(c: Dictionary) -> bool: return c.kind == k))
+	var kind := mix.pick(free if not free.is_empty() else l, _rng, how)
+	mix.note(kind)
+	return kind
 
 
 ## A new call, or a second one about something already known.
@@ -303,6 +315,12 @@ func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null
 	var table: Dictionary = Jobs.all_kinds() if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
 	of = of.filter(func(k: String) -> bool: return table.has(k))
 	Dice.shuffle(of)
+	# What the crews of a trade are sent to: first what they have not had lately.
+	var work := game.jobs.mix if trade == "signal" else (game.crews[trade].mix as JobMix)
+	var odds := work.odds(of, Jobs.common if trade == "signal" else game.crews[trade].common)
+	for k: String in odds:
+		odds[k] = _rng.randf() * odds[k]
+	of.sort_custom(func(a: String, b: String) -> bool: return odds[a] > odds[b])
 	for kind: String in of:
 		if Roadside.of_kind(kind):
 			var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return (near == Vector3.INF or b.at.distance_to(near) < CLOSE))

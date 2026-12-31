@@ -175,6 +175,8 @@ jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 // A small town of its own beside the city, built below: see tools/world/maps/testflat.mjs.
 const TOWN = path.join(root, '.tmp', 'maps');
 jobs.push(['world-testlook', ['res://scenes/world_test.tscn', '--', '--test', '--map=testlook', `--maps=${TOWN}`]]);
+// Which jobs come in over a career, in every trade, and how soon the same again.
+jobs.push(['draw', ['res://scenes/draw_test.tscn', '--', '--test']]);
 // Careers that released versions saved: see tests/saves.
 jobs.push(['old-saves', ['res://scenes/old_saves_test.tscn', '--', '--test']]);
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);

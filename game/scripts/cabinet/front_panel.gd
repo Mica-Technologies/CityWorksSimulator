@@ -49,7 +49,7 @@ func menus() -> Dictionary:
 
 ## Where the usual pages are, by name.
 func places() -> Dictionary:
-	return {"timing": "21", "peds": "22", "options": "23", "clock": "51", "load": "93", "status": "71", "detectors": "61", "monitor": "73", "check": "92", "preempt": "41", "coord": "31"}
+	return {"timing": "21", "peds": "22", "options": "23", "clock": "51", "load": "93", "status": "71", "detectors": "61", "monitor": "73", "check": "92", "preempt": "41", "coord": "31", "log": "81"}
 
 
 ## Whether it has a key of this name beyond the digits and arrows.
