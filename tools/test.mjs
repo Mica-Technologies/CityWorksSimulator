@@ -40,7 +40,7 @@ const dice = (name) => {
 const again = (name, n) => `The same again: node tools/test.mjs${flags.map ? ` --map=${flags.map}` : ''} --part=${name} --dice=${n}`;
 // How long a step is must not depend on the computer either. The real time is for two games that talk to each other, for sound that is
 // recorded and measured, which comes at the pace of the sound card, and for the part that tries many frame rates itself.
-const LIVE = /^((together|district-together|discord).*|sounds|sirens|radio|smooth)$/;
+const LIVE = /^((together|district-together|share-city|discord).*|sounds|sirens|radio|smooth)$/;
 const thrown = (name, args, n) => {
 	const all = [...args], i = all.indexOf('--');
 	if (i < 0) return all;
