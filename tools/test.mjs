@@ -38,12 +38,13 @@ const dice = (name) => {
 	return n + 1;
 };
 const again = (name, n) => `The same again: node tools/test.mjs${flags.map ? ` --map=${flags.map}` : ''} --part=${name} --dice=${n}`;
-// How long a step is must not depend on the computer either, but where two games talk to each other they need the real time.
-const LIVE = /^(together|district-together|discord)/;
+// How long a step is must not depend on the computer either. The real time is for two games that talk to each other, for sound that is
+// recorded and measured, which comes at the pace of the sound card, and for the part that tries many frame rates itself.
+const LIVE = /^((together|district-together|discord).*|sounds|sirens|radio|smooth)$/;
 const thrown = (name, args, n) => {
 	const all = [...args], i = all.indexOf('--');
 	if (i < 0) return all;
-	all.splice(i + 1, 0, `--dice=${n}`);
+	all.splice(i + 1, 0, `--dice=${n}`, ...(LIVE.test(name) ? ['--dice-live'] : []));
 	return all.includes('--fixed-fps') || LIVE.test(name) ? all : ['--fixed-fps', '60', ...all];
 };
 // Whether two runs went alike: what a part says, without the numbers of a line that tells how fast the computer was, and where all its dice ended,
@@ -141,7 +142,8 @@ jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 // The bucket truck of the power company is `places`, below.
 for (const t of ['signal', 'engine', 'water', 'cell', 'radio']) jobs.push(['reach-' + t, ['res://scenes/reach_test.tscn', '--', '--test', '--trade=' + t]]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
-jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
+// Its steps are 480 a second, and it looks at each of them.
+jobs.push(['tow', ['--fixed-fps', '480', 'res://scenes/tow_test.tscn', '--', '--test']]);
 jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);
 jobs.push(['tow-called', ['res://scenes/tow_test.tscn', '--', '--test', '--city=called']]);
 for (const what of ['hand', 'parked', 'ticketed']) jobs.push(['tow-' + what, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${what}`]]);

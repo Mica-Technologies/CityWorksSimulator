@@ -214,13 +214,22 @@ func _signal() -> void:
 func _before() -> void:
 	var s: SignalSite = null
 	for q: SignalSite in _near(210.0):
-		if w._unseen(q.at, 90.0, 200.0):
+		if w._unseen(q.at, 90.0, 200.0) and w._unseen(w.curb_by(q, Vehicles.LENGTH.police).at, 90.0, 200.0):
 			s = q
-	ok(s != null, "a signal out of sight")
+	ok(s != null, "a signal out of sight, and the curb by it")
 	if s == null:
 		return
 	var was := PoliceTrade.darken(s)
 	await wait(1.0)
+	# Whoever is just driving past the curb would be in the way of the car, and then the officer comes by road.
+	var t: Traffic = g.main.traffic
+	var q := w.curb_by(s, Vehicles.LENGTH.police)
+	var way := t.lane(q.lane)
+	for i in range(t.cars.size() - 1, -1, -1):
+		var c: Traffic.Car = t.cars[i]
+		if (c.lane == way.id if c.link.is_empty() else c.link.to == way.id) and c.pos.distance_to(q.at) < 60.0:
+			t._remove(i)
+	ok(t.room_for(way, q.s, Vehicles.LENGTH.police), "the curb is free")
 	ok(w.officer_to(s, true) and w.scenes[0].stage == "work", "an officer has been there for a while")
 	await wait(3.0)
 	var r := w.scenes[0]

@@ -510,8 +510,9 @@ func _goodbye() -> void:
 	multiplayer.connected_to_server.disconnect(Party._in)
 	multiplayer.multiplayer_peer = c
 	var pump := func(secs: float, until: Callable) -> bool:
-		var end := Dice.msec() + int(secs * 1000.0)
-		while Dice.msec() < end:
+		# The messages take real time to get there and back.
+		var end := Time.get_ticks_msec() + int(secs * 1000.0)
+		while Time.get_ticks_msec() < end:
 			h.poll()
 			way.go()
 			if until.call():
@@ -526,8 +527,8 @@ func _goodbye() -> void:
 	await pump.call(0.25, func() -> bool: return false)
 	ok(not seen[1], "their first goodbye is lost")
 	way.deaf = false
-	var since := Dice.msec()
-	ok(await pump.call(3.0, func() -> bool: return seen[1]), "and the next one is heard, after %d ms" % (Dice.msec() - since))
+	var since := Time.get_ticks_msec()
+	ok(await pump.call(3.0, func() -> bool: return seen[1]), "and the next one is heard, after %d ms" % (Time.get_ticks_msec() - since))
 	await pump.call(3.5, func() -> bool: return Party._going.is_empty())
 	ok(Party._going.is_empty(), "and nothing is left of the connection")
 	h.close()

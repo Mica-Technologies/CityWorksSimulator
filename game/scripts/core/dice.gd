@@ -24,6 +24,9 @@ static var heard := RandomNumberGenerator.new()
 
 static var _made := {}               # name: how many of it there are
 static var _all: Array = []          # [name, generator], to tell two runs apart
+static var _live := false            # --dice-live: the clock is the real one all the same
+static var _clock := 5000.0          # ms of the game's own, up to which step
+static var _steps := 0
 static var _trace := 0               # --dice-trace=<frames>: says that often what has become of them
 
 
@@ -32,11 +35,13 @@ static func _static_init() -> void:
 		if a.begins_with("--dice="):
 			fixed = true
 			number = a.trim_prefix("--dice=").to_int()
+		elif a == "--dice-live":
+			_live = true
 		elif a.begins_with("--dice-trace="):
 			_trace = maxi(1, a.trim_prefix("--dice-trace=").to_int())
 
 
-## Before anything rolls: the first of the autoloads calls it.
+## Before anything rolls: the first of the autoloads calls it, if there is a --dice.
 static func begin() -> void:
 	if fixed:
 		seed(hash("everybody %d" % number))
@@ -102,14 +107,21 @@ static func spent(from: int, usec: int) -> bool:
 
 
 ## Time.get_ticks_msec, or under --dice how long the game has been going: a step is always as long.
+## A test may change how long that is on the way, so they are added up. What two games on a network tell each other takes real time.
 static func msec() -> int:
-	return Time.get_ticks_msec() if not fixed else 5000 + Engine.get_physics_frames() * 1000 / Engine.physics_ticks_per_second
+	if not fixed or _live:
+		return Time.get_ticks_msec()
+	var n := Engine.get_physics_frames()
+	_clock += (n - _steps) * 1000.0 / Engine.physics_ticks_per_second
+	_steps = n
+	return int(_clock)
 
 
 # ---------------------------------------------------------------- whether two runs were the same
 
 ## Each frame, from the first of the autoloads.
 static func tick() -> void:
+	msec()
 	var n := Engine.get_process_frames()
 	if _trace > 0 and n % _trace == 0:
 		print("DICE at %d: %s" % [n, " ".join(_all.map(func(q: Array) -> String: return "%s=%x" % [q[0].replace(" ", "_"), hash(q[1].state) & 0xffff]))])

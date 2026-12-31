@@ -97,6 +97,8 @@ func _start(trade: String) -> void:
 	for k: String in ["same", "host", "late", "leave", "stall", "fps", "steps", "map", "maps", "seed", "every"]:
 		if GameState.args.has(k):
 			a.append("--%s=%s" % [k, GameState.args[k]])
+	if Dice.fixed:
+		a.append_array(["--dice=%d" % (Dice.number + 1), "--dice-live"])
 	pid = OS.create_process(OS.get_executable_path(), a)
 
 
