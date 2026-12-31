@@ -6,8 +6,8 @@ What changed for players, newest first.
 
 ### Better
 
-- **Skipping the drive costs something:** the button says how much. The first skip of a day is cheap, each one after it costs about
-  twice as much, and in the morning it starts over. It stays free in practice and in lessons
+- **Skipping the drive costs something:** the button says how much. The first skip of a day is cheap, and with every
+  call you use it on it costs about twice as much. In the morning it starts over. It stays free in practice and in lessons
 
 ## Sixth pre-release, on the way to 0.1.0
 

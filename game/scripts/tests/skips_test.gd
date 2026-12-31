@@ -57,8 +57,10 @@ func _prices() -> void:
 	# A round with thirty stops, every one of them skipped.
 	var had := 0.0
 	for i in 30:
-		had += Skips.price(300.0, i, 380.0, had)
+		had += Skips.price(300.0, 3, 380.0, had)
 	ok(had == 380.0, "a whole round costs no more than it pays: %s" % had)
+	var some := {"kind": "trash", "call": 12.0}
+	ok(Skips._same(some, "trash") and not Skips._same(some, "haul") and not Skips._same({"kind": "", "call": 12.0}, ""), "a call goes up one step, and trips with no call one each")
 
 
 # ---------------------------------------------------------------- finding and pressing
@@ -87,10 +89,10 @@ func _press(root: Node, words: String, what: String, dear := true) -> void:
 	var c := _price_on(b)
 	ok((c > 0.0) == dear, "%s: \"%s\" %s" % [what, b.text, "says what it costs" if dear else "is free"])
 	var money: float = game.work.money
-	var count: int = game.skips.today().n
+	var count: int = game.skips.today().trips
 	b.pressed.emit()
 	var paid: float = money - game.work.money
-	ok(is_equal_approx(paid, c) and game.skips.today().n == count + int(dear), "%s: that is what is paid: %.2f for \"%s\"" % [what, paid, "" if not is_instance_valid(b) else b.text])
+	ok(is_equal_approx(paid, c) and game.skips.today().trips == count + int(dear), "%s: that is what is paid: %.2f for \"%s\"" % [what, paid, "" if not is_instance_valid(b) else b.text])
 	await _still()
 
 
@@ -148,6 +150,7 @@ func _far_call() -> void:
 	var jobs := game.jobs
 	if not jobs.active.is_empty():
 		jobs.active = {}
+		game.skips.today()           # as any page does while there is no call
 	var s: SignalSite = game.signals.corners.filter(func(q: SignalSite) -> bool: return Jobs.suits("controller_off", q) and q.at.distance_to(game.player.global_position) > 900.0 and not jobs._busy(q))[0]
 	jobs.take(jobs.make("controller_off", s))
 
@@ -159,18 +162,19 @@ func _signal() -> void:
 	ok(game.skips.today().n == 0, "a new career begins with none")
 	_far_call()
 	var root := await _tablet("Jobs")
-	ok(not _says(root, "Each skip"), "nothing is explained before it gets dearer")
+	ok(not _says(root, "Skips cost more"), "nothing is explained before it gets dearer")
 	await _press(root, "Skip the drive", "the tablet")
 	ok(game.player.global_position.distance_to(game.jobs.active.site.at) < 90.0, "and they are there")
 	var usual := func() -> float: return game.skips.way("", game.player.global_position + Vector3(USUAL, 0, 0), func() -> void: pass).cost
 	var first: float = usual.call()
+	ok(first == Skips.price(USUAL, 0, game.jobs.active.pay, game.skips.today().call), "another trip for the same call costs no more: %s" % first)
 	_far_call()
 	root = await _tablet("Jobs")
-	ok(_says(root, "Each skip costs more than the last"), "then the page says why")
+	ok(_says(root, "Skips cost more with every call"), "then the page says why")
 	w.close()
 	game.devices.phone.show_app("Jobs")
 	await _frames(3)
-	ok(_says(game.devices.phone, "Each skip costs more than the last"), "and so does the phone")
+	ok(_says(game.devices.phone, "Skips cost more with every call"), "and so does the phone")
 	await _press(game.devices.phone, "Skip the drive", "the phone")
 	ok(usual.call() > first * 1.5, "as far again costs more each time: %s, then %s" % [first, usual.call()])
 	_far_call()
@@ -259,7 +263,7 @@ func _signal() -> void:
 	game.career.now = Career.START + 200.0
 	# The page that ends the day.
 	var t := game.skips.today()
-	t.merge({"n": 3, "cost": 1105.0}, true)
+	t.merge({"n": 3, "trips": 3, "cost": 1105.0}, true)
 	w._day_done(game.career.clock_out())
 	await _frames(2)
 	ok(_says(w, "Skipped drives") and _says(w, "3, for $1,105"), "the day's page says what they came to")
@@ -337,7 +341,7 @@ func _free() -> void:
 	game.skips.today().n = 6
 	_far_call()
 	var root := await _tablet("Jobs")
-	ok(not _says(root, "Each skip"), "practice has nothing to explain")
+	ok(not _says(root, "Skips cost more"), "practice has nothing to explain")
 	await _press(root, "Skip the drive", "practice", false)
 	game.jobs.active = {}
 	await game.lesson(Coach.all().keys()[0])
