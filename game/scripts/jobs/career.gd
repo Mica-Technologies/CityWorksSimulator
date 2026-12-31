@@ -272,6 +272,8 @@ func clock_out() -> Dictionary:
 func sleep() -> Dictionary:
 	var days := 3 if day() % 7 == 4 else 1
 	var broke := []
+	# Two alike on one list are no two calls to look forward to: the second waits for another night.
+	var has := game.jobs.open.map(func(j: Dictionary) -> String: return j.kind)
 	for k in days:
 		for s in district:
 			var c: Dictionary = care[s.id]
@@ -281,12 +283,18 @@ func sleep() -> Dictionary:
 			if game.jobs._busy(s) or game.jobs.open.size() >= 7:
 				continue
 			if c.flaw != "" and c.fails >= 0 and c.fails <= day() + k + 1:
-				broke.append([FLAWS[c.flaw], s, c])
+				if FLAWS[c.flaw] not in has:
+					broke.append([FLAWS[c.flaw], s, c])
+					has.append(FLAWS[c.flaw])
 			elif _rng.randf() < 0.002 + 0.012 * c.wear * c.wear:
-				broke.append([_any(s), s, {}])
+				var kind := _any(s, has)
+				if kind != "":
+					broke.append([kind, s, {}])
+					has.append(kind)
 	for b: Array in broke:
 		if game.jobs.open.size() < 7 and Jobs.suits(b[0], b[1]) and not game.jobs._busy(b[1]):
 			game.jobs.open.append(game.jobs.make(b[0], b[1]))
+			game.jobs.mix.note(b[0])
 			# Only now is the small fault a big one. With no room on the board it waits for another night.
 			if b[2].has("flaw"):
 				b[2].flaw = ""
@@ -299,7 +307,7 @@ func sleep() -> Dictionary:
 	list.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return wear(a) > wear(b))
 	if list.is_empty() or kinds.is_empty():
 		return {}
-	var kind: String = kinds[_rng.randi() % kinds.size()]
+	var kind := game.jobs.mix.pick(kinds, _rng, Jobs.common)
 	list = list.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
 	if list.is_empty():
 		return {}
@@ -308,9 +316,9 @@ func sleep() -> Dictionary:
 	return j
 
 
-func _any(s: SignalSite) -> String:
-	var ids := Jobs.kinds().keys().filter(func(k: String) -> bool: return k not in Jobs.ORDERS and Jobs.kinds()[k][4] <= game.jobs.level() and Jobs.kinds()[k][4] < 3 and Jobs.suits(k, s) and (not k in HeadSwap.KINDS or Housings.years(s.id, s.d) > 15))
-	return ids[_rng.randi() % ids.size()]
+func _any(s: SignalSite, but: Array) -> String:
+	var ids := Jobs.kinds().keys().filter(func(k: String) -> bool: return k not in Jobs.ORDERS and Jobs.kinds()[k][4] <= game.jobs.level() and Jobs.kinds()[k][4] < 3 and Jobs.suits(k, s) and (not k in HeadSwap.KINDS or Housings.years(s.id, s.d) > 15) and k not in but)
+	return game.jobs.mix.pick(ids, _rng, Jobs.common)
 
 
 ## Up and out in the dark. The city pays half as much again.

@@ -461,6 +461,8 @@ func begin(how: String, at: SignalSite = null) -> void:
 		jobs.money = 2500.0
 		jobs.done_count = 0
 		jobs.stars_sum = 0
+	if how != "continue":
+		jobs.mix.clear()
 	var home := signals.corners.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized", "west"] and s.cab.used[2])
 	if home.is_empty():
 		home = signals.corners

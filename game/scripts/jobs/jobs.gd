@@ -114,6 +114,9 @@ const FOUND := {
 	"none": "Nothing was wrong", "weak": "A load switch output was low: it is failing", "dim": "An LED module had gone dim", "few": "Some of the LEDs in a module had gone out",
 	"drift": "The controller's clock had drifted", "det": "A detector card had stopped working",
 }
+## Calls that come less often than the others: 1 is as any. A program card works loose now and then, and no more than that.
+const COMMON := {"card": 0.4, "stop_time": 0.8, "police_flash": 0.7, "police_off": 0.7, "controller_off": 0.7}
+
 const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Signal engineer"]
 const STEPS := [0, 4, 10, 18, 30]
 
@@ -132,6 +135,7 @@ var weigh := Callable()             # how worn a signal is, for where the next c
 var shop := Callable()              # what the career keeps, to save with the rest
 var keeper: Keeper
 var _rng := RandomNumberGenerator.new()
+var mix := JobMix.new("signal")     # which kinds have come lately
 var kept := {}                      # the career as it was saved
 var _ok_t := 0.0
 var _news := {}                     # see _new_one
@@ -185,33 +189,49 @@ func fill(near: Vector3, count := 4) -> void:
 			open.append(make("housings", s))
 		if not s.masts.is_empty() and MastWork.suits(s) and not _busy(s):
 			open.append(make("masts", s))
-	var tries := 0
-	while open.size() < count and tries < 80:
-		tries += 1
-		var ids := all_kinds().keys().filter(func(k: String) -> bool: return all_kinds()[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+	var all := all_kinds()
+	var none := {}                  # kinds with no place for them near here
+	while open.size() < count:
+		var ids := all.keys().filter(func(k: String) -> bool: return all[k][4] <= level() and not none.has(k) and k != active.get("kind", mix.latest()) and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
 		if ids.is_empty():
-			return
-		var kind: String = ids[_rng.randi() % ids.size()]
-		if Roadside.of_kind(kind):
-			var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return b.at.distance_squared_to(near) < 2600.0 * 2600.0 and not _busy(b))
-			if not some.is_empty():
-				open.append(make(kind, some[_rng.randi() % some.size()]))
+			break
+		var kind := mix.pick(ids, _rng, common)
+		var s: Variant = _where_to(kind, near)
+		if s == null:
+			none[kind] = true
 			continue
-		var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
-		if list.is_empty():
-			continue
-		var few := list.filter(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d)) if _rng.randf() < HybridJobs.OFTEN else []
-		if not few.is_empty():
-			list = few
-		# The worst kept of three.
-		var s: SignalSite = list[_rng.randi() % list.size()]
-		for i in 2 if weigh.is_valid() else 0:
-			var q: SignalSite = list[_rng.randi() % list.size()]
-			# What breaks a head is mostly its age, however well the rest is looked after.
-			if (Housings.years(q.id, q.d) > Housings.years(s.id, s.d) if kind in HeadSwap.KINDS else weigh.call(q) > weigh.call(s)):
-				s = q
 		open.append(make(kind, s))
+		mix.note(kind)
 	changed.emit()
+
+
+## How common a kind of call is beside the others.
+static func common(kind: String) -> float:
+	return COMMON.get(kind, 1.0)
+
+
+## A place near here for a call of this kind, where nobody has been lately if there is one. Null when there is none.
+func _where_to(kind: String, near: Vector3) -> Variant:
+	var number := func(q: Variant) -> int: return q.id
+	if Roadside.of_kind(kind):
+		var some := Roadside.fit_for(kind, func(b: Variant) -> bool: return b.at.distance_squared_to(near) < 2600.0 * 2600.0 and not _busy(b))
+		some = mix.elsewhere(some, number)
+		return null if some.is_empty() else some[_rng.randi() % some.size()]
+	var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
+	if list.is_empty():
+		return null
+	list = mix.elsewhere(list, number)
+	var few := list.filter(func(s: SignalSite) -> bool: return Hybrid.is_one(s.d)) if _rng.randf() < HybridJobs.OFTEN else []
+	if not few.is_empty():
+		list = few
+	# The worst kept of three.
+	var s: SignalSite = list[_rng.randi() % list.size()]
+	for i in 2 if weigh.is_valid() else 0:
+		var q: SignalSite = list[_rng.randi() % list.size()]
+		# What breaks a head is mostly its age, however well the rest is looked after.
+		if (Housings.years(q.id, q.d) > Housings.years(s.id, s.d) if kind in HeadSwap.KINDS else weigh.call(q) > weigh.call(s)):
+			s = q
+	return s
 
 
 func _busy(s: Variant) -> bool:
@@ -373,6 +393,8 @@ func take(j: Dictionary) -> void:
 	open.erase(j)
 	as_taken = Keeper.pack_job(j, true)
 	active = j
+	mix.done(j.kind)
+	mix.went(j.site.id)
 	j.started = true
 	minutes = 0.0
 	_ok_t = 0.0

@@ -118,13 +118,15 @@ func _set_the_scene() -> void:
 
 
 func fill(_near := Vector3.ZERO, count := 3) -> void:
-	var tries := 0
-	while open.size() < count and tries < 60:
-		tries += 1
-		var ids := FireFaults.KINDS.keys().filter(func(k: String) -> bool: return FireFaults.KINDS[k][4] <= level() and k != _last and not places(k).is_empty() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+	while open.size() < count:
+		var ids := FireFaults.KINDS.keys().filter(func(k: String) -> bool: return FireFaults.KINDS[k][4] <= level() and not places(k).is_empty() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		# Only a trade that can do nothing else has the same again.
+		if ids.size() > 1 or not open.is_empty():
+			ids.erase(active.get("kind", mix.latest()))
 		if ids.is_empty():
 			break
-		open.append(make(ids[_rng.randi() % ids.size()]))
+		open.append(make(mix.pick(ids, _rng, common)))
+		mix.note(open[-1].kind)
 	if not practice and level() > 0:
 		for p in game.main.premises.places:
 			for k: String in EVERY:
@@ -1019,7 +1021,6 @@ func close(said: String) -> Dictionary:
 		record.push_front("%s, week %d. %s. %s." % [weekday(), day() / 7 + 1, active.title, cause(said)])
 		record.resize(mini(record.size(), 30))
 	r.level = level()
-	_last = active.kind
 	_put_away(p)
 	save()
 	finished.emit(r)
