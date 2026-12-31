@@ -8,6 +8,7 @@ extends RefCounted
 
 const EVEN := 1.4                   # how evenly a kind comes round: at 1 it is back to its usual odds after its average gap over this
 const LEAST := 0.002                # what is left of the odds of one that has only just come
+const OVERDUE := 6.0                # and at the most, for one that has been passed over: without it, those with relatives would come too seldom
 const KIN := 0.2                    # and of one that is the same work as the last
 const NEW := 2.5                    # how much likelier one is that has never come
 const PLACES := 14                  # so many places are remembered, to send somebody elsewhere
@@ -96,7 +97,7 @@ func odds(kinds: Array, common := Callable(), pool := "") -> Dictionary:
 	for k: String in kinds:
 		var f := NEW
 		if p.last.has(k):
-			f = maxf(LEAST, pow(clampf((p.n - p.last[k]) * w[k] / maxf(total, 0.001) * EVEN, 0.0, 1.0), 3.0))
+			f = clampf(pow((p.n - p.last[k]) * w[k] / maxf(total, 0.001) * EVEN, 3.0), LEAST, OVERDUE)
 		if _kin.has(k) and last.has(_kin[k]):
 			var x := clampf((p.n - last[_kin[k]]) * family[_kin[k]] / maxf(total, 0.001) * EVEN, 0.0, 1.0)
 			f *= lerpf(KIN, 1.0, x * x)
