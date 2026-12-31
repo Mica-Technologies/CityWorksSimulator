@@ -89,6 +89,11 @@ func kinds() -> Dictionary:
 	return {}
 
 
+## The forms those kinds can take beside the usual one: see Forms.
+func forms() -> Dictionary:
+	return {}
+
+
 ## Kinds of work in the kinds table that a call never brings (they are planned, or come another way).
 func planned() -> Array:
 	return []

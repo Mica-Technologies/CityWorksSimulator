@@ -7,7 +7,8 @@ extends Crew
 const KINDS := {
 	"pothole": ["Pothole", ["A driver lost a hubcap in it this morning.", "It's been there since the thaw, and by now it has a name.", "The bus driver goes around it. The next car didn't."], 16, 210, 0, "Pothole"],
 	"signdown": ["Stop sign down", ["Somebody drove over the stop sign and kept going.", "The stop sign is lying in the grass. People aren't stopping."], 12, 220, 0, "Stop sign down"],
-	"cracks": ["Seal the cracks", ["Water gets in, and in January it breaks the road. Seal them while it's dry.", "The road is solid, but it's opening up. Seal what you find."], 14, 230, 1, "Seal the cracks"],
+	"debris": ["Something in the road", ["There's half a truck tire all over the lane. Cars are swerving around it.", "I hit a piece of tire back there and it took my fog light."], 10, 170, 0, "Something in the road"],
+	"cracks": ["Seal the cracks", ["Water gets in, and in January it breaks the road. Seal them while it's dry.", "The road is solid, but it's opening up. Seal what you find."], 14, 230, 0, "Seal the cracks"],
 	"crosswalk": ["Paint a crosswalk", ["The other half was done yesterday. Finish it before school is out.", "Half a crosswalk doesn't help anybody. Paint the rest."], 16, 260, 1, "Paint a crosswalk"],
 	"potholes": ["A row of potholes", ["Three of them in one lane, like stepping stones.", "They've been patched twice by somebody in a hurry."], 26, 380, 2, "A row of potholes"],
 	"stencil": ["Paint SLOW on the road", ["People come over this hill at fifty. Paint SLOW in the lane.", "The neighbors asked for a word on the road. SLOW, white, eight feet tall."], 16, 270, 2, "Paint SLOW on the road"],
@@ -15,11 +16,42 @@ const KINDS := {
 	"loopcut": ["Cut in a loop", ["The signal shop wants a loop here. Saw it, wire it, seal it. They'll do the splice.", "The old loop is torn. Cut a new six by six and bring the wire to the curb."], 22, 420, 3, "Cut in a loop"],
 	"lanes": ["Lane lines worn away", ["People drift from lane to lane because the dashes are gone.", "Repaint the dashes where they were. Don't paint the gaps."], 18, 390, 3, "Lane lines worn away"],
 }
+## The other forms of some of them: see Forms.
+const FORMS := {
+	"pothole": {
+		"deep": ["Deep pothole", ["It isn't wide, but it goes down forever. I heard my rim hit the bottom.", "Two hubcaps and a muffler are lying next to this one. It's deep."], 3, 30],
+		"wide": ["The surface has peeled off", ["The top came off in one big piece. It isn't deep, but everybody brakes for it.", "There's a bare patch the size of a door, and it gets wider every week."], 2, 20],
+		"two": ["Two potholes", ["There are two of them side by side. You miss one and you hit the other.", "One hole last month, two now. They'll shake hands by Friday."], 6, 60],
+		"old": ["Patch falling apart", ["Somebody filled this hole in the winter, and now the patch is coming out in chunks.", "The cold patch didn't hold. There are black lumps all over the road."], 3, 30],
+	},
+	"signdown": {
+		"gone": ["Stop sign missing", ["There's a post at our corner and nothing on it. Somebody took the stop sign.", "The stop sign is gone. The post is still there, and nobody is stopping."], -3, -20],
+		"turned": ["Stop sign turned around", ["The stop sign on our corner spins in the wind. Right now it's facing somebody's garden.", "Your stop sign is hanging sideways by one bolt. You can't read it from the street."], -4, -40],
+		"tagged": ["Stop sign painted over", ["Kids spray painted the stop sign. You can hardly tell what it is, and at night you can't.", "The stop sign has scribbles all over it. My mother drove right through."], -1, 0],
+	},
+	"debris": {
+		"ladder": ["Ladder in the road", ["A ladder came off somebody's roof rack. It's lying across the lane.", "There's an aluminum ladder in the lane. Whoever lost it didn't notice."], 0, 0],
+		"boards": ["Boards in the road", ["Somebody lost a load of lumber, and the boards have nails in them.", "There are two-by-fours all over the lane, nails up."], 1, 10],
+		"gravel": ["Gravel on the road", ["A dump truck went around the corner with its gate open. Now there's gravel all over the lane.", "It's like driving on marbles out here. A motorcycle almost went down."], 1, 10],
+	},
+	"cracks": {
+		"joint": ["Seal the joint", ["The seam between the two passes of the paver has opened up. It's one long crack.", "One crack, straight down the lane. Get it before the water does."], 0, 0],
+		"across": ["Seal the cracks", ["The road has cracked from side to side, every ten feet or so.", "Cold weather did this. Cracks straight across the lane, four in a row."], 0, 0],
+	},
+	"crosswalk": {
+		"lines": ["Paint a crosswalk", ["This one is just two lines across. The other half is dry, so finish it.", "Two white lines, a foot wide. The far side was done yesterday."], -2, -10],
+	},
+	"stencil": {
+		"limit": ["Paint the speed limit on the road", ["The neighbors want the speed limit on the pavement, big and white.", "They can't miss it if they drive over it. Paint the limit in the lane."], -3, -20],
+	},
+}
+const LITTER := {"": ["scrap_tire", 3], "ladder": ["scrap_ladder", 1], "boards": ["scrap_board", 4], "gravel": ["gravel", 4]}     # what lies there, and how many
+const COVER := [4.0, 34.0]           # how far short of what lies in the lane the truck belongs
 const PARTS := {"mix": ["Hot asphalt, for one hole", 38, 6], "tack": ["Can of tack coat", 18, 3], "sealant": ["Joint sealant", 31, 3], "white": ["White traffic paint", 44, 3], "yellow": ["Yellow traffic paint", 46, 2], "loop_wire": ["Loop wire", 27, 2], "post": ["Sign post", 38, 2], "stop_face": ["Stop sign face", 64, 2]}
 const NEEDS := {"tack": "tack", "sealer": "sealant", "wire": "loop_wire", "post": "post", "face": "stop_face", "gun": "white"}
 const PAINT := {"white": Color(0.73, 0.73, 0.71), "yellow": Color(0.86, 0.60, 0.07)}
 const SCOOP := 0.0036                # cubic metres of tight asphalt on a shovel
-const LONG := {"pothole": 1.5, "potholes": 9.0, "cracks": 13.0, "crosswalk": 3.0, "stencil": 2.4, "centre": 26.0, "lanes": 27.5, "loopcut": 2.2}
+const LONG := {"pothole": 1.5, "potholes": 9.0, "debris": 7.0, "cracks": 13.0, "crosswalk": 3.0, "stencil": 2.4, "centre": 26.0, "lanes": 27.5, "loopcut": 2.2}
 const WET := 0.5
 
 var truck: RoadTruck
@@ -30,12 +62,14 @@ var strips: Array[RoadStrip] = []
 var slots: Array[RoadSlot] = []
 var panels: Array[RoadPanel] = []
 var sign_: RoadSign
+var litter: Array = []               # what lies in the lane, piece by piece: a Usable or a heap of gravel, null when it is gone
 var holes := 0                       # mended since the first day
 var painted := 0.0                   # metres of line
 var signs := 0
 var _scene: Node3D
 var _spill := 0.0
 var _bare := 0.0
+var _had := {}                       # kind -> the form it had last
 
 
 func _init() -> void:
@@ -73,6 +107,14 @@ func kinds() -> Dictionary:
 	return KINDS
 
 
+func forms() -> Dictionary:
+	return FORMS
+
+
+func form() -> String:
+	return Forms.of(active, FORMS)
+
+
 func alike(_kind: String) -> Array:
 	return []
 
@@ -82,7 +124,12 @@ func scenery() -> Array:
 
 
 func in_the_way() -> Array:
-	return zone.obstacles() if is_instance_valid(zone) else []
+	return zone.obstacles() if is_instance_valid(zone) else _lying()
+
+
+## Cars go round what lies in the lane, those that see it.
+func _lying() -> Array:
+	return litter.filter(func(n: Variant) -> bool: return is_instance_valid(n)).map(func(n: Node3D) -> Array: return [n.global_position, 0.6, true])
 
 
 func outfit() -> void:
@@ -123,11 +170,12 @@ func _edges(classes: Array, long: float) -> Array:
 
 func _find_place(j: Dictionary) -> void:
 	j.seed = _rng.randi() % 100000
+	Forms.deal(j, FORMS, _rng, _had)
 	if j.kind == "signdown":
 		_find_sign(j)
 		return
 	var many: bool = j.kind == "lanes"
-	var on: Array = {"centre": ["collector"], "loopcut": ["collector"], "potholes": ["collector", "local"], "stencil": ["local", "collector"], "lanes": ["major"], "pothole": ["local", "collector"]}.get(j.kind, ["local"])
+	var on: Array = {"centre": ["collector"], "loopcut": ["collector"], "potholes": ["collector", "local"], "stencil": ["local", "collector"], "lanes": ["major"], "pothole": ["local", "collector"], "debris": ["collector", "local"]}.get(j.kind, ["local"])
 	var long: float = LONG[j.kind]
 	var clear_ := 95.0 if j.kind in ["centre", "lanes"] else 24.0      # away from where the lines open for a turn lane
 	var list := _edges(on, clear_ * 2.0 + long + 6.0)
@@ -229,6 +277,9 @@ func go_to(j: Dictionary) -> void:
 	await game._travel(spot(j).name, spot(j).at, true, func() -> Array:
 		if is_same(j, active):
 			raise_()
+		if is_same(j, active) and j.kind == "debris" and built():
+			_make_room()
+			return parking()
 		if sign_ or zone == null:
 			return game.kerbside(j.at)
 		_make_room()
@@ -239,7 +290,7 @@ func go_to(j: Dictionary) -> void:
 func _make_room() -> void:
 	var t: Traffic = game.main.traffic
 	var f := ahead_()
-	var mid := at_(float(LONG[active.kind]) / 2.0, zone.kerb / 2.0)
+	var mid: Vector3 = at_(float(LONG[active.kind]) / 2.0, _kerb() / 2.0) if active.kind != "debris" else parking()[0]
 	for i in range(t.cars.size() - 1, -1, -1):
 		var d: Vector3 = t.cars[i].pos - mid
 		if absf(d.dot(f)) < 45.0 and d.length() < 50.0 and t.cars[i].dir.dot(f) > 0.6:
@@ -248,7 +299,22 @@ func _make_room() -> void:
 
 ## Where the truck stands: just past the work, its hot box towards it.
 func parking() -> Array:
+	if active.kind == "debris":
+		# In the lane and short of it: its lights are what drivers see first.
+		return [at_(-13.0, _kerb() - 2.1), ahead_()]
 	return [at_(float(LONG[active.kind]) + 6.2, zone.kerb - (1.85 if not zone.many else 2.1)), ahead_()]
+
+
+func _kerb() -> float:
+	return zone.kerb if zone else float(closure(active.kind, edge(), 0.0).kerb)
+
+
+## Whether the truck stands between the traffic and what lies in the lane.
+func covers() -> bool:
+	var q := TrashRoute.beside(edge(), Vector2(truck.global_position.x, truck.global_position.z))
+	var u := (float(q[0]) - float(active.s)) * float(active.side)
+	var x := float(q[1]) * float(active.side)
+	return u < -COVER[0] and u > -COVER[1] and x > 0.2 and x < _kerb() + 0.6
 
 
 func _set_the_scene() -> void:
@@ -260,7 +326,7 @@ func _set_the_scene() -> void:
 	truck.reset()
 	truck.hot = active.kind in ["pothole", "potholes"]
 	# Paint and sealant want a dry road: the job is planned for a dry spell.
-	if active.kind not in ["pothole", "potholes", "signdown"] and (Party.host or not Party.on):
+	if active.kind not in ["pothole", "potholes", "signdown", "debris"] and (Party.host or not Party.on):
 		game.main.sky.weather = mini(game.main.sky.weather, 1)
 		game._weather_t = maxf(game._weather_t, 1500.0)
 	if truck.hot and not practice:
@@ -301,16 +367,17 @@ func raise_() -> void:
 		var at: Vector3 = t.origin
 		at.y = w.ground(at, at.y, at.y + 1.0)
 		active.at = at
-		sign_ = RoadSign.make(_scene, w, at, Vector3(active.out[0], 0, active.out[1]))
+		sign_ = RoadSign.make(_scene, w, at, Vector3(active.out[0], 0, active.out[1]), form())
 		sign_.hide_old()
-		sign_.fallen.act = func() -> void:
-			if hands.held != "":
-				GameState.toast.emit("Your hands are full. Put it back first.", "warn")
-				return
-			_begun(false)
-			hands.take("scrap")
-			sign_.fallen.get_parent().queue_free()
-			sign_.fallen = null
+		if sign_.fallen:
+			sign_.fallen.act = func() -> void:
+				if hands.held != "":
+					GameState.toast.emit("Your hands are full. Put it back first.", "warn")
+					return
+				_begun(false)
+				hands.take("scrap" if form() == "" else "scrap_face")
+				sign_.fallen.get_parent().queue_free()
+				sign_.fallen = null
 		sign_.changed.connect(func(what: String) -> void:
 			_begun(false)
 			deed(what)
@@ -321,6 +388,9 @@ func raise_() -> void:
 	_scene = Node3D.new()
 	game.main.add_child(_scene)
 	hands.home = _scene
+	if active.kind == "debris":
+		_strew(rng)
+		return
 	var e := edge()
 	var long: float = LONG[active.kind]
 	var many: bool = int(e.n) > 1
@@ -333,12 +403,29 @@ func raise_() -> void:
 	zone.reached.connect(_reach)
 	match active.kind:
 		"pothole", "potholes":
-			for i in 1 if active.kind == "pothole" else 3:
-				var f := seat(0.7 + i * 3.6, rng.randf_range(1.5, 2.5))
-				patches.append(RoadPatch.make(_scene, f, int(active.seed) + i, rng.randf_range(0.9, 1.1)))
+			if form() == "two":
+				for i in 2:
+					patches.append(RoadPatch.make(_scene, seat(0.4 + i * 1.3, 1.35 + i * 1.25), int(active.seed) + i, 0.9))
+			else:
+				for i in 1 if active.kind == "pothole" else 3:
+					var f := seat(0.7 + i * 3.6, rng.randf_range(1.5, 2.5))
+					patches.append(RoadPatch.make(_scene, f, int(active.seed) + i, rng.randf_range(0.9, 1.1), form()))
 		"cracks":
 			var lines := []
-			for i in 3:
+			if form() == "joint":
+				var way := PackedVector3Array()
+				for k in 36:
+					way.append(at_(0.4 + k * 0.33, 2.0 + 0.05 * sin(k * 0.9) + rng.randf_range(-0.03, 0.03)))
+				lines.append(way)
+			elif form() == "across":
+				for i in 4:
+					var u := 0.8 + i * 3.4
+					var way := PackedVector3Array()
+					for k in 10:
+						way.append(at_(u, 0.6 + k * 0.32))
+						u += rng.randf_range(-0.10, 0.10)
+					lines.append(way)
+			for i in 3 if form() == "" else 0:
 				var u := 0.4 + i * 4.3
 				var x := rng.randf_range(1.0, 2.0)
 				var across := i == 1
@@ -361,6 +448,13 @@ func raise_() -> void:
 			for q: Array in [[0.2 + r, 0.85], [2.0 - r, 0.85], [2.0, 0.85 + r], [2.0, 2.65 - r], [2.0 - r, 2.65], [1.1, 2.65], [0.2 + r, 2.65], [0.2, 2.65 - r], [0.2, 0.85 + r], [0.2 + r, 0.85]]:
 				way.append(at_(q[0], q[1]))
 			slots.append(RoadSlot.make(_scene, [way, PackedVector3Array([at_(1.1, 2.65), at_(1.1, zone.kerb - 0.12)])], RoadSlot.LOOP))
+		"crosswalk" when form() == "lines":
+			for i in 4:
+				var p := RoadPanel.make(_scene, seat(0.3 if i % 2 == 0 else 2.7, 2.1 if i < 2 else -2.1), Vector2(3.0, 0.3))
+				if i < 2:
+					panels.append(p)
+				else:
+					p.finish()
 		"crosswalk":
 			for i in 6:
 				var x := 0.6 + 1.2 * (i % 3)
@@ -370,9 +464,9 @@ func raise_() -> void:
 				else:
 					p.finish()
 		"stencil":
-			var word := "SLOW"
+			var word := "SLOW" if form() == "" else str(int(e.mph))
 			for i in word.length():
-				panels.append(RoadPanel.make(_scene, seat(1.2, (2.1 if edge().cls == "local" else 1.68) + (i - 1.5) * (0.64 if edge().cls == "local" else 0.60)), Vector2(0.50, 2.40), word[i]))
+				panels.append(RoadPanel.make(_scene, seat(1.2, (2.1 if edge().cls == "local" else 1.68) + (i - (word.length() - 1) / 2.0) * (0.64 if edge().cls == "local" else 0.60)), Vector2(0.50, 2.40), word[i]))
 		"centre", "lanes":
 			var way := PackedVector3Array()
 			for i in int(long) + 1:
@@ -382,6 +476,66 @@ func raise_() -> void:
 			if many:
 				strip.phase = _old_dash(strip)
 			strips.append(strip)
+
+
+## What fell off somebody's truck, spread over the lane.
+func _strew(rng: RandomNumberGenerator) -> void:
+	var q: Array = LITTER[form()]
+	var left: Array = active.info.get_or_add("left", [])
+	litter.clear()
+	for i in int(q[1]):
+		if left.size() <= i:
+			left.append(1.0)
+		var f := seat(0.6 + i * 1.7, rng.randf_range(1.3, 2.7))
+		f.basis = f.basis * Basis(Vector3.UP, 1.35 if q[0] == "scrap_ladder" else rng.randf() * TAU)
+		if float(left[i]) <= 0.0:
+			litter.append(null)
+			continue
+		var n := MeshInstance3D.new()
+		n.mesh = RoadModels.tool(q[0])
+		n.set_instance_shader_parameter("dirt", 0.4)
+		_scene.add_child(n)
+		n.global_transform = f
+		litter.append(n)
+		if q[0] == "gravel":
+			_heap(i)
+		else:
+			Usable.make(n, Vector3(0, 0.1, 0), Vector3(0.6, 0.3, 2.8) if q[0] == "scrap_ladder" else Vector3(0.45, 0.35, 1.3), RoadHands.SCRAP[q[0]], _take_up.bind(i), "Pick it up").reach = 3.0
+
+
+## Something from the road, into the hands: as many of a kind as they hold.
+func _take_up(i: int) -> void:
+	var k: String = LITTER[form()][0]
+	if hands.held not in ["", k] or hands.held == k and k != "scrap_board":
+		GameState.toast.emit("Your hands are full. Put it on the truck first.", "warn")
+		return
+	_in_the_lane()
+	active.info.left[i] = 0.0
+	(litter[i] as Node3D).queue_free()
+	litter[i] = null
+	hands.take(k, hands.count + 1)
+	hands.hit("plate" if k == "scrap_ladder" else "heap", -10.0)
+
+
+func _in_the_lane() -> void:
+	_begun(false)
+	if not covers():
+		blame(10, "Worked in the lane without the truck behind you")
+
+
+## Gravel gets less as it is blown to the side.
+func _heap(i: int) -> void:
+	var v := float(active.info.left[i])
+	if v <= 0.0:
+		(litter[i] as Node3D).queue_free()
+		litter[i] = null
+	else:
+		(litter[i] as Node3D).scale = Vector3(lerpf(0.5, 1.0, v), lerpf(0.4, 1.0, v), lerpf(0.5, 1.0, v))
+
+
+## Where the walk-through points: the piece of it that is nearest.
+func next_piece() -> Node3D:
+	return helper.nearest("litter", litter.filter(func(n: Variant) -> bool: return is_instance_valid(n)))
 
 
 ## Where the worn dashes begin, along the new line: they are looked for in the road itself.
@@ -464,6 +618,15 @@ func unpack_job(d: Dictionary) -> bool:
 			truck.out("template", true)
 	for i in strips.size():
 		strips[i].keep(d.strips[i])
+	if active.kind == "debris":
+		for i in litter.size():
+			if litter[i] == null or float(active.info.left[i]) >= 1.0:
+				continue
+			if LITTER[form()][0] == "gravel":
+				_heap(i)
+			else:
+				litter[i].queue_free()
+				litter[i] = null
 	if zone and d.has("zone"):
 		zone.keep(d.zone)
 		for n: Node3D in zone._all():
@@ -493,6 +656,7 @@ func _clear_the_scene() -> void:
 	strips.clear()
 	slots.clear()
 	panels.clear()
+	litter.clear()
 	if truck:
 		truck.reset()
 		truck.hot = false
@@ -516,8 +680,8 @@ func grab(what: String) -> void:
 			h.scoop(SCOOP, RoadTruck.HOT_AT)
 		return
 	if what == "scrap":
-		if h.held != "scrap":
-			say.call("Broken signs and posts go here.")
+		if not RoadHands.SCRAP.has(h.held):
+			say.call("Broken signs and whatever you pick up off the road go here.")
 			return
 		h.give()
 		h.hit("plate", -10.0)
@@ -599,11 +763,16 @@ func wet() -> float:
 
 # ---------------------------------------------------------------- the work
 
+## What the arrow board has to show here.
+func board() -> String:
+	return "caution" if zone == null or not zone.many else "left"
+
+
 ## The first time a tool is used: is it safe to?
 func _begun(road := true) -> void:
 	if active.is_empty():
 		return
-	var need := "caution" if zone == null or not zone.many else "left"
+	var need := board()
 	if truck.mode == "off":
 		blame(5, "Worked with the arrow board off")
 	elif truck.mode != need:
@@ -627,12 +796,18 @@ func _worked(tool: String, at: Vector3, dir: Vector3, delta: float) -> void:
 		if tool == "shovel" and hands.load_ > 0.0:
 			hands.empty()
 		return
+	if active.kind == "debris":
+		_blow_off(tool, at, delta)
+		return
 	if tool != "driver":
 		_begun()
 	match tool:
 		"blower":
 			for p in patches:
 				p.blow(at, delta)
+				if p.clumps() and p.near(at, 0.1) and not active.info.has("stuck"):
+					active.info.stuck = true
+					GameState.toast.emit("The lumps of the old patch don't move. Dig them out with the shovel.", "warn")
 			for s in slots:
 				s.work("blower", at, delta)
 		"tack":
@@ -640,7 +815,13 @@ func _worked(tool: String, at: Vector3, dir: Vector3, delta: float) -> void:
 			if p:
 				p.spray(at, delta)
 		"shovel":
-			if hands.load_ <= 0.0:
+			var bad := _near_patch(at, 0.2) if at != Vector3.INF else null
+			if hands.load_ <= 0.0 and bad != null and bad.clumps():
+				bad.dig(at)
+				hands.hit("shovel")
+				if not bad.clumps():
+					GameState.toast.emit("The old patch is out.", "good")
+			elif hands.load_ <= 0.0:
 				GameState.toast.emit("The shovel is empty. Hot asphalt is at the back of the truck.", "warn")
 			elif at == Vector3.INF:
 				hands._once = false
@@ -690,6 +871,19 @@ func _worked(tool: String, at: Vector3, dir: Vector3, delta: float) -> void:
 			if sign_ and Vector2(at.x - sign_.global_position.x, at.z - sign_.global_position.z).length() < 1.6 or sign_ and _by_sign():
 				if sign_.drive():
 					hands.hit("drive", 0.0)
+
+
+## Gravel in the lane goes to the side with the blower. Nothing else does.
+func _blow_off(tool: String, at: Vector3, delta: float) -> void:
+	if tool != "blower" or at == Vector3.INF:
+		return
+	_in_the_lane()
+	if LITTER[form()][0] != "gravel":
+		return
+	for i in litter.size():
+		if is_instance_valid(litter[i]) and Vector2(at.x - litter[i].global_position.x, at.z - litter[i].global_position.z).length() < 0.6:
+			active.info.left[i] = maxf(0.0, float(active.info.left[i]) - delta * 0.7)
+			_heap(i)
 
 
 func _by_sign(far := 2.0) -> bool:
@@ -750,7 +944,9 @@ func _clicked(tool: String, at: Vector3) -> void:
 			elif _by_sign(2.4):
 				GameState.toast.emit("The old stub is still in the hole. Pull it out first.", "warn")
 		"face":
-			if _by_sign(2.4) and sign_.driven() and sign_.plate == null:
+			if _by_sign(2.4) and sign_.form == "tagged" and sign_.fallen:
+				GameState.toast.emit("Take the old one down first.", "warn")
+			elif _by_sign(2.4) and sign_.driven() and sign_.plate == null:
 				hands.give()
 				sign_.hang(game.player.global_position)
 				if sign_.turned > 0.0:
@@ -798,13 +994,20 @@ func _done_work() -> Array:
 				out.append([q[1], not slots.is_empty() and slots[0].through(q[0]) > 0.97])
 		"crosswalk", "stencil":
 			var n := panels.filter(func(p: RoadPanel) -> bool: return p.done()).size()
-			out.append(["%s painted: %d of %d" % ["Bars" if active.kind == "crosswalk" else "Letters", n, 3 if active.kind == "crosswalk" else 4], n > 0 and n == panels.size()])
+			var all: int = panels.size() if not panels.is_empty() else {"crosswalk": 3, "crosswalklines": 2, "stencil": 4}.get(active.kind + form(), 2)
+			out.append(["%s painted: %d of %d" % [("Lines" if form() == "lines" else "Bars") if active.kind == "crosswalk" else ("Letters" if form() == "" else "Numbers"), n, all], n > 0 and n == panels.size()])
 		"centre", "lanes":
 			out.append(["Line painted: %d%%" % int((strips[0].covered() if not strips.is_empty() else 0.0) * 100.0), not strips.is_empty() and strips[0].done() and right_paint(strips[0])])
 		"signdown":
-			out.append(["Broken sign and post cleared away", sign_ != null and sign_.gone and sign_.stub == null])
-			out.append(["New post driven to its mark", sign_ != null and sign_.driven()])
+			if form() == "":
+				out.append(["Broken sign and post cleared away", sign_ != null and sign_.gone and sign_.stub == null])
+				out.append(["New post driven to its mark", sign_ != null and sign_.driven()])
+			elif form() == "tagged":
+				out.append(["Old sign taken down", sign_ != null and sign_.gone])
 			out.append(["Sign up, two bolts tight", sign_ != null and sign_.bolts == 2])
+		"debris":
+			var n := litter.count(null)
+			out.append(["Lane clear" if litter.size() < 2 else "Cleared: %d of %d" % [n, litter.size()], not litter.is_empty() and n == litter.size()])
 	return out
 
 
@@ -823,10 +1026,10 @@ func packed() -> bool:
 
 func checks() -> Array:
 	var out := []
-	if active.kind != "signdown":
+	if active.kind not in ["signdown", "debris"]:
 		out.append(["Lane closed: signs and cones out", active.info.has("out")])
 	out.append_array(_done_work())
-	if active.kind == "signdown":
+	if active.kind in ["signdown", "debris"]:
 		out.append(["Tools back on the truck", packed()])
 	else:
 		out.append(["Lane open again, everything on the truck", active.info.has("out") and zone != null and zone.out() == 0 and packed()])
@@ -837,6 +1040,8 @@ func card_line(_j: Dictionary) -> String:
 	var w := wet()
 	if w > 0.0:
 		return "Paint dries in %d s" % ceili(w)
+	if active.kind == "debris" and built() and not covers():
+		return "Park the truck in the lane, short of it"
 	if zone and not active.info.has("out"):
 		return "To set out: %d signs, %d cones" % [zone.missing("sign").size(), zone.missing("cone").size()]
 	for p in patches:
@@ -853,7 +1058,7 @@ func hints() -> Array:
 	if RoadTruck.HOLDS.has(k):
 		out.append([Keys.title("use"), "set down"])
 	elif k in RoadHands.WORKS:
-		out.append([Keys.title("work"), {"shovel": "throw it in", "driver": "strike"}.get(k, "hold: work it")])
+		out.append([Keys.title("work"), {"shovel": "throw it in" if hands.load_ > 0.0 else "dig", "driver": "strike"}.get(k, "hold: work it")])
 	elif k in ["template", "post", "face"]:
 		out.append([Keys.title("use"), "put it there"])
 	if k == "gun":
@@ -955,7 +1160,13 @@ const GUIDE := [
 3. Fill in layers of two inches or less. A shovel is about eighteen pounds.
 4. Press each layer with the plate until it's smooth and dark.
 5. Finish flush, or a hair high: traffic presses it a little more. Loose asphalt sits a quarter higher than it will once it's pressed.
-Below 185 F it won't press tight anymore, so don't take too long."""],
+Below 185 F it won't press tight anymore, so don't take too long.
+- If an old patch is coming apart in the hole, dig the lumps out with the empty shovel first. The blower can't move them.
+- A deep hole takes two or three layers. Press each one before the next."""],
+	["Things in the road", """1. Stop in the lane, short of whatever is lying there, so the truck takes the hit and not you. Board on caution.
+2. Carry it to the scrap rack on the truck. Boards may have nails in them.
+3. Loose gravel goes to the side with the blower.
+4. It only takes a few minutes, so no cones. But never walk out there without the truck behind you."""],
 	["Lines", """- Two yellow lines keep the two directions apart. White lines separate lanes going the same way. Fill the striper with the right one: hold {work} at the striper on the truck to change it.
 - Walk at a normal, even pace. Too fast and it's thin, too slow and it runs.
 - Dashes are ten feet with thirty feet between them. Let go of the trigger in the gaps, and paint over the old ones.
@@ -971,5 +1182,6 @@ Below 185 F it won't press tight anymore, so don't take too long."""],
 2. Hold {work} on the stub to pull it.
 3. Stand a new post in the hole and hit it with the driver until it's down to its mark, thirty inches.
 4. Stand where the drivers come from and hang the sign so it faces them.
-5. Two bolts, both tight. The bottom of the sign is seven feet up."""],
+5. Two bolts, both tight. The bottom of the sign is seven feet up.
+If the post is still sound, leave it. A missing sign needs a new face, one that has turned needs its bolts, and one that's painted over comes down and goes on the scrap rack."""],
 ]

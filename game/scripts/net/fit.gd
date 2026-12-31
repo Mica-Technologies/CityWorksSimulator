@@ -311,6 +311,8 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 		return trade == "signal" and (Jobs.kinds().has(j.kind) and j.get("site") is SignalSite or Roadside.of(j.get("site")) != null and Roadside.of(j.site).suits(j.kind, j.site)) and _in_city(j, trade, g)
 	if not (_fire(j) if trade == "fire" else c.kinds().has(j.kind)):
 		return false
+	if not Forms.fits(j, c.forms()):
+		return _no("Fit.job: %s has no form %s" % [_brief(j.kind), _brief(j.form)])
 	if not _in_city(j, trade, g):
 		return false
 	var where: Variant = j.get("where")

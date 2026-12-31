@@ -230,7 +230,7 @@ for (const p of ['heads', 'buttons']) jobs.push(['walk-' + p, ['--fixed-fps', '3
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.
 for (const [n, p] of [['small', 'paving'], ['overlay', 'paving_b'], ['mill', 'paving_c']]) jobs.push(['walk-paving-' + n, ['--fixed-fps', '30', '--', `--auto=${p}`]]);
 // The road crew and the plow, each kind of job from the yard to the report.
-for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'road_day', 'plow', 'plow_b', 'plow_storm', 'plow_day']) jobs.push(['walk-' + p.replace('_', '-'), ['--fixed-fps', '60', '--', `--auto=${p}`]]);
+for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'road_forms', 'road_debris', 'road_day', 'plow', 'plow_b', 'plow_storm', 'plow_day']) jobs.push(['walk-' + p.replace('_', '-'), ['--fixed-fps', '60', '--', `--auto=${p}`]]);
 // And every point of a cabinet that the meter has to get at.
 jobs.push(['signal-points', ['--fixed-fps', '30', '--', '--auto=probes']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
@@ -282,7 +282,7 @@ const text = fs.readFileSync(path.join(root, 'game', 'scripts', 'tests', 'resume
 for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the trades of --auto=resume')) {
 	// A whole bus trip meets too much traffic to go twice alike.
 	// Three kinds of job at a time: nine in a row took a slow computer more than ten minutes.
-	const kinds = [...(text.match(new RegExp(`"${t}": \\[([^\\]]*)\\]`))?.[1] ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1]);
+	const kinds = [...(text.match(new RegExp(`"${t}": \\[([^\\]]*)\\]`))?.[1] ?? '').matchAll(/"([\w:]+)"/g)].map((m) => m[1]);
 	for (let i = 0; resumes(t) && i < Math.max(1, kinds.length); i += 3) {
 		const few = kinds.length > 4 ? [`--only=${kinds.slice(i, i + 3).join('+')}`] : [];
 		jobs.push([`resume-${t}${few.length ? '-' + (i / 3 + 1) : ''}`, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...few, ...(t === 'bus' ? ['--stops=3'] : [])]]);
