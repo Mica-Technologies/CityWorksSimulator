@@ -5,7 +5,7 @@ extends Node
 ## off, and the street is as it was. Nobody comes to a place where the player has a job.
 ## With a window, `--pics=<folder>` takes a picture of each.
 
-const PARTS := ["signal", "before", "flash", "job", "run", "boxed", "crash", "wires", "words", "desk", "ladder"]
+const PARTS := ["signal", "before", "flash", "job", "run", "boxed", "crash", "wires", "words", "desk", "ladder", "taken", "close", "feeder", "cones", "return"]
 const LIMIT := 900.0                 # seconds of real time
 
 var only: Array = PARTS
@@ -108,6 +108,24 @@ func _near(least := 0.0) -> Array:
 	return l
 
 
+## Goes to where most signals are near each other, if there are fewer than that around the player.
+func _among(least: int) -> void:
+	if _near().size() >= least:
+		return
+	var all: Array = g.signals.corners.filter(func(s: SignalSite) -> bool: return not Hybrid.is_one(s.d))
+	var most := 0
+	var to: SignalSite = null
+	for s: SignalSite in all:
+		var n := all.filter(func(o: SignalSite) -> bool: return s.at.distance_to(o.at) < 300.0).size()
+		if n > most:
+			most = n
+			to = s
+	print("      to %s, with %d signals around" % [to.d.name, most])
+	await g.arrive(to, true)
+	await wait(5.0)
+	pops.clear()
+
+
 func _pic(name_: String, from: Vector3, to: Vector3) -> void:
 	var dir := ""
 	for a in OS.get_cmdline_user_args():
@@ -186,16 +204,17 @@ func _signal() -> void:
 	var c: Traffic.Car = r.units[0].engine
 	if c:
 		ok(c.lane == r.spot.lane and c.pos.distance_to(r.spot.at) < 9.0, "it stands where it was meant to: %.1f m from it, %.1f m over" % [c.pos.distance_to(r.spot.at), c.lat])
-	ok(not w.scenery().is_empty() and w.scenery()[0] is Human, "the officer is out, for the others to see too")
 	await until(func() -> bool: return r.has("posted"), 40.0)
 	ok(r.get("posted", false) and g.main.traffic.officers.has(int(s.d.node)) and not r.crew[0].visible, "and directs traffic in the middle")
 	await wait(6.0)
 	if c:
 		var side: Vector3 = r.spot.right
 		await _pic("signal", c.pos + c.dir * 6.0 + side * 3.4 + Vector3(0, 2.6, 0), s.at + Vector3(0, 0.8, 0))
+	ok(g.police.details.words().has(s.id), "for the others to see too")
 	await wait(34.0)
 	ok(r.stage == "work", "as long as it is dark")
 	PoliceTrade.lighten(s, was)
+	ok(await until(func() -> bool: return not w.scenery().is_empty() and w.scenery()[0] is Human, 60.0), "who see them walk back as well")
 	var over := await until(func() -> bool: return w.scenes.is_empty(), 120.0)
 	ok(over and not w.last.at_once, "when the signal runs again they walk back and drive off")
 	await wait(20.0)
@@ -245,7 +264,7 @@ func _flash() -> void:
 	var s: SignalSite = _near()[-1]
 	s.cab.sw.police_flash = true
 	await wait(1.0)
-	ok(w.officer_to(s), "somebody goes to a flashing signal")
+	ok(w.officer_to(s) and await until(func() -> bool: return not w.scenes.is_empty(), 60.0), "somebody goes to a flashing signal")
 	var r := w.scenes[0]
 	_watch(r)
 	var over := await until(func() -> bool: return w.scenes.is_empty(), 480.0)
@@ -261,25 +280,294 @@ func _flash() -> void:
 	await wait(2.0)
 
 
+## A call the player has: an officer comes to help with the traffic and stays while the player works. Only a call of the
+## police is the player's own.
 func _job() -> void:
 	var s: SignalSite = _near()[0]
 	var was := PoliceTrade.darken(s)
 	await wait(1.0)
 	var held: Dictionary = g.jobs.active
 	g.jobs.active = g.jobs.make("police_off", s)
-	ok(not w.officer_to(s), "nobody comes to the player's own job")
-	g.jobs.active = held
-	ok(w.officer_to(s), "but does without one")
-	var r := w.scenes[0]
-	await until(func() -> bool: return r.has("posted"), 200.0)
-	ok(r.get("posted", false), "the officer is at work")
-	g.jobs.active = g.jobs.make("police_off", s)
+	var own := g.police.active
+	g.police.active = {"kind": "dark", "title": "Signal dark", "spot": s.d.name, "at": s.at}
+	g.trade = "police"
+	ok(not w.officer_to(s), "nobody takes a police officer's own job")
+	g.trade = "signal"
+	ok(w.officer_to(s), "but the crew of the signal shop gets one")
+	var p: Dictionary = w.posts[s.id]
+	await until(func() -> bool: return p.scene.has("posted"), 120.0)
+	ok(p.scene.get("posted", false), "the officer is at work")
+	await wait(60.0)
+	ok(p.scene.get("stage", "") == "work" and g.police.details.list.has(s.id), "and stays while the player is")
+	g.trade = "police"
+	w._attend(p, 0.25)
+	g.trade = "signal"
+	g.police.active = own
 	var over := await until(func() -> bool: return w.scenes.is_empty(), 90.0)
-	ok(over and not w.last.at_once, "and leaves the place to a player who takes the job")
+	ok(over and not w.last.at_once and w.posts.is_empty(), "but leaves the place to a player who is with the police")
 	g.jobs.active = held
 	PoliceTrade.lighten(s, was)
 	await wait(1.0)
 	await _clear("job", s.at)
+
+
+## From the moment a job is taken until somebody directs traffic there, for a player who drives to it at the speed of the
+## street and never waits at a light.
+func _taken() -> void:
+	const PACE := 13.0                # metres a second
+	var net := Wayfinder.table(g.main.world.net)
+	w.by_chance = true
+	for q: Array in [[350.0, "police_off"], [500.0, "ls_open"], [700.0, "surge"], [900.0, "controller_dead"], [1100.0, "police_off"], [1300.0, "ground"]]:
+		var here := g.where()
+		var s: SignalSite = null
+		for o: SignalSite in g.signals.corners:
+			if o.cab.mode == Cabinet.NORMAL and o.approaches.size() > 2 and Jobs.suits(q[1], o) and not g.jobs._busy(o) and not _had_one.has(o.id) and (s == null or absf(w._gap(o.at) - q[0]) < absf(w._gap(s.at) - q[0])):
+				s = o
+		_had_one[s.id] = true
+		aired.clear()
+		var way := Wayfinder.find(net, Vector2(here.x, here.z), Vector2(0, 1), Vector2(s.at.x, s.at.z))
+		var park: Array = g.parking(s)
+		var from := _clock
+		var j := g.jobs.make(q[1], s)
+		g.jobs.take(j)
+		var out := await until(func() -> bool: return w.posts.has(s.id), 5.0)
+		var sent := _clock - from
+		g.truck.get_in(g.player)
+		var m := way.from
+		var there := [INF, INF]        # seconds until the officer is there, and how far the player still was
+		while m < way.to:
+			await get_tree().physics_frame
+			var p := _on_way(way, m)
+			# Not with Truck.put, which clears the street before it.
+			g.truck.global_position = p[0]
+			g.truck._basis_y = atan2(-p[1].x, -p[1].z)
+			g.truck.speed = 0.0
+			m += PACE / 30.0
+			if there[0] == INF and g.police.details.list.has(s.id):
+				there = [_clock - from, way.to - m]
+		park = g.parking(s)              # from afar, with the ground there not built yet, it can come out as another place
+		g.truck.put(park[0], park[1])
+		g.truck.get_out()
+		var arrived := _clock - from
+		if there[0] == INF:
+			await until(func() -> bool: return g.police.details.list.has(s.id), 200.0)
+			there = [_clock - from if g.police.details.list.has(s.id) else INF, 0.0]
+		print("      %s, %s, %d m: sent after %.0f s, there after %.0f s with %d m to go, the player after %.0f s" % [q[1], s.d.name, way.to - way.from, sent, there[0], there[1], arrived])
+		# From so near that the player could see the place when it happened, the car has to come by road.
+		var near := way.to - way.from < 450.0
+		ok(out and there[0] < (75.0 if near else arrived), "%s: the officer is there %s" % [q[1], "first" if there[0] < arrived else "soon"])
+		await wait(8.0)
+		var r: Dictionary = w.posts[s.id].scene if w.posts.has(s.id) else {}
+		var car: Traffic.Car = r.units[0].engine if not r.is_empty() and not r.units.is_empty() else null
+		ok(car != null and car.pos.distance_to(Vector3(s.d.cabinet.p[0], car.pos.y, s.d.cabinet.p[2])) > 8.0 and car.pos.distance_to(g.truck.global_position) > 15.0, "%s: with the car at the curb, clear of the cabinet and of the truck: %s" % [q[1], r.get("spot") if car == null else "%.0f m, %.0f m" % [car.pos.distance_to(Vector3(s.d.cabinet.p[0], car.pos.y, s.d.cabinet.p[2])), car.pos.distance_to(g.truck.global_position)]])
+		await wait(40.0)
+		ok(g.police.details.list.has(s.id), "%s: and stays while the player works" % q[1])
+		ok(aired.filter(func(l: String) -> bool: return "All units" not in l and "on scene." in l and not "Copy" in l).size() == 1, "%s: which the radio says once: %s" % [q[1], aired])
+		ok(aired.any(func(l: String) -> bool: return ("signal is dark" in l or "in flash" in l) and s.d.name.get_slice(" at ", 0) in l), "%s: and where they were sent" % q[1])
+		aired.clear()
+		_mend(s)
+		from = _clock
+		var ran := [_clock]           # it flashes for a while before it runs
+		await until(func() -> bool:
+			if s.cab.mode != Cabinet.NORMAL:
+				ran[0] = _clock
+			return not g.police.details.list.has(s.id), 90.0)
+		ok(_clock - ran[0] > 4.0 and _clock - ran[0] < 20.0, "%s: they stop %.0f s after it runs again" % [q[1], _clock - ran[0]])
+		ok(await until(func() -> bool: return not w.posts.has(s.id), 120.0) and not w.last.get("at_once", true), "%s: walk back and drive off, %.0f s after it" % [q[1], _clock - ran[0]])
+		g.jobs.active = {}
+		await wait(15.0)
+		ok(aired.filter(func(l: String) -> bool: return "Back in service" in l or "ack in service." in l and not l.begins_with("Dispatch")).size() == 1, "%s: and say so once: %s" % [q[1], aired])
+	w.by_chance = false
+
+
+func _mend(s: SignalSite) -> void:
+	g.jobs.heal(s)
+
+
+func _on_way(x: Wayfinder.Way, s: float) -> Array:
+	for i in x.pts.size() - 1:
+		if x.cum[i + 1] >= s and x.cum[i + 1] > x.cum[i]:
+			var p := x.pts[i].lerp(x.pts[i + 1], clampf((s - x.cum[i]) / (x.cum[i + 1] - x.cum[i]), 0.0, 1.0))
+			var d := (x.pts[i + 1] - x.pts[i]).normalized()
+			var at := Vector3(p.x - d.y * 2.6, 0, p.y + d.x * 2.6)
+			at.y = g.main.world.ground(at, 60.0, 90.0)
+			return [at, Vector3(d.x, 0, d.y)]
+	return [Vector3(x.pts[-1].x, g.main.world.ground(Vector3(x.pts[-1].x, 0, x.pts[-1].y), 60.0, 90.0), x.pts[-1].y), Vector3.FORWARD]
+
+
+## The player stands at the corner when it happens, and looks: the car comes by road.
+func _close() -> void:
+	var took := []
+	var curb := 0
+	await _among(5)
+	for s: SignalSite in _near().slice(0, 5):
+		var park := g.parking(s)
+		g.truck.put(park[0], park[1])
+		g.player.global_position = park[0] + (park[1] as Vector3).cross(Vector3.UP) * 3.0 + Vector3(0, 0.3, 0)
+		await wait(2.0)
+		var was := PoliceTrade.darken(s)
+		# There is a line at each street by now, as when a signal has been out for a while.
+		await wait(45.0)
+		g.player.face(atan2(-(s.at.x - g.player.global_position.x), -(s.at.z - g.player.global_position.z)))
+		if not w.officer_to(s):
+			ok(false, "somebody can go to %s" % s.d.name)
+			PoliceTrade.lighten(s, was)
+			continue
+		var p: Dictionary = w.posts[s.id]
+		var from := _clock
+		if not p.scene.is_empty():
+			_watch(p.scene)
+		await until(func() -> bool: return g.police.details.list.has(s.id), 260.0)
+		took.append(roundi(_clock - from) if g.police.details.list.has(s.id) else 999)
+		print("      %s, %d m off: %d s" % [s.d.name, w._gap(s.at), took[-1]])
+		if g.police.details.list.has(s.id):
+			# The rest of the way for the car, if the officer went ahead of it.
+			ok(await until(func() -> bool: return p.scene.get("stage", "") == "work", 90.0), "and the car is there after %.0f s" % (_clock - from))
+			var c: Traffic.Car = p.scene.units[0].engine if not p.scene.units.is_empty() else null
+			curb += int(c != null)
+			ok(c == null or c.lane == p.scene.spot.lane and c.lat > 0.3, "at the curb" if c else "or has driven on, for it only stood in the line")
+		PoliceTrade.lighten(s, was)
+		await until(func() -> bool: return w.posts.is_empty(), 150.0)
+		await wait(15.0)
+	ok(curb >= 3, "%d of the cars stand at the curb" % curb)
+	ok(took.size() == 5 and took.max() < 90, "by road, before the player's eyes, they take %s s" % [took])
+
+
+## A line is down, and more signals are dark than there are officers.
+func _feeder() -> void:
+	await _among(5)
+	var l := _near()
+	var dark: Array = l.slice(0, 7)
+	w._had.clear()
+	var was := {}
+	for s: SignalSite in dark:
+		was[s] = PoliceTrade.darken(s)
+	w.by_chance = true
+	await until(func() -> bool: return w.posts.size() >= SeenCalls.OFFICERS, 90.0)
+	await wait(20.0)
+	ok(w.posts.size() == SeenCalls.OFFICERS, "%d of %d dark signals have an officer" % [w.posts.size(), dark.size()])
+	print("      ", dark.map(func(s: SignalSite) -> String: return "%s, %d m, %d an hour%s" % [s.d.name, w._gap(s.at), g.storms.volume(s), ", an officer" if w.posts.has(s.id) else ""]))
+	var worst := -INF
+	for id: int in w.posts:
+		worst = maxf(worst, w._weight(w.posts[id].site))
+	ok(dark.all(func(s: SignalSite) -> bool: return w.posts.has(s.id) or w._weight(s) > worst or not w._fit(s)), "where the player is near and the streets are busy")
+	var left: Array = dark.filter(func(s: SignalSite) -> bool: return not w.posts.has(s.id) and w._fit(s))
+	if not left.is_empty():
+		var s: SignalSite = left[-1]
+		g.jobs.take(g.jobs.make("police_off", s))
+		ok(await until(func() -> bool: return w.posts.has(s.id), 5.0), "and whichever the player takes gets one at once")
+		ok(w.posts.size() <= SeenCalls.OFFICERS + 1, "with %d in all" % w.posts.size())
+	await until(func() -> bool: return g.police.details.list.size() >= SeenCalls.OFFICERS, 150.0)
+	ok(g.police.details.list.size() >= SeenCalls.OFFICERS, "%d of them direct traffic" % g.police.details.list.size())
+	for s: SignalSite in dark:
+		PoliceTrade.lighten(s, was[s])
+		s.cab.sw.police_signals = true
+	g.jobs.active = {}
+	ok(await until(func() -> bool: return w.posts.is_empty() and w.scenes.is_empty(), 200.0), "the power is back, and all of them leave")
+	w.by_chance = false
+	await wait(10.0)
+	await _clear("feeder", dark[0].at)
+
+
+## The player works in the junction with cones out, and closes the lane where the patrol car stands.
+func _cones() -> void:
+	var s: SignalSite = _near()[0]
+	var was := PoliceTrade.darken(s)
+	await wait(1.0)
+	var t: Traffic = g.main.traffic
+	ok(w.officer_to(s), "an officer is sent")
+	var p: Dictionary = w.posts[s.id]
+	await until(func() -> bool: return p.scene.get("stage", "") == "work" and p.scene.has("posted"), 150.0)
+	var had := g.truck.global_transform
+	# Under a signal head, as far out as the bucket needs it: next to the officer.
+	var parked: Vector3 = p.scene.units[0].engine.dir
+	var h := Vector3.ZERO
+	for a: Dictionary in s.approaches:
+		var way := Vector3(a.heading[0], 0, a.heading[1])
+		if h == Vector3.ZERO or way.dot(parked) < h.dot(parked):
+			h = way
+	var at := s.at - h.cross(Vector3.UP) * 0.6 - h * 1.0
+	at.y = g.main.world.ground(at, at.y, at.y + 1.0)
+	g.truck.put(at, h)
+	g.truck.set_cones(true)
+	await wait(12.0)
+	var f: PoliceFigure = g.police.details.list.get(s.id, {}).get("figure")
+	ok(is_instance_valid(f) and absf((f.global_position - g.truck.global_position).dot(h.cross(Vector3.UP).normalized())) > 2.5, "the officer steps aside for a truck in the junction")
+	var o: Officer = t.officers.get(int(s.d.node))
+	print("      ", p.scene.get("stage"))
+	var went := o.passed if o else 0
+	await wait(60.0)
+	ok(o != null and is_same(t.officers.get(int(s.d.node)), o) and o.passed > went, "and gets the traffic past the cones: %d cars in a minute" % (o.passed - went if o else 0))
+	ok(g.crashes.events.is_empty() and (o == null or o.hits == 0), "and nobody meets")
+	print("      cones: %d lanes with a flagger, %d closed, %d ways led round" % [t.rules.size(), t.closed.size(), t.laid.size()])
+	g.truck.set_cones(false)
+	g.truck.put(had.origin, -had.basis.z)
+	await wait(5.0)
+	var c: Traffic.Car = p.scene.units[0].engine if not p.scene.units.is_empty() else null
+	ok(c != null, "the patrol car was in nobody's way")
+	if c:
+		t.closed[c.lane] = maxf(4.0, c.s - 25.0)
+		ok(await until(func() -> bool: return c.trouble == 0.0 and c.parks == 0.0, 5.0), "and drives off when its lane is closed")
+		await wait(30.0)
+		ok(is_same(t.officers.get(int(s.d.node)), o), "while the officer stays")
+		t.closed.erase(c.lane)
+	# A player with the police comes to do it by hand.
+	var own := Officer.at(t, s)
+	own.start()
+	ok(await until(func() -> bool: return w.posts.is_empty(), 60.0) and is_same(t.officers.get(int(s.d.node)), own), "and goes when somebody else directs traffic")
+	own.stop()
+	PoliceTrade.lighten(s, was)
+	await until(func() -> bool: return w.posts.is_empty(), 150.0)
+	await _clear("cones", s.at)
+
+
+## Gone there at once instead of driving, and a career that is taken up again in the middle of the job.
+func _return() -> void:
+	w.by_chance = true
+	var far: SignalSite = null
+	for q: SignalSite in g.signals.corners:
+		if Jobs.suits("police_off", q) and q.approaches.size() > 3 and w._gap(q.at) > 900.0 and not g.jobs._busy(q) and not w.curb_by(q, Vehicles.LENGTH.police).is_empty() and (far == null or w._gap(q.at) < w._gap(far.at)):
+			far = q
+	g.jobs.take(g.jobs.make("police_off", far))
+	await until(func() -> bool: return w.posts.has(far.id), 5.0)
+	await g.arrive(far, true)
+	_known.clear()
+	await until(func() -> bool: return g.police.details.list.has(far.id), 5.0)
+	await wait(0.2)
+	pops.clear()                      # not before the player's eyes: they have only just come
+	ok(g.police.details.list.has(far.id), "whoever goes there at once finds the officer at work")
+	await wait(40.0)
+	aired.clear()
+	Saves.folder = "user://seen_test"      # only so that it is saved at all: with `away` nothing is written to it
+	g.keeper.forced = true
+	ok(g.keeper.save_now(), "the career is saved")
+	g.started = false
+	g.jobs.active = {}
+	await wait(3.0)
+	ok(w.posts.is_empty(), "the day is over, and nobody is there any more")
+	await g.begin("continue")
+	await until(func() -> bool: return g.keeper._half.is_empty() and not g.jobs.active.is_empty(), 20.0)
+	g.keeper.forced = false
+	Saves.folder = Saves.HOME
+	var s: SignalSite = g.jobs.active.get("site")
+	ok(s != null, "the career goes on with the job in hand")
+	if s == null:
+		return
+	ok(await until(func() -> bool: return w.posts.has(s.id) and w.posts[s.id].there, 20.0), "and an officer is there already")
+	await g.arrive(s, true)
+	await until(func() -> bool: return g.police.details.list.has(s.id), 5.0)
+	await wait(0.2)
+	pops.clear()                      # not before the player's eyes: they have only just come
+	ok(g.police.details.list.has(s.id), "for whoever gets there")
+	await wait(20.0)
+	ok(not aired.any(func(l: String) -> bool: return "responding" in l or "En route" in l), "who was not sent only now: %s" % [aired])
+	_mend(s)
+	ok(await until(func() -> bool: return w.posts.is_empty(), 150.0), "and leaves when the signal runs")
+	g.jobs.active = {}
+	w.by_chance = false
+
+
+var _had_one := {}
 
 
 func _run() -> void:
@@ -469,7 +757,7 @@ func _desk() -> void:
 	ok(not w.officer_for(s.at + Vector3(3000, 0, 0)), "nor by car to where nobody would see it")
 	var calls := func() -> int: return g.air.desk.incidents.values().filter(func(i: Dictionary) -> bool: return i.kind == "signal").size()
 	var had: int = calls.call()
-	ok(w.officer_for(s.at) and w.scenes.size() == 1, "whom a dispatcher sends comes by car")
+	ok(w.officer_for(s.at) and await until(func() -> bool: return w.scenes.size() == 1, 60.0), "whom a dispatcher sends comes by car")
 	var r := w.scenes[0]
 	ok(await until(func() -> bool: return r.has("posted"), 200.0) and g.police.details.list.has(s.id), "and directs traffic")
 	# That the signal is dark may still be mentioned when the air is quiet: it is true.
@@ -494,3 +782,11 @@ func _cost() -> void:
 		if c:
 			g.main.traffic.pull(c)
 	print("      %.1f ms to find a car its way" % ((Time.get_ticks_usec() - from) / 10000.0))
+	var s := _near()[0] as SignalSite
+	w._ours[s.id] = "dark"
+	from = Time.get_ticks_usec()
+	w._curb_for(s)
+	print("      %.1f ms to find it a place at the curb" % ((Time.get_ticks_usec() - from) / 1000.0))
+	from = Time.get_ticks_usec()
+	w._all_sites()
+	print("      %.2f ms to look at every signal of the city, every other second" % ((Time.get_ticks_usec() - from) / 1000.0))

@@ -35,6 +35,8 @@ fixed.
 - **See who the radio sends:** when the dispatcher sends somebody to a place near you, you can watch them arrive.
   Officers direct traffic at dark and flashing signals and talk to the drivers after a crash. Fire engines come with their crew
   when wires are down, and the ladder truck comes along to an alarm when the radio names it. Playing together, you both see the same
+- **An officer at your signal calls:** take a call about a dark or flashing signal, and the police are sent right then. The officer
+  directs traffic by the time you drive up, stays while you work, and leaves once the signal runs again
 - **Metro elevators:** 14 stations have elevators you can ride, from the street to the ticket hall and down to the
   trains. Call one, pick a floor and hold the doors for the person behind you. When the power is out, take the stairs
 - **Jackhammer:** break up the street over a leaking water main, or an old signal foundation, before you dig

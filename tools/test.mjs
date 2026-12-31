@@ -209,7 +209,7 @@ jobs.push(['sirens', ['res://scenes/siren_test.tscn', '--', '--test']]);
 jobs.push(['skids', ['res://scenes/skid_test.tscn', '--', '--test']]);
 jobs.push(['player-crash', ['res://scenes/player_crash_test.tscn', '--', '--test']]);
 // Who comes when the radio sends somebody to a place near the player.
-for (const p of ['signal,before,job', 'flash,run,boxed', 'crash,words,desk', 'wires', 'ladder']) jobs.push(['seen-calls-' + p.split(',')[0], ['--fixed-fps', '30', 'res://scenes/seen_test.tscn', '--', '--test', `--only=${p}`]]);
+for (const p of ['signal,before,job', 'taken', 'close,feeder', 'cones,return', 'flash,run,boxed', 'crash,words,desk', 'wires', 'ladder']) jobs.push(['seen-calls-' + p.split(',')[0], ['--fixed-fps', '30', 'res://scenes/seen_test.tscn', '--', '--test', `--only=${p}`]]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 // Every kind of signal call, done in the city by its own walk-through and by nothing else.
@@ -326,7 +326,7 @@ for (const id of CITIES) {
 		const t = n.match(/^again-(\w+)$/)?.[1];
 		if (t && (!offered || offered.includes(t))) add(n, a);
 	}
-	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing', 'hybrid', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city']) add(n, jobs.find(([j]) => j === n)[1]);
+	for (const n of ['lessons', 'free-roam', 'minimap', 'places', 'ready', 'containers', 'school', 'crossing', 'hybrid', 'cones-laid', 'cones-reach', 'cones-traffic-0', 'cones-traffic-1', 'cones-city', 'seen-calls-taken', 'seen-calls-close']) add(n, jobs.find(([j]) => j === n)[1]);
 	if (/^\tolder: \[/m.test(plain)) { add('walk-old', ['--fixed-fps', '30', '--', '--auto=walk_old']); add('old-saves-eyes', ['res://scenes/lefts_saves_test.tscn', '--', '--test', '--eyes']); }
 	add('low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', `low_views_${{ mesaquieta: 'mesa' }[id]}.json`)}`, '--quality=0', '--tally=1', '--most=1650']);
 }

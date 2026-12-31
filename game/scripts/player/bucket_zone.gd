@@ -1296,7 +1296,8 @@ func _caught() -> Array[Traffic.Car]:
 						out.append(c)
 		elif not _by_rule(w):
 			for c: Traffic.Car in traffic.lane(w.id).cars:
-				if _aslant(c) and c.pos.distance_to(truck.global_position) < 45.0:
+				# But not a patrol car that stands at the curb there.
+				if _aslant(c) and not (c.trouble > 0.0 and c.parks > 0.0) and c.pos.distance_to(truck.global_position) < 45.0:
 					out.append(c)
 	var once := {}
 	for c in out:

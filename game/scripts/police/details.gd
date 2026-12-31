@@ -6,6 +6,7 @@ extends Node3D
 ## With others playing, everybody sees the same officer. The computer that runs the streets there does the thinking.
 
 const NEAR := 500.0
+const CLEAR := 3.0                   # metres from the middle of a truck to an officer beside it
 
 var game: Game
 var list := {}                       # site id -> {officer, figure, site, t, own}
@@ -115,3 +116,21 @@ func _process(delta: float) -> void:
 		elif not close and is_instance_valid(q.figure):
 			q.figure.queue_free()
 			q.figure = null
+		if is_instance_valid(q.figure):
+			_step_aside(q.figure, s, delta)
+
+
+## A truck with its bucket up stands in the junction itself: whoever directs traffic there makes room for it.
+func _step_aside(f: PoliceFigure, s: SignalSite, delta: float) -> void:
+	var to := s.at
+	for q: Array in game.seen._trucks():
+		var off: Vector3 = (s.at - q[0]) * Vector3(1, 0, 1)
+		var way := ((q[2] as Vector3) * Vector3(1, 0, 1)).normalized()
+		var side := way.cross(Vector3.UP)
+		var over: float = off.dot(side)
+		if absf(off.dot(way)) < 6.0 and absf(over) < CLEAR:
+			to += side * ((CLEAR if over >= 0.0 else -CLEAR) - over)
+	var step := (to - f.global_position) * Vector3(1, 0, 1)
+	if step.length() > 0.05:
+		f.global_position += step.limit_length(1.4 * delta)
+		f.global_position.y = game.main.world.ground(f.global_position, f.global_position.y, f.global_position.y + 1.2)
