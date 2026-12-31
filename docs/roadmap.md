@@ -62,9 +62,7 @@ And these have no test that can answer for them:
 ## Next
 
 1. **See the runs above pass in a window**, and try playing together on two real computers.
-2. **A livelier radio.** Dispatch and the talk in the background use 10-codes, repeat themselves less, and have voices that
-   sound more natural and say every name right.
-3. **A larger map.** It waits for the memory to come down.
+2. **A larger map.** It waits for the memory to come down.
 
 **Voices.** Any text can be said on the radio and on the bus: [how](../native/speech/README.md). The `speech` test fails when a street,
 a building or a word of a new line is in no dictionary, and says where to write down how it sounds.
