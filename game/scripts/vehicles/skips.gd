@@ -1,8 +1,8 @@
 class_name Skips
 extends RefCounted
 ## What it costs to be somewhere at once instead of driving there. Every button that leaves out a drive asks `way` for
-## its words and for what it does, so what the button says is what is paid. The first one of a day is cheap, each one
-## after it costs twice as much, and in the morning it starts over. The company pays, and as with fuel and parts its
+## its words and for what it does, so what the button says is what is paid. The first one of a day is cheap, with each
+## call it costs twice as much, and in the morning it starts over. All the skips of one call are one step: a round has many stops. The company pays, and as with fuel and parts its
 ## account may go below zero for it: nobody is ever left standing somewhere.
 
 const FILE := "user://skips.json"
@@ -46,7 +46,7 @@ func _save() -> void:
 		Saves.save(FILE, _all, true)
 
 
-## This player's day so far: {day, n: how many were paid for, cost, kind and call: what the call in hand has cost}.
+## This player's day so far: {day, n: how often the price went up, trips: how many were paid for, cost, kind and call: what the call in hand has cost}.
 func today() -> Dictionary:
 	# A night on call and the day after it are two.
 	var day := "%d%s" % [game.desk.day(), " night" if game.desk.night else ""]
@@ -55,6 +55,7 @@ func today() -> Dictionary:
 		d = {"day": day}
 		_all[_key] = d
 	d.n = maxi(0, int(d.get("n", 0)))
+	d.trips = maxi(0, int(d.get("trips", 0)))
 	d.cost = maxf(0.0, float(d.get("cost", 0.0)))
 	d.kind = str(d.get("kind", ""))
 	d.call = maxf(0.0, float(d.get("call", 0.0)))
@@ -67,7 +68,7 @@ func today() -> Dictionary:
 
 # ---------------------------------------------------------------- the price
 
-## What a trip costs: how far it is, how many there were today, what the call pays and what it has cost already. A round
+## What a trip costs: how far it is, how often the price went up today, what the call pays and what it has cost already. A round
 ## with many stops never costs more than it pays, however many of them are skipped.
 static func price(metres: float, n: int, pay := 0.0, had := 0.0) -> float:
 	if metres < NEAR:
@@ -83,7 +84,13 @@ func cost(at: Vector3, home := false) -> float:
 		return 0.0
 	var c := _call()
 	var d := today()
-	return price(Vector2(at.x - game.player.global_position.x, at.z - game.player.global_position.z).length(), d.n, c[1], d.call if d.kind == c[0] else 0.0)
+	var same := _same(d, c[0])
+	return price(Vector2(at.x - game.player.global_position.x, at.z - game.player.global_position.z).length(), d.n - int(same), c[1], d.call if same else 0.0)
+
+
+## Whether something was paid for the call in hand already: then the price has gone up for it.
+static func _same(d: Dictionary, kind: String) -> bool:
+	return kind != "" and d.kind == kind and d.call > 0.0
 
 
 ## Practice and lessons, the first steps of a new player, a truck that is out of fuel, the way home once the shift is
@@ -115,7 +122,7 @@ func way(text: String, at: Vector3, go: Callable, home := false) -> Dictionary:
 func _why(c: float, home: bool) -> String:
 	var d := today()
 	if c > 0.0:
-		return "Each skip costs more than the last. It starts over in the morning." if d.n > 0 else ""
+		return "Skips cost more with every call you use them on. The price starts over in the morning." if d.n > 0 else ""
 	var q := _call()
 	return "Your skips have cost all that this call pays, so the rest of them are free." if not is_free(home) and q[0] != "" and d.kind == q[0] and q[1] - d.call < 1.0 else ""
 
@@ -132,8 +139,9 @@ func _pay(c: float) -> void:
 	if d.kind != q[0]:
 		d.kind = q[0]
 		d.call = 0.0
+	d.n += int(not _same(d, q[0]))
+	d.trips += 1
 	d.call += c
-	d.n += 1
 	d.cost += c
 	_save()
 	# The money and the count go into their files together.
@@ -164,5 +172,5 @@ static func on_report(r: Dictionary) -> String:
 ## On the page that ends the day.
 func day_done(v: VBoxContainer) -> void:
 	var d := today()
-	if not game.work.practice and d.n > 0:
-		game.windows._facts(v, [["Skipped drives", "%d, for $%s" % [d.n, Hud.money(d.cost)]]])
+	if not game.work.practice and d.trips > 0:
+		game.windows._facts(v, [["Skipped drives", "%d, for $%s" % [d.trips, Hud.money(d.cost)]]])
