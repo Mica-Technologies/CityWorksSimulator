@@ -65,6 +65,8 @@ func _kinds() -> void:
 			none.append(kind)
 			continue
 		for s: SignalSite in list.slice(0, 4):
+			# These few signals have every kind in turn, and the monitor keeps no more than sixty faults.
+			s.cab.m_log.clear()
 			_run(s, 900)
 			ok(s.cab.healthy(), "%s: %s healthy before" % [kind, s.d.name])
 			Kit.reset()

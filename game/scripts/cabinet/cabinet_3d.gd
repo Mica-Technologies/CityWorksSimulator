@@ -843,6 +843,8 @@ func point(id: String) -> Variant:
 	if b.size() > 1:
 		if b[1] == "reset":
 			at = Vector2(24, 118)
+		elif b[1] == "help":
+			at = Vector2(53, 118)
 		elif b[1] == "in":
 			at = Vector2(6.3 + int(b[2]) * 12.7, 99.0)
 		elif b[0] == "terms":
@@ -1017,17 +1019,28 @@ func _monitor() -> void:
 	_mesh(ck, kit)
 	_parts["card"] = [ck, null]
 	ck.visible = item.card
-	var u := _use(_in, o[0] + 68, top - 128, z, 38, 16, 16, func() -> String: return "Program card" if item.card else "Program card, not seated")
+	# It is marked with the signal it was made for.
+	var c := site.cab
+	var u := _use(_in, o[0] + 68, top - 128, z, 38, 16, 16, func() -> String: return "Program card for signal %04d%s" % [site.id + (1 if c.card_bad != "wrong" else OTHER), "" if item.card else ", not seated"])
 	uses.card = u
-	u.second_hint = func() -> String: return "Pull the card" if item.card else "Seat the card"
+	u.second_hint = func() -> String:
+		if item.card:
+			return "Pull the card"
+		return {"dirty": "Clean the contacts and seat the card", "wrong": "Seat this signal's own card, %04d" % (site.id + 1)}.get(c.card_bad, "Seat the card")
 	u.second = func() -> void:
 		item.card = not item.card
+		if item.card and c.card_bad != "":
+			c.program_card()
 		ck.position = Vector3.ZERO if item.card else Vector3(0, 0, -0.022)
 		ck.visible = true
 		GameState.deed.emit("card", site, item.card)
 		play("clunk" if item.card else "unplug")
 	ck.visible = true
 	ck.position = Vector3.ZERO if item.card else Vector3(0, 0, -0.022)
+
+
+## A signal by the shop bench: whose card it is that got into the wrong monitor.
+const OTHER := 24
 
 
 func monitor_help() -> String:
@@ -1038,12 +1051,12 @@ func _help() -> String:
 	var b := site.cab
 	match b.fault:
 		"RED FAIL": return "RED FAIL: channel %s had no light on. Compare what the controller sent with what's at the terminals: check the load switch first, then the flash relay, then the wires." % b.channels_text(b.fault_ch)
-		"CONFLICT": return "CONFLICT: channels %s were green or yellow together. Pull the load switch for the one that should have been red. If the voltage stays, look at the field wires." % b.channels_text(b.fault_ch)
+		"CONFLICT": return "CONFLICT: channels %s were green or yellow together. Pull the load switch for the one that should have been red. If the voltage stays, look at the field wires. If those two may run together here, look at the program card." % b.channels_text(b.fault_ch)
 		"DUAL IND": return "DUAL INDICATION: two colors at once on channel %s. A shorted load switch, or two field wires touching." % b.channels_text(b.fault_ch)
 		"SHORT YELLOW": return "CLEARANCE: channel %s had a yellow under 2.7 seconds. Check the controller's timing." % b.channels_text(b.fault_ch)
 		"CVM": return "CONTROLLER VOLTAGE MONITOR: the controller isn't running or isn't healthy. Check its power and its switch."
 		"24V-1": return "24 VOLTS LOW: check the cabinet power supply."
-		"PROGRAM CARD": return "The program card isn't seated."
+		"PROGRAM CARD": return "The monitor can't read its program card. See that the card is all the way in and that its contacts are clean."
 	if b.m_state != Cabinet.M_MONITOR:
 		return "Wait for the start-up to finish."
 	if b.m_log.is_empty():

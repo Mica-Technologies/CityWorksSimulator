@@ -724,8 +724,13 @@ paramedics and bus drivers stop or direct cars themselves, so far from the host 
 report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scenery()` for other players, its kinds of job in
 `incidents.gd` for the dispatcher, a line in `Fuel.TANKS` for its truck, and a run in `play_test.gd`.
 
-**A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
-`mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
+**Which call comes in.** `job_mix.gd` picks the kind of the next one for every trade. What came lately is much less likely, and
+so is what is done with the same hands: `JobMix.SAME` has those families by trade, so put a new kind beside its relatives there.
+One that is in no list stands for itself. How common a kind is beside the others is `common()` of the trade, and `Jobs.COMMON`
+for signals. What came lately is in the save as `lately`. `draw_test.gd` plays sixty calls of each trade at each level.
+
+**A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, its look-alikes in `ALIKE`, a case in `suits`, `inject` and
+`mended`, and a line in `LOG_BOOK` where somebody's work began it. In `incidents.gd`: the dispatcher's call it belongs to. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job. One in a flasher over STOP
 signs goes in `flasher_jobs.gd` instead, with its steps, and `walk_flasher` plays it. One at a school beacon goes in `school_jobs.gd`,
 and `walk_school` plays it. `stop_jobs.gd` has those on STOP signs, and `walk_stop` plays them. `crossing_jobs.gd` has those of crossings, and `walk_crossing` plays them.

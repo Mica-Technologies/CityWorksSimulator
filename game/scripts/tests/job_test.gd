@@ -77,6 +77,7 @@ func _ready() -> void:
 		_masts(signals, jobs)
 		_left(jobs, signals)
 		_button_wires(jobs, signals)
+		_two_things(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -986,9 +987,41 @@ func _swaps(jobs: Jobs, signals: Signals) -> void:
 func _shows(kind: String, s: SignalSite) -> bool:
 	match kind:
 		"stop_time": return s.ctl.stop_time
-		"police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "monitor", "splice": return s.cab.mode == Cabinet.FLASH
+		"police_flash", "door_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "monitor", "splice": return s.cab.mode == Cabinet.FLASH
+		"card_dirty": return s.cab.mode == Cabinet.FLASH and s.cab.fault == "PROGRAM CARD" and s.cab.mmu.card
+		"card_wrong":
+			# It trips on the pair that belongs together, and a reset does not help.
+			var pair: Array = s.cab.fault_ch.duplicate()
+			pair.sort()
+			s.cab.reset()
+			_run(s, 1500)
+			return pair == s.cab.pair_of_greens() and s.cab.fault == "CONFLICT" and s.cab.mode == Cabinet.FLASH
+		"police_manual": return s.ctl.manual and s.cab.healthy()
+		"power_dip": return s.cab.healthy() and s.ctl.log.any(func(e: Array) -> bool: return e[1] == "POWER UP") and s.cab.m_log.any(func(e: Array) -> bool: return e[1] == "LOW LINE")
+		"free_run": return s.ctl.pattern == 0 and s.cab.healthy()
+		"ped_recall":
+			# A walk with nobody at the button.
+			var q := int(s.ctl.prog.ped_recall.find(true))
+			var walks := 0
+			for k in 3000:
+				_drive(s, k)
+				s.tick()
+				walks += int(s.ctl.ped[q] == Controller.WALK)
+			return q > 0 and walks > 30
+		"max_recall", "omit":
+			var q := int((s.ctl.prog.max_recall if kind == "max_recall" else s.ctl.prog.omit).find(true))
+			var green := 0
+			for k in 4000:
+				if kind == "omit":
+					_drive(s, k)
+				s.tick()
+				green += int(s.ctl.out[q] & 4 != 0)
+			return q > 0 and (green > 0) == (kind == "max_recall")
+		"passage":
+			var q := 4 if s.ctl.prog.passage[4] < 1.0 else 8
+			return s.ctl.prog.in_use[q] and s.ctl.prog.passage[q] < 1.0 and s.cab.healthy()
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
-		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
+		"police_off", "ground", "surge", "breaker", "transfer": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
 		"housings": return s.cab.healthy() and s.renew.is_empty()
 		"masts": return s.cab.healthy() and s.masts.is_empty()
@@ -1034,7 +1067,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"clock": return absf(s.ctl.clock_error) > 3600.0
 		"evp_stuck": return s.ctl.pre > 0 or s.ctl.log.any(func(e: Variant) -> bool: return "PREEMPT" in str(e))
 		"rail_stuck": return s.ctl.rail_st == Controller.TRAIN_DWELL
-		"yellow", "ped", "rail_short", "bike_min": return not s.ctl.audit().is_empty()
+		"yellow", "ped", "walk_short", "rail_short", "bike_min": return not s.ctl.audit().is_empty()
 		"cam_dead", "cam_dirty", "radar_dead", "fish_dead", "puck_hub", "cam_aim", "radar_aim", "zones", "puck_flat":
 			# A device that has failed calls all the time. One that looks at the wrong place never does.
 			var held: bool = kind in ["cam_dead", "cam_dirty", "radar_dead", "fish_dead", "puck_hub"]
@@ -1054,8 +1087,42 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 		"stop_time": c.sw.stop_time = "AUTO"
 		"police_flash": c.sw.police_flash = false
 		"police_off": c.sw.police_signals = true
-		"controller_off": c.sw.controller = true
+		"controller_off":
+			c.sw.controller = true
+			if j.info.has("clock"):
+				_run(s, 200)
+				_page(p, "clock")
+				_type(p, "SYNC NOW", "")
 		"card": c.mmu.card = true
+		"card_dirty", "card_wrong":
+			c.reset()
+			c.program_card()
+		"door_flash": c.sw.flash = false
+		"police_manual": c.sw.police_manual = false
+		"breaker": c.breaker.signal = true
+		"transfer": c.inlet = "LINE"
+		"power_dip":
+			j.info.monitor = true
+			j.info.log = true
+		"free_run":
+			_page(p, "coord")
+			for k in 2:
+				if s.ctl.prog.mode != "TOD":
+					_type(p, "MODE", "")
+		"walk_short":
+			_page(p, "peds")
+			for q: int in Controller.PEDS:
+				if s.ctl.prog.ped_use[q]:
+					_type(p, "WALK %d" % q, "7")
+		"ped_recall":
+			_page(p, "peds")
+			_type(p, "RECALL %d" % j.info.phase, "1")
+		"max_recall", "omit":
+			_page(p, "options")
+			_type(p, "%s %d" % ["MAX RECALL" if kind == "max_recall" else "OMIT", j.info.phase], "1")
+		"passage":
+			_page(p, "timing")
+			_type(p, "%s %d" % ["GAP,EXT" if p is RackPanel else "PASSAGE", j.info.phase], str(roundi(j.info.was * 10.0)))
 		"ls_open", "ls_short": c.ls[j.info.phase].bad = {}
 		"controller_dead":
 			c.unit.bad = {}
@@ -1145,6 +1212,46 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			s.splice()
 			c.breaker.signal = true
 		"pole": s.stand_up(j.info.pole)
+
+
+## One call is not always the same: what is behind it, and what else was wrong all along.
+func _two_things(jobs: Jobs, signals: Signals) -> void:
+	var seen := {}
+	for kind: String in ["controller_off", "supply", "yellow"]:
+		var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q) and q.d.coordinated)
+		for i in 30:
+			var s: SignalSite = list[i * 13 % list.size()]
+			jobs.active = jobs.make(kind, s)
+			var was := s.ctl.prog.duplicate(true)
+			jobs.inject(jobs.active)
+			match kind:
+				"controller_off":
+					seen["clock" if jobs.active.info.has("clock") else "no clock"] = true
+					if jobs.active.info.has("clock"):
+						ok(jobs.checks().all(func(q: Array) -> bool: return not "clock" in q[0]), "the clock isn't named before the switch is found")
+						s.cab.sw.controller = true
+						ok(jobs.mended(jobs.active) and jobs.checks().any(func(q: Array) -> bool: return "clock" in q[0] and not q[1]) and not jobs.ready_to_close(), "%s: with the switch on, its clock is still wrong" % s.d.name)
+						s.ctl.clock_error = 0.0
+						ok(jobs.checks().any(func(q: Array) -> bool: return "clock" in q[0] and q[1]), "and right again")
+				"supply": seen["%d V" % int(s.cab.supply.bad.get("low", 0))] = true
+				"yellow":
+					var off := {}
+					for e: Array in s.ctl.audit():
+						off[e[1]] = true
+					ok(not off.is_empty() and was.yellow != null, "%s: something is too short" % s.d.name)
+					seen["+".join(off.keys())] = true
+			jobs.active = {}
+			jobs.heal(s)
+	ok(seen.size() >= 8, "one kind of call has more than one thing behind it: %s" % [seen.keys()])
+	# A card that was made for another signal goes, and the pairs are right again.
+	var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("card_wrong", q))[0]
+	var pairs := s.cab.permit.duplicate()
+	jobs.active = jobs.make("card_wrong", s)
+	jobs.inject(jobs.active)
+	ok(s.cab.permit.size() == pairs.size() - 1 and s.cab.permit.keys().all(func(k: String) -> bool: return pairs.has(k)), "a wrong card never allows more than the right one")
+	ok(not jobs.mended(jobs.active) and not Jobs._parts_good(s.cab), "a card that is in and wrong is a fault")
+	jobs.give_up()
+	ok(s.cab.permit == pairs and s.cab.card_bad == "", "and given up, the signal has its own card again")
 
 
 ## Gets to a page by the keys, from wherever it is.

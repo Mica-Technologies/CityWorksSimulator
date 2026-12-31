@@ -15,10 +15,10 @@ const PLACES := 14                  # so many places are remembered, to send som
 ## Kinds that the player works in the same way, by trade. A kind that is in no list here stands for itself.
 const SAME := {
 	"signal": [
-		["stop_time", "police_flash", "police_off", "controller_off", "breaker", "transfer", "card"],
+		["stop_time", "police_flash", "door_flash", "police_manual", "police_off", "controller_off", "breaker", "transfer"], ["card", "card_dirty", "card_wrong"],
 		["ls_open", "ls_short", "controller_dead", "supply", "supply_weak", "contactor", "monitor", "relay_open", "relay_flash", "flasher", "surge", "evp_dead", "rail_stuck", "det_card"],
 		["yellow", "ped", "walk_short", "split", "passage", "bike_min", "rail_short"],
-		["clock", "free_run", "max_recall", "ped_recall", "omit", "loop"],
+		["clock", "free_run"], ["max_recall", "ped_recall", "omit", "loop"],
 		["led", "led_part", "walk_led", "walk_half", "count_dark", "count_wrong", "relamp", "relamp_all"],
 		["turned", "cam_aim", "radar_aim", "zones", "cam_dirty"], ["cam_dead", "fish_dead", "radar_dead", "puck_flat", "puck_hub"],
 		["button_dead", "button_stuck", "button_wire"], ["splice", "ground"], ["head", "walk_head", "housings"],

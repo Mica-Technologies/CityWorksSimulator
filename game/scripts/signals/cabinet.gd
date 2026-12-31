@@ -52,6 +52,7 @@ var cards: Array[Dictionary] = []   # detector cards, 1-8: two channels each
 
 # --- the monitor
 var mmu := {"in": true, "bad": {}, "card": true}
+var card_bad := ""                  # what is wrong with its program card: "dirty" contacts, or "wrong", made for another signal
 var permit := {}                    # "a-b": true, the pairs its program card allows
 var m_state := M_OFF
 var m_t := 0.0
@@ -152,10 +153,34 @@ func _key(a: int, b: int) -> String:
 
 func program_card() -> void:
 	permit.clear()
+	card_bad = ""
 	for a in range(1, 17):
 		for b in range(a + 1, 17):
 			if Controller.GROUP[phase_of(a if b == bike_ch else b)] == 0 if bike_ch > 0 and bike_ch in [a, b] else may_run(a, b):
 				permit[key(a, b)] = true
+
+
+## Whether the monitor can read its card.
+func card_ok() -> bool:
+	return mmu.card and card_bad != "dirty"
+
+
+## Another signal's card gets into this monitor: it does not allow a pair of greens that belong together here. The channels of the
+## pair, or [] where no two go together.
+func wrong_card() -> Array:
+	var on := pair_of_greens()
+	if not on.is_empty():
+		card_bad = "wrong"
+		permit.erase(key(on[0], on[1]))
+	return on
+
+
+## Two directions of one street, which have their green together.
+func pair_of_greens() -> Array:
+	for on: Array in [[2, 6], [4, 8]]:
+		if used[on[0]] and used[on[1]]:
+			return on
+	return []
 
 
 # ---------------------------------------------------------------- questions for the meter
@@ -399,7 +424,7 @@ func _monitor(live: bool, on: bool) -> void:
 			m_state = M_START
 			m_t = 0.0
 		M_START:
-			if not mmu.card:
+			if not card_ok():
 				_trip("PROGRAM CARD", [])
 			elif m_t >= 7.0 and cvm and dc:
 				_resume()
@@ -421,7 +446,7 @@ func _resume() -> void:
 
 
 func _watch(cvm: bool, dc: bool) -> void:
-	if not mmu.card:
+	if not card_ok():
 		_trip("PROGRAM CARD", [])
 		return
 	_held("CVM", not cvm, [])
@@ -520,7 +545,7 @@ func _trip(what: String, chans: Array) -> void:
 ## The RESET button. A fault that is still there comes straight back.
 func reset() -> void:
 	if m_state == M_FAULT:
-		if fault == "PROGRAM CARD" and not mmu.card:
+		if fault == "PROGRAM CARD" and not card_ok():
 			return
 		m_state = M_START
 		m_t = 5.0

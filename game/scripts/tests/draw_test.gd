@@ -158,7 +158,9 @@ func _say(name_: String, l: Array) -> void:
 		gaps = [CALLS]
 	var tenth: int = gaps[gaps.size() / 10]
 	ok(at.size() < 3 or gaps[0] >= 2, "%s: the same twice running" % name_)
-	ok(at.size() < 6 or tenth >= at.size() * 0.3, "%s: %d kinds, and one came again after %d calls" % [name_, at.size(), tenth])
+	# Counted against all the calls: with sixty kinds only one or two come twice at all, and one early repeat is no habit.
+	var soon := gaps.filter(func(g: int) -> bool: return g < at.size() * 0.3).size()
+	ok(at.size() < 6 or soon <= CALLS / 12, "%s: %d kinds, and %d of the calls were like one of the last %d" % [name_, at.size(), soon, int(at.size() * 0.3)])
 	ok(at.size() > 12 or at.values().all(func(q: Array) -> bool: return q.size() <= CALLS * 1.7 / at.size()), "%s: one comes much too often: %s" % [name_, at.keys().map(func(k: String) -> int: return at[k].size())])
 	var most := at.keys()
 	most.sort_custom(func(a: String, b: String) -> bool: return at[a].size() > at[b].size())
