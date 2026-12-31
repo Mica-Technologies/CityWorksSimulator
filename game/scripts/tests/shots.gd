@@ -30,6 +30,7 @@ extends Node
 ## the people come to this one. "state": what is wrong with the post, and "ladder". "film" is then so many frames of its lamps as they come, "crop" pixels wide.
 ## "round": how far a hybrid beacon there is, a number of Hybrid's and the seconds since that began; it stands still then.
 ## "stoplight": the STOP sign with lights of that number, from "back" meters before it, or from "eye" to "see" in its post's own space. With "strip" too, as it flashes.
+## "officer": a police officer directs traffic in the middle of the signal "of".
 ## "strollers": people out along the river, after so many seconds of it.
 ## "wind": the second, within the ten minutes in which it repeats, at which the wind stands still for the picture. With
 ## --still=1 nothing is made to swing, for comparing what that costs.
@@ -376,6 +377,15 @@ func _ready() -> void:
 				else:
 					h.stand(0.05)
 			folk.append(h)
+		if s.has("officer"):
+			var g := _signal(s.of)
+			var f := PoliceFigure.make("traffic", g.id * 31 + 7)
+			f.officer = Officer.at(main.traffic, g)
+			f.officer.start()
+			f.officer.wave(int(s.officer))
+			add_child(f)
+			f.global_position = Vector3(g.at.x, main.world.ground(g.at, g.at.y), g.at.z)
+			folk.append(f)
 		if s.has("walkers"):
 			var pd := Pedestrians.new()
 			pd.signals = main.signals

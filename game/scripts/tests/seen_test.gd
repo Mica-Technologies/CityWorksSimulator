@@ -381,11 +381,12 @@ func _taken() -> void:
 	w.by_chance = false
 
 
-## What officers said with this in it. The desk may ask for it again, and then it is the same words twice.
+## What officers said with this in it. The desk may ask for it again, and then it is the same words twice. An answer to
+## how it goes ("still 10-23") is no second report.
 func _units_said(what: String) -> Array:
 	var out := []
 	for l in aired:
-		if l.begins_with("Unit ") and what in l and l not in out:
+		if l.begins_with("Unit ") and what in l and "still" not in l and l not in out:
 			out.append(l)
 	return out
 
