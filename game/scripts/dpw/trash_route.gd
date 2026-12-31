@@ -27,6 +27,7 @@ const WRONG := ["propane", "battery", "paint", "tv"]
 var world: Node3D
 var net: Dictionary
 var kind := "trash"
+var form := ""                        # of a round of household trash: see Sanitation.FORMS
 var truck: TrashTruck
 var stops: Array[Dictionary] = []     # in the order they are met
 var start := {}                       # {at, heading}
@@ -475,6 +476,16 @@ func _put(s: Dictionary, what: String, want: String, along: float, across: float
 	s.elems.append({"what": what, "want": want, "got": "", "along": along, "across": across, "node": null, "seed": rng.randi() % 100000}.merged(d))
 
 
+## What is left at the curb when somebody moves out: nothing that needs a sticker, but all of it is carried by hand.
+func _household(s: Dictionary) -> void:
+	var x := -1.0
+	for i in rng.randi_range(2, 3):
+		var k: String = ["chair", "wood", "bin", "flats", "carton", "bicycle", "bin", "chair"][rng.randi() % 8]
+		var wide: float = maxf(TrashItem.KINDS[k].size.x, 0.5)
+		_put(s, k, "take", x - wide / 2.0, 0.15)
+		x -= wide + 0.25
+
+
 func _fill(s: Dictionary, truck_type: String) -> void:
 	var by_hand := truck_type == "rear"
 	match kind:
@@ -482,7 +493,7 @@ func _fill(s: Dictionary, truck_type: String) -> void:
 			var mine := kind if kind in ["recycling", "green"] else "trash"
 			var load_ := _bags(rng.randi_range(2, 4), mine)
 			var want := "take"
-			var bad := rng.randf() < (0.16 if s.n > 1 else 0.0)
+			var bad := rng.randf() < ((0.16 if form != "cleanout" else 0.45) if s.n > 1 else 0.0)
 			if bad:
 				# On top, where it is seen as soon as the lid is up.
 				var w: String = WRONG[rng.randi() % 3] if mine == "trash" else (["bag", "propane", "bag"][rng.randi() % 3])
@@ -490,9 +501,13 @@ func _fill(s: Dictionary, truck_type: String) -> void:
 				want = "tag"
 			elif rng.randf() < 0.18:
 				load_ += _bags(3, mine)
+			if form == "party" and not bad:
+				load_ += _bags(3, mine)
 			_put(s, "cart", want, 0.0, 0.0, {"stream": mine, "things": load_, "size": "96"})
-			if by_hand and rng.randf() < 0.42 and mine == "trash":
-				for i in rng.randi_range(1, 2):
+			if by_hand and form == "moveout":
+				_household(s)
+			elif by_hand and mine == "trash" and rng.randf() < (0.42 if form != "party" else 0.9):
+				for i in rng.randi_range(1, 2) + (1 if form == "party" else 0):
 					var b: Array = _bags(1)[0]
 					_put(s, b[0], "take", -1.1 - 0.55 * i, rng.randf_range(-0.05, 0.15), {"kg": b[1]})
 			if rng.randf() < 0.28:
@@ -500,7 +515,7 @@ func _fill(s: Dictionary, truck_type: String) -> void:
 				if (rules.get("carts", []) as Array).has("green") and mine != "green" and rng.randf() < 0.5:
 					other = "green"
 				_put(s, "cart", "leave", 1.6, 0.1, {"stream": other, "things": _bags(2, other), "size": "64"})
-			if by_hand and rng.randf() < 0.10:
+			if by_hand and rng.randf() < (0.10 if form != "cleanout" else 0.4):
 				_put(s, WRONG[rng.randi() % 4], "tag", 2.6, 0.1)
 			if rng.randf() < (0.10 if s.n > 1 else 0.0):
 				s.blocked = ["sedan", "suv", "pickup"][rng.randi() % 3]

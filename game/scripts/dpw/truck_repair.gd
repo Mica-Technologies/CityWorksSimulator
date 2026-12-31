@@ -227,6 +227,12 @@ func break_(what: String, n := 0) -> void:
 		"hose":
 			k.faults.hose = true
 			k.oil = 0.42
+		"low":
+			k.faults.low = true
+			k.oil = 0.30
+		"stop":
+			# Nothing is broken: somebody has pushed the red button and left it in.
+			k.stop = true
 		"air":
 			k.faults.air = true
 			k.air = 74.0
@@ -265,6 +271,7 @@ func _fill() -> void:
 		_say("There's a can of oil in the tool box.")
 	else:
 		truck.packer.oil = 1.0
+		truck.packer.faults.erase("low")
 		mended.emit("oil")
 
 
