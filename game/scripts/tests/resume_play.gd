@@ -13,7 +13,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole", "button_stuck", "fl_solid", "fl_turned", "sz_clock", "sz_aim", "st_unit", "rb_stuck"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead", "light_street"],
-	"medic": ["chest"], "road": ["pothole", "pothole:old", "signdown:tagged", "debris:boards"], "snow": ["hydrant", "stop", "priority:cold", "hydrant:lost"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"], "parking": ["limit", "hydrant"],
+	"medic": ["chest"], "road": ["pothole", "pothole:old", "signdown:tagged", "debris:boards"], "snow": ["hydrant", "stop", "priority:cold", "hydrant:lost"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane", "inspect:wind", "takedown"], "parking": ["limit", "hydrant"],
 }
 
 var t: Node
@@ -59,7 +59,7 @@ func call_() -> void:
 			await _run(id, k, -1)
 			whole = got
 		always = where == "all"
-		name_ = where if where not in ["all", "middle"] and not where.is_valid_int() else {"thirst": "filling", "button_stuck": "Change the button that's stuck."}.get(k, "")
+		name_ = where if where not in ["all", "middle"] and not where.is_valid_int() else {"thirst": "filling", "inspect:wind": "stand", "button_stuck": "Change the button that's stuck."}.get(k, "")
 		await _run(id, k, int(where) if where.is_valid_int() else maxi(1, n / 2))
 		always = false
 		name_ = ""

@@ -567,7 +567,7 @@ func _zone() -> void:
 			if j.has("edge"):
 				streets[j.edge] = true
 		ok(streets.size() > 2, "%s: places on %d streets" % [k, streets.size()])
-	for k: String in GameState.args.get("only", "walk,shoulder,shoulder,onelane,shift,lane,inspect,inspect,inspect,takedown,mobile,flag,flag_busy").split(","):
+	for k: String in GameState.args.get("only", "walk,shoulder,shoulder,onelane,shift,lane,inspect,inspect,inspect,inspect:wind,inspect:hit,inspect:moved,takedown,mobile,flag,flag_busy,flag:ambulance,flag:uneven").split(","):
 		if k == "walk":
 			_walkers()
 		await _zone_job(k, true)
@@ -665,7 +665,11 @@ func _go(at: Vector3, look: Vector3) -> void:
 ## A whole job, one step of the walk-through after another.
 func _zone_job(k: String, swap := false) -> void:
 	var c := game.zone
-	var j := c.make(k)
+	var all := k
+	var j := c.make(Forms.ask(k))
+	k = Forms.ask(k)
+	Forms.only = "*"
+	ok(all == k or j.form == all.get_slice(":", 1) and Fit.job(j, "zone", game), "%s: it is that form, and may be sent" % all)
 	c.take(j)
 	await get_tree().process_frame
 	c.helper.on = true

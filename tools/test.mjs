@@ -163,7 +163,7 @@ jobs.push(['cones-reach', ['res://scenes/bucket_test.tscn', '--', '--test', '--p
 for (const p of [0, 1]) jobs.push(['cones-traffic-' + p, ['res://scenes/bucket_test.tscn', '--', '--test', '--part=drive', '--sites=4', '--minutes=3', `--half=${p}`]]);
 jobs.push(['cones-city', ['--fixed-fps', '30', '--', '--auto=cones']]);
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
-for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'flag', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0], ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
+for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'inspect:wind,inspect:hit,inspect:moved,inspect:wind,inspect:hit,inspect:moved', 'flag', 'flag:ambulance', 'flag:uneven', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0].replace(':', '-'), ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
 jobs.push(['hydrants', ['--fixed-fps', '30', '--', '--auto=hydrants']]);
 // The yards of shipping containers, their numbers and what is drawn of them.
 jobs.push(['containers', ['res://scenes/containers_test.tscn', '--', '--test']]);
