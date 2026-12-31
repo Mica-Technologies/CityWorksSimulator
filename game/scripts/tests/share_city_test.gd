@@ -1122,6 +1122,23 @@ func _seen() -> void:
 	ok(_refused().is_empty(), "their game takes all of it: %s" % [_refused()])
 	ok(await until(func() -> bool: return w.scenes.is_empty(), 200.0), "and it leaves")
 	ok(await until(func() -> bool: return guest.got.get("air", [""])[0] == "clear"), "which they hear as well")
+	# The other has a job at a dark signal, and the host's city sends the officer.
+	var theirs: SignalSite = near[0]
+	was = PoliceTrade.darken(theirs)
+	await get_tree().create_timer(1.0).timeout
+	guest.got.erase("air")
+	guest.say("trade", "signal")
+	guest.say("doing", [Jobs.kinds().surge[0], theirs.d.name])
+	w.by_chance = true
+	ok(await until(func() -> bool: return w.posts.has(theirs.id), 10.0) and w._ours.get(theirs.id, "") == "dark", "an officer goes to the signal that the other has a job at")
+	ok(await until(func() -> bool: return guest.got.get("air", [""])[0] == "signal" and guest.got.air[2][0] == theirs.d.name, 10.0), "and they hear it")
+	ok(await until(func() -> bool: return guest.facts.get("police.details", {}).has(theirs.id), 150.0), "and see who directs traffic")
+	guest.say("trade", "police")
+	ok(await until(func() -> bool: return Party.who[id].trade == "police" and w._barred(theirs), 10.0), "for a police officer it is their own")
+	ok(await until(func() -> bool: return w.posts.is_empty() and w.scenes.is_empty(), 90.0), "and whoever was there leaves it to them")
+	w.by_chance = false
+	PoliceTrade.lighten(theirs, was)
+	guest.say("doing", ["", ""])
 	# In the streets that somebody else runs, nobody is sent from here.
 	Party.led = 1
 	ok(not w.run() and not w.officer_to(s), "whoever runs the streets sends them, and nobody else")

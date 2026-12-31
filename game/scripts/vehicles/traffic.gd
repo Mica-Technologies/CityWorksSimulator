@@ -49,6 +49,7 @@ class Car:
 	var lat_v := 0.0
 	var course := Vector3.FORWARD    # the way its road goes, whichever way it is steering
 	var beacon := false             # on its way to a crash: everyone makes room
+	var ends := -1                  # the lane where it is to stop, or -1 for any that comes near enough to its goal
 	var goal := Vector3.ZERO
 	var route := {}                 # lane -> which of its ways, for one that has been told how to go
 	var calls: Array = []           # stops of a bus on a route: [lane, metres along], the next one first
@@ -1408,7 +1409,7 @@ func _think(c: Car) -> void:
 					c.held = still
 					gap = g
 					lead_v = 0.0
-	if c.beacon and c.pos.distance_to(c.goal) < 45.0:
+	if c.beacon and (c.ends < 0 or c.ends == c.lane and street) and c.pos.distance_to(c.goal) < 45.0:
 		var g := (c.goal - c.pos).dot(c.dir) - 9.0
 		if g > -25.0 and g < gap:
 			gap = maxf(g, 0.4)
@@ -1430,6 +1431,11 @@ func _think(c: Car) -> void:
 				if a != c and a.lat > 0.6 and a.s > c.s - c.length - 3.0 and a.s - a.length < c.s + 25.0:
 					c.dodge = -0.7
 					break
+		if c.dodge == 0.0 and c.ends >= 0 and not stays.is_empty():
+			# And round what stands in its way, as anybody else: a player's truck by the cabinet.
+			_make_way(c, stays)
+			if c.dodge != 0.0:
+				top = minf(top, 3.6)
 	elif after and after.a < 0.0 and after.flagged and not _easy.has(c.link.id) and c.link.length - c.s < maxf(9.0, c.length + 4.0) and after.own and not after.other.own and after.other.let.is_empty():
 		c.dodge = after.lat
 		top = minf(top, 3.6)
@@ -1642,6 +1648,9 @@ func _passed_by(c: Car) -> float:
 	if beacons.is_empty() or not c.link.is_empty():
 		return out
 	for b in beacons:
+		# One that has stood for so long does not get by. Then they go on, or nobody would: a truck may stand at the curb ahead.
+		if b.ends >= 0 and b.stopped > 10.0:
+			continue
 		if b.trouble == 0.0 and b != c and b.lane == c.lane and b.link.is_empty() and b.s - b.length < c.s + 2.0:
 			out = minf(out, c.s - b.s)
 	return out
@@ -2747,6 +2756,12 @@ func _move(c: Car, index: int) -> void:
 				l.cars[i] = l.cars[i - 1]
 				l.cars[i - 1] = c
 				i -= 1
+			if c.ends >= 0 and c.lane != c.ends and not c.route.has(l.id):
+				# It has gone round something by the lane next to its own.
+				for side: int in [l.right, l.left]:
+					if side >= 0 and (side == c.ends or c.route.has(side)) and _change(c, l, side):
+						c.want = int(c.route.get(side, _straight(lane(side))))
+						break
 		elif l.next.size() > 0 or l.left >= 0 or l.right >= 0:
 			_drift(c, l)
 	elif c.s >= c.link.length:
