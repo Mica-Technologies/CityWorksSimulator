@@ -12,6 +12,8 @@ The radio has new voices that can say anything, and calls no longer come around 
   and building by its name, and nothing had to be recorded for it
 - **10-codes:** the police talk in codes, with a few on the other channels. The caption says what the less common ones mean
 - **Finished work on the air:** when a job is done, you hear about it, whether it was yours, another player's or the city's
+- **An officer at your signal calls:** take a call about a dark or flashing signal, and the police are sent right then. The officer
+  directs traffic by the time you drive up, stays while you work, and leaves once the signal runs again
 - **Thirteen new kinds of signal trouble:** a dirty program card, a card from another signal, a panel left on manual, a breaker that
   tripped in a storm, a walk sign that is over too soon and more. The log book in the door often tells who was there last
 - **More work for the other trades:** things that fell on the road, buried bus stops and storm drains, and road, plow, work zone, police and
@@ -35,8 +37,6 @@ fixed.
 - **See who the radio sends:** when the dispatcher sends somebody to a place near you, you can watch them arrive.
   Officers direct traffic at dark and flashing signals and talk to the drivers after a crash. Fire engines come with their crew
   when wires are down, and the ladder truck comes along to an alarm when the radio names it. Playing together, you both see the same
-- **An officer at your signal calls:** take a call about a dark or flashing signal, and the police are sent right then. The officer
-  directs traffic by the time you drive up, stays while you work, and leaves once the signal runs again
 - **Metro elevators:** 14 stations have elevators you can ride, from the street to the ticket hall and down to the
   trains. Call one, pick a floor and hold the doors for the person behind you. When the power is out, take the stairs
 - **Jackhammer:** break up the street over a leaking water main, or an old signal foundation, before you dig

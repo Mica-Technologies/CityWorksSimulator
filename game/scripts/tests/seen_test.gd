@@ -362,8 +362,9 @@ func _taken() -> void:
 		ok(car != null and car.pos.distance_to(Vector3(s.d.cabinet.p[0], car.pos.y, s.d.cabinet.p[2])) > 8.0 and car.pos.distance_to(g.truck.global_position) > 15.0, "%s: with the car at the curb, clear of the cabinet and of the truck: %s" % [q[1], r.get("spot") if car == null else "%.0f m, %.0f m" % [car.pos.distance_to(Vector3(s.d.cabinet.p[0], car.pos.y, s.d.cabinet.p[2])), car.pos.distance_to(g.truck.global_position)]])
 		await wait(40.0)
 		ok(g.police.details.list.has(s.id), "%s: and stays while the player works" % q[1])
-		ok(aired.filter(func(l: String) -> bool: return "All units" not in l and "on scene." in l and not "Copy" in l).size() == 1, "%s: which the radio says once: %s" % [q[1], aired])
-		ok(aired.any(func(l: String) -> bool: return ("signal is dark" in l or "in flash" in l) and s.d.name.get_slice(" at ", 0) in l), "%s: and where they were sent" % q[1])
+		ok(_units_said("10-23 (on scene)").size() == 1, "%s: which the radio says once: %s" % [q[1], aired])
+		ok(aired.any(func(l: String) -> bool: return l.begins_with("Dispatch: Unit ") and s.d.name.get_slice(" at ", 0) in l), "%s: and where they were sent" % q[1])
+		ok(_units_said("city works is here").size() + _units_said("signal crew is here").size() == 1, "%s: and that the crew has come, once: %s" % [q[1], aired])
 		aired.clear()
 		_mend(s)
 		from = _clock
@@ -376,8 +377,17 @@ func _taken() -> void:
 		ok(await until(func() -> bool: return not w.posts.has(s.id), 120.0) and not w.last.get("at_once", true), "%s: walk back and drive off, %.0f s after it" % [q[1], _clock - ran[0]])
 		g.jobs.active = {}
 		await wait(15.0)
-		ok(aired.filter(func(l: String) -> bool: return "Back in service" in l or "ack in service." in l and not l.begins_with("Dispatch")).size() == 1, "%s: and say so once: %s" % [q[1], aired])
+		ok(_units_said("10-8 (in service)").size() == 1, "%s: and say so once: %s" % [q[1], aired])
 	w.by_chance = false
+
+
+## What officers said with this in it. The desk may ask for it again, and then it is the same words twice.
+func _units_said(what: String) -> Array:
+	var out := []
+	for l in aired:
+		if l.begins_with("Unit ") and what in l and l not in out:
+			out.append(l)
+	return out
 
 
 func _mend(s: SignalSite) -> void:
@@ -560,7 +570,7 @@ func _return() -> void:
 	pops.clear()                      # not before the player's eyes: they have only just come
 	ok(g.police.details.list.has(s.id), "for whoever gets there")
 	await wait(20.0)
-	ok(not aired.any(func(l: String) -> bool: return "responding" in l or "En route" in l), "who was not sent only now: %s" % [aired])
+	ok(not aired.any(func(l: String) -> bool: return l.begins_with("Unit ") and ("10-76" in l or "on my way" in l or "en route" in l)), "who was not sent only now: %s" % [aired])
 	_mend(s)
 	ok(await until(func() -> bool: return w.posts.is_empty(), 150.0), "and leaves when the signal runs")
 	g.jobs.active = {}

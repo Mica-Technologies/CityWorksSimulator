@@ -22,6 +22,7 @@ const RAN := 8.0                     # a signal that has run by itself for so lo
 const AGAIN := 120.0                 # seconds until an officer comes back to the player's own job
 const PLACED := 420.0                # metres from a player at which an officer who is there can be seen to be: traffic runs there
 const SOON := 10.0                   # seconds after the call in which nobody says yet that they are there
+const CREW := 45.0                   # the truck of a crew is so near when they have come
 const SEEN := 260.0                  # nearer than this there is no more time to wait for them
 const JOBS := ["signal", "power"]    # trades that are glad of an officer. The others see to the street themselves
 const LONG := 90.0                   # one that has been out for so long has an officer already
@@ -639,6 +640,7 @@ func _attend(p: Dictionary, dt: float) -> void:
 		_on_scene(p)
 	if p.there and not p.scene.is_empty():
 		p.stayed += dt
+		_greet(p)
 	# At one that flashes drivers manage alone after a while, but not with somebody at work there.
 	if p.fine > RAN or _barred(s) or p.stayed > FLASHING and not _ours.has(s.id) and _state(s) == Cabinet.FLASH:
 		if p.scene.is_empty():
@@ -648,6 +650,15 @@ func _attend(p: Dictionary, dt: float) -> void:
 			_walk_back(p.scene)
 	elif p.scene.is_empty() and (_clock > p.again or _came > 0.0):
 		_bring(p)
+
+
+## The officer tells the desk when whoever has the job pulls up, once.
+func _greet(p: Dictionary) -> void:
+	if p.nr == 0 or p.has("met") or p.leaves or p.stayed < SOON or p.fine > 0.0 or not _ours.has(p.site.id):
+		return
+	if _trucks().any(func(q: Array) -> bool: return _flat(q[0], p.site.at) < CREW):
+		p.met = true
+		game.air.tell("news", ["crew"], p.nr)
 
 
 func _on_scene(p: Dictionary) -> void:
