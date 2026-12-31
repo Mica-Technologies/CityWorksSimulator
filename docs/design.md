@@ -740,7 +740,7 @@ for signals. What came lately is in the save as `lately`. `draw_test.gd` plays s
 **Another form of a kind of call.** The same call shouldn't be solved by the same moves every time. A trade that uses `Forms`
 (`trades/forms.gd`) has a table `FORMS`: kind, then form, with its own title, caller's words and what it adds to the time and
 the pay. `Forms.deal` picks one that didn't come last, `j.form` holds it, and the plain form has no such key, so that old saves
-open as before. The road crew, snow, work zones, the police and the bus have forms. In a test, `Forms.ask("pothole:old")` asks for one.
+open as before. The road crew, paving, sanitation, snow, work zones, the police, parking and the bus have forms. In a test, `Forms.ask("pothole:old")` asks for one.
 
 **A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, its look-alikes in `ALIKE`, a case in `suits`, `inject` and
 `mended`, and a line in `LOG_BOOK` where somebody's work began it. In `incidents.gd`: the dispatcher's call it belongs to. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a

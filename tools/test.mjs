@@ -189,7 +189,7 @@ jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
 jobs.push(['school', ['res://scenes/school_test.tscn', '--', '--test']]);
 jobs.push(['crossing', ['res://scenes/crossing_test.tscn', '--', '--test']]);
 jobs.push(['hybrid', ['res://scenes/hybrid_test.tscn', '--', '--test']]);
-for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+for (const p of ['tickets', 'tickets_b', 'tickets_forms', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
 jobs.push(['sweep_officer', ['--', '--auto=sweep_officer']]);
 jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
 jobs.push(['strollers', ['res://scenes/strollers_test.tscn', '--', '--test']]);
@@ -231,8 +231,10 @@ jobs.push(['walk-signal-crossing', ['--fixed-fps', '30', '--', '--auto=walk_cros
 jobs.push(['walk-signal-wire', ['--fixed-fps', '30', '--', '--auto=walk_old']]);
 jobs.push(['signal-pole-far', ['--fixed-fps', '30', '--', '--auto=pole_far']]);
 for (const p of ['heads', 'buttons']) jobs.push(['walk-' + p, ['--fixed-fps', '30', '--', '--auto=walk_' + p]]);
+// The garbage truck's first calls in their other forms.
+for (const f of ['trash:party', 'trash:cleanout', 'trash:moveout', 'haul:latch', 'jam:stop', 'jam:low']) jobs.push(['trash-' + f.replace(':', '-'), ['--fixed-fps', '30', '--', '--auto=trash_forms', '--only=' + f]]);
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.
-for (const [n, p] of [['small', 'paving'], ['overlay', 'paving_b'], ['mill', 'paving_c']]) jobs.push(['walk-paving-' + n, ['--fixed-fps', '30', '--', `--auto=${p}`]]);
+for (const [n, p] of [['small', 'paving'], ['overlay', 'paving_b'], ['mill', 'paving_c'], ['forms', 'paving_forms']]) jobs.push(['walk-paving-' + n, ['--fixed-fps', '30', '--', `--auto=${p}`]]);
 // The road crew and the plow, each kind of job from the yard to the report.
 for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'road_forms', 'road_debris', 'road_day', 'plow', 'plow_b', 'plow_storm', 'plow_forms', 'plow_digs', 'plow_day']) jobs.push(['walk-' + p.replace('_', '-'), ['--fixed-fps', '60', '--', `--auto=${p}`]]);
 // And every point of a cabinet that the meter has to get at.

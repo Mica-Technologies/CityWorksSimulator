@@ -14,8 +14,8 @@ The radio has new voices that can say anything, and calls no longer come around 
 - **Finished work on the air:** when a job is done, you hear about it, whether it was yours, another player's or the city's
 - **Thirteen new kinds of signal trouble:** a dirty program card, a card from another signal, a panel left on manual, a breaker that
   tripped in a storm, a walk sign that is over too soon and more. The log book in the door often tells who was there last
-- **More work for the other trades:** things that fell on the road, buried bus stops and storm drains, and road, plow, work zone, police and
-  bus calls that come in more than one form
+- **More work for the other trades:** things that fell on the road, buried bus stops and storm drains, and road, paving,
+  garbage, plow, work zone, police, parking and bus calls that come in more than one form
 
 ### Better
 

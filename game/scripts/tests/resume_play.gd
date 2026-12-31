@@ -12,8 +12,8 @@ extends RefCounted
 
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
-	"signal": ["ls_open", "yellow", "pole", "button_stuck", "card_wrong", "passage", "power_dip", "fl_solid", "fl_turned", "sz_clock", "sz_aim", "st_unit", "rb_stuck"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead", "light_street"],
-	"medic": ["chest"], "road": ["pothole", "pothole:old", "signdown:tagged", "debris:boards"], "snow": ["hydrant", "stop", "priority:cold", "hydrant:lost"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash", "disabled:flat", "disabled:unwell"], "tow": ["crash"], "bus": ["short", "inspect:worn"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane", "inspect:wind", "takedown"], "parking": ["limit", "hydrant"],
+	"signal": ["ls_open", "yellow", "pole", "button_stuck", "card_wrong", "passage", "power_dip", "fl_solid", "fl_turned", "sz_clock", "sz_aim", "st_unit", "rb_stuck"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole", "pothole:soft", "pothole:leak", "crack:wide"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead", "light_street"],
+	"medic": ["chest"], "road": ["pothole", "pothole:old", "signdown:tagged", "debris:boards"], "snow": ["hydrant", "stop", "priority:cold", "hydrant:lost"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot", "trash:cleanout", "haul:latch", "jam:low"], "police": ["flagger", "crash", "disabled:flat", "disabled:unwell"], "tow": ["crash"], "bus": ["short", "inspect:worn"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane", "inspect:wind", "takedown"], "parking": ["limit", "hydrant", "driveway:stolen", "meters:broken"],
 }
 
 var t: Node
@@ -220,8 +220,8 @@ func _play(id: String, k: String) -> void:
 			# In practice the truck changes by itself when the job is taken; in a career the call was planned for it.
 			var lesson: bool = game.work.practice
 			game.work.practice = false
-			if Sanitation.SHAPE.has(k):
-				game.work.drive_(Sanitation.SHAPE[k][2])
+			if Sanitation.SHAPE.has(k.get_slice(":", 0)):
+				game.work.drive_(Sanitation.SHAPE[k.get_slice(":", 0)][2])
 			game.work.practice = lesson
 			var a := TrashHalf.new(t)
 			a.half = self
