@@ -141,9 +141,6 @@ func _without() -> void:
 	bank.prepare(v, ["Something new."])
 	check(bank.ready(v, ["Something new."]) and bank.line(v, ["Something new."]).is_empty() and bank.lasts(v, ["Something new."]) > 0.5, "without speech nobody waits, and the caption stays as long")
 	Speech.trouble = ""
-	bank.quiet[v] = true
-	bank.prepare(v, ["Something else."])
-	check(bank.ready(v, ["Something else."]), "nor for a voice that nobody listens to")
 	await get_tree().process_frame
 
 

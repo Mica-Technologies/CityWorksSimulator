@@ -23,7 +23,7 @@ const TAIL := 0.18
 const ALERT := 2.3                  # the station's tones before a fire call
 const ALL := ["Police", "Fire", "City works"]    # those that every map has; `channels` has them all
 const HOLD := 4.0                   # how long a line may wait for its sound
-const PAUSE := [135.0, 285.0]         # seconds between two things said in quiet times
+const PAUSE := [165.0, 345.0]         # seconds between two things said in quiet times
 const AGAIN := 9000.0               # and until the same is said again
 const SMALL := 0.6                  # how much of it is small talk, and not how things are
 

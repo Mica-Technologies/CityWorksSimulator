@@ -8,8 +8,6 @@ extends RefCounted
 const DIR := "res://sounds/dispatch"
 
 var phrases: Dictionary = {}
-var places := true
-var quiet := {}                     # voices nobody listens to now: no work is done for them
 
 
 func open(_map := "") -> bool:
@@ -68,13 +66,12 @@ static func whole(parts: Array) -> String:
 
 
 func prepare(voice: String, parts: Array) -> void:
-	if not quiet.has(voice):
-		Speech.prepare(whole(parts), who(voice))
+	Speech.prepare(whole(parts), who(voice))
 
 
 ## Whether it can be played, or never will be.
 func ready(voice: String, parts: Array) -> bool:
-	return not Speech.on() or quiet.has(voice) or Speech.has_line(whole(parts), who(voice))
+	return not Speech.on() or Speech.has_line(whole(parts), who(voice))
 
 
 ## The sound of a line, or [] when there is none.

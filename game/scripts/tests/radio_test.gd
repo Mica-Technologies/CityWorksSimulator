@@ -26,6 +26,11 @@ func _ready() -> void:
 		if a.begins_with("--map="):
 			map_id = a.trim_prefix("--map=")
 	world = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s/world.json" % map_id))
+	if "--render" in OS.get_cmdline_user_args():
+		Speech.wanted = true
+		await _render()
+		get_tree().quit()
+		return
 	_vocabulary()
 	_codes()
 	_variety()
@@ -42,8 +47,6 @@ func _ready() -> void:
 			_whole_day(id)
 	_crashes()
 	await _radio()
-	if "--render" in OS.get_cmdline_user_args():
-		await _render()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -664,7 +667,18 @@ func _loud(w: AudioStreamWAV, from := 0.0, to := 1.0) -> float:
 	return 10.0 * log(sum / maxf(k, 1) + 1e-12) / log(10.0)
 
 
+## Until the next line is on the air: its sound is made first, and that takes real time.
+func _begins(d: Dispatcher) -> void:
+	var n := log_.size()
+	var by := Dice.msec() + 8000
+	d.tick(0.1)
+	while log_.size() == n and Dice.msec() < by:
+		await get_tree().process_frame
+		d.tick(0.0)
+
+
 func _radio() -> void:
+	Speech.wanted = true
 	var d := make()
 	d.chatter = false
 	var r := RadioSound.new()
@@ -689,7 +703,7 @@ func _radio() -> void:
 			rec.set_recording_active(true)
 			d._now.Police.next = 0.0
 			d._bare("Police", "storm", Dispatcher.ROUTINE)
-			d.tick(0.1)
+			await _begins(d)
 			check(r.playing.is_empty() == (q == 0.0), "it plays unless it is deaf (%s, %.1f)" % [place, q])
 			# How much of the time its speech is lost. The draw is the same every time.
 			r._rng.seed = 5
@@ -717,7 +731,7 @@ func _radio() -> void:
 	r.carried = true
 	r.quality = 1.0
 	d._bare("Fire", "quiet", Dispatcher.ROUTINE)
-	d.tick(0.1)
+	await _begins(d)
 	var t := Dice.msec()
 	await r.finished
 	check(absf((Dice.msec() - t) / 1000.0 - float(log_[-1].secs)) < 0.5, "as long as it should be")

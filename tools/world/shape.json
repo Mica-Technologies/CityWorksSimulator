@@ -2525,7 +2525,6 @@
 			"map.json.trades[]: string",
 			"map.json.units.*: string",
 			"map.json.units: table",
-			"map.json.voice: string",
 			"map.json.yours.*: string",
 			"map.json.yours: table",
 			"map.json: table",
