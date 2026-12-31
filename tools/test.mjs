@@ -427,7 +427,7 @@ if ('repeat' in flags) {
 	await Promise.all(Array.from({ length: wide }, async () => {
 		while (runs.length) {
 			const [[name, args, how], i] = runs.shift(), as = `${name}.${i + 1}`;
-			const ok = await run(name, args, { minutes: 40, ...how, as, slow: i % 2 ? slow : null });
+			const ok = await run(name, args, { ...how, minutes: 40, as, slow: i % 2 ? slow : null });
 			(seen[name] ??= []).push({ i, ok, ...trace(fs.readFileSync(path.join(logs, as + '.log'), 'utf8')) });
 			if (seen[name].length < times) continue;
 			const all = seen[name].sort((a, b) => a.i - b.i), one = (k) => all.every((r) => r[k] === all[0][k]);

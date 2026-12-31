@@ -15,12 +15,43 @@ on the path. What each test printed is in `export/test-logs`. Nothing is tried t
 |---|---|
 | `--list` | names every part, and runs nothing |
 | `--only=fuel,metro` | only the parts whose names begin so |
+| `--part=tow,world` | these parts and no others that begin so |
 | `--shard=2/6` | one share of six |
+| `--dice=new` | other dice than usual, see below |
+| `--dice=1234` | these dice |
+| `--repeat=4` | each part four times, every other time on a slow computer, and says which of them went alike |
 | `--map=mesaquieta` | on that map: two jobs of every trade it has, the lessons, free roam, the small map, places for jobs and what a frame costs. Without it, the first map |
 
 The same command runs on GitHub for every pull request, in shares on several computers: see [releasing](releasing.md).
 What there is of some kinds is read from the scripts themselves, so a new one is run without a change to the tool: the
 trades of `share_city_test`, the kinds of tow and medical call, and the trades of `--auto=resume`.
+
+### Fixed dice
+
+Traffic, places and calls are left to chance. So that the same code always gets the same answer, the tool starts each part
+with a number of its own, `--dice=<n>`, worked out from the part's name. With it everything in the game that rolls begins where
+that number says, and work that depends on how fast the computer is goes at an even pace. Without it, as in play, each start is
+another one. A part that fails says how to have the same again:
+
+```
+The same again: node tools/test.mjs --part=tow --dice=48211
+```
+
+`node tools/test.mjs --dice=new` rolls new numbers, which is how to look for what the usual ones never come across. A failure
+there is as real as any other: mend what is wrong, in the game or in the test, and never look for a number that passes.
+
+- A change to the game can move everything that is rolled after it, so a part may come upon something old after a change that has
+  nothing to do with it. That is a find.
+- The same number gives the same day on computers of one kind, fast or slow. macOS, Linux and Windows round some numbers
+  differently, so a day found on one may not come out on another.
+- The parts that talk over the network, measure sound or try many frame rates (`LIVE` in `tools/test.mjs`) run by the real
+  clock. They get dice, but do not go alike to the last car.
+- `--repeat=4 --part=world` says whether a part goes alike: `SAME`; `WORDS` when it said the same but its dice ended elsewhere,
+  which will show one day; `OTHER` when it said something else; `DIFFERS` when it passed once and failed once.
+  `--compare=<folder>,<folder>` lays two whole runs side by side, by the `results-*.json` in each.
+- To find where two runs part, start both by hand with `--dice=<n> --dice-trace=1`. That prints how each generator stands in
+  every frame; the first line that differs names the one to look at.
+- For a scene or an `--auto=` run by hand, put `--dice=<n>` after the `--`, and `--fixed-fps 60` before it.
 
 For one test, use its line from the tables below. There are two kinds:
 
@@ -245,7 +276,14 @@ The parts whose names begin with `district-` run on `southwest_test`, which the 
 
 ## Good to know
 
-**Work for other threads.** Hand it to the pool as `WorkerThreadPool.add_task(First.of("kind", work))` when several tasks
+**Chance.** Never `randi()`, `randf()`, `shuffle()`, `pick_random()` or `randomize()`: the engine rolls the same dice for itself, when it
+likes. `Dice.of("a name of its own")` gives a generator, `Dice.shake(rng, "name")` starts one that is there already, and `Dice.city` is
+for a roll now and then. What only changes how something looks or sounds asks `Dice.looks`, so that a new spark does not send the
+traffic another way. What goes on for as long as a sound is heard asks `Dice.heard`, and must decide nothing. Work that stops when
+its time is up asks `Dice.spent`, and what waits for some seconds asks `Dice.msec()` instead of `Time.get_ticks_msec()`.
+In play these are what they replace.
+
+**Work for other threads.** Hand it to the pool as `Dice.task(First.of("kind", work))` when several tasks
 of a kind can start together. The first time a line runs that works with values of no written type, the engine notes how
 to work it out, and in 4.8 it does so in an order that another thread at the same line can trip over: the game stops
 with signal 11. `First` lets one task of each kind through before the others begin. People (`human.gd`) are made by one
