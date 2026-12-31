@@ -263,7 +263,7 @@ func _colors() -> void:
 
 ## What goes along with a career to any map. Something new that is saved has to be here, or in Keeper.HERE or
 ## Keeper.HERE_SHOP if it is about a place: a street, a building, a light, a car on the lot.
-const TRAVELS := ["map", "maps", "money", "done", "stars", "stock", "bag", "hands", "shop"]
+const TRAVELS := ["map", "maps", "money", "done", "stars", "stock", "bag", "hands", "shop", "lately"]
 const TRAVELS_SHOP := ["now", "standing", "orders", "on_call", "today", "week", "last", "record", "night", "turned_in", "shelf",
 	"towed", "released", "helped", "zones", "flagged", "holes", "painted", "signs", "trips", "carried", "directed", "scenes", "shift", "shift_day",
 	"miles", "salted", "hopper", "tank", "load", "air", "driving", "trucks", "carts", "tons", "rounds", "yards", "vacuum", "compact", "written", "fair"]

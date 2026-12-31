@@ -15,6 +15,10 @@
 			"head": ["The new signal head is up and working.", "The broken signal head has been replaced."],
 			"walk_head": ["The new walk signal is up and working.", "The broken walk signal has been replaced."],
 			"no_green": ["The signal sees the waiting cars again.", "The waiting side gets its green again."],
+			"dip": ["The signal is fine. It was only a blink of the power.", "Nothing broken there. The signal came back by itself, as it should."],
+			"walk_short": ["The walk sign stays on long enough now.", "People get a proper walk sign again."],
+			"no_arrow": ["The left arrow is back.", "The left turns get their arrow again."],
+			"short_green": ["The green lasts until the line is through.", "The green waits for the whole line again."],
 			"long_green": ["The green goes where the cars are again.", "No more long green for nobody."],
 			"one_lane": ["That lane gets its green again.", "The skipped lane is being picked up again."],
 			"all_long": ["The signal sees the traffic again.", "No more full greens for empty streets."],
@@ -55,7 +59,7 @@
 			"*": ["The water work there is done."]
 		},
 		"road": {
-			"pothole": ["The pothole is filled.", "One less pothole."], "potholes": ["The whole row of potholes is filled."], "signdown": ["The stop sign is back up."], "cracks": ["The cracks are sealed."], "crosswalk": ["The crosswalk has fresh paint."],
+			"debris": ["The road is clear of whatever fell on it.", "Nothing left on the road there."], "pothole": ["The pothole is filled.", "One less pothole."], "potholes": ["The whole row of potholes is filled."], "signdown": ["The stop sign is as it should be.", "Drivers can see their stop sign again."], "cracks": ["The cracks are sealed."], "crosswalk": ["The crosswalk has fresh paint."],
 			"stencil": ["The new lettering is on the road."], "centre": ["The center line is painted again."], "lanes": ["The lane lines are painted again."], "loopcut": ["The new loop is in the pavement."],
 			"*": ["The road work there is done."]
 		},
@@ -75,7 +79,7 @@
 			"*": ["The sweeping is done."]
 		},
 		"snow": {
-			"priority": ["The through street is plowed."], "hydrant": ["The hydrant is dug out."], "brine": ["The brine is down ahead of the storm."], "hill": ["The hill is salted."], "storm": ["The storm shift is finished."],
+			"priority": ["The through street is plowed."], "stop": ["People can get to the bus stop again.", "The bus stop is dug out."], "drain": ["The storm drain is open, and the water is going down.", "The drain is out from under the snow."], "hydrant": ["The hydrant is dug out."], "brine": ["The brine is down ahead of the storm."], "hill": ["The hill is salted."], "storm": ["The storm shift is finished."],
 			"*": ["The snow work is done."]
 		},
 		"parking": {

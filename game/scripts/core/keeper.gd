@@ -136,6 +136,9 @@ static func turn(d: Dictionary, id: String) -> Dictionary:
 	for k: String in HERE:
 		if back.has(k):
 			d[k] = back[k]
+	# Which kinds of call came lately goes along. The places were in the other city, and their numbers mean others here.
+	if d.get("lately") is Dictionary:
+		d.lately.erase("been")
 	# Parts were used or bought in the meantime. The job that was left half done has to know.
 	var half_: Variant = back.get("half")
 	if half_ is Dictionary and half_.get("stock") is Dictionary:

@@ -1,7 +1,7 @@
 class_name RadioCodes
 extends RefCounted
 ## The 10-codes of this city and what each means. Meanings differ from place to place; these are the common ones, and the only
-## ones here. Whoever talks says the code alone. Whoever reads gets the meaning with it.
+## ones here. Whoever talks says the code alone. Whoever reads gets the meaning with it, but for 10-4, which everybody knows.
 
 const MEANS := {
 	"10-4": "understood", "10-6": "busy", "10-7": "out of service", "10-8": "in service", "10-9": "say again", "10-13": "weather and roads",
@@ -28,7 +28,7 @@ static func explained(text: String) -> String:
 		var c := m.get_string()
 		out += text.substr(from, m.get_end() - from)
 		from = m.get_end()
-		if MEANS.has(c) and not had.has(c):
+		if MEANS.has(c) and c != "10-4" and not had.has(c):
 			had[c] = true
 			out += " (%s)" % MEANS[c]
 	return out + text.substr(from)

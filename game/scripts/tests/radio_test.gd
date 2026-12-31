@@ -152,7 +152,7 @@ func _vocabulary() -> void:
 
 func _codes() -> void:
 	check(RadioCodes.caption(["Unit 12, 10-23.", "Two cars."]) == "Unit 12, 10-23 (on scene). Two cars.", "who reads gets the meaning")
-	check(RadioCodes.explained("10-4, I'm 10-8. Showing you 10-8.") == "10-4 (understood), I'm 10-8 (in service). Showing you 10-8.", "once in a message")
+	check(RadioCodes.explained("10-4, I'm 10-8. Showing you 10-8.") == "10-4, I'm 10-8 (in service). Showing you 10-8.", "once in a message")
 	check(RadioCodes.explained("210-45 and 10-99, 10 to 4") == "210-45 and 10-99, 10 to 4", "and only for a code")
 	# Nothing that is written uses a code that has no meaning here.
 	var re := RegEx.create_from_string("10-\\d+")
@@ -687,6 +687,7 @@ func _radio() -> void:
 	var rec := _recorder()
 	var levels := {}
 	var lost := {}
+	var set_to := {}                # how far the voice is turned up where it is not lost
 	for place: String in ["ear", "desk"]:
 		r.carried = place == "ear"
 		if place == "desk":
@@ -702,7 +703,10 @@ func _radio() -> void:
 			d.chatter = false
 			rec.set_recording_active(true)
 			d._now.Police.next = 0.0
-			d._bare("Police", "storm", Dispatcher.ROUTINE)
+			# The same words each time, or one line is louder than the other by itself.
+			var x := d._exchange("Police", Dispatcher.ROUTINE)
+			d._say(x, "", ["All units, a storm is coming in. Watch for dark signals and wires on the ground."])
+			d._send(x)
 			await _begins(d)
 			check(r.playing.is_empty() == (q == 0.0), "it plays unless it is deaf (%s, %.1f)" % [place, q])
 			# How much of the time its speech is lost. The draw is the same every time.
@@ -714,7 +718,9 @@ func _radio() -> void:
 				await get_tree().process_frame
 				if not r.playing.is_empty():
 					frames += 1
-					gone += int((r._voice if place == "ear" else r._voice_3d).volume_db < -60.0)
+					var loud: float = (r._voice if place == "ear" else r._voice_3d).volume_db
+					gone += int(loud < -60.0)
+					set_to[place + str(q)] = maxf(set_to.get(place + str(q), -99.0), loud)
 			lost[place + str(q)] = float(gone) / maxi(frames, 1)
 			rec.set_recording_active(false)
 			var w := rec.get_recording()
@@ -726,7 +732,8 @@ func _radio() -> void:
 	check(levels["desk1.0"] > -45.0, "a radio on a desk is heard")
 	check(levels["ear0.0"] < -65.0, "with no signal there is nothing")
 	check(lost["ear1.0"] == 0.0 and lost["ear0.4"] > 0.10 and lost["ear0.4"] < 0.85, "a poor signal loses speech, and not all of it: %.0f%%, and %.0f%% with a good one" % [lost["ear0.4"] * 100.0, lost["ear1.0"] * 100.0])
-	check(levels["ear0.4"] < levels["ear1.0"] - 0.5, "and what is left is fainter")
+	# By how much is read from the voice itself: the radio's compressor takes most of it away again, and hiss comes on top.
+	check(levels["ear0.4"] < levels["ear1.0"] and set_to["ear0.4"] < set_to["ear1.0"] - 2.0, "and what is left is fainter: %.1f dB" % (set_to["ear0.4"] - set_to["ear1.0"]))
 	# It goes from start to finish by itself, and is ready for the next.
 	r.carried = true
 	r.quality = 1.0

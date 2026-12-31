@@ -36,6 +36,8 @@ const SIGNAL_CALLS := {
 	"contactor": "flash", "splice": "flash", "ground": "dark", "pole": "pole", "flasher": "lamp", "walk_led": "lamp", "walk_half": "lamp", "count_dark": "lamp", "count_wrong": "lamp", "relay_flash": "lamp", "relay_open": "flash", "supply_weak": "flash",
 	"cam_dirty": "long_green", "cam_dead": "long_green", "radar_dead": "long_green", "cam_aim": "no_green", "zones": "no_green",
 	"radar_aim": "no_green", "puck_flat": "one_lane", "fish_dead": "all_long", "puck_hub": "all_long", "bike_min": "timing", "bbs": "service", "head": "head", "walk_head": "walk_head", "relamp": "service", "relamp_all": "service", "borders": "service", "housings": "service", "masts": "service",
+	"card_dirty": "flash", "card_wrong": "flash", "door_flash": "flash", "police_manual": "stuck", "breaker": "dark", "transfer": "dark", "power_dip": "dip", "walk_short": "walk_short",
+	"ped_recall": "walk", "free_run": "timing", "max_recall": "long_green", "omit": "no_arrow", "passage": "short_green",
 }
 const CAUSES := ["smoke", "heat", "pull", "flow", "caller"]
 

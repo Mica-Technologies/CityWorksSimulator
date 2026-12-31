@@ -1107,7 +1107,6 @@
 			"map.json.streets[]: string",
 			"map.json.trades: list",
 			"map.json.trades[]: string",
-			"map.json.voice: string",
 			"map.json: table",
 			"map.png: file",
 			"metro.json.agency: string",
