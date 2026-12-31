@@ -25,6 +25,23 @@ const KINDS := {
 	"air": ["No air, no brakes", ["The brakes are locked on and the air needle keeps falling."], 14, 240, 2, "A leaking air fitting"],
 	"hot": ["Hot ashes on the route", ["It's a short route. Somebody on it has been emptying a wood stove."], 26, 380, 3, "Fire in the hopper"],
 }
+## The other forms of what a new hand gets: see Forms.
+const FORMS := {
+	"trash": {
+		"party": ["Trash route, after the holiday", ["Everybody had company this weekend. The lids won't close, and there are bags all around the carts.", "It's the pickup after the holiday. Fewer houses, but twice the trash at each one."], 2, 20],
+		"cleanout": ["Trash route, cleanup week", ["Everybody cleaned out the garage. Look under every lid, because half of that stuff can't go in the truck.", "It's cleanup week. People throw out old paint, batteries, anything. Tag what we can't take."], 0, 30],
+		"moveout": ["Trash route, moving day", ["The leases are up on this street. There are chairs and old wood next to the carts, and it all goes.", "A lot of people moved out this weekend, and what didn't fit in the van is at the curb."], 2, 30],
+	},
+	"haul": {
+		"latch": ["Full truck, tailgate not locked", ["It's full, and the dash says the tailgate isn't locked. Fix that before it goes on the road, then tip it.", "Last night's truck never got unloaded, because the tailgate won't lock. Have a look at the hook."], 8, 70],
+	},
+	"jam": {
+		"stop": ["The packer won't start", ["The pump runs, but nothing happens when I push PACK. It worked fine when I parked it.", "Not a sound from the packer this morning. No smoke, no noise, nothing."], -4, -50],
+		"low": ["The packer barely moves", ["The plate crawls, and the needle hardly comes up. No puddle under it that I can see.", "It takes forever to pack, and the pressure is way down."], 0, 20],
+	},
+}
+const HOUSES := {"party": 6, "cleanout": 7, "moveout": 5}
+const CAUSES := {"stop": "The red button was pushed in", "low": "The oil tank was low"}
 ## Only where the map gives every house a third cart.
 const GREEN := {"green": ["Yard waste route", ["Green carts only: leaves, branches and clippings. A trash bag in one spoils the load.", "The yard waste still has to go out. Green carts only, and look under the lids."], 24, 300, 1, "Yard waste route"]}
 const COST := {"near": [15, "Reached in while the plates were moving"], "under": [15, "Stood under the open tailgate"], "gate_drive": [8, "Drove with the tailgate up"], "wires": [10, "Raised the arms under wires"],
@@ -46,6 +63,7 @@ var station: TransferStation
 var panel: CabHelp
 var mate := TrashMate.new()          # somebody else who works on this truck, or whose truck this player works on
 var _rigs := {}
+var _had := {}                       # kind -> the form it had last
 var _last_at := Vector3.ZERO
 var _station_tries := false
 var _sink := 0.0
@@ -97,6 +115,29 @@ func _wire() -> void:
 
 func kinds() -> Dictionary:
 	return KINDS if not (Maps.here().get("trash", {}).get("carts", []) as Array).has("green") else KINDS.merged(GREEN)
+
+
+func forms() -> Dictionary:
+	return FORMS
+
+
+func form() -> String:
+	return Forms.of(active, FORMS)
+
+
+## The words for a cause in the report: a form can have another one than its kind.
+func cause(k: String) -> String:
+	return CAUSES.get(form(), super(k)) if k == active.get("kind", "") else super(k)
+
+
+## The fault behind a call for a repair.
+func trouble() -> String:
+	return form() if active.kind == "jam" and form() != "" else str(active.kind)
+
+
+## Stops on a round.
+func _houses(j: Dictionary) -> int:
+	return HOUSES.get(Forms.of(j, FORMS), SHAPE[j.kind][1])
 
 
 ## A fire is not on the list of work. It comes by itself on somebody's round.
@@ -295,6 +336,8 @@ func keep(for_save := false) -> void:
 # ---------------------------------------------------------------- finding work
 
 func _find_place(j: Dictionary) -> void:
+	# The arm takes carts and nothing else.
+	Forms.deal(j, FORMS, _rng, _had, func(f: String) -> bool: return f != "moveout" or TrashModels.SPEC[driving].type != "side")
 	if j.kind in REPAIRS or j.kind == "haul":
 		var b := base()
 		if b:
@@ -306,7 +349,8 @@ func _find_place(j: Dictionary) -> void:
 	var type: String = TrashModels.SPEC[driving].type if fits(j.kind, driving) else TrashModels.SPEC[SHAPE[j.kind][2]].type
 	j.type = type
 	j.way = TrashRoute.WAY
-	if r.plan(game.main.world, base().at(27.0, 0.0, 60.0), j.kind, SHAPE[j.kind][1], j.seed, type):
+	r.form = Forms.of(j, FORMS)
+	if r.plan(game.main.world, base().at(27.0, 0.0, 60.0), j.kind, _houses(j), j.seed, type):
 		j.at = r.start.at
 		j.heading = r.start.heading
 		var n := r.streets.size() - 1
@@ -337,6 +381,9 @@ func phase() -> String:
 	if active.is_empty():
 		return ""
 	if active.kind in REPAIRS:
+		return "yard"
+	# With its tailgate loose it stays here until the hook is clear and the bar is off again.
+	if active.info.has("broke") and active.kind == "haul" and not active.info.has("tons") and (truck.packer.faults.has("latch") or station and station.gross == 0.0 and not closed_up()):
 		return "yard"
 	if active.info.has("fire") and not active.info.has("fire_out"):
 		return "fire"
@@ -392,19 +439,26 @@ func _set_the_scene() -> void:
 			active.type = truck.p.type
 	repair.bar = false
 	truck.start_over()
+	if station and active.kind == "haul":
+		# Still on the scale from the last load: this one is weighed for itself. A round comes back to it later.
+		station._done = false
 	if active.kind in REPAIRS:
-		repair.break_(active.kind, _rng.randi() % 50)
+		repair.break_(trouble(), _rng.randi() % 50)
 		active.info.cycles = truck.packer.cycles
 		return
 	_part_load()
 	if active.kind == "haul":
+		if form() == "latch":
+			active.info.broke = "latch"
+			repair.break_("latch")
 		return
 	route = TrashRoute.new()
 	route.truck = truck
 	route.planned = int(active.get("way", 1))
+	route.form = form()
 	game.main.add_child(route)
 	truck.route_node = route
-	if not route.plan(game.main.world, base().at(27.0, 0.0, 60.0), active.kind, SHAPE[active.kind][1], active.seed, active.type):
+	if not route.plan(game.main.world, base().at(27.0, 0.0, 60.0), active.kind, _houses(active), active.seed, active.type):
 		route.clear()
 		route = null
 		return
@@ -537,7 +591,7 @@ func _clear_the_scene() -> void:
 	truck.route_node = null
 	var k := truck.packer
 	for f: String in k.faults.keys():
-		if practice or active.kind in REPAIRS:
+		if practice or active.kind in REPAIRS + ["haul"]:
 			k.faults.erase(f)
 	k.oil = maxf(k.oil, 0.9)
 	k.heat = 0.0
@@ -734,9 +788,11 @@ func checks() -> Array:
 	var k := truck.packer
 	var i: Dictionary = active.info
 	if active.kind in REPAIRS:
-		var out := [["Fault fixed", not k.faults.has(active.kind)]]
+		var out := [["Fault fixed", not k.faults.has(trouble())] if trouble() != "stop" else ["Red button out", not k.stop]]
+		if trouble() == "low":
+			out = [["Oil in the tank", k.oil > 0.8]]
 		match active.kind:
-			"jam", "slow": out.append(["Run once: one whole cycle", k.cycles > int(i.cycles) and not k.faults.has(active.kind)])
+			"jam", "slow": out.append(["Run once: one whole cycle", k.cycles > int(i.cycles) and not k.faults.has(trouble())])
 			"hose":
 				out.append(["Oil in the tank, valve open", k.oil > 0.8 and not repair.shut])
 				out.append(["Oil on the ground soaked up", repair.soaked])
@@ -750,6 +806,8 @@ func checks() -> Array:
 	var out := []
 	if not suited():
 		out.append(["A truck that can do this: %s" % " or ".join(YARD.filter(func(q: String) -> bool: return fits(active.kind, q)).map(func(q: String) -> String: return str(TrashModels.SPEC[q].name).get_slice(" ", 1))), false])
+	if active.kind == "haul" and i.has("broke"):
+		out.append(["Tailgate hook clear", not k.faults.has("latch")])
 	if route:
 		out.append(["Stops worked: %d of %d" % [route.count("done") + route.count("missed"), route.stops.size()], route.finished()])
 	out.append(["Load weighed and tipped" if not i.has("gone") else "Truck empty", i.has("ticket")])
@@ -925,7 +983,8 @@ The driver keeps the pump on, runs the packer and moves the truck. The round and
 	["When it breaks", """- Pump off and key out before you lay a hand on it.
 - Tailgate up: safety bar under it, always.
 - Burst hose: pump off, valve at the tank shut, absorbent on the oil, new hose, valve open, fill up, try it.
-- Slow and weak: look at the needle on the oil filter.
+- Nothing at all when you push PACK: look at the red button first. Somebody may have left it in.
+- Slow and weak: look at the needle on the oil filter, and at the level in the tank.
 - Air falls: spray the fittings with soap. The one that bubbles is leaking.
 - ARM OUT with the arm in: wipe its switch."""],
 ]

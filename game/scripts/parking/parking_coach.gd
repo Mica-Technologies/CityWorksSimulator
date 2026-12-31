@@ -19,6 +19,8 @@ const GUIDE := [
 
 Then open the reader ({tablet}, then "Reader"), say what's wrong, and put the ticket under the wiper."""],
 	["Being fair", """A car that's right by a minute is right. Look at the payment on the reader, not only at the meter, because many people pay by phone.
+A meter that's out of order doesn't count either: the reader says so when you look up the plate. Report it from the Jobs page.
+If somebody is with the car, ask them to move first. A plate that comes back stolen is for the police, not for a ticket.
 A sign that nobody can read doesn't count. If there's a bag over it, report it and leave those cars alone.
 Changed your mind? Point at the windshield and take the ticket back before you file."""],
 	["Time limits", """Mark the front tire of every car in the zone. When the time is up, go around again. A mark that's where you left it means the car never moved. If it has turned, the car was driven and came back, and its time starts over."""],
@@ -82,8 +84,9 @@ func _make() -> void:
 		return
 	if t.active.kind in CurbDeal.CALLS:
 		var c := t.car(i.of)
-		_one(c, "This is the one they called about.")
-		if i.tickets.has(c.id) and i.tickets[c.id].kind in CurbRules.TOWED:
+		if not i.get("moved", false):
+			_one(c, "This is the one they called about.")
+		if not c.get("sits", false) and i.tickets.has(c.id) and i.tickets[c.id].kind in CurbRules.TOWED:
 			_add("tow", i.towed.has(c.id), ["reader"], "Send for a tow truck.", "A ticket doesn't move a car, and it's still in the way.")
 			_add("gone", i.towed.get(c.id, "") == "gone", ["read_"], "Wait for the tow truck.", "It backs up to the car and takes it away.", "", _place(c))
 		_report()
@@ -136,6 +139,14 @@ func _one(c: Dictionary, first: String) -> void:
 	_add("read" + c.id, i.read.has(c.id), ["use"], "Read this car's plate.", first if first != "" else "The reader looks up what's been paid and when it was marked.", "", _place(c))
 	if i.marks.has(c.id) and t.rules.limit_at(c, t.time()) > 0.0 and i.read.has(c.id):
 		_add("tire" + c.id, i.marks[c.id].size() > 2 or t.time() - float(i.marks[c.id][0]) < t.rules.limit_at(c, t.time()), ["use"], "Look at the mark on its front tire.", "Marked %s ago. If the mark hasn't turned, the car has been here all along." % ParkingTrade.span(t.time() - float(i.marks[c.id][0])), "", _place(c, "tire"))
+	if c.get("stolen", false):
+		_add("police" + c.id, i.get("police", false), ["jobs"], "Tell the police where it is.", "The plate comes back stolen. No ticket and no tow truck: they'll want to look at it first.")
+		return
+	if c.get("sits", false):
+		_add("inside" + c.id, i.looked.has(c.id), ["use"], "Look inside.", "The engine is running, so somebody must be with it." if not c.get("busy", false) else "The doors are open, so the driver can't be far.", "", _place(c, "glass"))
+		_add("ask" + c.id, i.get("asked", false), ["use"], "Ask the driver to move.", "Most people do when you ask, and then it doesn't take a ticket.", "", _place(c, "glass"))
+	if c.has("dead"):
+		_add("meter" + c.id, c.id in i.get("meters", []), ["jobs"], "Report the broken meter.", "Nobody can pay at a dead meter, so there's no ticket for it either.")
 	var w := t.wrongs(c).filter(func(q: String) -> bool: return q != "limit" or t._overstayed(c))
 	if t.rules.zones(Vector2i(int(c.e), int(c.dir)), c.s).any(func(z: Dictionary) -> bool: return z.regs.any(func(n: float) -> bool: return t.rules.regs[int(n)].kind == "access")):
 		_add("inside" + c.id, i.looked.has(c.id), ["use"], "Look inside for a placard.", "This space is for people with a placard. It hangs from the mirror.", "", _place(c, "glass"))

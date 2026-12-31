@@ -15,14 +15,17 @@ func _init(test: Node) -> void:
 
 
 func call_(part: String) -> void:
-	var parts := {"paving": ["pothole", "trench", "crack", "manhole", "screed_fuse", "screed_igniter"], "paving_b": ["overlay"], "paving_c": ["mill_fill"]}
+	var parts := {"paving": ["pothole", "trench", "crack", "manhole", "screed_fuse", "screed_igniter"], "paving_forms": ["pothole:soft", "pothole:leak", "trench:deep", "crack:wide"], "paving_b": ["overlay"], "paving_c": ["mill_fill"]}
 	for k: String in parts[part] if not GameState.args.has("only") else [GameState.args.only]:
 		await _job(k)
 
 
 func _job(kind: String) -> void:
 	Kit.reset()
+	var whole := kind
+	kind = Forms.ask(kind)
 	var j := w.make(kind)
+	t.ok(Forms.of(j, w.forms()) == Forms.only and Fit.job(j, "paving", g), "%s: it is that form, and may be sent" % whole)
 	t.ok(j.has("spot"), "%s has a place" % kind)
 	if not j.has("spot"):
 		return
@@ -63,7 +66,7 @@ func _job(kind: String) -> void:
 	if w.lay:
 		print("  %.0f%% of the mat is tight, heat %.0f, tests %s" % [w.lay.good() * 100.0, w.lay.heat[0], w.active.info.tests])
 	var r := w.close(kind)
-	t.ok(r.total >= 90, "%s: %d marks in %d minutes %s" % [kind, r.total, r.minutes, r.notes])
+	t.ok(r.total >= 90, "%s: %d marks in %d minutes %s" % [whole, r.total, r.minutes, r.notes])
 
 
 func _hold(action: String, until: Callable, limit := 60.0) -> void:
@@ -89,6 +92,10 @@ func _do(c: PavingCoach, kind: String) -> void:
 	var s: Dictionary = c.step
 	var r := w.riding
 	match s.act[0]:
+		"jobs":
+			t.ok(not w.actions(w.active).is_empty(), "%s: the button is on the Jobs page" % kind)
+			w.actions(w.active)[0][1].call()
+			return
 		"wait":
 			await t.get_tree().create_timer(1.5).timeout
 			return

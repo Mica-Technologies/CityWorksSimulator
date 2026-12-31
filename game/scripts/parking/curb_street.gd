@@ -19,6 +19,8 @@ var _bags := {}                      # number of a post -> what is over its sign
 var _away := {}                      # map square -> [its node, what was changed there]
 var _stalls := {}                    # map square -> where a car of the map would be in the way
 var _t := 0.0
+var _list := []                      # the parked ones that are drawn
+var _going := []                     # those that have just been driven off: [kind, where, paint, how fast, how far, where it stood, how far it backs up first, 1 with the road on its left]
 
 
 func _ready() -> void:
@@ -48,7 +50,7 @@ func drop(whose: String) -> void:
 	_again()
 	if beats.is_empty():
 		_tick()
-		set_process(false)
+		set_process(not _going.is_empty())
 
 
 ## A tow truck here has this one now.
@@ -70,7 +72,63 @@ static func where(row: Array) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, row[YAW]), row[AT])
 
 
+## Somebody drives off, for the officer who sent them away: to another player the car is gone at once. The block has no such car any more.
+func pull_out(row: Array) -> void:
+	var stood := where(row)
+	var front := 9.0
+	var behind := 9.0
+	var left := 1.0
+	var others: Array = [game.truck.global_position] if is_instance_valid(game.truck) else []
+	for b: Dictionary in beats.values():
+		for other: Array in b.get("cars", []):
+			if other[ID] != row[ID]:
+				others.append(other[AT])
+			elif not b.get("curbs", []).is_empty():
+				# In a one-way street it may stand at the left curb.
+				var e: Dictionary = game.main.world.net.edges[b.curbs[0].x]
+				var mid: Vector2 = TrashRoute.on(e, TrashRoute.beside(e, Vector2(row[AT].x, row[AT].z))[0])[0]
+				left = -1.0 if (stood.affine_inverse() * Vector3(mid.x, row[AT].y, mid.y)).x > 0.0 else 1.0
+	for at: Vector3 in others:
+		var q := stood.affine_inverse() * at
+		if absf(q.x) < 1.5:
+			if q.z < 0.0:
+				front = minf(front, -q.z - 5.0)
+			else:
+				behind = minf(behind, q.z - 5.0)
+	# With a car close in front it backs up first, as far as there is room.
+	_going.append([row[KIND], stood, Vehicles.PAINT[row[PAINT]], 0.0, 0.0, stood, clampf(minf(4.5 - front, behind - 0.3), 0.0, 4.0), left])
+
+
+## Out into the lane and away. It is only seen: nobody walks into it before it is gone.
+func _roll(delta: float) -> void:
+	for q: Array in _going.duplicate():
+		if is_instance_valid(game.truck) and q[4] == 0.0:
+			# The officer's own truck may stand beside it: then it can't get out until that is gone.
+			var by: Vector3 = q[5].affine_inverse() * game.truck.global_position
+			if absf(by.x + 2.3 * q[7]) < 2.0 and by.z > -14.0 and by.z < 4.0:
+				continue
+		if q[6] > 0.0:
+			q[6] = maxf(0.0, q[6] - delta * 1.4)
+			q[5].origin += q[5].basis.z * delta * 1.4
+			q[1] = q[5]
+			continue
+		q[3] = minf(9.0, q[3] + delta * 2.2)
+		q[4] += q[3] * delta
+		var u := clampf(q[4] / 7.5, 0.0, 1.0)
+		var side := 2.3 * u * u * (3.0 - 2.0 * u)
+		q[1] = Transform3D(q[5].basis * Basis(Vector3.UP, q[7] * atan(2.3 * 6.0 * u * (1.0 - u) / 7.5)), q[5] * Vector3(-side * q[7], 0, -q[4]))
+		if q[4] > 55.0:
+			_going.erase(q)
+	if beats.is_empty():
+		# The job is over. Whoever is still waiting to get out does so, unless nobody is near to see it.
+		_going = _going.filter(func(q: Array) -> bool: return q[1].origin.distance_to(game.player.global_position) < 150.0)
+		set_process(not _going.is_empty())
+	CarView.curb = _list + _going.map(func(q: Array) -> Array: return q.slice(0, 3))
+
+
 func _process(delta: float) -> void:
+	if not _going.is_empty():
+		_roll(delta)
 	_t -= delta
 	if _t <= 0.0:
 		_t = 0.25
@@ -98,7 +156,8 @@ func _tick() -> void:
 		for i: int in beats[whose].bags:
 			if i < posts.size() and Vector3(posts[i].p[0], posts[i].p[1], posts[i].p[2]).distance_to(eye) < NEAR * 2.0:
 				bags[i] = posts[i]
-	CarView.curb = list
+	_list = list
+	CarView.curb = _list + _going.map(func(q: Array) -> Array: return q.slice(0, 3))
 	for k: Array in bodies.keys():
 		if not near.has(k):
 			_unbody(k)

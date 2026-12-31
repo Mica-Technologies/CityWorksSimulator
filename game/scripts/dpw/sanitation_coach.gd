@@ -38,7 +38,7 @@ func _make() -> void:
 		_add("truck", false, ["use"], "Take a truck that can do this job.", "The trucks are parked behind the shop. The Trucks page on the tablet says what each one is for.", "", c._rigs[_fitting()].global_position + Vector3(0, 1.6, 0) if c._rigs.has(_fitting()) else c.spot(_job).at)
 		return
 	match c.phase():
-		"yard": _repair(_job.kind)
+		"yard": _repair(c.trouble() if _job.kind != "haul" else "latch")
 		"route": _route()
 		"fire": _fire()
 		"station": _station()
@@ -330,6 +330,9 @@ func _station() -> void:
 		_add("gate", k.gate > 0.9, ["key", "gate", 1], "Raise the tailgate.", "Nobody stands behind it from here on.")
 		_add("eject", false, ["key", "eject", 1], "Push the load out.", "Pull forward a little when it stops falling.")
 		return
+	if k.faults.has("latch") and k.gate > 0.88:
+		_repair("latch")
+		return
 	_closing()
 	_add("leave", st.on_scale(), ["drive_on", "Over the plate, facing the street"], "Go back over the scale to weigh out.", "", "", st.place("scale").origin + Vector3(0, 0.5, 0))
 	_add("weigh2", false, ["wait", "{jump} holds the brake"], "Stand still until it beeps.")
@@ -379,7 +382,7 @@ func _repair(what: String) -> void:
 	var k := t.packer
 	var r := c.repair
 	var hurt: bool = k.faults.has(what)
-	_add("out", t.driver == null or not hurt or what in ["jam"], ["press", "{use}  get out"], "Get out and look at it.")
+	_add("out", t.driver == null or not hurt or what in ["jam", "stop"], ["press", "{use}  get out"], "Get out and look at it.")
 	match what:
 		"jam":
 			var free: bool = k.faults.get("jam", "") == "free"
@@ -390,6 +393,14 @@ func _repair(what: String) -> void:
 				_add("stop", k.stop, ["key", "stop"], "Press STOP.", "Now nothing can move while your hands are in there.")
 				_add("out2", t.driver == null, ["press", "{use}  get out"], "Get out.")
 				_add("pull", false, ["use"], "Point at the hopper with empty hands and pull it straight.", "", "", t._hopper_u)
+		"stop":
+			_add("rel", not k.stop, ["key", "stop"], "Pull the red button out.", "The pump runs and nothing is stuck. Somebody pushed STOP and forgot about it.", "", _at(t.hopper_mid()))
+		"low":
+			if hurt:
+				_add("look", _seen.has("tank") or _seen.has("look"), ["read"], "The oil tank is nearly empty.", "The hose is whole and the ground is dry, so it only needs topping up.", "", r.tank)
+				_pump(false)
+				_fetch("oil")
+				_add("fill", false, ["use"], "Fill the tank.", "", "", r.tank)
 		"slow":
 			if hurt:
 				_add("look", _seen.has("filter") or _seen.has("look"), ["read"], "The oil filter's needle is in the red.", "The oil can't get through. The pump has to fight it, and the packer only gets what's left.", "", r.filter)
@@ -429,12 +440,12 @@ func _repair(what: String) -> void:
 	if _plan.any(func(q: Dictionary) -> bool: return not q.done):
 		return
 	_closing()
-	if what in ["jam", "slow", "hose"] and _job.kind == what:
+	if what in ["jam", "slow", "hose", "stop", "low"] and _job.kind in Sanitation.REPAIRS:
 		_pump(k.cycles <= int(_job.info.cycles))
 		if k.cycles <= int(_job.info.cycles):
 			_add("run", k.cycle == "pack", ["key", "pack"], "Run one whole cycle.", "If you haven't tried it, it isn't fixed.", "", _at(t.hopper_mid()))
 			_add("running", false, ["wait", ""], "Watch it go around.")
-	if _job.kind == what:
+	if _job.kind in Sanitation.REPAIRS:
 		_add("pump_off2", not k.pto, ["key", "pto"], "Switch the pump off.")
 
 

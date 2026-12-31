@@ -1,7 +1,7 @@
 class_name ParkingPlay
 extends RefCounted
 ## Parking enforcement played through in the city by its own walk-through, with the player's own eyes and hands: `tickets` does
-## the calls and the meters, `tickets_b` the time limits, the cleaning side and the rest, and `tickets_wrong` does things that an
+## the calls and the meters, `tickets_forms` their other forms, `tickets_b` the time limits, the cleaning side and the rest, and `tickets_wrong` does things that an
 ## officer should not. Only what the walk-through says is done in the first two. --steps prints it, --only= does one kind.
 
 var t: Node
@@ -25,6 +25,33 @@ func tickets() -> void:
 		await _one(k)
 
 
+## The other forms of the first calls.
+func tickets_forms() -> void:
+	for k: String in ParkingTrade.FORMS:
+		for f: String in ParkingTrade.FORMS[k]:
+			await _one(k + ":" + f)
+	# A ticket for a stolen car, or at a dead meter, is canceled.
+	for k: String in ["driveway:stolen", "meters:broken"]:
+		if GameState.args.has("only") or not begin(k):
+			continue
+		var i: Dictionary = c.active.info
+		var q: Dictionary = c.car(i.of) if k == "driveway:stolen" else c.present().filter(func(o: Dictionary) -> bool: return o.has("dead"))[0]
+		c.read(q)
+		c.picture(q, Transform3D(Basis.IDENTITY, c._middle(q) + Vector3(0, 0, 4)))
+		c.print_(q, "driveway" if k == "driveway:stolen" else "meter")
+		c.glass_(q)
+		t.ok(not i.tickets[q.id].right and not c.ready_to_close(), "%s: that ticket won't stand, and the job isn't done" % k)
+		c.give_up()
+	# Whoever would rather write a ticket than ask may do so: the driver leaves all the same.
+	if not GameState.args.has("only") and begin("hydrant:driver"):
+		var q: Dictionary = c.car(c.active.info.of)
+		c.read(q)
+		c.print_(q, "hydrant")
+		c.glass_(q)
+		t.ok(c.active.info.tickets[q.id].right and not c.can_tow(q) and c.ready_to_close(), "hydrant:driver: a ticket is right too, and no tow truck is needed: %s" % [c.checks()])
+		c.give_up()
+
+
 func tickets_b() -> void:
 	for k: String in ["limit", "marks", "clean", "access", "round"]:
 		await _one(k)
@@ -45,7 +72,8 @@ func begin(k: String) -> bool:
 	if GameState.args.has("seed"):
 		c._rng.seed = int(GameState.args.seed)
 	game.main.sky.weather = SkyDome.CLEAR
-	var j := c.make(k)
+	var j := c.make(Forms.ask(k))
+	t.ok(Forms.of(j, c.forms()) == Forms.only and Fit.job(j, "parking", game), "%s: it is that form, and may be sent" % k)
 	t.ok(j.has("edge"), "%s: there is a place for it" % k)
 	if not j.has("edge"):
 		return false
@@ -91,9 +119,10 @@ func job(k: String) -> void:
 	var r := c.close("")
 	print("  %s: %d of 100, %d stars, %.1f minutes, %d tickets %s" % [k, r.total, r.stars, r.minutes, n, r.notes])
 	t.ok(r.total >= 85, "%s: by the walk-through it is good work (%d) %s" % [k, r.total, r.notes])
-	t.ok(c.active.is_empty() and c.street.beats.is_empty() and not c.street.is_processing(), "%s: it is filed, and the street is as it was: %s, %s" % [k, c.active.is_empty(), c.street.beats.keys()])
+	t.ok(c.active.is_empty() and c.street.beats.is_empty() and c.street.is_processing() != c.street._going.is_empty(), "%s: it is filed, and the street is as it was: %s, %s" % [k, c.active.is_empty(), c.street.beats.keys()])
 	await t.frames(3)
-	t.ok(CarView.curb.is_empty() and c.street.bodies.is_empty(), "%s: with none of its cars left" % k)
+	# Only somebody who is just driving off may still be seen.
+	t.ok(CarView.curb.size() == c.street._going.size() and c.street.bodies.is_empty(), "%s: with none of its cars left" % k)
 
 
 ## A picture along the block, from the sidewalk where no pole is in the way.
@@ -133,7 +162,7 @@ func obey(st: Dictionary) -> void:
 		"reader":
 			await reader(st)
 		"jobs":
-			await press_page("Jobs", func(b: Button) -> bool: return b.text.begins_with("Come back") or b.text.begins_with("Wait until") or b.text.begins_with("Tell dispatch"))
+			await press_page("Jobs", func(b: Button) -> bool: return b.text.begins_with("Come back") or b.text.begins_with("Wait until") or b.text.begins_with("Tell ") or b.text.begins_with("Report "))
 		"read_":
 			fast(true)
 			await t.frames(60)
