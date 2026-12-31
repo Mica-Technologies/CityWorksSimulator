@@ -1,0 +1,48 @@
+# The speech library of the game, for each system it is built for: see native/speech/README.md. It only runs when the
+# library's source changes. The files it makes are kept in game/speech/bin, so nothing else has to build them.
+name: Speech library
+on:
+  workflow_dispatch:
+  push:
+    paths: ['native/speech/**', '.github/workflows/build-speech.yml']
+permissions:
+  contents: read
+concurrency:
+  group: speech-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: ${{ matrix.system }} ${{ matrix.cpu }}
+    runs-on: ${{ matrix.on }}
+    # An older Linux to build on, so that the library also loads on older ones.
+    container: ${{ matrix.box }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, cpu: x64, on: windows-2022 }
+          - { system: windows, cpu: arm64, on: windows-2022 }
+          - { system: linux, cpu: x64, on: ubuntu-24.04, box: 'quay.io/pypa/manylinux_2_28_x86_64' }
+          - { system: linux, cpu: arm64, on: ubuntu-24.04-arm, box: 'quay.io/pypa/manylinux_2_28_aarch64' }
+          - { system: macos, cpu: arm64, on: macos-15 }
+          - { system: macos, cpu: x64, on: macos-15 }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Find Python in the container
+        if: matrix.system == 'linux'
+        run: echo /opt/python/cp312-cp312/bin >> "$GITHUB_PATH"
+      - name: Build
+        shell: bash
+        env:
+          WORK: ${{ matrix.system == 'windows' && 'D:/speech' || '/tmp/speech' }}
+        run: |
+          python3 -m venv .tmp-venv || python -m venv .tmp-venv
+          if [ -d .tmp-venv/Scripts ]; then export PATH="$PWD/.tmp-venv/Scripts:$PATH"; else export PATH="$PWD/.tmp-venv/bin:$PATH"; fi
+          python -m pip install -q 'cmake>=3.28,<4' flatbuffers numpy packaging
+          native/speech/build.sh ${{ matrix.system }} ${{ matrix.cpu }} "$WORK"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: speech-${{ matrix.system }}-${{ matrix.cpu }}
+          path: game/speech/bin/cityspeech.*
+          if-no-files-found: error
