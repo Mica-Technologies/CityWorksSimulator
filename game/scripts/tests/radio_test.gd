@@ -687,7 +687,8 @@ func _radio() -> void:
 	var rec := _recorder()
 	var levels := {}
 	var lost := {}
-	var set_to := {}                # how far the voice is turned up where it is not lost
+	var set_to := {}                # how far the voice is turned up where it is not lost, and the hiss
+	var hiss := {}
 	for place: String in ["ear", "desk"]:
 		r.carried = place == "ear"
 		if place == "desk":
@@ -721,6 +722,8 @@ func _radio() -> void:
 					var loud: float = (r._voice if place == "ear" else r._voice_3d).volume_db
 					gone += int(loud < -60.0)
 					set_to[place + str(q)] = maxf(set_to.get(place + str(q), -99.0), loud)
+					if loud >= -60.0:
+						hiss[place + str(q)] = (r._hiss if place == "ear" else r._hiss_3d).volume_db
 			lost[place + str(q)] = float(gone) / maxi(frames, 1)
 			rec.set_recording_active(false)
 			var w := rec.get_recording()
@@ -732,8 +735,9 @@ func _radio() -> void:
 	check(levels["desk1.0"] > -45.0, "a radio on a desk is heard")
 	check(levels["ear0.0"] < -65.0, "with no signal there is nothing")
 	check(lost["ear1.0"] == 0.0 and lost["ear0.4"] > 0.10 and lost["ear0.4"] < 0.85, "a poor signal loses speech, and not all of it: %.0f%%, and %.0f%% with a good one" % [lost["ear0.4"] * 100.0, lost["ear1.0"] * 100.0])
-	# By how much is read from the voice itself: the radio's compressor takes most of it away again, and hiss comes on top.
-	check(levels["ear0.4"] < levels["ear1.0"] and set_to["ear0.4"] < set_to["ear1.0"] - 2.0, "and what is left is fainter: %.1f dB" % (set_to["ear0.4"] - set_to["ear1.0"]))
+	# Not by a meter on the whole: the radio's compressor evens the voice out, and the hiss fills in what is missing.
+	check(set_to["ear0.4"] < set_to["ear1.0"] - 2.0, "and what is left is fainter: %.1f dB" % (set_to["ear0.4"] - set_to["ear1.0"]))
+	check(hiss["ear0.4"] > hiss["ear1.0"] + 20.0, "in much more hiss: %.0f dB" % (hiss["ear0.4"] - hiss["ear1.0"]))
 	# It goes from start to finish by itself, and is ready for the next.
 	r.carried = true
 	r.quality = 1.0
