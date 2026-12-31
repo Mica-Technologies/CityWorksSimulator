@@ -99,6 +99,89 @@ static const char *find_runtime(void) {
 	return ort ? NULL : "ONNX Runtime is too old";
 }
 
+#ifndef _WIN32
+#include <pthread.h>
+#include <sys/mman.h>
+/*
+ * Memory for the model. malloc on macOS and Linux keeps the large blocks that a line took, some 250 MB of them, in case
+ * they are wanted again. These go back to the system when the line is done. Until then a few are kept: a new one is slow.
+ * On Windows large blocks go back by themselves.
+ */
+#define PAGE 65536
+#define BIG (1 << 20)
+#define KEEP 12
+static const OrtMemoryInfo *pages_are;
+static pthread_mutex_t pages_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct { char *at; size_t size; } spare[KEEP];
+
+static void *ORT_API_CALL pages_alloc(OrtAllocator *me, size_t n) {
+	(void)me;
+	char *p = NULL;
+	if (n > SIZE_MAX / 2) return NULL;
+	if (n < BIG) {
+		if (posix_memalign((void **)&p, 64, n + 64)) return NULL;
+		*(size_t *)p = 0;
+		return p + 64;
+	}
+	size_t all = (n + 2 * PAGE - 1) / PAGE * PAGE;
+	int best = -1;
+	pthread_mutex_lock(&pages_lock);
+	for (int i = 0; i < KEEP; i++)
+		if (spare[i].at && spare[i].size >= all && spare[i].size / 2 <= all && (best < 0 || spare[i].size < spare[best].size)) best = i;
+	if (best >= 0) {
+		p = spare[best].at;
+		spare[best].at = NULL;
+	}
+	pthread_mutex_unlock(&pages_lock);
+	if (p) return p + PAGE;
+	p = mmap(NULL, all, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+	if (p == MAP_FAILED) return NULL;
+	*(size_t *)(p + PAGE - 64) = all;
+	return p + PAGE;
+}
+
+static void ORT_API_CALL pages_free(OrtAllocator *me, void *q) {
+	(void)me;
+	if (!q) return;
+	size_t all = *(size_t *)((char *)q - 64);
+	if (!all) {
+		free((char *)q - 64);
+		return;
+	}
+	char *p = (char *)q - PAGE;
+	int least = 0;
+	pthread_mutex_lock(&pages_lock);
+	for (int i = 0; i < KEEP; i++) {
+		if (!spare[i].at) { least = i; break; }
+		if (spare[i].size < spare[least].size) least = i;
+	}
+	char *out = spare[least].at;
+	size_t size = spare[least].size;
+	spare[least].at = p;
+	spare[least].size = all;
+	pthread_mutex_unlock(&pages_lock);
+	if (out) munmap(out, size);
+}
+
+/* Between two lines. */
+static void pages_drop(void) {
+	pthread_mutex_lock(&pages_lock);
+	for (int i = 0; i < KEEP; i++) {
+		if (spare[i].at) munmap(spare[i].at, spare[i].size);
+		spare[i].at = NULL;
+	}
+	pthread_mutex_unlock(&pages_lock);
+}
+
+static const OrtMemoryInfo *ORT_API_CALL pages_info(const OrtAllocator *me) {
+	(void)me;
+	return pages_are;
+}
+static OrtAllocator pages = { .version = ORT_API_VERSION, .Alloc = pages_alloc, .Free = pages_free, .Info = pages_info };
+#else
+static void pages_drop(void) {}
+#endif
+
 static int failed(OrtStatus *st, char *why, size_t room) {
 	if (!st) return 0;
 	snprintf(why, room, "%s", ort->GetErrorMessage(st));
@@ -108,6 +191,7 @@ static int failed(OrtStatus *st, char *why, size_t room) {
 
 static void shut(Speech *s) {
 	if (s->session) ort->ReleaseSession(s->session);
+	pages_drop();
 	if (s->memory) ort->ReleaseMemoryInfo(s->memory);
 	free(s->model);
 	memset(s, 0, sizeof *s);
@@ -133,6 +217,14 @@ static void open_model(Speech *s, const uint8_t *model, int64_t size, int64_t th
 	}
 	memcpy(s->model, model, (size_t)size);
 	if (!env && failed(ort->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "city", &env), why, room)) goto out;
+#ifndef _WIN32
+	if (!pages_are) {
+		OrtMemoryInfo *are = NULL;
+		if (failed(ort->CreateCpuMemoryInfo(OrtDeviceAllocator, OrtMemTypeDefault, &are), why, room)) goto out;
+		pages_are = are;
+		if (failed(ort->RegisterAllocator(env, &pages), why, room)) goto out;
+	}
+#endif
 	if (failed(ort->CreateSessionOptions(&o), why, room)) goto out;
 	if (failed(ort->SetIntraOpNumThreads(o, threads > 0 ? (int)threads : 1), why, room)) goto out;
 	if (failed(ort->SetInterOpNumThreads(o, 1), why, room)) goto out;
@@ -141,6 +233,9 @@ static void open_model(Speech *s, const uint8_t *model, int64_t size, int64_t th
 	if (failed(ort->AddSessionConfigEntry(o, "session.use_ort_model_bytes_directly", "1"), why, room)) goto out;
 	/* Lines differ in length, and memory kept for the longest one is never given back. */
 	if (failed(ort->DisableCpuMemArena(o), why, room)) goto out;
+#ifndef _WIN32
+	if (failed(ort->AddSessionConfigEntry(o, "session.use_env_allocators", "1"), why, room)) goto out;
+#endif
 	if (failed(ort->DisableMemPattern(o), why, room)) goto out;
 	if (failed(ort->CreateSessionFromArray(env, s->model, (size_t)size, o, &s->session), why, room)) goto out;
 	failed(ort->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &s->memory), why, room);
@@ -204,6 +299,7 @@ static void do_speak(Speech *s, GDExtensionConstTypePtr tokens, GDExtensionConst
 	floats_resize(r_floats, args, &ok, 1);
 	if (got > 0) memcpy(floats_for(r_floats, 0), sound, (size_t)got * sizeof *sound);
 	if (out) ort->ReleaseValue(out);
+	pages_drop();
 }
 
 static void ptr_open(void *u, GDExtensionClassInstancePtr s, const GDExtensionConstTypePtr *a, GDExtensionTypePtr r) {
