@@ -328,7 +328,7 @@ func _names(text: String, what: String) -> Array:
 ## Made up, as the game before this one wrote it.
 func _made_up() -> Dictionary:
 	return {"v": 2, "money": 812.0, "done": 6, "stars": 25, "map": Maps.FIRST, "city": "merrimack 1 2 3", "stock": {"relay": 5, "filter": 2}, "bag": [], "hands": [],
-		"calls": [{"kind": "led", "site": 3}], "where": {"truck": [10.0, 60.0, 20.0, 0.5], "cones": false}, "signals": {"7": "changed"}, "held": {"kind": "card", "site": 4},
+		"calls": [{"kind": "led", "site": 3}], "where": {"truck": [10.0, 60.0, 20.0, 0.5], "cones": false}, "signals": {"7": "changed"}, "lately": {"pools": {}, "been": [7], "latest": "led"}, "held": {"kind": "card", "site": 4},
 		"half": {"own": {}, "stock": {"relay": 4, "filter": 2}}, "shop": {"now": 900.0, "standing": 71.0, "care": {"7": {"wear": 0.5, "flaw": "", "fails": 1}}, "leds": {"7": [0, 1]}, "shelf": {"a": 1}, "tank": 300.0}}
 
 
@@ -338,6 +338,7 @@ func _turning() -> void:
 	d = Keeper.turn(d, OTHER)
 	ok(d.map == OTHER and not ["city", "calls", "where", "signals", "held", "half"].any(func(k: String) -> bool: return d.has(k)) and not d.shop.has("care") and not d.shop.has("leds"), "on another map it has no calls yet, and nothing is changed there")
 	ok(d.money == 812.0 and d.stock.relay == 5 and d.shop.now == 900.0 and d.shop.shelf == {"a": 1} and d.shop.tank == 300.0, "but the money, the day, the parts and what is in the truck come along")
+	ok(d.lately.latest == "led" and not d.lately.has("been"), "and which calls came lately, but not where")
 	ok(Fit.career("career.json", JSON.stringify(d)), "the host takes such a save")
 	var odd := d.duplicate(true)
 	odd.maps = {"x": 5}
