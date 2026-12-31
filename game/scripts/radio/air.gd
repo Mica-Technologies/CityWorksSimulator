@@ -75,7 +75,7 @@ func _ready() -> void:
 		if c.id == "dispatch":
 			continue                 # who sits at the desk hears of it from the crews
 		c.finished.connect(func(r: Dictionary) -> void:
-			if not c.practice:
+			if r.has("kind") and not c.practice:
 				_job_done(c.id, r.kind, r.place.d.name if r.has("place") else str(r.get("spot", "")), r))
 		c.changed.connect(_crew_calls.bind(c))
 	var layer := CanvasLayer.new()

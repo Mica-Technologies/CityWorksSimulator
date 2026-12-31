@@ -191,7 +191,7 @@
 		"left_bare": ["{unit}, I have you clear. I'll keep that one on the list."],
 		"work": ["{unit}, I have a call for you. {what}, {place}.", "{unit}, can you take this one? {what}, {place}.", "{unit}, {place}. {what}."],
 		"thanks": ["Thank you.", "Thanks, {unit}.", "You're back in service.", "Showing you available.", "That's one off the board."],
-		"thanks_good": ["Nice work.", "Good job out there.", "That was quick, thank you.", "Nicely done, {unit}.", "Much appreciated.", "They'll be happy to hear it.", "Clean work, thank you."]
+		"thanks_good": ["Nice work.", "Good job out there.", "That was quick, thank you.", "Nicely done, {unit}.", "Much appreciated.", "Clean work, thank you."]
 	},
 	"every_crew": {
 		"ack": ["{unit}, copy. En route.", "{unit}, 10-4. On our way.", "{unit}, copy, heading there now.", "{unit}, okay, we're on it."],

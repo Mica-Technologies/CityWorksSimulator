@@ -447,6 +447,17 @@ func _words() -> void:
 	print("      ", aired)
 	ok(aired.any(func(l: String) -> bool: return "Unit 12" in l) and aired.any(func(l: String) -> bool: return "Engine 2" in l) and aired.any(func(l: String) -> bool: return "Unit 14" in l), "with the units that are seen there")
 	ok(w.scenes.is_empty(), "and nobody is sent from here for it")
+	# A player's own job is told by the desk, in whatever trade it was.
+	var c: Crew = g.crews.water
+	var was := c.practice
+	aired.clear()
+	for practice: bool in [true, false]:
+		c.practice = practice
+		c.finished.emit({"kind": "hydrant_hit", "title": "Hydrant", "spot": "%s, 8 inch main" % name_.get_slice(" at ", 0), "total": 96, "stars": 5, "notes": [], "pay": 0.0, "parts": 0.0, "bill": 0.0, "minutes": 9.0, "was": "", "level": "", "said": ""})
+		await wait(45.0)
+		var told := aired.filter(func(l: String) -> bool: return "Water 1" in l and name_.get_slice(" at ", 0) in l)
+		ok(told.size() == (0 if practice else 1), "a finished job is%s on the air: %s" % [" not" if practice else "", told])
+	c.practice = was
 
 
 ## A dispatcher has sent somebody to a dark signal, and has said so.

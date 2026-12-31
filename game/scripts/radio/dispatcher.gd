@@ -160,7 +160,7 @@ func crash(place: String, how: String, more := {}) -> int:
 		first.append(talk.desk("Police", "again", _words(place)))
 	if more.get("wires", how == "pole"):
 		first.append(talk.desk("Police", "wires"))
-	if more.get("middle", false):
+	if more.get("middle", false) and how != "one":
 		first.append(talk.desk("Police", "middle"))
 	_say(x, "", first)
 	_acks(x, unit, [talk.desk("Police", "rail_told")] if how == "train" else [])
