@@ -25,6 +25,9 @@ const told = fs.existsSync(heard) ? fs.readFileSync(heard, 'utf8').trim().split(
 fs.rmSync(log, { force: true });
 fs.rmSync(own, { recursive: true, force: true });
 if (r.status !== 0 || !said || wrong || Number(said[3]) < 1) { console.error(text.slice(-6000)); console.error(`Failed: exit ${r.status ?? r.signal ?? r.error}`); process.exit(1); }
+// The library that speaks is a file beside the program, or in the Mac app, and has to load there.
+const spoke = text.match(/^VOICE (.*)$/m)?.[1];
+if (!/^\d/.test(spoke || '')) { console.error(`Failed: the radio has no voice: ${spoke}`); process.exit(1); }
 if (version && said[1] !== version) { console.error(`The game says it is ${said[1]}, not ${version}.`); process.exit(1); }
 if (given && !path.basename(given).endsWith(`-${said[2]}.citymap`) && path.basename(given) !== `${said[2]}.citymap`) { console.error(`It opened ${said[2]}, and not the map in ${given}.`); process.exit(1); }
 console.log(`${path.basename(dir)}: version ${said[1]}, ${said[2]} with ${said[3]} signals, runs.`);

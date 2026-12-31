@@ -138,6 +138,14 @@ func _ready() -> void:
 		for i in 120:
 			await get_tree().process_frame
 		print("SMOKE %s %s %d signals" % [ProjectSettings.get_setting("application/config/version"), map.id, signals.sites.size()])
+		Speech.wanted = true
+		var who := {"voice": "martha"}
+		var by := Time.get_ticks_msec() + 30000
+		Speech.prepare("Radio check.", who)
+		while Speech.on() and not Speech.has_line("Radio check.", who) and Time.get_ticks_msec() < by:
+			await get_tree().process_frame
+		var w := Speech.get_line("Radio check.", who)
+		print("VOICE %s" % ("%.1f s" % w.get_length() if w != null else "none. " + Speech.trouble))
 		get_tree().quit()
 		return
 	if GameState.args.has("auto"):
