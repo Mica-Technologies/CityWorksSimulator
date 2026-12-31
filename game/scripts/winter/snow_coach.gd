@@ -5,6 +5,8 @@ extends CrewCoach
 const LESSONS := {
 	"sn_plow": ["Plow and salt a street", "Load at the shed, work from the middle out, and salt behind the blade.", "priority"],
 	"sn_hydrant": ["Dig out a hydrant", "Three feet clear and a path to the street.", "hydrant"],
+	"sn_stop": ["Dig out a bus stop", "Where people wait, and a way to both doors.", "stop"],
+	"sn_drain": ["Find a storm drain", "The grate, and the gutter on both sides of it.", "drain"],
 	"sn_brine": ["Brine before a storm", "Get ahead of the snow while the road is dry.", "brine"],
 	"sn_hill": ["Ice on a hill", "Go easy, and salt all the way down.", "hill"],
 	"sn_storm": ["Your first storm", "A route sheet, in order, while it is still snowing.", "storm"],
@@ -37,6 +39,8 @@ func _lever(what: String, ready: bool, do: String, why := "") -> bool:
 
 ## The setting of the spreader for this cold.
 func right() -> int:
+	if snow().truck.load_ == "sand":
+		return PlowTruck.RATES.find(300)
 	var ok := SnowField.right_rate(game.winter.temp)
 	for i in PlowTruck.RATES.size():
 		if float(PlowTruck.RATES[i]) >= ok[0]:
@@ -61,8 +65,8 @@ func _on_foot() -> bool:
 func _make() -> void:
 	var c := snow()
 	var t := c.truck
-	if c.active.kind == "hydrant":
-		_hydrant()
+	if c.by_hand():
+		_dig()
 		return
 	if c.route == null:
 		return
@@ -100,12 +104,17 @@ func _make() -> void:
 		if what == "plow":
 			if not _lever("blade", t.blade != "up", "Put the blade down.", "Set to float, it follows the road by itself."):
 				return
+			if c.form() == "hard":
+				if not _lever("press", t.blade == "press", "Put down pressure on the blade.", "On float it only rides over the top of this."):
+					return
+				if not _lever("scraper", t.scraper, "Lower the scraper.", "It's under the truck, and it cuts what the blade leaves."):
+					return
 			if not _lever("right", t.angle > 0, "Turn the blade to the right.", "Snow goes to the curb, never into the oncoming lane."):
 				return
 		elif not _lever("blade", t.blade == "up", "Raise the blade.", "This lane only needs salt."):
 			return
 		if c.route.left(j, "treat"):
-			if not _lever("rate", t.rate == right(), "Set the spreader to %d pounds." % PlowTruck.RATES[right()], "At %d°F that is what it takes." % roundi(game.winter.temp)):
+			if not _lever("rate", t.rate == right(), "Set the spreader to %d pounds." % PlowTruck.RATES[right()], "At %d°F that is what it takes." % roundi(game.winter.temp) if t.load_ == "salt" else "Enough for tires to bite on."):
 				return
 			if not _lever("wide", not t.two, "Set the spreader to one lane.", "You'll come back along the other side."):
 				return
@@ -132,11 +141,17 @@ func _fill(brine: bool) -> void:
 	if not c.truck_in_place():
 		_add("shed", false, ["follow"], "Drive to the salt shed and stop beside the loader.", "\"Back to the salt shed\" on the Jobs page takes you there.", "", c.dock()[0])
 		return
-	if not _on_foot():
-		return
 	if brine:
+		if not _on_foot():
+			return
 		_add("tank", c.filling, ["use"], "Open the valve on the brine tank.", "Salt water, 23 percent.", "", c._tank.global_position + Vector3(0, 0.95, 0) + c._tank.global_basis * Vector3(0, 0, -1.1))
 		_add("pour", false, ["wait", "Wait"], "Wait while the tanks fill.")
+		return
+	if c.form() == "cold" and t_load() != "sand" and c.truck.hopper <= 0.0 and c.queued == 0 and not c._loading:
+		if _seated():
+			_lever("sand", false, "Switch the load from salt to sand mix.", "At %d°F salt hardly melts anything. Sand gives tires something to grip." % roundi(game.winter.temp))
+		return
+	if not _on_foot():
 		return
 	_add("load", c.queued > 0 or c._loading, ["use"], "Start the loader.", "Four buckets fill the hopper.", "", c._loader.global_position + Vector3(0, 1.3, 0))
 	_add("pour", false, ["wait", "Wait"], "Wait while the loader fills the hopper.", "You have %s lb. This job takes about %s." % [Hud.money(c.truck.hopper), Hud.money(_need())])
@@ -160,22 +175,35 @@ func _finish() -> void:
 	_report("The street is open again.")
 
 
-func _hydrant() -> void:
+func t_load() -> String:
+	return snow().truck.load_
+
+
+## What is said about each pile: [what to do, why].
+const PILES := {
+	"hydrant": [["Dig out the hydrant.", "Firefighters need three feet clear all the way around."], ["Cut a path to the street.", "They bring the hose in from the street."]],
+	"hydrant:lost": [["Dig where the flag is.", "The flag is on a rod that's bolted to the hydrant."], ["Cut a path to the street.", "They bring the hose in from the street."]],
+	"stop": [["Clear where people wait.", "Someone in a wheelchair needs room to turn."], ["Cut through to the front door.", "The bus stops with its front door by the sign."], ["Cut through to the back door.", "People get off there."]],
+	"drain": [["Dig down to the grate.", "It sits right at the curb. Once it's open, the water finds it by itself."], ["Open the gutter next to it.", "The water has to get to the grate."], ["Open the gutter on the other side too.", "It comes from both ways."]],
+}
+
+
+func _dig() -> void:
 	var c := snow()
 	if away(30.0, "drive") or not c.at_job:
 		_drive(30.0)
 		if c.at_job:
 			return
-		_add("wait", false, ["wait", "Wait"], "Look around for the hydrant.")
+		_add("wait", false, ["wait", "Wait"], "Look around for %s." % {"hydrant": "the hydrant", "stop": "the bus stop", "drain": "the drain"}[c.active.kind])
 		return
 	if not _on_foot():
 		return
 	var side := c.truck.to_global(Vector3(1.16, 1.62, 0.75))
-	var left: bool = c.active.info.bites.any(func(n: int) -> bool: return n > 0)
-	if left:
+	if not c.dug():
 		_add("get_shovel", c.shovel, ["use"], "Take the shovel off the truck.", "It hangs on the right side, away from traffic.", "", side)
-		for k in 2:
-			_add("dig%d" % k, int(c.active.info.bites[k]) <= 0, ["hold"], "Dig out the hydrant." if k == 0 else "Cut a path to the street.", "Firefighters need three feet clear all the way around." if k == 0 else "They bring the hose in from the street.", "", c.things.get("dig%d" % k))
+		var say: Array = PILES[c.which(PILES)]
+		for k: int in c.wanted():
+			_add("dig%d" % k, int(c.active.info.bites[k]) <= 0, ["hold"], say[k][0], say[k][1], "", c.things.get("dig%d" % k))
 		return
 	_add("put_shovel", not c.shovel, ["use"], "Hang the shovel back on the truck.", "", "", side)
-	_report("They can find it now.")
+	_report({"hydrant": "They can find it now.", "stop": "Nobody has to wait in the street anymore.", "drain": "The water has somewhere to go."}[c.active.kind])

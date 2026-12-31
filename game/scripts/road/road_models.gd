@@ -381,6 +381,31 @@ static func tool(name: String) -> ArrayMesh:
 				s.box(Transform3D(Basis(Vector3.UP, e * 0.9), Vector3(e * 0.033, 0, 0.012)), Vector3(0.016, 1.85, 0.003), "#3f6b48:0.55:0.2:0.5", 0.001)
 			for i in 36:
 				s.box(Vector3(0, -1.78 + i * 0.102, -0.0032), Vector3(0.005, 0.005, 0.001), "#0a0a0a:0.9", 0.0)
+		"scrap_tire":
+			# The tread of a truck tire that has come off: a strip that curls, with threads of steel at its ends.
+			for i in 7:
+				var a := -0.42 + i * 0.14
+				s.box(Transform3D(Basis(Vector3.RIGHT, a * 0.9), Vector3(0.02 * sin(i * 2.0), 0.05 + a * a * 0.42, a * 1.05)), Vector3(0.105, 0.014, 0.085), "#141414:0.85", 0.01)
+				for e: float in [-0.06, 0.0, 0.06]:
+					s.box(Transform3D(Basis(Vector3.RIGHT, a * 0.9), Vector3(e + 0.02 * sin(i * 2.0), 0.068 + a * a * 0.42, a * 1.05)), Vector3(0.018, 0.007, 0.05), "#1c1c1c:0.9", 0.003)
+			for i in 5:
+				s.rod(Vector3(-0.08 + i * 0.04, 0.13, 0.50), Vector3(-0.10 + i * 0.05, 0.18 + 0.02 * (i % 2), 0.60), 0.002, "steel", 4)
+		"scrap_ladder":
+			for e: float in [-1.0, 1.0]:
+				s.box(Vector3(e * 0.21, 0.04, 0), Vector3(0.014, 0.036, 1.45), "#b9bdc0:0.35:0.7:0.4", 0.003)
+				s.box(Vector3(e * 0.21, 0.04, 1.44), Vector3(0.022, 0.044, 0.05), "#d3561c:0.6", 0.006)
+			for i in 9:
+				s.rod(Vector3(-0.20, 0.04, -1.28 + i * 0.32), Vector3(0.20, 0.04, -1.28 + i * 0.32), 0.014, "#b9bdc0:0.35:0.7:0.4", 8)
+		"scrap_board":
+			s.box(Vector3(0, 0.022, 0), Vector3(0.045, 0.019, 0.92), "#b08a58:0.8:0:0.6", 0.004)
+			for i in 2:
+				s.rod(Vector3(0.012 * (i * 2 - 1), 0.03, 0.80 - i * 0.05), Vector3(0.012 * (i * 2 - 1), 0.085, 0.80 - i * 0.05), 0.0022, "steel", 5)
+		"gravel":
+			for i in 46:
+				var a := i * 2.4
+				var r := 0.42 * sqrt(i / 46.0)
+				var b := 0.012 + 0.010 * absf(sin(i * 5.1))
+				s.box(Transform3D(Basis.from_euler(Vector3(i * 1.1, i * 0.7, i * 1.9)), Vector3(cos(a) * r, b * 0.7, sin(a) * r)), Vector3(b, b * 0.8, b * 1.2), ["#7b766c:0.9", "#8f897d:0.9", "#67625a:0.9"][i % 3], b * 0.4)
 		"can":
 			s.turned(Vector3(0, -0.18, 0), Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.142, 0.0), Vector2(0.148, 0.02), Vector2(0.148, 0.33), Vector2(0.155, 0.335), Vector2(0.155, 0.36), Vector2(0.0, 0.362)], "white", 26)
 			s.tube([Vector3(-0.15, 0.14, 0), Vector3(-0.13, 0.26, 0.05), Vector3(0.13, 0.26, 0.05), Vector3(0.15, 0.14, 0)], 0.005, "steel", 6)

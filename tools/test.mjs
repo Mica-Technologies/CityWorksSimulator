@@ -164,7 +164,7 @@ jobs.push(['cones-reach', ['res://scenes/bucket_test.tscn', '--', '--test', '--p
 for (const p of [0, 1]) jobs.push(['cones-traffic-' + p, ['res://scenes/bucket_test.tscn', '--', '--test', '--part=drive', '--sites=4', '--minutes=3', `--half=${p}`]]);
 jobs.push(['cones-city', ['--fixed-fps', '30', '--', '--auto=cones']]);
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
-for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'flag', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0], ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
+for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'inspect:wind,inspect:hit,inspect:moved,inspect:wind,inspect:hit,inspect:moved', 'flag', 'flag:ambulance', 'flag:uneven', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0].replace(':', '-'), ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
 jobs.push(['hydrants', ['--fixed-fps', '30', '--', '--auto=hydrants']]);
 // The yards of shipping containers, their numbers and what is drawn of them.
 jobs.push(['containers', ['res://scenes/containers_test.tscn', '--', '--test']]);
@@ -234,7 +234,7 @@ for (const p of ['heads', 'buttons']) jobs.push(['walk-' + p, ['--fixed-fps', '3
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.
 for (const [n, p] of [['small', 'paving'], ['overlay', 'paving_b'], ['mill', 'paving_c']]) jobs.push(['walk-paving-' + n, ['--fixed-fps', '30', '--', `--auto=${p}`]]);
 // The road crew and the plow, each kind of job from the yard to the report.
-for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'road_day', 'plow', 'plow_b', 'plow_storm', 'plow_day']) jobs.push(['walk-' + p.replace('_', '-'), ['--fixed-fps', '60', '--', `--auto=${p}`]]);
+for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'road_forms', 'road_debris', 'road_day', 'plow', 'plow_b', 'plow_storm', 'plow_forms', 'plow_digs', 'plow_day']) jobs.push(['walk-' + p.replace('_', '-'), ['--fixed-fps', '60', '--', `--auto=${p}`]]);
 // And every point of a cabinet that the meter has to get at.
 jobs.push(['signal-points', ['--fixed-fps', '30', '--', '--auto=probes']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
@@ -286,7 +286,7 @@ const text = fs.readFileSync(path.join(root, 'game', 'scripts', 'tests', 'resume
 for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the trades of --auto=resume')) {
 	// A whole bus trip meets too much traffic to go twice alike.
 	// Three kinds of job at a time: nine in a row took a slow computer more than ten minutes.
-	const kinds = [...(text.match(new RegExp(`"${t}": \\[([^\\]]*)\\]`))?.[1] ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1]);
+	const kinds = [...(text.match(new RegExp(`"${t}": \\[([^\\]]*)\\]`))?.[1] ?? '').matchAll(/"([\w:]+)"/g)].map((m) => m[1]);
 	for (let i = 0; resumes(t) && i < Math.max(1, kinds.length); i += 3) {
 		const few = kinds.length > 4 ? [`--only=${kinds.slice(i, i + 3).join('+')}`] : [];
 		jobs.push([`resume-${t}${few.length ? '-' + (i / 3 + 1) : ''}`, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...few, ...(t === 'bus' ? ['--stops=3'] : [])]]);
@@ -304,6 +304,7 @@ for (const p of ['alarm', 'alarm_b', 'alarm_d', 'look_people', 'look_siren', 'lo
 for (const p of groups(some(listed('tests/alarm_test.gd', 'const PLACES := {'), 'the buildings of --auto=alarm_e'), 3)) jobs.push(['play-alarm_e-' + p[0], ['--fixed-fps', '30', '--', '--auto=alarm_e', `--place=${p}`]]);
 for (const k of ['dark', 'crash', 'flagger', 'gates', 'school', 'disabled', 'letout', 'radar']) jobs.push(['play-police-' + k, ['--', '--auto=' + ({ dark: 'police', crash: 'police_b', flagger: 'police_b', gates: 'police_b' }[k] ?? 'police_c'), '--only=' + k]]);
 // A crash round the corner from where the officer begins the day, with the car still standing there.
+jobs.push(['play-police-disabled-more', ['--fixed-fps', '30', '--', '--auto=police_d']]);
 jobs.push(['play-police-crash-near', ['--', '--auto=police_b', '--only=crash', '--corner=Granite Street at South Myrtle Street']]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);

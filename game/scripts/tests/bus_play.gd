@@ -61,7 +61,8 @@ func wait(seconds: float) -> void:
 func bus() -> void:
 	t.ok(game.truck is CityBus and c.base().gap(game.truck.global_position) < 1.0, "the bus stands at the garage")
 	await view("bu_yard", c.base().at(12.0, 6.0, 78.0), c.base().at(31.0, 1.4, 60.0), 62.0)
-	await job("inspect")
+	for k: String in ["inspect", "inspect:clean", "inspect:worn"]:
+		await job(k)
 	await job("short")
 	t.ok(c.ai.called > 0, "other buses are about and stop for people")
 	print("  other buses made %d stops" % c.ai.called)
@@ -141,6 +142,7 @@ func view(name_: String, from: Vector3, to: Vector3, fov := 55.0) -> void:
 
 
 func job(kind: String) -> void:
+	kind = Forms.ask(kind)
 	c._rng.seed = int(GameState.args.get("seed", 5))
 	c.most = int(GameState.args.get("stops", 99))
 	if GameState.args.has("night") or GameState.args.has("rain"):
@@ -169,6 +171,7 @@ func job(kind: String) -> void:
 			if other.has("legs") and c._cost(other.legs) < c._cost(j.legs):
 				j = other
 	t.ok(c.spot(j).name != "", "%s: there is a trip" % kind)
+	t.ok(Forms.of(j, c.forms()) == Forms.only and Fit.job(j, "bus", game), "%s, form \"%s\": it is that form, and may be sent" % [kind, Forms.only])
 	j.sure = true
 	if GameState.args.has("mix"):
 		j.mix = true

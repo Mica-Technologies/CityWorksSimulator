@@ -2,6 +2,7 @@ class_name RoadPlay
 extends RefCounted
 ## The road crew's trade, played through in the city by its own walk-through: `road` is a pothole from the yard to the
 ## report, `road_sign` a stop sign, `road_paint` the painted jobs, `road_cut` cracks and a loop, `road_more` the rest,
+## `road_forms` and `road_debris` the other forms of the calls a new player gets,
 ## and `road_day` what goes wrong, saving and the pages. Only what the walk-through says is done. --steps prints it.
 
 const SPEED := 6.0
@@ -45,6 +46,48 @@ func road_cut() -> void:
 
 func road_more() -> void:
 	await job("potholes")
+
+
+## The other forms of the calls a new player gets most: each has its own moves.
+func road_forms() -> void:
+	for f: String in RoadCrew.FORMS.signdown:
+		await job("signdown:" + f)
+	for f: String in RoadCrew.FORMS.pothole:
+		await job("pothole:" + f)
+
+
+func road_debris() -> void:
+	await job("debris")
+	for f: String in RoadCrew.FORMS.debris:
+		await job("debris:" + f)
+	await _no_cover()
+	for q: String in ["cracks:joint", "cracks:across", "crosswalk:lines", "stencil:limit"]:
+		await job(q)
+
+
+## Out in the lane with the truck somewhere else: that is what goes wrong with this one. And a call that comes back
+## half done has the rest of it lying there, and no more.
+func _no_cover() -> void:
+	var j := c.make(Forms.ask("debris:boards"))
+	Forms.only = "*"
+	c.take(j)
+	await c.go_to(j)
+	await wait(0.3)
+	t.ok(c.covers() and c.litter.size() == 4, "boards: the truck is where it belongs, and four of them lie there")
+	c.truck.mode = "caution"
+	c._take_up(0)
+	t.ok(not c.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "behind the truck there is nothing to blame")
+	c.grab("blower")
+	t.ok(c.hands.held == "scrap_board", "with boards in hand no tool is taken")
+	c.truck.global_position = c.at_(9.0, 2.0)
+	t.ok(not c.covers(), "past the work it covers nobody")
+	c._take_up(1)
+	t.ok(c.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "without the truck behind them it is blamed")
+	t.ok(c.hands.count == 2 and not c.work_done(), "two boards under the arm, two to go")
+	c.grab("scrap")
+	t.ok(c.hands.held == "", "and onto the rack")
+	c.give_up()
+	t.ok(c.litter.is_empty(), "given up: nothing is left of it")
 
 
 func _one(k: String) -> void:
@@ -93,16 +136,21 @@ func once(what: String) -> void:
 
 func job(k: String) -> void:
 	kind = k
+	k = Forms.ask(k)
+	var form := Forms.only
+	Kit.reset()                      # the truck was filled up last night
 	if GameState.args.has("seed"):
 		c._rng.seed = int(GameState.args.seed)
 	var from := Time.get_ticks_msec()
 	var j := c.make(k)
-	t.ok(c.spot(j).name != "", "%s: there is a place for it" % k)
-	print("  %s: %s, planned in %d ms" % [k, c.spot(j).name, Time.get_ticks_msec() - from])
+	Forms.only = "*"
+	t.ok(Forms.of(j, c.forms()) == form and Fit.job(j, "road", game), "%s: it is that form, and may be sent" % kind)
+	t.ok(c.spot(j).name != "", "%s: there is a place for it" % kind)
+	print("  %s: %s, planned in %d ms" % [kind, c.spot(j).name, Time.get_ticks_msec() - from])
 	if c.spot(j).name == "":
 		return
 	c.take(j)
-	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % k)
+	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % kind)
 	c.helper.turn(true)
 	await t.frames(4)
 	var last := ""
@@ -118,12 +166,12 @@ func job(k: String) -> void:
 		same = same + 1 if key == last else 0
 		last = key
 		if same > 26:
-			t.ok(false, "%s: stuck at %s: %s (%s, in hand %s, load %.4f, %s)" % [k, st.id, st.do, c.card_line(c.active), c.hands.held, c.hands.load_, c.checks()])
-			await t.pic("ro_stuck_%s" % k)
+			t.ok(false, "%s: stuck at %s: %s (%s, in hand %s, load %.4f, %s)" % [kind, st.id, st.do, c.card_line(c.active), c.hands.held, c.hands.load_, c.checks()])
+			await t.pic("ro_stuck_%s" % kind)
 			break
 		await obey(st)
 	await wait(0.4)
-	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [k, c.checks()])
+	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [kind, c.checks()])
 	if not c.ready_to_close():
 		c.give_up()
 		return
@@ -131,9 +179,9 @@ func job(k: String) -> void:
 	var back: Vector3 = c.at_(-6.5, 1.6) if k != "signdown" else c.sign_.global_position + c.sign_.out * 5.0
 	await view("ro_%s_done" % k, back + Vector3(0, 1.9, 0), mid + Vector3(0, 0.1 if k != "signdown" else 1.6, 0), 55.0)
 	var r := c.close("")
-	print("  %s: %d of 100, %d stars, %.1f minutes %s" % [k, r.total, r.stars, r.minutes, r.notes])
-	t.ok(r.total >= 80, "%s: by the walk-through it is good work (%d)" % [k, r.total])
-	t.ok(c.active.is_empty() and c.zone == null, "%s: it is filed" % k)
+	print("  %s: %d of 100, %d stars, %.1f minutes %s" % [kind, r.total, r.stars, r.minutes, r.notes])
+	t.ok(r.total >= 80, "%s: by the walk-through it is good work (%d)" % [kind, r.total])
+	t.ok(c.active.is_empty() and c.zone == null, "%s: it is filed" % kind)
 
 
 func stand_by(at: Vector3, from: Vector3) -> void:
@@ -248,6 +296,22 @@ func obey(st: Dictionary) -> void:
 		await press(at, from, id)
 		return
 	match id:
+		"dig":
+			await stand_by(at, at - c.ahead_() * 1.4)
+			h._swing = 0.0
+			h.force = true
+			for i in 3:
+				await t.get_tree().physics_frame
+			h.force = false
+			await wait(0.3)
+			await once(id)
+		"turn":
+			await stand_by(at, at + c.sign_.out * 1.5)
+			p._find()
+			t.ok(p.target == st.at, "%s: the loose sign can be pointed at: %s" % [kind, Usable.say(p.target.label) if p.target else "nothing"])
+			await once(id)
+			(st.at as Usable).second.call()
+			await t.frames(1)
 		"blow", "tack":
 			await stand_by(at, at - c.ahead_() * 1.3)
 			h.force = true
@@ -306,7 +370,7 @@ func obey(st: Dictionary) -> void:
 			h.force = false
 			await t.frames(1)
 		"lay", "shift", "lift", "stand":
-			await stand_by(at, at - c.ahead_() * 1.4 if kind != "signdown" else at + c.sign_.out * 1.4)
+			await stand_by(at, at - c.ahead_() * 1.4 if c.sign_ == null else at + c.sign_.out * 1.4)
 			h._since = 1.0
 			h._unhandled_input(_use())
 			await t.frames(1)

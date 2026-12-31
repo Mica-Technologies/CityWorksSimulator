@@ -100,6 +100,23 @@ func police_c() -> void:
 		await _one(k)
 
 
+## The other forms of a car that has quit: each ends in another way.
+func police_d() -> void:
+	for f: String in PoliceTrade.FORMS.disabled:
+		await _one("disabled:" + f)
+	# The company won't come for a car that only wants another try, and the ambulance goes before the tow truck.
+	for f: String in ["starts", "flat", "unwell"]:
+		c.take(c.make(Forms.ask("disabled:" + f)))
+		await c.go_to(c.active)
+		await wait(0.5)
+		c._raise()
+		(c.things.talk as Usable).act.call()
+		c.request_tow(c.scene_at())
+		t.ok((c.active.info.tow >= 0.0) == (f == "unwell"), "%s: a tow truck comes only where one is needed" % f)
+		t.ok(c.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame") == (f == "unwell"), "%s: and not before the ambulance" % f)
+		c.give_up()
+
+
 func _one(k: String) -> void:
 	if not GameState.args.has("only") or GameState.args.only == k:
 		await job(k)
@@ -152,6 +169,7 @@ func view(name_: String, from: Vector3, to: Vector3, fov := 55.0) -> void:
 
 func job(k: String) -> void:
 	kind = k
+	k = Forms.ask(k)
 	if GameState.args.has("seed"):
 		c._rng.seed = int(GameState.args.seed)
 	var j := c.make(k)
@@ -167,6 +185,7 @@ func job(k: String) -> void:
 		return
 	print("  %s: %s" % [k, c.spot(j).name])
 	c.take(j)
+	t.ok(Forms.of(j, c.forms()) == Forms.only and Fit.job(j, "police", game), "%s: it is that form, and may be sent" % kind)
 	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % k)
 	c.helper.turn(true)
 	await t.frames(4)
@@ -208,7 +227,7 @@ func job(k: String) -> void:
 	if GameState.args.has("steps") and c.post:
 		print("    %d through, %.1f s each, lines %s" % [c.post.passed, c.post.average(), c.post.queue])
 	var r := c.close(said)
-	print("  %s: %d of 100, %d stars, %.1f minutes %s" % [k, r.total, r.stars, r.minutes, r.notes])
+	print("  %s: %d of 100, %d stars, %.1f minutes %s" % [kind, r.total, r.stars, r.minutes, r.notes])
 	t.ok(r.total >= 75, "%s: by the walk-through it is good work (%d)" % [k, r.total])
 	t.ok(c.active.is_empty() and game.main.traffic.officers.is_empty() and game.main.traffic.paddles.is_empty(), "%s: filed, and the street has nobody left in it" % k)
 	c.vest = false
@@ -363,7 +382,7 @@ func obey(st: Dictionary) -> void:
 		"torch":
 			p._torch.visible = true
 		"ambulance":
-			c.request_ambulance(c.scene_at(), "neck pain after a crash")
+			c.request_ambulance(c.scene_at(), "neck pain after a crash" if c.form() != "unwell" else "chest")
 		"tow":
 			c.request_tow(c.scene_at())
 		"write":

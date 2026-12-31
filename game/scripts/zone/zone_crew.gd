@@ -8,14 +8,27 @@ const KINDS := {
 	"walk": ["Close a sidewalk", ["The gas company is opening the sidewalk. People have to know before they get there, not when they get there.", "New slabs today. Send the walkers over at the corner."], 14, 210, 0, "Sidewalk closed"],
 	"shoulder": ["Close the shoulder", ["The tree crew needs the shoulder until four.", "Guardrail repair. They stay off the lane, but only just."], 16, 230, 0, "Shoulder closed"],
 	"flag": ["Flag traffic", ["The flagger on the near end needs relief for a while.", "One lane past the dig, two directions. Take the paddle."], 14, 240, 0, "Flagging"],
-	"inspect": ["Check a work zone", ["Somebody called: \"There's a sign lying around and I nearly hit a cone.\"", "The night crew set this one up in a hurry. Look it over and fix what's wrong."], 16, 260, 1, "Work zone checked"],
+	"inspect": ["Check a work zone", ["Somebody called: \"There's a sign lying around and I nearly hit a cone.\"", "The night crew set this one up in a hurry. Look it over and fix what's wrong."], 16, 260, 0, "Work zone checked"],
 	"onelane": ["One lane, two-way", ["They're digging up half the street. Set it up and the flaggers will take it from there.", "Water main, half the street wide. Both directions get what's left."], 28, 390, 1, "One lane, two-way"],
 	"shift": ["Shift both lanes", ["There's room for two lanes if everybody moves over.", "Keep both directions moving, just not where they usually drive."], 24, 340, 1, "Lanes shifted"],
 	"lane": ["Close a lane on a wide street", ["Two lanes down to one, at forty miles an hour. It takes a long taper.", "The right lane is ours until tonight."], 28, 420, 2, "Lane closed"],
-	"takedown": ["Take a work zone in", ["The work is finished. Open the street, in the right order.", "They're done early for once. Pick it all up."], 20, 280, 2, "Work zone taken in"],
+	"takedown": ["Take a work zone in", ["The work is finished. Open the street, in the right order.", "They're done early for once. Pick it all up."], 20, 280, 0, "Work zone taken in"],
 	"flag_busy": ["Flag through rush hour", ["It backs up both ways at this hour. Keep it moving.", "Rush hour, one lane, and a hospital down the road."], 16, 330, 2, "Flagging at rush hour"],
 	"mobile": ["Follow a moving crew", ["They fill cracks and move on. Stay behind them with the board and the attenuator.", "A few minutes in each spot, all down the street. Be their shield."], 16, 360, 3, "Mobile operation"],
 }
+## The other forms of some of them: see Forms.
+const FORMS := {
+	"flag": {
+		"ambulance": ["Flag traffic", ["The hospital is up the road from this one. If something with a siren comes, it goes first.", "One lane, two directions, and the ambulances use this street too."], 0, 20],
+		"uneven": ["Flag a street with one busy side", ["Everybody is going the same way at this hour. Don't let the other side sit there forever.", "One end backs up and the other is almost empty. Give the long line more time."], 0, 10],
+	},
+	"inspect": {
+		"wind": ["Work zone in the wind", ["It blew hard last night, and half the zone is lying on the road.", "Your cones are rolling around out here, and the signs are on their backs."], 0, 0],
+		"hit": ["Somebody drove through the cones", ["A car went right through the taper. Nobody's hurt, but the cones are everywhere.", "Somebody was looking at a phone. There's a hole in your taper."], 0, 10],
+		"moved": ["Signs in the wrong places", ["Somebody moved the signs to get a car out, and put them back any old way.", "The cones look fine, but the signs make no sense."], 0, 0],
+	},
+}
+const SIRENS := {"flag_busy": 110.0, "flag:ambulance": 75.0}     # seconds on duty until one comes
 ## Which closures a kind can be, and how long the work in them is.
 const APPS := {"walk": ["walk"], "shoulder": ["edge", "shoulder"], "flag": ["flag"], "inspect": ["edge", "flag", "shift", "lane"], "onelane": ["flag"], "shift": ["shift"], "lane": ["lane"], "takedown": ["edge", "shift", "flag"], "flag_busy": ["flag"], "mobile": ["mobile"]}
 const SETTLE := 1.0                  # with the walk-through on, a thing set down this near to its mark goes there
@@ -39,6 +52,7 @@ var _gang: Node3D
 var _tick := 0.0
 var _shield := -1                    # the lane the shadow truck closes
 var _wanted_at := Vector3.INF
+var _had := {}                       # kind -> the form it had last
 
 
 func _init() -> void:
@@ -72,6 +86,19 @@ func _wire() -> void:
 
 func kinds() -> Dictionary:
 	return KINDS
+
+
+func forms() -> Dictionary:
+	return FORMS
+
+
+func form() -> String:
+	return Forms.of(active, FORMS)
+
+
+## When a siren comes up on the player's end, or never.
+func siren_due() -> float:
+	return SIRENS.get(active.kind + (":" + form() if form() != "" else ""), INF)
 
 
 func alike(_kind: String) -> Array:
@@ -183,6 +210,7 @@ func _fits(i: int, app: String) -> bool:
 
 func _find_place(j: Dictionary) -> void:
 	j.seed = _rng.randi() % 100000
+	Forms.deal(j, FORMS, _rng, _had)
 	var net: Dictionary = game.main.world.net
 	var home_: Vector3 = base().at(27.0, 0.0, 30.0) if base() else Vector3.ZERO
 	var from := home_ if _wanted_at == Vector3.INF else _wanted_at
@@ -407,6 +435,11 @@ func _flow() -> void:
 	var busy: bool = active.kind == "flag_busy"
 	for r in watch.rules:
 		r.rate = _rng.randf_range(7.0, 12.0) if busy else _rng.randf_range(3.0, 7.0)
+	if form() == "uneven":
+		# Which end it is goes by the job, so that it stays the same one all the while.
+		var most := int(active.seed) % 2
+		watch.rules[most].rate = _rng.randf_range(9.0, 12.0)
+		watch.rules[1 - most].rate = _rng.randf_range(1.5, 2.5)
 
 
 ## What the night crew left behind: three or four things wrong, no two of a kind.
@@ -417,12 +450,38 @@ func _spoil(rng: RandomNumberGenerator) -> void:
 	if (ZonePlan.SIGNS[zone.g.app] as Array).size() > 1:
 		ways.append("swapped")
 	var left := 3 + rng.randi() % 2
+	match form():
+		"wind":
+			# What stands tall and light goes over first.
+			ways = ["down", "down", "down", "over", "over", "turned"]
+			left = 6
+		"hit":
+			# It came in at the taper and took what was in its way.
+			ways = ["over"]
+			left = 1
+			var from := mini(1, row.size() - 1)
+			for i in range(from, mini(from + 4, row.size())):
+				if i == from + 1:
+					zone.take_node(row[i].node)
+				else:
+					zone.knock(row[i].node)
+		"moved":
+			ways = ["close", "turned", "swapped" if "swapped" in ways else "gone"]
+			left = 3
 	while left > 0 and not ways.is_empty():
 		var what: String = ways.pop_at(rng.randi() % ways.size())
 		var free := signs.filter(func(m: Dictionary) -> bool: return m.node != null and not m.get("bad", false))
 		var stood := row.filter(func(m: Dictionary) -> bool: return m.node != null and not m.node.has_meta("down"))
 		match what:
+			"over":
+				if free.is_empty():
+					continue
+				var m: Dictionary = free[rng.randi() % free.size()]
+				m.bad = true
+				zone.knock(m.node)
 			"down":
+				if stood.is_empty():
+					continue
 				zone.knock(stood[rng.randi() % stood.size()].node)
 			"gap":
 				var m: Dictionary = stood[mini(1, stood.size() - 1)]
@@ -688,7 +747,7 @@ func _stand_post(dt: float) -> void:
 	i.t = was + dt
 	if int(was / 45.0) != int(float(i.t) / 45.0):
 		_flow()
-	if active.kind == "flag_busy" and was < 110.0 and float(i.t) >= 110.0:
+	if was < siren_due() and float(i.t) >= siren_due():
 		watch.siren_way = end
 		watch.sirens += 1
 		GameState.toast.emit("Dispatch: \"Ambulance coming up on your end. Can you get them through?\"", "warn")

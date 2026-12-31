@@ -20,6 +20,7 @@ func check(ok: bool, what: String) -> void:
 func _ready() -> void:
 	_holes()
 	_by_the_marker()
+	_other_holes()
 	_lines()
 	_slots()
 	_panels()
@@ -92,6 +93,46 @@ func _by_the_marker() -> void:
 			bad.append("%d: %.2f pressed, %.0f mm loose, %s" % [seed_, p.pressed(), p.layer() * 1000.0, p.level()])
 		p.queue_free()
 	check(bad.is_empty(), "holes that cannot be finished: %s" % [bad])
+
+
+## The other forms of a hole: they differ in what they take, and each can be finished.
+func _other_holes() -> void:
+	var took := {}
+	for way: String in ["", "deep", "wide", "old"]:
+		took[way] = 0
+		for seed_ in 12:
+			var p := RoadPatch.make(self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 60)), seed_ * 53 + 7, 1.0, way)
+			var n := "%s hole %d" % [way, seed_]
+			check(p.clumps() == (way == "old"), "%s: lumps only in the old one" % n)
+			for i in 900:
+				p.blow(p.worst(p.dirt, true), STEP)
+			check((p.clean() < 0.95) == (way == "old"), "%s: a blower does not move lumps: %.2f" % [n, p.clean()])
+			var digs := 0
+			while p.clumps() and digs < 60:
+				p.dig(p.worst(p.dirt, true))
+				digs += 1
+			check(not p.clumps() and digs < 20 and (digs > 1) == (way == "old"), "%s: dug out in %d" % [n, digs])
+			for i in 900:
+				p.blow(p.worst(p.dirt, true), STEP)
+			check(p.clean() > 0.95, "%s: then it blows clean, %.2f" % [n, p.clean()])
+			for i in 900:
+				p.spray(p.worst(p.tack, false), STEP)
+			var turns := 0
+			while not p.done() and turns < 160:
+				turns += 1
+				if p.full() < 1.03 and p.layer() <= 0.042 or p.pressed() >= 0.94 and p.layer() <= 0.012:
+					p.drop(p.lowest(), RoadCrew.SCOOP, 150.0)
+					took[way] += 1
+				else:
+					var at := p.unpressed()
+					for u in range(-4, 5):
+						for i in 9:
+							p.tamp(p.to_global(Vector3(0.18 * (u % 2), 0, -u * 0.08)), 0.0, STEP)
+					for i in 30:
+						p.tamp(at, 0.0, STEP)
+			check(p.done(), "%s: finished, %.2f pressed, %s mm, full %.2f" % [n, p.pressed(), p.level(), p.full()])
+			p.queue_free()
+	check(took.deep > took[""] and took.wide != took[""], "they take more or less: %s" % [took])
 
 
 func _path(l: float, bend := 0.0) -> PackedVector3Array:
@@ -168,7 +209,7 @@ func _slots() -> void:
 
 
 func _panels() -> void:
-	for shape: String in ["", "S", "T", "O", "P", "L", "W", "C", "H"]:
+	for shape: String in ["", "S", "T", "O", "P", "L", "W", "C", "H", "0", "2", "3", "4", "5"]:
 		var p := RoadPanel.make(self, Transform3D.IDENTITY, Vector2(0.6, 3.0) if shape == "" else Vector2(0.5, 2.4), shape)
 		var n := 0
 		for v in p.mask:
@@ -198,6 +239,16 @@ func _tables() -> void:
 		var q: Array = RoadCrew.KINDS[k]
 		check(q.size() == 6 and q[1].size() >= 2 and q[2] > 5 and q[3] > 100 and q[4] < c.levels.size(), "%s is described" % k)
 		check(k == "signdown" or RoadCrew.LONG.has(k), "%s has a length" % k)
+	for k: String in RoadCrew.FORMS:
+		check(RoadCrew.KINDS.has(k), "forms of %s, which there is" % k)
+		for f: String in RoadCrew.FORMS[k]:
+			var q: Array = RoadCrew.FORMS[k][f]
+			check(f != "" and q.size() == 4 and q[1].size() >= 2 and q[2] + RoadCrew.KINDS[k][2] > 5 and q[3] + RoadCrew.KINDS[k][3] > 100, "%s, %s is described" % [k, f])
+	for f: String in RoadCrew.LITTER:
+		check(f == "" or RoadCrew.FORMS.debris.has(f), "litter of a form there is: %s" % f)
+	for k: String in RoadHands.SCRAP:
+		check(RoadCoach.a(k) != k, "%s has a name" % k)
+	_deals()
 	var level := [0, 0, 0, 0]
 	for k: String in RoadCrew.KINDS:
 		level[RoadCrew.KINDS[k][4]] += 1
@@ -215,3 +266,23 @@ func _tables() -> void:
 				check(minf(over.y, over.z) < 0.05, "%s and %s hang apart on the truck: %s" % [a, b, over])
 	c.helper.free()
 	c.free()
+
+
+## No form twice in a row, all of them in the end, and a name nobody knows is the plain one.
+func _deals() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var had := {}
+	var seen := {}
+	var last := "?"
+	for i in 60:
+		var j := {"kind": "pothole", "title": "Pothole", "text": "", "limit": 16, "pay": 260.0}
+		Forms.deal(j, RoadCrew.FORMS, rng, had)
+		var f := Forms.of(j, RoadCrew.FORMS)
+		check(f != last and Forms.fits(j, RoadCrew.FORMS), "another form than the last: %s" % f)
+		last = f
+		seen[f] = true
+	check(seen.size() == RoadCrew.FORMS.pothole.size() + 1, "all of them come: %s" % [seen.keys()])
+	for f: Variant in ["nonsense", 7, null, "gone"]:
+		check(Forms.of({"kind": "pothole", "form": f}, RoadCrew.FORMS) == "" and not Forms.fits({"kind": "pothole", "form": f}, RoadCrew.FORMS), "no such form: %s" % f)
+	check(Forms.fits({"kind": "pothole"}, RoadCrew.FORMS), "a call from before there were forms")

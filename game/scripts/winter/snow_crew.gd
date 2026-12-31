@@ -7,6 +7,8 @@ extends StreetCrew
 const KINDS := {
 	"priority": ["Clear a through street", ["The storm is winding down, but nobody can get up this street yet.", "The bus garage says this one is still white. Plow it and salt it."], 20, 260, 0, "Clear a through street"],
 	"hydrant": ["Buried hydrant", ["The plow went by and now we can't find the hydrant.", "The fire department wants this hydrant dug out before dark."], 12, 190, 0, "Dig out a hydrant"],
+	"stop": ["Bus stop snowed in", ["The plow left a wall of snow at my bus stop. I had to climb over it with my cane.", "People are waiting in the street, because there's nowhere else to stand."], 13, 190, 0, "Dig out a bus stop"],
+	"drain": ["Storm drain under the snow", ["It's thawing, and the water has nowhere to go. There's a drain somewhere under that bank.", "My driveway is turning into a pond. The storm drain is buried."], 11, 180, 0, "Find a storm drain"],
 	"brine": ["Brine before the storm", ["Snow is due in a couple of hours. Put brine down while the road is still dry.", "Get ahead of it: brine this street before the first flakes."], 16, 240, 1, "Brine before the storm"],
 	"hill": ["Ice on a hill", ["It rained on a frozen road. Cars are sliding down the hill sideways.", "Two cars are in the ditch at the bottom. The hill is a sheet of ice."], 16, 280, 1, "Ice on a hill"],
 	"storm": ["Storm shift", ["Snow all night and more on the way. Your route sheet is on the tablet.", "Everybody is in tonight. Take your route, most important streets first."], 48, 620, 2, "Storm shift"],
@@ -17,10 +19,33 @@ const WINTERS := {
 	"brine": {"fall": 0.0, "temp": 29.0},
 	"hill": {"deep": 0.1, "coat": 0.8, "sleet": 0.02, "temp": 28.0},
 	"storm": {"deep": 1.5, "hours": 2.0, "fall": 0.8, "temp": 24.0},
+	"stop": {"deep": 4.0, "hours": 5.0, "fall": 0.0, "temp": 26.0},
+	"drain": {"deep": 2.5, "hours": 4.0, "fall": 0.0, "temp": 36.0},
+	"priority:cold": {"deep": 2.5, "hours": 3.0, "fall": 0.05, "temp": 8.0},
+	"priority:wet": {"deep": 2.5, "hours": 2.0, "fall": 0.1, "temp": 33.0},
+	"priority:hard": {"deep": 1.0, "packed": 0.7, "fall": 0.0, "temp": 21.0},
 }
+## The other forms of some of them: see Forms.
+const FORMS := {
+	"priority": {
+		"cold": ["Too cold for salt", ["It's eight degrees out, and salt won't touch this. They need sand on that street.", "Last night's salt just lies there. Put the sand mix down so people can stop."], 2, 30],
+		"wet": ["Slush on a through street", ["It's slush now, but it freezes tonight. Get it off the road before it does.", "Heavy, wet snow, right at freezing. Go easy on the salt."], 0, 0],
+		"hard": ["Snow packed hard", ["Nobody plowed here all night, and the cars have packed it down like concrete.", "The last truck just skated over the top of it. You'll need the scraper."], 2, 40],
+	},
+	"hydrant": {
+		"lost": ["Which one is the hydrant?", ["There's a hydrant under one of those piles. It has a flag on it, if the plow didn't take it.", "Every pile on this block looks the same. Look for the little red flag."], 1, 10],
+	},
+}
+## The places to dig, with how many shovels each takes: [what it is called, what is said when it is clear, shovels].
+const DIGS := {
+	"hydrant": [["Snow over the hydrant", "There's the hydrant.", 7], ["Bank between the hydrant and the street", "Clear through to the street.", 7]],
+	"hydrant:lost": [["Pile of snow", "There's the hydrant.", 7], ["Bank between the pile and the street", "Clear through to the street.", 7], ["Pile of snow", "Nothing under it but grass.", 7], ["Pile of snow", "Nothing under it but a bush.", 7]],
+	"stop": [["Snow where people wait", "Room to stand, and for a wheelchair to turn.", 6], ["Bank at the front door", "Clear to the front door.", 6], ["Bank at the back door", "Clear to the back door.", 5]],
+	"drain": [["Snow over the drain", "There's the grate.", 6], ["Snow in the gutter", "Here comes the water.", 4], ["Snow in the gutter", "The gutter is open here too.", 4]],
+}
+const FLAGGED := 2                   # of the piles, those that have to go. The rest are only piles
 const LASTS := 1.6                   # hours of storm the snow of a storm shift still has in it
 const BUCKET := 1000.0               # pounds in the loader's bucket
-const BITES := 7                     # shovels to clear a heap
 const TRUCK_AT := Vector3(17.7, 0, 9.2)      # in the yard: where the loader reaches the hopper
 const TANK_AT := Vector3(11.2, 0, 14.6)
 const HEAP := Vector3(6.2, 0, 8.4)
@@ -32,7 +57,10 @@ const GUIDE := [
 	["How much salt", "The colder it is, the more it takes. Near 30 degrees, 100 or 200 pounds a lane mile does it. In the low 20s, 300. Below 15, salt hardly works: use the sand mix for grip. More than you need runs off into the river."],
 	["Brine", "Salt water sprayed on a dry road before the storm keeps snow from bonding to it, so it plows off clean. Put it down before the first flakes. On top of snow it does little."],
 	["Speed", "Plow at 20 to 30 mph. Faster and the blade rides up, the snow flies over mailboxes, and a raised manhole will stop you cold. Ice takes your brakes away: slow down early."],
-	["Hydrants", "A bank left by the plow can hide a hydrant. Firefighters need three feet clear all the way around and a path to the street."],
+	["Hydrants", "A bank left by the plow can hide a hydrant. Firefighters need three feet clear all the way around and a path to the street. Many hydrants have a thin rod with a flag on top. Look for that before you dig."],
+	["Bus stops", "Clear where people wait, then a way to the front door and one to the back door. Someone in a wheelchair needs five feet of clear, flat ground at the front door, all the way to the curb."],
+	["Storm drains", "In a thaw the water runs along the gutter to the nearest drain. Clear the grate, then the gutter on both sides of it. Do it before dark, because it all freezes again at night."],
+	["Packed snow", "Snow that cars have pressed flat doesn't come off with the blade alone. Put down pressure on it and lower the scraper."],
 ]
 
 var truck: PlowTruck
@@ -59,6 +87,7 @@ var _next := {}
 var _next_t := 0.0
 var _plowed := {}                    # [street, block of it] -> [how often it was worked on, how it is]: everybody's
 var _storms := {}                    # player -> the weather of the winter they work in: not this one's
+var _had := {}                       # kind -> the form it had last
 var _field: SnowField                # whose streets those are
 
 
@@ -92,6 +121,38 @@ func _wire() -> void:
 
 func kinds() -> Dictionary:
 	return KINDS
+
+
+func forms() -> Dictionary:
+	return FORMS
+
+
+## The kind of a call with its form, as the tables here have it.
+func which(all: Dictionary, j := active) -> String:
+	var k := "%s:%s" % [j.kind, Forms.of(j, FORMS)]
+	return k if all.has(k) else str(j.kind)
+
+
+func form() -> String:
+	return Forms.of(active, FORMS)
+
+
+## Whether it is done with the shovel, and not with the truck.
+func by_hand(j := active) -> bool:
+	return DIGS.has(j.get("kind", ""))
+
+
+func digs() -> Array:
+	return DIGS[which(DIGS)]
+
+
+## The piles that have to go.
+func wanted() -> Array:
+	return range(FLAGGED if form() == "lost" else digs().size())
+
+
+func dug() -> bool:
+	return wanted().all(func(k: int) -> bool: return int(active.info.bites[k]) <= 0)
 
 
 func alike(_kind: String) -> Array:
@@ -328,6 +389,7 @@ func _home() -> Vector2:
 
 
 func _find_place(j: Dictionary) -> void:
+	Forms.deal(j, FORMS, _rng, _had)
 	var f := SnowField.new(game.main.world.net)
 	var r := SnowRoute.new(f)
 	var ok := false
@@ -336,9 +398,11 @@ func _find_place(j: Dictionary) -> void:
 		"hill": ok = r.plan_street(_home(), _rng, true)
 		"priority", "brine": ok = r.plan_street(_home(), _rng, false)
 		"hydrant": ok = _find_hydrant(j, f)
+		"stop": ok = _find_stop(j, f)
+		"drain": ok = _find_drain(j, f)
 	if not ok:
 		return
-	if j.kind != "hydrant":
+	if not by_hand(j):
 		# Only what the sheet says is kept: the streets themselves are made again when the job is taken.
 		j.sheet = r.streets
 		var p: Vector3 = r.start(r.jobs[0])[0]
@@ -369,6 +433,46 @@ func _find_hydrant(j: Dictionary, f: SnowField) -> bool:
 	return false
 
 
+func _beside(j: Dictionary, at: Vector3, e: int, q: Array, name_: String) -> void:
+	j.at = at
+	j.edge = e
+	j.along = float(q[0])
+	j.across = float(q[1])
+	j.spot = name_
+
+
+func _find_stop(j: Dictionary, f: SnowField) -> bool:
+	if game.bus.net == null:
+		return false
+	var near: Array = game.bus.net.stops.filter(func(s: Dictionary) -> bool: return Vector2(s.p.x, s.p.z).distance_to(_home()) < 2500.0)
+	for i in 30:
+		if near.is_empty():
+			return false
+		var s: Dictionary = near[_rng.randi() % near.size()]
+		var d: Dictionary = f.net.edges[int(s.e)]
+		var q := SnowField.beside(d, Vector2(s.p.x, s.p.z))
+		if not s.get("shelter", false) and q[0] > 25.0 and q[0] < float(d.len) - 25.0:
+			_beside(j, s.p, int(s.e), q, s.name)
+			return true
+	return false
+
+
+## The drains stand on the map with everything else beside the street.
+func _find_drain(j: Dictionary, f: SnowField) -> bool:
+	var near := range(f.net.edges.size()).filter(func(i: int) -> bool:
+		var q: Dictionary = f.net.edges[i]
+		return q.cls in ["local", "collector"] and q.d != "rural" and float(q.len) > 60.0 and Vector2(q.pts[0], q.pts[1]).distance_to(_home()) < 2500.0)
+	for i in 60 if not near.is_empty() else 0:
+		var e: int = near[_rng.randi() % near.size()]
+		var d: Dictionary = f.net.edges[e]
+		for at: Vector3 in game.sweep.work.things_by(d, ["basin"]):
+			var q := SnowField.beside(d, Vector2(at.x, at.z))
+			if q[0] > 20.0 and q[0] < float(d.len) - 20.0 and absf(absf(q[1]) - SnowField.half(d.cls)) < 0.9:
+				_beside(j, at, e, q, d.name)
+				return true
+	return false
+
+
 # ---------------------------------------------------------------- setting it up
 
 func _set_the_scene() -> void:
@@ -378,10 +482,14 @@ func _set_the_scene() -> void:
 	_slid_at = 0.0
 	truck.reset()
 	_drop_shovel()
-	game.winter.begin(WINTERS[active.kind])
+	game.winter.begin(WINTERS[which(WINTERS)])
+	if form() == "cold":
+		# The night shift ran the hopper empty: what goes in it now is theirs to say.
+		truck.hopper = 0.0
 	var f := game.winter.field
 	active.info.began = f.hours
 	route = SnowRoute.new(f)
+	route.hard = form() == "hard"
 	for s: Dictionary in active.get("sheet", []):
 		route.add(int(s.e), int(s.pri), s.why)
 	route.sort()
@@ -406,26 +514,49 @@ func _bury() -> void:
 		for side in 2:
 			t.bank[side][i] = 0.45
 		t.touch(i)
-	active.info.bites = [BITES, BITES]
+	active.info.bites = digs().map(func(q: Array) -> int: return q[2])
 
 
 func _raise() -> void:
-	if at_job or active.kind != "hydrant" or game.main.world.ground(active.at, -99.0) < -90.0:
+	if at_job or not by_hand() or game.main.world.ground(active.at, -99.0) < -90.0:
 		return
 	at_job = true
 	var e: Dictionary = game.winter.field.net.edges[int(active.edge)]
 	var on_: Array = TrashRoute.on(e, active.along)
 	var h: Vector3 = _lay(active.at)
 	var out := Vector3(on_[0].x - h.x, 0, on_[0].y - h.z).normalized()
-	for k in 2:
-		var at := _lay(h + out * (0.05 if k == 0 else 1.25))
+	var along := _along(active)
+	var at_: Array = {
+		"hydrant": [out * 0.05, out * 1.25, along * 4.3 + out * 0.1, along * -4.6 + out * 0.2],
+		"stop": [out * -1.7 - along * 1.0, out * 0.35, out * 0.35 - along * 6.5],
+		"drain": [Vector3.ZERO, along * -1.7, along * 1.7],
+	}[active.kind]
+	if form() == "lost":
+		_flag(h)
+	for k: int in digs().size():
+		var at := _lay(h + at_[k])
 		var n := MeshInstance3D.new()
 		n.mesh = PlowModels.mound(int(active.along) + k)
 		_stand("heap%d" % k, n, at)
 		n.rotation.y = k * 1.3
-		var u := _use("dig%d" % k, at + Vector3(0, 0.35, 0), Vector3(1.5, 0.9, 1.5), "Snow over the hydrant" if k == 0 else "Bank between the hydrant and the street", Callable(), "", _dig.bind(k), func() -> String: return "Dig" if shovel else "You need the shovel from the truck", 0.7)
+		var u := _use("dig%d" % k, at + Vector3(0, 0.35, 0), Vector3(1.5, 0.9, 1.5), digs()[k][0], Callable(), "", _dig.bind(k), func() -> String: return "Dig" if shovel else "You need the shovel from the truck", 0.7)
 		u.reach = 3.2
 		_show_heap(k)
+
+
+## The way traffic goes past a place beside the street.
+func _along(j: Dictionary) -> Vector3:
+	return WorkZone.heading(game.main.world.net.edges[int(j.edge)], float(j.along)) * (1.0 if float(j.across) > 0.0 else -1.0)
+
+
+## The rod with a flag that a hydrant has for just this. It leans, but it stands.
+func _flag(at: Vector3) -> void:
+	var s := Solid.new()
+	s.rod(Vector3(0.12, 0.2, 0), Vector3(0.24, 1.75, 0.05), 0.006, "#e8e4d8:0.5", 6)
+	s.box(Vector3(0.315, 1.66, 0.045), Vector3(0.085, 0.055, 0.003), "#d8231c:0.6", 0.0)
+	var n := Node3D.new()
+	s.node(n, 0.0)
+	_stand("flag", n, at)
 
 
 ## The ground at a hydrant, looked for from just above its foot: what is solid of a hydrant is far taller than the hydrant,
@@ -436,7 +567,7 @@ func _lay(at: Vector3) -> Vector3:
 
 
 func _dig(k: int) -> void:
-	if active.is_empty() or active.kind != "hydrant" or int(active.info.bites[k]) <= 0:
+	if active.is_empty() or not by_hand() or int(active.info.bites[k]) <= 0:
 		return
 	if not shovel:
 		GameState.toast.emit("The shovel hangs on the right side of the truck.", "warn")
@@ -445,11 +576,11 @@ func _dig(k: int) -> void:
 	_noise(things["heap%d" % k].global_position, "rattle")
 	_show_heap(k)
 	if int(active.info.bites[k]) <= 0:
-		GameState.toast.emit("There's the hydrant." if k == 0 else "Clear through to the street.", "good")
+		GameState.toast.emit(digs()[k][1], "good" if k in wanted() else "warn")
 
 
 func _show_heap(k: int) -> void:
-	var left := float(active.info.bites[k]) / BITES
+	var left := float(active.info.bites[k]) / float(digs()[k][2])
 	var n: Node3D = things["heap%d" % k]
 	n.scale = Vector3(lerpf(0.75, 1.0, left), maxf(0.02, left), lerpf(0.75, 1.0, left))
 	if left <= 0.0 and things.has("dig%d" % k):
@@ -514,7 +645,7 @@ func unpack_job(d: Dictionary) -> bool:
 	for q: Array in d.felled:
 		_fell(q[0], q[1])
 	if at_job:
-		for k in 2:
+		for k: int in digs().size():
 			_show_heap(k)
 	game.winter._white()
 	return true
@@ -562,7 +693,7 @@ func _bring_back(d: Dictionary) -> void:
 
 ## What the truck still needs before it can work: "salt", "brine" or nothing.
 func short() -> String:
-	if active.is_empty() or active.kind == "hydrant" or truck == null:
+	if active.is_empty() or by_hand() or truck == null:
 		return ""
 	if active.kind == "brine":
 		return "brine" if truck.tank < 12.0 and not next_("brine").is_empty() else ""
@@ -607,7 +738,11 @@ func go_to(j: Dictionary) -> void:
 	if is_same(j, active) and short() != "":
 		await to_yard()
 		return
-	if not is_same(j, active) or j.kind == "hydrant":
+	if j.kind == "stop":
+		# Past the stop, so that the truck is not in front of what has to be dug out.
+		await game._travel(spot(j).name, spot(j).at, true, func() -> Array: return game.kerbside(j.at + _along(j) * 13.0))
+		return
+	if not is_same(j, active) or by_hand(j):
 		await super(j)
 		return
 	_next = todo()[1]
@@ -640,7 +775,7 @@ func arrive() -> void:
 
 
 func actions(_j: Dictionary) -> Array:
-	if active.is_empty() or active.kind == "hydrant" or truck_in_place():
+	if active.is_empty() or by_hand() or truck_in_place():
 		return []
 	var back := game.skips.way("Back to the salt shed", dock()[0], func() -> void:
 		game.windows.close()
@@ -745,8 +880,9 @@ func _look() -> void:
 # ---------------------------------------------------------------- how it stands
 
 func checks() -> Array:
-	if active.kind == "hydrant":
-		return [["Three feet clear around the hydrant", active.info.bites[0] <= 0], ["A path to the street", active.info.bites[1] <= 0], ["Shovel back on the truck", truck.has_shovel]]
+	if by_hand():
+		var words: Array = {"hydrant": ["Three feet clear around the hydrant", "A path to the street"], "stop": ["Room to wait", "Clear to the front door", "Clear to the back door"], "drain": ["Grate clear", "Gutter open on one side", "Gutter open on the other side"]}[active.kind]
+		return range(words.size()).map(func(k: int) -> Array: return [words[k], int(active.info.bites[k]) <= 0]) + [["Shovel back on the truck", truck.has_shovel]]
 	if route == null:
 		return []
 	var out := []
@@ -761,6 +897,8 @@ func checks() -> Array:
 	else:
 		if active.kind != "hill":
 			out.append(["Both sides plowed: %d%%" % int(route.progress().plowed * 100.0), not route.jobs.any(func(j: Dictionary) -> bool: return route.left(j, "plow"))])
+		if form() == "hard":
+			out[-1][0] = "Scraped down to the road: %d%%" % int(route.progress().scraped * 100.0)
 		out.append(["Salt or sand down: %d%%" % int(route.progress().treated * 100.0), not route.jobs.any(func(j: Dictionary) -> bool: return route.left(j, "treat"))])
 	out.append(["Blade up, spreader off", truck.stowed()])
 	return out
@@ -768,12 +906,12 @@ func checks() -> Array:
 
 func card_line(_j: Dictionary) -> String:
 	var w := game.winter
-	if active.kind == "hydrant":
+	if by_hand():
 		return "%d°F" % roundi(w.temp)
 	var s := "%d°F. " % roundi(w.temp)
 	if w.fall > 0.02:
 		s += "%.1f in so far. " % w.field.fell
-	return s + ("Brine %d gal" % int(truck.tank) if active.kind == "brine" else "Salt %s lb" % Hud.money(truck.hopper))
+	return s + ("Brine %d gal" % int(truck.tank) if active.kind == "brine" else ("Salt %s lb" if truck.load_ == "salt" else "Sand mix %s lb") % Hud.money(truck.hopper))
 
 
 func hints() -> Array:
@@ -819,6 +957,8 @@ func salt_mark() -> Array:
 	if n <= 0.0:
 		return [1.0, ""]
 	var each := sum / n
+	if game.winter.temp < 15.0:
+		return [0.3, "At %d°F salt does next to nothing. This was a job for the sand mix" % roundi(game.winter.temp)]
 	var ok := SnowField.right_rate(game.winter.temp)
 	# In a long storm a street is salted twice.
 	var most: float = ok[1] * (1.8 if active.kind == "storm" else 1.15)
@@ -831,8 +971,11 @@ func salt_mark() -> Array:
 
 
 func _craft(notes: Array) -> int:
-	if active.kind == "hydrant":
-		return 40
+	if by_hand():
+		var off: int = range(digs().size()).filter(func(k: int) -> bool: return k not in wanted() and int(active.info.bites[k]) < int(digs()[k][2]) - 1).size()
+		if off > 0:
+			notes.append([-8 * off, "Dug in the wrong pile. The hydrant had a flag on it"])
+		return 40 - 8 * off
 	if active.kind == "brine":
 		var b: float = route.progress().brined
 		notes.append([0, "%d gallons of brine" % roundi(truck.gallons)])
@@ -847,7 +990,7 @@ func _craft(notes: Array) -> int:
 		if saved < 0.9:
 			notes.append([-roundi(20.0 * (1.0 - saved)), "Drivers waited a long time on the busy streets"])
 	else:
-		var got: float = p.treated if active.kind == "hill" else (p.plowed + p.treated) / 2.0
+		var got: float = p.treated if active.kind == "hill" else ((p.scraped if form() == "hard" else p.plowed) + p.treated) / 2.0
 		n = 25.0 * clampf(got / 0.95, 0.0, 1.0) + 15.0 * s[0]
 		if got < 0.93:
 			notes.append([-roundi(25.0 * (1.0 - got / 0.95)), "Missed %d%% of the street" % roundi((1.0 - got) * 100.0)])
