@@ -118,7 +118,7 @@ func _paving() -> void:
 		ok(Kit.a(q[0]) == q[1], "%s, not %s" % [q[1], Kit.a(q[0])])
 	await _paving_zones()
 	# One block of sealer, melted in the kettle, fills every crack.
-	c.take(c.make("crack"))
+	c.take(Forms.plain(c, "crack"))
 	await c.go_to(c.active)
 	await wait(0.5)
 	game.truck.set_cones(true)
@@ -448,7 +448,7 @@ func _levers() -> void:
 ## Driving off with a cart still on the truck: its stop is not taken down, or a second cart would stand there later.
 func _carts() -> void:
 	var c := game.sanitation
-	c.take(c.make("trash"))
+	c.take(Forms.plain(c, "trash"))
 	var r := c.route
 	ok(r != null and r.stops.size() > 3, "a round of stops")
 	var s: Dictionary = r.stops[0]

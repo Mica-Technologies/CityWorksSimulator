@@ -491,7 +491,7 @@ func _along(tool: String) -> void:
 func road_day() -> void:
 	kind = "day"
 	# Work without a zone is blamed, and what is done badly costs.
-	var j := c.make("pothole")
+	var j := Forms.plain(c, "pothole")
 	c.take(j)
 	await c.go_to(j)
 	await wait(0.3)

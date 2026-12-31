@@ -12,6 +12,15 @@ static func ask(k: String) -> String:
 	return k.get_slice(":", 0)
 
 
+## A call in its plain form, for a lesson or a test that shows how that is done.
+static func plain(c: Crew, kind: String) -> Dictionary:
+	var was := only
+	only = ""
+	var j := c.make(kind)
+	only = was
+	return j
+
+
 ## Picks one and writes it into the call. Not the one there was last time, which `had` remembers by kind.
 static func deal(j: Dictionary, all: Dictionary, rng: RandomNumberGenerator, had: Dictionary, can := Callable()) -> void:
 	if not all.has(j.kind):

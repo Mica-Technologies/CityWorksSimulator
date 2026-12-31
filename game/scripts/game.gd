@@ -388,7 +388,7 @@ func _crew_lesson(c: Crew, id: String) -> void:
 		c.give_up()
 		await go_to_base()
 	Kit.reset()
-	c.take(c.make(c.lessons()[id][2]))
+	c.take(Forms.plain(c, c.lessons()[id][2]))
 	await get_tree().process_frame
 	c.helper.lesson = id
 	c.helper.turn(true)

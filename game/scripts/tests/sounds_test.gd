@@ -234,8 +234,31 @@ func _radio() -> void:
 		ok(all["voice, " + v].size() == SAID.size(), "%s can be heard: %s" % [v, Speech.trouble])
 	for k: String in ["chirp", "alert", "tail"]:
 		all[k] = [RadioSound.tone(k)]
+	# There are some fifty voices, so eight are heard at a time, each on a bus of its own that is like the radio's.
+	var got := {}
+	var radio := AudioServer.get_bus_index(RadioSound.BUS)
+	var buses := []
+	for n in 8:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, "Radio, copy %d" % n)
+		AudioServer.set_bus_send(i, "Master")
+		AudioServer.set_bus_volume_db(i, AudioServer.get_bus_volume_db(radio))
+		for e in AudioServer.get_bus_effect_count(radio):
+			AudioServer.add_bus_effect(i, AudioServer.get_bus_effect(radio, e).duplicate())
+			AudioServer.set_bus_effect_enabled(i, e, AudioServer.is_bus_effect_enabled(radio, e))
+		buses.append(AudioServer.get_bus_name(i))
+	var left := all.keys()
+	var hear := func(bus: String) -> void:
+		while not left.is_empty():
+			var k: String = left.pop_front()
+			got[k] = await _heard(bus, all[k])
+	for b: String in buses:
+		hear.call(b)
+	while got.size() < all.size():
+		await get_tree().process_frame
 	for k: String in all:
-		var x := await _heard(RadioSound.BUS, all[k])
+		var x: PackedFloat32Array = got[k]
 		var is_ := Loudness.spoken(x) if k.begins_with("voice") else Loudness.loud(x)
 		var due: float = Loudness.table().tiers.speech if k.begins_with("voice") else Loudness.due("radio_" + k)
 		print("  radio, %s: %.1f dB, due %.0f" % [k, is_, due])

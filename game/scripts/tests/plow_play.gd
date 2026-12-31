@@ -326,7 +326,7 @@ func plow_day() -> void:
 	t.ok(not y.wing, "the wing waits for the blade")
 	y.push("spread")
 	t.ok(not y.spreading, "an empty hopper spreads nothing")
-	c.take(c.make("priority"))
+	c.take(Forms.plain(c, "priority"))
 	c._jolted("casting", 14.0)
 	y.boxes = [[y.global_position, false]]
 	c._jolted("mailbox", 14.0)
